@@ -131,7 +131,7 @@ internal static class QualificationChecks
             ("Q10-offline-retry-delete-and-capacity", "en", () => CheckOfflineRetryDeleteCapacityAsync(browser, baseOrigin, standardDefinition)),
             ("Q11-custody-sink-canary-checks", "en", () => CheckCustodySinkCanariesAsync(browser, baseOrigin, standardDefinition)),
             ("Q12-two-tab-update-safety", "en", () => CheckTwoTabUpdateSafetyAsync(browser, baseOrigin, standardDefinition)),
-            ("Q13-keyboard-focus-rtl-and-mobile-reflow", "en", () => CheckKeyboardRtlAndMobileReflowAsync(browser, baseOrigin, standardDefinition)),
+            ("Q13-keyboard-focus-rtl-and-mobile-reflow", "en", () => CheckKeyboardRtlAndMobileReflowAsync(browser, baseOrigin, standardDefinition, scaleDefinition)),
             ("Q14-wave2-contrast-and-focus-rings", "en", () => CheckWave2ContrastAndFocusRingsAsync(browser, baseOrigin, standardDefinition)),
             ("Q15-scale-definition-admission-and-discovery", "en", () => CheckScaleDefinitionAdmissionAsync(browser, baseOrigin, scaleDefinition)),
             ("Q16-host-healthz-headers-and-method-policy", "en", () => CheckHostHealthzHeadersAndMethodsAsync(playwright, baseOrigin))
@@ -227,6 +227,9 @@ internal static class QualificationChecks
         IPage page = await context.NewPageAsync();
         await OpenSyntheticWorkspaceAsync(page, baseOrigin, definitionBytes);
 
+        // Fresh workspaces launch with zero onboarding cue strip.
+        Require(await page.Locator("[data-onboarding-cue]").CountAsync() == 0, "onboarding-cue-not-removed");
+
         // Edit required text scalar and integer scalar.
         await FillFieldInputAsync(page, "serviceName", "synthetic-edge-node");
         await FillFieldInputAsync(page, "workerPort", "8443");
@@ -240,7 +243,14 @@ internal static class QualificationChecks
         if (await warnRadio.CountAsync() > 0)
             await warnRadio.ClickAsync();
 
-        // Verify optional field actions menu exposes omit/reset cleanly.
+        // Verify field actions menu exposes Copy wire key on scalar fields and omit on optional fields.
+        ILocator serviceActionsTrigger = page.Locator("[data-field='serviceName'] .configuration-field-actions__trigger");
+        await serviceActionsTrigger.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        await serviceActionsTrigger.ClickAsync();
+        ILocator copyWireItem = page.Locator("[data-action='copy-wire-key']").First;
+        await copyWireItem.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        await page.Keyboard.PressAsync("Escape");
+
         ILocator trigger = page.Locator("[data-field='optionalNote'] .configuration-field-actions__trigger");
         if (await trigger.CountAsync() > 0)
         {
@@ -250,6 +260,12 @@ internal static class QualificationChecks
             await omitItem.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
             await omitItem.ClickAsync();
         }
+
+        // Verify human-first field help modal exposes shared metadata view with collapsed technical details.
+        await page.Locator("[data-field='serviceName'] [data-action='field-help']").ClickAsync();
+        await page.Locator("[data-field-metadata]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        Require(await page.Locator("[data-technical-details]:not([open])").CountAsync() == 1, "field-help-technical-details-not-collapsed");
+        await page.Locator("[data-action='close-field-help']").ClickAsync();
     }
 
     private static async Task CheckSecretConsentAndHostedCustodyAsync(IBrowser browser, string baseOrigin, byte[] definitionBytes)
@@ -261,8 +277,9 @@ internal static class QualificationChecks
         // Secret input must be denied before explicit consent.
         await page.Locator("[data-field='apiSecret'] [data-secret-denied]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
 
-        // Open Trust & Privacy utility via WorkspaceHeader consent chip and verify default unchecked + hosted-code disclosure + custody link.
+        // Open Trust & Privacy utility via WorkspaceHeader consent chip and verify unified DockPanelHost header, default unchecked consent, hosted-code disclosure, and custody link.
         await EnsureTrustPrivacyOpenAsync(page);
+        await page.Locator("[data-dock-panel-header]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         ILocator consentCheckbox = page.Locator("#secret-consent");
         await consentCheckbox.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         Require(!await consentCheckbox.IsCheckedAsync(), "secret-consent-default-checked");
@@ -289,12 +306,14 @@ internal static class QualificationChecks
         await page.Locator("[data-field='apiSecret'] [data-secret-denied]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         Require(!await consentCheckbox.IsCheckedAsync(), "secret-consent-not-revoked");
 
-        // Verify Arabic localization of hosted-code disclosure and RTL direction.
+        // Verify Arabic localization of hosted-code disclosure, RTL direction, and unified dock-panel close button.
         await SwitchWorkspaceLocaleAsync(page, "ar");
         Require(await page.Locator("section.configuration-editor").GetAttributeAsync("dir") == "rtl", "arabic-rtl-missing");
         await hostedNotice.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         string arabicNotice = await hostedNotice.InnerTextAsync();
         Require(arabicNotice.Length > 10 && arabicNotice != noticeText, "arabic-custody-not-localized");
+        await page.Locator("[data-action='close-dock-panel']").First.ClickAsync();
+        await consentCheckbox.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden });
 
         // Verify /help#custody anchor renders zero-SecretKit custody guidance.
         await page.GotoAsync(baseOrigin + "/help#custody", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -647,7 +666,7 @@ internal static class QualificationChecks
         Require(currentValue == "two-tab-live-edit", "active-tab-state-lost");
     }
 
-    private static async Task CheckKeyboardRtlAndMobileReflowAsync(IBrowser browser, string baseOrigin, byte[] definitionBytes)
+    private static async Task CheckKeyboardRtlAndMobileReflowAsync(IBrowser browser, string baseOrigin, byte[] definitionBytes, byte[] multiSectionDefinitionBytes)
     {
         // Mobile reflow check at 390x844 on Catalogue and active workspace.
         await using IBrowserContext mobileContext = await CreateContextAsync(browser, width: 390, height: 844);
@@ -658,6 +677,8 @@ internal static class QualificationChecks
         Require(!catalogueOverflow, "mobile-catalogue-horizontal-overflow");
 
         await OpenSyntheticWorkspaceAsync(mobilePage, baseOrigin, definitionBytes);
+        Require(await mobilePage.Locator("[data-onboarding-cue]").CountAsync() == 0, "mobile-onboarding-cue-not-removed");
+        await mobilePage.Locator("[data-action='open-workspace-search']").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         bool workspaceOverflow = await mobilePage.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > window.innerWidth + 1");
         Require(!workspaceOverflow, "mobile-workspace-horizontal-overflow");
 
@@ -668,6 +689,18 @@ internal static class QualificationChecks
 
         await SwitchWorkspaceLocaleAsync(mobilePage, "ar");
         Require(await mobilePage.Locator("section.configuration-editor").GetAttributeAsync("dir") == "rtl", "mobile-rtl-missing");
+
+        // Verify narrow multi-section <ol data-stepper-track> and All steps jump menu with zero horizontal overflow.
+        await using IBrowserContext stepperContext = await CreateContextAsync(browser, width: 390, height: 844);
+        IPage stepperPage = await stepperContext.NewPageAsync();
+        await OpenSyntheticWorkspaceAsync(stepperPage, baseOrigin, multiSectionDefinitionBytes, "qualification-stepper.json");
+        await stepperPage.Locator("ol[data-stepper-track]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        await stepperPage.Locator("[data-action='toggle-all-steps']").ClickAsync();
+        await stepperPage.Locator("[data-stepper-jump-menu]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        await stepperPage.Locator("[data-jump-section='part2']").ClickAsync();
+        await stepperPage.Locator("[data-stepper-jump-menu]").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        bool stepperOverflow = await stepperPage.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > window.innerWidth + 1");
+        Require(!stepperOverflow, "mobile-stepper-horizontal-overflow");
     }
 
     private static async Task CheckWave2ContrastAndFocusRingsAsync(IBrowser browser, string baseOrigin, byte[] definitionBytes)
@@ -761,16 +794,29 @@ internal static class QualificationChecks
             (sel) => {
                 const el = document.querySelector(sel);
                 if (!el) return 0;
-                const parseRgb = (str) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 1;
+                canvas.height = 1;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const parseColor = (str) => {
+                    if (!str || str === 'transparent') return [0, 0, 0, 0];
+                    if (ctx) {
+                        ctx.clearRect(0, 0, 1, 1);
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+                        ctx.fillStyle = str;
+                        ctx.fillRect(0, 0, 1, 1);
+                        const d = ctx.getImageData(0, 0, 1, 1).data;
+                        return [d[0], d[1], d[2], d[3] / 255];
+                    }
                     const m = (str || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
                     if (!m) return [0, 0, 0, 0];
                     return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
                 };
-                const fg = parseRgb(getComputedStyle(el).color);
+                const fg = parseColor(getComputedStyle(el).color);
                 let bg = [255, 255, 255, 1];
                 let cur = el;
                 while (cur) {
-                    const c = parseRgb(getComputedStyle(cur).backgroundColor);
+                    const c = parseColor(getComputedStyle(cur).backgroundColor);
                     if (c[3] > 0.05) { bg = c; break; }
                     cur = cur.parentElement;
                 }
