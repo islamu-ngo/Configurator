@@ -1,6 +1,9 @@
 @using System.Text.Json
+@using Configurator.Browser.Services
 @using Configurator.Core.Definitions
 @using Configurator.Presentation
+@using Microsoft.JSInterop
+@inject IJSRuntime Javascript
 
 @{
     string locale = Form.Locale;
@@ -12,6 +15,10 @@
     string fieldPath = InspectedPath is null ? string.Empty : string.Join('.', InspectedPath.Segments);
     DefinitionFormExperience? selectedExperience = Form.DisplayExperiences.FirstOrDefault(item => item.Id == Form.SelectedExperienceId);
     bool secretsUnlocked = Form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled;
+    FieldSensitivity effectiveSensitivity = state?.Sensitivity ?? FieldSensitivity.Secret;
+    EventCallback copyWireKey = presentation is { HasCopyableWireToken: true }
+        ? EventCallback.Factory.Create(this, () => BrowserArtifactExport.CopyPublicTextAsync(Javascript, presentation.WireToken).AsTask())
+        : default;
 }
 
 <aside class="configuration-inspector-pane"
@@ -21,10 +28,6 @@
        lang="@locale"
        dir="@(rtl ? "rtl" : "ltr")"
        @onkeydown="HandleKeyDownAsync">
-    <div class="configuration-inspector-pane__header">
-        <h3>@T("InspectorPaneLabel", locale)</h3>
-        <AppButton Variant="Variant.Text" OnClick="CloseRequested" data-action="close-inspector-pane" aria-label="@T("InspectorCloseHelp", locale)">@T("Close", locale)</AppButton>
-    </div>
     @if (presentation is null || InspectedPath is null)
     {
         <section class="configuration-inspector-pane__overview" data-workspace-overview aria-labelledby="inspector-workspace-overview-heading">
@@ -58,75 +61,15 @@
     }
     else
     {
-        <p data-help-title><strong>@presentation.Title</strong></p>
-        @if (!string.IsNullOrWhiteSpace(presentation.Description))
-        {
-            <p data-help-description>@presentation.Description</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(presentation.Instructions))
-        {
-            <p data-help-instructions>@presentation.Instructions</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(presentation.DeprecationGuidance))
-        {
-            <p data-deprecation-guidance>@presentation.DeprecationGuidance</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(presentation.ControllerImpactSummary))
-        {
-            <p data-controller-impact>@presentation.ControllerImpactSummary</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(presentation.IfOmittedDisplay))
-        {
-            <p data-if-omitted>@presentation.IfOmittedDisplay</p>
-        }
-        @if (presentation.Links.Count > 0)
-        {
-            <ul>
-                @foreach (var link in presentation.Links)
-                {
-                    <li><a href="@link.Url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">@link.Title<span class="sr-only"> @T("NewTab", locale)</span></a></li>
-                }
-            </ul>
-        }
-        @if (presentation.Choices.Any(choice => !string.IsNullOrWhiteSpace(choice.Explanation)))
-        {
-            <dl data-choice-explanations>
-                @foreach (var choice in presentation.Choices.Where(choice => !string.IsNullOrWhiteSpace(choice.Explanation)))
-                {
-                    <dt>@choice.Label</dt><dd>@choice.Explanation</dd>
-                }
-            </dl>
-        }
-        <dl class="configuration-inspector-pane__facts">
-            <dt>@T("InspectorDefinitionPath", locale)</dt><dd><code dir="ltr" data-definition-path>@fieldPath</code></dd>
-            @if (schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("type", out var typeProp))
-            {
-                <dt>@T("InspectorDeclaredType", locale)</dt><dd><bdi dir="ltr">@(typeProp.ValueKind == JsonValueKind.Array ? string.Join(" / ", typeProp.EnumerateArray().Select(item => item.GetString())) : typeProp.GetString())</bdi></dd>
-            }
-            @if (!string.IsNullOrWhiteSpace(presentation.Units))
-            {
-                <dt>@T("InspectorUnits", locale)</dt><dd data-help-units>@presentation.Units</dd>
-            }
-            @if (state is not null)
-            {
-                <dt>@T("InspectorSensitivity", locale)</dt><dd><bdi dir="ltr">@state.Sensitivity.ToString().ToLowerInvariant()</bdi></dd>
-            }
-        </dl>
-        @if (bindings.ArtifactIds.Count > 0)
-        {
-            <section aria-label="@T("InspectorOutputBindings", locale)">
-                <h4>@T("InspectorOutputBindings", locale)</h4>
-                <p>@T("InspectorArtifactIds", locale) <code dir="ltr">@string.Join(", ", bindings.ArtifactIds)</code></p>
-                <ul>
-                    @foreach (string key in bindings.BindingKeys)
-                    {
-                        <li><code dir="ltr" data-output-key>@key</code></li>
-                    }
-                </ul>
-                <p class="form-help">@T("InspectorBindingsBoundary", locale)</p>
-            </section>
-        }
-        <p class="form-help">@T("InspectorPublicBoundary", locale)</p>
+        <ConfigurationFieldMetadataView EffectiveSensitivity="@effectiveSensitivity"
+                                        Schema="schema"
+                                        Presentation="presentation"
+                                        FieldPath="@fieldPath"
+                                        OutputArtifactIds="bindings.ArtifactIds"
+                                        BindingKeys="bindings.BindingKeys"
+                                        OnCopyWireKey="copyWireKey"
+                                        Locale="@locale"
+                                        ShowTitleHeading="true" />
     }
 </aside>
 
@@ -139,8 +82,15 @@
     [Parameter] public string? CurrentSectionDescription { get; set; }
     [Parameter] public EventCallback CloseRequested { get; set; }
 
+    private (DefinitionFormModel? Form, DefinitionPath? Path, long Revision, string Locale, string? SectionTitle, string? SectionDescription) _rendered;
+    private (DefinitionFormModel? Form, DefinitionPath? Path, long Revision, string Locale, string? SectionTitle, string? SectionDescription) State =>
+        (Form, InspectedPath, ProjectionRevision, Locale, CurrentSectionTitle, CurrentSectionDescription);
+
+    protected override bool ShouldRender() => !_rendered.Equals(State);
+    protected override void OnAfterRender(bool firstRender) => _rendered = State;
+
     private Task HandleKeyDownAsync(KeyboardEventArgs args) =>
-        args.Key == "Escape" ? CloseRequested.InvokeAsync() : Task.CompletedTask;
+        args.Key == "Escape" && CloseRequested.HasDelegate ? CloseRequested.InvokeAsync() : Task.CompletedTask;
 
     private static string T(string key, string locale) => BrowserStrings.Get(key, locale);
 }

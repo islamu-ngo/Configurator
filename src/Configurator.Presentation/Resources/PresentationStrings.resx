@@ -76,7 +76,17 @@
   <data name="SecretGenerationPolicyInvalid" xml:space="preserve"><value>Keep all schema-required character classes enabled and available.</value></data>
   <data name="SecretGenerationEntropyInsufficient" xml:space="preserve"><value>Increase length or enabled characters to reach at least 128 bits of entropy.</value></data>
   <data name="IfOmittedFormat" xml:space="preserve"><value>If omitted: {0}</value></data>
-  <data name="ControllerImpactSummary" xml:space="preserve"><value>Controls {0} settings across {1} sections</value></data>
+  <data name="ControllerImpactSummary" xml:space="preserve"><value>Affects {0} settings across {1} sections</value></data>
+  <data name="ControllerImpactSettingsOne" xml:space="preserve"><value>Affects 1 setting</value></data>
+  <data name="ControllerImpactSettingsTwo" xml:space="preserve"><value>Affects 2 settings</value></data>
+  <data name="ControllerImpactSettingsFew" xml:space="preserve"><value>Affects {0} settings</value></data>
+  <data name="ControllerImpactSettingsMany" xml:space="preserve"><value>Affects {0} settings</value></data>
+  <data name="ControllerImpactSettingsOther" xml:space="preserve"><value>Affects {0} settings</value></data>
+  <data name="ControllerImpactSectionsTwo" xml:space="preserve"><value>across 2 sections</value></data>
+  <data name="ControllerImpactSectionsFew" xml:space="preserve"><value>across {0} sections</value></data>
+  <data name="ControllerImpactSectionsMany" xml:space="preserve"><value>across {0} sections</value></data>
+  <data name="ControllerImpactSectionsOther" xml:space="preserve"><value>across {0} sections</value></data>
+  <data name="ControllerImpactWithSections" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="RedactedValue" xml:space="preserve"><value>••••••••</value></data>
   <data name="PrivateMapEntryLabel" xml:space="preserve"><value>Protected entry #{0}</value></data>
   <data name="BooleanTrueDefault" xml:space="preserve"><value>Yes</value></data>

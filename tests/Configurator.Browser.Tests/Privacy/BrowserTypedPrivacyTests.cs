@@ -76,7 +76,10 @@ public sealed class BrowserTypedPrivacyTests
         await component.Find("[data-field='settings.ordinary'] input").InputAsync(new ChangeEventArgs { Value = "" });
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("ordinary").GetRawText()).IsEqualTo("\"\"");
-        await Assert.That(component.Find("[data-field='settings.secret'] .configuration-field-actions__menu button").HasAttribute("disabled")).IsTrue();
+        var (secretMenu, secretIdentity) = await BrowserFixture.OpenFieldActionsAsync(context, component, "settings.secret");
+        await Assert.That(secretMenu.FindAll("[data-action='copy-wire-key']")).Count().IsEqualTo(1);
+        await Assert.That(secretMenu.FindAll($"[data-omit-owner='{secretIdentity}']")).IsEmpty();
+        await Assert.That(secretMenu.Find("[data-action='reset']").ClassList).Contains("mud-disabled");
         await BrowserFixture.OmitAsync(context, component, "settings.ordinary");
         await Assert.That(form.Snapshot().Values["settings"].GetRawText()).IsEqualTo("{}");
     }

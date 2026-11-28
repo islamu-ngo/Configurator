@@ -39,12 +39,24 @@
                       data-field-origin="@CompactFieldOrigin"
                       aria-label="@CompactStatusLabel">@CompactStatusLabel</span>
             </span>
-            <div class="configuration-setting-row__actions" data-field-actions-id="@ControlId">
-                <button type="button" class="configuration-field-help__trigger"
-                        aria-label="@HelpButtonTitle" data-action="field-help"
-                        @onclick="OpenHelpAsync">
-                    <span class="configuration-field-help__glyph" aria-hidden="true">?</span>
-                </button>
+            <div class="configuration-setting-row__actions">
+                <ConfigurationFieldActions Locale="@Form.Locale"
+                                           Schema="Schema"
+                                           Presentation="_presentation"
+                                           EffectiveSensitivity="@EffectiveSensitivity"
+                                           Path="Path"
+                                           ControlId="@ControlId"
+                                           Title="@Title"
+                                           Required="@required"
+                                           InputRevision="actionRevision"
+                                           Facts="correctionFacts"
+                                           SecretsEnabled="@SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
             </div>
         </div>
         <div class="configuration-setting-row__locked">
@@ -91,41 +103,25 @@
                 {
                     <span class="configuration-field__badge configuration-field__badge--controller" data-controller-impact>@_presentation.ControllerImpactSummary</span>
                 }
-                @if (_presentation is { HasCopyableWireToken: false } && Path.Count > 0 && Title != Path[^1] && !IsDynamicPrivateMapEntry)
-                {
-                    <code class="configuration-field__key" dir="ltr">@Path[^1]</code>
-                }
             </label>
-            @if (_presentation is { HasCopyableWireToken: true })
-            {
-                <span class="configuration-setting-row__key-row">
-                    @if (Title != _presentation.WireToken || _presentation.SecondaryLabel is not null)
-                    {
-                        <code class="configuration-field__key" dir="ltr" data-wire-key>@_presentation.WireToken</code>
-                    }
-                    <button type="button" class="configuration-field__copy-key" data-action="copy-wire-key"
-                            aria-label="@UiFormat("WireKeyCopyTitle", _presentation.WireToken)"
-                            @onclick="CopyWireKeyAsync">@Ui("CopyWireKey")</button>
-                </span>
-            }
-            <div class="configuration-setting-row__actions" data-field-actions-id="@ControlId">
-                <button type="button" class="configuration-field-help__trigger"
-                        aria-label="@HelpButtonTitle" data-action="field-help"
-                        @onclick="OpenHelpAsync">
-                    <span class="configuration-field-help__glyph" aria-hidden="true">?</span>
-                </button>
-                @if (correctionFacts.CanReset)
-                {
-                    <button type="button" class="configuration-setting-row__action" data-action="reset"
-                            aria-label="@UiFormat("ResetField", Title)"
-                            @onclick="() => Reset(actionForm, actionPath, actionRevision, actionGeneration)">@Ui("Reset")</button>
-                }
-                @if (!required && correctionFacts.CanOmit && canEdit)
-                {
-                    <button type="button" class="configuration-setting-row__action" data-action="omit" data-omit-owner="@ControlId"
-                            aria-label="@UiFormat("OmitField", Title)"
-                            @onclick="() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration)">@Ui("Omit")</button>
-                }
+            <div class="configuration-setting-row__actions">
+                <ConfigurationFieldActions Locale="@Form.Locale"
+                                           Schema="Schema"
+                                           Presentation="_presentation"
+                                           EffectiveSensitivity="@EffectiveSensitivity"
+                                           Path="Path"
+                                           ControlId="@ControlId"
+                                           Title="@Title"
+                                           Required="@required"
+                                           InputRevision="actionRevision"
+                                           Facts="correctionFacts"
+                                           SecretsEnabled="@SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
             </div>
         </div>
         @if (!string.IsNullOrWhiteSpace(_presentation?.DeprecationGuidance))
@@ -254,7 +250,6 @@
         @if (HasHelp(isMasked))
         {
             <p id="@(ControlId + "-help")" class="configuration-setting-row__help">
-                @Help
                 @if (InputPurposeHelp is { } purposeHelp) { <span>@purposeHelp</span> }
                 @if (IsMultilineSecret) { <span>@Ui("SecretMultilineHelp")</span> }
             </p>

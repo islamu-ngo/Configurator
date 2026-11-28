@@ -1,0 +1,80 @@
+.accessible-badge-tooltip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+}
+
+.accessible-badge-tooltip__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-block-size: 1.75rem;
+    padding: 3px 10px;
+    border: 1px solid var(--isl-color-border);
+    border-radius: var(--isl-radius-full);
+    background: var(--isl-surface-card);
+    color: var(--isl-color-text);
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: help;
+    transition: border-color var(--isl-duration-fast) var(--isl-ease-standard),
+                background-color var(--isl-duration-fast) var(--isl-ease-standard);
+}
+
+.accessible-badge-tooltip__badge ::deep .accessible-badge-tooltip__icon {
+    font-size: .9375rem;
+    flex-shrink: 0;
+}
+
+.accessible-badge-tooltip__badge--primary {
+    border-color: color-mix(in oklch, var(--isl-color-primary) 35%, var(--isl-color-border));
+    background: var(--isl-color-primary-soft);
+    color: var(--isl-color-text);
+}
+
+.accessible-badge-tooltip__badge--secret {
+    border-color: var(--isl-color-warning-border);
+    background: var(--isl-color-warning-container);
+    color: var(--isl-color-text);
+}
+
+.accessible-badge-tooltip__badge:hover {
+    border-color: var(--isl-color-border-strong);
+}
+
+.accessible-badge-tooltip__badge:focus-visible {
+    outline: 2px solid var(--isl-focus-ring);
+    outline-offset: 2px;
+}
+
+/* Flush top padding keeps pointer hover continuous (WCAG 1.4.13 Hoverable) with zero gap. */
+.accessible-badge-tooltip__popup {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    z-index: 30;
+    padding-block-start: 6px;
+    inline-size: max-content;
+    max-inline-size: min(18rem, 78vw);
+}
+
+.accessible-badge-tooltip__popup[hidden] {
+    display: none;
+}
+
+.accessible-badge-tooltip__surface {
+    display: block;
+    padding: var(--isl-space-2) var(--isl-space-3);
+    border: 1px solid var(--isl-color-border-strong);
+    border-radius: var(--isl-radius-sm);
+    background: var(--isl-surface-elevated);
+    color: var(--isl-color-text);
+    box-shadow: var(--isl-shadow-md);
+    font-size: .75rem;
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: normal;
+}

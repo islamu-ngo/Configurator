@@ -1,6 +1,7 @@
 namespace Configurator.Browser.Components.Common;
 
 using Configurator.Core.Definitions;
+using Configurator.Presentation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -11,6 +12,8 @@ using MudBlazor;
 public sealed class AppSelectField : MudSelect<string>
 {
     [Parameter] public DefinitionNode ChoiceSchema { get; set; } = null!;
+    [Parameter] public WorkspaceNamingMode NamingMode { get; set; }
+    [Parameter] public string Locale { get; set; } = "en";
     private bool _suppressParameterRender;
 
     public override Task SetParametersAsync(ParameterView parameters)
@@ -24,6 +27,8 @@ public sealed class AppSelectField : MudSelect<string>
                     || !UserAttributes.TryGetValue(item.Key, out object? current) || !Equals(current, item.Value)) == true);
         _suppressParameterRender = !(attributesChanged
             || parameters.TryGetValue<DefinitionNode>(nameof(ChoiceSchema), out var schema) && !ReferenceEquals(ChoiceSchema, schema)
+            || Changed(nameof(NamingMode), NamingMode)
+            || Changed(nameof(Locale), Locale)
             || Changed(nameof(Value), Value)
             || Changed(nameof(InputId), InputId)
             || Changed(nameof(Disabled), Disabled)

@@ -2,18 +2,32 @@
 @using Configurator.Presentation
 
 <span class="configuration-field-actions">
-    <ConfigurationFieldHelp Locale="@Locale" Schema="Schema.Keywords" Presentation="Presentation" Title="@PublicTitle" FieldPath="@string.Join(" / ", Path)"
-                            SecretsEnabled="@SecretsEnabled" GetBindings="CurrentBindings" />
+    <ConfigurationFieldHelp Locale="@Locale"
+                            Schema="Schema.Keywords"
+                            Presentation="Presentation"
+                            EffectiveSensitivity="@EffectiveSensitivity"
+                            Title="@PublicTitle"
+                            FieldPath="@string.Join(" / ", Path)"
+                            SecretsEnabled="@SecretsEnabled"
+                            OnCopyWireKey="OnCopyWireKey"
+                            GetBindings="CurrentBindings" />
     <span class="configuration-field-actions__menu" data-field-actions-id="@ControlId">
         @if (_menuRequested)
         {
-            <MudMenu Disabled="@(!Facts.CanEdit && !Facts.CanReset)" Open="_menuOpen" OpenChanged="MenuOpenChanged">
+            <MudMenu Disabled="@MenuDisabled" Open="_menuOpen" OpenChanged="MenuOpenChanged">
                 <ActivatorContent Context="menu">
                     <MudIconButton @ref="_menuActivator" Icon="@Icons.Material.Outlined.MoreVert" Size="Size.Small"
                                    aria-label="@UiFormat("FieldActions", PublicTitle)" aria-haspopup="menu" aria-expanded="@(_menuOpen ? "true" : "false")"
-                                   Disabled="@(!Facts.CanEdit && !Facts.CanReset)" OnClick="menu.ToggleAsync" />
+                                   Disabled="@MenuDisabled" OnClick="menu.ToggleAsync" />
                 </ActivatorContent>
                 <ChildContent>
+                    @if (HasCopyableWireKey)
+                    {
+                        <MudMenuItem OnClick="() => OnCopyWireKey.InvokeAsync()"
+                                     data-action="copy-wire-key"
+                                     role="menuitem"
+                                     aria-label="@UiFormat("WireKeyCopyTitle", Presentation!.WireToken)">@Ui("CopyWireKey")</MudMenuItem>
+                    }
                     <MudMenuItem OnClick="() => OnReset.InvokeAsync()" Disabled="@(!Facts.CanReset)"
                                  data-action="reset" role="menuitem">@UiFormat("ResetField", PublicTitle)</MudMenuItem>
                     @if (Facts.CanApplySuggestion)
@@ -37,7 +51,7 @@
         else
         {
             <button type="button" class="configuration-field-actions__trigger" aria-label="@UiFormat("FieldActions", PublicTitle)"
-                    aria-haspopup="menu" aria-expanded="false" disabled="@(!Facts.CanEdit && !Facts.CanReset)" @onclick="OpenMenu">
+                    aria-haspopup="menu" aria-expanded="false" disabled="@MenuDisabled" @onclick="OpenMenu">
                 <MudIcon Icon="@Icons.Material.Outlined.MoreVert" Size="Size.Small" aria-hidden="true" />
             </button>
         }
@@ -47,6 +61,7 @@
 @code {
     [Parameter, EditorRequired] public DefinitionNode Schema { get; set; } = null!;
     [Parameter] public DefinitionEditorPresentation? Presentation { get; set; }
+    [Parameter] public FieldSensitivity EffectiveSensitivity { get; set; } = FieldSensitivity.Secret;
     [Parameter, EditorRequired] public IReadOnlyList<string> Path { get; set; } = [];
     [Parameter, EditorRequired] public string ControlId { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
@@ -55,48 +70,65 @@
     [Parameter] public bool SecretsEnabled { get; set; }
     [Parameter] public string Locale { get; set; } = "en";
     [Parameter] public long InputRevision { get; set; }
+    [Parameter] public EventCallback OnCopyWireKey { get; set; }
     [Parameter] public EventCallback OnOmit { get; set; }
     [Parameter] public EventCallback OnReset { get; set; }
     [Parameter] public EventCallback OnSuggest { get; set; }
     [Parameter] public EventCallback OnNull { get; set; }
     [Parameter] public Func<(IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys)>? GetBindings { get; set; }
+
     private bool _menuRequested;
     private bool _menuOpen;
     private bool _focusMenuActivator;
     private MudIconButton? _menuActivator;
     private DefinitionEditorPresentation? _renderedPresentation;
-    private (DefinitionNode Schema, string ControlId, string Title, string Path, bool Required, DefinitionFieldValidation Facts, bool SecretsEnabled, bool MenuRequested, bool MenuOpen, long InputRevision, string Locale) _rendered;
-    private (DefinitionNode Schema, string ControlId, string Title, string Path, bool Required, DefinitionFieldValidation Facts, bool SecretsEnabled, bool MenuRequested, bool MenuOpen, long InputRevision, string Locale) RenderState =>
-        (Schema, ControlId, PublicTitle, string.Join(" / ", Path), Required, Facts, SecretsEnabled, _menuRequested, _menuOpen, InputRevision, Locale);
+    private (DefinitionNode Schema, FieldSensitivity EffectiveSensitivity, bool HasCopyableWireKey, string ControlId, string Title, string Path, bool Required, DefinitionFieldValidation Facts, bool SecretsEnabled, bool MenuRequested, bool MenuOpen, long InputRevision, string Locale) _rendered;
+
+    private bool HasCopyableWireKey => Presentation is { HasCopyableWireToken: true } && OnCopyWireKey.HasDelegate;
+    private bool MenuDisabled => !Facts.CanEdit && !Facts.CanReset && !HasCopyableWireKey;
+
+    private (DefinitionNode Schema, FieldSensitivity EffectiveSensitivity, bool HasCopyableWireKey, string ControlId, string Title, string Path, bool Required, DefinitionFieldValidation Facts, bool SecretsEnabled, bool MenuRequested, bool MenuOpen, long InputRevision, string Locale) RenderState =>
+        (Schema, EffectiveSensitivity, HasCopyableWireKey, ControlId, PublicTitle, string.Join(" / ", Path), Required, Facts, SecretsEnabled, _menuRequested, _menuOpen, InputRevision, Locale);
+
     protected override bool ShouldRender() => !_rendered.Equals(RenderState) ||
         !ConfigurationFieldHelp.SamePublicMetadata(_renderedPresentation, Presentation);
+
     protected override void OnAfterRender(bool firstRender)
     {
         _rendered = RenderState;
         _renderedPresentation = Presentation;
     }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_focusMenuActivator) return;
         _focusMenuActivator = false;
         await _menuActivator!.FocusAsync();
     }
+
     private (IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys) CurrentBindings() =>
         GetBindings?.Invoke() ?? (Array.Empty<string>(), Array.Empty<string>());
+
     private void OpenMenu()
     {
         _menuRequested = true;
         _menuOpen = true;
         _focusMenuActivator = true;
     }
+
     private void MenuOpenChanged(bool open)
     {
         _menuOpen = open;
         if (!open) _focusMenuActivator = true;
     }
+
     private string OmissionLabel => Schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
         ? UiFormat("OmitFieldAndChildren", PublicTitle) : UiFormat("OmitField", PublicTitle);
+
+    private string Ui(string key) => BrowserStrings.Get(key, Locale);
+
     private string UiFormat(string key, params object[] values) =>
-        string.Format(System.Globalization.CultureInfo.GetCultureInfo(Locale), BrowserStrings.Get(key, Locale), values);
+        string.Format(System.Globalization.CultureInfo.GetCultureInfo(Locale), Ui(key), values);
+
     private string PublicTitle => Presentation?.Title ?? Title;
 }

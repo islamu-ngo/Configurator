@@ -1,8 +1,6 @@
 namespace Configurator.Browser.Components.Configuration;
 
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Configurator.Browser.Resources;
 using Configurator.Browser.Services;
@@ -11,7 +9,6 @@ using Configurator.Presentation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
-using MudBlazor;
 
 /// <summary>
 /// Lightweight semantic HTML5 control row for scalar, choice, and toggle settings in continuous views.
@@ -20,7 +17,6 @@ using MudBlazor;
 public partial class ConfigurationSettingRow
 {
     [Inject] private IJSRuntime Javascript { get; set; } = null!;
-    [Inject] private IDialogService Dialogs { get; set; } = null!;
     [Parameter, EditorRequired] public DefinitionFormModel Form { get; set; } = null!;
     [Parameter, EditorRequired] public DefinitionNode Schema { get; set; } = null!;
     [Parameter, EditorRequired] public IReadOnlyList<string> Path { get; set; } = [];
@@ -37,6 +33,7 @@ public partial class ConfigurationSettingRow
     [CascadingParameter(Name = "WorkspaceConsentAction")] public EventCallback RequestSecretConsent { get; set; }
     [CascadingParameter(Name = "OnFieldFocused")] public Action<DefinitionPath>? OnFieldFocused { get; set; }
     [CascadingParameter(Name = "OnWorkspaceKeyDown")] public Func<KeyboardEventArgs, Task>? OnWorkspaceKeyDown { get; set; }
+    [CascadingParameter(Name = "SuggestionReviewRequested")] private EventCallback<DefinitionPath> SuggestionReviewRequested { get; set; }
 
     private ElementReference _controlElement;
     private DefinitionFieldInput? _rootInput;
@@ -81,17 +78,11 @@ public partial class ConfigurationSettingRow
     private bool _invalid;
     private bool _secretRevealed;
     private long _secretRevision = -1;
-    private IDialogReference? _helpDialog;
-    private bool _helpOpening;
-    private long _helpGeneration;
     private bool _selfRenderRequested;
     private bool _disposed;
     private Func<(IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys)>? _getBindingsDelegate;
 
-    private string HelpButtonTitle => ConfigurationFieldHelp.FormatHelpTitle(Form.Locale, Title);
-
     private string FieldKey => string.Join('.', Path);
-    private string FieldPathLabel => string.Join(" / ", Path);
     private string ControlId => string.IsNullOrEmpty(Identity) ? "row-" + FieldKey : Identity;
     private DefinitionPath EditorPath => Location;
     private string Ui(string key) => BrowserStrings.Get(key, Form.Locale);
@@ -106,6 +97,9 @@ public partial class ConfigurationSettingRow
     private bool SecretsEnabled => Form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled;
     private bool IsSecret => InheritedSecret || DefinitionSensitivityPolicy.DeclaresSecret(Schema)
         || (Path.Count == 1 && DefinitionSensitivityPolicy.DeclaresSecret(Form.Definition.Configuration));
+    private FieldSensitivity EffectiveSensitivity => IsSecret
+        ? FieldSensitivity.Secret
+        : Form.GetEditorState(EditorPath)?.Sensitivity ?? FieldSensitivity.Public;
     private bool IsMasked => CorrectionFacts.RequiresMasking;
     private bool IsMultilineSecret => Schema.Secret is { Kind: DefinitionSecretKind.PrivateKey, Encoding: DefinitionSecretEncoding.Pkcs8Pem };
     private bool IsRetainedByProfile => Form.BrowserProfile?.RetainedPaths.Any(retained =>
@@ -114,8 +108,6 @@ public partial class ConfigurationSettingRow
 
     private string Title => TitleOverride ?? _presentation?.Title
         ?? (Schema.Keywords.TryGetProperty("title", out var value) ? value.GetString()! : Ui("FieldItem"));
-    private string? Help => _presentation?.Instructions ?? _presentation?.Description
-        ?? (Schema.Keywords.TryGetProperty("description", out var value) ? value.GetString() : null);
 
     private bool HasChoices => Schema.Keywords.TryGetProperty("enum", out _);
     private JsonElement Choices => Schema.Keywords.GetProperty("enum");
@@ -126,8 +118,6 @@ public partial class ConfigurationSettingRow
     private bool IsMultilineWidget => !IsMasked && Schema.JsonType == "string"
         && _presentation?.Widget is DefinitionFieldWidget.MultiLine or DefinitionFieldWidget.Markdown or DefinitionFieldWidget.Code;
     private int ResolvedRows => _presentation?.Rows is > 0 and <= 64 ? _presentation.Rows.Value : 4;
-    private bool IsDynamicPrivateMapEntry => IsSecret && Path.Count > 1 && Form.GetEditorSchema(EditorPath)?.Keywords is not null &&
-        _presentation?.HasCopyableWireToken == false && Path[^1] == TitleOverride;
 
     private string InputModeToken => Schema.JsonType switch
     {
@@ -224,7 +214,7 @@ public partial class ConfigurationSettingRow
     };
 
     private bool HasHelp(bool isMasked) =>
-        !string.IsNullOrWhiteSpace(Help) || InputPurposeHelp is not null || (isMasked && IsMultilineSecret);
+        InputPurposeHelp is not null || (isMasked && IsMultilineSecret);
 
     private bool HasError(string error) => _invalid || error.Length > 0;
     private string ErrorMessage(string error) => _invalid ? Ui("FieldInputTypeInvalid") : error;
@@ -352,9 +342,6 @@ public partial class ConfigurationSettingRow
         {
             ++_controlGeneration;
             ++_actionGeneration;
-            ++_helpGeneration;
-            _helpDialog?.Close();
-            _helpDialog = null;
             _invalid = false;
             _secretRevealed = false;
             _rootInput = Path.Count == 1 ? Form.GetFieldEditor(Path[0]).Input : null;
@@ -553,6 +540,28 @@ public partial class ConfigurationSettingRow
         _invalid = false;
     }
 
+    private Task Suggest(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
+    {
+        if (!IsCurrentAction(form, path, revision, generation) || !CorrectionFacts.CanApplySuggestion) return Task.CompletedTask;
+        if (Schema.PresentationMetadata.SuggestedSource is not null)
+        {
+            if (!SuggestionReviewRequested.HasDelegate) throw new InvalidOperationException("suggestion-review-owner-missing");
+            return SuggestionReviewRequested.InvokeAsync(EditorPath);
+        }
+        Form.ApplySuggestion(EditorPath);
+        _selfRenderRequested = true;
+        _invalid = false;
+        return Task.CompletedTask;
+    }
+
+    private void SupplyNull(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
+    {
+        if (!IsCurrentAction(form, path, revision, generation) || !CorrectionFacts.CanSetNull) return;
+        Form.SetNull(EditorPath);
+        _selfRenderRequested = true;
+        _invalid = false;
+    }
+
     private void SetSecretRevealed(bool revealed)
     {
         _selfRenderRequested = true;
@@ -577,36 +586,7 @@ public partial class ConfigurationSettingRow
     private async Task CopyWireKeyAsync()
     {
         if (_disposed || _presentation is not { HasCopyableWireToken: true } presentation) return;
-        await using var export = new BrowserArtifactExport(Javascript);
-        byte[] bytes = Encoding.UTF8.GetBytes(presentation.WireToken);
-        try
-        {
-            export.SetOutput(bytes);
-            await export.CopyAsync();
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(bytes);
-        }
-    }
-
-    private async Task OpenHelpAsync()
-    {
-        if (_disposed || _helpOpening) return;
-        _helpOpening = true;
-        long generation = _helpGeneration;
-        try
-        {
-            var dialog = await ConfigurationFieldHelp.OpenInspectorAsync(
-                Dialogs, Schema.Keywords, Form.Locale, _presentation, Title, FieldPathLabel,
-                null, null, null, GetBindingsDelegate);
-            if (_disposed || generation != _helpGeneration) dialog.Close();
-            else _helpDialog = dialog;
-        }
-        finally
-        {
-            _helpOpening = false;
-        }
+        await BrowserArtifactExport.CopyPublicTextAsync(Javascript, presentation.WireToken);
     }
 
     public void Dispose()
@@ -615,9 +595,6 @@ public partial class ConfigurationSettingRow
         _disposed = true;
         ++_controlGeneration;
         ++_actionGeneration;
-        ++_helpGeneration;
-        _helpDialog?.Close();
-        _helpDialog = null;
         _invalid = false;
         _secretRevealed = false;
         _rootInput = null;

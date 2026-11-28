@@ -1,0 +1,236 @@
+@using System.Text.Json
+@using Configurator.Browser.Components.Common
+@using Configurator.Browser.Resources
+@using Configurator.Core.Definitions
+@using Configurator.Presentation
+
+@{
+    bool isSecret = EffectiveSensitivity != FieldSensitivity.Public;
+    (string typeValue, string typeIcon, string typeLabelKey, string typeTooltipKey) = ResolveTypeBadge();
+    string? rawType = ResolveRawType();
+    string? description = PublicDescription;
+    string? instructions = Instructions;
+    string? units = Units;
+    IReadOnlyList<DefinitionGuidanceLink> links = Links;
+    var choiceExplanations = ChoiceExplanations.ToArray();
+    bool hasCopyableWire = Presentation is { HasCopyableWireToken: true };
+}
+
+<div class="configuration-metadata" lang="@Locale" dir="@(IsRtl ? "rtl" : "ltr")">
+    @if (ShowTitleHeading && !string.IsNullOrWhiteSpace(PublicTitle))
+    {
+        <p class="configuration-metadata__title" data-help-title><strong>@PublicTitle</strong></p>
+    }
+
+    @if (PublicSchema.ValueKind == JsonValueKind.Object)
+    {
+        <div class="configuration-metadata__badges">
+            <AccessibleBadgeTooltip Kind="type"
+                                    Value="@typeValue"
+                                    Tone="neutral"
+                                    Icon="@typeIcon"
+                                    Label="@T(typeLabelKey)"
+                                    Description="@T(typeTooltipKey)" />
+            <AccessibleBadgeTooltip Kind="privacy"
+                                    Value="@(isSecret ? "secret" : "standard")"
+                                    Tone="@(isSecret ? "secret" : "neutral")"
+                                    Icon="@(isSecret ? Icons.Material.Outlined.Lock : Icons.Material.Outlined.Visibility)"
+                                    Label="@T(isSecret ? "BadgePrivacySecret" : "BadgePrivacyStandard")"
+                                    Description="@T(isSecret ? "BadgePrivacySecretTooltip" : "BadgePrivacyStandardTooltip")" />
+            @if (!string.IsNullOrWhiteSpace(units))
+            {
+                <span class="configuration-metadata__unit-pill" data-help-units>@units</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Presentation?.ControllerImpactSummary))
+            {
+                <AccessibleBadgeTooltip Kind="impact"
+                                        Value="controller"
+                                        Tone="primary"
+                                        Icon="@Icons.Material.Outlined.AccountTree"
+                                        Label="@Presentation.ControllerImpactSummary"
+                                        Description="@T("BadgeImpactTooltip")"
+                                        BadgeAttributes="@ImpactBadgeAttributes" />
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(description))
+        {
+            <p class="configuration-metadata__lead" data-help-description>@description</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            <p class="configuration-metadata__instructions" data-help-instructions>@instructions</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Presentation?.DeprecationGuidance))
+        {
+            <p class="configuration-metadata__notice" data-deprecation-guidance>@Presentation.DeprecationGuidance</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Presentation?.IfOmittedDisplay))
+        {
+            <p class="configuration-metadata__default" data-if-omitted>@Presentation.IfOmittedDisplay</p>
+        }
+        @if (links.Count > 0)
+        {
+            <ul class="configuration-metadata__links">
+                @foreach (DefinitionGuidanceLink link in links)
+                {
+                    <li>
+                        <a href="@link.Url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+                            @link.Title<span class="sr-only"> @T("NewTab")</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (choiceExplanations.Length > 0)
+        {
+            <section class="configuration-metadata__options" aria-label="@T("FieldHelpOptionsHeading")">
+                <h4 class="configuration-metadata__section-heading">@T("FieldHelpOptionsHeading")</h4>
+                <dl class="configuration-metadata__choices" data-choice-explanations>
+                    @foreach (var choice in choiceExplanations)
+                    {
+                        <div class="configuration-metadata__choice-item">
+                            <dt>@choice.Label</dt>
+                            <dd>@choice.Explanation</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        }
+    }
+    else
+    {
+        <p class="configuration-metadata__lead">@T("InspectorDetailHelp")</p>
+    }
+
+    <details class="configuration-metadata__technical" data-technical-details>
+        <summary>@T("TechnicalDetailsSummary")</summary>
+        <div class="configuration-metadata__technical-body">
+            @if (PublicSchema.ValueKind == JsonValueKind.Object)
+            {
+                <dl class="configuration-metadata__facts">
+                    <dt>@T("InspectorDefinitionPath")</dt>
+                    <dd><code dir="ltr" data-definition-path>@FieldPath</code></dd>
+                    @if (!string.IsNullOrWhiteSpace(rawType))
+                    {
+                        <dt>@T("InspectorDeclaredType")</dt>
+                        <dd><bdi dir="ltr">@rawType</bdi></dd>
+                    }
+                    <dt>@T("InspectorSensitivity")</dt>
+                    <dd><bdi dir="ltr">@(isSecret ? "secret" : "public")</bdi></dd>
+                    @if (hasCopyableWire)
+                    {
+                        <dt>@T("InspectorWireKey")</dt>
+                        <dd class="configuration-metadata__wire-cell">
+                            <code dir="ltr" data-wire-key>@Presentation!.WireToken</code>
+                            @if (OnCopyWireKey.HasDelegate)
+                            {
+                                <button type="button"
+                                        class="configuration-metadata__copy-btn"
+                                        data-action="copy-wire-key"
+                                        aria-label="@Format("WireKeyCopyTitle", Presentation.WireToken)"
+                                        @onclick="OnCopyWireKey">
+                                    @T("CopyWireKey")
+                                </button>
+                            }
+                        </dd>
+                    }
+                </dl>
+            }
+            @if (OutputArtifactIds.Count > 0)
+            {
+                <section class="configuration-metadata__bindings" aria-label="@T("InspectorOutputBindings")">
+                    <h4 class="configuration-metadata__section-heading">@T("InspectorOutputBindings")</h4>
+                    <p class="configuration-metadata__artifacts">@T("InspectorArtifactIds") <code dir="ltr">@string.Join(", ", OutputArtifactIds)</code></p>
+                    <ul class="configuration-metadata__output-chips">
+                        @foreach (string key in BindingKeys)
+                        {
+                            <li><code dir="ltr" data-output-key>@key</code></li>
+                        }
+                    </ul>
+                    <p class="form-help">@T("InspectorBindingsBoundary")</p>
+                </section>
+            }
+            <p class="form-help">@T("InspectorPublicBoundary")</p>
+        </div>
+    </details>
+</div>
+
+@code {
+    private static readonly IReadOnlyDictionary<string, object> ImpactBadgeAttributes =
+        new Dictionary<string, object> { ["data-controller-impact"] = string.Empty };
+
+    [Parameter] public FieldSensitivity EffectiveSensitivity { get; set; } = FieldSensitivity.Secret;
+    [Parameter] public JsonElement Schema { get; set; }
+    [Parameter] public DefinitionEditorPresentation? Presentation { get; set; }
+    [Parameter] public string FieldPath { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<string> OutputArtifactIds { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> BindingKeys { get; set; } = [];
+    [Parameter] public EventCallback OnCopyWireKey { get; set; }
+    [Parameter] public string Locale { get; set; } = "en";
+    [Parameter] public bool ShowTitleHeading { get; set; }
+
+    private bool IsRtl => PresentationStrings.Culture(Locale).TextInfo.IsRightToLeft;
+    private JsonElement PublicSchema => Presentation?.Schema.Keywords ?? Schema;
+    private JsonElement Metadata => PublicSchema.ValueKind == JsonValueKind.Object &&
+        PublicSchema.TryGetProperty("x-configurator", out var metadata) ? metadata : default;
+    private JsonElement Guidance => Metadata.ValueKind == JsonValueKind.Object &&
+        Metadata.TryGetProperty("guidance", out var guidance) ? guidance : default;
+    private string? PublicTitle => Presentation?.Title ?? Text(PublicSchema, "title");
+    private string? PublicDescription => Presentation?.Description ?? Text(PublicSchema, "description");
+    private string? Instructions => Presentation?.Instructions ?? Text(Guidance, "instructions");
+    private string? Units => Presentation?.Units ?? Text(Metadata, "units");
+
+    private IReadOnlyList<DefinitionGuidanceLink> Links => Presentation?.Links ??
+        (Guidance.ValueKind == JsonValueKind.Object && Guidance.TryGetProperty("links", out var links)
+            ? links.EnumerateArray().Select(link => new DefinitionGuidanceLink(
+                link.GetProperty("title").GetString()!, link.GetProperty("url").GetString()!)).ToArray()
+            : Array.Empty<DefinitionGuidanceLink>());
+
+    private IEnumerable<(string Label, string? Explanation)> ChoiceExplanations =>
+        (Presentation is not null
+            ? Presentation.Choices.Select(choice => (choice.Label, choice.Explanation))
+            : Metadata.ValueKind == JsonValueKind.Object && Metadata.TryGetProperty("choices", out var choices)
+                ? choices.EnumerateArray().Select(choice => (
+                    Label: choice.GetProperty("label").GetString()!, Explanation: Text(choice, "explanation")))
+                : Enumerable.Empty<(string Label, string? Explanation)>())
+        .Where(choice => !string.IsNullOrWhiteSpace(choice.Explanation));
+
+    private string? ResolveRawType()
+    {
+        if (PublicSchema.ValueKind != JsonValueKind.Object || !PublicSchema.TryGetProperty("type", out JsonElement typeProp))
+            return null;
+        return typeProp.ValueKind == JsonValueKind.Array
+            ? string.Join(" / ", typeProp.EnumerateArray().Select(item => item.GetString()))
+            : typeProp.GetString();
+    }
+
+    private (string Value, string Icon, string LabelKey, string TooltipKey) ResolveTypeBadge()
+    {
+        if (PublicSchema.ValueKind == JsonValueKind.Object && PublicSchema.TryGetProperty("enum", out _))
+            return ("choice", Icons.Material.Outlined.ListAlt, "BadgeTypeChoice", "BadgeTypeChoiceTooltip");
+
+        string? rawType = ResolveRawType();
+        if (rawType is null)
+            return ("text", Icons.Material.Outlined.TextFields, "BadgeTypeText", "BadgeTypeTextTooltip");
+
+        if (rawType.Contains("boolean", StringComparison.Ordinal))
+            return ("boolean", Icons.Material.Outlined.ToggleOn, "BadgeTypeBoolean", "BadgeTypeBooleanTooltip");
+        if (rawType.Contains("integer", StringComparison.Ordinal) || rawType.Contains("number", StringComparison.Ordinal))
+            return ("number", Icons.Material.Outlined.Tag, "BadgeTypeNumber", "BadgeTypeNumberTooltip");
+        if (rawType.Contains("object", StringComparison.Ordinal))
+            return ("group", Icons.Material.Outlined.FolderOpen, "BadgeTypeGroup", "BadgeTypeGroupTooltip");
+        if (rawType.Contains("array", StringComparison.Ordinal))
+            return ("list", Icons.Material.Outlined.FormatListBulleted, "BadgeTypeList", "BadgeTypeListTooltip");
+        return ("text", Icons.Material.Outlined.TextFields, "BadgeTypeText", "BadgeTypeTextTooltip");
+    }
+
+    private static string? Text(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private string T(string key) => BrowserStrings.Get(key, Locale);
+
+    private string Format(string key, params object[] values) =>
+        string.Format(System.Globalization.CultureInfo.GetCultureInfo(Locale), T(key), values);
+}

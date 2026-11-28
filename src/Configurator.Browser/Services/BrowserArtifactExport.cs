@@ -1,12 +1,30 @@
 namespace Configurator.Browser.Services;
 
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 /// <summary>Owns current private export bytes and revokes browser capabilities on invalidation.</summary>
 public sealed class BrowserArtifactExport(IJSRuntime javascript) : IAsyncDisposable
 {
+    /// <summary>Copies a non-secret public token (such as a schema wire key) through the same bounded clipboard bridge and zeroes transient bytes.</summary>
+    public static async ValueTask CopyPublicTextAsync(IJSRuntime javascript, string value)
+    {
+        ArgumentNullException.ThrowIfNull(javascript);
+        if (string.IsNullOrEmpty(value)) return;
+        await using var export = new BrowserArtifactExport(javascript);
+        byte[] bytes = Encoding.UTF8.GetBytes(value);
+        try
+        {
+            export.SetOutput(bytes);
+            await export.CopyAsync();
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
     private byte[] _bytes = [];
     private long _generation;
     private long _openedGeneration = -1;

@@ -1,11 +1,14 @@
 .configuration-setting-row {
     display: grid;
     gap: var(--isl-space-1);
-    padding-block: var(--isl-space-2);
+    padding-block: var(--isl-space-3);
     padding-inline-start: var(--isl-space-3);
     border-inline-start: 3px solid transparent;
-    border-block-end: 1px solid var(--isl-color-border);
+    border-block-end: 1px solid var(--isl-color-border-subtle);
     min-inline-size: 0;
+}
+.configuration-setting-row:last-child {
+    border-block-end: 0;
 }
 
 .configuration-setting-row[data-field-state="invalid"] {
@@ -54,23 +57,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--isl-space-1);
-}
-
-.configuration-setting-row__action {
-    min-block-size: 1.75rem;
-    padding: 0 var(--isl-space-2);
-    border: 1px solid var(--isl-color-border);
-    border-radius: var(--isl-radius-xs);
-    background: var(--isl-surface-container-lowest);
-    color: var(--isl-color-text-secondary);
-    font: inherit;
-    font-size: .75rem;
-    cursor: pointer;
-}
-
-.configuration-setting-row__action:hover {
-    background: var(--isl-surface-container);
-    color: var(--isl-color-text);
+    flex-shrink: 0;
 }
 
 .configuration-setting-row__control {
@@ -85,12 +72,20 @@
     inline-size: 100%;
     min-block-size: var(--density-control-min-height);
     padding: var(--isl-space-1) var(--isl-space-3);
-    border: 1px solid var(--isl-color-control-border);
+    border: 1px solid var(--isl-color-border-strong);
     border-radius: var(--isl-radius-sm);
-    background: var(--isl-color-surface);
+    background: var(--isl-surface-input);
     color: var(--isl-color-text);
     font: inherit;
     font-size: .9375rem;
+    transition: background-color var(--isl-duration-fast) var(--isl-ease-standard), border-color var(--isl-duration-fast) var(--isl-ease-standard), box-shadow var(--isl-duration-fast) var(--isl-ease-standard);
+}
+.configuration-setting-row__input:focus,
+.configuration-setting-row__select:focus {
+    outline: none;
+    background: var(--isl-surface-card);
+    border-color: var(--isl-color-primary);
+    box-shadow: 0 0 0 2px var(--isl-state-focus-ring);
 }
 
 .configuration-setting-row__input--multiline {

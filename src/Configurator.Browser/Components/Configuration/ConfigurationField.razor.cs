@@ -173,8 +173,17 @@ public partial class ConfigurationField
             return "";
         }
     }
-    private bool HasHelp(bool isMasked) => !string.IsNullOrWhiteSpace(Help) || IsMultilineSecret
-        || InputPurposeHelp is not null || isMasked && Type == "boolean";
+    private bool HasHelp(bool isMasked) => IsMultilineSecret
+        || InputPurposeHelp is not null || (isMasked && Type == "boolean");
+
+    private string BuildScalarDescribedBy(bool isMasked)
+    {
+        var ids = new List<string>(3);
+        if (HasHelp(isMasked)) ids.Add(ControlId + "-help");
+        ids.Add(ControlId + "-error");
+        if (Schema.Secret is not null) ids.Add(ControlId + "-rules");
+        return string.Join(' ', ids);
+    }
     private bool Required => Path.Count == 0 || (Form.GetEditorState(EditorPath)?.IsRequired ?? RequiredOverride ?? false);
     private bool HasOptionalChildren => ObjectSchema.HasOptionalDescendant;
     private bool OptionalEditorsExpanded => Form.IsEditorExpanded(EditorPath);
@@ -192,8 +201,6 @@ public partial class ConfigurationField
     private bool IsMultilineWidget => !IsMasked && Type == "string"
         && _presentation?.Widget is DefinitionFieldWidget.MultiLine or DefinitionFieldWidget.Markdown or DefinitionFieldWidget.Code;
     private int ResolvedRows => _presentation?.Rows is > 0 and <= 64 ? _presentation.Rows.Value : 8;
-    private bool IsDynamicPrivateMapEntry => IsSecret && Path.Count > 1 && Form.GetEditorSchema(EditorPath)?.Keywords is not null &&
-        _presentation?.HasCopyableWireToken == false && Path[^1] == TitleOverride;
     private string SwitchAriaChecked => Value switch
     {
         { ValueKind: JsonValueKind.True } => "true",
@@ -270,7 +277,7 @@ public partial class ConfigurationField
             ["autocomplete"] = Autocomplete(canEdit),
             ["spellcheck"] = "false",
             ["aria-invalid"] = hasError.ToString().ToLowerInvariant(),
-            ["aria-describedby"] = ControlId + "-help " + ControlId + "-error" + (Schema.Secret is null ? "" : " " + ControlId + "-rules")
+            ["aria-describedby"] = BuildScalarDescribedBy(IsMasked)
         };
         if (!IsMasked && !string.IsNullOrWhiteSpace(_presentation?.Placeholder))
             attributes["placeholder"] = _presentation.Placeholder;
@@ -291,17 +298,7 @@ public partial class ConfigurationField
     private async Task CopyWireKeyAsync()
     {
         if (_disposed || _presentation is not { HasCopyableWireToken: true } presentation) return;
-        await using var export = new Configurator.Browser.Services.BrowserArtifactExport(Javascript);
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(presentation.WireToken);
-        try
-        {
-            export.SetOutput(bytes);
-            await export.CopyAsync();
-        }
-        finally
-        {
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
-        }
+        await Configurator.Browser.Services.BrowserArtifactExport.CopyPublicTextAsync(Javascript, presentation.WireToken);
     }
     private static string ChoiceIdentity(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private string ChoiceLabel(int index, JsonElement value)
@@ -335,6 +332,9 @@ public partial class ConfigurationField
     private static bool DeclaresSecret(DefinitionNode schema) => DefinitionSensitivityPolicy.DeclaresSecret(schema);
     private bool IsSecret => InheritedSecret || DeclaresSecret(Schema)
         || Path.Count == 1 && DeclaresSecret(Form.Definition.Configuration);
+    private FieldSensitivity EffectiveSensitivity => IsSecret
+        ? FieldSensitivity.Secret
+        : Form.GetEditorState(EditorPath)?.Sensitivity ?? FieldSensitivity.Public;
     private bool IsMultilineSecret => Schema.Secret is { Kind: DefinitionSecretKind.PrivateKey, Encoding: DefinitionSecretEncoding.Pkcs8Pem };
     private bool SecretsEnabled => Form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled;
     private bool IsMasked => CorrectionFacts.RequiresMasking;

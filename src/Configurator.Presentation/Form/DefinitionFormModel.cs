@@ -1018,7 +1018,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     ? counts
                     : (0, 0);
             string? controllerSummary = controlledFields > 0
-                ? PresentationStrings.Format("ControllerImpactSummary", Locale, controlledFields, controlledSections)
+                ? PresentationStrings.FormatControllerImpact(Locale, controlledFields, controlledSections)
                 : null;
 
             return new(

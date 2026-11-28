@@ -76,7 +76,17 @@
   <data name="SecretGenerationPolicyInvalid" xml:space="preserve"><value>أبقِ جميع فئات المحارف المطلوبة في المخطط مفعّلة ومتاحة.</value></data>
   <data name="SecretGenerationEntropyInsufficient" xml:space="preserve"><value>زِد الطول أو المحارف المسموح بها لبلوغ ما لا يقل عن 128 بت من العشوائية.</value></data>
   <data name="IfOmittedFormat" xml:space="preserve"><value>إذا تُرك فارغاً: {0}</value></data>
-  <data name="ControllerImpactSummary" xml:space="preserve"><value>يتحكم في {0} إعدادات عبر {1} أقسام</value></data>
+  <data name="ControllerImpactSummary" xml:space="preserve"><value>يؤثر في {0} إعدادات عبر {1} أقسام</value></data>
+  <data name="ControllerImpactSettingsOne" xml:space="preserve"><value>يؤثر في إعداد واحد</value></data>
+  <data name="ControllerImpactSettingsTwo" xml:space="preserve"><value>يؤثر في إعدادين</value></data>
+  <data name="ControllerImpactSettingsFew" xml:space="preserve"><value>يؤثر في {0} إعدادات</value></data>
+  <data name="ControllerImpactSettingsMany" xml:space="preserve"><value>يؤثر في {0} إعدادًا</value></data>
+  <data name="ControllerImpactSettingsOther" xml:space="preserve"><value>يؤثر في {0} إعداد</value></data>
+  <data name="ControllerImpactSectionsTwo" xml:space="preserve"><value>عبر قسمين</value></data>
+  <data name="ControllerImpactSectionsFew" xml:space="preserve"><value>عبر {0} أقسام</value></data>
+  <data name="ControllerImpactSectionsMany" xml:space="preserve"><value>عبر {0} قسمًا</value></data>
+  <data name="ControllerImpactSectionsOther" xml:space="preserve"><value>عبر {0} قسم</value></data>
+  <data name="ControllerImpactWithSections" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="RedactedValue" xml:space="preserve"><value>••••••••</value></data>
   <data name="PrivateMapEntryLabel" xml:space="preserve"><value>مدخل محمي #{0}</value></data>
   <data name="BooleanTrueDefault" xml:space="preserve"><value>نعم</value></data>

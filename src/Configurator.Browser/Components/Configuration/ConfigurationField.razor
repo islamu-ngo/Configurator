@@ -45,11 +45,12 @@
     bool useRadios = UseRadios;
     @if (type is "object" or "array")
     {
-        <fieldset @ref="_group" tabindex="-1" aria-describedby="@(ControlId + "-help " + ControlId + "-error")"
+        <fieldset @ref="_group" tabindex="-1" aria-describedby="@BuildScalarDescribedBy(isMasked)"
                   aria-invalid="@((_invalid || error.Length > 0).ToString().ToLowerInvariant())" disabled="@(!canEdit)">
             <legend>@Title @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@Ui("Required")</span> }
-                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
+                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" EffectiveSensitivity="@EffectiveSensitivity" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
                                            Facts="correctionFacts" SecretsEnabled="@SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
                                            OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
                                            OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
                                            OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
@@ -170,8 +171,9 @@
         {
             <div class="configuration-field__heading">
                 <p class="configuration-field__label"><strong>@Title</strong> @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@Ui("Required")</span> }</p>
-                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
+                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" EffectiveSensitivity="@EffectiveSensitivity" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
                                            Facts="correctionFacts" SecretsEnabled="@SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
                                            OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
                                            OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
                                            OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
@@ -213,25 +215,10 @@
                         @if (_presentation?.IsController == true) { <span class="configuration-field__badge configuration-field__badge--controller" data-controller-impact>@_presentation.ControllerImpactSummary</span> }
                     </label>
                 }
-                @if (_presentation is { HasCopyableWireToken: true })
-                {
-                    <span class="configuration-field__key-row">
-                        @if (Title != _presentation.WireToken || _presentation.SecondaryLabel is not null)
-                        {
-                            <code class="configuration-field__key" dir="ltr" data-wire-key>@_presentation.WireToken</code>
-                        }
-                        <button type="button" class="configuration-field__copy-key" data-action="copy-wire-key"
-                                aria-label="@UiFormat("WireKeyCopyTitle", _presentation.WireToken)"
-                                @onclick="CopyWireKeyAsync">@Ui("CopyWireKey")</button>
-                    </span>
-                }
-                else if (!IsDynamicPrivateMapEntry && Title != Path[^1])
-                {
-                    <code class="configuration-field__key" dir="ltr">@Path[^1]</code>
-                }
             </div>
-            <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
+            <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="_presentation" EffectiveSensitivity="@EffectiveSensitivity" Path="Path" ControlId="@ControlId" Title="@Title" Required="@required" InputRevision="actionRevision"
                                        Facts="correctionFacts" SecretsEnabled="@SecretsEnabled"
+                                       OnCopyWireKey="CopyWireKeyAsync"
                                        OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
                                        OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
                                        OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
@@ -253,7 +240,7 @@
                 <label class="configuration-field__switch">
                     <input id="@ControlId" type="checkbox" role="switch" aria-checked="@SwitchAriaChecked"
                            aria-labelledby="@(ControlId + "-label")"
-                           aria-describedby="@(ControlId + "-help " + ControlId + "-error")"
+                           aria-describedby="@BuildScalarDescribedBy(isMasked)"
                            checked="@(Value is { ValueKind: JsonValueKind.True })"
                            disabled="@(!canEdit)"
                            @onchange="@(args => { string next = args.Value is true ? "true" : "false"; if (Edit(new ChangeEventArgs { Value = next }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; })" />
@@ -265,7 +252,7 @@
                 <div class="configuration-field__radios" @ref="_radioGroup">
                     <MudRadioGroup T="string" Name="@ControlId" Value="@Selection" Disabled="@(!canEdit)"
                                    Required="@required" aria-invalid="@((_invalid || error.Length > 0).ToString().ToLowerInvariant())"
-                                   aria-labelledby="@(ControlId + "-label")" aria-describedby="@(ControlId + "-help " + ControlId + "-error")"
+                                   aria-labelledby="@(ControlId + "-label")" aria-describedby="@BuildScalarDescribedBy(isMasked)"
                                    ValueChanged="value => { if (Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
                         <MudRadio T="string" Value="@string.Empty" AriaLabel="@Ui("NotSupplied")">
                             <span id="@(ControlId + "-absence-label")">@Ui("NotSupplied")</span>
@@ -284,7 +271,7 @@
                 <div class="configuration-field__radios" @ref="_radioGroup">
                     <MudRadioGroup T="string" Name="@ControlId" Value="@Selection" Disabled="@(!canEdit)"
                                    Required="@required" aria-invalid="@((_invalid || error.Length > 0).ToString().ToLowerInvariant())"
-                                   aria-labelledby="@(ControlId + "-label")" aria-describedby="@(ControlId + "-help " + ControlId + "-error")"
+                                   aria-labelledby="@(ControlId + "-label")" aria-describedby="@BuildScalarDescribedBy(isMasked)"
                                    ValueChanged="value => { if (Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
                         @{ int enumIndex = 0; }
                         @foreach (JsonElement choice in Choices.EnumerateArray())
@@ -305,10 +292,10 @@
             else
             {
             <div class="configuration-field__choice">
-            <AppSelectField @key="_controlGeneration" ChoiceSchema="Schema" @ref="_choiceControl" InputId="@ControlId" Value="@(isMasked ? string.Empty : Selection)" Variant="Variant.Outlined"
+            <AppSelectField @key="_controlGeneration" ChoiceSchema="Schema" NamingMode="@Form.WorkspaceNamingMode" Locale="@Form.Locale" @ref="_choiceControl" InputId="@ControlId" Value="@(isMasked ? string.Empty : Selection)" Variant="Variant.Outlined"
                        ToStringFunc="SelectionLabel" QuickSearchInterval="@TimeSpan.FromMilliseconds(700)"
                        Margin="Margin.Dense" Disabled="@(!canEdit)" Required="@required" Error="@(_invalid || error.Length > 0)"
-                       ErrorId="@(ControlId + "-error")" HelperId="@(ControlId + "-help")"
+                       ErrorId="@(ControlId + "-error")" HelperId="@(HasHelp(isMasked) ? ControlId + "-help" : null)"
                        ErrorText="@(_invalid ? Ui("FieldInputTypeInvalid") : error)"
                        UserAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = ControlId + "-label", ["lang"] = Form.Locale })"
                        ValueChanged="value => { if (Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
@@ -319,22 +306,21 @@
                 @foreach (JsonElement choice in Choices.EnumerateArray())
                 {
                     int index = choiceIndex++;
-                    <MudSelectItem T="string" Value="@ChoiceIdentity(index)">@ChoiceLabel(index, choice)</MudSelectItem>
+                    var choiceMeta = _presentation?.Choices.ElementAtOrDefault(index);
+                    <MudSelectItem T="string" Value="@ChoiceIdentity(index)">
+                        <span class="configuration-field__choice-option">
+                            <span class="configuration-field__choice-title">@ChoiceLabel(index, choice)</span>
+                            @if (!isMasked && (!string.IsNullOrWhiteSpace(choiceMeta?.Explanation) || !string.IsNullOrWhiteSpace(choiceMeta?.DeprecationGuidance)))
+                            {
+                                <span class="configuration-field__choice-desc" data-choice-explanation="@choiceMeta!.Value">
+                                    @choiceMeta.Explanation@if (!string.IsNullOrWhiteSpace(choiceMeta.DeprecationGuidance)) { <span> @choiceMeta.DeprecationGuidance</span> }
+                                </span>
+                            }
+                        </span>
+                    </MudSelectItem>
                 }
             </AppSelectField>
             </div>
-            @if (!isMasked && _presentation?.Choices.Any(choice => !string.IsNullOrWhiteSpace(choice.Explanation) || !string.IsNullOrWhiteSpace(choice.DeprecationGuidance)) == true)
-            {
-                <div class="configuration-field__choice-explanations">
-                    @foreach (var choice in _presentation.Choices.Where(c => !string.IsNullOrWhiteSpace(c.Explanation) || !string.IsNullOrWhiteSpace(c.DeprecationGuidance)))
-                    {
-                        <p data-choice-explanation="@choice.Value">
-                            <strong>@choice.DisplayLabel:</strong> @choice.Explanation
-                            @if (!string.IsNullOrWhiteSpace(choice.DeprecationGuidance)) { <span> @choice.DeprecationGuidance</span> }
-                        </p>
-                    }
-                </div>
-            }
             }
         }
         else if (UseSlider && TryGetSliderBounds(out double sliderMin, out double sliderMax, out double sliderStep))
@@ -389,11 +375,14 @@
         }
         }
     }
-    <p id="@(ControlId + "-help")" class="configuration-field__help" hidden="@(!HasHelp(isMasked))">@Help
-        @if (isMasked && type == "boolean") { <span>@Ui("FieldBooleanHelp")</span> }
-        @if (InputPurposeHelp is { } purposeHelp) { <span>@purposeHelp</span> }
-        @if (IsMultilineSecret) { <span>@Ui("SecretMultilineHelp")</span> }
-    </p>
+    @if (HasHelp(isMasked))
+    {
+        <p id="@(ControlId + "-help")" class="configuration-field__help">
+            @if (isMasked && type == "boolean") { <span>@Ui("FieldBooleanHelp")</span> }
+            @if (InputPurposeHelp is { } purposeHelp) { <span>@purposeHelp</span> }
+            @if (IsMultilineSecret) { <span>@Ui("SecretMultilineHelp")</span> }
+        </p>
+    }
     @if (!string.IsNullOrWhiteSpace(_presentation?.IfOmittedDisplay))
     {
         <p class="configuration-field__help" data-if-omitted>@_presentation.IfOmittedDisplay</p>

@@ -95,4 +95,34 @@ public static class PresentationStrings
         "import-workspace-unsupported" => "ImportWorkspaceUnsupported",
         _ => "ImportAutofillRefused"
     }, locale);
+
+    /// <summary>Formats controller field/section impact using exact English and 6-form Arabic CLDR plural rules.</summary>
+    public static string FormatControllerImpact(string locale, int controlledFields, int controlledSections)
+    {
+        if (controlledFields <= 0) return string.Empty;
+
+        string fieldCategory = ResolvePluralCategory(locale, controlledFields);
+        string settingsPhrase = Format("ControllerImpactSettings" + fieldCategory, locale, controlledFields);
+        if (controlledSections <= 1) return settingsPhrase;
+
+        string sectionCategory = ResolvePluralCategory(locale, controlledSections);
+        string sectionsPhrase = Format("ControllerImpactSections" + sectionCategory, locale, controlledSections);
+        return Format("ControllerImpactWithSections", locale, settingsPhrase, sectionsPhrase);
+    }
+
+    private static string ResolvePluralCategory(string locale, int count)
+    {
+        int n = Math.Abs(count);
+        if (Culture(locale).TwoLetterISOLanguageName == "ar")
+        {
+            if (n == 1) return "One";
+            if (n == 2) return "Two";
+            int mod100 = n % 100;
+            if (mod100 is >= 3 and <= 10) return "Few";
+            if (mod100 is >= 11 and <= 99) return "Many";
+            return "Other";
+        }
+
+        return n == 1 ? "One" : "Other";
+    }
 }

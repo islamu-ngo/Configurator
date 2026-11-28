@@ -178,4 +178,74 @@ public sealed class BrowserFieldHelpTests
         await pane.KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
         await Assert.That(component.FindAll("[data-inspector-pane]")).IsEmpty();
     }
+
+    [Test]
+    public async Task InheritedSecretLeafDisplaysSecretBadgeAndNeverLeaksSentinelInHelpModalAndDockedInspector()
+    {
+        const string sentinel = "SYNTH-INHERITED-SECRET-991";
+        await using var context = BrowserFixture.Context();
+        JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
+        BrowserFixture.WithField(source, "vault", """
+            {"type":"object","title":"Vault credentials","additionalProperties":false,
+             "x-configurator":{"sensitivity":"secret","detail":"basic"},
+             "properties":{
+               "nestedApiKey":{"type":"string","title":"Nested API key","description":"Used only for local target sign-in."}}}
+            """);
+        source["artifacts"]![0]!["projection"] = JsonNode.Parse(
+            """{"op":"object","members":{"VAULT_NESTED_KEY":{"op":"copy","reference":{"scope":"root","path":"/vault/nestedApiKey"}}}}""");
+        var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        var component = BrowserFixture.RenderWorkspace(context, definition);
+
+        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await component.Find("[data-field='vault.nestedApiKey'] input").InputAsync(new ChangeEventArgs { Value = sentinel });
+
+        // 1. Open ? Help modal on inherited secret leaf omitting local sensitivity keyword.
+        await component.Find("[data-field='vault.nestedApiKey'] [data-action='field-help']").ClickAsync(new MouseEventArgs());
+        var dialog = component.Find("[role='dialog']");
+        string titleId = dialog.GetAttribute("aria-labelledby")!;
+        string dialogTitle = component.Find("#" + titleId).TextContent.Trim();
+        await Assert.That(dialogTitle).IsEqualTo("Nested API key");
+        await Assert.That(dialogTitle).DoesNotContain("Help with ");
+        await Assert.That(dialog.QuerySelectorAll("[data-help-title]")).IsEmpty();
+
+        // Fail-closed inherited privacy badge MUST be "secret", NEVER "standard".
+        var privacyBadge = dialog.QuerySelector("[data-badge-kind='privacy']")!;
+        await Assert.That(privacyBadge).IsNotNull();
+        await Assert.That(privacyBadge.GetAttribute("data-badge-value")).IsEqualTo("secret");
+        await Assert.That(dialog.QuerySelectorAll("[data-badge-kind='privacy'][data-badge-value='standard']")).IsEmpty();
+
+        // WCAG 1.4.13 AccessibleBadgeTooltip: role="tooltip", aria-describedby, focus activation & Escape dismissal.
+        var tooltipTrigger = dialog.QuerySelector("[data-badge-tooltip-trigger][aria-describedby]")!;
+        await Assert.That(tooltipTrigger).IsNotNull();
+        string tooltipId = tooltipTrigger.GetAttribute("aria-describedby")!;
+        await tooltipTrigger.FocusInAsync(new FocusEventArgs());
+        var tooltip = component.Find($"#{tooltipId}[role='tooltip']");
+        await Assert.That(tooltip.HasAttribute("hidden")).IsFalse();
+        await Assert.That(tooltip.TextContent).DoesNotContain(sentinel);
+        await tooltipTrigger.KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        await Assert.That(component.Find($"#{tooltipId}[role='tooltip']").HasAttribute("hidden")).IsTrue();
+
+        // Technical details collapsed by default; contains path, copy wire key, and output binding key.
+        var techDetails = dialog.QuerySelector("details[data-technical-details]")!;
+        await Assert.That(techDetails).IsNotNull();
+        await Assert.That(techDetails.HasAttribute("open")).IsFalse();
+        await Assert.That(techDetails.QuerySelector("[data-definition-path]")!.TextContent).Contains("nestedApiKey");
+        await Assert.That(techDetails.QuerySelector("[data-output-key]")!.TextContent).IsEqualTo("VAULT_NESTED_KEY");
+        await Assert.That(dialog.TextContent).DoesNotContain(sentinel);
+
+        await component.Find("[data-action='close-field-help']").ClickAsync(new MouseEventArgs());
+
+        // 2. Open docked Inspector and focus the inherited secret leaf.
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "inspector");
+        await component.Find("[data-field='vault.nestedApiKey']").FocusInAsync(new FocusEventArgs());
+        var pane = component.Find("[data-inspector-pane]");
+        var panePrivacyBadge = pane.QuerySelector("[data-badge-kind='privacy']")!;
+        await Assert.That(panePrivacyBadge).IsNotNull();
+        await Assert.That(panePrivacyBadge.GetAttribute("data-badge-value")).IsEqualTo("secret");
+        await Assert.That(pane.QuerySelectorAll("[data-badge-kind='privacy'][data-badge-value='standard']")).IsEmpty();
+        var paneDetails = pane.QuerySelector("details[data-technical-details]")!;
+        await Assert.That(paneDetails).IsNotNull();
+        await Assert.That(paneDetails.HasAttribute("open")).IsFalse();
+        await Assert.That(pane.TextContent).DoesNotContain(sentinel);
+    }
 }

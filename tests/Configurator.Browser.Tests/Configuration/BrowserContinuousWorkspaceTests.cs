@@ -175,6 +175,30 @@ public sealed class BrowserContinuousWorkspaceTests
     }
 
     [Test]
+    public async Task AllSectionsSettingRowsKeepMinimalistHumanizedRestStateAndExposeFieldActionsMenu()
+    {
+        var definition = CreateCompactDefinition();
+        await using var context = BrowserFixture.Context();
+        var component = BrowserFixture.RenderWorkspace(context, definition);
+
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
+
+        var hostnameRow = component.Find("[data-field='hostname']");
+        await Assert.That(hostnameRow.QuerySelectorAll("[data-wire-key]")).IsEmpty();
+        await Assert.That(hostnameRow.QuerySelectorAll("[data-action='copy-wire-key']")).IsEmpty();
+        await Assert.That(hostnameRow.QuerySelectorAll(".configuration-setting-row__help")).IsEmpty();
+
+        string? describedBy = hostnameRow.QuerySelector("input")!.GetAttribute("aria-describedby");
+        if (describedBy is not null)
+            await Assert.That(describedBy).DoesNotContain("-help");
+
+        // Opening ⋮ actions menu on ConfigurationSettingRow exposes Copy wire key cleanly.
+        await hostnameRow.QuerySelector("[data-field-actions-id] button")!.ClickAsync(new MouseEventArgs());
+        var popover = BrowserFixture.PopoverSurface(context, component);
+        await Assert.That(popover.FindAll("[data-action='copy-wire-key']")).Count().IsEqualTo(1);
+    }
+
+    [Test]
     public async Task CompactScalarEditSectionJumpAndGroupToggleSkipUnchangedSiblingFieldRendersWhilePropagatingDependentChanges()
     {
         var root = new JsonObject

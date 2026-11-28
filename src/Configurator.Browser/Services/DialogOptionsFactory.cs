@@ -18,4 +18,12 @@ public static class DialogOptionsFactory
         MaxWidth = MaxWidth.Medium,
         FullWidth = true
     };
+
+    public static DialogOptions FieldHelp(bool closeOnEscape = true) => new()
+    {
+        CloseButton = true,
+        CloseOnEscapeKey = closeOnEscape,
+        MaxWidth = MaxWidth.Small,
+        FullWidth = true
+    };
 }

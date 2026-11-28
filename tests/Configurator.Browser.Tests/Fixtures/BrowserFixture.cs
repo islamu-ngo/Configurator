@@ -190,7 +190,7 @@ internal static class BrowserFixture
         await surface.Find($"[data-locale='{locale}']").ClickAsync(new MouseEventArgs());
     }
 
-    internal static async Task<IElement> OpenOmissionAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
+    internal static async Task<(IRenderedComponent<IComponent> Surface, string Identity)> OpenFieldActionsAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
         where T : class, IComponent
     {
         IRenderedComponent<IComponent> surface = component;
@@ -202,6 +202,13 @@ internal static class BrowserFixture
         var editor = component.FindComponents<ConfigurationField>().Single(item => string.Join('.', item.Instance.Path) == field).Instance;
         string identity = editor.Form.GetEditorIdentity(editor.Path);
         await component.Find($"[data-field-actions-id='{identity}'] button").ClickAsync(new MouseEventArgs());
+        return (surface, identity);
+    }
+
+    internal static async Task<IElement> OpenOmissionAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
+        where T : class, IComponent
+    {
+        var (surface, identity) = await OpenFieldActionsAsync(context, component, field);
         return surface.Find($"[data-omit-owner='{identity}']");
     }
 

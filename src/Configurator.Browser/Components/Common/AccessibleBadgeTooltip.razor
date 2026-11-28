@@ -1,0 +1,49 @@
+<span class="accessible-badge-tooltip"
+      @onmouseenter="Show"
+      @onmouseleave="Hide"
+      @onfocusin="Show"
+      @onfocusout="Hide"
+      @onkeydown="HandleKeyDown">
+    <button type="button"
+            class="accessible-badge-tooltip__badge accessible-badge-tooltip__badge--@Tone"
+            data-badge-kind="@Kind"
+            data-badge-value="@Value"
+            data-badge-tooltip-trigger
+            aria-describedby="@_tooltipId"
+            @attributes="BadgeAttributes">
+        @if (!string.IsNullOrWhiteSpace(Icon))
+        {
+            <MudIcon Icon="@Icon" Size="Size.Small" Class="accessible-badge-tooltip__icon" aria-hidden="true" />
+        }
+        <span>@Label</span>
+    </button>
+    <span id="@_tooltipId"
+          role="tooltip"
+          class="accessible-badge-tooltip__popup"
+          hidden="@(!_open)">
+        <span class="accessible-badge-tooltip__surface">@Description</span>
+    </span>
+</span>
+
+@code {
+    private readonly string _tooltipId = "badge-tip-" + Guid.NewGuid().ToString("N");
+    private bool _open;
+
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Kind { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string Tone { get; set; } = "neutral";
+    [Parameter] public IReadOnlyDictionary<string, object>? BadgeAttributes { get; set; }
+
+    private void Show() => _open = true;
+
+    private void Hide() => _open = false;
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+            _open = false;
+    }
+}

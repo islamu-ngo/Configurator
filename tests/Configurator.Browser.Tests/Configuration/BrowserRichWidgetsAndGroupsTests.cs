@@ -26,9 +26,16 @@ public sealed class BrowserRichWidgetsAndGroupsTests
         await Assert.That(component.Find("[data-field='authMode'] [data-choice-explanation]").TextContent.Length).IsGreaterThan(0);
 
         await Assert.That(form.Snapshot().Values.ContainsKey("customScript")).IsFalse();
-        await Assert.That(component.FindAll("[data-field='timeoutMs'] [data-action='copy-wire-key']").Count).IsEqualTo(1);
 
-        await component.Find("[data-field='timeoutMs'] [data-action='copy-wire-key']").ClickAsync(new MouseEventArgs());
+        // Resting Humanized row omits permanent inline wire keys, inline Copy wire key buttons, and choice-explanation walls below selects.
+        await Assert.That(component.FindAll("[data-field='timeoutMs'] [data-action='copy-wire-key']")).IsEmpty();
+        await Assert.That(component.FindAll("[data-field='timeoutMs'] [data-wire-key]")).IsEmpty();
+        await Assert.That(component.FindAll("[data-field='legacyMode'] .configuration-field__choice-explanations")).IsEmpty();
+
+        // Copy wire key lives inside the ⋮ field actions menu for static public fields.
+        await component.Find("[data-field='timeoutMs'] [data-field-actions-id] button").ClickAsync(new MouseEventArgs());
+        var popover = BrowserFixture.PopoverSurface(context, component);
+        await popover.Find("[data-action='copy-wire-key']").ClickAsync(new MouseEventArgs());
         await Assert.That(context.JSInterop.Invocations.Any(call => call.Identifier == "copy" ||
             call.Arguments.Any(arg => arg?.ToString()?.Contains("timeoutMs", StringComparison.Ordinal) == true))).IsTrue();
 
@@ -36,6 +43,15 @@ public sealed class BrowserRichWidgetsAndGroupsTests
         await component.Find("[data-field='privateMap'] input[id$='-new-key']").InputAsync(new ChangeEventArgs { Value = "MY_PRIVATE_VAR" });
         await component.Find("[data-field='privateMap'] [data-action='add-map-entry']").ClickAsync(new MouseEventArgs());
         await Assert.That(component.FindAll("[data-field='privateMap.MY_PRIVATE_VAR'] [data-action='copy-wire-key']")).IsEmpty();
+        await component.Find("[data-field='privateMap.MY_PRIVATE_VAR'] [data-field-actions-id] button").ClickAsync(new MouseEventArgs());
+        await Assert.That(popover.FindAll("[data-action='copy-wire-key']")).IsEmpty();
+
+        // AppSelectField keeps closed select text single-line, shows choice descriptions inside open MudSelectItems, and refreshes on NamingMode toggle.
+        var selectField = component.FindComponents<Configurator.Browser.Components.Common.AppSelectField>()
+            .Single(select => select.Instance.ChoiceSchema.Keywords.GetProperty("enum")[0].GetString() == "OLD");
+        await Assert.That(selectField.Instance.NamingMode).IsEqualTo(WorkspaceNamingMode.Humanized);
+        await component.InvokeAsync(() => form.SetWorkspaceNamingMode(WorkspaceNamingMode.Technical));
+        await Assert.That(selectField.Instance.NamingMode).IsEqualTo(WorkspaceNamingMode.Technical);
     }
 
     [Test]

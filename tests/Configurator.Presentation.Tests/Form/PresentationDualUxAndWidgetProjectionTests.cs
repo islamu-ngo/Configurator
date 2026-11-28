@@ -1,5 +1,6 @@
 namespace Configurator.Presentation.Tests;
 
+using System.Globalization;
 using System.Text;
 using Configurator.Core.Definitions;
 
@@ -58,7 +59,92 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
         await Assert.That(controller.IsController).IsTrue();
         await Assert.That(controller.ControlledFieldCount).IsEqualTo(2);
         await Assert.That(controller.ControlledSectionCount).IsEqualTo(2);
-        await Assert.That(controller.ControllerImpactSummary).IsEqualTo("Controls 2 settings across 2 sections");
+        await Assert.That(controller.ControllerImpactSummary).IsEqualTo("Affects 2 settings across 2 sections");
+    }
+
+    [Test]
+    public async Task ControllerImpactSummaryRendersExactEnglishAndSixFormArabicCldrPluralGrammar()
+    {
+        static Definition BuildControllerDefinition(int controlledFieldCount, int controlledSectionCount)
+        {
+            var props = new StringBuilder();
+            props.Append("""
+                "controller":{"type":"string","enum":["a","b"],"x-configurator":{"sensitivity":"public","detail":"basic"}}
+                """);
+            for (int i = 0; i < controlledFieldCount; i++)
+            {
+                props.Append(",\"dep" + i + "\":{\"type\":\"string\",\"x-configurator\":{\"sensitivity\":\"public\",\"detail\":\"basic\",\"applicableWhen\":{\"op\":\"equals\",\"reference\":{\"scope\":\"root\",\"path\":\"/controller\"},\"value\":\"b\"}}}");
+            }
+
+            var sections = new StringBuilder();
+            sections.Append("""{"id":"sec0","title":"S0","pointers":["/controller" """);
+            var perSection = new List<string>[Math.Max(1, controlledSectionCount)];
+            for (int s = 0; s < perSection.Length; s++) perSection[s] = [];
+            for (int i = 0; i < controlledFieldCount; i++) perSection[i % perSection.Length].Add($"/dep{i}");
+
+            if (controlledSectionCount <= 1)
+            {
+                foreach (string ptr in perSection[0]) sections.Append(CultureInfo.InvariantCulture, $",\"{ptr}\"");
+                sections.Append("]}");
+            }
+            else
+            {
+                foreach (string ptr in perSection[0]) sections.Append(CultureInfo.InvariantCulture, $",\"{ptr}\"");
+                sections.Append("]}");
+                for (int s = 1; s < perSection.Length; s++)
+                {
+                    sections.Append(CultureInfo.InvariantCulture, $",{{\"id\":\"sec{s}\",\"title\":\"S{s}\",\"pointers\":[");
+                    sections.Append(string.Join(",", perSection[s].Select(p => $"\"{p}\"")));
+                    sections.Append("]}");
+                }
+            }
+
+            var sectionIds = string.Join(",", Enumerable.Range(0, perSection.Length).Select(s => $"\"sec{s}\""));
+            string json = $$$"""
+                {
+                  "schemaVersion":"0.0.1","profile":"bounded-v0.0.1",
+                  "familyId":"2c0dc1a0-5b8d-4bb4-b7aa-5e400a2cd303","revision":1,
+                  "project":{"id":"cldr-impact","publisher":"example","name":"CLDR Impact"},
+                  "applicationVersions":["1.0.0"],"entryPoints":["setup"],"locales":["ar","en"],
+                  "localization":{"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{ } } } },
+                  "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{ {{{props}}} } },
+                  "presentation":{"defaultJourney":"main","navigation":"sections","sections":[{{{sections}}}],"journeys":[{"id":"main","title":"Main","sections":[{{{sectionIds}}}]}]},
+                  "artifacts":[{"id":"config","fileName":"config.json","format":"json","targetUpdateMode":"create","restartRequirement":"none","projection":{"op":"literal","value":{ } } }],
+                  "requiredCapabilities":["predicate.root","projection.literal","schema.enum","schema.object","schema.string"]
+                }
+                """;
+            return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(json));
+        }
+
+        (int Fields, int Sections, string ExpectedEn, string ExpectedAr)[] directMatrix =
+        [
+            (1, 1, "Affects 1 setting", "يؤثر في إعداد واحد"),
+            (2, 1, "Affects 2 settings", "يؤثر في إعدادين"),
+            (2, 2, "Affects 2 settings across 2 sections", "يؤثر في إعدادين عبر قسمين"),
+            (3, 1, "Affects 3 settings", "يؤثر في 3 إعدادات"),
+            (3, 3, "Affects 3 settings across 3 sections", "يؤثر في 3 إعدادات عبر 3 أقسام"),
+            (11, 1, "Affects 11 settings", "يؤثر في 11 إعدادًا"),
+            (11, 11, "Affects 11 settings across 11 sections", "يؤثر في 11 إعدادًا عبر 11 قسمًا"),
+            (100, 1, "Affects 100 settings", "يؤثر في 100 إعداد"),
+            (100, 100, "Affects 100 settings across 100 sections", "يؤثر في 100 إعداد عبر 100 قسم")
+        ];
+
+        foreach ((int fields, int sections, string expectedEn, string expectedAr) in directMatrix)
+        {
+            await Assert.That(PresentationStrings.FormatControllerImpact("en", fields, sections)).IsEqualTo(expectedEn);
+            await Assert.That(PresentationStrings.FormatControllerImpact("ar", fields, sections)).IsEqualTo(expectedAr);
+        }
+
+        // End-to-end DefinitionFormModel projection check for EN & AR.
+        foreach ((int fields, int sections, string expectedEn, string expectedAr) in directMatrix.Where(c => c.Fields <= 11 && c.Sections <= 3))
+        {
+            using var form = new DefinitionFormModel(BuildControllerDefinition(fields, sections), DefinitionSessionPrivacy.NativeComplete);
+            form.SelectLocale("en");
+            await Assert.That(form.GetEditorPresentation(["controller"])!.ControllerImpactSummary).IsEqualTo(expectedEn);
+
+            form.SelectLocale("ar");
+            await Assert.That(form.GetEditorPresentation(["controller"])!.ControllerImpactSummary).IsEqualTo(expectedAr);
+        }
     }
 
     [Test]

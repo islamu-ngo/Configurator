@@ -5,79 +5,18 @@
 <MudDialog>
     <DialogContent>
         <div class="configuration-inspector" lang="@Locale" dir="@(PresentationStrings.Culture(Locale).TextInfo.IsRightToLeft ? "rtl" : "ltr")">
-            @if (!string.IsNullOrWhiteSpace(ContextTitle)) { <p><strong>@ContextTitle</strong></p> }
-            @if (!string.IsNullOrWhiteSpace(PublicTitle)) { <p data-help-title><strong>@PublicTitle</strong></p> }
+            @if (!string.IsNullOrWhiteSpace(ContextTitle)) { <p class="configuration-inspector__context"><strong>@ContextTitle</strong></p> }
             @if (!string.IsNullOrWhiteSpace(Description)) { <p data-experience-description>@Description</p> }
             @if (!string.IsNullOrWhiteSpace(SectionDescription)) { <p data-section-description>@SectionDescription</p> }
-            @if (PublicSchema.ValueKind == JsonValueKind.Object)
-            {
-            @if (!string.IsNullOrWhiteSpace(PublicDescription)) { <p data-help-description>@PublicDescription</p> }
-            @if (!string.IsNullOrWhiteSpace(Instructions))
-            {
-                <p data-help-instructions>@Instructions</p>
-            }
-            @if (!string.IsNullOrWhiteSpace(Presentation?.DeprecationGuidance))
-            {
-                <p data-deprecation-guidance>@Presentation.DeprecationGuidance</p>
-            }
-            @if (!string.IsNullOrWhiteSpace(Presentation?.ControllerImpactSummary))
-            {
-                <p data-controller-impact>@Presentation.ControllerImpactSummary</p>
-            }
-            @if (!string.IsNullOrWhiteSpace(Presentation?.IfOmittedDisplay))
-            {
-                <p data-if-omitted>@Presentation.IfOmittedDisplay</p>
-            }
-            @if (Links.Count > 0)
-            {
-                    <ul>
-                        @foreach (var link in Links)
-                        {
-                            <li><a href="@link.Url" target="_blank"
-                                   rel="noopener noreferrer" referrerpolicy="no-referrer">@link.Title<span class="sr-only"> @Ui("NewTab")</span></a></li>
-                        }
-                    </ul>
-            }
-            @if (ChoiceExplanations.Any())
-            {
-                <dl data-choice-explanations>
-                    @foreach (var choice in ChoiceExplanations)
-                    {
-                        <dt>@choice.Label</dt><dd>@choice.Explanation</dd>
-                    }
-                </dl>
-            }
-            <dl>
-                <dt>@Ui("InspectorDefinitionPath")</dt><dd><code dir="ltr" data-definition-path>@FieldPath</code></dd>
-                <dt>@Ui("InspectorDeclaredType")</dt><dd><bdi dir="ltr">@(PublicSchema.GetProperty("type").ValueKind == JsonValueKind.Array
-                    ? string.Join(" / ", PublicSchema.GetProperty("type").EnumerateArray().Select(item => item.GetString()))
-                    : PublicSchema.GetProperty("type").GetString())</bdi></dd>
-                @if (!string.IsNullOrWhiteSpace(Units))
-                {
-                    <dt>@Ui("InspectorUnits")</dt><dd data-help-units>@Units</dd>
-                }
-                @if (Metadata.ValueKind == JsonValueKind.Object && Metadata.TryGetProperty("sensitivity", out var sensitivity))
-                {
-                    <dt>@Ui("InspectorSensitivity")</dt><dd><bdi dir="ltr">@sensitivity.GetString()</bdi></dd>
-                }
-            </dl>
-            }
-            else
-            {
-                <p>@Ui("InspectorDetailHelp")</p>
-            }
-            @if (OutputArtifactIds.Count > 0)
-            {
-                <section aria-label="@Ui("InspectorOutputBindings")">
-                    <h3>@Ui("InspectorOutputBindings")</h3>
-                    <p>@Ui("InspectorArtifactIds") <code dir="ltr">@string.Join(", ", OutputArtifactIds)</code></p>
-                    <ul>
-                        @foreach (string key in BindingKeys) { <li><code dir="ltr" data-output-key>@key</code></li> }
-                    </ul>
-                    <p class="form-help">@Ui("InspectorBindingsBoundary")</p>
-                </section>
-            }
-            <p class="form-help">@Ui("InspectorPublicBoundary")</p>
+            <ConfigurationFieldMetadataView EffectiveSensitivity="@EffectiveSensitivity"
+                                            Schema="Schema"
+                                            Presentation="Presentation"
+                                            FieldPath="@FieldPath"
+                                            OutputArtifactIds="OutputArtifactIds"
+                                            BindingKeys="BindingKeys"
+                                            OnCopyWireKey="OnCopyWireKey"
+                                            Locale="@Locale"
+                                            ShowTitleHeading="false" />
         </div>
     </DialogContent>
     <DialogActions>
@@ -90,36 +29,15 @@
     [Parameter] public JsonElement Schema { get; set; }
     [Parameter] public string Locale { get; set; } = "en";
     [Parameter] public DefinitionEditorPresentation? Presentation { get; set; }
+    [Parameter] public FieldSensitivity EffectiveSensitivity { get; set; } = FieldSensitivity.Secret;
     [Parameter] public string FieldPath { get; set; } = string.Empty;
     [Parameter] public string? ContextTitle { get; set; }
     [Parameter] public string? Description { get; set; }
     [Parameter] public string? SectionDescription { get; set; }
+    [Parameter] public EventCallback OnCopyWireKey { get; set; }
     [Parameter] public IReadOnlyList<string> OutputArtifactIds { get; set; } = [];
     [Parameter] public IReadOnlyList<string> BindingKeys { get; set; } = [];
-    private JsonElement PublicSchema => Presentation?.Schema.Keywords ?? Schema;
-    private JsonElement Metadata => PublicSchema.ValueKind == JsonValueKind.Object &&
-        PublicSchema.TryGetProperty("x-configurator", out var metadata) ? metadata : default;
-    private JsonElement Guidance => Metadata.ValueKind == JsonValueKind.Object &&
-        Metadata.TryGetProperty("guidance", out var guidance) ? guidance : default;
-    private string? PublicTitle => Presentation?.Title ?? Text(PublicSchema, "title");
-    private string? PublicDescription => Presentation?.Description ?? Text(PublicSchema, "description");
-    private string? Instructions => Presentation?.Instructions ?? Text(Guidance, "instructions");
-    private string? Units => Presentation?.Units ?? Text(Metadata, "units");
-    private IReadOnlyList<DefinitionGuidanceLink> Links => Presentation?.Links ??
-        (Guidance.ValueKind == JsonValueKind.Object && Guidance.TryGetProperty("links", out var links)
-            ? links.EnumerateArray().Select(link => new DefinitionGuidanceLink(
-                link.GetProperty("title").GetString()!, link.GetProperty("url").GetString()!)).ToArray()
-            : Array.Empty<DefinitionGuidanceLink>());
-    private IEnumerable<(string Label, string? Explanation)> ChoiceExplanations =>
-        (Presentation is not null
-            ? Presentation.Choices.Select(choice => (choice.Label, choice.Explanation))
-            : Metadata.ValueKind == JsonValueKind.Object && Metadata.TryGetProperty("choices", out var choices)
-                ? choices.EnumerateArray().Select(choice => (
-                    Label: choice.GetProperty("label").GetString()!, Explanation: Text(choice, "explanation")))
-                : Enumerable.Empty<(string Label, string? Explanation)>())
-        .Where(choice => !string.IsNullOrWhiteSpace(choice.Explanation));
-    private static string? Text(JsonElement source, string name) => source.ValueKind == JsonValueKind.Object &&
-        source.TryGetProperty(name, out var text) ? text.GetString() : null;
-    private string Ui(string key) => BrowserStrings.Get(key, Locale);
+
     private void Close() => Dialog.Close();
+    private string Ui(string key) => BrowserStrings.Get(key, Locale);
 }
