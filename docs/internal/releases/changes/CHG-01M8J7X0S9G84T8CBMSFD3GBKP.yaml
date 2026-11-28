@@ -1,0 +1,26 @@
+Change-Id: CHG-01M8J7X0S9G84T8CBMSFD3GBKP
+Title: "Unified dock drawer chrome, ThemePreference toolbar labels, and labeled utility rail"
+Type: feat
+Scope: browser
+Summary: "Replace AppearanceState with ThemePreference directly (adding bounded ToolbarLabels over single-payload canonical JSON browser-appearance.js), default the desktop utility rail to labeled 80px mode with dynamic floor protection, and unify all five utility panels under DockPanelHost sticky 48px chrome with safe dirty-document close fencing."
+Group: browser-ui-ux-polish
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: not-applicable

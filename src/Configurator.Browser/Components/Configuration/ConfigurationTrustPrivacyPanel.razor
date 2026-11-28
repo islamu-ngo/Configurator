@@ -3,34 +3,24 @@
 @using Configurator.Core.Definitions
 
 <div class="configuration-trust-panel" data-trust-privacy-panel lang="@Locale">
-    <div class="configuration-trust-panel__header">
-        <h3 id="trust-privacy-heading" tabindex="-1">@T("UtilityTrustPrivacyTitle")</h3>
-        @if (CloseRequested.HasDelegate)
-        {
-            <AppButton Variant="Variant.Text"
-                       OnClick="HandleCloseRequestedAsync"
-                       data-action="close-trust-privacy-panel"
-                       aria-label="@T("CloseTrustPrivacyPanel")">@T("Close")</AppButton>
-        }
-    </div>
     <section class="configuration-trust-panel__section" data-secret-consent aria-labelledby="trust-secret-consent-heading">
-        <h4 id="trust-secret-consent-heading">@T("ReviewSecretConsent")</h4>
-        <div class="configuration-editor__consent">
-            <input @ref="_consentCheckbox"
-                   id="secret-consent"
-                   type="checkbox"
-                   data-workspace-lifetime="@WorkspaceLifetime"
-                   checked="@SecretsUnlocked"
-                   aria-describedby="session-boundary secret-consent-help secret-consent-hosted-help"
-                   @onchange="HandleConsentChangedAsync" />
-            <div>
-                <label for="secret-consent">@T("EnableWorkspaceSecrets")</label>
-                <p id="secret-consent-help" class="form-help">@T("WorkspaceSecretHelp") @T("CredentialCustodyHelp")</p>
-                <p id="secret-consent-hosted-help" class="form-help" data-hosted-code-custody>
-                    @T("WorkspaceHostedCodeCustodyHelp")
-                    <a href="help#custody" data-action="custody-guidance">@T("WorkspaceCustodyGuideLink")</a>
-                </p>
-            </div>
+        <h4 id="trust-secret-consent-heading" class="configuration-trust-panel__subheading">@T("ReviewSecretConsent")</h4>
+        <div class="configuration-trust-panel__consent">
+            <label class="configuration-trust-panel__consent-toggle" for="secret-consent">
+                <input @ref="_consentCheckbox"
+                       id="secret-consent"
+                       type="checkbox"
+                       data-workspace-lifetime="@WorkspaceLifetime"
+                       checked="@SecretsUnlocked"
+                       aria-describedby="session-boundary secret-consent-help secret-consent-hosted-help"
+                       @onchange="HandleConsentChangedAsync" />
+                <span>@T("EnableWorkspaceSecrets")</span>
+            </label>
+            <p id="secret-consent-help" class="form-help">@T("WorkspaceSecretHelp") @T("CredentialCustodyHelp")</p>
+            <p id="secret-consent-hosted-help" class="form-help" data-hosted-code-custody>
+                @T("WorkspaceHostedCodeCustodyHelp")
+                <a href="help#custody" data-action="custody-guidance">@T("WorkspaceCustodyGuideLink")</a>
+            </p>
         </div>
         @if (SecretsUnlocked)
         {
@@ -42,7 +32,7 @@
         }
     </section>
     <section class="configuration-trust-panel__section" data-privacy-export-limits aria-labelledby="trust-export-limits-heading">
-        <h4 id="trust-export-limits-heading">@T("PrivacyExportLimits")</h4>
+        <h4 id="trust-export-limits-heading" class="configuration-trust-panel__subheading">@T("PrivacyExportLimits")</h4>
         <p class="form-help" data-declared-outputs>@Format("DeclaredFiles", string.Join(", ", DeclaredArtifactFileNames))</p>
         <p class="form-help">@T("WorkspaceExportBoundary")</p>
     </section>
@@ -59,7 +49,6 @@
     [Parameter] public IReadOnlyList<string> DeclaredArtifactFileNames { get; set; } = [];
     [Parameter] public EventCallback<ChangeEventArgs> ConsentChanged { get; set; }
     [Parameter] public EventCallback RevokeRequested { get; set; }
-    [Parameter] public EventCallback CloseRequested { get; set; }
 
     protected override bool ShouldRender() =>
         !_hasRendered || !_rendered.Equals((Locale, WorkspaceLifetime, SecretsUnlocked, DeclaredArtifactFileNames.Count));
@@ -77,8 +66,6 @@
     private Task HandleConsentChangedAsync(ChangeEventArgs args) => ConsentChanged.InvokeAsync(args);
 
     private Task HandleRevokeRequestedAsync() => RevokeRequested.InvokeAsync();
-
-    private Task HandleCloseRequestedAsync() => CloseRequested.InvokeAsync();
 
     private string T(string key) => BrowserStrings.Get(key, Locale);
 

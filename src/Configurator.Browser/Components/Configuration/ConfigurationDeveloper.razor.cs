@@ -21,9 +21,6 @@ public partial class ConfigurationDeveloper : ComponentBase
     [Parameter] public Func<ElementReference>? CustodyAnchor { get; set; }
     [Parameter] public string WorkspaceLifetime { get; set; } = string.Empty;
 
-    private ElementReference _heading;
-    public ElementReference? Heading => _disposed ? null : _heading;
-
     private readonly string _id = "developer-" + Guid.NewGuid().ToString("N");
     private DefinitionFormModel? _observedForm;
     private string _observedWorkspaceLifetime = string.Empty;

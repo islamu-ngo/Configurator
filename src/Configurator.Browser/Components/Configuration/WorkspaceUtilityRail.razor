@@ -4,10 +4,12 @@
 @{
     WorkspaceUtilityDescriptor[] visible = VisibleUtilities;
     WorkspaceUtilityKind focusedKind = ResolveFocusedKind(visible);
+    bool iconsOnly = IsIconsOnly;
 }
 
-<aside class="workspace-utility-rail"
+<aside class="workspace-utility-rail @(iconsOnly ? "workspace-utility-rail--icons-only" : null)"
        data-workspace-utility-rail
+       data-toolbar-labels="@NormalizedToolbarLabelsMode"
        aria-label="@T("WorkspaceUtilitiesRailLabel")"
        lang="@Locale"
        dir="@(IsRtl ? "rtl" : "ltr")">
@@ -21,6 +23,7 @@
             bool active = ActiveUtility == descriptor.Kind;
             bool isFocused = focusedKind == descriptor.Kind;
             string label = descriptor.GetTitle(Locale);
+            string railLabel = descriptor.GetRailLabel(Locale);
             string? statusKind = GetStatusIndicator(descriptor.Kind);
 
             <button @key="descriptor.Kind"
@@ -36,6 +39,10 @@
                     @onclick="() => HandleUtilityClickAsync(descriptor.Kind)"
                     @onfocus="() => _focusedKind = descriptor.Kind">
                 <MudIcon Icon="@descriptor.Icon" Size="Size.Small" aria-hidden="true" />
+                @if (!iconsOnly)
+                {
+                    <span class="workspace-utility-rail__label" data-utility-rail-label>@railLabel</span>
+                }
                 @if (statusKind is not null)
                 {
                     <span class="workspace-utility-rail__dot workspace-utility-rail__dot--@statusKind"
@@ -51,11 +58,12 @@
     private readonly Dictionary<WorkspaceUtilityKind, ElementReference> _buttonRefs = [];
     private WorkspaceUtilityKind _focusedKind = WorkspaceUtilityKind.Inspector;
     private bool _pendingFocus;
-    private (string Locale, bool IsRtl, WorkspaceUtilityKind? ActiveUtility, bool ImportAvailable, bool SecretsUnlocked, bool HasActiveProfile, bool ProfileBusy, bool HasImportComparison, bool ImportPending, bool DocumentDirty, WorkspaceUtilityKind FocusedKind) _rendered;
+    private (string Locale, bool IsRtl, string ToolbarLabelsMode, WorkspaceUtilityKind? ActiveUtility, bool ImportAvailable, bool SecretsUnlocked, bool HasActiveProfile, bool ProfileBusy, bool HasImportComparison, bool ImportPending, bool DocumentDirty, WorkspaceUtilityKind FocusedKind) _rendered;
     private bool _hasRendered;
 
     [Parameter, EditorRequired] public string Locale { get; set; } = "en";
     [Parameter] public bool IsRtl { get; set; }
+    [Parameter] public string ToolbarLabelsMode { get; set; } = "show";
     [Parameter] public WorkspaceUtilityKind? ActiveUtility { get; set; }
     [Parameter] public bool ImportAvailable { get; set; }
     [Parameter] public bool SecretsUnlocked { get; set; }
@@ -66,8 +74,13 @@
     [Parameter] public bool DocumentDirty { get; set; }
     [Parameter] public EventCallback<WorkspaceUtilityKind> UtilitySelected { get; set; }
 
-    private (string Locale, bool IsRtl, WorkspaceUtilityKind? ActiveUtility, bool ImportAvailable, bool SecretsUnlocked, bool HasActiveProfile, bool ProfileBusy, bool HasImportComparison, bool ImportPending, bool DocumentDirty, WorkspaceUtilityKind FocusedKind) CurrentRenderState =>
-        (Locale, IsRtl, ActiveUtility, ImportAvailable, SecretsUnlocked, HasActiveProfile, ProfileBusy, HasImportComparison, ImportPending, DocumentDirty, _focusedKind);
+    private string NormalizedToolbarLabelsMode =>
+        string.Equals(ToolbarLabelsMode, "icons-only", StringComparison.Ordinal) ? "icons-only" : "show";
+
+    private bool IsIconsOnly => NormalizedToolbarLabelsMode == "icons-only";
+
+    private (string Locale, bool IsRtl, string ToolbarLabelsMode, WorkspaceUtilityKind? ActiveUtility, bool ImportAvailable, bool SecretsUnlocked, bool HasActiveProfile, bool ProfileBusy, bool HasImportComparison, bool ImportPending, bool DocumentDirty, WorkspaceUtilityKind FocusedKind) CurrentRenderState =>
+        (Locale, IsRtl, NormalizedToolbarLabelsMode, ActiveUtility, ImportAvailable, SecretsUnlocked, HasActiveProfile, ProfileBusy, HasImportComparison, ImportPending, DocumentDirty, _focusedKind);
 
     protected override bool ShouldRender() => !_hasRendered || !_rendered.Equals(CurrentRenderState);
 

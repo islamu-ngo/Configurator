@@ -39,7 +39,7 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
     private bool _disposed;
     private long _generation;
 
-    public AppearanceState Current { get; private set; } = new();
+    public ThemePreference Current { get; private set; } = new();
 
     public bool IsDark => Current.ThemeMode is "dark" or "darkhighcontrast"
         || (Current.ThemeMode == "system" && (Current.ThemeKey == "dark-hc" || (Current.ThemeKey != "light-hc" && _systemDark)));
@@ -67,12 +67,12 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
             }
 
             _module = module;
-            AppearanceState preference = AppearanceState.Parse(await _module.InvokeAsync<string?>("read"));
+            ThemePreference preference = ThemePreference.Parse(await _module.InvokeAsync<string?>("read"));
             if (_disposed) return;
             if (generation == _generation) Current = preference;
             _reference = DotNetObjectReference.Create(this);
-            await _module.InvokeVoidAsync("watch", _reference);
             await ApplyToDomAsync(Current);
+            await _module.InvokeVoidAsync("watch", _reference);
         }
         catch (JSException)
         {
@@ -83,28 +83,33 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
     }
 
     public ValueTask SetDensityAsync(string density) =>
-        AppearanceState.IsDensity(density)
-            ? SetAsync(Current.ThemeMode, Current.Direction, density, Current.NamingMode)
+        ThemePreference.IsDensity(density)
+            ? SetAsync(Current.ThemeMode, Current.Direction, density: density)
             : ValueTask.CompletedTask;
 
     public ValueTask SetNamingModeAsync(string namingMode) =>
-        AppearanceState.IsNamingMode(namingMode)
-            ? SetAsync(Current.ThemeMode, Current.Direction, Current.Density, namingMode)
+        ThemePreference.IsNamingMode(namingMode)
+            ? SetAsync(Current.ThemeMode, Current.Direction, namingMode: namingMode)
+            : ValueTask.CompletedTask;
+
+    public ValueTask SetToolbarLabelsAsync(string toolbarLabels) =>
+        ThemePreference.IsToolbarLabels(toolbarLabels)
+            ? SetAsync(Current.ThemeMode, Current.Direction, toolbarLabels: toolbarLabels)
             : ValueTask.CompletedTask;
 
     public ValueTask SetModeAsync(string mode) =>
-        AppearanceState.IsThemeMode(mode)
-            ? SetAsync(mode, Current.Direction, Current.Density, Current.NamingMode)
+        ThemePreference.IsThemeMode(mode)
+            ? SetAsync(mode, Current.Direction)
             : ValueTask.CompletedTask;
 
     public ValueTask SetDirectionAsync(string direction) =>
-        AppearanceState.IsDirection(direction)
-            ? SetAsync(Current.ThemeMode, direction, Current.Density, Current.NamingMode)
+        ThemePreference.IsDirection(direction)
+            ? SetAsync(Current.ThemeMode, direction)
             : ValueTask.CompletedTask;
 
     public ValueTask SetThemePresetAsync(string themeKey) =>
         ThemePresetCatalog.IsValidPresetKey(themeKey)
-            ? SetAsync(Current.ThemeMode, Current.Direction, Current.Density, Current.NamingMode, themeKey)
+            ? SetAsync(Current.ThemeMode, Current.Direction, themeKey: themeKey)
             : ValueTask.CompletedTask;
 
     public ValueTask SetCustomThemeAsync(string naturalHex, string brandHex, string? baseMode = null)
@@ -115,15 +120,13 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
             return ValueTask.CompletedTask;
         }
 
-        string targetMode = baseMode is not null && AppearanceState.IsThemeMode(baseMode) ? baseMode : Current.ThemeMode;
+        string targetMode = baseMode is not null && ThemePreference.IsThemeMode(baseMode) ? baseMode : Current.ThemeMode;
         return SetAsync(
             targetMode,
             Current.Direction,
-            Current.Density,
-            Current.NamingMode,
-            ThemePresetCatalog.CustomThemeKey,
-            normalizedNatural,
-            normalizedBrand);
+            themeKey: ThemePresetCatalog.CustomThemeKey,
+            customNaturalHex: normalizedNatural,
+            customBrandHex: normalizedBrand);
     }
 
     public async ValueTask SetAsync(
@@ -133,20 +136,23 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
         string? namingMode = null,
         string? themeKey = null,
         string? customNaturalHex = null,
-        string? customBrandHex = null)
+        string? customBrandHex = null,
+        string? toolbarLabels = null)
     {
         string targetDensity = density ?? Current.Density;
         string targetNaming = namingMode ?? Current.NamingMode;
         string targetThemeKey = themeKey ?? Current.ThemeKey;
         string targetNatural = customNaturalHex ?? Current.CustomNaturalHex;
         string targetBrand = customBrandHex ?? Current.CustomBrandHex;
+        string targetToolbarLabels = toolbarLabels ?? Current.ToolbarLabels;
 
         if (_disposed
-            || !AppearanceState.IsThemeMode(mode)
-            || !AppearanceState.IsDirection(direction)
-            || !AppearanceState.IsDensity(targetDensity)
-            || !AppearanceState.IsNamingMode(targetNaming)
-            || !AppearanceState.IsThemeKey(targetThemeKey)
+            || !ThemePreference.IsThemeMode(mode)
+            || !ThemePreference.IsDirection(direction)
+            || !ThemePreference.IsDensity(targetDensity)
+            || !ThemePreference.IsNamingMode(targetNaming)
+            || !ThemePreference.IsThemeKey(targetThemeKey)
+            || !ThemePreference.IsToolbarLabels(targetToolbarLabels)
             || !HslColor.TryNormalizeHex(targetNatural, out string normalizedNatural)
             || !HslColor.TryNormalizeHex(targetBrand, out string normalizedBrand))
         {
@@ -154,28 +160,22 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
         }
 
         long generation = ++_generation;
-        Current = new AppearanceState(
-            mode,
-            direction,
-            targetDensity,
-            targetNaming,
-            targetThemeKey,
-            normalizedNatural,
-            normalizedBrand);
+        Current = new ThemePreference(
+            ThemeMode: mode,
+            ThemeKey: targetThemeKey,
+            CustomNaturalHex: normalizedNatural,
+            CustomBrandHex: normalizedBrand,
+            Direction: direction,
+            Density: targetDensity,
+            NamingMode: targetNaming,
+            ToolbarLabels: targetToolbarLabels);
         Changed?.Invoke(this, EventArgs.Empty);
 
         if (_module is null) return;
         try
         {
-            await _module.InvokeVoidAsync(
-                "write",
-                Current.ThemeMode,
-                Current.Direction,
-                Current.Density,
-                Current.NamingMode,
-                Current.ThemeKey,
-                Current.CustomNaturalHex,
-                Current.CustomBrandHex);
+            string canonicalJson = Current.ToJson();
+            await _module.InvokeVoidAsync("write", canonicalJson);
             if (_disposed || generation != _generation) return;
             await ApplyToDomAsync(Current);
         }
@@ -228,16 +228,10 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
         };
     }
 
-    private ValueTask ApplyToDomAsync(AppearanceState state) =>
+    private ValueTask ApplyToDomAsync(ThemePreference state) =>
         _module is null
             ? ValueTask.CompletedTask
-            : _module.InvokeVoidAsync(
-                "apply",
-                state.ThemeMode,
-                state.Direction,
-                state.Density,
-                state.NamingMode,
-                state.ThemeKey);
+            : _module.InvokeVoidAsync("apply", state.ToJson());
 
     private static PaletteLight ComposeLight(ThemePalette palette) => new()
     {

@@ -245,6 +245,25 @@
             }
         </div>
     </div>
+
+    <div class="settings-form-section">
+        <h3 class="settings-form-section__title">@T("ToolbarLabelsHeading")</h3>
+        <p class="settings-form-section__desc">@T("ToolbarLabelsDesc")</p>
+        <div class="settings-appearance__segmented" role="radiogroup" aria-label="@T("ToolbarLabelsHeading")">
+            @foreach (OptionItem option in ToolbarLabelOptions)
+            {
+                bool active = Appearance.Current.ToolbarLabels == option.Value;
+                <button type="button"
+                        class="settings-appearance__pill @(active ? "settings-appearance__pill--active" : "")"
+                        role="radio"
+                        aria-checked="@(active ? "true" : "false")"
+                        data-settings-toolbar-labels="@option.Value"
+                        @onclick="@(() => SelectToolbarLabelsAsync(option.Value))">
+                    @T(option.ResourceKey)
+                </button>
+            }
+        </div>
+    </div>
 </div>
 
 @code {
@@ -282,6 +301,12 @@
     [
         new("humanized", "NamingHumanized"),
         new("technical", "NamingTechnical")
+    ];
+
+    private static readonly OptionItem[] ToolbarLabelOptions =
+    [
+        new("show", "ToolbarLabelsShow"),
+        new("icons-only", "ToolbarLabelsIconsOnly")
     ];
 
     private static readonly string[] NaturalSwatches = ["#475569", "#5C6BC0", "#78716C", "#6B7280", "#44403C"];
@@ -423,6 +448,8 @@
     private Task SelectDensityAsync(string density) => Appearance.SetDensityAsync(density).AsTask();
 
     private Task SelectNamingAsync(string namingMode) => Appearance.SetNamingModeAsync(namingMode).AsTask();
+
+    private Task SelectToolbarLabelsAsync(string toolbarLabels) => Appearance.SetToolbarLabelsAsync(toolbarLabels).AsTask();
 
     private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
 

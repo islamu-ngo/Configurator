@@ -8,6 +8,12 @@ public static class DockElementIds
         return $"dock-panel-body-{Sanitize(panelId.Value)}";
     }
 
+    public static string PanelHeadingId(DockPanelId panelId)
+    {
+        ArgumentNullException.ThrowIfNull(panelId);
+        return $"dock-panel-heading-{Sanitize(panelId.Value)}";
+    }
+
     public static string TabId(DockPanelId panelId)
     {
         ArgumentNullException.ThrowIfNull(panelId);

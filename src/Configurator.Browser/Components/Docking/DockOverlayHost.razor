@@ -1,3 +1,4 @@
+@using Configurator.Browser.Resources
 @using Configurator.Browser.Services.Accessibility
 @using Configurator.Browser.Services.Docking
 @implements IAsyncDisposable
@@ -16,13 +17,13 @@
         <button type="button"
                 class="@BackdropClass"
                 data-testid="dock-overlay-backdrop"
-                aria-label="Close dock overlay"
+                aria-label="@BrowserStrings.Get("CloseDockOverlay", Locale)"
                 @onclick="CloseActiveOverlayAsync"></button>
         <MudFocusTrap Disabled="@(ActiveOverlayEntries.Count == 0)" DefaultFocus="DefaultFocus.FirstChild">
             @foreach (DockPanelEntry entry in RenderedEntries)
             {
                 <div @key="entry.Descriptor.Id" class="@GetSlotClass(entry)" data-dock-overlay-side="@entry.Descriptor.Side.ToString().ToLowerInvariant()">
-                    <DockPanelHost Entry="@entry" IsModal="true" />
+                    <DockPanelHost Entry="@entry" IsModal="true" CloseRequested="@CloseRequested" />
                 </div>
             }
         </MudFocusTrap>
@@ -30,12 +31,15 @@
 }
 
 @code {
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
     [Parameter] public DockScope Scope { get; set; }
     [Parameter] public string DataTestId { get; set; } = "dock-overlay-host";
     [Parameter] public string? Class { get; set; }
     [Parameter] public bool IsMobile { get; set; }
     [Parameter] public Func<DockPanelEntry, Task>? CloseRequested { get; set; }
     [Parameter] public string FallbackFocusSelector { get; set; } = "#main-content";
+
+    private string Locale => string.IsNullOrWhiteSpace(Culture.Locale) ? "en" : Culture.Locale;
 
     private const string BodyElementId = "body";
     private const string ScrollLockClass = "scroll-locked";

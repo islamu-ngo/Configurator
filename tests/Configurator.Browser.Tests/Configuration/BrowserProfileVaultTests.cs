@@ -235,7 +235,15 @@ public sealed partial class BrowserProfileVaultTests
             .Add(item => item.Controller, controller));
 
         var steps = panel.Find("[data-vault-steps]");
-        await Assert.That(steps.QuerySelectorAll("li").Length).IsEqualTo(3);
+        var stepItems = steps.QuerySelectorAll("li");
+        await Assert.That(stepItems.Length).IsEqualTo(3);
+        foreach (var step in stepItems)
+        {
+            string trimmed = step.TextContent.TrimStart();
+            await Assert.That(trimmed.StartsWith("1.", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(trimmed.StartsWith("2.", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(trimmed.StartsWith("3.", StringComparison.Ordinal)).IsFalse();
+        }
         var cryptoDetails = panel.Find("[data-vault-crypto-details]");
         await Assert.That(cryptoDetails.HasAttribute("open")).IsFalse();
         await Assert.That(cryptoDetails.TextContent).Contains("JWE");

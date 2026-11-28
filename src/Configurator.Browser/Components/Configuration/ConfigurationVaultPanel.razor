@@ -10,16 +10,6 @@
     var form = Controller.Form;
 }
 <div class="configuration-vault" data-profile-panel data-operation-phase="private-profile">
-    <div class="configuration-vault__header">
-        <h3 id="profile-vault-heading" @ref="_heading" tabindex="-1">@Text("ProfileTitle")</h3>
-        @if (CloseRequested.HasDelegate)
-        {
-            <AppButton Variant="Variant.Text"
-                       OnClick="CloseRequested"
-                       data-action="close-profile-panel"
-                       aria-label="@Text("CloseProfilesPanel")">@Text("Close")</AppButton>
-        }
-    </div>
     <ol class="configuration-vault__steps" data-vault-steps aria-label="@Text("VaultSequenceIntro")">
         <li>@Text("VaultStep1LockUnlock")</li>
         <li>@Text("VaultStep2ReviewDiff")</li>
@@ -254,7 +244,3 @@
                 @onclick="() => Controller.Cancel(rendered)">@Text("ProfileClose")</button>
     }
 </div>
-
-@code {
-    public ElementReference Heading => _heading;
-}

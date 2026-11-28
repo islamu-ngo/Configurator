@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Configurator.Browser.Profiles;
 using Configurator.Browser.Resources;
+using Configurator.Browser.Services.Accessibility;
+using Configurator.Browser.Services.Docking;
 using Configurator.Core.Profiles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -16,9 +18,10 @@ using Microsoft.AspNetCore.Components.Forms;
 /// </summary>
 public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
 {
+    [Inject] private AccessibilityFocusService AccessibilityFocus { get; set; } = null!;
+    [CascadingParameter] private DockPanelEntry? HostPanel { get; set; }
     [Parameter, EditorRequired] public BrowserProfileVaultController Controller { get; set; } = null!;
     [Parameter] public EventCallback RequestConsent { get; set; }
-    [Parameter] public EventCallback CloseRequested { get; set; }
 
     private BrowserProfileVaultController? _subscribed;
     private IBrowserFile? _vaultFile;
@@ -30,7 +33,6 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
     private string _backupConfirmation = string.Empty;
     private string _recoveryPassphrase = string.Empty;
     private readonly HashSet<string> _visiblePassphrases = new(StringComparer.Ordinal);
-    private ElementReference _heading;
     private long _observedHeadingFocusGeneration;
     private long _observedFileKey;
     private bool _disposed;
@@ -73,8 +75,8 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
         if (!_disposed && Controller.HeadingFocusGeneration != _observedHeadingFocusGeneration)
         {
             _observedHeadingFocusGeneration = Controller.HeadingFocusGeneration;
-            if (!string.IsNullOrEmpty(_heading.Id))
-                await _heading.FocusAsync(preventScroll: true);
+            if (HostPanel is not null)
+                await AccessibilityFocus.FocusByIdAsync(DockElementIds.PanelHeadingId(HostPanel.Descriptor.Id), preventScroll: true);
         }
     }
 

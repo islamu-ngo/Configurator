@@ -4,18 +4,8 @@
 @using Microsoft.AspNetCore.Components.Forms
 
 <div class="configuration-import-panel" data-import-panel lang="@Form.Locale">
-    <div class="configuration-import-panel__header">
-        <h3 id="import-panel-heading" tabindex="-1">@T("StartExistingConfiguration")</h3>
-        @if (CloseRequested.HasDelegate)
-        {
-            <AppButton Variant="Variant.Text"
-                       OnClick="CloseRequested"
-                       data-action="close-import-panel"
-                       aria-label="@T("CloseImportPanel")">@T("Close")</AppButton>
-        }
-    </div>
-    <p class="form-help" id="artifact-import-help">@T("ArtifactImportHelp")</p>
-    <div class="configuration-editor__import-controls">
+    <p class="form-help configuration-import-panel__intro" id="artifact-import-help">@T("ArtifactImportHelp")</p>
+    <div class="configuration-import-panel__controls">
         <div class="form-group">
             <label for="import-purpose">@T("ImportPurpose")</label>
             <select id="import-purpose" value="@Purpose" @onchange="PurposeChanged">
@@ -45,7 +35,7 @@
     </div>
     @if (Capability is { } capability)
     {
-        <p id="import-capability" class="form-help"
+        <p id="import-capability" class="form-help configuration-import-panel__capability"
            data-import-inspection="@capability.InspectionSupported.ToString().ToLowerInvariant()"
            data-import-strict-autofill="@capability.StrictAutofillSupported.ToString().ToLowerInvariant()">
             @T(capability.InspectionSupported ? "InspectionSupported" : "InspectionUnsupported")
@@ -83,7 +73,6 @@
     [Parameter] public EventCallback ReviewConsentRequested { get; set; }
     [Parameter] public EventCallback<DefinitionImportReport> AdoptComparisonRequested { get; set; }
     [Parameter] public EventCallback<DefinitionImportReport> ClearComparisonRequested { get; set; }
-    [Parameter] public EventCallback CloseRequested { get; set; }
 
     public ElementReference? FileInputElement => _fileInput?.Element;
 

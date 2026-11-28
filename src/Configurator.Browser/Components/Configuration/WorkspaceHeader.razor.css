@@ -214,3 +214,15 @@
     background: color-mix(in oklch, var(--isl-color-on-primary) 22%, transparent);
     color: var(--isl-color-on-primary);
 }
+
+:root[data-toolbar-labels="icons-only"] .workspace-header__advanced > span:not(.workspace-header__advanced-badge),
+:root[data-toolbar-labels="icons-only"] .workspace-header__tools-button > span {
+    display: none;
+}
+
+:root[data-toolbar-labels="icons-only"] .workspace-header__advanced,
+:root[data-toolbar-labels="icons-only"] .workspace-header__tools-button {
+    padding-inline: var(--isl-space-2);
+    min-inline-size: var(--isl-target-min);
+    justify-content: center;
+}

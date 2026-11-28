@@ -19,7 +19,9 @@ public sealed record DockPanelDescriptor
         DockPanelStackStrategy? StackStrategy = null,
         DockPanelMobilePresentation? MobilePresentation = null,
         int ResponsivePriority = 0,
-        bool CanAutoCloseWhenConstrained = false)
+        bool CanAutoCloseWhenConstrained = false,
+        string? Icon = null,
+        bool ShowHostHeader = false)
     {
         this.Id = Id;
         this.Scope = Scope;
@@ -38,6 +40,8 @@ public sealed record DockPanelDescriptor
         this.MobilePresentation = MobilePresentation ?? DockPanelMobilePresentation.TemporaryOverlay;
         this.ResponsivePriority = ResponsivePriority;
         this.CanAutoCloseWhenConstrained = CanAutoCloseWhenConstrained;
+        this.Icon = Icon;
+        this.ShowHostHeader = ShowHostHeader;
     }
 
     public DockPanelId Id { get; init; }
@@ -57,6 +61,8 @@ public sealed record DockPanelDescriptor
     public DockPanelMobilePresentation MobilePresentation { get; init; }
     public int ResponsivePriority { get; init; }
     public bool CanAutoCloseWhenConstrained { get; init; }
+    public string? Icon { get; init; }
+    public bool ShowHostHeader { get; init; }
 
     public DockPanelDescriptor Validate()
     {

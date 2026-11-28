@@ -12,7 +12,8 @@ public sealed record ThemePreference(
     string CustomBrandHex = ThemePreference.DefaultBrandHex,
     string Direction = "auto",
     string Density = "comfortable",
-    string NamingMode = "humanized")
+    string NamingMode = "humanized",
+    string ToolbarLabels = "show")
 {
     public const int MaximumJsonBytes = 512;
     public const string DefaultNaturalHex = "#475569";
@@ -40,6 +41,7 @@ public sealed record ThemePreference(
             string? direction = null;
             string? density = null;
             string? namingMode = null;
+            string? toolbarLabels = null;
 
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
@@ -70,6 +72,9 @@ public sealed record ThemePreference(
                     case "namingMode" when namingMode is null:
                         namingMode = value;
                         break;
+                    case "toolbarLabels" when toolbarLabels is null:
+                        toolbarLabels = value;
+                        break;
                     default:
                         return new();
                 }
@@ -81,8 +86,9 @@ public sealed record ThemePreference(
             themeKey ??= ThemePresetCatalog.DefaultThemeKey;
             density ??= "comfortable";
             namingMode ??= "humanized";
+            toolbarLabels ??= "show";
 
-            if (!IsThemeKey(themeKey) || !IsDensity(density) || !IsNamingMode(namingMode))
+            if (!IsThemeKey(themeKey) || !IsDensity(density) || !IsNamingMode(namingMode) || !IsToolbarLabels(toolbarLabels))
                 return new();
 
             string normalizedNatural = DefaultNaturalHex;
@@ -100,13 +106,14 @@ public sealed record ThemePreference(
             }
 
             return new ThemePreference(
-                mode!,
-                themeKey,
-                normalizedNatural,
-                normalizedBrand,
-                direction!,
-                density,
-                namingMode);
+                ThemeMode: mode!,
+                ThemeKey: themeKey,
+                CustomNaturalHex: normalizedNatural,
+                CustomBrandHex: normalizedBrand,
+                Direction: direction!,
+                Density: density,
+                NamingMode: namingMode,
+                ToolbarLabels: toolbarLabels);
         }
         catch (JsonException)
         {
@@ -127,8 +134,9 @@ public sealed record ThemePreference(
         string direction = IsDirection(Direction) ? Direction : "auto";
         string density = IsDensity(Density) ? Density : "comfortable";
         string namingMode = IsNamingMode(NamingMode) ? NamingMode : "humanized";
+        string toolbarLabels = IsToolbarLabels(ToolbarLabels) ? ToolbarLabels : "show";
 
-        return $$"""{"themeMode":"{{mode}}","themeKey":"{{themeKey}}","customNaturalHex":"{{naturalHex}}","customBrandHex":"{{brandHex}}","direction":"{{direction}}","density":"{{density}}","namingMode":"{{namingMode}}"}""";
+        return $$"""{"themeMode":"{{mode}}","themeKey":"{{themeKey}}","customNaturalHex":"{{naturalHex}}","customBrandHex":"{{brandHex}}","direction":"{{direction}}","density":"{{density}}","namingMode":"{{namingMode}}","toolbarLabels":"{{toolbarLabels}}"}""";
     }
 
     public WorkspaceDensity ToWorkspaceDensity() => Density switch
@@ -169,4 +177,7 @@ public sealed record ThemePreference(
 
     public static bool IsNamingMode(string? namingMode) =>
         namingMode is "humanized" or "technical";
+
+    public static bool IsToolbarLabels(string? toolbarLabels) =>
+        toolbarLabels is "show" or "icons-only";
 }

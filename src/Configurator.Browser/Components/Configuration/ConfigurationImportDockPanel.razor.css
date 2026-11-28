@@ -1,0 +1,49 @@
+.configuration-import-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--isl-space-3);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.configuration-import-panel__intro {
+    margin: 0;
+    font-size: .8125rem;
+    line-height: 1.5;
+    color: var(--isl-color-text-secondary);
+}
+
+.configuration-import-panel__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--isl-space-3);
+    padding: var(--isl-space-3);
+    border: var(--isl-color-card-border);
+    border-radius: var(--isl-radius-card);
+    background: var(--isl-surface-card);
+}
+
+.configuration-import-panel__controls .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--isl-space-1);
+    margin: 0;
+    min-inline-size: 0;
+}
+
+.configuration-import-panel__controls label {
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--isl-color-text);
+}
+
+.configuration-import-panel__capability {
+    margin: 0;
+    padding: var(--isl-space-2) var(--isl-space-3);
+    border: 1px solid var(--isl-color-border-subtle);
+    border-radius: var(--isl-radius-sm);
+    background: var(--isl-surface-card);
+    font-size: .8125rem;
+    line-height: 1.5;
+    color: var(--isl-color-text-secondary);
+}

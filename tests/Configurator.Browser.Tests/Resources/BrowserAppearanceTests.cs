@@ -22,13 +22,13 @@ public sealed class BrowserAppearanceTests
     [Arguments("[]")]
     public async Task CorruptOrAnswerBearingPreferencesFallBackToSystem(string preference)
     {
-        await Assert.That(AppearanceState.Parse(preference)).IsEqualTo(new AppearanceState());
+        await Assert.That(ThemePreference.Parse(preference)).IsEqualTo(new ThemePreference());
     }
 
     [Test]
     public async Task OversizedPreferencesCannotBecomePersistentConfiguration()
     {
-        await Assert.That(AppearanceState.Parse(new string('x', AppearanceState.MaximumJsonBytes + 1))).IsEqualTo(new AppearanceState());
+        await Assert.That(ThemePreference.Parse(new string('x', ThemePreference.MaximumJsonBytes + 1))).IsEqualTo(new ThemePreference());
     }
 
     [Test]
@@ -39,7 +39,8 @@ public sealed class BrowserAppearanceTests
     [Arguments("darkhighcontrast")]
     public async Task SupportedAppearanceAndDirectionRoundTrip(string mode)
     {
-        await Assert.That(AppearanceState.Parse($$"""{"themeMode":"{{mode}}","direction":"rtl"}""")).IsEqualTo(new AppearanceState(mode, "rtl"));
+        await Assert.That(ThemePreference.Parse($$"""{"themeMode":"{{mode}}","direction":"rtl"}"""))
+            .IsEqualTo(new ThemePreference(ThemeMode: mode, Direction: "rtl"));
     }
 
     [Test]
@@ -54,7 +55,7 @@ public sealed class BrowserAppearanceTests
         module.SetupVoid("unwatch", _ => true).SetVoidResult();
         await using var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
         await service.InitializeAsync();
-        await Assert.That(service.Current).IsEqualTo(new AppearanceState());
+        await Assert.That(service.Current).IsEqualTo(new ThemePreference());
         service.SystemPreferencesChanged(true, true);
         await Assert.That(service.IsDark).IsTrue();
         await Assert.That(service.IsRtl).IsTrue();
@@ -62,26 +63,27 @@ public sealed class BrowserAppearanceTests
         await Assert.That(service.IsDark).IsFalse();
         await Assert.That(service.IsRtl).IsFalse();
         await service.SetAsync("synthetic-private-canary", "ltr");
-        await Assert.That(service.Current).IsEqualTo(new AppearanceState("lighthighcontrast", "ltr"));
+        ThemePreference expected = new(ThemeMode: "lighthighcontrast", Direction: "ltr");
+        await Assert.That(service.Current).IsEqualTo(expected);
         var writes = module.Invocations.Where(call => call.Identifier == "write").ToArray();
         await Assert.That(writes.Length).IsEqualTo(1);
-        await Assert.That(writes[0].Arguments.Cast<string>().ToArray()).IsEquivalentTo(
-            ["lighthighcontrast", "ltr", "comfortable", "humanized", ThemePresetCatalog.DefaultThemeKey, ThemePreference.DefaultNaturalHex, ThemePreference.DefaultBrandHex]);
+        await Assert.That(writes[0].Arguments.Count).IsEqualTo(1);
+        await Assert.That(writes[0].Arguments[0]?.ToString()).IsEqualTo(expected.ToJson());
     }
 
     [Test]
-    [Arguments("spacious", "humanized")]
-    [Arguments("comfortable", "humanized")]
-    [Arguments("compact", "technical")]
-    [Arguments("dense", "technical")]
-    public async Task SupportedDensityAndNamingModeRoundTripWithinByteBudget(string density, string namingMode)
+    [Arguments("spacious", "humanized", "show")]
+    [Arguments("comfortable", "humanized", "show")]
+    [Arguments("compact", "technical", "icons-only")]
+    [Arguments("dense", "technical", "icons-only")]
+    public async Task SupportedDensityNamingAndToolbarLabelsRoundTripWithinByteBudget(string density, string namingMode, string toolbarLabels)
     {
-        var state = new AppearanceState("dark", "rtl", density, namingMode);
+        var state = new ThemePreference(ThemeMode: "dark", Direction: "rtl", Density: density, NamingMode: namingMode, ToolbarLabels: toolbarLabels);
         string json = state.ToJson();
         await Assert.That(Encoding.UTF8.GetByteCount(json) <= 256).IsTrue();
         using JsonDocument parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 2 });
         await Assert.That(parsed.RootElement.ValueKind).IsEqualTo(JsonValueKind.Object);
-        await Assert.That(AppearanceState.Parse(json)).IsEqualTo(state);
+        await Assert.That(ThemePreference.Parse(json)).IsEqualTo(state);
     }
 
     [Test]
@@ -89,14 +91,15 @@ public sealed class BrowserAppearanceTests
     [Arguments("""{"themeMode":"dark","direction":"rtl","density":"compact","namingMode":"secret"}""")]
     [Arguments("""{"themeMode":"dark","direction":"rtl","density":"compact","density":"dense"}""")]
     [Arguments("""{"themeMode":"dark","direction":"rtl","density":{"nested":true}}""")]
+    [Arguments("""{"themeMode":"dark","direction":"rtl","toolbarLabels":"hidden"}""")]
     [Arguments("""{"themeMode":"dark","direction":"rtl","density":"dense","namingMode":"technical","answers":"synthetic-canary"}""")]
     public async Task MalformedOrAnswerBearingDensityAndNamingFallBackToDefaults(string preference)
     {
-        await Assert.That(AppearanceState.Parse(preference)).IsEqualTo(new AppearanceState());
+        await Assert.That(ThemePreference.Parse(preference)).IsEqualTo(new ThemePreference());
     }
 
     [Test]
-    public async Task DensityAndNamingPreferencesPersistBoundedAndSyncServiceState()
+    public async Task DensityNamingAndToolbarLabelPreferencesPersistAsSingleCanonicalJsonAndSurviveOsContrastChange()
     {
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./js/browser-appearance.js");
@@ -107,18 +110,48 @@ public sealed class BrowserAppearanceTests
         module.SetupVoid("unwatch", _ => true).SetVoidResult();
         await using var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
         await service.InitializeAsync();
-        await Assert.That(service.Current).IsEqualTo(new AppearanceState("light", "ltr", "spacious", "technical"));
+        await Assert.That(service.Current).IsEqualTo(new ThemePreference(ThemeMode: "light", Direction: "ltr", Density: "spacious", NamingMode: "technical", ToolbarLabels: "show"));
 
         await service.SetDensityAsync("dense");
         await service.SetNamingModeAsync("humanized");
+        await service.SetToolbarLabelsAsync("icons-only");
         await service.SetDensityAsync("invalid-density");
         await service.SetNamingModeAsync("invalid-naming");
+        await service.SetToolbarLabelsAsync("invalid-toolbar-labels");
 
-        await Assert.That(service.Current).IsEqualTo(new AppearanceState("light", "ltr", "dense", "humanized"));
+        service.SystemPreferencesWithContrastChanged(dark: true, rtl: false, highContrast: true);
+        ThemePreference expected = new(ThemeMode: "light", Direction: "ltr", Density: "dense", NamingMode: "humanized", ToolbarLabels: "icons-only");
+        await Assert.That(service.Current).IsEqualTo(expected);
+        await Assert.That(service.Current.ToolbarLabels).IsEqualTo("icons-only");
+
         var writes = module.Invocations.Where(call => call.Identifier == "write").ToArray();
-        await Assert.That(writes.Length).IsEqualTo(2);
-        await Assert.That(writes[1].Arguments.Cast<string>().ToArray()).IsEquivalentTo(
-            ["light", "ltr", "dense", "humanized", ThemePresetCatalog.DefaultThemeKey, ThemePreference.DefaultNaturalHex, ThemePreference.DefaultBrandHex]);
+        await Assert.That(writes.Length).IsEqualTo(3);
+        await Assert.That(writes[2].Arguments.Count).IsEqualTo(1);
+        await Assert.That(writes[2].Arguments[0]?.ToString()).IsEqualTo(expected.ToJson());
+
+        var applies = module.Invocations.Where(call => call.Identifier == "apply").ToArray();
+        await Assert.That(applies.Length).IsGreaterThanOrEqualTo(1);
+        await Assert.That(applies[^1].Arguments.Count).IsEqualTo(1);
+        await Assert.That(applies[^1].Arguments[0]?.ToString()).IsEqualTo(expected.ToJson());
+    }
+
+    [Test]
+    public async Task SettingsAppearanceSectionExposesToolbarLabelsRadiogroupAndTogglesServicePreference()
+    {
+        await using BunitContext context = BrowserFixture.Context();
+        AppearanceThemeService service = context.Services.GetRequiredService<AppearanceThemeService>();
+        IRenderedComponent<Configurator.Browser.Components.Settings.SettingsAppearanceSection> section =
+            context.Render<Configurator.Browser.Components.Settings.SettingsAppearanceSection>();
+
+        var showRadio = section.Find("[data-settings-toolbar-labels='show']");
+        var iconsOnlyRadio = section.Find("[data-settings-toolbar-labels='icons-only']");
+        await Assert.That(showRadio.GetAttribute("aria-checked")).IsEqualTo("true");
+        await Assert.That(iconsOnlyRadio.GetAttribute("aria-checked")).IsEqualTo("false");
+
+        await iconsOnlyRadio.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await Assert.That(service.Current.ToolbarLabels).IsEqualTo("icons-only");
+        await Assert.That(section.Find("[data-settings-toolbar-labels='icons-only']").GetAttribute("aria-checked")).IsEqualTo("true");
+        await Assert.That(section.Find("[data-settings-toolbar-labels='show']").GetAttribute("aria-checked")).IsEqualTo("false");
     }
 
     [Test]
@@ -130,20 +163,26 @@ public sealed class BrowserAppearanceTests
         await service.SetAsync("light", "ltr");
         var lightTheme = service.CreateTheme();
         await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextPrimary, lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextSecondary, lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextSecondary, lightTheme.PaletteLight.Background) >= 4.5).IsTrue();
         await Assert.That(ContrastRatio(lightTheme.PaletteLight.PrimaryContrastText, lightTheme.PaletteLight.Primary) >= 4.5).IsTrue();
 
         await service.SetAsync("dark", "ltr");
         var darkTheme = service.CreateTheme();
         await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextPrimary, darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextSecondary, darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextSecondary, darkTheme.PaletteDark.Background) >= 4.5).IsTrue();
         await Assert.That(ContrastRatio(darkTheme.PaletteDark.PrimaryContrastText, darkTheme.PaletteDark.Primary) >= 4.5).IsTrue();
 
         await service.SetAsync("lighthighcontrast", "ltr");
         var hcLightTheme = service.CreateTheme();
         await Assert.That(ContrastRatio(hcLightTheme.PaletteLight.TextPrimary, hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(hcLightTheme.PaletteLight.TextSecondary, hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
 
         await service.SetAsync("darkhighcontrast", "ltr");
         var hcDarkTheme = service.CreateTheme();
         await Assert.That(ContrastRatio(hcDarkTheme.PaletteDark.TextPrimary, hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(hcDarkTheme.PaletteDark.TextSecondary, hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
     }
 
     [Test]
@@ -305,6 +344,6 @@ public sealed class BrowserAppearanceTests
         await service.SetAsync("dark", "rtl");
         read.SetResult("""{"themeMode":"light","direction":"ltr"}""");
         await initialization;
-        await Assert.That(service.Current).IsEqualTo(new AppearanceState("dark", "rtl"));
+        await Assert.That(service.Current).IsEqualTo(new ThemePreference(ThemeMode: "dark", Direction: "rtl"));
     }
 }

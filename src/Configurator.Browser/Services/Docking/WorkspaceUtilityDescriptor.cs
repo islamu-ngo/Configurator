@@ -23,6 +23,7 @@ public sealed record WorkspaceUtilityDescriptor(
     DockPanelId PanelId,
     string ActionToken,
     string TitleResourceKey,
+    string RailLabelResourceKey,
     string AriaLabelResourceKey,
     string Icon,
     int Order,
@@ -34,6 +35,8 @@ public sealed record WorkspaceUtilityDescriptor(
     public const int MaximumPanelWidth = 620;
 
     public string GetTitle(string locale) => BrowserStrings.Get(TitleResourceKey, locale);
+
+    public string GetRailLabel(string locale) => BrowserStrings.Get(RailLabelResourceKey, locale);
 
     public string GetAriaLabel(string locale) => BrowserStrings.Get(AriaLabelResourceKey, locale);
 
@@ -53,7 +56,9 @@ public sealed record WorkspaceUtilityDescriptor(
             CanClose: true,
             PersistState: false,
             StackStrategy: DockPanelStackStrategy.Tabbed,
-            ResponsivePriority: ResponsivePriority).Validate();
+            ResponsivePriority: ResponsivePriority,
+            Icon: Icon,
+            ShowHostHeader: true).Validate();
 
     public DockPanelDescriptor ToDockPanelDescriptor(string locale) =>
         ToDockPanelDescriptor(GetTitle(locale), GetAriaLabel(locale));
@@ -67,6 +72,7 @@ public static class WorkspaceUtilities
         new DockPanelId("workspace.inspector"),
         "inspector",
         "DockTabInspector",
+        "RailLabelInspect",
         "InspectorPaneLabel",
         Icons.Material.Outlined.Info,
         Order: 10,
@@ -78,6 +84,7 @@ public static class WorkspaceUtilities
         new DockPanelId("workspace.document-json"),
         "document",
         "DockTabDocumentJson",
+        "RailLabelJson",
         "DocumentJsonDockLabel",
         Icons.Material.Outlined.Code,
         Order: 20,
@@ -89,6 +96,7 @@ public static class WorkspaceUtilities
         new DockPanelId("workspace.import"),
         "import",
         "UtilityImportTitle",
+        "RailLabelImport",
         "UtilityImportAriaLabel",
         Icons.Material.Outlined.UploadFile,
         Order: 30,
@@ -100,6 +108,7 @@ public static class WorkspaceUtilities
         new DockPanelId("workspace.profiles"),
         "profiles",
         "UtilityProfilesTitle",
+        "RailLabelProfiles",
         "UtilityProfilesAriaLabel",
         Icons.Material.Outlined.Key,
         Order: 40,
@@ -111,6 +120,7 @@ public static class WorkspaceUtilities
         new DockPanelId("workspace.trust-privacy"),
         "trust-privacy",
         "UtilityTrustPrivacyTitle",
+        "RailLabelPrivacy",
         "UtilityTrustPrivacyAriaLabel",
         Icons.Material.Outlined.Shield,
         Order: 50,
