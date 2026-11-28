@@ -7,7 +7,8 @@ section { margin-block-end: var(--isl-space-section); }
     border-radius: var(--isl-card-border-radius);
     overflow: hidden;
     border: var(--isl-card-border);
-    background: var(--isl-color-surface);
+    background: var(--isl-surface-card);
+    box-shadow: var(--isl-card-shadow);
     transition: var(--isl-card-transition);
 }
 .isl-card:hover {
@@ -36,7 +37,7 @@ section { margin-block-end: var(--isl-space-section); }
 }
 
 .isl-popover-menu {
-    background-color: var(--isl-color-surface) !important;
+    background-color: var(--isl-surface-elevated) !important;
     border: 1px solid var(--isl-color-border) !important;
     box-shadow: var(--isl-shadow-md) !important;
     border-radius: var(--isl-radius-md) !important;
@@ -45,15 +46,24 @@ section { margin-block-end: var(--isl-space-section); }
 .isl-status-card {
     padding: var(--isl-space-5);
     border-radius: var(--isl-radius-card);
-    background: var(--isl-color-surface);
+    background: var(--isl-surface-card);
     border: var(--isl-card-border);
+    box-shadow: var(--isl-card-shadow);
 }
 
 .workspace, .hero, .table-scroll {
     padding: var(--isl-space-page);
-    background: var(--isl-surface-container-lowest);
+    background: var(--isl-surface-card);
     border: var(--isl-card-border);
     border-radius: var(--isl-radius-card);
+    box-shadow: var(--isl-card-shadow);
+}
+.workspace.configuration-editor {
+    padding: var(--isl-space-3) var(--isl-space-4);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 .eyebrow {
     display: inline-flex;
@@ -87,14 +97,14 @@ section { margin-block-end: var(--isl-space-section); }
 .button:hover { filter: brightness(1.06); }
 .button:active { transform: scale(0.98); }
 .button--secondary {
-    background: var(--isl-surface-container-lowest);
-    border-color: var(--isl-color-border);
+    background: var(--isl-surface-card);
+    border-color: var(--isl-color-border-strong);
     color: var(--isl-color-text);
     box-shadow: none;
 }
 .button--secondary:hover {
     background: var(--isl-state-hover);
-    border-color: var(--isl-color-control-border);
+    border-color: var(--isl-color-primary);
     color: var(--isl-color-text);
     filter: none;
 }
@@ -110,15 +120,16 @@ thead { background: var(--isl-color-background); }
     inline-size: 100%;
     min-block-size: var(--isl-target-min);
     padding: var(--isl-space-2) var(--isl-space-3);
-    border: 1px solid var(--isl-color-control-border);
+    border: 1px solid var(--isl-color-border-strong);
     border-radius: var(--isl-radius-input);
-    background: var(--isl-color-surface);
+    background: var(--isl-surface-input);
     color: var(--isl-color-text);
     font-size: .9375rem;
-    transition: border-color var(--isl-duration-fast) var(--isl-ease-standard), box-shadow var(--isl-duration-fast) var(--isl-ease-standard);
+    transition: background-color var(--isl-duration-fast) var(--isl-ease-standard), border-color var(--isl-duration-fast) var(--isl-ease-standard), box-shadow var(--isl-duration-fast) var(--isl-ease-standard);
 }
 .form-control:focus, select:focus {
     outline: none;
+    background: var(--isl-surface-card);
     border-color: var(--isl-color-primary);
     box-shadow: 0 0 0 2px var(--isl-state-focus-ring);
 }

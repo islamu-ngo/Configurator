@@ -14,7 +14,16 @@ body.scroll-locked { padding-inline: 0; }
     z-index: calc(var(--isl-dock-z-inspector, 1400) + 100) !important;
 }
 
+/* Portal-rendered dialogs and popovers adopt Tier 4 elevated surface tokens across all modes. */
+.mud-dialog {
+    background-color: var(--isl-surface-elevated);
+    border: var(--isl-color-card-border);
+    box-shadow: var(--isl-shadow-lg);
+}
+
 /* MudPopover menus opened from the frosted 1301 topbar must layer above the navbar and docks. */
 .mud-popover-provider .mud-popover-open {
     z-index: calc(var(--isl-dock-z-inspector, 1400) + 50);
+    background-color: var(--isl-surface-elevated);
+    border: var(--isl-color-card-border);
 }

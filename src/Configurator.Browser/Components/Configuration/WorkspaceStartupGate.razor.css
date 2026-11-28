@@ -11,9 +11,10 @@
     flex-direction: column;
     gap: var(--isl-space-3);
     padding: var(--isl-space-5);
-    border: 1px solid var(--isl-outline-variant);
+    border: 1px solid var(--isl-color-outline-variant);
     border-radius: var(--isl-radius-lg, 12px);
-    background: var(--isl-surface-container-low);
+    background: var(--isl-surface-card);
+    box-shadow: var(--isl-card-shadow);
 }
 
 .workspace-startup-gate__title {

@@ -49,29 +49,46 @@
     --isl-color-text-secondary: var(--mud-palette-text-secondary, #404040);
     --isl-color-text-muted: var(--mud-palette-text-disabled, #71717a);
     --isl-color-border: var(--mud-palette-divider, #e4e4e7);
+    --isl-color-border-subtle: color-mix(in oklch, var(--mud-palette-divider, #e4e4e7) 88%, transparent);
+    --isl-color-border-strong: color-mix(in oklch, var(--mud-palette-text-primary, #18181b) 42%, var(--mud-palette-surface, #ffffff));
     --isl-color-divider: var(--mud-palette-divider, #e4e4e7);
-    --isl-color-outline-variant: color-mix(in oklch, var(--mud-palette-lines-default, #a1a1aa) 65%, transparent);
-    --isl-color-control-border: var(--mud-palette-lines-inputs, #71717a);
+    --isl-color-outline-variant: color-mix(in oklch, var(--mud-palette-lines-default, #a1a1aa) 70%, var(--mud-palette-text-secondary, #52525b));
+    --isl-color-control-border: var(--isl-color-border-strong);
 
-    /* Dynamic elevated surface containers derived from the active MudBlazor palette */
-    --isl-surface-container-lowest: var(--mud-palette-surface, #ffffff);
-    --isl-surface-container-low: color-mix(in oklch, var(--mud-palette-surface, #ffffff) 90%, var(--mud-palette-background, #f5f5f7));
-    --isl-surface-container: color-mix(in oklch, var(--mud-palette-surface, #ffffff) 75%, var(--mud-palette-background, #f5f5f7));
-    --isl-surface-container-high: color-mix(in oklch, var(--mud-palette-surface, #ffffff) 60%, var(--mud-palette-background, #f5f5f7));
-    --isl-surface-container-highest: color-mix(in oklch, var(--mud-palette-surface, #ffffff) 45%, var(--mud-palette-background, #f5f5f7));
-    --isl-color-surface-muted: var(--isl-surface-container-low);
+    /* 5-tier OKLCH perceptual surface hierarchy (Light Mode default) */
+    --isl-surface-canvas: var(--mud-palette-background, #f5f5f7);
+    --isl-surface-chrome: color-mix(in oklch, var(--mud-palette-surface, #ffffff) 92%, var(--mud-palette-background, #f5f5f7));
+    --isl-surface-card: var(--mud-palette-surface, #ffffff);
+    --isl-surface-input: color-mix(in oklch, var(--mud-palette-background, #f5f5f7) 72%, var(--mud-palette-surface, #ffffff));
+    --isl-surface-elevated: var(--mud-palette-surface, #ffffff);
+    --isl-color-surface-elevated: var(--isl-surface-elevated);
+    --isl-color-card-border: 1px solid var(--isl-color-border-subtle);
+    --isl-card-shadow: var(--isl-shadow-xs);
+
+    /* Dynamic elevated surface containers mapped monotonically to the 5-tier system */
+    --isl-surface-container-lowest: var(--isl-surface-card);
+    --isl-surface-container-low: var(--isl-surface-chrome);
+    --isl-surface-container: var(--isl-surface-input);
+    --isl-surface-container-high: color-mix(in oklch, var(--mud-palette-background, #f5f5f7) 92%, var(--mud-palette-text-primary, #18181b));
+    --isl-surface-container-highest: color-mix(in oklch, var(--mud-palette-background, #f5f5f7) 84%, var(--mud-palette-text-primary, #18181b));
+    --isl-color-surface-muted: var(--isl-surface-input);
+
+    --isl-color-primary-soft: color-mix(in oklch, var(--isl-color-primary) 12%, var(--isl-surface-card));
+    --isl-primary-container: color-mix(in oklch, var(--isl-color-primary) 14%, var(--isl-surface-card));
+    --isl-on-primary-container: var(--isl-color-text);
 
     --isl-color-error: var(--mud-palette-error, #dc2626);
-    --isl-color-error-container: color-mix(in oklch, var(--isl-color-error) 10%, var(--isl-color-surface));
+    --isl-color-error-container: color-mix(in oklch, var(--isl-color-error) 10%, var(--isl-surface-card));
     --isl-color-on-error-container: color-mix(in oklch, var(--isl-color-error) 75%, var(--isl-color-text));
     --isl-color-warning: var(--mud-palette-warning, #d97706);
     --isl-color-warning-strong: color-mix(in srgb, var(--isl-color-warning) 55%, var(--isl-color-text));
-    --isl-color-warning-container: color-mix(in oklch, var(--isl-color-warning) 10%, var(--isl-color-surface));
+    --isl-color-warning-container: color-mix(in oklch, var(--isl-color-warning) 10%, var(--isl-surface-card));
     --isl-color-warning-border: color-mix(in oklch, var(--isl-color-warning) 35%, transparent);
     --isl-color-warning-tint: color-mix(in oklch, var(--isl-color-warning) 8%, transparent);
     --isl-color-success: var(--mud-palette-success, #16a34a);
     --isl-color-success-strong: color-mix(in srgb, var(--isl-color-success) 55%, var(--isl-color-text));
-    --isl-color-success-container: color-mix(in oklch, var(--isl-color-success) 10%, var(--isl-color-surface));
+    --isl-color-success-container: color-mix(in oklch, var(--isl-color-success) 10%, var(--isl-surface-card));
+    --isl-color-success-border: color-mix(in oklch, var(--isl-color-success) 35%, transparent);
     --isl-color-info: var(--mud-palette-info, #52525b);
 
     --isl-space-inline: var(--isl-space-2);
@@ -96,6 +113,7 @@
     --isl-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
     --isl-duration-fast: 150ms;
     --isl-duration-normal: 220ms;
+    --isl-motion-fast: var(--isl-duration-fast) var(--isl-ease-standard);
 
     --isl-typography-h1-size: clamp(1.875rem, 1.5rem + 1.04vw, 2.5rem);
     --isl-typography-h1-weight: 700;
@@ -119,6 +137,15 @@
     --isl-typography-body2-size: .875rem;
     --isl-typography-button-size: .875rem;
     --isl-typography-caption-size: .8125rem;
+    --isl-text-body: var(--isl-typography-body1-size);
+    --isl-text-caption: var(--isl-typography-caption-size);
+    --isl-text-title: var(--isl-typography-h4-size);
+    --isl-text-title-sm: var(--isl-typography-h5-size);
+    --isl-text-title-xl: var(--isl-typography-h2-size);
+    --isl-tracking-tight: -.02em;
+    --isl-weight-medium: 500;
+    --isl-weight-semibold: 600;
+    --isl-weight-bold: 700;
 
     /* Overlay & scrim */
     --isl-overlay-text: #ffffff;
@@ -132,14 +159,16 @@
     --isl-dock-z-backdrop: 1299;
     --isl-dock-z-inspector: 1400;
     --isl-dock-scrim: oklch(0 0 0 / .5);
+    --isl-dock-backdrop-color: var(--isl-dock-scrim);
     --isl-dock-motion-duration: 300ms;
     --isl-dock-motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+    --isl-utility-rail-width: 80px;
 
     /* ═══════════════════════════════════════════════════════════════════════════
        TIER 3: COMPONENT — Shared card, button, shell & dock defaults
        ═══════════════════════════════════════════════════════════════════════════ */
     --isl-card-border-radius: var(--isl-radius-card);
-    --isl-card-border: 1px solid var(--isl-color-border);
+    --isl-card-border: var(--isl-color-card-border);
     --isl-card-transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
     --isl-card-hover-shadow: var(--isl-shadow-lg);
     --isl-card-hover-border-color: color-mix(in oklch, var(--isl-color-primary) 40%, var(--isl-color-border));
@@ -153,6 +182,8 @@
     --isl-button-ring: color-mix(in oklch, var(--isl-color-primary) 30%, transparent);
 
     --isl-shell-header-height: 4rem;
+    --isl-header-height: var(--isl-shell-header-height);
+    --isl-compact-toolbar-block-size: 4rem;
     --isl-sticky-top-offset: calc(var(--isl-shell-header-actual-height, var(--isl-shell-header-height, 4rem)) + var(--isl-space-3));
     --isl-shell-sidebar-width: 16rem; /* 256px default start dock */
     --isl-dock-shell-start-width: 256px;
@@ -179,54 +210,106 @@
     --isl-field-control-height: var(--density-control-min-height);
 }
 
+:root[data-toolbar-labels="icons-only"] {
+    --isl-utility-rail-width: 44px;
+}
+
 .appearance--dark {
-    --isl-surface-container-lowest: color-mix(in oklch, var(--mud-palette-background, #1a1a1a) 78%, #000000);
-    --isl-surface-container-low: var(--mud-palette-background, #1a1a1a);
-    --isl-surface-container: var(--mud-palette-surface, #242424);
-    --isl-surface-container-high: color-mix(in oklch, var(--mud-palette-surface, #242424) 88%, #ffffff);
-    --isl-surface-container-highest: color-mix(in oklch, var(--mud-palette-surface, #242424) 78%, #ffffff);
-    --isl-color-outline-variant: color-mix(in oklch, var(--mud-palette-lines-default, #3f3f46) 80%, transparent);
-    --isl-color-surface-muted: var(--isl-surface-container);
-    --isl-color-error-container: color-mix(in oklch, var(--isl-color-error) 18%, var(--isl-color-surface));
+    /* 5-tier OKLCH perceptual elevation in Dark Mode (monotonic ascending; recessed input well) */
+    --isl-surface-canvas: var(--mud-palette-background, #1a1a1a);
+    --isl-surface-chrome: color-mix(in oklch, var(--mud-palette-surface, #242424) 55%, var(--mud-palette-background, #1a1a1a));
+    --isl-surface-card: var(--mud-palette-surface, #242424);
+    --isl-surface-input: color-mix(in oklch, var(--mud-palette-background, #1a1a1a) 82%, #000000);
+    --isl-surface-elevated: color-mix(in oklch, var(--mud-palette-surface, #242424) 84%, #ffffff);
+    --isl-color-surface-elevated: var(--isl-surface-elevated);
+    --isl-color-border-subtle: color-mix(in oklch, var(--mud-palette-text-primary, #fafafa) 12%, transparent);
+    --isl-color-border-strong: color-mix(in oklch, var(--mud-palette-text-primary, #fafafa) 32%, var(--mud-palette-surface, #242424));
+    --isl-color-control-border: var(--isl-color-border-strong);
+    --isl-color-card-border: 1px solid var(--isl-color-border-subtle);
+    --isl-card-shadow: none;
+
+    --isl-surface-container-lowest: var(--isl-surface-canvas);
+    --isl-surface-container-low: color-mix(in oklch, var(--mud-palette-surface, #242424) 55%, var(--mud-palette-background, #1a1a1a));
+    --isl-surface-container: var(--isl-surface-card);
+    --isl-surface-container-high: var(--isl-surface-elevated);
+    --isl-surface-container-highest: color-mix(in oklch, var(--mud-palette-surface, #242424) 72%, #ffffff);
+    --isl-color-outline-variant: color-mix(in oklch, var(--mud-palette-lines-default, #3f3f46) 80%, var(--mud-palette-text-secondary, #a1a1aa));
+    --isl-color-surface-muted: var(--isl-surface-card);
+    --isl-color-primary-soft: color-mix(in oklch, var(--isl-color-primary) 18%, var(--isl-surface-card));
+    --isl-primary-container: color-mix(in oklch, var(--isl-color-primary) 22%, var(--isl-surface-card));
+    --isl-on-primary-container: var(--isl-color-text);
+    --isl-color-error-container: color-mix(in oklch, var(--isl-color-error) 18%, var(--isl-surface-card));
     --isl-color-on-error-container: color-mix(in oklch, var(--isl-color-error) 35%, #ffffff);
-    --isl-color-warning-container: color-mix(in oklch, var(--isl-color-warning) 18%, var(--isl-color-surface));
-    --isl-color-success-container: color-mix(in oklch, var(--isl-color-success) 18%, var(--isl-color-surface));
+    --isl-color-warning-container: color-mix(in oklch, var(--isl-color-warning) 18%, var(--isl-surface-card));
+    --isl-color-success-container: color-mix(in oklch, var(--isl-color-success) 18%, var(--isl-surface-card));
 }
 
 .appearance--light-hc {
     color-scheme: light;
+    --isl-surface-canvas: #ffffff;
+    --isl-surface-chrome: #ffffff;
+    --isl-surface-card: #ffffff;
+    --isl-surface-input: #ffffff;
+    --isl-surface-elevated: #ffffff;
+    --isl-color-surface-elevated: #ffffff;
     --isl-surface-container-lowest: #ffffff;
     --isl-surface-container-low: #ffffff;
     --isl-surface-container: #f8fafc;
     --isl-surface-container-high: #f1f5f9;
     --isl-surface-container-highest: #e2e8f0;
     --isl-color-border: #000000;
+    --isl-color-border-subtle: #000000;
+    --isl-color-border-strong: #000000;
+    --isl-color-card-border: 2px solid #000000;
+    --isl-card-shadow: none;
     --isl-color-divider: #000000;
     --isl-color-outline-variant: #000000;
     --isl-color-control-border: #000000;
     --isl-color-surface-muted: #f8fafc;
+    --isl-color-primary-soft: #ffffff;
+    --isl-primary-container: #0050d8;
+    --isl-on-primary-container: #ffffff;
     --isl-color-error-container: #ffffff;
     --isl-color-on-error-container: #b91c1c;
     --isl-color-warning-container: #ffffff;
+    --isl-color-warning-border: #000000;
+    --isl-color-warning-tint: #ffffff;
     --isl-color-success-container: #ffffff;
+    --isl-color-success-border: #000000;
 }
 
 .appearance--dark-hc {
     color-scheme: dark;
+    --isl-surface-canvas: #000000;
+    --isl-surface-chrome: #000000;
+    --isl-surface-card: #0a0a0a;
+    --isl-surface-input: #000000;
+    --isl-surface-elevated: #141414;
+    --isl-color-surface-elevated: #141414;
     --isl-surface-container-lowest: #000000;
     --isl-surface-container-low: #000000;
     --isl-surface-container: #0a0a0a;
     --isl-surface-container-high: #141414;
     --isl-surface-container-highest: #1f1f1f;
     --isl-color-border: #ffffff;
+    --isl-color-border-subtle: #ffffff;
+    --isl-color-border-strong: #ffffff;
+    --isl-color-card-border: 2px solid #ffffff;
+    --isl-card-shadow: none;
     --isl-color-divider: #ffffff;
     --isl-color-outline-variant: #ffffff;
     --isl-color-control-border: #ffffff;
     --isl-color-surface-muted: #0a0a0a;
+    --isl-color-primary-soft: #0a0a0a;
+    --isl-primary-container: #93c5fd;
+    --isl-on-primary-container: #000000;
     --isl-color-error-container: #0a0a0a;
     --isl-color-on-error-container: #fca5a5;
     --isl-color-warning-container: #0a0a0a;
+    --isl-color-warning-border: #ffffff;
+    --isl-color-warning-tint: #0a0a0a;
     --isl-color-success-container: #0a0a0a;
+    --isl-color-success-border: #ffffff;
 }
 
 [data-density="spacious"] {

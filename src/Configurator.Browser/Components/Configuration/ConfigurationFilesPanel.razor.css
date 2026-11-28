@@ -4,6 +4,6 @@
 .configuration-files-panel__custody { margin-block: var(--isl-space-3); max-inline-size: 72ch; font-size: .875rem; line-height: 1.5; }
 .configuration-files-panel__steps { font-weight: 500; }
 .configuration-files-panel__download-custody { margin-block: var(--isl-space-2); max-inline-size: 72ch; font-size: .8125rem; color: var(--isl-color-text-secondary); }
-.configuration-files-panel__invalidated { margin-block: var(--isl-space-3); max-inline-size: 72ch; font-size: .875rem; line-height: 1.5; border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.06); }
+.configuration-files-panel__invalidated { margin-block: var(--isl-space-3); max-inline-size: 72ch; font-size: .875rem; line-height: 1.5; border-color: var(--isl-color-warning-border); background: var(--isl-color-warning-container); }
 .configuration-files-panel__actions { display: flex; flex-wrap: wrap; gap: var(--isl-space-3); align-items: center; margin-block: var(--isl-space-4); }
 

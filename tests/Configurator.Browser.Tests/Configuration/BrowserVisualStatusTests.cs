@@ -76,10 +76,10 @@ public sealed class BrowserVisualStatusTests
         var component = BrowserFixture.RenderWorkspace(context, definition);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
-        // Reserved status slot renders consistently before first edit to prevent layout shift (CLS = 0).
+        // Reserved status slot renders consistently before first edit (CLS = 0), keeping idle workspace-ready prose screen-reader only.
         var statusSlot = component.Find("[data-status-slot]");
         await Assert.That(statusSlot.GetAttribute("data-status-slot")).IsEqualTo("reserved");
-        await Assert.That(statusSlot.QuerySelector("[role='status']")!.ClassList.Contains("sr-only")).IsFalse();
+        await Assert.That(statusSlot.QuerySelector("[role='status']")!.ClassList.Contains("sr-only")).IsTrue();
 
         // Satisfy all required fields, then enter an invalid draft on an optional field (defaultedPort).
         await BrowserFixture.SetSecretConsentAsync(component, true);
@@ -94,6 +94,10 @@ public sealed class BrowserVisualStatusTests
         var progress = component.Find(".configuration-editor__progress");
         await Assert.That(progress.GetAttribute("data-ready-state")).IsEqualTo("issues");
         await Assert.That(progress.TextContent).Contains("1");
+
+        // Triggering an actionable error/recovery surfaces the non-idle status visually (no longer .sr-only).
+        await BrowserFixture.PrepareAsync(component, draft: false);
+        await Assert.That(component.Find("[data-status-slot='reserved'] [role='status']").ClassList.Contains("sr-only")).IsFalse();
     }
 
     [Test]

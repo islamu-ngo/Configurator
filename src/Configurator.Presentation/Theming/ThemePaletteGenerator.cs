@@ -8,11 +8,24 @@ public static class ThemePaletteGenerator
         HslColor natural = HslColor.FromHex(naturalHex);
         HslColor brand = HslColor.FromHex(brandHex);
 
-        string background = natural.ToHex();
-        string surface = natural.AdjustLightness(Math.Min(natural.L + 4.0, 100.0)).ToHex();
+        string background;
+        string surface;
+        if (natural.L > 94.0)
+        {
+            HslColor canvas = natural.L > 96.5 ? natural.AdjustLightness(96.5) : natural;
+            background = canvas.ToHex();
+            surface = "#FFFFFF";
+        }
+        else
+        {
+            background = natural.ToHex();
+            surface = natural.AdjustLightness(Math.Min(natural.L + 4.0, 100.0)).ToHex();
+        }
+
         HslColor textPrimaryColor = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 65.0 : natural.L + 65.0);
         string textPrimary = EnsureContrast(textPrimaryColor.ToHex(), background, surface, 4.5);
-        string textSecondary = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 45.0 : natural.L + 45.0).ToHex();
+        HslColor textSecondaryColor = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 45.0 : natural.L + 45.0);
+        string textSecondary = EnsureContrast(textSecondaryColor.ToHex(), background, surface, 4.5);
         string divider = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 10.0 : natural.L + 10.0).WithAlpha(0.12).ToHex();
         string linesDefault = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 15.0 : natural.L + 15.0).ToHex();
 
@@ -57,8 +70,8 @@ public static class ThemePaletteGenerator
 
         string background = natural.AdjustLightness(Math.Max(natural.L > 50.0 ? 8.0 : natural.L - 40.0, 5.0)).ToHex();
         string surface = natural.AdjustLightness(Math.Max(natural.L > 50.0 ? 14.0 : natural.L - 30.0, 10.0)).ToHex();
-        const string textPrimary = "#F8FAFC";
-        const string textSecondary = "#94A3B8";
+        string textPrimary = EnsureContrast("#F8FAFC", background, surface, 4.5);
+        string textSecondary = EnsureContrast("#94A3B8", background, surface, 4.5);
         string divider = natural.AdjustLightness(Math.Max(natural.L > 50.0 ? 20.0 : natural.L + 10.0, 15.0)).WithAlpha(0.12).ToHex();
         const string linesDefault = "#334155";
 
@@ -177,11 +190,8 @@ public static class ThemePaletteGenerator
 
     private static string EnsureContrast(string candidateHex, string firstBackgroundHex, string secondBackgroundHex, double minimumRatio)
     {
-        if (HslColor.ContrastRatio(candidateHex, firstBackgroundHex) >= minimumRatio
-            && HslColor.ContrastRatio(candidateHex, secondBackgroundHex) >= minimumRatio)
-        {
+        if (MeetsContrast(candidateHex, firstBackgroundHex, secondBackgroundHex, minimumRatio))
             return candidateHex;
-        }
 
         double darkMin = Math.Min(
             HslColor.ContrastRatio("#0F172A", firstBackgroundHex),
@@ -189,6 +199,27 @@ public static class ThemePaletteGenerator
         double lightMin = Math.Min(
             HslColor.ContrastRatio("#FFFFFF", firstBackgroundHex),
             HslColor.ContrastRatio("#FFFFFF", secondBackgroundHex));
-        return darkMin >= lightMin ? "#0F172A" : "#FFFFFF";
+        bool stepDarker = darkMin >= lightMin;
+
+        HslColor candidate = HslColor.FromHex(candidateHex);
+        for (int step = 0; step < 50; step++)
+        {
+            double nextL = stepDarker
+                ? Math.Max(candidate.L - 2.0, 0.0)
+                : Math.Min(candidate.L + 2.0, 100.0);
+            if (Math.Abs(nextL - candidate.L) < 1e-9)
+                break;
+
+            candidate = candidate.AdjustLightness(nextL);
+            string steppedHex = candidate.ToHex();
+            if (MeetsContrast(steppedHex, firstBackgroundHex, secondBackgroundHex, minimumRatio))
+                return steppedHex;
+        }
+
+        return stepDarker ? "#0F172A" : "#FFFFFF";
     }
+
+    private static bool MeetsContrast(string foregroundHex, string firstBackgroundHex, string secondBackgroundHex, double minimumRatio) =>
+        HslColor.ContrastRatio(foregroundHex, firstBackgroundHex) >= minimumRatio
+        && HslColor.ContrastRatio(foregroundHex, secondBackgroundHex) >= minimumRatio;
 }

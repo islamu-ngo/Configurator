@@ -1,3 +1,13 @@
 .app-select {
     inline-size: 100%;
+    min-inline-size: 0;
+}
+.app-select ::deep .mud-input-control { margin-block: 0; }
+.app-select ::deep .mud-input-outlined { background: var(--isl-surface-input); border-radius: var(--isl-radius-sm); transition: background-color var(--isl-duration-fast) var(--isl-ease-standard); }
+.app-select ::deep .mud-input-outlined.mud-input-focused { background: var(--isl-surface-card); }
+.app-select ::deep .mud-input-slot { box-sizing: border-box; min-block-size: 2.5rem; padding-inline: var(--isl-space-3); font-size: .875rem; }
+.app-select ::deep .mud-input-outlined-border { border-color: var(--isl-color-border-strong); border-radius: var(--isl-radius-sm); transition: border-color var(--isl-duration-fast) var(--isl-ease-standard), box-shadow var(--isl-duration-fast) var(--isl-ease-standard); }
+.app-select ::deep .mud-input-outlined.mud-input-focused .mud-input-outlined-border { border-color: var(--isl-color-primary); border-width: 1px; box-shadow: 0 0 0 2px var(--isl-state-focus-ring); }
+@media (pointer: coarse) {
+    .app-select ::deep .mud-input-slot { min-block-size: 2.75rem; }
 }

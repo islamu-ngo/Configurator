@@ -1,10 +1,32 @@
-.configuration-section-fields__slot { min-inline-size: 0; }
+.configuration-section-fields {
+    display: grid;
+    gap: var(--isl-space-3);
+    min-inline-size: 0;
+}
+.configuration-section-fields:not(:has(> .configuration-section-fields__groups)):has(> .configuration-section-fields__slot) {
+    gap: 0;
+    padding: var(--isl-space-3) var(--isl-space-5);
+    border: var(--isl-color-card-border);
+    border-radius: var(--isl-radius-card);
+    background: var(--isl-surface-card);
+    box-shadow: var(--isl-card-shadow);
+}
+.configuration-section-fields__slot {
+    min-inline-size: 0;
+    border-block-end: 1px solid var(--isl-color-border-subtle);
+    padding-block: var(--isl-space-3);
+}
+.configuration-section-fields__slot:last-child {
+    border-block-end: 0;
+    padding-block-end: var(--isl-space-1);
+}
 .configuration-section-fields__groups { display: grid; gap: var(--isl-space-4); }
 .configuration-section-group {
-    border: var(--isl-card-border);
+    border: var(--isl-color-card-border);
     border-radius: var(--isl-radius-card);
-    background: var(--isl-surface-container-low);
-    padding: var(--isl-space-3) var(--isl-space-4);
+    background: var(--isl-surface-card);
+    box-shadow: var(--isl-card-shadow);
+    padding: var(--isl-space-4) var(--isl-space-5);
 }
 .configuration-section-group__toggle {
     display: flex;

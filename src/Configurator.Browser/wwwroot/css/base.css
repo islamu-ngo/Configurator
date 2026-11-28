@@ -19,9 +19,23 @@ summary { cursor: pointer; min-block-size: var(--isl-target-min); padding-block:
 details > :not(summary) { margin-block-start: var(--isl-space-3); }
 fieldset { min-inline-size: 0; }
 button, input, select, textarea { max-inline-size: 100%; }
-button, [role="button"], input[type="checkbox"], input[type="radio"], select, summary {
+button, [role="button"], select, summary {
     min-block-size: var(--isl-target-min);
     min-inline-size: var(--isl-target-min);
+}
+input[type="checkbox"], input[type="radio"] {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    min-inline-size: 1.125rem;
+    min-block-size: 1.125rem;
+    flex-shrink: 0;
+    margin: 0;
+    cursor: pointer;
+}
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+    min-block-size: var(--isl-target-min);
+    cursor: pointer;
 }
 [hidden] { display: none; }
 .appearance--dark, .appearance--dark-hc { color-scheme: dark; }
