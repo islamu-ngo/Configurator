@@ -1,6 +1,7 @@
 namespace Configurator.Browser.Tests;
 
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Bunit;
@@ -14,6 +15,7 @@ using Configurator.Presentation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 public sealed class BrowserShellTests
 {
@@ -69,7 +71,7 @@ public sealed class BrowserShellTests
         await Assert.That(form.InputRevision).IsEqualTo(0);
         await Assert.That(form.CanEdit(["credential"])).IsFalse();
         await Assert.That(context.JSInterop.Invocations.Last(call => call.Identifier == "Blazor._internal.domWrapper.focus").Arguments[0]).IsNotNull();
-        await editor.Find("[data-action='close-trust-privacy-panel']").ClickAsync(new MouseEventArgs());
+        await editor.Find("[data-action='close-dock-panel']").ClickAsync(new MouseEventArgs());
         await Assert.That(editor.FindAll("[data-trust-privacy-panel]")).IsEmpty();
         await shell.Find("button[aria-controls='workspace-search-results']").ClickAsync(new MouseEventArgs());
         await shell.Find("[data-discovery-result='credential'] button").ClickAsync(new MouseEventArgs());
@@ -423,9 +425,9 @@ public sealed class BrowserShellTests
         }));
 
         await Assert.That(component.Find(".configuration-editor").GetAttribute("dir")).IsEqualTo("rtl");
-        await Assert.That(component.Find("[data-field='HTTPServer_URL'] .configuration-field__key").GetAttribute("dir")).IsEqualTo("ltr");
         await component.Find("[data-field='HTTPServer_URL'] [data-action='field-help']").ClickAsync(new MouseEventArgs());
         await Assert.That(component.Find("[data-definition-path]").GetAttribute("dir")).IsEqualTo("ltr");
+        await Assert.That(component.Find("[data-wire-key]").GetAttribute("dir")).IsEqualTo("ltr");
     }
 
     [Test]
@@ -448,9 +450,10 @@ public sealed class BrowserShellTests
         string[] layoutSwitches = configurePanel.QuerySelectorAll("[data-layout-mode]").Select(el => el.GetAttribute("data-layout-mode") ?? "").ToArray();
         await Assert.That(layoutSwitches).IsEquivalentTo(["section-by-section", "all-sections"]);
 
-        // Progress bar excludes returning-user entry choices; untouched sessions show onboarding cue and utility rail provides Import/Profiles.
+        // Progress bar excludes returning-user entry choices; fresh workspaces render zero onboarding strip or auto-launched tour, while utility rail provides labeled Import/Profiles.
         await Assert.That(editor.FindAll(".configuration-editor__progress [data-returning-entry]")).IsEmpty();
-        await Assert.That(editor.FindAll("[data-onboarding-cue]")).Count().IsEqualTo(1);
+        await Assert.That(editor.FindAll("[data-onboarding-cue]")).IsEmpty();
+        await Assert.That(editor.FindAll("[data-quick-tour]")).IsEmpty();
         await Assert.That(editor.FindAll("[data-utility-rail-action='profiles']")).Count().IsEqualTo(1);
 
         // Context disclosure starts hidden/collapsed at rest and toggles open via Scope chip.
@@ -640,7 +643,7 @@ public sealed class BrowserShellTests
 
         // Closing End dock while Advanced is collapsed restores focus safely without throwing or focusing an inert element.
         int restoreBefore = context.JSInterop.Invocations.Count(call => call.Identifier == "restoreFocus");
-        await app.Find("[data-action='close-inspector-pane']").ClickAsync(new MouseEventArgs());
+        await app.Find("[data-action='close-dock-panel']").ClickAsync(new MouseEventArgs());
         await Assert.That(context.JSInterop.Invocations.Count(call => call.Identifier == "restoreFocus"))
             .IsGreaterThan(restoreBefore);
     }
@@ -687,7 +690,7 @@ public sealed class BrowserShellTests
         await Assert.That(component.Find("header.workspace-header [data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("true");
         await Assert.That(component.FindAll("header.workspace-header [data-action='revoke-secret-entry']")).Count().IsEqualTo(1);
 
-        await component.Find("[data-action='close-trust-privacy-panel']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='close-dock-panel']").ClickAsync(new MouseEventArgs());
         await Assert.That(component.FindAll("[data-trust-privacy-panel]")).IsEmpty();
         await Assert.That(context.JSInterop.Invocations.Any(call =>
             call.Identifier == "restoreFocus"
@@ -699,7 +702,7 @@ public sealed class BrowserShellTests
         await component.Find("header.workspace-header [data-action='open-workspace-tools']").ClickAsync(new MouseEventArgs());
         IRenderedComponent<IComponent> popover = BrowserFixture.PopoverSurface(context, component);
         await popover.Find("[data-tools-utility='profiles']").ClickAsync(new MouseEventArgs());
-        await Assert.That(component.FindAll("#profile-vault-heading")).Count().IsEqualTo(1);
+        await Assert.That(component.FindAll("#dock-panel-heading-workspace-profiles")).Count().IsEqualTo(1);
     }
 
     [Test]
@@ -710,7 +713,7 @@ public sealed class BrowserShellTests
         IRenderedComponent<ConfigurationEditor> editor = component.FindComponent<ConfigurationEditor>();
         DockLayoutState dockState = context.Services.GetRequiredService<DockLayoutState>();
 
-        // Move to Review stage: rail remains mounted, workspace width floor stays protected at 464px (420 + 44px rail),
+        // Move to Review stage: rail remains mounted, workspace width floor stays protected at 500px (420 + 80px labeled rail),
         // and opening Trust & Privacy keeps user on Review stage without yanking back to Configure.
         await BrowserFixture.SelectPanelAsync(component, "review");
         await Assert.That(component.Find("[data-workflow-step='review']").GetAttribute("aria-current")).IsEqualTo("step");
@@ -718,7 +721,7 @@ public sealed class BrowserShellTests
         IRenderedComponent<Configurator.Browser.Components.Docking.DockLayoutHost> workspaceHost = component
             .FindComponents<Configurator.Browser.Components.Docking.DockLayoutHost>()
             .Single(host => host.Instance.Scope == DockScope.Workspace);
-        await Assert.That(workspaceHost.Instance.MinimumContentWidth).IsEqualTo(464);
+        await Assert.That(workspaceHost.Instance.MinimumContentWidth).IsEqualTo(500);
 
         await component.Find("[data-utility-rail-action='trust-privacy']").ClickAsync(new MouseEventArgs());
         await Assert.That(component.FindAll("[data-trust-privacy-panel]")).Count().IsEqualTo(1);
@@ -745,5 +748,279 @@ public sealed class BrowserShellTests
         await component.InvokeAsync(() => dockState.UpdateViewport(960, isMobile: false, DockScope.Workspace, 420));
         await editor.InvokeAsync(() => editor.Render());
         await Assert.That(workspaceHost.Instance.MinimumContentWidth).IsEqualTo(420);
+    }
+
+    [Test]
+    public async Task MobileTopbarSearchTriggerUsesAccessibleIconButtonAndExpandsOnClick()
+    {
+        await using BunitContext context = BrowserFixture.Context();
+        IRenderedComponent<MainLayout> component = BrowserFixture.RenderWorkspace(context, BrowserFixture.Definition);
+
+        var trigger = component.Find("[data-action='open-workspace-search']");
+        await Assert.That(trigger.GetAttribute("aria-label")).IsEqualTo(Configurator.Browser.Resources.BrowserStrings.Get("OpenSettingSearch", "en"));
+        await Assert.That(trigger.GetAttribute("aria-expanded")).IsEqualTo("false");
+        await Assert.That(trigger.QuerySelector("svg")).IsNotNull();
+
+        await trigger.ClickAsync(new MouseEventArgs());
+        await Assert.That(component.Find("[data-action='open-workspace-search']").GetAttribute("aria-expanded")).IsEqualTo("true");
+        await Assert.That(component.FindAll("#workspace-search-results")).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AllFiveWorkspaceUtilitiesRenderUnifiedDockPanelHeaderWithoutDuplicateInternalCloseButtons()
+    {
+        await using BunitContext context = BrowserFixture.Context();
+        IRenderedComponent<MainLayout> app = BrowserFixture.RenderWorkspace(context, BrowserFixture.Definition);
+
+        (string Action, string ExpectedHeadingId)[] utilities =
+        [
+            ("inspector", "dock-panel-heading-workspace-inspector"),
+            ("document", "dock-panel-heading-workspace-document-json"),
+            ("import", "dock-panel-heading-workspace-import"),
+            ("profiles", "dock-panel-heading-workspace-profiles"),
+            ("trust-privacy", "dock-panel-heading-workspace-trust-privacy")
+        ];
+
+        string[] legacyCloseSelectors =
+        [
+            "[data-action='close-inspector-pane']",
+            "[data-action='close-document-json-dock']",
+            "[data-action='close-import-panel']",
+            "[data-action='close-profile-panel']",
+            "[data-action='close-trust-privacy-panel']"
+        ];
+
+        foreach ((string action, string expectedHeadingId) in utilities)
+        {
+            await app.Find($"[data-utility-rail-action='{action}']").ClickAsync(new MouseEventArgs());
+
+            await Assert.That(app.FindAll("[data-dock-panel-header]")).Count().IsEqualTo(1);
+            var heading = app.Find($"[data-dock-panel-header] h3#{expectedHeadingId}");
+            await Assert.That(heading.GetAttribute("tabindex")).IsEqualTo("-1");
+            await Assert.That(string.IsNullOrWhiteSpace(heading.TextContent)).IsFalse();
+            await Assert.That(app.FindAll("[data-dock-panel-header] [data-action='close-dock-panel']")).Count().IsEqualTo(1);
+
+            foreach (string legacySelector in legacyCloseSelectors)
+                await Assert.That(app.FindAll(legacySelector)).IsEmpty();
+
+            if (action is "profiles" or "document")
+            {
+                await Assert.That(context.JSInterop.Invocations.Any(call =>
+                    call.Identifier == "setFocusById"
+                    && call.Arguments.Count >= 1
+                    && string.Equals(call.Arguments[0]?.ToString(), expectedHeadingId, StringComparison.Ordinal))).IsTrue();
+            }
+
+            await app.Find("[data-action='close-dock-panel']").ClickAsync(new MouseEventArgs());
+            await Assert.That(app.FindAll("[data-dock-panel-header]")).IsEmpty();
+        }
+    }
+
+    [Test]
+    [Arguments(1440, false)]
+    [Arguments(900, true)]
+    public async Task DirtyDocumentJsonUnifiedHostCloseTriggersResolutionGuardInBothDockedAndOverlayModes(int viewportWidth, bool expectOverlay)
+    {
+        await using BunitContext context = BrowserFixture.Context();
+        await using var bridge = new DocumentCloseGuardBoundary(context.JSInterop.JSRuntime);
+        context.Services.AddSingleton<IJSRuntime>(bridge);
+        DockLayoutState dockState = context.Services.GetRequiredService<DockLayoutState>();
+
+        IRenderedComponent<MainLayout> app = BrowserFixture.RenderWorkspace(context, BrowserFixture.Definition);
+        await app.InvokeAsync(() =>
+        {
+            dockState.UpdateViewport(viewportWidth, isMobile: false, DockScope.Shell, DockLayoutState.DefaultMinimumContentWidth);
+            dockState.UpdateViewport(viewportWidth, isMobile: false, DockScope.Workspace, expectOverlay ? 700 : 500);
+        });
+
+        await BrowserFixture.OpenWorkspaceUtilityAsync(app, "document");
+        var panel = app.FindComponent<ConfigurationDeveloper>();
+        await panel.InvokeAsync(() => panel.Instance.Form.SetSecretEntryEnabled(true));
+        await bridge.Mounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await panel.InvokeAsync(() => bridge.ChangeAsync("""{"answerContractVersion":"0.0.1","values":{"mode":"single","hostname":"dirty-close.example.test"},"omitted":[]}"""));
+
+        DockPanelEntry entry = dockState.GetPanel(BrowserDockPanels.DocumentJsonId)!;
+        await Assert.That(dockState.ShouldRenderDockedPanelAsOverlay(entry)).IsEqualTo(expectOverlay);
+
+        // Clicking unified DockPanelHost close button MUST invoke ResolvePendingAsync and refuse to discard/close while dirty.
+        Task? closeTask = null;
+        await app.InvokeAsync(() =>
+        {
+            closeTask = app.Find("[data-dock-panel-close='workspace.document-json']").ClickAsync(new MouseEventArgs());
+        });
+
+        await Assert.That(closeTask!.IsCompleted).IsFalse();
+        await Assert.That(app.FindAll("[data-developer-resolution]")).Count().IsEqualTo(1);
+        await Assert.That(dockState.GetPanel(BrowserDockPanels.DocumentJsonId)!.State.IsOpen).IsTrue();
+        await Assert.That(bridge.Active).IsTrue();
+
+        // Choosing "stay" keeps the document open and preserves the active editor lease.
+        await app.Find("[data-action='developer-resolve-stay']").ClickAsync(new MouseEventArgs());
+        await closeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.That(dockState.GetPanel(BrowserDockPanels.DocumentJsonId)!.State.IsOpen).IsTrue();
+        await Assert.That(bridge.Active).IsTrue();
+
+        // Choosing "discard" cleanly retires the editor lease and closes the unified drawer.
+        Task? discardCloseTask = null;
+        await app.InvokeAsync(() =>
+        {
+            discardCloseTask = app.Find("[data-dock-panel-close='workspace.document-json']").ClickAsync(new MouseEventArgs());
+        });
+        await Assert.That(app.FindAll("[data-developer-resolution]")).Count().IsEqualTo(1);
+        await app.Find("[data-action='developer-resolve-discard']").ClickAsync(new MouseEventArgs());
+        await discardCloseTask!.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.That(dockState.GetPanel(BrowserDockPanels.DocumentJsonId)!.State.IsOpen).IsFalse();
+        await Assert.That(bridge.Active).IsFalse();
+    }
+
+    [Test]
+    [Arguments("en", "ltr")]
+    [Arguments("ar", "rtl")]
+    public async Task QuickTourLaunchesStrictlyOnUserActionFromShortcutsOrHelpNavigatesFourStepsAndWritesZeroStorage(string locale, string direction)
+    {
+        JsonNode document = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
+        document["locales"] = new JsonArray("ar", "en");
+        document["localization"] = JsonNode.Parse("""
+            {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
+            """);
+        Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(document.ToJsonString()));
+
+        await using BunitContext context = BrowserFixture.Context();
+        IRenderedComponent<MainLayout> app = context.Render<MainLayout>(parameters => parameters.Add(item => item.Body, builder =>
+        {
+            builder.OpenComponent<ConfigurationEditor>(0);
+            builder.AddAttribute(1, nameof(ConfigurationEditor.Definition), definition);
+            builder.AddAttribute(2, nameof(ConfigurationEditor.InitialLocale), locale);
+            builder.CloseComponent();
+        }));
+
+        // Never auto-opens on fresh workspace launch.
+        await Assert.That(app.FindAll("[data-onboarding-cue]")).IsEmpty();
+        await Assert.That(app.FindAll("[data-quick-tour]")).IsEmpty();
+
+        int storageWritesBefore = context.JSInterop.Invocations.Count(call =>
+            call.Identifier is "write" or "localStorage.setItem" or "sessionStorage.setItem");
+
+        // Trigger explicitly from Keyboard Shortcuts dialog (?).
+        await app.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "?" });
+        await Assert.That(app.FindAll("[data-shortcuts-dialog]")).Count().IsEqualTo(1);
+        await Assert.That(app.FindAll("[data-action='start-quick-tour']")).Count().IsEqualTo(1);
+        await app.Find("[data-action='start-quick-tour']").ClickAsync(new MouseEventArgs());
+
+        var tour = app.Find("[data-quick-tour]");
+        await Assert.That(tour.GetAttribute("lang")).IsEqualTo(locale);
+        await Assert.That(tour.GetAttribute("dir")).IsEqualTo(direction);
+        await Assert.That(tour.GetAttribute("data-quick-tour-step")).IsEqualTo("1");
+        await Assert.That(tour.GetAttribute("data-quick-tour-total")).IsEqualTo("4");
+        await Assert.That(tour.TextContent).Contains(Configurator.Browser.Resources.BrowserStrings.Get("QuickTourStep1Title", locale));
+
+        // Navigate Next -> Back -> Next -> Next -> Next -> Finish.
+        await app.Find("[data-action='quick-tour-next']").ClickAsync(new MouseEventArgs());
+        await Assert.That(app.Find("[data-quick-tour]").GetAttribute("data-quick-tour-step")).IsEqualTo("2");
+        await app.Find("[data-action='quick-tour-back']").ClickAsync(new MouseEventArgs());
+        await Assert.That(app.Find("[data-quick-tour]").GetAttribute("data-quick-tour-step")).IsEqualTo("1");
+        await app.Find("[data-action='quick-tour-next']").ClickAsync(new MouseEventArgs());
+        await app.Find("[data-action='quick-tour-next']").ClickAsync(new MouseEventArgs());
+        await app.Find("[data-action='quick-tour-next']").ClickAsync(new MouseEventArgs());
+        await Assert.That(app.Find("[data-quick-tour]").GetAttribute("data-quick-tour-step")).IsEqualTo("4");
+
+        int restoreBefore = context.JSInterop.Invocations.Count(call => call.Identifier == "restoreFocus");
+        await app.Find("[data-action='quick-tour-finish']").ClickAsync(new MouseEventArgs());
+        await Assert.That(app.FindAll("[data-quick-tour]")).IsEmpty();
+        await Assert.That(context.JSInterop.Invocations.Count(call => call.Identifier == "restoreFocus"))
+            .IsGreaterThan(restoreBefore);
+
+        // Also triggerable directly from /help page and dismissible via Escape with zero storage writes.
+        var help = context.Render<Help>(parameters => parameters.AddCascadingValue((locale, direction)));
+        await Assert.That(help.FindAll("[data-action='start-quick-tour']")).Count().IsEqualTo(1);
+        await help.Find("[data-action='start-quick-tour']").ClickAsync(new MouseEventArgs());
+        await Assert.That(app.FindAll("[data-quick-tour]")).Count().IsEqualTo(1);
+
+        await app.Find("[data-quick-tour]").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        await Assert.That(app.FindAll("[data-quick-tour]")).IsEmpty();
+
+        int storageWritesAfter = context.JSInterop.Invocations.Count(call =>
+            call.Identifier is "write" or "localStorage.setItem" or "sessionStorage.setItem");
+        await Assert.That(storageWritesAfter).IsEqualTo(storageWritesBefore);
+    }
+
+    private sealed class DocumentCloseGuardBoundary(IJSRuntime fallback) : IJSRuntime, IJSInProcessObjectReference
+    {
+        private byte[] _source = [];
+        internal TaskCompletionSource Mounted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ConfigurationDeveloper? Owner { get; private set; }
+        internal long Generation { get; private set; }
+        internal long Version { get; private set; }
+        internal bool Active { get; private set; }
+
+        internal Task ChangeAsync(string text)
+        {
+            CryptographicOperations.ZeroMemory(_source);
+            _source = Encoding.UTF8.GetBytes(text);
+            Version++;
+            return Owner!.OnEditorChangedAsync(Generation, Version, true, false);
+        }
+
+        public TValue Invoke<TValue>(string identifier, params object?[]? args)
+        {
+            if (identifier == "retire" && args is not null && (long)args[0]! >= Generation)
+                Retire();
+            return default!;
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier == "import" && args is [string path] && (path == "./js/configuration-developer.js" || path == "./js/configuration-rendering.js"))
+                return ValueTask.FromResult((TValue)(object)this);
+            if (identifier == "createBridge")
+                return ValueTask.FromResult((TValue)(object)this);
+            if (identifier is "nextFrame" or "nextTask" or "metadata" or "diagnostics")
+                return ValueTask.FromResult(default(TValue)!);
+            if (identifier == "mount")
+            {
+                Generation = (long)args![0]!;
+                Owner = ((DotNetObjectReference<ConfigurationDeveloper>)args[2]!).Value;
+                var options = (ConfigurationDeveloper.EditorOptions)args[3]!;
+                CryptographicOperations.ZeroMemory(_source);
+                _source = options.Source.ToArray();
+                Version = 1;
+                Active = true;
+                Mounted.TrySetResult();
+                return ValueTask.FromResult((TValue)(object)Version);
+            }
+            if (identifier == "freeze")
+                return ValueTask.FromResult((TValue)(object)true);
+            if (identifier == "read")
+                return ValueTask.FromResult((TValue)(object)_source.ToArray());
+            if (identifier == "retire" && args is not null && (long)args[0]! >= Generation)
+            {
+                Retire();
+                return ValueTask.FromResult(default(TValue)!);
+            }
+
+            return fallback.InvokeAsync<TValue>(identifier, cancellationToken, args);
+        }
+
+        private void Retire()
+        {
+            CryptographicOperations.ZeroMemory(_source);
+            _source = [];
+            Active = false;
+        }
+
+        public void Dispose()
+        {
+            Retire();
+            Owner = null;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 }

@@ -398,7 +398,7 @@ public sealed class BrowserImportComparisonTests
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         await Assert.That(component.FindAll("[data-import-panel]")).IsEmpty();
 
-        await component.Find("[data-action='onboarding-import']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
         await Assert.That(component.FindAll("[data-import-panel]")).Count().IsEqualTo(1);
         await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 

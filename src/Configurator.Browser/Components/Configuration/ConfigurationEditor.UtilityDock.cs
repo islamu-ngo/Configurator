@@ -8,13 +8,18 @@ using Configurator.Presentation;
 public partial class ConfigurationEditor
 {
     private const string UtilityFocusScope = "workspace-utility";
-    private const int DesktopUtilityRailWidthPx = 44;
+    private const int DesktopUtilityRailLabeledWidthPx = 80;
+    private const int DesktopUtilityRailCompactWidthPx = 44;
+
+    private int ActiveDesktopUtilityRailWidthPx =>
+        string.Equals(Appearance.Current.ToolbarLabels, "icons-only", StringComparison.Ordinal)
+            ? DesktopUtilityRailCompactWidthPx
+            : DesktopUtilityRailLabeledWidthPx;
 
     private WorkspaceUtilityDockCoordinator? _utilityDock;
     private ConfigurationImportDockPanel? _importDockPanel;
     private ConfigurationTrustPrivacyPanel? _trustPrivacyPanel;
     private bool _utilityFocusSaved;
-    private bool _onboardingDismissed;
     private string? _registeredUtilityLocale;
     private bool? _registeredImportAvailable;
     private bool _utilityDockRenderPending;
@@ -30,16 +35,6 @@ public partial class ConfigurationEditor
         && _form is not null
         && _navigation?.IsSettingsOpen != true
         && (DockLayoutState.ViewportWidth == 0 || DockLayoutState.ViewportWidth > 960);
-
-    private bool ShowOnboardingCue =>
-        _ready
-        && _form is not null
-        && _activeWorkflowStage == WorkspaceStage.Configure
-        && _form.InputRevision == 0
-        && _form.BrowserProfile is null
-        && _form.ImportComparison is null
-        && !_importPending
-        && !_onboardingDismissed;
 
     private string? CurrentSectionTitle
     {
@@ -238,20 +233,6 @@ public partial class ConfigurationEditor
         RetireDeveloper();
         if (DockLayoutState.GetPanel(BrowserDockPanels.DocumentJsonId) is { State.IsOpen: true })
             DockLayoutState.Close(BrowserDockPanels.DocumentJsonId, DockLayoutChangeReason.UserAction);
-    }
-
-    private void DismissOnboardingCue() => _onboardingDismissed = true;
-
-    private Task<bool> OpenOnboardingImportAsync()
-    {
-        _onboardingDismissed = true;
-        return OpenWorkspaceUtilityAsync(WorkspaceUtilityKind.Import);
-    }
-
-    private Task<bool> OpenOnboardingProfileAsync()
-    {
-        _onboardingDismissed = true;
-        return OpenWorkspaceUtilityAsync(WorkspaceUtilityKind.Profiles);
     }
 
     private List<BrowserWorkspaceCommand> BuildBrowserWorkspaceCommands(DefinitionFormModel form, long lease)

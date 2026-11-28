@@ -1,0 +1,150 @@
+@implements IDisposable
+@using System.Globalization
+@using Configurator.Browser.Resources
+@using Configurator.Browser.Services
+@using Configurator.Browser.Services.Accessibility
+@inject BrowserNavigationState NavigationState
+@inject AppearanceThemeService Appearance
+@inject AccessibilityFocusService AccessibilityFocus
+
+@if (NavigationState.IsQuickTourOpen)
+{
+    (string titleKey, string bodyKey) = Steps[_stepIndex];
+    <div class="quick-tour__backdrop" @onclick="CloseAsync">
+        <div @ref="_dialog"
+             class="quick-tour"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="quick-tour-title"
+             data-quick-tour
+             data-quick-tour-step="@(_stepIndex + 1)"
+             data-quick-tour-total="@Steps.Length"
+             lang="@Locale"
+             dir="@Direction"
+             tabindex="-1"
+             @onclick:stopPropagation="true"
+             @onkeydown="HandleKeyDownAsync">
+            <header class="quick-tour__header">
+                <div class="quick-tour__heading-group">
+                    <span class="quick-tour__counter">@Format("StepCounterOf", _stepIndex + 1, Steps.Length)</span>
+                    <h2 id="quick-tour-title" class="quick-tour__title">@T(titleKey)</h2>
+                </div>
+                <button type="button"
+                        class="quick-tour__close"
+                        data-action="quick-tour-close"
+                        aria-label="@T("Close")"
+                        @onclick="CloseAsync">
+                    <MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-hidden="true" />
+                </button>
+            </header>
+
+            <p class="quick-tour__body">@T(bodyKey)</p>
+
+            <ol class="quick-tour__dots" aria-hidden="true">
+                @for (int i = 0; i < Steps.Length; i++)
+                {
+                    <li class="quick-tour__dot @(i == _stepIndex ? "quick-tour__dot--active" : i < _stepIndex ? "quick-tour__dot--done" : null)"></li>
+                }
+            </ol>
+
+            <footer class="quick-tour__actions">
+                <AppButton Variant="Variant.Outlined"
+                           Disabled="@(_stepIndex == 0)"
+                           data-action="quick-tour-back"
+                           OnClick="GoBack">@T("Previous")</AppButton>
+                @if (_stepIndex < Steps.Length - 1)
+                {
+                    <AppButton data-action="quick-tour-next" OnClick="GoNext">@T("Next")</AppButton>
+                }
+                else
+                {
+                    <AppButton data-action="quick-tour-finish" OnClick="CloseAsync">@T("QuickTourFinish")</AppButton>
+                }
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    private const string FocusScope = "quick-tour";
+    private static readonly (string TitleKey, string BodyKey)[] Steps =
+    [
+        ("QuickTourStep1Title", "QuickTourStep1Body"),
+        ("QuickTourStep2Title", "QuickTourStep2Body"),
+        ("QuickTourStep3Title", "QuickTourStep3Body"),
+        ("QuickTourStep4Title", "QuickTourStep4Body")
+    ];
+
+    private ElementReference _dialog;
+    private int _stepIndex;
+    private bool _wasOpen;
+    private bool _focusPending;
+    private bool _disposed;
+
+    private string Locale => string.IsNullOrWhiteSpace(NavigationState.Culture.Locale) ? "en" : NavigationState.Culture.Locale;
+    private string Direction => (Appearance.Current.Direction == "auto"
+        ? NavigationState.Culture.Direction
+        : Appearance.Current.Direction) == "rtl" ? "rtl" : "ltr";
+
+    protected override void OnInitialized()
+    {
+        NavigationState.Changed += OnStateChanged;
+        Appearance.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || !_focusPending) return;
+        _focusPending = false;
+        await AccessibilityFocus.SaveFocusAsync(FocusScope);
+        if (_disposed || !NavigationState.IsQuickTourOpen) return;
+        if (!string.IsNullOrEmpty(_dialog.Id))
+            await _dialog.FocusAsync(preventScroll: true);
+    }
+
+    private void OnStateChanged(object? sender, EventArgs args)
+    {
+        if (_disposed) return;
+        bool isOpen = NavigationState.IsQuickTourOpen;
+        if (isOpen && !_wasOpen)
+        {
+            _stepIndex = 0;
+            _focusPending = true;
+        }
+        _wasOpen = isOpen;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void GoBack()
+    {
+        if (_stepIndex > 0) _stepIndex--;
+    }
+
+    private void GoNext()
+    {
+        if (_stepIndex < Steps.Length - 1) _stepIndex++;
+    }
+
+    private async Task CloseAsync()
+    {
+        if (_disposed || !NavigationState.IsQuickTourOpen) return;
+        _wasOpen = false;
+        NavigationState.CloseQuickTour();
+        await AccessibilityFocus.RestoreFocusAsync("#main-content", preventScroll: true, scope: FocusScope);
+    }
+
+    private Task HandleKeyDownAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    private string T(string key) => BrowserStrings.Get(key, Locale);
+
+    private string Format(string key, params object[] values) =>
+        string.Format(CultureInfo.GetCultureInfo(Locale), T(key), values);
+
+    public void Dispose()
+    {
+        _disposed = true;
+        NavigationState.Changed -= OnStateChanged;
+        Appearance.Changed -= OnStateChanged;
+    }
+}

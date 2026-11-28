@@ -1,4 +1,6 @@
 @page "/help"
+@using Configurator.Browser.Services
+@inject BrowserNavigationState NavigationState
 
 <PageTitle>@T("HelpTitle") · Configurator</PageTitle>
 <h1>@T("HelpTitle")</h1>
@@ -7,6 +9,7 @@
     <p>@T("HelpChooseBody")</p>
     <AppButton Href="./" Variant="Variant.Outlined">@T("HelpProjects")</AppButton>
     <AppButton Href="open" Variant="Variant.Outlined">@T("HelpCustomDefinition")</AppButton>
+    <AppButton Variant="Variant.Outlined" OnClick="StartQuickTour" data-action="start-quick-tour">@T("StartQuickTour")</AppButton>
 </AppCard>
 <section>
     <h2>@T("HelpWorkTitle")</h2>
@@ -32,4 +35,5 @@
 @code {
     [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
     private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
+    private void StartQuickTour() => NavigationState.OpenQuickTour();
 }

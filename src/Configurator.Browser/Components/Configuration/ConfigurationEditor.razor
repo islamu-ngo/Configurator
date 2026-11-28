@@ -3,6 +3,7 @@
 @using Configurator.Browser.Services.Docking
 @using Configurator.Core.Definitions
 @using Configurator.Presentation
+@using Configurator.Presentation.Theming
 
 @if (_form is null)
 {
@@ -29,7 +30,7 @@ else
     DefinitionFormModel actionForm = _form; long actionView = _viewGeneration;
     _renderedConfigureForm = actionForm; _renderedConfigureView = actionView;
     DefinitionTransitionTransferPlan? actionReview = _transferReview;
-    string densityToken = AppearanceState.FromWorkspaceDensity(Density);
+    string densityToken = ThemePreference.FromWorkspaceDensity(Density);
 <MudRTLProvider RightToLeft="@(DisplayDirection == "rtl")">
 <section @key="_form" @ref="_workspaceCustodyAnchor" class="workspace configuration-editor configuration-editor--@densityToken" aria-labelledby="configuration-heading"
          lang="@_form!.Locale" dir="@DisplayDirection"
@@ -37,7 +38,7 @@ else
          data-workspace-lifetime="@_workspaceLifetime"
          data-secret-consent="@(_form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled ? "enabled" : "locked")"
          data-experience="@_form!.SelectedExperienceId" data-density="@densityToken"
-         data-naming-mode="@AppearanceState.FromWorkspaceNamingMode(NamingMode)"
+         data-naming-mode="@ThemePreference.FromWorkspaceNamingMode(NamingMode)"
          @onkeydown="args => IsCurrentView(actionForm, actionView) ? HandleWorkspaceKeyAsync(args) : Task.CompletedTask">
     <header class="configuration-editor__header">
         <h2 class="sr-only" id="configuration-heading">@UiText("WorkspaceTitle")</h2>
@@ -111,10 +112,11 @@ else
                                 @onclick="() => IsCurrentView(actionForm, actionView) ? FocusNextRequiredWorkAsync() : Task.CompletedTask">@UiText("NeedsAttention"): @totalAttention</button>
                     }
                 </div>
-                <div class="configuration-editor__status @(_statusCode == "workspace-ready" && StatusRecovery is null ? "configuration-editor__status--quiet" : "configuration-editor__status--alert")"
+                @{ bool idleQuietStatus = _statusCode == "workspace-ready" && StatusRecovery is null; }
+                <div class="configuration-editor__status @(idleQuietStatus ? "configuration-editor__status--quiet" : "configuration-editor__status--alert")"
                      data-workspace-phase="private-workspace"
                      data-status-code="@_statusCode" data-status-slot="reserved">
-                    <p role="status" class="configuration-editor__status-text @(_statusCode == "workspace-ready" ? "configuration-editor__status-text--quiet" : "notice")"
+                    <p role="status" class="configuration-editor__status-text @(idleQuietStatus ? "sr-only" : "notice")"
                        data-code="@_statusCode" title="@UiFormat(_statusKey, _statusArguments)">@UiFormat(_statusKey, _statusArguments)</p>
                     @if (StatusRecovery is { } recovery)
                     {
@@ -255,7 +257,7 @@ else
                     <div class="configuration-editor__ribbon-field">
                         <label for="configuration-density">@UiText("Density")</label>
                         <select id="configuration-density" aria-label="@UiText("Density")"
-                                value="@AppearanceState.FromWorkspaceDensity(Density)"
+                                value="@ThemePreference.FromWorkspaceDensity(Density)"
                                 @onchange="args => IsCurrentView(actionForm, actionView) ? ChangeDensitySelectAsync(args) : Task.CompletedTask">
                             <option value="spacious">@UiText("Spacious")</option>
                             <option value="comfortable">@UiText("Comfortable")</option>
@@ -297,31 +299,7 @@ else
                             DataTestId="workspace-dock-host"
                             ContentDataTestId="workspace-dock-content"
                             TabSelectRequested="HandleDockTabRequestedAsync"
-                            OverlayCloseRequested="_ => CloseWorkspaceUtilityAsync()">
-                @if (ShowOnboardingCue)
-                {
-                    <div class="configuration-editor__onboarding-cue" data-onboarding-cue role="note" aria-label="@UiText("OnboardingCueLabel")">
-                        <span class="configuration-editor__onboarding-lead">@UiText("OnboardingCueText")</span>
-                        <div class="configuration-editor__onboarding-actions">
-                            @if (importAvailable)
-                            {
-                                <button type="button" class="configuration-editor__onboarding-link" data-action="onboarding-import"
-                                        @onclick="() => IsCurrentView(actionForm, actionView) ? OpenOnboardingImportAsync() : Task.CompletedTask">
-                                    @UiText("OnboardingCueImport")
-                                </button>
-                            }
-                            <button type="button" class="configuration-editor__onboarding-link" data-action="onboarding-profile"
-                                    @onclick="() => IsCurrentView(actionForm, actionView) ? OpenOnboardingProfileAsync() : Task.CompletedTask">
-                                @UiText("OnboardingCueProfile")
-                            </button>
-                            <button type="button" class="configuration-editor__onboarding-dismiss" data-action="onboarding-dismiss"
-                                    aria-label="@UiText("OnboardingCueDismiss")"
-                                    @onclick="() => { if (IsCurrentView(actionForm, actionView)) DismissOnboardingCue(); }">
-                                @UiText("OnboardingCueDismiss")
-                            </button>
-                        </div>
-                    </div>
-                }
+                            PanelCloseRequested="_ => CloseWorkspaceUtilityAsync()">
                 @if (_activeWorkflowStage == WorkspaceStage.Configure)
                 {
                     <CascadingValue @key="_workspaceLifetime" Name="WorkspaceConsentAction" Value="_consentAction" IsFixed="true">
@@ -401,6 +379,7 @@ else
             </DockLayoutHost>
             <WorkspaceUtilityRail Locale="@_form.Locale"
                                   IsRtl="@(DisplayDirection == "rtl")"
+                                  ToolbarLabelsMode="@Appearance.Current.ToolbarLabels"
                                   ActiveUtility="@ActiveUtility"
                                   ImportAvailable="@importAvailable"
                                   SecretsUnlocked="@secretsUnlocked"
@@ -435,12 +414,6 @@ else
         @if (_form is { } actionForm)
         {
             long actionView = _viewGeneration;
-            <div class="configuration-editor__document-dock-header">
-                <AppButton Variant="Variant.Text"
-                           OnClick="() => CloseWorkspaceUtilityAsync()"
-                           data-action="close-document-json-dock"
-                           aria-label="@UiText("CloseDocumentJsonDock")">@UiText("Close")</AppButton>
-            </div>
             @if (DeveloperArtifacts.Length > 1)
             {
                 <div class="configuration-editor__mode">
@@ -483,8 +456,7 @@ else
                                           CancelComparisonRequested="() => { if (IsCurrentView(actionForm, actionView)) CancelComparison(importGeneration); }"
                                           ReviewConsentRequested="() => IsCurrentView(actionForm, actionView) ? ReviewImportConsentAsync() : Task.CompletedTask"
                                           AdoptComparisonRequested="report => IsCurrentView(actionForm, actionView) ? AdoptComparison(report) : Task.CompletedTask"
-                                          ClearComparisonRequested="report => { if (IsCurrentView(actionForm, actionView)) ClearComparison(report); }"
-                                          CloseRequested="() => CloseWorkspaceUtilityAsync()" />
+                                          ClearComparisonRequested="report => { if (IsCurrentView(actionForm, actionView)) ClearComparison(report); }" />
         }
     </text>;
 
@@ -494,8 +466,7 @@ else
             <ConfigurationVaultPanel @key="vaultController"
                                      @ref="_vaultPanel"
                                      Controller="vaultController"
-                                     RequestConsent="_consentAction"
-                                     CloseRequested="() => CloseWorkspaceUtilityAsync()" />
+                                     RequestConsent="_consentAction" />
         }
     </text>;
 
@@ -509,8 +480,7 @@ else
                                             SecretsUnlocked="@(actionForm.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled)"
                                             DeclaredArtifactFileNames="@(Definition.Artifacts.Select(artifact => artifact.FileName).ToArray())"
                                             ConsentChanged="args => IsCurrentView(actionForm, actionView) ? ConsentAsync(args) : Task.CompletedTask"
-                                            RevokeRequested="() => IsCurrentView(actionForm, actionView) ? ConsentAsync(new ChangeEventArgs { Value = false }) : Task.CompletedTask"
-                                            CloseRequested="() => CloseWorkspaceUtilityAsync()" />
+                                            RevokeRequested="() => IsCurrentView(actionForm, actionView) ? ConsentAsync(new ChangeEventArgs { Value = false }) : Task.CompletedTask" />
         }
     </text>;
 }

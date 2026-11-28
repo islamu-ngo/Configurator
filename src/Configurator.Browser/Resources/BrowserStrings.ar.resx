@@ -778,9 +778,9 @@
   <data name="HidePassphrase" xml:space="preserve"><value>إخفاء</value></data>
   <data name="TogglePassphraseVisibility" xml:space="preserve"><value>إظهار أو إخفاء عبارة المرور لحقل {0}</value></data>
   <data name="VaultSequenceIntro" xml:space="preserve"><value>خطوات ملف التعريف المشفّر</value></data>
-  <data name="VaultStep1LockUnlock" xml:space="preserve"><value>1. قفل / فتح القفل</value></data>
-  <data name="VaultStep2ReviewDiff" xml:space="preserve"><value>2. مراجعة / مقارنة</value></data>
-  <data name="VaultStep3DownloadCopy" xml:space="preserve"><value>3. تنزيل / نسخ</value></data>
+  <data name="VaultStep1LockUnlock" xml:space="preserve"><value>قفل / فتح القفل</value></data>
+  <data name="VaultStep2ReviewDiff" xml:space="preserve"><value>مراجعة / مقارنة</value></data>
+  <data name="VaultStep3DownloadCopy" xml:space="preserve"><value>تنزيل / نسخ</value></data>
   <data name="VaultCryptoDetails" xml:space="preserve"><value>تفاصيل التشفير التقنية</value></data>
   <data name="StartupThreeTasksNote" xml:space="preserve"><value>عند الجاهزية، اختر البدء من جديد أو استيراد ملف موجود أو فتح ملف تعريف مشفّر.</value></data>
   <data name="FilesStepSequence" xml:space="preserve"><value>1. مراجعة القيم ← 2. تحضير الملفات ← 3. التنزيل أو النسخ</value></data>
@@ -897,11 +897,16 @@
   <data name="WorkspaceStatusDeclaredOutputsSingle" xml:space="preserve"><value>مخرج واحد مصرّح به</value></data>
   <data name="WorkspaceStatusDeclaredOutputsPlural" xml:space="preserve"><value>{0} مخرجات مصرّح بها</value></data>
   <data name="WorkspaceStatusPrivacyLink" xml:space="preserve"><value>الخصوصية والحدود</value></data>
-  <data name="OnboardingCueLabel" xml:space="preserve"><value>خيارات البدء السريع</value></data>
-  <data name="OnboardingCueText" xml:space="preserve"><value>بدء من جديد — أو تابع من ملف موجود أو ملف تعريف محفوظ:</value></data>
-  <data name="OnboardingCueImport" xml:space="preserve"><value>استيراد موجود</value></data>
-  <data name="OnboardingCueProfile" xml:space="preserve"><value>فتح ملف تعريف</value></data>
-  <data name="OnboardingCueDismiss" xml:space="preserve"><value>إخفاء</value></data>
+  <data name="StartQuickTour" xml:space="preserve"><value>جولة سريعة (30 ثانية)</value></data>
+  <data name="QuickTourFinish" xml:space="preserve"><value>إنهاء</value></data>
+  <data name="QuickTourStep1Title" xml:space="preserve"><value>الأقسام والخطوات</value></data>
+  <data name="QuickTourStep1Body" xml:space="preserve"><value>تنقّل بين الأقسام عبر الشريط الجانبي أو مؤشر خطوات الجوال، أو بدّل إلى «كل الأقسام» لعرض جميع الإعدادات في صفحة واحدة.</value></data>
+  <data name="QuickTourStep2Title" xml:space="preserve"><value>مساعدة الحقول والإجراءات</value></data>
+  <data name="QuickTourStep2Body" xml:space="preserve"><value>اختر ؟ بجانب أي إعداد لمطالعة الخيارات المسموح بها ومستوى الخصوصية والروابط التقنية، أو افتح قائمة الإجراءات لنسخ مفتاح التكوين أو إعادة التعيين أو الاستبعاد.</value></data>
+  <data name="QuickTourStep3Title" xml:space="preserve"><value>أدوات اللوحة الجانبية</value></data>
+  <data name="QuickTourStep3Body" xml:space="preserve"><value>افتح الفاحص أو مستند JSON أو الاستيراد أو ملفات التعريف المشفّرة أو الثقة والخصوصية من شريط الأدوات المعنون (أو قائمة الأدوات على الشاشات الضيقة).</value></data>
+  <data name="QuickTourStep4Title" xml:space="preserve"><value>المراجعة والملفات</value></data>
+  <data name="QuickTourStep4Body" xml:space="preserve"><value>تحقق من الجاهزية في المراجعة، ثم جهّز ملفاتك المحلية وصدّرها من قسم الملفات. تبقى الإجابات محلية في علامة التبويب هذه ما لم تسمح صراحة بإدخال الأسرار أو التصدير.</value></data>
   <data name="RevokeSecretsCompact" xml:space="preserve"><value>إلغاء</value></data>
   <data name="WorkspaceOverviewHeading" xml:space="preserve"><value>مساحة العمل هذه</value></data>
   <data name="WorkspaceOverviewDefinition" xml:space="preserve"><value>التعريف</value></data>
@@ -914,4 +919,44 @@
   <data name="CloseImportPanel" xml:space="preserve"><value>إغلاق لوحة الاستيراد</value></data>
   <data name="CloseTrustPrivacyPanel" xml:space="preserve"><value>إغلاق لوحة الثقة والخصوصية</value></data>
   <data name="CloseProfilesPanel" xml:space="preserve"><value>إغلاق لوحة ملفات التعريف</value></data>
+  <data name="StepCounterOf" xml:space="preserve"><value>الخطوة {0} من {1}</value></data>
+  <data name="AllStepsButton" xml:space="preserve"><value>كل الخطوات</value></data>
+  <data name="AllStepsMenuLabel" xml:space="preserve"><value>الانتقال إلى خطوة التكوين</value></data>
+  <data name="StepStateCompleted" xml:space="preserve"><value>مكتمل</value></data>
+  <data name="StepStateActive" xml:space="preserve"><value>الخطوة الحالية</value></data>
+  <data name="StepStateAttention" xml:space="preserve"><value>توجد إعدادات مطلوبة ناقصة</value></data>
+  <data name="StepStateError" xml:space="preserve"><value>خطأ في التحقق</value></data>
+  <data name="StepStatePending" xml:space="preserve"><value>قيد الانتظار</value></data>
+  <data name="ToolbarLabelsHeading" xml:space="preserve"><value>تسميات شريط الأدوات</value></data>
+  <data name="ToolbarLabelsDesc" xml:space="preserve"><value>أظهر تسميات نصية موجزة أسفل أيقونات أدوات سطح المكتب أو انتقل إلى أشرطة أيقونات مضغوطة.</value></data>
+  <data name="ToolbarLabelsShow" xml:space="preserve"><value>إظهار التسميات</value></data>
+  <data name="ToolbarLabelsIconsOnly" xml:space="preserve"><value>أيقونات فقط</value></data>
+  <data name="RailLabelInspect" xml:space="preserve"><value>الفاحص</value></data>
+  <data name="RailLabelJson" xml:space="preserve"><value>JSON</value></data>
+  <data name="RailLabelImport" xml:space="preserve"><value>استيراد</value></data>
+  <data name="RailLabelProfiles" xml:space="preserve"><value>الملفات</value></data>
+  <data name="RailLabelPrivacy" xml:space="preserve"><value>الخصوصية</value></data>
+  <data name="CloseDockPanelAria" xml:space="preserve"><value>إغلاق {0}</value></data>
+  <data name="ResizeDockPanelAria" xml:space="preserve"><value>تغيير حجم {0}</value></data>
+  <data name="CloseDockOverlay" xml:space="preserve"><value>إغلاق اللوحة المتراكبة</value></data>
+  <data name="BadgeTypeText" xml:space="preserve"><value>نص</value></data>
+  <data name="BadgeTypeTextTooltip" xml:space="preserve"><value>يقبل قيمة نصية.</value></data>
+  <data name="BadgeTypeChoice" xml:space="preserve"><value>اختيار</value></data>
+  <data name="BadgeTypeChoiceTooltip" xml:space="preserve"><value>اختر أحد الخيارات المصرّح بها.</value></data>
+  <data name="BadgeTypeNumber" xml:space="preserve"><value>رقم</value></data>
+  <data name="BadgeTypeNumberTooltip" xml:space="preserve"><value>يقبل قيمة رقمية ضمن الحدود المصرّح بها.</value></data>
+  <data name="BadgeTypeBoolean" xml:space="preserve"><value>نعم / لا</value></data>
+  <data name="BadgeTypeBooleanTooltip" xml:space="preserve"><value>يفعّل هذا الخيار أو يعطّله.</value></data>
+  <data name="BadgeTypeGroup" xml:space="preserve"><value>مجموعة</value></data>
+  <data name="BadgeTypeGroupTooltip" xml:space="preserve"><value>تحتوي على إعدادات فرعية مترابطة.</value></data>
+  <data name="BadgeTypeList" xml:space="preserve"><value>قائمة</value></data>
+  <data name="BadgeTypeListTooltip" xml:space="preserve"><value>تحتفظ بقائمة مرتّبة من العناصر.</value></data>
+  <data name="BadgePrivacyStandard" xml:space="preserve"><value>قياسي</value></data>
+  <data name="BadgePrivacyStandardTooltip" xml:space="preserve"><value>إعداد غير سري يُضمَّن في المسودات والمخرجات العامة العادية.</value></data>
+  <data name="BadgePrivacySecret" xml:space="preserve"><value>سري</value></data>
+  <data name="BadgePrivacySecretTooltip" xml:space="preserve"><value>قيمة حساسة تبقى مقنّعة وتُمسح فورًا عند إلغاء الموافقة على الأسرار.</value></data>
+  <data name="BadgeImpactTooltip" xml:space="preserve"><value>تغيير هذه القيمة يُظهر أو يُخفي أو يقيّد إعدادات أخرى في هذا التعريف.</value></data>
+  <data name="FieldHelpOptionsHeading" xml:space="preserve"><value>الخيارات</value></data>
+  <data name="TechnicalDetailsSummary" xml:space="preserve"><value>التفاصيل التقنية</value></data>
+  <data name="InspectorWireKey" xml:space="preserve"><value>مفتاح التكوين</value></data>
 </root>

@@ -12,6 +12,7 @@ using Configurator.Browser.Services.Docking;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
+using Configurator.Presentation.Theming;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -121,7 +122,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
                     WorkspaceDensity.Dense => 766,
                     _ => 790
                 };
-            return HasDesktopUtilityRail ? contentFloor + DesktopUtilityRailWidthPx : contentFloor;
+            return HasDesktopUtilityRail ? contentFloor + ActiveDesktopUtilityRailWidthPx : contentFloor;
         }
     }
 
@@ -252,7 +253,6 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         _pinned = Definition;
         _contextOpen = false;
         _advancedOptionsOpen = false;
-        _onboardingDismissed = false;
         _initialMode = InitialMode is "import" or "profile" ? InitialMode : "fresh";
         _importPurpose = "compare";
         _ready = false;
@@ -293,7 +293,6 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             BrowserLaunchSelection.EditingCapabilities, startup.Definition.Presentation is null
                 ? DefinitionEditorVisibilityPolicy.Direct : DefinitionEditorVisibilityPolicy.Authored);
         _errorSummaryRequested = false;
-        _onboardingDismissed = false;
         _workspaceLifetime = Guid.NewGuid().ToString("N");
         _hadPreparedOutput = false;
         ++_profileConsentEpoch;
@@ -841,12 +840,12 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     private Task ChangeNamingModeAsync(WorkspaceNamingMode mode)
     {
         _form?.SetWorkspaceNamingMode(mode);
-        return Appearance.SetNamingModeAsync(AppearanceState.FromWorkspaceNamingMode(mode)).AsTask();
+        return Appearance.SetNamingModeAsync(ThemePreference.FromWorkspaceNamingMode(mode)).AsTask();
     }
     private Task ChangeDensityValueAsync(WorkspaceDensity density)
     {
         _form?.SetWorkspaceDensity(density);
-        return Appearance.SetDensityAsync(AppearanceState.FromWorkspaceDensity(density)).AsTask();
+        return Appearance.SetDensityAsync(ThemePreference.FromWorkspaceDensity(density)).AsTask();
     }
     private Task ChangeDensitySelectAsync(ChangeEventArgs args)
     {
@@ -1186,6 +1185,16 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         if (!IsCurrentView(form, generation) || _pendingFocus is not { } request) return;
         _pendingFocus = null;
         if (!IsCurrentView(request.Form, request.Generation)) return;
+        if (request.Target == FocusTarget.Profile && _ready)
+        {
+            await AccessibilityFocus.FocusByIdAsync(DockElementIds.PanelHeadingId(BrowserDockPanels.ProfilesId), preventScroll: true);
+            return;
+        }
+        if (request.Target == FocusTarget.Document && _ready && IsDocumentUtilityOpen)
+        {
+            await AccessibilityFocus.FocusByIdAsync(DockElementIds.PanelHeadingId(BrowserDockPanels.DocumentJsonId), preventScroll: true);
+            return;
+        }
         ElementReference? target = request.Target switch
         {
             FocusTarget.Configure when _ready && _activeWorkflowStage == WorkspaceStage.Configure => _configurePanel?.SectionHeading,
@@ -1194,8 +1203,6 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             FocusTarget.TransferReview when _ready && _transferReview is not null => _nextActionsPanel?.ReviewHeading,
             FocusTarget.Consent when _ready => _trustPrivacyPanel?.ConsentCheckbox,
             FocusTarget.Import when _ready => _importDockPanel?.FileInputElement,
-            FocusTarget.Profile when _ready => _vaultPanel?.Heading,
-            FocusTarget.Document when _ready && IsDocumentUtilityOpen => _developerPanel?.Heading,
             FocusTarget.Output when _ready && OutputSelector is not null => _outputControl,
             FocusTarget.Context when _ready && _form!.ConfigurationContext is not null => _contextControl,
             FocusTarget.DeveloperDestination when _ready && IsDocumentUtilityOpen && DeveloperArtifacts.Length > 1 => _developerDestinationControl,
@@ -1203,7 +1210,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             _ => null
         };
         if (target is not { } element || string.IsNullOrEmpty(element.Id)) return;
-        await element.FocusAsync(preventScroll: request.Target is FocusTarget.Consent or FocusTarget.Import or FocusTarget.Profile or FocusTarget.Document or FocusTarget.Start);
+        await element.FocusAsync(preventScroll: request.Target is FocusTarget.Consent or FocusTarget.Import or FocusTarget.Start);
         if (!IsCurrentView(request.Form, request.Generation)) return;
     }
     public async Task BeginAsync()
@@ -1239,13 +1246,11 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             _offlineLease = lease;
             if (_initialMode == "import" && ImportArtifacts.Length > 0)
             {
-                _onboardingDismissed = true;
                 DockLayoutState.OpenExclusive(BrowserDockPanels.ImportId, DockLayoutChangeReason.UserAction);
                 RequestFocus(FocusTarget.Import);
             }
             else if (_initialMode == "profile")
             {
-                _onboardingDismissed = true;
                 DockLayoutState.OpenExclusive(BrowserDockPanels.ProfilesId, DockLayoutChangeReason.UserAction);
                 RequestFocus(FocusTarget.Profile);
             }
@@ -1374,7 +1379,6 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         Task outputs = InvalidateOutputAsync();
         _contextOpen = false;
         _advancedOptionsOpen = false;
-        _onboardingDismissed = false;
         _activeWorkflowStage = WorkspaceStage.Configure;
         _compactShowMatchesOnly = false;
         _hadPreparedOutput = false;

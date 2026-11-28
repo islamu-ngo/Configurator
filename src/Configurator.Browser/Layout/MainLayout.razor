@@ -16,6 +16,7 @@
     <MudDialogProvider />
     <MudSnackbarProvider />
     <WorkspaceNavigationGuard />
+    <WorkspaceQuickTour />
     <div class="main-layout @(NavigationState.IsActive ? "main-layout--workspace" : "")" lang="@NavigationState.Culture.Locale" dir="@(IsRtl ? "rtl" : "ltr")">
         <div id="aria-live-polite" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <div id="aria-live-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
@@ -29,7 +30,7 @@
                             DataTestId="shell-dock-host"
                             ContentDataTestId="shell-dock-content"
                             FallbackFocusSelector="#nav-menu-toggle"
-                            OverlayCloseRequested="_ => CloseStartDockAsync()">
+                            PanelCloseRequested="_ => CloseStartDockAsync()">
                 <main @ref="_mainContent"
                       id="main-content"
                       class="main-layout__main"

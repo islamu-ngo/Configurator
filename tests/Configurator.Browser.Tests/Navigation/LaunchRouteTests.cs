@@ -277,8 +277,9 @@ public sealed class LaunchRouteTests
 
         if (mode == "fresh")
         {
-            await Assert.That(component.FindAll("[data-onboarding-cue]")).Count().IsEqualTo(1);
-            await component.Find("[data-action='onboarding-import']").ClickAsync(new MouseEventArgs());
+            await Assert.That(component.FindAll("[data-onboarding-cue]")).IsEmpty();
+            await Assert.That(component.FindAll("[data-quick-tour]")).IsEmpty();
+            await component.Find("[data-utility-rail-action='import']").ClickAsync(new MouseEventArgs());
             await Assert.That(component.FindAll("[data-import-panel]")).Count().IsEqualTo(1);
             await Assert.That(component.FindAll("[data-profile-panel]")).IsEmpty();
             await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
@@ -385,7 +386,7 @@ public sealed class LaunchRouteTests
     }
 
     [Test]
-    public async Task UntouchedOnboardingCueSelfDismissesOnFirstEditOrDismissAndModeRoutesOpenUtilityDockWithoutConsent()
+    public async Task FreshLaunchOmitsOnboardingCueAndQuickTourWhileModeRoutesOpenUtilityDockWithoutConsent()
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
         await using var freshContext = BrowserFixture.Context(registry);
@@ -393,31 +394,18 @@ public sealed class LaunchRouteTests
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
         var fresh = freshContext.Render<App>();
 
-        // Untouched workspace renders compact onboarding micro-cue and keeps utility dock closed by default.
-        await Assert.That(fresh.FindAll("[data-onboarding-cue]")).Count().IsEqualTo(1);
-        await Assert.That(fresh.FindAll("[data-onboarding-cue] [data-action='onboarding-import']")).Count().IsEqualTo(1);
-        await Assert.That(fresh.FindAll("[data-onboarding-cue] [data-action='onboarding-profile']")).Count().IsEqualTo(1);
-        await Assert.That(fresh.FindAll("[data-onboarding-cue] [data-action='onboarding-dismiss']")).Count().IsEqualTo(1);
-        await Assert.That(fresh.FindAll("[data-import-panel]")).IsEmpty();
-        await Assert.That(fresh.FindAll("#profile-vault-heading")).IsEmpty();
-
-        // First answer edit auto-hides the onboarding cue immediately.
-        await fresh.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "started.example.test" });
+        // Fresh launch renders zero onboarding cue banner, zero auto-launched tour, and keeps utility dock closed.
         await Assert.That(fresh.FindAll("[data-onboarding-cue]")).IsEmpty();
-
-        // Explicit Dismiss also removes the onboarding cue on a fresh session.
-        await using var dismissContext = BrowserFixture.Context(registry);
-        dismissContext.Services.GetRequiredService<NavigationManager>()
-            .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
-        var dismissable = dismissContext.Render<App>();
-        await dismissable.Find("[data-action='onboarding-dismiss']").ClickAsync(new MouseEventArgs());
-        await Assert.That(dismissable.FindAll("[data-onboarding-cue]")).IsEmpty();
+        await Assert.That(fresh.FindAll("[data-quick-tour]")).IsEmpty();
+        await Assert.That(fresh.FindAll("[data-import-panel]")).IsEmpty();
+        await Assert.That(fresh.FindAll("#dock-panel-heading-workspace-profiles")).IsEmpty();
 
         // ?mode=import opens Import in End Dock without granting secret consent.
         await using var importContext = BrowserFixture.Context(registry);
         importContext.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&mode=import");
         var importApp = importContext.Render<App>();
+        await Assert.That(importApp.FindAll("[data-onboarding-cue]")).IsEmpty();
         await Assert.That(importApp.FindAll("[data-import-panel]")).Count().IsEqualTo(1);
         await Assert.That(importApp.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 
@@ -426,7 +414,8 @@ public sealed class LaunchRouteTests
         profileContext.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&mode=profile");
         var profileApp = profileContext.Render<App>();
-        await Assert.That(profileApp.FindAll("#profile-vault-heading")).Count().IsEqualTo(1);
+        await Assert.That(profileApp.FindAll("[data-onboarding-cue]")).IsEmpty();
+        await Assert.That(profileApp.FindAll("#dock-panel-heading-workspace-profiles")).Count().IsEqualTo(1);
         await Assert.That(profileApp.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
     }
 }

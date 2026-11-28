@@ -28,6 +28,7 @@ public sealed class BrowserNavigationState
     public bool IsSettingsOpen { get; private set; }
     public string? SettingsSection { get; private set; }
     public bool SettingsFocusCustomTheme { get; private set; }
+    public bool IsQuickTourOpen { get; private set; }
     public (string Locale, string Direction) Culture => _culture?.Invoke()
         ?? ResolveShellCulture();
     public IReadOnlyList<string> AvailableLocales => _availableLocales?.Invoke() ?? ["en", "ar"];
@@ -97,7 +98,22 @@ public sealed class BrowserNavigationState
         IsSettingsOpen = false;
         SettingsSection = null;
         SettingsFocusCustomTheme = false;
+        IsQuickTourOpen = false;
         _pendingRestoreConfigurationFocus = false;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void OpenQuickTour()
+    {
+        if (IsQuickTourOpen) return;
+        IsQuickTourOpen = true;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void CloseQuickTour()
+    {
+        if (!IsQuickTourOpen) return;
+        IsQuickTourOpen = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

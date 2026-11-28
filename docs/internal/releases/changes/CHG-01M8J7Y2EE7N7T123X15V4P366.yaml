@@ -1,0 +1,26 @@
+Change-Id: CHG-01M8J7Y2EE7N7T123X15V4P366
+Title: "Zero-friction launch and optional quick tour"
+Type: feat
+Scope: browser
+Summary: "Remove the launch onboarding banner strip and add a strictly user-initiated, zero-storage native quick tour from keyboard shortcuts and Help."
+Group: browser-ui-ux-polish
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: not-applicable
