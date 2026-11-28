@@ -27,8 +27,11 @@
                    @oninput="args => Search(generation, args.Value?.ToString() ?? string.Empty)" />
         </div>
         <button type="button" class="button button--secondary workspace-search__trigger"
-                aria-label="@T("OpenSettingSearch")" aria-expanded="@(_open ? "true" : "false")"
-                aria-controls="workspace-search-results" @onclick="() => OpenAsync(generation)">@T("SearchSettings")</button>
+                data-action="open-workspace-search"
+                aria-label="@T("OpenSettingSearch")" title="@T("SearchSettings")" aria-expanded="@(_open ? "true" : "false")"
+                aria-controls="workspace-search-results" @onclick="() => OpenAsync(generation)">
+            <MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" aria-hidden="true" />
+        </button>
         @if (_open)
         {
             <section id="workspace-search-results" class="workspace-search__results" aria-label="@T("SettingSearchResults")">

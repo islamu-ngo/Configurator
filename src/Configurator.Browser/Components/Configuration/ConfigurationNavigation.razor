@@ -1,12 +1,26 @@
 @using System.Globalization
 @using Configurator.Presentation
 
+@{
+    string? currentId = LayoutMode == ConfigureLayoutMode.AllSections ? (ActiveSectionId ?? Selected) : Selected;
+    int activeIndex = 0;
+    for (int i = 0; i < Sections.Count; i++)
+    {
+        if (string.Equals(Sections[i].Id, currentId, StringComparison.Ordinal))
+        {
+            activeIndex = i;
+            break;
+        }
+    }
+    ConfigurationSection? activeSection = Sections.Count > 0 ? Sections[activeIndex] : null;
+}
+
 <nav class="configuration-navigation" aria-label="@T("Sections")" data-navigation-mode="@NormalizedMode">
     @if (NormalizedMode == "wizard" && Navigation is { WizardStepCount: > 0 } wizard)
     {
         <div class="configuration-navigation__wizard" role="group" aria-label="@T("Sections")">
             <span class="configuration-navigation__step-counter">
-                @string.Format(CultureInfo.GetCultureInfo(Locale), T("WizardStepCounter"), wizard.WizardStepIndex + 1, wizard.WizardStepCount)
+                @Format("WizardStepCounter", wizard.WizardStepIndex + 1, wizard.WizardStepCount)
             </span>
             <div class="configuration-navigation__wizard-actions">
                 <button type="button" class="configuration-navigation__wizard-btn" data-action="wizard-back"
@@ -27,55 +41,115 @@
             </div>
         </div>
     }
-    <ul>
-        @foreach (var section in Sections)
+    @if (activeSection is not null)
+    {
+        <div class="configuration-navigation__stepper-bar">
+            <span class="configuration-navigation__stepper-summary" data-stepper-summary>
+                <span class="configuration-navigation__stepper-count">@Format("StepCounterOf", activeIndex + 1, Sections.Count)</span>
+                <span aria-hidden="true">·</span>
+                <strong class="configuration-navigation__stepper-current-title"><bdi>@activeSection.Title</bdi></strong>
+            </span>
+            <button type="button"
+                    class="configuration-navigation__all-steps-btn"
+                    data-action="toggle-all-steps"
+                    aria-expanded="@(_jumpMenuOpen ? "true" : "false")"
+                    aria-controls="configuration-stepper-jump-menu"
+                    @onclick="ToggleJumpMenu">
+                <span>@T("AllStepsButton")</span>
+                <span aria-hidden="true">@(_jumpMenuOpen ? "▴" : "▾")</span>
+            </button>
+        </div>
+        @if (_jumpMenuOpen)
         {
+            <div id="configuration-stepper-jump-menu"
+                 class="configuration-navigation__jump-menu"
+                 data-stepper-jump-menu
+                 role="region"
+                 aria-label="@T("AllStepsMenuLabel")"
+                 @onkeydown="HandleJumpMenuKeyDown">
+                <ol class="configuration-navigation__jump-list">
+                    @for (int index = 0; index < Sections.Count; index++)
+                    {
+                        ConfigurationSection section = Sections[index];
+                        bool outsideScope = section.Status?.ConfigurationStatus == SectionConfigurationStatus.OutsideSelectedScope;
+                        bool isCurrent = string.Equals(currentId, section.Id, StringComparison.Ordinal);
+                        string stepState = ResolveStepState(section, isCurrent, outsideScope);
+                        int stepNumber = index + 1;
+                        <li>
+                            <button type="button"
+                                    class="configuration-navigation__jump-item @(isCurrent ? "configuration-navigation__jump-item--current" : null)"
+                                    data-jump-section="@section.Id"
+                                    data-step-state="@stepState"
+                                    aria-current="@(isCurrent ? (LayoutMode == ConfigureLayoutMode.AllSections ? "location" : "step") : null)"
+                                    @onclick="() => SelectFromJumpMenuAsync(section.Id)">
+                                <span class="configuration-navigation__glyph configuration-navigation__glyph--@stepState" aria-hidden="true">@StepGlyph(stepState, stepNumber)</span>
+                                <span class="configuration-navigation__jump-title"><bdi>@section.Title</bdi></span>
+                                <span class="sr-only">@StepStateLabel(stepState)</span>
+                            </button>
+                        </li>
+                    }
+                </ol>
+            </div>
+        }
+    }
+    <ol class="configuration-navigation__track" data-stepper-track>
+        @for (int index = 0; index < Sections.Count; index++)
+        {
+            ConfigurationSection section = Sections[index];
             var status = section.Status;
             bool outsideScope = status?.ConfigurationStatus == SectionConfigurationStatus.OutsideSelectedScope;
-            string? currentId = LayoutMode == ConfigureLayoutMode.AllSections ? (ActiveSectionId ?? Selected) : Selected;
             bool isCurrent = string.Equals(currentId, section.Id, StringComparison.Ordinal);
             string? ariaCurrent = isCurrent ? (LayoutMode == ConfigureLayoutMode.AllSections ? "location" : "step") : null;
-            <li class="@(isCurrent ? "configuration-navigation__item configuration-navigation__item--current" : "configuration-navigation__item") @(outsideScope ? "configuration-navigation__item--muted" : "")"><button type="button" class="configuration-navigation__button" data-section="@section.Id"
-                           aria-current="@ariaCurrent" @onclick="() => SelectedChanged.InvokeAsync(section.Id)">
-                <span class="configuration-navigation__entry">
-                    <span class="configuration-navigation__title">@section.Title</span>
-                    <span class="configuration-navigation__count">
-                        @if (outsideScope)
-                        {
-                            <span>@T("StatusOutsideScope")</span>
-                        }
-                        else if (section.Progress.Required > 0)
-                        {
-                            <span>@section.Progress.Ready / @section.Progress.Required @T("Required")</span>
-                        }
-                        else
-                        {
-                            <span>@T("Optional")</span>
-                        }
-                        @if (!outsideScope && section.Progress.Missing + section.Progress.Invalid > 0)
-                        {
-                            <span class="configuration-navigation__attention">@T("NeedsAttention"): @(section.Progress.Missing + section.Progress.Invalid)</span>
-                        }
-                        @if (status is not null && status.HasHiddenOptional)
-                        {
-                            <span class="configuration-navigation__badge" data-wizard-optional-available="@section.Id">@T("OptionalFieldsAvailable")</span>
-                        }
-                        @if (status is not null)
-                        {
-                            if (status.Coverage == SectionReviewCoverage.Reviewed)
+            string stepState = ResolveStepState(section, isCurrent, outsideScope);
+            int stepNumber = index + 1;
+
+            <li class="configuration-navigation__item @(isCurrent ? "configuration-navigation__item--current" : null) @(outsideScope ? "configuration-navigation__item--muted" : null)"
+                data-step-state="@stepState">
+                <button type="button"
+                        class="configuration-navigation__button"
+                        data-section="@section.Id"
+                        aria-current="@ariaCurrent"
+                        @onclick="() => SelectSectionAsync(section.Id)">
+                    <span class="configuration-navigation__glyph configuration-navigation__glyph--@stepState"
+                          data-step-glyph
+                          aria-hidden="true">@StepGlyph(stepState, stepNumber)</span>
+                    <span class="sr-only" data-step-state-label>@StepStateLabel(stepState)</span>
+                    <span class="configuration-navigation__entry">
+                        <span class="configuration-navigation__title"><bdi>@section.Title</bdi></span>
+                        <span class="configuration-navigation__count">
+                            @if (outsideScope)
                             {
-                                <span class="configuration-navigation__reviewed" data-review-state="reviewed">@T("StatusReviewed")</span>
+                                <span>@T("StatusOutsideScope")</span>
+                            }
+                            else if (section.Progress.Required > 0)
+                            {
+                                <span>@section.Progress.Ready / @section.Progress.Required @T("Required")</span>
                             }
                             else
                             {
-                                <span class="sr-only" data-review-state="@ReviewStateToken(status.Coverage)">@T(ReviewStateKey(status.Coverage))</span>
+                                <span>@T("Optional")</span>
                             }
-                        }
+                            @if (!outsideScope && section.Progress.Missing + section.Progress.Invalid > 0)
+                            {
+                                <span class="configuration-navigation__attention">@T("NeedsAttention"): @(section.Progress.Missing + section.Progress.Invalid)</span>
+                            }
+                            @if (status is not null)
+                            {
+                                if (status.Coverage == SectionReviewCoverage.Reviewed)
+                                {
+                                    <span class="configuration-navigation__reviewed" data-review-state="reviewed">@T("StatusReviewed")</span>
+                                }
+                                else
+                                {
+                                    <span class="sr-only" data-review-state="@ReviewStateToken(status.Coverage)">@T(ReviewStateKey(status.Coverage))</span>
+                                }
+                            }
+                        </span>
                     </span>
-                </span>
-            </button></li>
+                </button>
+            </li>
         }
-    </ul>
+    </ol>
 </nav>
 
 @code {
@@ -88,14 +162,76 @@
     [Parameter] public ConfigureLayoutMode LayoutMode { get; set; } = ConfigureLayoutMode.SectionBySection;
     [Parameter] public string? ActiveSectionId { get; set; }
 
+    private bool _jumpMenuOpen;
+
     private string NormalizedMode => string.Equals(NavigationMode, "wizard", StringComparison.OrdinalIgnoreCase)
         ? "wizard"
         : "sections";
 
     private string T(string key) => BrowserStrings.Get(key, Locale);
 
-    private Task SelectIfPresentAsync(string? sectionId) =>
-        string.IsNullOrEmpty(sectionId) ? Task.CompletedTask : SelectedChanged.InvokeAsync(sectionId);
+    private string Format(string key, params object[] values) =>
+        string.Format(CultureInfo.GetCultureInfo(Locale), T(key), values);
+
+    private void ToggleJumpMenu() => _jumpMenuOpen = !_jumpMenuOpen;
+
+    private void HandleJumpMenuKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key is "Escape" or "Esc")
+            _jumpMenuOpen = false;
+    }
+
+    private Task SelectSectionAsync(string sectionId)
+    {
+        _jumpMenuOpen = false;
+        return SelectedChanged.InvokeAsync(sectionId);
+    }
+
+    private Task SelectFromJumpMenuAsync(string sectionId)
+    {
+        _jumpMenuOpen = false;
+        return SelectedChanged.InvokeAsync(sectionId);
+    }
+
+    private Task SelectIfPresentAsync(string? sectionId)
+    {
+        _jumpMenuOpen = false;
+        return string.IsNullOrEmpty(sectionId) ? Task.CompletedTask : SelectedChanged.InvokeAsync(sectionId);
+    }
+
+    private static string ResolveStepState(ConfigurationSection section, bool isCurrent, bool outsideScope)
+    {
+        if (!outsideScope && section.Progress.Invalid > 0)
+            return "error";
+        if (isCurrent)
+            return "active";
+        if (!outsideScope && section.Progress.Missing > 0)
+            return "attention";
+        if (!outsideScope && (section.Status?.Coverage == SectionReviewCoverage.Reviewed
+            || (section.Progress.Required > 0 && section.Progress.Ready >= section.Progress.Required)))
+        {
+            return "completed";
+        }
+
+        return "pending";
+    }
+
+    private static string StepGlyph(string state, int stepNumber) => state switch
+    {
+        "error" => "!",
+        "completed" => "✓",
+        "attention" => "•",
+        _ => stepNumber.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private string StepStateLabel(string state) => state switch
+    {
+        "error" => T("StepStateError"),
+        "active" => T("StepStateActive"),
+        "attention" => T("StepStateAttention"),
+        "completed" => T("StepStateCompleted"),
+        _ => T("StepStatePending")
+    };
 
     private static string ReviewStateToken(SectionReviewCoverage coverage) => coverage switch
     {

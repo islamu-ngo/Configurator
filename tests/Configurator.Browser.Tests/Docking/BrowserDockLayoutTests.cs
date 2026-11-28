@@ -204,13 +204,90 @@ public sealed class BrowserDockLayoutTests
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
 
         // Leaving Workspace unregisters Workspace panels and clears stale 790px floor back to 420px Shell floor.
+        // At <= 1024px Shell auto-overlays regardless of cleared floor; at 1025px StartNav docks cleanly.
         state.Unregister(BrowserDockPanels.InspectorId);
-        state.UpdateViewport(960, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
+        state.UpdateViewport(1024, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
+        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+        state.UpdateViewport(1025, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
 
         // 760px mobile breakpoint overlays StartNav.
         state.UpdateViewport(760, isMobile: true, DockScope.Shell, minimumContentWidth: 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+    }
+
+    [Test]
+    public async Task DualHostViewportUpdatesDeterministicallyOverlayShellAt1024PxIndependentOfCallOrder()
+    {
+        await Assert.That(DockLayoutState.MobileOverlayBreakpointPx).IsEqualTo(760);
+        await Assert.That(DockLayoutState.ShellOverlayBreakpointPx).IsEqualTo(1024);
+
+        foreach (bool shellFirst in new[] { true, false })
+        {
+            var state = new DockLayoutState();
+            state.Register(BrowserDockPanels.StartNav, EmptyContent);
+            state.Register(BrowserDockPanels.Inspector, EmptyContent);
+            state.Open(BrowserDockPanels.StartNavId);
+            state.Open(BrowserDockPanels.InspectorId);
+
+            void ApplyWidth(int width, int workspaceFloor = 420)
+            {
+                bool isMobile = width <= 760;
+                if (shellFirst)
+                {
+                    state.UpdateViewport(width, isMobile, DockScope.Shell, 420);
+                    state.UpdateViewport(width, isMobile, DockScope.Workspace, workspaceFloor);
+                }
+                else
+                {
+                    state.UpdateViewport(width, isMobile, DockScope.Workspace, workspaceFloor);
+                    state.UpdateViewport(width, isMobile, DockScope.Shell, 420);
+                }
+            }
+
+            // 1025px with Inspector closed -> StartNav docks cleanly (1025 - 256 = 769 >= 420).
+            state.Close(BrowserDockPanels.InspectorId);
+            ApplyWidth(1025);
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Shell, DockSide.Start)).IsEqualTo(256);
+
+            // 1024px -> Shell forces overlay even with Inspector closed, never consuming horizontal budget.
+            ApplyWidth(1024);
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Shell, DockSide.Start)).IsEqualTo(0);
+
+            // 900px tablet with BOTH open -> StartNav forced overlay BEFORE budget subtraction, so Inspector (360) stays docked (900 - 360 = 540 >= 420).
+            state.Open(BrowserDockPanels.InspectorId);
+            ApplyWidth(900);
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Shell, DockSide.Start)).IsEqualTo(0);
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Workspace, DockSide.End)).IsEqualTo(360);
+
+            // 780px above mobile with Shell floor 420 / Workspace floor 400 -> effective floor is 420;
+            // StartNav is forced overlay while Inspector docks cleanly (780 - 360 = 420 >= 420).
+            ApplyWidth(780, workspaceFloor: 400);
+            await Assert.That(state.IsScopeForcedOverlay(DockScope.Shell)).IsTrue();
+            await Assert.That(state.IsScopeForcedOverlay(DockScope.Workspace)).IsFalse();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Workspace, DockSide.End)).IsEqualTo(360);
+
+            // 761px above mobile -> Workspace is NOT forced overlay by mobile breakpoint,
+            // yet Inspector overlays deterministically via width floor (761 - 360 = 401 < 420).
+            ApplyWidth(761, workspaceFloor: 400);
+            await Assert.That(state.IsScopeForcedOverlay(DockScope.Workspace)).IsFalse();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
+
+            // 760px mobile -> both scopes forced overlay.
+            ApplyWidth(760, workspaceFloor: 400);
+            await Assert.That(state.IsScopeForcedOverlay(DockScope.Shell)).IsTrue();
+            await Assert.That(state.IsScopeForcedOverlay(DockScope.Workspace)).IsTrue();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
+            await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
+            await Assert.That(state.GetEffectiveDockedWidth(DockScope.Workspace, DockSide.End)).IsEqualTo(0);
+        }
     }
 
     [Test]
@@ -245,36 +322,37 @@ public sealed class BrowserDockLayoutTests
             .Single(host => host.Instance.Scope == DockScope.Workspace);
         IRenderedComponent<ConfigurationEditor> editor = app.FindComponent<ConfigurationEditor>();
 
-        // Multi-section Comfortable Configure + 44px desktop utility rail => 790 + 44 = 834px.
-        await Assert.That(workspaceHost.Instance.MinimumContentWidth).IsEqualTo(834);
+        // Multi-section Comfortable Configure + 80px default labeled desktop utility rail => 790 + 80 = 870px.
+        await Assert.That(workspaceHost.Instance.MinimumContentWidth).IsEqualTo(870);
 
         var shellObserver = (IBrowserViewportObserver)shellHost.Instance;
         var workspaceObserver = (IBrowserViewportObserver)workspaceHost.Instance;
 
+        // At 1130px: StartNav (256) fits (1130 - 256 = 874 >= 870), Inspector (360) overlays (1130 - 360 = 770 < 870).
         await app.InvokeAsync(async () =>
         {
             await shellObserver.NotifyBrowserViewportChangeAsync(new BrowserViewportEventArgs(
                 shellObserver.Id,
-                new BrowserWindowSize { Width = 1100, Height = 800 },
+                new BrowserWindowSize { Width = 1130, Height = 800 },
                 Breakpoint.Md,
                 isImmediate: true));
             await workspaceObserver.NotifyBrowserViewportChangeAsync(new BrowserViewportEventArgs(
                 workspaceObserver.Id,
-                new BrowserWindowSize { Width = 1100, Height = 800 },
+                new BrowserWindowSize { Width = 1130, Height = 800 },
                 Breakpoint.Md,
                 isImmediate: true));
         });
         await app.InvokeAsync(() => { });
 
-        await Assert.That(dockState.ViewportWidth).IsEqualTo(1100);
+        await Assert.That(dockState.ViewportWidth).IsEqualTo(1130);
         await Assert.That(app.FindAll("[data-dock-scope='shell'].dock-layout-host--has-start")).Count().IsEqualTo(1);
         await Assert.That(app.FindAll("[data-dock-scope='workspace'].dock-layout-host--has-end")).IsEmpty();
 
         int notifications = 0;
         dockState.Changed += () => notifications++;
 
-        // Notify only Shell host of 1440px resize first while Workspace host still caches _viewportWidth = 1100:
-        // 1440 - 256 - 360 = 824 < 834, so StartNav yields to overlay while Inspector remains docked (1080 >= 834).
+        // Notify only Shell host of 1440px resize first while Workspace host still caches _viewportWidth = 1130:
+        // 1440 - 256 - 360 = 824 < 870, so StartNav yields to overlay while Inspector remains docked (1080 >= 870).
         await app.InvokeAsync(() => shellObserver.NotifyBrowserViewportChangeAsync(new BrowserViewportEventArgs(
             shellObserver.Id,
             new BrowserWindowSize { Width = 1440, Height = 900 },
@@ -288,7 +366,7 @@ public sealed class BrowserDockLayoutTests
         await Assert.That(app.FindAll("[data-dock-scope='shell'].dock-layout-host--has-start")).IsEmpty();
         await Assert.That(app.FindAll("[data-dock-scope='workspace'].dock-layout-host--has-end")).Count().IsEqualTo(1);
 
-        // Widen to 1536px: 1536 - 256 - 360 = 920 >= 834 => both StartNav and Inspector dock simultaneously.
+        // Widen to 1536px: 1536 - 256 - 360 = 920 >= 870 => both StartNav and Inspector dock simultaneously.
         notifications = 0;
         await app.InvokeAsync(() => shellObserver.NotifyBrowserViewportChangeAsync(new BrowserViewportEventArgs(
             shellObserver.Id,
@@ -485,6 +563,9 @@ public sealed class BrowserDockLayoutTests
             await Assert.That(button.GetAttribute("aria-label")).IsNotNull().And.IsNotEmpty();
             await Assert.That(button.GetAttribute("title")).IsNotNull().And.IsNotEmpty();
             await Assert.That(button.GetAttribute("aria-controls")).IsNotNull().And.IsNotEmpty();
+            AngleSharp.Dom.IElement? visibleLabel = button.QuerySelector("[data-utility-rail-label]");
+            await Assert.That(visibleLabel).IsNotNull();
+            await Assert.That(string.IsNullOrWhiteSpace(visibleLabel!.TextContent)).IsFalse();
         }
 
         await Assert.That(rail.Find("[data-utility-rail-action='profiles']").GetAttribute("aria-expanded")).IsEqualTo("true");
@@ -511,6 +592,12 @@ public sealed class BrowserDockLayoutTests
 
         await rail.Find("[data-utility-rail-action='import']").ClickAsync(new MouseEventArgs());
         await Assert.That(clicked).IsEqualTo(WorkspaceUtilityKind.Import);
+
+        // Switching ToolbarLabelsMode to "icons-only" updates CurrentRenderState and omits visible text labels while keeping accessible attributes.
+        rail.Render(parameters => parameters.Add(item => item.ToolbarLabelsMode, "icons-only"));
+        await Assert.That(rail.Find("[data-workspace-utility-rail]").GetAttribute("data-toolbar-labels")).IsEqualTo("icons-only");
+        await Assert.That(rail.FindAll("[data-utility-rail-label]")).IsEmpty();
+        await Assert.That(rail.FindAll("button[data-utility-rail-action]")).Count().IsEqualTo(5);
 
         // When ImportAvailable is false, Import button is omitted cleanly.
         rail.Render(parameters => parameters.Add(item => item.ImportAvailable, false));

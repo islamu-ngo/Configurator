@@ -10,15 +10,15 @@
      data-testid="@DataTestId"
      data-dock-scope="@ScopeName"
      @attributes="AdditionalAttributes">
-    <DockSideHost Scope="@Scope" Side="DockSide.Start" IsMobile="@_isMobile" TabSelectRequested="@TabSelectRequested" />
+    <DockSideHost Scope="@Scope" Side="DockSide.Start" TabSelectRequested="@TabSelectRequested" PanelCloseRequested="@ResolvedPanelCloseRequested" />
 
     <section class="dock-layout-host__content" data-testid="@ContentDataTestId">
         @ChildContent
     </section>
 
-    <DockSideHost Scope="@Scope" Side="DockSide.End" IsMobile="@_isMobile" TabSelectRequested="@TabSelectRequested" />
-    <DockSideHost Scope="@Scope" Side="DockSide.Bottom" IsMobile="@_isMobile" TabSelectRequested="@TabSelectRequested" />
-    <DockOverlayHost Scope="@Scope" IsMobile="@_isMobile" CloseRequested="@OverlayCloseRequested" FallbackFocusSelector="@FallbackFocusSelector" />
+    <DockSideHost Scope="@Scope" Side="DockSide.End" TabSelectRequested="@TabSelectRequested" PanelCloseRequested="@ResolvedPanelCloseRequested" />
+    <DockSideHost Scope="@Scope" Side="DockSide.Bottom" TabSelectRequested="@TabSelectRequested" PanelCloseRequested="@ResolvedPanelCloseRequested" />
+    <DockOverlayHost Scope="@Scope" IsMobile="@_isMobile" CloseRequested="@ResolvedPanelCloseRequested" FallbackFocusSelector="@FallbackFocusSelector" />
 </div>
 
 @code {
@@ -29,13 +29,15 @@
     [Parameter] public string ContentDataTestId { get; set; } = "dock-layout-host-content";
     [Parameter] public string FallbackFocusSelector { get; set; } = "#main-content";
     [Parameter] public Func<DockPanelId, Task>? TabSelectRequested { get; set; }
+    [Parameter] public Func<DockPanelEntry, Task>? PanelCloseRequested { get; set; }
     [Parameter] public Func<DockPanelEntry, Task>? OverlayCloseRequested { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private Func<DockPanelEntry, Task>? ResolvedPanelCloseRequested => PanelCloseRequested ?? OverlayCloseRequested;
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private const int MobileDockOverlayBreakpointPx = 760;
     private bool _isMobile;
     private bool _viewportSubscribed;
     private int _viewportWidth;
@@ -158,7 +160,7 @@
         if (args?.BrowserWindowSize is not { Width: > 0 } windowSize)
             return Task.CompletedTask;
 
-        bool isMobile = windowSize.Width <= MobileDockOverlayBreakpointPx;
+        bool isMobile = windowSize.Width <= DockLayoutState.MobileOverlayBreakpointPx;
         _viewportWidth = windowSize.Width;
         _lastPublishedScope = Scope;
         _lastPublishedMinimumContentWidth = MinimumContentWidth;

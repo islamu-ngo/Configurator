@@ -14,6 +14,8 @@ internal readonly record struct DockSideAllocationSlot(
 public sealed class DockLayoutState : IDockPanelRegistry
 {
     public const int DefaultMinimumContentWidth = 420;
+    public const int MobileOverlayBreakpointPx = 760;
+    public const int ShellOverlayBreakpointPx = 1024;
 
     private readonly Dictionary<DockPanelId, DockPanelEntry> _entries = [];
     private readonly Dictionary<DockScope, int> _minimumContentWidths = [];
@@ -29,6 +31,20 @@ public sealed class DockLayoutState : IDockPanelRegistry
     public int ViewportWidth => _viewportWidth;
 
     public bool IsMobileViewport => _isMobileViewport;
+
+    /// <summary>
+    /// Returns true when <paramref name="scope"/> is deterministically forced into overlay presentation
+    /// at the current viewport width (<c>&lt;= 760px</c> for all scopes; <c>&lt;= 1024px</c> for <see cref="DockScope.Shell"/>).
+    /// </summary>
+    public bool IsScopeForcedOverlay(DockScope scope)
+    {
+        if (_isMobileViewport || (_viewportWidth > 0 && _viewportWidth <= MobileOverlayBreakpointPx))
+            return true;
+
+        return scope == DockScope.Shell
+            && _viewportWidth > 0
+            && _viewportWidth <= ShellOverlayBreakpointPx;
+    }
 
     public void Register(DockPanelDescriptor descriptor, RenderFragment content)
     {
@@ -110,7 +126,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
     public int GetEffectiveDockedWidth(DockScope scope, DockSide side)
     {
-        if (_isMobileViewport)
+        if (IsScopeForcedOverlay(scope))
             return 0;
 
         HashSet<DockPanelId> overlayIds = ComputeOverlayPanelIds();
@@ -139,7 +155,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
         if (entry.State is not { IsOpen: true, Mode: DockMode.Docked })
             return false;
 
-        if (_isMobileViewport)
+        if (IsScopeForcedOverlay(entry.Descriptor.Scope))
             return true;
 
         if (_viewportWidth <= 0)
@@ -168,18 +184,31 @@ public sealed class DockLayoutState : IDockPanelRegistry
         if (openDocked.Length == 0)
             return [];
 
-        if (_isMobileViewport)
+        if (_isMobileViewport || (_viewportWidth > 0 && _viewportWidth <= MobileOverlayBreakpointPx))
             return openDocked.Select(entry => entry.Descriptor.Id).ToHashSet();
 
         if (_viewportWidth <= 0)
             return [];
+
+        var overlayIds = new HashSet<DockPanelId>();
+        var dockableEntries = new List<DockPanelEntry>(openDocked.Length);
+        foreach (DockPanelEntry entry in openDocked)
+        {
+            if (IsScopeForcedOverlay(entry.Descriptor.Scope))
+                overlayIds.Add(entry.Descriptor.Id);
+            else
+                dockableEntries.Add(entry);
+        }
+
+        if (dockableEntries.Count == 0)
+            return overlayIds;
 
         int effectiveMinimumContentWidth = _minimumContentWidths.Count == 0
             ? DefaultMinimumContentWidth
             : _minimumContentWidths.Values.Max();
 
         var slots = new List<DockSideAllocationSlot>();
-        foreach (IGrouping<(DockScope Scope, DockSide Side), DockPanelEntry> group in openDocked
+        foreach (IGrouping<(DockScope Scope, DockSide Side), DockPanelEntry> group in dockableEntries
             .Where(entry => entry.Descriptor.Side is DockSide.Start or DockSide.End)
             .GroupBy(entry => (entry.Descriptor.Scope, entry.Descriptor.Side)))
         {
@@ -208,7 +237,6 @@ public sealed class DockLayoutState : IDockPanelRegistry
         }
 
         int remainingContentWidth = _viewportWidth;
-        var overlayIds = new HashSet<DockPanelId>();
 
         foreach (DockSideAllocationSlot slot in slots
             .OrderByDescending(slot => slot.Priority)
@@ -365,12 +393,13 @@ public sealed class DockLayoutState : IDockPanelRegistry
     private void UpdateViewportCore(int viewportWidth, bool isMobile, bool projectionChanged)
     {
         int normalizedWidth = Math.Max(0, viewportWidth);
+        bool effectiveMobile = isMobile || (normalizedWidth > 0 && normalizedWidth <= MobileOverlayBreakpointPx);
         bool viewportChanged = projectionChanged
             || _viewportWidth != normalizedWidth
-            || _isMobileViewport != isMobile;
+            || _isMobileViewport != effectiveMobile;
 
         _viewportWidth = normalizedWidth;
-        _isMobileViewport = isMobile;
+        _isMobileViewport = effectiveMobile;
 
         SanitizeOverlayActiveStates();
 

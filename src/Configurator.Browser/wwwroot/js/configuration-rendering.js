@@ -93,10 +93,27 @@ export function unobserveHeaderHeight(owner) {
 
 export function syncActiveNavScroll(navElement) {
     if (!navElement?.isConnected) return;
-    if (navElement.scrollHeight <= navElement.clientHeight) return;
 
     const active = navElement.querySelector('[aria-current="step"], [aria-current="location"]');
     if (!active || !navElement.contains(active)) return;
+
+    const win = navElement.ownerDocument?.defaultView;
+    const reducedMotion = typeof win?.matchMedia === 'function'
+        && win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = reducedMotion ? 'instant' : 'smooth';
+
+    const horizontalTrack = navElement.querySelector('[data-stepper-track]');
+    if (horizontalTrack && horizontalTrack.scrollWidth > horizontalTrack.clientWidth + 1) {
+        active.scrollIntoView({ block: 'nearest', inline: 'center', behavior });
+        return;
+    }
+
+    if (navElement.scrollWidth > navElement.clientWidth + 1) {
+        active.scrollIntoView({ block: 'nearest', inline: 'center', behavior });
+        return;
+    }
+
+    if (navElement.scrollHeight <= navElement.clientHeight) return;
 
     const navRect = navElement.getBoundingClientRect();
     const itemRect = active.getBoundingClientRect();
