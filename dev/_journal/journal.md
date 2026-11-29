@@ -797,3 +797,43 @@ heading over revealing a hidden label in document flow.
 
 **Promotion Consideration**:
 - [x] Documented in the packaging owner; retain this diagnosis as evidence.
+
+[2026-11-29 Europe/Brussels] — SukiUI Desktop tests share a UI dispatcher
+
+**Context**: Desktop switched from Fluent to SukiUI while retaining Avalonia's real-control headless suite.
+
+**Symptom / Observation**: Independent headless session threads produced cross-thread failures from SukiUI geometry. Popup tests also failed with `Unable to create IPopupImpl and no overlay layer is found for the target control`.
+
+**Root Cause**: The pinned SukiUI build shares geometry across application instances. Its window template does not provide the popup overlay that the headless platform requests by default. These failures are distinct from the native X11 popup path.
+
+**Resolution**: `DesktopHeadless` shares a `HeadlessUnitTestSession` with `PerTest` application isolation. The headless builder uses `OverlayPopups = false`; actual popup behavior is also checked in the Linux X11 NativeHost. The Desktop Release suite passed 489 tests, and both X11 source cohorts passed all 33 checks.
+
+**Why This Matters for Future Work**: Keep application isolation distinct from UI thread affinity. Prefer supported platform configuration to private reflection or template changes. Inspect live pixels when offscreen captures disagree with native behavior.
+
+**References**:
+- `tests/Configurator.Desktop.Tests/DesktopHeadless.cs`
+- `tests/Configurator.Desktop.Tests/DesktopApplicationTests.cs`
+- `tests/Configurator.Desktop.NativeHost/README.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal as pinned Desktop harness evidence.
+
+[2026-11-29 Europe/Brussels] — Selected stage icon needs a live X11 check
+
+**Context**: The Desktop cutover retained SukiUI’s side menu and verified stage selection against the existing workspace navigation model.
+
+**Symptom / Observation**: On Linux x64/X11 the active Open icon was clipped at startup and disappeared after switching out and back. Selected Settings also lost its icon. The headless icon bounds check passed on the affected source.
+
+**Root Cause**: The failure followed the pinned SukiUI side-menu item’s selected motion pose rather than the stage label, route or icon glyph. Disabling item motion in the active rail changed the live rendering without touching the menu template or selection command.
+
+**Resolution**: Disable item motion only for Desktop stage rail items. Compare settled X11 framebuffer frames before and after Open → Settings → Open; both selected icons remained visible with the new setting. The Desktop Release suite passed 496/496 after the change.
+
+**Why This Matters for Future Work**: Headless bounds can prove layout geometry without covering composition and motion. Confirm fast selection transitions and settled appearance separately on the real backend, and scope motion changes to the affected surface.
+
+**References**:
+- `src/Configurator.Desktop/Views/MainWindow.axaml`
+- `tests/Configurator.Desktop.NativeHost/Program.cs`
+- `docs/internal/PRESENTATION_STATE.md`
+
+**Promotion Consideration**:
+- [x] Keep with pinned Desktop harness findings.
