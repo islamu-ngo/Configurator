@@ -196,6 +196,12 @@ islamu-configurator artifact bundle-create \
 
 ## Interactive Save History (Terminal & Desktop)
 
+Desktop Review explains why **Save** is unavailable and keeps physical save
+receipts separate from current preparation. To check a saved profile in
+Settings, choose the stored revision and its **Portable passphrase** method.
+The check verifies that exact copy against a trusted recovery reference; a
+similarly named profile or another revision does not count.
+
 The [Terminal TUI](terminal.md) and [Desktop GUI](desktop.md) each retain bounded
 session-local save history using shared immutable receipt facts:
 

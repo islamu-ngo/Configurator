@@ -116,6 +116,15 @@ macOS, every Linux filesystem, keyring recovery or actual release packages.
 
 ## Exact-snapshot portable recovery
 
+Desktop displays only the recovery method and, when necessary, its ordinal.
+The roster is an unverified view of bounded ciphertext headers, not proof
+that a credential works. A selected method binds the stored revision, byte
+length, SHA-256 digest and recipient slot. Open rechecks that binding before
+using the selected credential and authenticates the same owned byte buffer;
+it does not try another slot or fall back to another method. The portable
+recovery check also requires a separately trusted recovery reference and never
+uses the OS keyring.
+
 `ProfileRecipientLifecycle` distinguishes device-bound-only creation from a
 configured portable recipient. Device-only creation requires acknowledgement
 bound to the profile ID. A configured device recipient occupies index zero

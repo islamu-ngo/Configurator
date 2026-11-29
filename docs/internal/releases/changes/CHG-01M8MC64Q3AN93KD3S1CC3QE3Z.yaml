@@ -1,0 +1,28 @@
+Change-Id: CHG-01M8MC64Q3AN93KD3S1CC3QE3Z
+Title: "Make profile recovery choices clear and exact-copy bound"
+Type: feat
+Scope: desktop
+Summary: "Name recovery methods and reject changed stored copies before using the selected credential."
+Group: desktop-operator-workbench
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Desktop checks the selected stored copy before attempting the chosen recovery method."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Select a named recovery method instead of entering a recipient slot number."
