@@ -1,14 +1,12 @@
 namespace Configurator.Desktop.Messages;
 
 using CommunityToolkit.Mvvm.Messaging;
-using Configurator.Core.Definitions;
 using Configurator.Presentation;
 
-public sealed record DefinitionLoadedMessage(Definition Definition);
-public sealed record DefinitionClearedMessage;
 public sealed record FormWorkspaceChangedMessage(DefinitionFormModel? Form);
 public sealed record FormInputsChangedMessage;
 public sealed record InputsInvalidatedMessage;
+internal sealed record DefinitionPathEditedMessage;
 public sealed record WorkspaceInvalidatedMessage(long Generation);
 public sealed record OperationStateMessage(bool IsBusy, string? Kind);
 public sealed record StatusChangedMessage(string Status, long? Generation = null,
@@ -18,6 +16,11 @@ public sealed record FormFocusRequestedMessage;
 public sealed record FormValidationRequestedMessage(Action<bool> Reply);
 public sealed record OperationRequestedMessage(string Kind, Action<DesktopOperation?> Reply,
     CancellationToken CancellationToken);
+
+internal sealed record AdmissionRequestedMessage(Action<DesktopOperation?> Reply, CancellationToken CancellationToken);
+internal sealed record WorkspaceReplacementRequestedMessage(
+    DesktopOperation Operation, DefinitionFormModel Candidate, DefinitionFormModel? ExpectedForm,
+    long ExpectedRevision, bool Interactive, Action<Task<bool>> Reply, Func<bool>? IsSourceCurrent = null);
 
 /// <summary>Owns physical settlement independently of owner-context adoption and UI release.</summary>
 public sealed class DesktopOperation : IDisposable
@@ -47,6 +50,8 @@ public sealed class DesktopOperation : IDisposable
     public CancellationToken Token { get; }
     public bool IsCurrent => !_completed && !Token.IsCancellationRequested && _isCurrent();
     public Task Completion => _completion.Task;
+    internal DefinitionFormModel? ExpectedForm { get; init; }
+    internal long ExpectedRevision { get; init; }
     internal bool WasCancelled => _requestedCancellation.IsCancellationRequested || _explicitCancellation;
 
     public static DesktopOperation? Begin(IMessenger messenger, string kind,
@@ -55,6 +60,27 @@ public sealed class DesktopOperation : IDisposable
         DesktopOperation? operation = null;
         messenger.Send(new OperationRequestedMessage(kind, value => operation = value, cancellationToken));
         return operation;
+    }
+
+    internal static DesktopOperation? BeginAdmission(IMessenger messenger, CancellationToken cancellationToken = default)
+    {
+        DesktopOperation? operation = null;
+        messenger.Send(new AdmissionRequestedMessage(value => operation = value, cancellationToken));
+        return operation;
+    }
+
+    internal Task<bool> TryCommitAsync(Func<bool> commit)
+    {
+        if (_owner is null || ReferenceEquals(SynchronizationContext.Current, _owner))
+            return Task.FromResult(IsCurrent && commit());
+
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _owner.Post(_ =>
+        {
+            try { result.TrySetResult(IsCurrent && commit()); }
+            catch (Exception exception) { result.TrySetException(exception); }
+        }, null);
+        return result.Task;
     }
 
     internal void Cancel(bool explicitlyRequested = false)

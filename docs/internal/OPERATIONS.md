@@ -2015,6 +2015,14 @@ whole-product certification follows from these scoped passes.
 
 ### Desktop readiness evidence
 
+The November 29, 2026 SukiUI development checkpoint separates three checks:
+the Desktop Release test suite, the English and Arabic X11 NativeHost runs,
+and a direct launch of the private Linux x64 bundle. See the
+[SukiUI verification record](DESKTOP_CLIENT.md#sukiui-development-verification-2026-11-29)
+for test counts, payload identities, and the outstanding Architecture cases.
+Do not infer installed-package behavior, accessibility conformance, or
+release authorization from these results.
+
 The 2026-10-09 readiness work recorded 64 Desktop MTP passes, 26 real native
 protected-artifact passes and thirteen named Linux x64/X11 NativeHost passes.
 The native executable has strict RID/backend/count/timeout guards; missing

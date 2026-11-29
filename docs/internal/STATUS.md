@@ -26,6 +26,16 @@ Phases 1–6 of `ecosystem-dogfooding-cli-and-perf` (verified locally on `2026-1
 
 **Remaining open gates (unchanged boundaries):** Browser Track B external human/hardware gates (physical screen-reader/braille `en`/`ar`, manual `200%`/`400%` browser zoom, physical macOS/iOS Safari, live Coolify HTTPS edge), non-Linux protected-save writers (`win-x64`, `osx-arm64`), independent cryptographic signing authority, and quarantined release-engineering baseline (`TrustedVerifierPackagingTests` / `ReleaseCandidateVerificationTests`).
 
+## Desktop SukiUI development verification (2026-11-29)
+
+The development build uses SukiUI appearance and a fixed stage rail over the
+existing workspace. The Desktop Release suite passed 500/500 tests and the
+full 33-check X11 suite passed in both English and Arabic.
+A private Linux x64 bundle opened on X11. See the [Desktop qualification
+record](DESKTOP_CLIENT.md#sukiui-development-verification-2026-11-29) for the
+scope of the native, package, and Architecture evidence. This is not a release
+or an accessibility certification.
+
 ## Browser static launch readiness & qualification (2026-11-23)
 
 Phases 1–6 of `browser-launch-readiness` completed static Host hardening (`/settings`, `/settings/{section}`, `/explore/{id}`, `GET`/`HEAD /healthz`, genuine HTTPS Brotli/Gzip `EnableForHttps = true` with `Vary: Accept-Encoding`, curl-free loopback-fenced `--healthcheck`, repaired `Dockerfile.dockerignore` with zero-Docker & zero-SecretKit `StandaloneArchitectureTests` guards, and unversioned Store CI schema alignment), retryable offline service-worker initialization + clean-entry partial cache-eviction recovery + WCAG 2.2 AA `/open` selective retained deletion & atomic `32 MiB` `BrowserDefinitionRegistry` byte ceiling, all-5-shape schema-safe nested `answer-conflict` locations from Core through shared Presentation `ImportAutofillSchema`/`ExplainImportSchema` into Browser Compare & Autofill alongside `en`/`ar` hosted-code/extension custody disclosure beside `#secret-consent` and `/help#custody`, weekly full-repo NuGet/license/Action-pin auditing (`.github/workflows/advisory-audit.yml`), Steward-confirmed `SECURITY.md` disclosure terms + Browser Host CSP scope restoration + Coolify exact-digest rollback runbooks, and the unified `eng/configurator/Configurator.BrowserQualification` (`Microsoft.Playwright` `1.65.1`, MIT, outside `src/`) runner.

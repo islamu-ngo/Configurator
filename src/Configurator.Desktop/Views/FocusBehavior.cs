@@ -62,6 +62,24 @@ public sealed class FocusBehavior : AvaloniaObject
     private static void Focus(Control control)
     {
         control.GetValue(CancelPendingProperty)?.Invoke();
+        if (control is Window && GetTarget(control) is not null)
+        {
+            // Stage selection and its template must settle before moving focus into the body.
+            int request = GetRequest(control);
+            string? name = GetTarget(control);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (control.IsAttachedToVisualTree() && GetRequest(control) == request && GetTarget(control) == name)
+                    FocusTarget(control);
+            }, DispatcherPriority.Loaded);
+            return;
+        }
+        FocusTarget(control);
+    }
+
+    private static void FocusTarget(Control control)
+    {
+        control.GetValue(CancelPendingProperty)?.Invoke();
         static Control Resolve(Control owner) => owner is Window window && GetTarget(owner) is { } name
             ? window.GetLogicalDescendants().OfType<Control>().FirstOrDefault(item => item.Name == name) ?? owner : owner;
         Control target = Resolve(control);

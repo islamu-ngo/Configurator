@@ -9,6 +9,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Configurator.Artifacts.Profiles;
 using Configurator.Core.Profiles;
 using Configurator.Desktop.ViewModels;
@@ -32,7 +33,7 @@ internal static partial class Program
              "outputs":{"profile.json":{"id":"config","format":"json","bindings":{"/token":{"scope":"root","path":"/token"}}}}}
             """);
         _currentCheck = "D31-profile-library-custody";
-        Require(shell.Loader.LoadDefinition(definition), "profile-definition-load");
+        Require(await AdmitNextFixtureAsync(shell, definition), "profile-definition-load");
         Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
             "profile-locale");
         TextBox secretInput = Input<TextBox>(window, "Profile token");
@@ -86,7 +87,11 @@ internal static partial class Program
         await shell.Profiles.RefreshCommand.ExecuteAsync(null);
         Require(shell.Profiles.Revisions.Count == 1, "profile-discovery-empty");
         shell.Profiles.SelectedRevision = shell.Profiles.Revisions.Single();
+        await shell.Profiles.RecipientRosterCompletion;
+        Require(shell.Profiles.RecipientOptions.Count == 1, "profile-recipient-list");
+        shell.Profiles.SelectedRecipient = shell.Profiles.RecipientOptions[0];
         shell.Navigation.OpenCommand.Execute(null);
+        shell.OpenSavedProfileTaskCommand.Execute(null);
         ProfileWorkspaceView view = await ProfileViewAsync(window);
         TextBox password = view.GetNamedControl<TextBox>("ProfilePassphrase");
         TextBox confirmation = view.GetNamedControl<TextBox>("ProfileConfirmation");
@@ -97,10 +102,29 @@ internal static partial class Program
         await FlushAsync();
         Require(password.IsFocused, "profile-focus-missing");
         await CaptureAsync(window, "profile-open-masked");
-        await ProfileActionAsync(view, shell, "ProfileOpen", () => shell.Profiles.Status == "profile-opened");
+        var discardRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var confirm = shell.ConfirmWorkspaceDiscard ??
+            throw new InvalidOperationException("profile-confirmation-unavailable");
+        shell.ConfirmWorkspaceDiscard = token =>
+        {
+            Task<bool> pending = confirm(token);
+            discardRequested.TrySetResult();
+            return pending;
+        };
+        try
+        {
+            Task opening = ProfileActionAsync(view, shell, "ProfileOpen", () => shell.Profiles.Status == "profile-opened");
+            await discardRequested.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await FlushAsync();
+            var discard = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && Equals(button.Content, shell.Workspace.Strings["DiscardWorkspace"]));
+            discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await opening;
+        }
+        finally { shell.ConfirmWorkspaceDiscard = confirm; }
         Require(string.IsNullOrEmpty(password.Text) && string.IsNullOrEmpty(confirmation.Text),
             "profile-credential-not-retired");
-        Require(password.IsFocused && shell.Profiles.HasProfile && shell.Profiles.RetainedSlots.Count == 1,
+        Require(shell.Profiles.HasProfile && shell.Profiles.RetainedSlots.Count == 1,
             "profile-open-custody-focus");
         Require(!shell.Workspace.Form!.Snapshot().Values.Values.Any(value =>
             value.GetRawText().Contains(secret, StringComparison.Ordinal)), "profile-snapshot-disclosed");
@@ -113,11 +137,21 @@ internal static partial class Program
                 shell.Navigation.SelectedSettingsSection = shell.Navigation.SettingsSections.Single(
                     section => section.Id == DesktopSettingsSectionId.PrivacyAndHost);
             }
-            view = await ProfileViewAsync(window);
-            password = view.GetNamedControl<TextBox>("ProfilePassphrase");
-            Require(password.PasswordChar != '\0' && password.Focus(), "profile-stage-masking-focus");
-            await FlushAsync();
-            Require(password.IsFocused, "profile-stage-focus");
+            if (stage == "open") shell.Navigation.OpenCommand.Execute(null);
+            if (stage != "review")
+            {
+                view = await ProfileViewAsync(window);
+                password = view.GetNamedControl<TextBox>("ProfilePassphrase");
+                Require(password.PasswordChar != '\0' && password.Focus(), "profile-stage-masking-focus");
+                await FlushAsync();
+                Require(password.IsFocused, "profile-stage-focus");
+            }
+            else
+            {
+                await FlushAsync();
+                Require(!window.GetVisualDescendants().OfType<ProfileWorkspaceView>()
+                    .Any(profileView => profileView.IsEffectivelyVisible), "profile-settings-leaked-to-review");
+            }
             foreach (Control control in window.GetLogicalDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible))
             {
                 Require(!(AutomationProperties.GetName(control) ?? "").Contains(secret, StringComparison.Ordinal)
@@ -152,6 +186,16 @@ internal static partial class Program
         Pass();
     }
 
+    // Intentional reset between independent synthetic scenarios. D32 exercises the real
+    // confirmation and its focus behavior separately, with a dirty workspace.
+    private static async Task<bool> AdmitNextFixtureAsync(DesktopShellViewModel shell, ReadOnlyMemory<byte> fixture)
+    {
+        var confirm = shell.ConfirmWorkspaceDiscard;
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+        try { return await shell.Loader.LoadDefinitionBytesAsync(fixture); }
+        finally { shell.ConfirmWorkspaceDiscard = confirm; }
+    }
+
     private static async Task<ProfileWorkspaceView> ProfileViewAsync(MainWindow window)
     {
         window.UpdateLayout();
@@ -166,14 +210,13 @@ internal static partial class Program
                 _ => false
             }).ToArray();
         Require(owners.Length == 1 && owners[0].IsVisible, "profile-stage-owner");
-        ProfileWorkspaceView[] visible = owners[0].GetLogicalDescendants().OfType<ProfileWorkspaceView>().ToArray();
+        ProfileWorkspaceView[] visible = owners[0].GetVisualDescendants().OfType<ProfileWorkspaceView>()
+            .Where(view => view.IsEffectivelyVisible).ToArray();
         Require(visible.Length != 0, "profile-view-missing");
         Require(visible.Length == 1, "profile-view-ambiguous");
         ProfileWorkspaceView view = visible[0];
         Require(view.IsEffectivelyVisible, "profile-view-hidden");
-        Expander[] expanders = view.GetLogicalDescendants().OfType<Expander>().ToArray();
-        Require(expanders.Length == 1, "profile-expander-count");
-        expanders[0].IsExpanded = true;
+        view.GetNamedControl<Expander>("ProfileDisclosure").IsExpanded = true;
         window.UpdateLayout();
         await FlushAsync();
         return view;

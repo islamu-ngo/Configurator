@@ -15,6 +15,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
 {
     private readonly DefinitionFormModel _form;
     private readonly ISecretClipboardService? _clipboard;
+    private readonly CancellationToken _windowCancellation;
     private string _lengthText;
     private bool _includeLowercase;
     private bool _includeUppercase;
@@ -32,7 +33,8 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         DefinitionFormModel form,
         DefinitionSecretGeneratorSession session,
         DesktopStrings strings,
-        ISecretClipboardService? clipboard = null)
+        ISecretClipboardService? clipboard = null,
+        CancellationToken windowCancellation = default)
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(session);
@@ -42,6 +44,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         Session = session;
         Strings = strings;
         _clipboard = clipboard;
+        _windowCancellation = windowCancellation;
 
         Bounds = session.Bounds;
         _lengthText = (Bounds.IsPasswordBased
@@ -212,7 +215,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         ClearPreviewState();
         NotifySessionDerivedState();
 
-        DefinitionSecretOperationResult result = await Session.GeneratePreviewAsync();
+        DefinitionSecretOperationResult result = await Session.GeneratePreviewAsync(_windowCancellation);
         LastResult = result;
         if (!_disposed && result.Succeeded)
         {
@@ -232,7 +235,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         NotifySessionDerivedState();
         try
         {
-            DefinitionSecretOperationResult result = await Session.ApplyAsync();
+            DefinitionSecretOperationResult result = await Session.ApplyAsync(_windowCancellation);
             LastResult = result;
             if (!_disposed && result.Succeeded)
             {

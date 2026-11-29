@@ -23,6 +23,8 @@ public sealed record DocumentChangePreviewItem(
 /// </summary>
 public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposable
 {
+    public DesktopNavigationViewModel Navigation => _navigation;
+    private bool _hasUncommittedText;
     private readonly FormWorkspaceViewModel _workspace;
     private readonly DesktopNavigationViewModel _navigation;
     private readonly IMessenger _messenger;
@@ -187,6 +189,8 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
         OnPropertyChanged(nameof(HasPendingChanges));
         OnPropertyChanged(nameof(ChangesCountSummary));
         ApplyPreviewCommand.NotifyCanExecuteChanged();
+        if (_navigation.IsDocumentTabVisible)
+            _navigation.SelectDiffTab();
         return true;
     }
 
@@ -233,6 +237,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     partial void OnDocumentTextChanged(string value)
     {
         if (_updatingText || _disposed) return;
+        _hasUncommittedText = true;
         _session?.InvalidateText();
         ClearPreview();
         IsStale = false;
@@ -320,6 +325,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     private void OpenSessionFromForm()
     {
         ClearSession();
+        _hasUncommittedText = false;
         if (_form is null) return;
         try
         {
@@ -389,12 +395,9 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     private void NavigationPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (_disposed) return;
-        if (args.PropertyName == nameof(DesktopNavigationViewModel.IsDocumentOpen) &&
-            _navigation.IsDocumentOpen && _form is not null && !HasPreview)
-        {
+        if (!_disposed && args.PropertyName == nameof(DesktopNavigationViewModel.IsDocumentOpen) &&
+            _navigation.IsDocumentOpen && _form is not null && !_hasUncommittedText)
             OpenSessionFromForm();
-        }
     }
 
     private void NotifyMetadataChanged()

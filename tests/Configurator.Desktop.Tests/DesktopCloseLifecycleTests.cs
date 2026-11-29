@@ -266,59 +266,78 @@ public sealed class DesktopCloseLifecycleTests
 
     [Test]
     [NotInParallel]
-    public async Task OrdinaryWindowCloseWaitsForPhysicalSettlement()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OrdinaryWindowCloseWaitsForPhysicalSettlement(bool fromSettings)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            bool finished = await session.Dispatch(async () =>
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var clock = new CloseClock();
+            ReadOnlyMemory<byte> borrowed = default;
+            using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
             {
-                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                ReadOnlyMemory<byte> borrowed = default;
-                using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
-                {
-                    borrowed = bytes;
-                    entered.TrySetResult();
-                    await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                    return ProtectedArtifactCommitResult.Installed(true);
-                }, protectedOutputAvailable: true);
-                var window = new MainWindow { DataContext = shell };
-                int closeCount = 0;
-                window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                    shell.Publisher.ArtifactId = "environment";
-                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                    await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
-                    Task saving = shell.Publisher.SaveAsync();
-                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    window.Close();
-                    await Assert.That(window.IsVisible).IsTrue();
-                    await Assert.That(closed.Task.IsCompleted).IsFalse();
-                    await Assert.That(shell.IsBusy).IsTrue();
-                    await Assert.That(borrowed.Span.SequenceEqual("NAME=Example service\n"u8)).IsTrue();
-                    window.Close();
-                    release.TrySetResult();
-                    await saving.WaitAsync(TimeSpan.FromSeconds(10));
-                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    await Assert.That(closeCount).IsEqualTo(1);
-                    await Assert.That(shell.Workspace.Form).IsNull();
-                    await Assert.That(borrowed.ToArray().All(value => value == 0)).IsTrue();
-                    return true;
-                }
-                finally
-                {
-                    release.TrySetResult();
-                    await shell.ActiveCompletion.WaitAsync(TimeSpan.FromSeconds(10));
-                    window.Close();
-                }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(finished).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                borrowed = bytes;
+                entered.TrySetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                return ProtectedArtifactCommitResult.Installed(true);
+            }, protectedOutputAvailable: true, timeProvider: clock);
+            var window = new MainWindow { DataContext = shell };
+            int closeCount = 0;
+            window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
+            try
+            {
+                window.Show();
+                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                shell.Publisher.ArtifactId = "environment";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                if (await shell.Publisher.PrepareAsync() != DesktopPreparationOutcome.Prepared)
+                    throw new InvalidOperationException("The close scenario did not prepare its synthetic output.");
+                Task saving = shell.Publisher.SaveAsync();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                if (fromSettings)
+                    shell.Navigation.SettingsCommand.Execute(null);
+                Task physical = shell.ActiveCompletion;
+                var form = shell.Workspace.Form;
+                Task decision = DecisionSignal(shell);
+                window.Close();
+                if (!window.IsVisible || closed.Task.IsCompleted || !shell.IsBusy || physical.IsCompleted)
+                    throw new InvalidOperationException("The window closed or retired the held write before physical settlement.");
+                bool borrowIntact = borrowed.Span.SequenceEqual("NAME=Example service\n"u8);
+                window.Close();
+                clock.Advance(TimeSpan.FromSeconds(2));
+                await decision.WaitAsync(TimeSpan.FromSeconds(10));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var stay = window.GetNamedControl<Avalonia.Controls.Button>("StayOpen");
+                bool decisionReachable = stay.IsEffectivelyVisible && stay.IsFocused;
+                bool stillPending = shell.Status != "save-complete" &&
+                    ReferenceEquals(physical, shell.ActiveCompletion) && !physical.IsCompleted;
+                shell.StayOpen();
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                bool stayed = window.IsVisible && ReferenceEquals(form, shell.Workspace.Form) &&
+                    ReferenceEquals(physical, shell.ActiveCompletion);
+                window.Close();
+                release.TrySetResult();
+                await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                return (borrowIntact, decisionReachable, stillPending, stayed,
+                    closedOnce: closeCount == 1 && shell.Workspace.Form is null,
+                    borrowCleared: borrowed.Span.IndexOfAnyExcept((byte)0) < 0);
+            }
+            finally
+            {
+                release.TrySetResult();
+                await shell.ActiveCompletion.WaitAsync(TimeSpan.FromSeconds(10));
+                window.Close();
+            }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(observed.borrowIntact).IsTrue();
+        await Assert.That(observed.decisionReachable).IsTrue();
+        await Assert.That(observed.stillPending).IsTrue();
+        await Assert.That(observed.stayed).IsTrue();
+        await Assert.That(observed.closedOnce).IsTrue();
+        await Assert.That(observed.borrowCleared).IsTrue();
     }
 }

@@ -36,12 +36,18 @@ framework, answer cache, persisted preference or compatibility layer.
 > [!NOTE]
 > **Amendment (2026-11-23):** Semantic workspace ownership, non-destructive stage
 > switching, stable editor projection identity, Presentation state authority and
-> Artifacts protected-write boundaries above remain in force. The planned Desktop
+> Artifacts protected-write boundaries above remain in force. The Desktop
 > UI/theming/chrome layer is superseded by
 > [ADR: Desktop UI library selection (SukiUI)](ADR-desktop-ui-library-and-sukiui.md),
-> which delegates Desktop controls and appearance to `SukiUI` (MIT) and treats
-> custom high-contrast clamping, RTL and Browser visual/density parity as optional
-> bonuses rather than mandatory local overrides. Implementation remains planned.
+> which delegates Desktop controls and appearance to SukiUI in the development
+> checkout. The global stage rail and contextual section rail project the same
+> workspace state without reparenting its body into the stage menu. The window
+> chrome uses the same physical-settlement close path as the native window.
+> If a stage switch hides the focused control, the window restores focus to
+> the selected stage item after layout, unless usable focus or a more recent
+> explicit focus request already exists.
+> Custom high-contrast, manual direction, and Browser visual/density parity
+> are not part of the Desktop contract.
 
 Explicit pages trade uninterrupted scrolling for bounded visible scopes.
 Per-level limits do not prove bounded total evaluator work or latency.

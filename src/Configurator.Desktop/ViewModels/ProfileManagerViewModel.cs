@@ -12,6 +12,7 @@ using Configurator.Artifacts.Profiles;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
 using Configurator.Desktop.Messages;
+using Configurator.Desktop.Services;
 using Configurator.Presentation;
 
 /// <summary>Adapts deliberate native actions; the form remains the sole retained-profile custodian.</summary>
@@ -21,6 +22,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     private readonly IMessenger _messenger;
     private readonly Func<string, IProfileVaultStore> _stores;
     private readonly IOsKeyringProvider _keyring;
+    private readonly IStorageDialogService? _dialogs;
     private ProfileRecoveryReference? _reference;
     private IReadOnlyList<BlindSecretSlot> _slots = [];
     private DefinitionFormModel? _slotForm;
@@ -29,12 +31,14 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     private bool _disposed;
 
     public ProfileManagerViewModel(FormWorkspaceViewModel workspace, IMessenger messenger,
-        Func<string, IProfileVaultStore>? stores = null, IOsKeyringProvider? keyring = null)
+        Func<string, IProfileVaultStore>? stores = null, IOsKeyringProvider? keyring = null,
+        IStorageDialogService? dialogs = null)
     {
         _workspace = workspace;
         _messenger = messenger;
         _stores = stores ?? (root => new LocalProfileVaultStore(root));
         _keyring = keyring ?? new OsKeyringProvider();
+        _dialogs = dialogs;
         workspace.PropertyChanged += WorkspaceChanged;
     }
 
@@ -44,11 +48,72 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     [ObservableProperty] private bool _useDevice;
     [ObservableProperty] private bool _acknowledgeDeviceOnly;
     [ObservableProperty] private int _modeIndex = 1;
-    [ObservableProperty] private int _recipientIndex;
     [ObservableProperty] private string _status = string.Empty;
     [ObservableProperty] private string _recoveryStatus = string.Empty;
     [ObservableProperty] private IReadOnlyList<ProfileRevisionDescriptor> _revisions = [];
     [ObservableProperty] private ProfileRevisionDescriptor? _selectedRevision;
+    [ObservableProperty] private IReadOnlyList<ProfileRecipientOption> _recipientOptions = [];
+    [ObservableProperty] private ProfileRecipientOption? _selectedRecipient;
+
+    [RelayCommand]
+    private void AddDeviceRecipient() => UseDevice = true;
+
+    [RelayCommand]
+    private void RemoveDeviceRecipient()
+    {
+        UseDevice = false;
+        AcknowledgeDeviceOnly = false;
+        DeviceKeyId = string.Empty;
+    }
+    private long _rosterRequest;
+    internal Task RecipientRosterCompletion { get; private set; } = Task.CompletedTask;
+    public sealed record ProfileRecipientOption(ProfileRecipientChoice Choice, string Label);
+
+    partial void OnDirectoryChanged(string value)
+    {
+        SelectedRevision = null;
+        Revisions = [];
+        ResetRecipients();
+    }
+
+    partial void OnSelectedRevisionChanged(ProfileRevisionDescriptor? value)
+    {
+        ResetRecipients();
+        RecipientRosterCompletion = value?.Kind == ProfileFileKind.Encrypted
+            ? ReadRecipientsAsync(value, Directory, _rosterRequest) : Task.CompletedTask;
+    }
+
+    partial void OnSelectedRecipientChanged(ProfileRecipientOption? value) =>
+        RecoveryStatus = _reference?.State.ToString() ?? string.Empty;
+
+    private void ResetRecipients()
+    {
+        checked { _rosterRequest++; }
+        SelectedRecipient = null;
+        RecipientOptions = [];
+        RecoveryStatus = _reference?.State.ToString() ?? string.Empty;
+    }
+
+    private async Task ReadRecipientsAsync(ProfileRevisionDescriptor revision, string directory, long request)
+    {
+        try
+        {
+            var choices = await ProfileRecipientRoster.ReadAsync(_stores(directory), revision);
+            if (_disposed || request != _rosterRequest) return;
+            RecipientOptions = Array.AsReadOnly(choices.Select(choice => new ProfileRecipientOption(choice,
+                _workspace.Strings.Read(choice.Method == ProfileRecipientMethod.DeviceKey
+                    ? "ProfileDeviceRecipient" : "ProfilePortableRecipient") +
+                (choice.MethodCount > 1 ? " " + choice.Ordinal.ToString(_workspace.Strings.Culture) : string.Empty))).ToArray());
+        }
+        catch (ProfileException)
+        {
+            if (!_disposed && request == _rosterRequest) Status = "profile-InvalidContainer";
+        }
+        catch (ProfileVaultStoreException exception)
+        {
+            if (!_disposed && request == _rosterRequest) Status = "profile-storage-" + exception.Status;
+        }
+    }
     public ProfileComparisonProjection? Profile => _workspace.Form?.Profile;
     public IReadOnlyList<BlindSecretSlot> RetainedSlots => _slots;
     public IReadOnlyList<ProfileDeltaSummary> UpgradeFields => Profile?.Upgrade.Fields ?? [];
@@ -74,10 +139,33 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     }
 
     [RelayCommand]
+    private Task BrowseDirectoryAsync() => RunAsync(async token =>
+    {
+        if (_dialogs is null) return;
+        string previous = Directory;
+        var result = await _dialogs.SelectAsync(DesktopPathSelectionKind.ProfileDirectory, token);
+        if (_disposed || token.IsCancellationRequested || Directory != previous) return;
+        if (result.Status == StorageSelectionStatus.Selected && result.Value is not null &&
+            AvaloniaStorageDialogService.TryGetLocalPath(result.Value, out string path))
+            Directory = path;
+        else if (result.Status != StorageSelectionStatus.Cancelled)
+            Status = "profile-folder-unavailable";
+    });
+
+    [RelayCommand]
     private Task RefreshAsync() => RunAsync(async token =>
     {
-        Revisions = await _stores(Directory).ListAsync(token);
-        SelectedRevision = null;
+        string directory = Directory;
+        var selected = SelectedRevision;
+        ResetRecipients();
+        RecipientRosterCompletion = Task.CompletedTask;
+        long scan = _rosterRequest;
+        var revisions = await _stores(directory).ListAsync(token);
+        if (_disposed || token.IsCancellationRequested || Directory != directory || scan != _rosterRequest) return;
+        Revisions = revisions;
+        SelectedRevision = selected is null ? null : revisions.FirstOrDefault(revision =>
+            revision.ProfileId == selected.ProfileId && revision.SnapshotId == selected.SnapshotId &&
+            revision.Kind == selected.Kind);
     });
 
     [RelayCommand]
@@ -89,35 +177,44 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         Status = "profile-keyring-" + result.Status;
     });
 
-    public Task OpenAsync(string passphrase) => RunAsync(async token =>
+    public Task OpenAsync(string passphrase) => RunAsync(async operation =>
     {
-        DefinitionFormModel form = _workspace.Form ?? throw new ProfileException(ProfileFailureCode.InvalidPayload);
+        CancellationToken token = operation.Token;
+        DefinitionFormModel form = operation.ExpectedForm ?? throw new ProfileException(ProfileFailureCode.InvalidPayload);
         ProfileRevisionDescriptor revision = SelectedRevision ?? throw new ProfileException(ProfileFailureCode.InvalidPayload);
+        if (revision.Kind != ProfileFileKind.Encrypted) throw new ProfileException(ProfileFailureCode.InvalidPayload);
+        ProfileRecipientChoice choice = SelectedRecipient is { } selected && RecipientOptions.Contains(selected)
+            ? selected.Choice : throw new ProfileException(ProfileFailureCode.InvalidContainer);
+        long rosterRequest = _rosterRequest;
+        bool IsSelectionCurrent() => !_disposed && rosterRequest == _rosterRequest &&
+            ReferenceEquals(choice, SelectedRecipient?.Choice);
         byte[] material = Encode(passphrase);
+        DefinitionFormModel? candidate = null;
         try
         {
-            if (revision.Kind == ProfileFileKind.Comparison)
-                throw new ProfileException(ProfileFailureCode.InvalidPayload);
             var store = _stores(Directory);
             using var codec = new NativeProfileContainerCodec();
-            int selected = RecipientIndex;
-            bool native = UseDevice;
             // Resume on the native owner context before synchronous form adoption.
             // The shell token fences all input/replacement changes during native work.
-            UnlockedProfile unlocked = native
-                ? await codec.OpenNativeAsync(store, revision, selected, _keyring, token)
-                : await codec.OpenStoredAsync(store, revision, selected, material, token);
+            UnlockedProfile unlocked = await codec.OpenSelectedAsync(store, choice, material, _keyring, token);
             bool transferred = false;
             try
             {
                 token.ThrowIfCancellationRequested();
-                bool opened = await form.OpenProfileAsync(_ =>
+                if (!IsSelectionCurrent()) return;
+                candidate = new DefinitionFormModel(form.Definition);
+                bool opened = await candidate.OpenProfileAsync(_ =>
                 {
                     transferred = true;
                     return Task.FromResult(unlocked);
                 }, token);
                 if (opened)
                 {
+                    Task<bool>? replacement = null;
+                    _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, candidate, form,
+                        operation.ExpectedRevision, true, value => replacement = value, IsSelectionCurrent));
+                    if (replacement is null || !await replacement) return;
+                    candidate = null;
                     _reference = null;
                     RecoveryStatus = string.Empty;
                     Status = "profile-opened";
@@ -127,9 +224,10 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         }
         finally
         {
+            candidate?.Dispose();
             CryptographicOperations.ZeroMemory(material);
         }
-    });
+    }, replacingWorkspace: true);
 
     public Task SaveAsync(string passphrase, string confirmation) => RunAsync(async token =>
     {
@@ -210,16 +308,19 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
 
     public Task CheckRecoveryAsync(string passphrase) => RunAsync(async token =>
     {
-        if (_reference is null || SelectedRevision is null)
+        if (_reference is null || SelectedRevision is null || SelectedRecipient is not { } selected ||
+            !RecipientOptions.Contains(selected))
         {
             Status = "profile-trusted-reference-unavailable";
             return;
         }
+        long request = _rosterRequest;
         byte[] material = Encode(passphrase);
         try
         {
-            ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifyAsync(_stores(Directory),
-                SelectedRevision, _reference, RecipientIndex, material, token);
+            ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifySelectedAsync(_stores(Directory),
+                selected.Choice, _reference, material, token);
+            if (_disposed || request != _rosterRequest || !ReferenceEquals(selected, SelectedRecipient)) return;
             RecoveryStatus = result.State.ToString();
             Status = "profile-recovery-" + result.Failure;
         }
@@ -316,18 +417,26 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         Status = "profile-publication:" + result.CompletionCode + ":cleanup=" + result.CleanupFailed + ":" +
             string.Join(",", result.Outcomes.Select(outcome => outcome.Result?.ToString() ?? "unattempted"));
 
-    private async Task RunAsync(Func<CancellationToken, Task> action)
+    private Task RunAsync(Func<CancellationToken, Task> action) =>
+        RunAsync(operation => action(operation.Token), replacingWorkspace: false);
+
+    private async Task RunAsync(Func<DesktopOperation, Task> action, bool replacingWorkspace)
     {
-        if (_disposed || _workspace.IsBusy) return;
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "profile");
+        if (_disposed || (!replacingWorkspace && _workspace.IsBusy)) return;
+        using DesktopOperation? operation = replacingWorkspace
+            ? DesktopOperation.BeginAdmission(_messenger)
+            : DesktopOperation.Begin(_messenger, "profile");
         if (operation is null) return;
-        try { await action(operation.Token); }
-        catch (ProfileException exception) { Status = "profile-" + exception.Code; }
-        catch (ProfileRecoveryException exception) { Status = "profile-" + exception.Failure; }
-        catch (ProfileVaultStoreException exception) { Status = "profile-storage-" + exception.Status; }
-        catch (OsKeyringException exception) { Status = "profile-keyring-" + exception.Status; }
-        catch (DefinitionException exception) { Status = "profile-definition-" + exception.Code; }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { Status = "profile-cancelled"; }
+        try { await action(operation); }
+        catch (ProfileException exception) { if (operation.IsCurrent) Status = "profile-" + exception.Code; }
+        catch (ProfileRecoveryException exception) { if (operation.IsCurrent) Status = "profile-" + exception.Failure; }
+        catch (ProfileVaultStoreException exception) { if (operation.IsCurrent) Status = "profile-storage-" + exception.Status; }
+        catch (OsKeyringException exception) { if (operation.IsCurrent) Status = "profile-keyring-" + exception.Status; }
+        catch (DefinitionException exception) { if (operation.IsCurrent) Status = "profile-definition-" + exception.Code; }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        {
+            if (!replacingWorkspace && !_disposed) Status = "profile-cancelled";
+        }
         finally
         {
             operation.Finish();

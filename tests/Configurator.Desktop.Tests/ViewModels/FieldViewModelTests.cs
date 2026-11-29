@@ -362,94 +362,84 @@ public sealed class FieldViewModelTests
     [NotInParallel]
     public async Task PublicBooleanUsesExplicitChoicesWhileProtectedBooleanStaysMasked()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var form = Form("""
+                {"public":{"title":"Public choice","type":"boolean","x-configurator":{"sensitivity":"public","detail":"basic"}},
+                 "protected":{"title":"Protected choice","type":"boolean","x-configurator":{"sensitivity":"sensitive","detail":"basic"}}}
+                """, ["projection.literal", "schema.boolean", "schema.object"]);
+            using var factory = new FormFieldFactory();
+            var fields = factory.Create(form);
+            var publicChoice = (BooleanFieldViewModel)fields.Single(field => field.Id == "public");
+            var protectedChoice = (BooleanFieldViewModel)fields.Single(field => field.Id == "protected");
+            var window = new Window { Content = new ItemsControl { ItemsSource = fields } };
+            try
             {
-                using var form = Form("""
-                    {"public":{"title":"Public choice","type":"boolean","x-configurator":{"sensitivity":"public","detail":"basic"}},
-                     "protected":{"title":"Protected choice","type":"boolean","x-configurator":{"sensitivity":"sensitive","detail":"basic"}}}
-                    """, ["projection.literal", "schema.boolean", "schema.object"]);
-                using var factory = new FormFieldFactory();
-                var fields = factory.Create(form);
-                var publicChoice = (BooleanFieldViewModel)fields.Single(field => field.Id == "public");
-                var protectedChoice = (BooleanFieldViewModel)fields.Single(field => field.Id == "protected");
-                var window = new Window { Content = new ItemsControl { ItemsSource = fields } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    ComboBox choice = window.GetLogicalDescendants().OfType<ComboBox>()
-                        .Single(control => ReferenceEquals(control.DataContext, publicChoice));
-                    string[] labels = choice.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
-                    choice.SelectedIndex = 1;
-                    Dispatcher.UIThread.RunJobs();
-                    bool yes = form.Snapshot().Values["public"].GetBoolean();
-                    choice.SelectedIndex = 2;
-                    Dispatcher.UIThread.RunJobs();
-                    bool no = !form.Snapshot().Values["public"].GetBoolean();
-                    choice.SelectedIndex = 0;
-                    Dispatcher.UIThread.RunJobs();
-                    TextBox protectedInput = window.GetLogicalDescendants().OfType<TextBox>()
-                        .Single(control => ReferenceEquals(control.DataContext, protectedChoice));
-                    bool protectedChoices = window.GetLogicalDescendants().OfType<ComboBox>()
-                        .Any(control => ReferenceEquals(control.DataContext, protectedChoice) &&
-                            (control.IsEffectivelyVisible || control.Items.Cast<object>().Any()));
-                    return (labels, yes, no,
-                        omitted: !form.Snapshot().Values.ContainsKey("public"),
-                        protectedChoices, masked: protectedInput.PasswordChar == '●');
-                }
-                finally { window.Close(); Dispose(fields); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await Assert.That(result.labels).IsEquivalentTo(PublicBooleanLabels);
-            await Assert.That(result.yes).IsTrue();
-            await Assert.That(result.no).IsTrue();
-            await Assert.That(result.omitted).IsTrue();
-            await Assert.That(result.protectedChoices).IsFalse();
-            await Assert.That(result.masked).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                ComboBox choice = window.GetLogicalDescendants().OfType<ComboBox>()
+                    .Single(control => ReferenceEquals(control.DataContext, publicChoice));
+                string[] labels = choice.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
+                choice.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                bool yes = form.Snapshot().Values["public"].GetBoolean();
+                choice.SelectedIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                bool no = !form.Snapshot().Values["public"].GetBoolean();
+                choice.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                TextBox protectedInput = window.GetLogicalDescendants().OfType<TextBox>()
+                    .Single(control => ReferenceEquals(control.DataContext, protectedChoice));
+                bool protectedChoices = window.GetLogicalDescendants().OfType<ComboBox>()
+                    .Any(control => ReferenceEquals(control.DataContext, protectedChoice) &&
+                        (control.IsEffectivelyVisible || control.Items.Cast<object>().Any()));
+                return (labels, yes, no,
+                    omitted: !form.Snapshot().Values.ContainsKey("public"),
+                    protectedChoices, masked: protectedInput.PasswordChar == '●');
+            }
+            finally { window.Close(); Dispose(fields); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Assert.That(result.labels).IsEquivalentTo(PublicBooleanLabels);
+        await Assert.That(result.yes).IsTrue();
+        await Assert.That(result.no).IsTrue();
+        await Assert.That(result.omitted).IsTrue();
+        await Assert.That(result.protectedChoices).IsFalse();
+        await Assert.That(result.masked).IsTrue();
     }
 
     [Test]
     [NotInParallel]
     public async Task OrdinaryStringsDoNotMountSecretActionsAndSecondaryActionsUseAMenu()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var form = Form("""
+                {"value":{"title":"Value","type":["string","null"],
+                 "x-configurator":{"sensitivity":"public","detail":"basic","initialValue":"initial","suggestedValue":"suggested"}}}
+                """, ["projection.literal", "schema.nullable", "schema.object", "schema.string", "values.initial", "values.suggested"]);
+            using var factory = new FormFieldFactory();
+            var field = factory.Create(form).Single();
+            var window = new Window { Content = new ContentControl { Content = field } };
+            try
             {
-                using var form = Form("""
-                    {"value":{"title":"Value","type":["string","null"],
-                     "x-configurator":{"sensitivity":"public","detail":"basic","initialValue":"initial","suggestedValue":"suggested"}}}
-                    """, ["projection.literal", "schema.nullable", "schema.object", "schema.string", "values.initial", "values.suggested"]);
-                using var factory = new FormFieldFactory();
-                var field = factory.Create(form).Single();
-                var window = new Window { Content = new ContentControl { Content = field } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    string[] actions = window.GetLogicalDescendants().OfType<MenuItem>()
-                        .Select(item => item.Header?.ToString() ?? "").ToArray();
-                    return (
-                        secretActions: window.GetLogicalDescendants().OfType<SecretActionsView>()
-                            .Any(control => control.IsEffectivelyVisible),
-                        actions);
-                }
-                finally { window.Close(); field.Dispose(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await Assert.That(result.secretActions).IsFalse();
-            await Assert.That(result.actions).Contains("_Clear");
-            await Assert.That(result.actions).Contains("_Use suggestion");
-            await Assert.That(result.actions).Contains("_Reset");
-            await Assert.That(result.actions).Contains("Supply _null");
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                string[] actions = window.GetLogicalDescendants().OfType<MenuItem>()
+                    .Select(item => item.Header?.ToString() ?? "").ToArray();
+                return (
+                    secretActions: window.GetLogicalDescendants().OfType<SecretActionsView>()
+                        .Any(control => control.IsEffectivelyVisible),
+                    actions);
+            }
+            finally { window.Close(); field.Dispose(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Assert.That(result.secretActions).IsFalse();
+        await Assert.That(result.actions).Contains("_Clear");
+        await Assert.That(result.actions).Contains("_Use suggestion");
+        await Assert.That(result.actions).Contains("_Reset");
+        await Assert.That(result.actions).Contains("Supply _null");
     }
 
     [Test]
@@ -764,83 +754,78 @@ public sealed class FieldViewModelTests
     [NotInParallel]
     public async Task CompiledTemplatesRecursivelyMaskAllScalarsAndSynchronizeActualControls()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var form = Form("""
+                {"settings":{"title":"Settings","type":"object","additionalProperties":false,
+                 "x-configurator":{"sensitivity":"secret","detail":"standard"},"properties":{
+                   "name":{"title":"Name","type":"string","x-configurator":{"sensitivity":"public","detail":"standard"}},
+                   "mode":{"title":"Mode","type":"string","enum":["synthetic-choice","other"],"x-configurator":{"sensitivity":"public","detail":"standard"}},
+                   "enabled":{"title":"Enabled","type":"boolean","x-configurator":{"sensitivity":"public","detail":"standard"}},
+                   "count":{"title":"Count","type":"integer","x-configurator":{"sensitivity":"public","detail":"standard"}},
+                   "ratio":{"title":"Ratio","type":"number","x-configurator":{"sensitivity":"public","detail":"standard"}},
+                   "aliases":{"title":"Aliases","type":"array","items":{"type":"string","x-configurator":{"sensitivity":"public"}},
+                     "x-configurator":{"sensitivity":"public","detail":"standard"}}}}}
+                """, ["projection.literal", "schema.array", "schema.boolean", "schema.enum", "schema.integer", "schema.number", "schema.object", "schema.string"]);
+            form.Fields.Single().Text = """
+                {"name":"synthetic-answer","mode":"synthetic-choice","enabled":true,"count":42,"ratio":0.5}
+                """;
+            using var factory = new FormFieldFactory();
+            var fields = factory.Create(form);
+            var window = new Window { Content = new ContentControl { Content = fields.Single() } };
+            try
             {
-                using var form = Form("""
-                    {"settings":{"title":"Settings","type":"object","additionalProperties":false,
-                     "x-configurator":{"sensitivity":"secret","detail":"standard"},"properties":{
-                       "name":{"title":"Name","type":"string","x-configurator":{"sensitivity":"public","detail":"standard"}},
-                       "mode":{"title":"Mode","type":"string","enum":["synthetic-choice","other"],"x-configurator":{"sensitivity":"public","detail":"standard"}},
-                       "enabled":{"title":"Enabled","type":"boolean","x-configurator":{"sensitivity":"public","detail":"standard"}},
-                       "count":{"title":"Count","type":"integer","x-configurator":{"sensitivity":"public","detail":"standard"}},
-                       "ratio":{"title":"Ratio","type":"number","x-configurator":{"sensitivity":"public","detail":"standard"}},
-                       "aliases":{"title":"Aliases","type":"array","items":{"type":"string","x-configurator":{"sensitivity":"public"}},
-                         "x-configurator":{"sensitivity":"public","detail":"standard"}}}}}
-                    """, ["projection.literal", "schema.array", "schema.boolean", "schema.enum", "schema.integer", "schema.number", "schema.object", "schema.string"]);
-                form.Fields.Single().Text = """
-                    {"name":"synthetic-answer","mode":"synthetic-choice","enabled":true,"count":42,"ratio":0.5}
-                    """;
-                using var factory = new FormFieldFactory();
-                var fields = factory.Create(form);
-                var window = new Window { Content = new ContentControl { Content = fields.Single() } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var inputs = window.GetLogicalDescendants().OfType<TextBox>().Where(control => control.IsEffectivelyVisible).ToArray();
-                    bool masked = inputs.Length == 5 && inputs.All(control => control.PasswordChar == '●');
-                    bool named = inputs.All(control => !string.IsNullOrEmpty(AutomationProperties.GetName(control)) &&
-                        !(AutomationProperties.GetHelpText(control) ?? "").Contains("synthetic", StringComparison.Ordinal));
-                    bool choicesHidden = window.GetLogicalDescendants().OfType<ComboBox>()
-                        .All(control => !control.IsEffectivelyVisible && !control.Items.Cast<object>().Any());
-                    inputs.Single(control => AutomationProperties.GetName(control) == "Count").Text = "43";
-                    Dispatcher.UIThread.RunJobs();
-                    using var changed = JsonDocument.Parse(form.Fields.Single().Text);
-                    bool synchronized = changed.RootElement.GetProperty("count").GetInt32() == 43;
-                    var list = (ListFieldViewModel)((ObjectFieldViewModel)fields.Single()).Children.Single(field => field.Id == "aliases");
-                    list.AddItemCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var row = window.GetLogicalDescendants().OfType<TextBox>().Single(control => AutomationProperties.GetName(control) == "Aliases item");
-                    list.RequestFocus();
-                    Dispatcher.UIThread.RunJobs();
-                    bool focus = row.IsFocused;
-                    row.Text = "synthetic-alias";
-                    Dispatcher.UIThread.RunJobs();
-                    bool recursive = row.PasswordChar == '●' && form.Fields.Single().Text.Contains("synthetic-alias", StringComparison.Ordinal);
-                    // Erasing a supplied string is distinct from explicit omission.
-                    list.Items.Single().Text = "";
-                    using var cleared = JsonDocument.Parse(form.Fields.Single().Text);
-                    recursive &= cleared.RootElement.GetProperty("aliases")[0].GetString() == "";
-                    var add = window.GetLogicalDescendants().OfType<Button>()
-                        .Single(control => AutomationProperties.GetName(control) == "Add item to Aliases");
-                    bool actionNames = window.GetLogicalDescendants().OfType<MenuItem>()
-                        .Any(control => AutomationProperties.GetName(control) == "Remove item from Aliases") &&
-                        window.GetLogicalDescendants().OfType<MenuItem>()
-                        .Any(control => AutomationProperties.GetName(control) == "Clear Settings");
-                    list.RemoveItemCommand.Execute(list.Items.Single());
-                    Dispatcher.UIThread.RunJobs();
-                    focus &= add.IsFocused;
-                    fields.Single().ClearCommand.Execute(null);
-                    Dispatcher.UIThread.RunJobs();
-                    focus &= add.IsFocused;
-                    return (masked, named, choicesHidden, synchronized, recursive, actionNames, focus);
-                }
-                finally { window.Close(); Dispose(fields); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await Assert.That(result.masked).IsTrue();
-            await Assert.That(result.named).IsTrue();
-            await Assert.That(result.choicesHidden).IsTrue();
-            await Assert.That(result.synchronized).IsTrue();
-            await Assert.That(result.recursive).IsTrue();
-            await Assert.That(result.actionNames).IsTrue();
-            await Assert.That(result.focus).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var inputs = window.GetLogicalDescendants().OfType<TextBox>().Where(control => control.IsEffectivelyVisible).ToArray();
+                bool masked = inputs.Length == 5 && inputs.All(control => control.PasswordChar == '●');
+                bool named = inputs.All(control => !string.IsNullOrEmpty(AutomationProperties.GetName(control)) &&
+                    !(AutomationProperties.GetHelpText(control) ?? "").Contains("synthetic", StringComparison.Ordinal));
+                bool choicesHidden = window.GetLogicalDescendants().OfType<ComboBox>()
+                    .All(control => !control.IsEffectivelyVisible && !control.Items.Cast<object>().Any());
+                inputs.Single(control => AutomationProperties.GetName(control) == "Count").Text = "43";
+                Dispatcher.UIThread.RunJobs();
+                using var changed = JsonDocument.Parse(form.Fields.Single().Text);
+                bool synchronized = changed.RootElement.GetProperty("count").GetInt32() == 43;
+                var list = (ListFieldViewModel)((ObjectFieldViewModel)fields.Single()).Children.Single(field => field.Id == "aliases");
+                list.AddItemCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var row = window.GetLogicalDescendants().OfType<TextBox>().Single(control => AutomationProperties.GetName(control) == "Aliases item");
+                list.RequestFocus();
+                Dispatcher.UIThread.RunJobs();
+                bool focus = row.IsFocused;
+                row.Text = "synthetic-alias";
+                Dispatcher.UIThread.RunJobs();
+                bool recursive = row.PasswordChar == '●' && form.Fields.Single().Text.Contains("synthetic-alias", StringComparison.Ordinal);
+                // Erasing a supplied string is distinct from explicit omission.
+                list.Items.Single().Text = "";
+                using var cleared = JsonDocument.Parse(form.Fields.Single().Text);
+                recursive &= cleared.RootElement.GetProperty("aliases")[0].GetString() == "";
+                var add = window.GetLogicalDescendants().OfType<Button>()
+                    .Single(control => AutomationProperties.GetName(control) == "Add item to Aliases");
+                bool actionNames = window.GetLogicalDescendants().OfType<MenuItem>()
+                    .Any(control => AutomationProperties.GetName(control) == "Remove item from Aliases") &&
+                    window.GetLogicalDescendants().OfType<MenuItem>()
+                    .Any(control => AutomationProperties.GetName(control) == "Clear Settings");
+                list.RemoveItemCommand.Execute(list.Items.Single());
+                Dispatcher.UIThread.RunJobs();
+                focus &= add.IsFocused;
+                fields.Single().ClearCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                focus &= add.IsFocused;
+                return (masked, named, choicesHidden, synchronized, recursive, actionNames, focus);
+            }
+            finally { window.Close(); Dispose(fields); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Assert.That(result.masked).IsTrue();
+        await Assert.That(result.named).IsTrue();
+        await Assert.That(result.choicesHidden).IsTrue();
+        await Assert.That(result.synchronized).IsTrue();
+        await Assert.That(result.recursive).IsTrue();
+        await Assert.That(result.actionNames).IsTrue();
+        await Assert.That(result.focus).IsTrue();
     }
 
     private static DefinitionFormModel Form(string? properties = null, string[]? capabilities = null)

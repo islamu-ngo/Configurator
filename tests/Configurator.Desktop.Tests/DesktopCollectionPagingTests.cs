@@ -45,118 +45,103 @@ public sealed class DesktopCollectionPagingTests
     [Test]
     public async Task RemovingAnEarlierListRowKeepsDraftIdentityAndClampsThePage()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var form = CreateForm();
+            using var factory = new FormFieldFactory();
+            var list = (ListFieldViewModel)factory.Create(form).Single();
+            FieldViewModel survivor = list.Items[50];
+            string identity = form.GetEditorIdentity(["rows", "50"]);
+            survivor.Text = "unfinished-number";
+            var window = new Window { Content = new ContentControl { Content = list } };
+            try
             {
-                using var form = CreateForm();
-                using var factory = new FormFieldFactory();
-                var list = (ListFieldViewModel)factory.Create(form).Single();
-                FieldViewModel survivor = list.Items[50];
-                string identity = form.GetEditorIdentity(["rows", "50"]);
-                survivor.Text = "unfinished-number";
-                var window = new Window { Content = new ContentControl { Content = list } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    Button next = window.GetLogicalDescendants().OfType<Button>().Single(button =>
-                        AutomationProperties.GetName(button) == list.Strings["NextPage"]);
-                    next.Command!.Execute(next.CommandParameter);
-                    next.Command.Execute(next.CommandParameter);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    int lastPageRows = window.GetLogicalDescendants().OfType<TextBox>()
-                        .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
-                    list.RemoveItemCommand.Execute(list.Items[0]);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    int clampedRows = window.GetLogicalDescendants().OfType<TextBox>()
-                        .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
-                    bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
-                        block.Text == list.Strings.Format("CollectionPageFormat", 26, 50, 50, 2, 2));
-                    bool mounted = window.GetLogicalDescendants().OfType<TextBox>().Any(control =>
-                        control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, survivor));
-                    return (lastPageRows, clampedRows, pageText, mounted,
-                        same: ReferenceEquals(list.Items[49], survivor),
-                        identity: form.GetEditorIdentity(["rows", "49"]) == identity,
-                        draft: form.ReadDraftText(["rows", "49"]) == "unfinished-number");
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await Assert.That(result.lastPageRows).IsEqualTo(1);
-            await Assert.That(result.clampedRows).IsEqualTo(25);
-            await Assert.That(result.pageText).IsTrue();
-            await Assert.That(result.mounted).IsTrue();
-            await Assert.That(result.same).IsTrue();
-            await Assert.That(result.identity).IsTrue();
-            await Assert.That(result.draft).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Button next = window.GetLogicalDescendants().OfType<Button>().Single(button =>
+                    AutomationProperties.GetName(button) == list.Strings["NextPage"]);
+                next.Command!.Execute(next.CommandParameter);
+                next.Command.Execute(next.CommandParameter);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                int lastPageRows = window.GetLogicalDescendants().OfType<TextBox>()
+                    .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
+                list.RemoveItemCommand.Execute(list.Items[0]);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                int clampedRows = window.GetLogicalDescendants().OfType<TextBox>()
+                    .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
+                bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
+                    block.Text == list.Strings.Format("CollectionPageFormat", 26, 50, 50, 2, 2));
+                bool mounted = window.GetLogicalDescendants().OfType<TextBox>().Any(control =>
+                    control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, survivor));
+                return (lastPageRows, clampedRows, pageText, mounted,
+                    same: ReferenceEquals(list.Items[49], survivor),
+                    identity: form.GetEditorIdentity(["rows", "49"]) == identity,
+                    draft: form.ReadDraftText(["rows", "49"]) == "unfinished-number");
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Assert.That(result.lastPageRows).IsEqualTo(1);
+        await Assert.That(result.clampedRows).IsEqualTo(25);
+        await Assert.That(result.pageText).IsTrue();
+        await Assert.That(result.mounted).IsTrue();
+        await Assert.That(result.same).IsTrue();
+        await Assert.That(result.identity).IsTrue();
+        await Assert.That(result.draft).IsTrue();
     }
 
     [Test]
     public async Task RequestingAnOffPageEditorRevealsItsExactCollectionPage()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var form = CreateForm();
+            using var factory = new FormFieldFactory();
+            var list = (ListFieldViewModel)factory.Create(form).Single();
+            FieldViewModel target = list.Items[50];
+            var window = new Window { Content = new ContentControl { Content = list } };
+            try
             {
-                using var form = CreateForm();
-                using var factory = new FormFieldFactory();
-                var list = (ListFieldViewModel)factory.Create(form).Single();
-                FieldViewModel target = list.Items[50];
-                var window = new Window { Content = new ContentControl { Content = list } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    int initialRows = window.GetLogicalDescendants().OfType<TextBox>()
-                        .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
-                    target.RequestFocus();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    TextBox? editor = window.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(control =>
-                        control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, target));
-                    bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
-                        block.Text == list.Strings.Format("CollectionPageFormat", 51, 51, 51, 3, 3));
-                    return (initialRows, pageText, mounted: editor is not null, focused: editor?.IsFocused == true);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await Assert.That(result.initialRows).IsEqualTo(25);
-            await Assert.That(result.pageText).IsTrue();
-            await Assert.That(result.mounted).IsTrue();
-            await Assert.That(result.focused).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                int initialRows = window.GetLogicalDescendants().OfType<TextBox>()
+                    .Count(control => control.IsEffectivelyVisible && control.DataContext is FieldViewModel);
+                target.RequestFocus();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                TextBox? editor = window.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(control =>
+                    control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, target));
+                bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
+                    block.Text == list.Strings.Format("CollectionPageFormat", 51, 51, 51, 3, 3));
+                return (initialRows, pageText, mounted: editor is not null, focused: editor?.IsFocused == true);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Assert.That(result.initialRows).IsEqualTo(25);
+        await Assert.That(result.pageText).IsTrue();
+        await Assert.That(result.mounted).IsTrue();
+        await Assert.That(result.focused).IsTrue();
     }
 
     private static async Task<int> MountedInputs(bool nested, bool map = false, bool objectRows = false)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        return await DesktopHeadless.Session.Dispatch(() =>
         {
-            return await session.Dispatch(() =>
+            using var form = CreateForm(nested, map, objectRows);
+            using var factory = new FormFieldFactory();
+            var window = new Window { Content = new ContentControl { Content = factory.Create(form).Single() } };
+            try
             {
-                using var form = CreateForm(nested, map, objectRows);
-                using var factory = new FormFieldFactory();
-                var window = new Window { Content = new ContentControl { Content = factory.Create(form).Single() } };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    return window.GetLogicalDescendants().OfType<TextBox>().Count();
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return window.GetLogicalDescendants().OfType<TextBox>().Count();
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
     }
 
     internal static DefinitionFormModel CreateForm(bool nested = false, bool map = false, bool objectRows = false)

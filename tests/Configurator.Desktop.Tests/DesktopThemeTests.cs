@@ -1,11 +1,14 @@
 namespace Configurator.Desktop.Tests;
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Platform;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Configurator.Desktop.Resources;
+using Avalonia.VisualTree;
+using Configurator.Desktop.Views;
 
 public sealed class DesktopThemeTests
 {
@@ -13,53 +16,151 @@ public sealed class DesktopThemeTests
 
     [Test]
     [NotInParallel]
-    public async Task NativeContrastChangesApplyUntilTheSubscriptionIsRetired()
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task TextEditorBoundaryAndKeyboardFocusContrastWithItsSurface(int appearance)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopThemeTests));
-        try
+        var contrasts = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell, Width = 1100, Height = 800 };
+            int previousAppearance = shell.AppearanceIndex;
+            try
             {
-                var application = Application.Current!;
-                Action<PlatformColorValues>? notify = null;
-                bool unsubscribed = false;
-                using var theme = new DesktopTheme(application, changed =>
-                {
-                    notify = changed;
-                    return () => unsubscribed = true;
-                });
-                bool defaultsSystem = theme.Preference == DesktopAppearance.System &&
-                    application.RequestedThemeVariant == ThemeVariant.Default;
-                theme.Preference = DesktopAppearance.Light;
-                bool light = application.RequestedThemeVariant == ThemeVariant.Light;
-                notify!(new PlatformColorValues { ContrastPreference = ColorContrastPreference.High });
-                bool high = application.RequestedThemeVariant == DesktopTheme.HighContrast;
-                theme.Preference = DesktopAppearance.Dark;
-                high &= application.RequestedThemeVariant == DesktopTheme.HighContrast;
-                notify(new PlatformColorValues { ContrastPreference = ColorContrastPreference.NoPreference });
-                bool restored = application.RequestedThemeVariant == ThemeVariant.Dark;
-                theme.Preference = DesktopAppearance.System;
-                bool followsSystem = application.RequestedThemeVariant == ThemeVariant.Default;
-                // Hold the dispatcher until the platform thread has queued its update.
-                var publication = new Thread(() => notify(new PlatformColorValues
-                { ContrastPreference = ColorContrastPreference.High }));
-                publication.Start();
-                bool queued = publication.Join(TimeSpan.FromSeconds(10));
-                theme.Dispose();
-                notify(new PlatformColorValues { ContrastPreference = ColorContrastPreference.High });
+                window.Show();
+                shell.AppearanceIndex = appearance;
+                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
                 Dispatcher.UIThread.RunJobs();
-                return (defaultsSystem, light, restored, high, followsSystem, queued, unsubscribed, retired: application.RequestedThemeVariant == ThemeVariant.Default);
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.high).IsTrue();
-            await Assert.That(result.defaultsSystem).IsTrue();
-            await Assert.That(result.light).IsTrue();
-            await Assert.That(result.restored).IsTrue();
-            await Assert.That(result.followsSystem).IsTrue();
-            await Assert.That(result.queued).IsTrue();
-            await Assert.That(result.unsubscribed).IsTrue();
-            await Assert.That(result.retired).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.UpdateLayout();
+                var editor = window.GetVisualDescendants().OfType<TextBox>()
+                    .First(control => control.IsEffectivelyVisible);
+                var optional = window.GetNamedControl<CheckBox>("OptionalEditors");
+                optional.Focus(NavigationMethod.Tab);
+                Dispatcher.UIThread.RunJobs();
+                bool accessibleUnchecked = optional.IsChecked == false && optional.IsFocused;
+                Color fill = ((ISolidColorBrush)editor.Background!).Color;
+                Color rest = ((ISolidColorBrush)editor.BorderBrush!).Color;
+                editor.Focus(NavigationMethod.Tab);
+                Dispatcher.UIThread.RunJobs();
+                Color focus = ((ISolidColorBrush)editor.BorderBrush!).Color;
+                return (rest: Contrast(fill, rest), focus: Contrast(fill, focus),
+                    focusDistinct: editor.IsFocused && rest != focus, accessibleUnchecked);
+            }
+            finally
+            {
+                shell.AppearanceIndex = previousAppearance;
+                window.Close();
+            }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(contrasts.rest).IsGreaterThanOrEqualTo(3d);
+        await Assert.That(contrasts.focus).IsGreaterThanOrEqualTo(3d);
+        await Assert.That(contrasts.focusDistinct).IsTrue();
+        await Assert.That(contrasts.accessibleUnchecked).IsTrue();
     }
 
+    private static double Contrast(Color first, Color second)
+    {
+        static double Linear(byte value)
+        {
+            double channel = value / 255d;
+            return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+        }
+        static double Luminance(Color color) =>
+            0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+
+        double a = Luminance(first), b = Luminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task BuiltInAccentChangesTheRenderedSettingsAndTitleBarTogether()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
+            {
+                window.Show();
+                shell.Navigation.SettingsCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                var settings = window.GetVisualDescendants().OfType<ComboBox>().SingleOrDefault(control => control.Name == "SettingsAccentSelector" && control.IsEffectivelyVisible);
+                var titleBar = window.FindNamedControl<ComboBox>("AccentSelector");
+                if (settings is null || titleBar is null || settings.ItemCount < 2)
+                    return (available: false, synchronized: false, changed: false);
+
+                Color? before = EffectivePrimaryColor(window);
+                settings.SelectedIndex = settings.SelectedIndex == 0 ? 1 : 0;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Color? after = EffectivePrimaryColor(window);
+                return (available: settings.IsEffectivelyVisible && titleBar.IsEffectivelyVisible,
+                    synchronized: titleBar.SelectedIndex == settings.SelectedIndex,
+                    changed: before.HasValue && after.HasValue && before != after);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.available).IsTrue();
+        await Assert.That(result.synchronized).IsTrue();
+        await Assert.That(result.changed).IsTrue();
+    }
+
+    private static Color? EffectivePrimaryColor(Window window) =>
+        window.TryFindResource("SukiPrimaryColor", window.ActualThemeVariant, out var resource) && resource is Color color
+            ? color
+            : null;
+
+    [Test]
+    [NotInParallel]
+    public async Task ClosingAWindowRetiresItsAppearanceBindingWithoutResettingTheSession()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            var application = (App)Application.Current!;
+            using var closedShell = DesktopTestContext.Root();
+            var closedWindow = new MainWindow { DataContext = closedShell };
+            closedWindow.Show();
+            closedWindow.GetNamedControl<ComboBox>("Appearance").SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            bool dark = closedWindow.ActualThemeVariant == ThemeVariant.Dark;
+            closedWindow.Close();
+            Dispatcher.UIThread.RunJobs();
+            bool detached = closedWindow.DataContext is null;
+            int retiredNotifications = 0;
+            closedShell.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(closedShell.AppearanceIndex))
+                    retiredNotifications++;
+            };
+            using var nextShell = DesktopTestContext.Root();
+            var nextWindow = new MainWindow { DataContext = nextShell };
+            try
+            {
+                nextWindow.Show();
+                var selector = nextWindow.GetNamedControl<ComboBox>("Appearance");
+                bool reused = selector.SelectedIndex == 2 && nextWindow.ActualThemeVariant == ThemeVariant.Dark;
+                selector.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                bool light = nextWindow.ActualThemeVariant == ThemeVariant.Light;
+                selector.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                bool followsSystem = application.RequestedThemeVariant == ThemeVariant.Default;
+                return (dark, detached, reused, light, followsSystem, retiredNotifications);
+            }
+            finally { nextWindow.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.dark).IsTrue();
+        await Assert.That(result.detached).IsTrue();
+        await Assert.That(result.reused).IsTrue();
+        await Assert.That(result.light).IsTrue();
+        await Assert.That(result.followsSystem).IsTrue();
+        await Assert.That(result.retiredNotifications).IsEqualTo(0);
+    }
 }

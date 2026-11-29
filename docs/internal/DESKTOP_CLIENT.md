@@ -5,11 +5,14 @@
 > **Owner:** Desktop
 > **Last Verified:** 2026-11-13
 > **Source Anchors:** `src/Configurator.Desktop/`, `src/Configurator.Presentation/`, `docs/internal/adr/ADR-desktop-ui-library-and-sukiui.md`
-> **Review basis:** Implemented Desktop source verified 2026-11-13; planned SukiUI direction note added 2026-11-23 (unimplemented, no new runtime qualification).
+> **Review basis:** Desktop source plus the current SukiUI development changes; published-package evidence is separate.
 
-Desktop remains on the centrally pinned Avalonia 12.1.6 packages (currently
-styled with `Avalonia.Themes.Fluent 12.1.6`). It references
+Desktop uses centrally pinned Avalonia 12.1.6 with SukiUI in the development
+checkout. It references
 Presentation and Artifacts, with Core types available through those references.
+On Linux, `BuildAvaloniaApp` prefers the native Avalonia Wayland backend and
+falls back to X11 when no usable Wayland compositor is available. The SukiUI
+maximize button requests the ordinary maximized state, not full screen.
 `BuildAvaloniaApp` enables `.UseManagedSystemDialogs()` so Linux X11 and Wayland
 hosts avoid native GTK/DBus portal `libEGL` crashes; Avalonia 12.1.6 ships
 managed dialogs inside the existing `Avalonia` package without adding another
@@ -17,17 +20,16 @@ NuGet dependency.
 It has no target-specific DTO, catalogue, manifest, or identity workflow.
 
 > [!NOTE]
-> **Planned UI Library Direction (Accepted 2026-11-23, Unimplemented):** The
-> product owner has accepted
-> [ADR: Desktop UI library selection (SukiUI)](adr/ADR-desktop-ui-library-and-sukiui.md)
-> to migrate `Configurator.Desktop` from bespoke `Avalonia.Themes.Fluent`
-> overrides to 100% MIT `SukiUI` (Avalonia 12 `7.x`). Under that direction,
-> secret custody, definition admission, generation fencing and create-only
-> protected native output remain non-negotiable, while Desktop delegates UI,
-> controls and theming heavily to SukiUI and treats Browser visual/density
-> parity, RTL and automated WCAG/high-contrast clamping as optional bonuses
-> rather than blockers. The sections below describe the currently implemented
-> `Avalonia.Themes.Fluent` codebase until that migration is planned and executed.
+> The [Desktop UI decision](adr/ADR-desktop-ui-library-and-sukiui.md)
+> delegates appearance to SukiUI without changing secret custody, definition
+> admission, generation fencing, or create-only native output. The
+> [dependency record](legal/dependencies/configurator-ui.md#desktop-sukiui-development-hold)
+> records the distribution hold.
+
+The window-local Store dialog receives the admitted public catalogue card,
+localized labels, and the existing Store actions. Its content does not bind
+to the shell, form, or publication model. Keyboard help uses the same local
+host with its own fixed content. Neither receives secret editor state.
 
 ## Encrypted local profile adapter
 
@@ -113,47 +115,51 @@ default `StartDockDefaultWidth = 310` with keyboard/drag `StartDockSplitter` `Th
 hosting 2-line concise `SectionRail` items without repeated per-item review buttons and
 `SettingsSectionRail`) alongside a resizable Tabbed End dock (`EndDockMinWidth = 300`
 to `EndDockMaxWidth = 620`, default `EndDockDefaultWidth = 360` with native `<GridSplitter>`
-`EndDockSplitter` and `Inspector (F2)` | `Document (JSON)` tabs, degrading automatically to
+`EndDockSplitter` and `Inspector (F2)`, `Document (JSON)`, and `Diff` tabs, switching automatically to
 an overlay drawer when viewport `< 900` or remaining center canvas would fall below
 `CenterCanvasMinWidth = 420`). `Grid` row `*` separates the virtualized `AllSectionsFieldsList`
 (`VirtualizingStackPanel` over shared `FieldViewModel` instances) from `WorkspaceScroll`
 (`<= 800` logical units for Section-by-section cards, `<= 860` for `SettingsWorkspaceView`,
 `<= 920` for 2-column compact landscape `DefinitionLoaderView` Store cards with
-`StoreIconBitmapConverter` PNG logos + `StoreProjectDetailsDialog` `ⓘ` modal,
+40-DIP logos rendered by `StoreIconBitmapConverter` plus the
+`StoreProjectDetailsDialog` `ⓘ` modal,
 `ArtifactPublicationView`, and `WorkspaceActionBar`) without nesting virtualization inside
 infinite `ScrollViewer` bounds. Inline `ConfigurationDiscoveryView` moves behind
 `DiscoveryOverlay` (`Ctrl+K`) and pre-field controls condense onto a compact setup strip
 so Field #1 renders above the fold at `960×800`; inline `ErrorSummaryBanner`
 (`ErrorSummaryItems`), `F7`, `F8`, and `F9` route focus through `ResolveNextActionableTarget`
 without ejecting `ConfigureLayoutMode`. Field headers in `FieldTemplates.axaml` use a
-3 px `inline-start` semantic border (`Border.field-row` reacting to Light, Dark, LightHC,
-and HighContrast `ThemePalettes.axaml` brushes), minority `Required` pills (and
+3 px semantic border (`Border.field-row` using SukiUI-backed theme brushes),
+minority `Required` pills (and
 `SectionAllFieldsRequired` header notices when multi-field sections are 100% required), a
 single section-header `SectionReviewButton`, and a condensed secondary metadata line.
+The Store card measures identity and action rows separately to keep package IDs on
+one line. The workspace action bar suppresses configuration actions outside
+Configure without suppressing status or close feedback. Navigation owns one
+diagnostics selection and one close action. Source and diff each use the full
+dock width; Preview selects Diff, and the document session still owns Apply
+authority. Closing or resizing the dock does not discard an unapplied draft.
+Group descriptions measure outside the expander
+header and the collapsed choice display does not repeat the selected choice's help.
 `DesktopShellViewModel.StatusDisplay` maps machine codes (`inputs-changed`,
 `import-ready`, etc.) strictly to localized UI strings, `WireKeyCopiedStatus` is
 localized in EN/AR, and `OptionalEditors` drops unparsed `_` mnemonics from
 `<TextBlock>` rendering. A compact fixed header keeps stage navigation (`Open`,
 `Configure`, `Review outputs`, `Settings`) alongside direct session selectors
-(`Appearance`, `DefinitionLocale`, `DirectionMode` backed by
-`FormWorkspaceViewModel.DirectionModeIndex`), while `SettingsWorkspaceView` renders a
+(`Appearance`, `AccentSelector`, `DefinitionLocale`), while `SettingsWorkspaceView` renders a
 top-left `ReturnToConfigurationButton` (`CanReturnToConfiguration`, `ReturnToConfigurationCommand`)
 when a workspace is loaded without discarding answers or secrets. `WorkspaceScroll` scrolls
 the active body independently of the left sidebar's own vertical scrollbar.
-`DesktopSettingsSection` exposes four localized settings categories (Appearance with
-5 modes, 8 Event presets, Custom `Natural + Brand` HSL builder with live preview, and
-`DesktopTheme.IsHighContrast`, Language & layout, Keyboard & dialogs, and Privacy & host
-output). Native inputs/actions retain minimum rather than fixed heights.
+`DesktopSettingsSection` exposes Appearance, Language & Locale, Keyboard &
+dialogs, and Privacy & host output. The header and Settings project the same
+session appearance and accent values from `DesktopSukiThemeService`.
 
-`DesktopTheme` owns the native contrast subscription (`HighContrast` dark and
-`LightHighContrast` variants) and applies all 8 `ThemePresetCatalog` presets and Custom
-`ThemePaletteGenerator` palettes across `ThemePalettes.axaml` resource dictionaries using
-WCAG-clamped `SolidColorBrush` color updates (`>= 4.55:1` text / `>= 3.05:1` boundaries,
-`>= 7.0:1` high contrast) without rebuilding the workspace. Header `Appearance` retains 3
-quick session modes (`System`, `Light`, `Dark`) while `SettingsAppearanceModeSelector`
-supports all 5 modes (`System`, `Light`, `Dark`, `LightHighContrast`, `DarkHighContrast`);
-native high contrast overrides non-explicit modes until disabled. These adapter contracts
-do not establish actual-host accessibility or package qualification.
+`DesktopSukiThemeService` owns the selected mode and the theme accent;
+Avalonia resolves the host theme when the requested variant is `Default`.
+`DesktopStyles.axaml` keeps layout and validation styling; the SukiUI theme
+supplies colors and control templates. Appearance changes do not rebuild
+the workspace. These contracts do not establish WCAG conformance, full RTL
+support, or package qualification.
 
 ## Output guidance and transfer ownership
 
@@ -351,9 +357,21 @@ In **Configure**, operators share one reactive `FormWorkspaceViewModel` across:
 - **All sections** (`AllSectionsFieldsList` inside `BoundedConfigureSlot`): built-in `VirtualizingStackPanel` list over `Navigation.AllSectionsFields` inside finite `Grid` `*`-row bounds, editing live `FieldViewModel` controls directly without a separate compact-table view model or `CompactSettingsTableView`.
 - **Document drawer** (`DocumentDrawerOverlay` hosting `DocumentEditorView` / `DocumentEditorViewModel` via `Ctrl+Shift+E`, dismissed with `Escape` without altering `LayoutMode`): generation-fenced canonical JSON/`.env` source view (`DefinitionDocumentSession`) requiring an explicit pre-apply diff preview (`PreviewChanges`) before `ApplyPreview`; background `InputRevision` or definition-pin changes fence stale pending buffers with `"document-stale"`.
 
+Numeric fields keep the text editor as the draft owner, including for fields
+with an auxiliary slider. The pinned `NumericUpDown` reverts invalid or
+out-of-range input to the last value on blur even with range clipping disabled.
+Desktop retains those drafts for validation instead. SukiUI supplies the unit
+adornment without changing how the underlying editor commits a value.
+
 The companion metadata-only **Inspector** (`DesktopInspectorView` / `DesktopInspectorViewModel`, toggled via `F2`) displays schema path, wire key, validation constraints, controller dependencies, artifact output bindings, and static guidance links via `DefinitionFormModel.GetFieldMetadata` and `GetEditorPresentation`, while deliberately withholding `AnswerSnapshot` or draft values. Local secret generation offers both quick `GenerateCommand` and modal `SecretGeneratorDialog` (`SecretGeneratorDialogViewModel` backed by `DefinitionSecretGeneratorSession` and `ISecretGeneratorDialogService`) with explicit preview custody and `128`-bit entropy gating.
 
-In **Review outputs** (`ArtifactPublicationView`), `ReviewPrepareCard` separates validation, readiness, and preparation (`PrepareSelection`) from `CreateOnlySaveCard` (`SaveSelection`) so create-only native writes cannot be conflated with bundle staging.
+The generator's `SukiWindow` is owner-modal and does not share the main
+window's notification or informational dialog host. Off-thread cancellation
+posts to the UI dispatcher; closing clears the view association before
+publishing the modal result. This does not guarantee process-wide memory
+erasure or control OS clipboard history.
+
+In **Review outputs** (`ArtifactPublicationView`), `ReviewPrepareCard` separates validation, readiness, and preparation (`PrepareSelection`) from `CreateOnlySaveCard` (`SaveSelection`) so create-only native writes cannot be conflated with bundle staging. The pending indicator follows the existing writer operation; the receipt remains authoritative for pending, partial and verified results.
 
 `ArtifactPublisherViewModel.Artifacts` uses the form's current eligible outputs.
 Input changes reconcile single and bundle selections before their next use,
@@ -406,6 +424,9 @@ contract. Localized or duplicate labels cannot merge choices, and an admitted
 empty string remains distinct from omission. Protected enums expose no open
 choice collection and retain masked text editing; public booleans use native
 Not supplied/Yes/No choice controls with stable ordinal semantics.
+Radio options show explanations inline with each option. Select controls show
+the selected explanation beneath the closed dropdown; that summary is not also
+rendered for radio options.
 
 ## Metadata discovery and deliberate feedback
 
@@ -522,14 +543,11 @@ Childless/zero-capacity containers have a reachable
 Supply focus destination even when there is no editable descendant or enabled
 Add item action.
 
-`ThemePalettes.axaml` owns semantic surface, text, error and border brushes for
-light/dark/high contrast; `DesignTokens.axaml` applies them to the window and
-validation guidance. `DesktopTheme` follows the platform contrast preference,
-uses a dark-inheriting high-contrast variant and releases its platform subscription
-at application exit. System/Light/Dark choice is session-owned; native high
-contrast takes precedence until disabled. Native Fluent focus and control styling
-remain active. Actual-host rendering qualification is recorded separately from
-the resource contrast tests.
+The session offers System, Light, Dark and built-in accents. Desktop does not
+provide high-contrast presets, custom HSL colors, density presets, or manual
+direction overrides. The Browser client remains an alternative for those
+display options. Actual-host rendering is verified separately from headless
+theme and binding tests.
 Selection buttons return focus after cancellation/failure; successful intake
 focuses the first visible field. Closing disposes the shell, fencing outstanding
 selection as well as private saves. Code-behind owns window initialization,
@@ -544,13 +562,11 @@ local keys. `DisplayExperiences` supplies localized journey titles. This is
 metadata-only `ViewChanged`: no answer revision, typed enum identity, schema pin
 or prepared output changes, and no guidance retrieval is performed.
 
-`FollowLocaleDirection` starts true, deriving `FlowDirection` from the selected
-definition locale. Changing `IsRightToLeft` disables following and selects an
-explicit layout override; re-enabling following resumes locale direction.
-Definition locale does not set process `CurrentUICulture`, and layout changes
-do not translate shipped shell/action text. Answers and drafts stay transient
-inside the existing form; localized projections introduce no persistence or
-publication authority.
+`FormWorkspaceViewModel.FlowDirection` derives from the admitted definition
+locale, or the provider UI culture before intake. Literal paths and similar
+values remain left-to-right. Locale selection does not mutate process
+`CurrentUICulture`. Answers and drafts stay transient inside the existing
+form; localized projections introduce no persistence or publication authority.
 
 ## Preparation and protected publication
 
@@ -714,14 +730,14 @@ history, and immutable strings cannot promise complete memory erasure.
 
 The current executable requires thirty distinct names (`D01` through `D30`): the twenty-two
 guards below plus `D23-root-map-literal-controls`,
-`D24-root-variant-retirement`, `D25-appearance-preference-contrast`,
+`D24-root-variant-retirement`, `D25-appearance-preference`,
 `D26-guided-root-correction`, `D27-responsive-scale-focus`,
 `D28-collection-page-identity`, `D29-private-metadata-discovery`, and
 `D30-selected-output-review`. The root map guard exercises literal keys, exact
 typed integer/null output, create-only protected publication, reset, comparison
 and deliberate import through the rendered controls. The branch guard checks
 replacement, retired callbacks, masking and correction focus; `D25`–`D30` cover
-appearance contrast transitions, root correction focus, responsive layout scale,
+session appearance transitions, root correction focus, responsive layout scale,
 collection paging identity, private metadata exclusion, and selected-output review.
 
 On 2026-11-05 the Release NativeHost build and all 24 guards passed separately
@@ -824,6 +840,60 @@ animation-frame signals before rendering PNGs; captures contain synthetic
 fixture values only. The workspace has one vertical scroll owner so a shorter
 window cannot collapse the editable region behind fixed header/footer panes.
 
+### SukiUI development verification (2026-11-29)
+
+The development checkpoint passed 500/500 Release Desktop tests with no skips
+(50.500 s), including the stale-shell notification, cancelled profile save,
+and return from an explicit theme to System regressions. The latest two
+Linux x64/X11 source runs passed the same 33 named checks
+separately in English (55.541 s) and Arabic (63.500 s), including a real
+title-bar click while a protected write was held, and Escape and focus return
+for the Store and keyboard-help dialogs.
+
+The X11 receipts identify Desktop assembly SHA-256
+`6b4d683cfd9f9329d179a50e50b23bba98306dc43cb0f09cb4144c0f852b611c`
+and NativeHost assembly SHA-256
+`78f51c026f8bc9d117f4f803d85256555bb36a137fa5098cf7090e5ce5c36461`.
+Only NativeHost whitespace and headless test coverage changed after the X11
+runs. A temporary test-only premature-close control failed both held-write
+cases at the physical-settlement assertion; the restored close suite passed
+9/9.
+
+Live X11 framebuffer captures reproduced
+clipped or missing selected icons with item motion enabled; both the Open and
+Settings icons stayed visible when selection changed with motion disabled.
+The active stage still uses a highlighted label and icon. Offscreen captures
+showed text pixel artifacts and do not certify legibility or contrast.
+
+The rebuilt private Linux x64 single-file executable
+(`cd3f257014ccb0158da9ae38e25d80701d09b07aa4793e38a23083068265832a`)
+opened a visible window on X11. Its 37-package notice inventory
+(`53ef455f8412ceccd212df533e875e494196e070815cb53fef43b7e2ae0ca5aa`)
+contains the admitted SukiUI and Material Icons packages but excludes Fluent,
+Headless, and Inter. This was a direct local launch, not an installed-archive,
+Wayland/XWayland, manual assistive-technology, other-platform, or signed
+release check.
+
+The standalone package ownership and native profile dependency checks each
+passed all three cases with the rebuilt Desktop bundle.
+
+In an isolated X11 session with a GTK settings portal, the same packaged
+window followed changes to the host appearance in System mode. Explicit
+Light and Dark stayed selected across opposite host changes, and returning
+to System resumed host tracking. This covered eight live framebuffer checks
+and does not establish the behavior on other platforms.
+
+The full Architecture rerun with the rebuilt Desktop bundle and a live
+loopback Browser Host passed 318/322 (607.112 s), including all 40 Browser
+Host policy cases. The four failures are maintainer tests that still call the
+retired `definition schema` CLI route; the packaged `schema list --machine`
+succeeds. No CLI, Browser, or Architecture test source was changed.
+
+The theme cutover is atomic: if it is reverted, restore the Desktop theme
+registration, package references, generated locks, and UI bindings together.
+Do not run Fluent and SukiUI side by side or restore compatibility preferences.
+The existing workspace and protected-write owners do not need to change.
+
 ### Architecture and conventions qualification (2026-11-02)
 
 The pre-package-smoke Desktop candidate passed all 297 tests with no failures or skips after
@@ -840,7 +910,7 @@ and Desktop assembly SHA-256
 `10b55d03ae10f9bb013ce487c2e1e291025363bd8e7394bc7faf6db048ca8aaa`.
 Minimum-size Arabic capture inspection confirmed that provider-owned definition
 pin guidance follows the workspace locale; definition-authored text remains
-distinct. Automated tests cover light/dark/high-contrast resource contrast and
+distinct. Automated tests cover light/dark session appearance and
 retired native preference callbacks. Manual picker operation, screen-reader
 speech, other hosts/scales and isolated published-payload execution remain
 separate qualification requirements; these source-harness results do not

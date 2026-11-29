@@ -15,6 +15,68 @@ public sealed class DesktopOutputReviewTests
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
     [Test]
+    [NotInParallel]
+    public async Task ReviewShowsPendingPublicationUntilTheWriterSettles()
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var shell = DesktopTestContext.Root(save: async (_, _, _) =>
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                return ProtectedArtifactCommitResult.Installed(true);
+            }, protectedOutputAvailable: true);
+            using var window = new MainWindow { DataContext = shell };
+            try
+            {
+                window.Show();
+                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                shell.Navigation.ReviewCommand.Execute(null);
+                await shell.Publisher.PrepareSelectionAsync();
+                var save = window.GetNamedControl<Button>("SaveSelection");
+                var receipt = window.GetNamedControl<TextBlock>("PublicationReceipt");
+                string unknown = shell.Workspace.Strings["PublicationUnknown"];
+                string settled = shell.Workspace.Strings["PublicationSettled"];
+                string verified = shell.Workspace.Strings["PublicationVerified"];
+                var saving = shell.Publisher.SaveSelectionCommand.ExecuteAsync(null);
+                bool busy, disabled, receiptPending;
+                try
+                {
+                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                    var pending = window.FindNamedControl<SukiUI.Controls.BusyArea>("PublicationPending");
+
+                    busy = pending is { IsBusy: true, IsEffectivelyVisible: true };
+                    disabled = !save.IsEffectivelyEnabled;
+                    receiptPending = receipt.Text is { } pendingText &&
+                        pendingText.Contains(unknown, StringComparison.Ordinal) &&
+                        !pendingText.Contains(settled, StringComparison.Ordinal) &&
+                        !pendingText.Contains(verified, StringComparison.Ordinal);
+                }
+                finally
+                {
+                    release.TrySetResult();
+                    await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                return (busy, disabled, receiptPending,
+                    noLongerBusy: window.FindNamedControl<SukiUI.Controls.BusyArea>("PublicationPending") is { IsBusy: false },
+                    receiptSettled: receipt.Text is { } settledText &&
+                        settledText.Contains(settled, StringComparison.Ordinal) &&
+                        settledText.Contains(verified, StringComparison.Ordinal));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(observed.busy).IsTrue();
+        await Assert.That(observed.disabled).IsTrue();
+        await Assert.That(observed.receiptPending).IsTrue();
+        await Assert.That(observed.noLongerBusy).IsTrue();
+        await Assert.That(observed.receiptSettled).IsTrue();
+    }
+
+    [Test]
     public async Task MissingRequiredSecretCannotGrantCompletePreparedOutput()
     {
         JsonObject source = JsonNode.Parse(DesktopApplicationTests.Definition())!.AsObject();
@@ -114,39 +176,34 @@ public sealed class DesktopOutputReviewTests
     [NotInParallel]
     public async Task ReviewExposesOnePreparationAndOneDeliberateSaveForSelectedOutputs()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopOutputReviewTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                    shell.Navigation.ReviewCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    return (prepare: window.FindNamedControl<Button>("PrepareSelection") is { IsVisible: true },
-                        save: window.FindNamedControl<Button>("SaveSelection") is { IsEffectivelyEnabled: false },
-                        declaredName: window.GetLogicalDescendants().OfType<TextBlock>().Any(control =>
-                            control.DataContext is ArtifactSelectionViewModel { Id: "config" } &&
-                            control.Text == "service.json" && control.IsEffectivelyVisible),
-                        format: window.GetLogicalDescendants().OfType<TextBlock>().Any(control =>
-                            control.DataContext is ArtifactSelectionViewModel { Id: "config" } &&
-                            control.Text == "json" && control.IsEffectivelyVisible),
-                        selected: shell.Publisher.SelectedArtifactIds.ToArray());
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.prepare).IsTrue();
-            await Assert.That(result.save).IsTrue();
-            await Assert.That(result.declaredName).IsTrue();
-            await Assert.That(result.format).IsTrue();
-            await Assert.That(result.selected.Length).IsEqualTo(1);
-            await Assert.That(result.selected[0]).IsEqualTo("config");
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                shell.Navigation.ReviewCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return (prepare: window.FindNamedControl<Button>("PrepareSelection") is { IsVisible: true },
+                    save: window.FindNamedControl<Button>("SaveSelection") is { IsEffectivelyEnabled: false },
+                    declaredName: window.GetLogicalDescendants().OfType<TextBlock>().Any(control =>
+                        control.DataContext is ArtifactSelectionViewModel { Id: "config" } &&
+                        control.Text == "service.json" && control.IsEffectivelyVisible),
+                    format: window.GetLogicalDescendants().OfType<TextBlock>().Any(control =>
+                        control.DataContext is ArtifactSelectionViewModel { Id: "config" } &&
+                        control.Text == "json" && control.IsEffectivelyVisible),
+                    selected: shell.Publisher.SelectedArtifactIds.ToArray());
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.prepare).IsTrue();
+        await Assert.That(result.save).IsTrue();
+        await Assert.That(result.declaredName).IsTrue();
+        await Assert.That(result.format).IsTrue();
+        await Assert.That(result.selected.Length).IsEqualTo(1);
+        await Assert.That(result.selected[0]).IsEqualTo("config");
     }
 }

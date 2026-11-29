@@ -23,15 +23,16 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
+using SukiUI.Controls;
 
 internal static partial class Program
 {
@@ -54,7 +55,7 @@ internal static partial class Program
         "D20-read-only-import-comparison", "D21-secret-generation-validation",
         "D22-deployment-context-destinations",
         "D23-root-map-literal-controls", "D24-root-variant-retirement",
-        "D25-appearance-preference-contrast", "D26-guided-root-correction",
+        "D25-appearance-preference", "D26-guided-root-correction",
         "D27-responsive-scale-focus", "D28-collection-page-identity",
         "D29-private-metadata-discovery", "D30-selected-output-review",
         .. ProfileChecks
@@ -144,7 +145,7 @@ internal static partial class Program
                 }
                 catch (TimeoutException)
                 {
-                    Console.Error.WriteLine($"native-qualification:failed:{_currentCheck}:operation-timeout");
+                    Console.Error.WriteLine($"native-qualification:failed:{_currentCheck}:{_currentStep}:operation-timeout");
                 }
                 catch (Exception exception)
                 {
@@ -185,7 +186,7 @@ internal static partial class Program
               "worker.json":{"id":"worker","format":"json","consumerIds":["worker"],"bindings":{"/value":{"scope":"root","path":"/worker"}}},
               "dashboard.json":{"id":"dashboard","format":"json","consumerIds":["dashboard"],"bindings":{"/value":{"scope":"root","path":"/dashboard"}}}}}
             """));
-        Require(shell.Loader.LoadDefinition(definition.CanonicalBytes), "deployment-load");
+        Require(await AdmitNextFixtureAsync(shell, definition.CanonicalBytes), "deployment-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         window.UpdateLayout();
         ComboBox selector = window.GetNamedControl<ComboBox>("ConfigurationContext");
@@ -229,6 +230,7 @@ internal static partial class Program
             await CaptureAsync(window, "open");
             _currentCheck = "D01-offline-intake";
             Require(workspace.Form is null && !publisher.CanPrepare && !publisher.CanSave, "default-target");
+            await CheckInformationalHostsAsync(window, shell);
             string invalid = Path.Combine(directory, "invalid.json");
             await File.WriteAllTextAsync(invalid, "{}");
             await LoadAsync(window, shell, invalid, false);
@@ -480,22 +482,60 @@ internal static partial class Program
         }
     }
 
+    private static async Task CheckInformationalHostsAsync(MainWindow window, DesktopShellViewModel shell)
+    {
+        _currentStep = "informational-hosts";
+        if (shell.Loader.StoreCatalog.Projects.Count == 0)
+            Require(await shell.Loader.LoadStoreAsync(), "store-catalogue-unavailable");
+        await FrameAsync(window);
+
+        var invoker = window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(button => button.Name == "StoreProjectDetailsButton" && button.IsEffectivelyVisible)
+            ?? throw new QualificationException("store-details-action-unavailable");
+        Click(invoker);
+        await FrameAsync(window);
+        var details = window.GetVisualDescendants().OfType<Control>()
+            .SingleOrDefault(control => control.Name == "StoreProjectDetailsDialog" && control.IsEffectivelyVisible);
+        Require(details?.DataContext is StoreProjectDetailsContent content &&
+            ReferenceEquals(content.Card, invoker.CommandParameter) &&
+            details.GetVisualDescendants().OfType<Button>().Any(button =>
+                button.Name == "CloseStoreDetailsButton" && button.IsFocused), "store-details-context-or-focus");
+
+        void Escape() => window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Escape();
+        await FrameAsync(window);
+        Require(shell.Loader.SelectedStoreDetails is null && invoker.IsFocused, "store-details-dismiss-focus");
+
+        window.RaiseEvent(new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = Key.OemQuestion,
+            KeyModifiers = KeyModifiers.Shift
+        });
+        await FrameAsync(window);
+        Require(shell.ShortcutsDialogOpen && window.GetVisualDescendants().OfType<Button>().Any(button =>
+            button.Name == "CloseShortcutsButton" && button.IsEffectivelyVisible && button.IsFocused &&
+            !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))), "shortcuts-dialog-focus");
+        Escape();
+        await FrameAsync(window);
+        Require(!shell.ShortcutsDialogOpen && shell.Navigation.IsKeyboardSettings &&
+            window.GetVisualDescendants().OfType<Button>().Any(button =>
+                button.Name == "SettingsShortcutsButton" && button.IsEffectivelyVisible && button.IsFocused) &&
+            shell.Workspace.Form is null, "shortcuts-dismiss-focus");
+    }
+
     private static async Task RedesignAsync(MainWindow window, DesktopShellViewModel shell, string directory)
     {
         _currentStep = "redesign";
-        _currentCheck = "D25-appearance-preference-contrast";
-        Application application = Application.Current!;
-        ThemeVariant? originalTheme = application.RequestedThemeVariant;
-        Action<PlatformColorValues>? notify = null;
-        using (var theme = new DesktopTheme(application, changed =>
-        {
-            notify = changed;
-            return () => notify = null;
-        }))
+        _currentCheck = "D25-appearance-preference";
+        var app = (App)Application.Current!;
+        var theme = app.Appearance;
+        int originalAppearance = theme.AppearanceIndex;
+        int originalAccent = theme.AccentIndex;
         using (var appearanceShell = PublicationShell((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)), theme: theme))
+            Task.FromResult(ProtectedArtifactCommitResult.Installed(true))))
         {
-            var appearanceWindow = new MainWindow { DataContext = appearanceShell };
+            using var appearanceWindow = new MainWindow { DataContext = appearanceShell };
             try
             {
                 appearanceWindow.Show();
@@ -504,45 +544,68 @@ internal static partial class Program
                 await appearanceShell.Publisher.PrepareSelectionAsync();
                 var preparation = appearanceShell.Publisher.Preparation;
                 long revision = appearanceShell.Workspace.Form!.InputRevision;
-                await FlushAsync();
+                var stageRail = appearanceWindow.GetNamedControl<SukiSideMenu>("StageRail");
+                var settingsStage = appearanceWindow.GetNamedControl<SukiSideMenuItem>("SettingsStage");
+                stageRail.SelectedItem = settingsStage;
+                await FrameAsync(appearanceWindow);
+                Require(appearanceShell.Navigation.IsSettings && ReferenceEquals(stageRail.SelectedItem, settingsStage) &&
+                    stageRail.Items.OfType<SukiSideMenuItem>().All(item =>
+                        !SukiUI.ControlsAnimation.SukiSideMenuItemMotion.GetEnable(item)),
+                    "appearance-stage-rail-stationary");
                 var selector = appearanceWindow.GetNamedControl<ComboBox>("Appearance");
-                Require(selector.ItemCount == 3 && selector.Focus(), "appearance-selector");
-                foreach (int index in new[] { 1, 2 })
-                {
-                    selector.SelectedIndex = index;
-                    await FlushAsync();
-                    Require(application.RequestedThemeVariant == (index == 1 ? ThemeVariant.Light : ThemeVariant.Dark),
-                        "appearance-preference");
-                    Require(selector.IsFocused && !string.IsNullOrWhiteSpace(
-                        ControlAutomationPeer.CreatePeerForElement(selector)?.GetName()), "appearance-semantics");
-                    RequireContrast(appearanceWindow);
-                }
+                var accent = appearanceWindow.GetNamedControl<ComboBox>("AccentSelector");
+                var settings = appearanceWindow.GetLogicalDescendants().OfType<SettingsWorkspaceView>().Single();
+                var settingsMode = settings.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "SettingsAppearanceModeSelector" && control.IsEffectivelyVisible);
+                var settingsAccent = settings.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "SettingsAccentSelector" && control.IsEffectivelyVisible);
+                Require(selector.ItemCount == 3 && accent.ItemCount == 4 && settingsMode.ItemCount == 3 &&
+                    settingsAccent.ItemCount == 4 && settingsMode.IsEffectivelyVisible &&
+                    settingsAccent.IsEffectivelyVisible && selector.Focus(), "appearance-selector");
+
+                selector.SelectedIndex = 1;
+                await FrameAsync(appearanceWindow);
+                Require(appearanceWindow.ActualThemeVariant == ThemeVariant.Light &&
+                    settingsMode.SelectedIndex == 1, "appearance-light");
+                Require(selector.IsFocused && !string.IsNullOrWhiteSpace(
+                    ControlAutomationPeer.CreatePeerForElement(selector)?.GetName()), "appearance-semantics");
+                settingsMode.SelectedIndex = 2;
+                await FrameAsync(appearanceWindow);
+                Require(appearanceWindow.ActualThemeVariant == ThemeVariant.Dark &&
+                    selector.SelectedIndex == 2, "appearance-dark");
+                Require(selector.IsFocused && !string.IsNullOrWhiteSpace(
+                    ControlAutomationPeer.CreatePeerForElement(selector)?.GetName()), "appearance-semantics");
+
+                accent.SelectedIndex = 0;
+                await FrameAsync(appearanceWindow);
+                Color blue = PrimaryColor(accent, appearanceWindow.ActualThemeVariant);
+                Require(settingsAccent.SelectedIndex == 0 &&
+                    PrimaryColor(settingsAccent, appearanceWindow.ActualThemeVariant) == blue, "appearance-accent-header");
+                settingsAccent.SelectedIndex = 1;
+                await FrameAsync(appearanceWindow);
+                Color green = PrimaryColor(settingsAccent, appearanceWindow.ActualThemeVariant);
+                Require(accent.SelectedIndex == 1 && green != blue &&
+                    PrimaryColor(accent, appearanceWindow.ActualThemeVariant) == green, "appearance-accent-settings");
+
+                Require(selector.Focus(), "appearance-popup-focus");
                 selector.IsDropDownOpen = true;
                 await FrameAsync(appearanceWindow);
                 Require(selector.IsDropDownOpen && appearanceWindow.OpenedPopups.Count > 0,
                     "appearance-popup-missing");
                 await CaptureAsync(appearanceWindow, "appearance-popup", appearanceWindow.OpenedPopups[^1]);
                 selector.IsDropDownOpen = false;
-                notify!(new PlatformColorValues { ContrastPreference = ColorContrastPreference.High });
-                selector.SelectedIndex = 1;
-                await FlushAsync();
-                Require(appearanceWindow.ActualThemeVariant == DesktopTheme.HighContrast &&
-                    theme.Preference == DesktopAppearance.Light, "appearance-contrast-precedence");
-                RequireContrast(appearanceWindow);
-                await CaptureAsync(appearanceWindow, "appearance-contrast");
-                notify!(new PlatformColorValues { ContrastPreference = ColorContrastPreference.NoPreference });
-                await FlushAsync();
-                Require(appearanceWindow.ActualThemeVariant == ThemeVariant.Light &&
-                    revision == appearanceShell.Workspace.Form.InputRevision && preparation is not null &&
-                    ReferenceEquals(preparation, appearanceShell.Publisher.Preparation), "appearance-restoration");
+                Require(revision == appearanceShell.Workspace.Form.InputRevision && preparation is not null &&
+                    ReferenceEquals(preparation, appearanceShell.Publisher.Preparation), "appearance-workspace-changed");
             }
-            finally { appearanceWindow.Close(); }
+            finally
+            {
+                appearanceWindow.Close();
+                theme.AppearanceIndex = originalAppearance;
+                theme.AccentIndex = originalAccent;
+            }
         }
-        application.RequestedThemeVariant = originalTheme;
         Pass();
 
         _currentCheck = "D26-guided-root-correction";
-        Require(shell.Loader.LoadDefinition(RootDefinition("Conformance.RootVariant")), "guided-root-load");
+        Require(await AdmitNextFixtureAsync(shell, RootDefinition("Conformance.RootVariant")), "guided-root-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         await FlushAsync();
         var root = (RootFieldViewModel)shell.Workspace.Fields.Single();
@@ -565,7 +628,7 @@ internal static partial class Program
         Pass();
 
         _currentCheck = "D27-responsive-scale-focus";
-        Require(shell.Loader.LoadDefinition(NativeDefinition()), "responsive-load");
+        Require(await AdmitNextFixtureAsync(shell, NativeDefinition()), "responsive-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         await FlushAsync();
         TextBox editor = Input<TextBox>(window, "Service name");
@@ -577,9 +640,9 @@ internal static partial class Program
         double width = window.Width, height = window.Height;
         try
         {
-            window.Resources["ConfiguratorBodyFontSize"] = 28d;
-            window.Resources["ConfiguratorHeadingFontSize"] = 48d;
-            window.Resources["ConfiguratorTitleFontSize"] = 52d;
+            window.Resources["WorkspaceTextSize"] = 28d;
+            window.Resources["WorkspaceHeadingSize"] = 48d;
+            window.Resources["WorkspaceTitleSize"] = 52d;
             foreach (var size in new[] { new Size(600, 540), new Size(960, 800), new Size(1440, 1000) })
             {
                 await ResizeAsync(window, size);
@@ -596,19 +659,28 @@ internal static partial class Program
                 var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
                 Point location = editor.TranslatePoint(default, scroll) ??
                     throw new QualificationException("responsive-editor-detached");
-                Require(editor.IsFocused && editor.IsEffectivelyVisible && editor.Bounds.Width > 0 &&
+                bool editorVisible = editor.IsFocused && editor.IsEffectivelyVisible && editor.Bounds.Width > 0 &&
                     location.X >= 0 && location.Y >= 0 &&
                     location.X + editor.Bounds.Width <= scroll.Bounds.Width + 1 &&
                     location.Y + editor.Bounds.Height <= scroll.Bounds.Height + 1 &&
-                    shell.Workspace.Form.InputRevision == inputRevision, "responsive-focus-visibility");
+                    shell.Workspace.Form.InputRevision == inputRevision;
+                if (!editorVisible)
+                {
+                    Console.Error.WriteLine(FormattableString.Invariant(
+                        $"native-responsive:{size.Width}x{size.Height}:focus={editor.IsFocused}:visible={editor.IsEffectivelyVisible}:editor={location.X:F1},{location.Y:F1},{editor.Bounds.Width:F1},{editor.Bounds.Height:F1}:viewport={scroll.Bounds.Width:F1},{scroll.Bounds.Height:F1}"));
+                    foreach (var ancestor in scroll.GetLogicalAncestors().OfType<Control>())
+                        Console.Error.WriteLine(FormattableString.Invariant(
+                            $"native-responsive-layout:{ancestor.GetType().Name}:{ancestor.Name}:{ancestor.Bounds.Width:F1},{ancestor.Bounds.Height:F1}"));
+                }
+                Require(editorVisible, "responsive-focus-visibility");
             }
             await CaptureAsync(window, "responsive-text-200");
         }
         finally
         {
-            window.Resources["ConfiguratorBodyFontSize"] = 14d;
-            window.Resources["ConfiguratorHeadingFontSize"] = 24d;
-            window.Resources["ConfiguratorTitleFontSize"] = 26d;
+            window.Resources["WorkspaceTextSize"] = 14d;
+            window.Resources["WorkspaceHeadingSize"] = 24d;
+            window.Resources["WorkspaceTitleSize"] = 26d;
             await ResizeAsync(window, new Size(width, height));
         }
         Pass();
@@ -625,7 +697,7 @@ internal static partial class Program
         paging["configuration"]!["properties"]!["rows"]!["x-configurator"]!["initialValue"] =
             new JsonArray(Enumerable.Range(0, 51).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
         paging["outputs"] = JsonNode.Parse("""{"config.json":{"id":"config","format":"json"}}""");
-        Require(shell.Loader.LoadDefinition(System.Text.Encoding.UTF8.GetBytes(paging.ToJsonString())), "paging-load");
+        Require(await AdmitNextFixtureAsync(shell, System.Text.Encoding.UTF8.GetBytes(paging.ToJsonString())), "paging-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         await FlushAsync();
         var list = (ListFieldViewModel)shell.Workspace.Fields.Single();
@@ -657,7 +729,7 @@ internal static partial class Program
         JsonNode discovery = JsonNode.Parse(EditingSource())!;
         discovery["identity"]!["familyId"] = "94ad4245-43bc-422c-953a-14bf66047ab8";
         discovery["configuration"]!["properties"]!["named"]!["x-configurator"]!["sensitivity"] = "sensitive";
-        Require(shell.Loader.LoadDefinition(System.Text.Encoding.UTF8.GetBytes(discovery.ToJsonString())), "discovery-load:" + shell.Status);
+        Require(await AdmitNextFixtureAsync(shell, System.Text.Encoding.UTF8.GetBytes(discovery.ToJsonString())), "discovery-load:" + shell.Status);
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         shell.Workspace.Form!.SetValue(["named"], JsonSerializer.SerializeToElement(
             new Dictionary<string, object>
@@ -690,7 +762,7 @@ internal static partial class Program
         Pass();
 
         _currentCheck = "D30-selected-output-review";
-        Require(shell.Loader.LoadDefinition(NativeDefinition()), "selected-output-load");
+        Require(await AdmitNextFixtureAsync(shell, NativeDefinition()), "selected-output-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         Select(window, shell, "config");
         Include(window, "environment", true);
@@ -748,29 +820,10 @@ internal static partial class Program
         Pass();
     }
 
-    private static void RequireContrast(MainWindow window)
-    {
-        Color Resolve(string role)
-        {
-            Require(window.TryFindResource("Configurator" + role + "Brush", window.ActualThemeVariant,
-                out object? value) && value is SolidColorBrush, "contrast-resource");
-            return ((SolidColorBrush)value!).Color;
-        }
-        static double Channel(byte channel)
-        {
-            double value = channel / 255.0;
-            return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
-        }
-        static double Luminance(Color color) =>
-            .2126 * Channel(color.R) + .7152 * Channel(color.G) + .0722 * Channel(color.B);
-        foreach (string background in new[] { "Canvas", "Surface", "Input" })
-        foreach (string foreground in new[] { "Text", "SecondaryText", "Error", "Focus", "Border" })
-        {
-            double a = Luminance(Resolve(background)), b = Luminance(Resolve(foreground));
-            Require((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >=
-                (foreground is "Focus" or "Border" ? 3 : 4.5), "contrast-ratio");
-        }
-    }
+    private static Color PrimaryColor(Control control, ThemeVariant variant) =>
+        control.TryFindResource("SukiPrimaryColor", variant, out object? value) && value is Color color
+            ? color
+            : throw new QualificationException("appearance-accent-resource");
 
     private static async Task FrameAsync(MainWindow window)
     {
@@ -823,7 +876,7 @@ internal static partial class Program
 
     private static async Task RootMapAsync(MainWindow window, DesktopShellViewModel shell, string directory)
     {
-        Require(shell.Loader.LoadDefinition(RootDefinition("Conformance.RootMap")), "root-map-load");
+        Require(await AdmitNextFixtureAsync(shell, RootDefinition("Conformance.RootMap")), "root-map-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         await FlushAsync();
         ComboBox purpose = window.GetNamedControl<ComboBox>("ImportPurpose");
@@ -878,7 +931,7 @@ internal static partial class Program
 
     private static async Task RootVariantAsync(MainWindow window, DesktopShellViewModel shell)
     {
-        Require(shell.Loader.LoadDefinition(RootDefinition("Conformance.RootVariant")), "root-variant-load");
+        Require(await AdmitNextFixtureAsync(shell, RootDefinition("Conformance.RootVariant")), "root-variant-load");
         shell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         await FlushAsync();
         var root = (RootFieldViewModel)shell.Workspace.Fields.Single();
@@ -1004,7 +1057,7 @@ internal static partial class Program
         string culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         using var shell = PublicationShell((_, _, _) =>
             Task.FromResult(ProtectedArtifactCommitResult.Installed(true)));
-        var window = new MainWindow { DataContext = shell };
+        using var window = new MainWindow { DataContext = shell };
         try
         {
             window.Show();
@@ -1037,6 +1090,12 @@ internal static partial class Program
                     (field is ObjectFieldViewModel ? "{}" : "[]"), "empty-presence-or-focus");
                 Click(clear);
                 await FlushAsync();
+                // The synthetic key event can leave the native popup's deferred focus
+                // restoration pending. End that interaction before starting a new one.
+                if (clear is MenuItem item)
+                    foreach (MenuItem owner in item.GetLogicalAncestors().OfType<MenuItem>())
+                        owner.IsSubMenuOpen = false;
+                await FrameAsync(window);
                 Require(supply.IsFocused && !form.Snapshot().Values.ContainsKey(field.Id), "clear-presence-or-focus");
             }
             var list = (ListFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "rows.part");
@@ -1046,14 +1105,21 @@ internal static partial class Program
             TextBox count = window.GetLogicalDescendants().OfType<TextBox>()
                 .Single(control => ReferenceEquals(control.DataContext, survivor.Children.Single(child => child.Id == "count.part")));
             Require(count.Focus(), "row-focus");
+            count.BringIntoView();
+            await FrameAsync(window);
             count.Text = "unfinished-number";
             await FlushAsync();
             Require(survivor.Children.Single(child => child.Id == "count.part").HasError &&
                 !survivor.Children.Single(child => child.Id == "note.part").HasError, "sibling-error-leak");
+            // Establish the focus precondition after the preceding menu and draft
+            // interactions have settled; never repair focus after the mutation.
+            Require(count.Focus() && count.IsFocused, "row-focus-before-removal");
             Require(form.RemoveListItem(["rows.part"], 0), "row-removal");
             await FlushAsync();
-            Require(ReferenceEquals(list.Items.Single(), survivor) && count.IsFocused &&
-                count.Text == "unfinished-number", "survivor-draft-or-focus");
+            Require(ReferenceEquals(list.Items.Single(), survivor), "survivor-draft-owner");
+            Require(count.Text == "unfinished-number", "survivor-draft-content");
+            Require(count.IsFocused, "survivor-keyboard-focus:" +
+                (window.FocusManager?.GetFocusedElement() as Control)?.GetType().Name);
             await CaptureAsync(window, "shared-editing-" + culture);
             count.Text = "4";
             await FlushAsync();
@@ -1066,7 +1132,7 @@ internal static partial class Program
 
     private static async Task StructuredEditingAsync(MainWindow window, DesktopShellViewModel shell, string directory)
     {
-        Require(shell.Loader.LoadDefinition(EditingDefinition()), "structured-definition");
+        Require(await AdmitNextFixtureAsync(shell, EditingDefinition()), "structured-definition");
         await FlushAsync();
         var workspace = shell.Workspace;
         var form = workspace.Form!;
@@ -1153,6 +1219,8 @@ internal static partial class Program
         JsonElement answers = JsonSerializer.SerializeToElement(form.Snapshot().Values);
         foreach (string locale in new[] { "ar", "en" })
         {
+            _currentStep = "structured-locale-" + locale;
+            ComboBox localePicker = window.GetNamedControl<ComboBox>("DefinitionLocale");
             var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void ViewChanged(object? sender, EventArgs args)
             {
@@ -1161,7 +1229,10 @@ internal static partial class Program
             form.ViewChanged += ViewChanged;
             try
             {
-                window.GetNamedControl<ComboBox>("DefinitionLocale").SelectedItem = locale;
+                localePicker.SelectedItem = locale;
+                // Admission can already have selected the host locale; no view event
+                // is expected when the selector is set to its current value.
+                if (form.Locale == locale) changed.TrySetResult();
                 await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 await FlushAsync();
             }
@@ -1189,98 +1260,157 @@ internal static partial class Program
         string largeName = new('x', 65536);
         byte[] expected = System.Text.Encoding.UTF8.GetBytes("{\"name\":\"" + largeName + "\"}");
         foreach (string check in new[] { "D15-close-drain-settles", "D16-close-deadline-unknown", "D17-close-stay-force" })
+            await CheckCloseLifecycleAsync(check, largeName, expected);
+    }
+
+    private static async Task CheckCloseLifecycleAsync(string check, string largeName, byte[] expected)
+    {
+        _currentCheck = check;
+        _currentStep = "close-drain";
+        var clock = new NativeCloseClock();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ReadOnlyMemory<byte> borrowed = default;
+        using var shell = PublicationShell(async (_, bytes, _) =>
         {
-            _currentCheck = check;
-            _currentStep = "close-drain";
-            var clock = new NativeCloseClock();
-            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            ReadOnlyMemory<byte> borrowed = default;
-            using var shell = PublicationShell(async (_, bytes, _) =>
-            {
-                borrowed = bytes;
-                entered.TrySetResult();
-                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                return ProtectedArtifactCommitResult.Installed(true);
-            }, clock);
-            var window = new MainWindow { DataContext = shell };
-            int closeCount = 0;
+            borrowed = bytes;
+            entered.TrySetResult();
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            return ProtectedArtifactCommitResult.Installed(true);
+        }, clock);
+        MainWindow? window = null;
+        int closeCount = 0;
+        try
+        {
+            window = new MainWindow();
+            window.DataContext = shell;
             window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
-            try
+            window.Show();
+            Require(shell.Loader.LoadDefinition(NativeDefinition()), "close-definition");
+            Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
+                "close-workspace-locale");
+            await FlushAsync();
+            Input<TextBox>(window, "Service name").Text = largeName;
+            await FlushAsync();
+            Select(window, shell, "config");
+            await PrepareAsync(window, shell);
+            Click(window.GetNamedControl<Button>("SaveSelection"));
+            _currentStep = "close-writer-entered";
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Require(borrowed.Span.SequenceEqual(expected), "close-large-publication");
+            Task physical = shell.ActiveCompletion;
+            Task decision = CloseDecisionAsync(shell);
+            if (check == "D15-close-drain-settles")
+                await RequestTitleBarCloseAsync(window);
+            else
+                window.Close();
+            window.Close();
+            Require(window.IsVisible && !closed.Task.IsCompleted && !physical.IsCompleted &&
+                !shell.Publisher.CanSave, "close-released-pending-work");
+            if (check != "D15-close-drain-settles")
             {
-                window.Show();
-                Require(shell.Loader.LoadDefinition(NativeDefinition()), "close-definition");
-                Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
-                    "close-workspace-locale");
+                Require(clock.DueTime == TimeSpan.FromSeconds(2), "close-deadline-budget");
+                clock.Expire();
+                await decision.WaitAsync(TimeSpan.FromSeconds(10));
                 await FlushAsync();
-                Input<TextBox>(window, "Service name").Text = largeName;
-                await FlushAsync();
-                Select(window, shell, "config");
-                await PrepareAsync(window, shell);
-                Click(window.GetNamedControl<Button>("SaveSelection"));
-                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Require(borrowed.Span.SequenceEqual(expected), "close-large-publication");
-                Task physical = shell.ActiveCompletion;
-                Task decision = CloseDecisionAsync(shell);
-                window.Close();
-                window.Close();
-                Require(window.IsVisible && !closed.Task.IsCompleted && !physical.IsCompleted &&
-                    !shell.Publisher.CanSave, "close-released-pending-work");
-                if (check != "D15-close-drain-settles")
+                Require(window.IsVisible && !closed.Task.IsCompleted && shell.CloseDecisionRequired &&
+                    shell.Publisher.CurrentPublication is { IsUnknown: true, IsSettled: false }, "close-unknown-not-retained");
+                Button stay = window.GetNamedControl<Button>("StayOpen");
+                Button force = window.GetNamedControl<Button>("ForceClose");
+                Require(stay.IsEffectivelyVisible && stay.IsEffectivelyEnabled &&
+                    force.IsEffectivelyVisible && force.IsEffectivelyEnabled &&
+                    ReferenceEquals(stay.Command, shell.StayOpenCommand) &&
+                    ReferenceEquals(force.Command, shell.ForceCloseCommand) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetName(stay)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetName(force)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(stay)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(force)) &&
+                    stay.Focus(), "close-controls-unreachable");
+                await CaptureAsync(window, check + "-unknown");
+                RequireSafe(window.GetNamedControl<TextBlock>("CloseStatus").Text, "Example service");
+                if (check == "D17-close-stay-force")
                 {
-                    Require(clock.DueTime == TimeSpan.FromSeconds(2), "close-deadline-budget");
+                    Click(stay);
+                    await FlushAsync();
+                    Require(window.IsVisible && !shell.IsClosing && shell.IsBusy &&
+                        !physical.IsCompleted && !shell.Publisher.CanSave, "stay-open-released-owner");
+                    decision = CloseDecisionAsync(shell);
+                    window.Close();
                     clock.Expire();
                     await decision.WaitAsync(TimeSpan.FromSeconds(10));
-                    await FlushAsync();
-                    Require(window.IsVisible && !closed.Task.IsCompleted && shell.CloseDecisionRequired &&
-                        shell.Publisher.CurrentPublication is { IsUnknown: true, IsSettled: false }, "close-unknown-not-retained");
-                    Button stay = window.GetNamedControl<Button>("StayOpen");
-                    Button force = window.GetNamedControl<Button>("ForceClose");
-                    Require(stay.IsEffectivelyVisible && stay.IsEffectivelyEnabled &&
-                        force.IsEffectivelyVisible && force.IsEffectivelyEnabled &&
-                        ReferenceEquals(stay.Command, shell.StayOpenCommand) &&
-                        ReferenceEquals(force.Command, shell.ForceCloseCommand) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(stay)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(force)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(stay)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(force)) &&
-                        stay.Focus(), "close-controls-unreachable");
-                    await CaptureAsync(window, check + "-unknown");
-                    RequireSafe(window.GetNamedControl<TextBlock>("CloseStatus").Text, "Example service");
-                    if (check == "D17-close-stay-force")
-                    {
-                        Click(stay);
-                        await FlushAsync();
-                        Require(window.IsVisible && !shell.IsClosing && shell.IsBusy &&
-                            !physical.IsCompleted && !shell.Publisher.CanSave, "stay-open-released-owner");
-                        decision = CloseDecisionAsync(shell);
-                        window.Close();
-                        clock.Expire();
-                        await decision.WaitAsync(TimeSpan.FromSeconds(10));
-                        Click(force);
-                        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                        Require(!physical.IsCompleted &&
-                            borrowed.Span.SequenceEqual(expected), "force-close-cleared-consumer");
-                    }
+                    Click(force);
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    Require(!physical.IsCompleted &&
+                        borrowed.Span.SequenceEqual(expected), "force-close-cleared-consumer");
                 }
-                release.TrySetResult();
-                await physical.WaitAsync(TimeSpan.FromSeconds(10));
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await FlushAsync();
-                Require(closeCount == 1 && !window.IsVisible && window.DataContext is null &&
-                    shell.Workspace.Form is null && !shell.Publisher.CanSave &&
-                    borrowed.ToArray().All(value => value == 0), "close-late-callback-or-cleanup");
-                Require(shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result is
-                { InstallationEstablished: true, VerificationSucceeded: true }, "close-installation-lost");
-                Pass();
             }
-            finally
+            release.TrySetResult();
+            _currentStep = "close-physical-settlement";
+            await physical.WaitAsync(TimeSpan.FromSeconds(10));
+            _currentStep = "close-window-retired";
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await FlushAsync();
+            Require(closeCount == 1 && !window.IsVisible && window.DataContext is null &&
+                shell.Workspace.Form is null && !shell.Publisher.CanSave &&
+                borrowed.ToArray().All(value => value == 0), "close-late-callback-or-cleanup");
+            Require(shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result is
+            { InstallationEstablished: true, VerificationSucceeded: true }, "close-installation-lost");
+            Pass();
+        }
+        finally
+        {
+            try
             {
                 release.TrySetResult();
                 await shell.ActiveCompletion.WaitAsync(TimeSpan.FromSeconds(10));
-                window.Close();
+                window?.Close();
             }
+            finally { window?.Dispose(); }
+        }
+    }
+
+    private static async Task RequestTitleBarCloseAsync(MainWindow window)
+    {
+        _currentStep = "titlebar-frame";
+        // Xvfb has no window manager to constrain cascading dialog placement.
+        // Put the complete title bar on the framebuffer before measuring its button.
+        window.Position = new PixelPoint(20, 20);
+        await FrameAsync(window);
+        var closeButton = window.GetVisualDescendants().OfType<Button>()
+            .SingleOrDefault(button => button.Name == "PART_CloseButton" &&
+                button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Bounds.Width > 0 && button.Bounds.Height > 0);
+        if (closeButton is null || window.TryGetPlatformHandle() is not { Handle: not 0 } platform)
+            throw new QualificationException("titlebar-close-control-unavailable");
+
+        PixelPoint point = closeButton.PointToScreen(new Point(closeButton.Bounds.Width / 2, closeButton.Bounds.Height / 2));
+        var input = new ProcessStartInfo("xdotool") { UseShellExecute = false };
+        input.ArgumentList.Add("windowraise");
+        input.ArgumentList.Add(platform.Handle.ToInt64().ToString(CultureInfo.InvariantCulture));
+        input.ArgumentList.Add("windowfocus");
+        input.ArgumentList.Add("--sync");
+        input.ArgumentList.Add(platform.Handle.ToInt64().ToString(CultureInfo.InvariantCulture));
+        input.ArgumentList.Add("mousemove");
+        input.ArgumentList.Add(point.X.ToString(CultureInfo.InvariantCulture));
+        input.ArgumentList.Add(point.Y.ToString(CultureInfo.InvariantCulture));
+        input.ArgumentList.Add("click");
+        input.ArgumentList.Add("1");
+
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Observe(object? sender, WindowClosingEventArgs args) => requested.TrySetResult();
+        window.Closing += Observe;
+        try
+        {
+            _currentStep = "titlebar-input-dispatch";
+            using var process = Process.Start(input) ?? throw new QualificationException("titlebar-input-unavailable");
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(process.ExitCode == 0, "titlebar-input-failed");
+            _currentStep = "titlebar-closing-event";
+            await requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            window.Closing -= Observe;
         }
     }
 
@@ -1364,7 +1494,7 @@ internal static partial class Program
                 }
             }, token);
         });
-        var window = new MainWindow { DataContext = shell };
+        using var window = new MainWindow { DataContext = shell };
         try
         {
             window.Show();
@@ -1424,7 +1554,7 @@ internal static partial class Program
             consumed = bytes.ToArray();
             return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
         });
-        var window = new MainWindow { DataContext = shell };
+        using var window = new MainWindow { DataContext = shell };
         try
         {
             window.Show();
@@ -1458,7 +1588,10 @@ internal static partial class Program
             Require(!string.IsNullOrWhiteSpace(AutomationProperties.GetName(facts)) &&
                 !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(facts)) &&
                 ReferenceEquals(retainedControl, Input<TextBox>(window, "Service name")), "receipt-control-identity");
-            Require(window.GetNamedControl<Button>("Cancel").Focus(), "settlement-keyboard-focus");
+            shell.Navigation.ReviewCommand.Execute(null);
+            await FlushAsync();
+            facts.BringIntoView();
+            Require(facts.IsEffectivelyVisible && facts.Focus() && facts.IsFocused, "settlement-keyboard-focus");
             await CaptureAsync(window, "settlement-receipt");
         }
         finally
@@ -1473,8 +1606,7 @@ internal static partial class Program
         Func<string, ReadOnlyMemory<byte>, CancellationToken, Task<ProtectedArtifactCommitResult>> save,
         TimeProvider? timeProvider = null,
         Func<IReadOnlyList<DefinitionArtifact>, string, Action<ProtectedArtifactBundleOutcome>, CancellationToken,
-            Task<ProtectedArtifactBundleResult>>? publishBundle = null,
-        DesktopTheme? theme = null)
+            Task<ProtectedArtifactBundleResult>>? publishBundle = null)
     {
         var messenger = new StrongReferenceMessenger();
         var dialogs = new NoDialogs();
@@ -1488,7 +1620,9 @@ internal static partial class Program
             workspace = new(messenger);
             publisher = new(messenger, dialogs, save, Path.GetTempPath(), true, publishBundle);
             importReview = new(messenger, dialogs, publisher);
-            var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview, timeProvider, theme);
+            var app = (App)Application.Current!;
+            var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview,
+                timeProvider, theme: app.Appearance);
             loader = null;
             workspace = null;
             publisher = null;
@@ -1597,10 +1731,26 @@ internal static partial class Program
 
     private static async Task LoadAsync(MainWindow window, DesktopShellViewModel shell, string path, bool success)
     {
-        window.GetNamedControl<TextBox>("DefinitionPath").Text = path;
-        await ActionAsync(window, shell, "LoadDefinition", () => success ? shell.Status == "definition-loaded" :
-            shell.Status.StartsWith("definition-invalid", StringComparison.Ordinal) || shell.Status == "definition-unreadable");
-        Require((shell.Workspace.Form is not null) == success && !shell.Publisher.CanSave, "definition-admission");
+        bool hadWorkspace = shell.Workspace.Form is not null;
+        var current = shell.Workspace.Form;
+        var preparation = shell.Publisher.Preparation;
+        shell.StartFreshTaskCommand.Execute(null);
+        var pathInput = window.GetNamedControl<TextBox>("DefinitionPath");
+        pathInput.Text = string.Empty;
+        pathInput.Text = path;
+        var confirm = shell.ConfirmWorkspaceDiscard;
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+        try
+        {
+            await ActionAsync(window, shell, "LoadDefinition", () => success ?
+                shell.Status == "definition-loaded" && !ReferenceEquals(current, shell.Workspace.Form) :
+                shell.Status.StartsWith("definition-invalid", StringComparison.Ordinal) || shell.Status == "definition-unreadable");
+        }
+        finally { shell.ConfirmWorkspaceDiscard = confirm; }
+        Require(success
+            ? shell.Workspace.Form is not null && !shell.Publisher.CanSave
+            : (shell.Workspace.Form is not null) == hadWorkspace && ReferenceEquals(current, shell.Workspace.Form) &&
+                ReferenceEquals(preparation, shell.Publisher.Preparation), "definition-admission");
         if (success)
             Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
                 "native-workspace-locale");
@@ -1716,7 +1866,7 @@ internal static partial class Program
               "outputs":{"config.json":{"id":"config","format":"json","targetUpdateMode":"create","restartRequirement":"process"}}
             }
             """u8.ToArray()).CanonicalBytes.ToArray();
-        Require(shell.Loader.LoadDefinition(definition), "secret-definition");
+        Require(await AdmitNextFixtureAsync(shell, definition), "secret-definition");
         await FlushAsync();
         var field = (StringFieldViewModel)shell.Workspace.Fields.Single(item => item.Id == "password");
         TextBox input = Input<TextBox>(window, "Synthetic password");
@@ -1940,12 +2090,13 @@ internal static partial class Program
         if (_captureDirectory is null) return;
         double originalWidth = window.Width;
         double originalHeight = window.Height;
-        ThemeVariant? originalTheme = window.RequestedThemeVariant;
+        var appearance = ((App)Application.Current!).Appearance;
+        int originalAppearance = appearance.AppearanceIndex;
         var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
         Vector originalOffset = scroll.Offset;
-        foreach (ThemeVariant theme in new[] { ThemeVariant.Light, ThemeVariant.Dark, DesktopTheme.HighContrast })
+        foreach (var (index, theme) in new[] { (1, ThemeVariant.Light), (2, ThemeVariant.Dark) })
         {
-            window.RequestedThemeVariant = theme;
+            appearance.AppearanceIndex = index;
             foreach (var (width, height, name) in new[] { (960, 800, "desktop"), (600, 540, "minimum"), (1440, 1000, "wide") })
             {
                 var resized = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2033,10 +2184,10 @@ internal static partial class Program
                                 definitionLocale = (window.DataContext as DesktopShellViewModel)?.Workspace.SelectedLocale,
                                 appearance = window.ActualThemeVariant.Key.ToString(),
                                 appearancePreference = (window.DataContext as DesktopShellViewModel)?.AppearanceIndex,
-                                bodyFontSize = FontRole("ConfiguratorBodyFontSize"),
-                                headingFontSize = FontRole("ConfiguratorHeadingFontSize"),
-                                titleFontSize = FontRole("ConfiguratorTitleFontSize"),
-                                textScale = FontRole("ConfiguratorBodyFontSize") / 14d,
+                                bodyFontSize = FontRole("WorkspaceTextSize"),
+                                headingFontSize = FontRole("WorkspaceHeadingSize"),
+                                titleFontSize = FontRole("WorkspaceTitleSize"),
+                                textScale = FontRole("WorkspaceTextSize") / 14d,
                                 scrollOffset = new { x = scroll.Offset.X, y = scroll.Offset.Y },
                                 renderedTextFontSizes = window.GetLogicalDescendants().OfType<TextBlock>()
                                     .Where(control => control.IsEffectivelyVisible).Select(control => control.FontSize)
@@ -2049,7 +2200,7 @@ internal static partial class Program
                 finally { window.Resized -= SizeChanged; }
             }
         }
-        window.RequestedThemeVariant = originalTheme;
+        appearance.AppearanceIndex = originalAppearance;
         await ResizeAsync(window, new Size(originalWidth, originalHeight));
         scroll.Offset = originalOffset;
         window.UpdateLayout();

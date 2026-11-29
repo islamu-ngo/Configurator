@@ -39,6 +39,7 @@
   <data name="TransferReviewTitle" xml:space="preserve"><value>مراجعة القيم لإعادة استخدامها</value></data>
   <data name="TransferSwitchWithoutCopy" xml:space="preserve"><value>التبديل دون نسخ</value></data>
   <data name="TransferCancel" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="TransferPending" xml:space="preserve"><value>بانتظار اكتمال عملية مساحة العمل.</value></data>
   <data name="Settings" xml:space="preserve"><value>الإعدادات</value></data>
   <data name="OutputNotEvaluated" xml:space="preserve"><value>لم يُقيّم الاكتمال بعد</value></data>
   <data name="OutputPreparedComplete" xml:space="preserve"><value>مجهّز؛ المخرج مكتمل</value></data>
@@ -104,7 +105,6 @@
   <data name="AddEntryLabel" xml:space="preserve"><value>_إضافة إدخال</value></data>
   <data name="AddEntryName" xml:space="preserve"><value>إضافة إدخال إلى {0}</value></data>
   <data name="LocaleLabel" xml:space="preserve"><value>اللغة</value></data>
-  <data name="FollowLocaleDirectionLabel" xml:space="preserve"><value>اتباع اتجاه التعريف</value></data>
   <data name="ImportPurposeLabel" xml:space="preserve"><value>غرض قراءة الملف الموجود</value></data>
   <data name="CompareLabel" xml:space="preserve"><value>المقارنة مع هذا التعريف</value></data>
   <data name="FillFieldsLabel" xml:space="preserve"><value>تعبئة الحقول</value></data>
@@ -165,7 +165,6 @@
   <data name="ApplicationIdLabel" xml:space="preserve"><value>التطبيق:</value></data>
   <data name="Experience" xml:space="preserve"><value>تجربة التهيئة</value></data>
   <data name="OptionalEditors" xml:space="preserve"><value>إظهار المحررات الاختيارية</value></data>
-  <data name="RightToLeft" xml:space="preserve"><value>اتجاه من _اليمين إلى اليسار</value></data>
   <data name="Artifact" xml:space="preserve"><value>المخرج المعلن</value></data>
   <data name="FileName" xml:space="preserve"><value>اسم الملف الجديد</value></data>
   <data name="BundleOutputs" xml:space="preserve"><value>مخرجات الحزمة (اختر ملفاً أو أكثر)</value></data>
@@ -250,20 +249,13 @@
 بيانات الناشر ليست إثباتًا للثقة. التحضير المحلي لا يطبّق الإعداد.</value></data>
   <data name="ConfigurationContext" xml:space="preserve"><value>طريقة النشر ونطاق المكوّنات</value></data>
   <data name="ConfigurationContextHelp" xml:space="preserve"><value>اختر طريقة ونطاقاً متوافقين قبل التحرير. تتبع الجاهزية ووجهات الملفات هذه المكوّنات، ويؤدي تغيير النطاق إلى إبطال المخرجات المُحضّرة.</value></data>
-  <data name="DirectionLabel" xml:space="preserve"><value>الاتجاه</value></data>
-  <data name="DirectionAuto" xml:space="preserve"><value>اتجاه تلقائي</value></data>
-  <data name="DirectionLtr" xml:space="preserve"><value>من اليسار إلى اليمين</value></data>
-  <data name="DirectionRtl" xml:space="preserve"><value>من اليمين إلى اليسار</value></data>
   <data name="SettingsAppearanceTitle" xml:space="preserve"><value>المظهر</value></data>
-  <data name="SettingsAppearanceDescription" xml:space="preserve"><value>سمة الألوان لهذه الجلسة والتعامل مع التباين العالي للنظام.</value></data>
+  <data name="SettingsAppearanceDescription" xml:space="preserve"><value>اختر مظهر الجلسة ولون التمييز.</value></data>
   <data name="SettingsAppearanceSessionNote" xml:space="preserve"><value>تُطبّق خيارات المظهر فورًا في مساحة العمل هذه الجلسة وتعود إلى النظام عند إعادة التشغيل.</value></data>
-  <data name="SettingsContrastLabel" xml:space="preserve"><value>التباين العالي للنظام</value></data>
-  <data name="SettingsContrastActive" xml:space="preserve"><value>نشط — يتجاوز سمة الجلسة</value></data>
-  <data name="SettingsContrastInactive" xml:space="preserve"><value>غير نشط — يتبع مظهر الجلسة المختار</value></data>
-  <data name="SettingsLanguageTitle" xml:space="preserve"><value>اللغة والتخطيط</value></data>
-  <data name="SettingsLanguageDescription" xml:space="preserve"><value>لغة مساحة العمل واتجاه القراءة ثنائي الاتجاه دون فقدان الإجابات.</value></data>
+  <data name="SettingsLanguageTitle" xml:space="preserve"><value>اللغة والإعدادات المحلية</value></data>
+  <data name="SettingsLanguageDescription" xml:space="preserve"><value>غيّر لغة مساحة العمل دون فقدان الإجابات.</value></data>
   <data name="SettingsNoWorkspaceLocales" xml:space="preserve"><value>حمّل تعريفًا بلغات متعددة من مرحلة الفتح لتبديل لغة مساحة العمل.</value></data>
-  <data name="SettingsKeyboardTitle" xml:space="preserve"><value>لوحة المفاتيح ومربعات الحوار</value></data>
+  <data name="SettingsKeyboardTitle" xml:space="preserve"><value>لوحة المفاتيح والاختصارات</value></data>
   <data name="SettingsKeyboardDescription" xml:space="preserve"><value>اختصارات التنقل في سطح المكتب ومحددات الملفات المُدارة عبر الأنظمة.</value></data>
   <data name="SettingsShortcutsHelp" xml:space="preserve"><value>Ctrl+O (أو Cmd+O): الانتقال إلى الفتح والتركيز على مسار التعريف المحلي
 Ctrl+Enter (أو Cmd+Enter): الانتقال إلى المراجعة وتجهيز المخرجات المحددة
@@ -276,11 +268,6 @@ F7 / F8 / F9: الانتقال إلى المشكلة التالية أو الح�
 ?: عرض مرجع اختصارات لوحة المفاتيح
 Escape: إغلاق النافذة المنبثقة أو إلغاء العملية النشطة
 تستخدم محددات الملفات والمجلدات حوارات Avalonia المُدارة على X11 وWayland وmacOS وWindows.</value></data>
-  <data name="SettingsDensityLabel" xml:space="preserve"><value>كثافة التخطيط</value></data>
-  <data name="DensitySpacious" xml:space="preserve"><value>واسع</value></data>
-  <data name="DensityComfortable" xml:space="preserve"><value>مريح</value></data>
-  <data name="DensityCompact" xml:space="preserve"><value>مدمج</value></data>
-  <data name="DensityDense" xml:space="preserve"><value>كثيف</value></data>
   <data name="SettingsDefaultNamingLabel" xml:space="preserve"><value>تسمية الحقول الافتراضية</value></data>
   <data name="NamingHumanized" xml:space="preserve"><value>تسميات مقروءة</value></data>
   <data name="NamingTechnical" xml:space="preserve"><value>المفاتيح التقنية</value></data>
@@ -334,7 +321,7 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>عام</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>خاص / سري</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>يتيح العرض المتصل تحرير جميع الأقسام مباشرةً في مساحة العمل النشطة.</value></data>
-  <data name="SettingsPrivacyTitle" xml:space="preserve"><value>الخصوصية ومخرجات النظام</value></data>
+  <data name="SettingsPrivacyTitle" xml:space="preserve"><value>الخصوصية والنظام المضيف</value></data>
   <data name="SettingsPrivacyDescription" xml:space="preserve"><value>ضمانات الحفظ المحلي دون اتصال وقدرة الحفظ المحمي على هذا الجهاز.</value></data>
   <data name="SettingsPrivacyHelp" xml:space="preserve"><value>تبقى الإجابات في الذاكرة المحلية دون قياس خلفي أو تطبيق مباشر على التطبيق المستهدف. لا تُجلب روابط HTTPS الخارجية إلا بإجراء صريح من المستخدم مع حجب العناوين الخاصة والمحلية ومنع إعادة التوجيه وبحد أقصى 4 ميجابايت.</value></data>
   <data name="SettingsWorkstationHostLabel" xml:space="preserve"><value>قدرة الحفظ المحمي على هذا الجهاز</value></data>
@@ -400,20 +387,6 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="SecretApplyGenerated" xml:space="preserve"><value>تطبيق السر</value></data>
   <data name="SecretDialogCancelLabel" xml:space="preserve"><value>إلغاء</value></data>
   <data name="ReturnToConfigurationLabel" xml:space="preserve"><value>← العودة إلى الإعداد</value></data>
-  <data name="AppearanceLightHighContrast" xml:space="preserve"><value>تباين عالٍ فاتح</value></data>
-  <data name="AppearanceDarkHighContrast" xml:space="preserve"><value>تباين عالٍ داكن</value></data>
-  <data name="ThemePresetLabel" xml:space="preserve"><value>نمط السمة</value></data>
-  <data name="ThemePresetCustomName" xml:space="preserve"><value>لوحة مخصصة</value></data>
-  <data name="ThemeCustomNaturalLabel" xml:space="preserve"><value>اللون الأساسي (السطوح والخلفيات)</value></data>
-  <data name="ThemeCustomBrandLabel" xml:space="preserve"><value>لون العلامة (التمييز والتركيز)</value></data>
-  <data name="ThemeHueLabel" xml:space="preserve"><value>درجة اللون</value></data>
-  <data name="ThemeSaturationLabel" xml:space="preserve"><value>التشبع</value></data>
-  <data name="ThemeLightnessLabel" xml:space="preserve"><value>السطوع</value></data>
-  <data name="ThemeHexLabel" xml:space="preserve"><value>الرمز الست عشري</value></data>
-  <data name="ThemeResetCustomLabel" xml:space="preserve"><value>إعادة ضبط الألوان المخصصة</value></data>
-  <data name="ThemePreviewLabel" xml:space="preserve"><value>معاينة السمة مباشرة</value></data>
-  <data name="ThemePreviewSurfaceSample" xml:space="preserve"><value>معاينة تباين النص والسطح</value></data>
-  <data name="ThemePreviewAccentSample" xml:space="preserve"><value>تمييز محدد</value></data>
   <data name="DockResizeStartLabel" xml:space="preserve"><value>تغيير عرض شريط التنقل</value></data>
   <data name="DockResizeEndLabel" xml:space="preserve"><value>تغيير عرض اللوحة الجانبية</value></data>
   <data name="EndDockInspectorTab" xml:space="preserve"><value>المفتش (F2)</value></data>
@@ -457,4 +430,48 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="StatusCodeSelectionNonlocal" xml:space="preserve"><value>لا يُسمح إلا باختيار الملفات المحلية على هذا الجهاز.</value></data>
   <data name="StatusCodeRemoteError" xml:space="preserve"><value>لم يكتمل جلب المخطط عبر HTTPS.</value></data>
   <data name="StatusCodeStoreOpenFailed" xml:space="preserve"><value>تعذر فتح تعريف المتجر المدمج.</value></data>
+  <data name="AccentLabel" xml:space="preserve"><value>لون التمييز</value></data>
+  <data name="AccentBlue" xml:space="preserve"><value>أزرق</value></data>
+  <data name="AccentGreen" xml:space="preserve"><value>أخضر</value></data>
+  <data name="AccentRed" xml:space="preserve"><value>أحمر</value></data>
+  <data name="AccentOrange" xml:space="preserve"><value>برتقالي</value></data>
+  <data name="PublicationPending" xml:space="preserve"><value>بانتظار اكتمال كتابة الملف.</value></data>
+  <data name="SettingsBrowserDisplayHelp" xml:space="preserve"><value>استخدم تطبيق المتصفح إذا كنت تحتاج إلى خيارات التباين العالي أو كثافة العرض أو اتجاه التخطيط.</value></data>
+  <data name="WorkspaceRevisionConflict" xml:space="preserve"><value>تتعارض هذه المراجعة مع تعريف فُتح سابقًا في هذه الجلسة.</value></data>
+  <data name="WorkspaceAdmissionLimit" xml:space="preserve"><value>فُتحت ١٢٨ مراجعة مختلفة في هذه الجلسة. يمكنك متابعة العمل الحالي، لكن لا يمكنك فتح مراجعة جديدة في هذه الجلسة.</value></data>
+  <data name="WorkspaceDiscardDenied" xml:space="preserve"><value>تم الاحتفاظ بمساحة العمل الحالية.</value></data>
+  <data name="WorkspaceDiscardStale" xml:space="preserve"><value>تغيّرت مساحة العمل أثناء التبديل. راجع التغييرات ثم أعد المحاولة.</value></data>
+  <data name="KeepWorkspace" xml:space="preserve"><value>الاحتفاظ بمساحة العمل الحالية</value></data>
+  <data name="DiscardWorkspace" xml:space="preserve"><value>تجاهل التغييرات والتبديل</value></data>
+  <data name="DiscardWorkspaceQuestion" xml:space="preserve"><value>توجد تغييرات غير محفوظة. هل تريد متابعة العمل أم تجاهل التغييرات والتبديل؟</value></data>
+  <data name="WorkspaceIdentityFormat" xml:space="preserve"><value>{0} · المراجعة {1}</value></data>
+  <data name="WorkspaceFreshContext" xml:space="preserve"><value>إعداد محلي</value></data>
+  <data name="WorkspaceProfileContext" xml:space="preserve"><value>فُتح من ملف تعريف محفوظ</value></data>
+  <data name="WorkspaceChanged" xml:space="preserve"><value>تغييرات إعداد غير محفوظة</value></data>
+  <data name="SectionStatusUnresolved" xml:space="preserve"><value>يتطلب إعدادًا مسبقًا</value></data>
+  <data name="SectionStatusPending" xml:space="preserve"><value>بانتظار التقييم</value></data>
+  <data name="SectionFilterLabel" xml:space="preserve"><value>تصفية الأقسام</value></data>
+  <data name="SectionFilterAll" xml:space="preserve"><value>جميع الأقسام</value></data>
+  <data name="SectionFilterModified" xml:space="preserve"><value>الأقسام المعدّلة</value></data>
+  <data name="SectionOutsideFilter" xml:space="preserve"><value>القسم الحالي خارج نطاق التصفية.</value></data>
+  <data name="NextCorrectionHelp" xml:space="preserve"><value>انتقل إلى عنصر الإعداد التالي الذي يحتاج إلى مراجعة.</value></data>
+  <data name="EndDockDiffTab" xml:space="preserve"><value>الفروق</value></data>
+  <data name="ProfileDeviceRecipient" xml:space="preserve"><value>مفتاح الجهاز (حلقة مفاتيح النظام)</value></data>
+  <data name="ProfilePortableRecipient" xml:space="preserve"><value>عبارة مرور قابلة للنقل</value></data>
+  <data name="ProfileRecipientLabel" xml:space="preserve"><value>طريقة الاسترداد (غير متحققة)</value></data>
+  <data name="ReviewBlockers" xml:space="preserve"><value>أكمل عناصر الإعداد المعلّقة قبل تجهيز المخرجات.</value></data>
+  <data name="ReviewCorrect" xml:space="preserve"><value>الانتقال إلى مشكلة الإعداد</value></data>
+  <data name="EntryDefinitionRequired" xml:space="preserve"><value>اختر التعريف المطابق قبل استيراد إعداد أو فتح ملف تعريف محفوظ.</value></data>
+  <data name="ContinueWorkspace" xml:space="preserve"><value>متابعة مساحة العمل الحالية</value></data>
+  <data name="ReviewSaveBusy" xml:space="preserve"><value>انتظر انتهاء العملية الحالية قبل الحفظ.</value></data>
+  <data name="ReviewSaveUnavailable" xml:space="preserve"><value>الحفظ المحمي غير متاح على هذا المضيف. لن يُحفظ الناتج في ملف عادي بديل.</value></data>
+  <data name="ReviewSaveRequiresPreparation" xml:space="preserve"><value>جهّز الاختيار الحالي قبل الحفظ. تتطلب تغييرات المدخلات أو الوجهات إعادة التجهيز.</value></data>
+  <data name="WorkspaceEditHistory" xml:space="preserve"><value>سجل التعديلات</value></data>
+  <data name="ReviewBlockerCounts" xml:space="preserve"><value>المطلوب المفقود: {0} · غير الصالح: {1}</value></data>
+  <data name="CopyWorkspaceDigest" xml:space="preserve"><value>نسخ البصمة كاملة</value></data>
+  <data name="WorkspaceDigestHelp" xml:space="preserve"><value>تحدد البصمة محتوى التعريف المحمّل، لكنها لا تتحقق من هوية الناشر ولا تثبت موثوقيته.</value></data>
+  <data name="ProfileRecipientDraftHelp" xml:space="preserve"><value>يمكن تشفير المراجعة الجديدة بعبارة مرور واحدة قابلة للنقل ومفتاح جهاز واحد. لا تؤدي إضافة طريقة هنا إلى تغيير مراجعة محفوظة.</value></data>
+  <data name="ProfileAddDevice" xml:space="preserve"><value>إضافة طريقة الجهاز</value></data>
+  <data name="ProfileRemoveDevice" xml:space="preserve"><value>إزالة طريقة الجهاز</value></data>
+  <data name="ProfileTechnicalDetails" xml:space="preserve"><value>تفاصيل التشفير</value></data>
 </root>

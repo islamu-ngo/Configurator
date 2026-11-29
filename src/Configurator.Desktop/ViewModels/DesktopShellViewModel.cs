@@ -8,57 +8,33 @@ using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
 using Configurator.Presentation;
-using Configurator.Presentation.Theming;
-
-/// <summary>Selectable Event theme preset chip presented inside Desktop Appearance settings.</summary>
-public sealed partial class DesktopThemePresetItem : ObservableObject
-{
-    public DesktopThemePresetItem(string themeKey, string displayName, string naturalHex, string brandHex, bool isSelected)
-    {
-        ThemeKey = themeKey;
-        DisplayName = displayName;
-        NaturalHex = naturalHex;
-        BrandHex = brandHex;
-        _isSelected = isSelected;
-    }
-
-    public string ThemeKey { get; }
-    public string DisplayName { get; }
-    public string NaturalHex { get; }
-    public string BrandHex { get; }
-
-    [ObservableProperty]
-    private bool _isSelected;
-}
 
 /// <summary>Coordinates operation lifetime and status without owning field or artifact behavior.</summary>
 public sealed partial class DesktopShellViewModel : ObservableObject, IDisposable
 {
-    private enum DesktopEntryTask { Fresh, Import }
+    private enum DesktopEntryTask { Fresh, Import, SavedProfile }
 
     private readonly IMessenger _messenger;
     private readonly TimeProvider _timeProvider;
-    private readonly DesktopTheme? _theme;
-    private readonly DesktopThemePresetItem[] _themePresets;
-    private int _appearanceIndex;
-    private int _appearanceModeIndex;
-    private WorkspaceDensity _density = WorkspaceDensity.Comfortable;
+    private readonly DesktopSukiThemeService? _theme;
     private WorkspaceNamingMode _defaultNamingMode = WorkspaceNamingMode.Humanized;
-    private string _customNaturalHex = ThemePreference.DefaultNaturalHex;
-    private string _customBrandHex = ThemePreference.DefaultBrandHex;
-    private double _customNaturalHue;
-    private double _customNaturalSaturation;
-    private double _customNaturalLightness;
-    private double _customBrandHue;
-    private double _customBrandSaturation;
-    private double _customBrandLightness;
-    private bool _updatingThemeControls;
     private DesktopOperation? _activeOperation;
+    private DesktopOperation? _currentAdmission;
+    private readonly HashSet<DesktopOperation> _admissions = [];
+    private readonly Dictionary<(Guid Family, long Revision), Configurator.Core.ArtifactDigest> _admittedDefinitions = [];
+    private const int MaximumAdmittedDefinitions = 128;
     private TaskCompletionSource<bool>? _closeDecision;
     private Task<bool>? _closeTask;
     private long _generation;
     private bool _disposed;
     private DesktopEntryTask? _pendingEntryTask;
+    private DesktopEntryTask _openMode;
+    public bool IsFreshEntry => _openMode == DesktopEntryTask.Fresh;
+    public bool IsExistingEntry => _openMode == DesktopEntryTask.Import;
+    public bool IsProfileEntry => _openMode == DesktopEntryTask.SavedProfile;
+    public bool NeedsEntryDefinition => !IsFreshEntry && Workspace.Form is null;
+    public bool ShowEntryDefinitionSources => IsFreshEntry || Workspace.Form is null;
+    public bool ShowEntryProfile => IsProfileEntry && Workspace.Form is not null;
 
     [ObservableProperty]
     private bool _profileTaskExpanded;
@@ -66,6 +42,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     private bool _importTaskExpanded;
     private DesktopStatusGuidance _guidance = DesktopStatusGuidance.DefinitionRequired;
+    private readonly ISecretClipboardService? _clipboard;
 
     [ObservableProperty]
     private bool _isBusy;
@@ -94,49 +71,38 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     public DesktopShellViewModel(IMessenger messenger, DefinitionLoaderViewModel loader,
         FormWorkspaceViewModel workspace, ArtifactPublisherViewModel publisher,
-        DesktopImportReviewViewModel importReview, TimeProvider? timeProvider = null, DesktopTheme? theme = null,
+        DesktopImportReviewViewModel importReview, TimeProvider? timeProvider = null, DesktopSukiThemeService? theme = null,
         ISecretClipboardService? clipboard = null)
     {
         _messenger = messenger;
+        _clipboard = clipboard;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _theme = theme;
-        DesktopAppearance initialPreference = theme?.Preference ?? DesktopAppearance.System;
-        _appearanceModeIndex = (int)initialPreference;
-        _appearanceIndex = _appearanceModeIndex is >= 0 and <= 2 ? _appearanceModeIndex : 0;
-        string activeKey = theme?.ThemeKey ?? ThemePresetCatalog.DefaultThemeKey;
-        _themePresets = ThemePresetCatalog.All
-            .Select(preset => new DesktopThemePresetItem(
-                preset.ThemeKey,
-                preset.DisplayName,
-                preset.LightPalette.Background,
-                preset.LightPalette.Primary,
-                string.Equals(preset.ThemeKey, activeKey, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        SyncCustomSlidersFromHex(
-            theme?.CustomNaturalHex ?? ThemePreference.DefaultNaturalHex,
-            theme?.CustomBrandHex ?? ThemePreference.DefaultBrandHex);
-        if (_theme is not null)
-        {
-            _theme.HighContrastChanged += OnHighContrastChanged;
-            _theme.ThemeChanged += OnThemeChanged;
-        }
+        _theme = theme ?? (Avalonia.Application.Current as App)?.Appearance;
+        if (_theme is not null) _theme.PropertyChanged += OnAppearanceChanged;
         Loader = loader;
         Workspace = workspace;
         Navigation = new DesktopNavigationViewModel(workspace);
-        Inspector = new DesktopInspectorViewModel(workspace);
-        Inspector.PropertyChanged += OnInspectorPropertyChanged;
+        Inspector = new DesktopInspectorViewModel(workspace, clipboard);
         DocumentEditor = new DocumentEditorViewModel(workspace, Navigation, messenger);
         Publisher = publisher;
         ImportReview = importReview;
-        Profiles = new ProfileManagerViewModel(workspace, messenger);
+        Profiles = new ProfileManagerViewModel(workspace, messenger, dialogs: loader.StorageDialogs);
         messenger.Register<DesktopShellViewModel, OperationRequestedMessage>(this,
             static (root, message) => root.Begin(message));
         messenger.Register<DesktopShellViewModel, InputsInvalidatedMessage>(this,
             static (root, _) => root.Invalidate());
+        messenger.Register<DesktopShellViewModel, DefinitionPathEditedMessage>(this,
+            static (root, _) =>
+            {
+                root._currentAdmission?.Cancel();
+                if (root._activeOperation is not null) root.Invalidate();
+            });
         messenger.Register<DesktopShellViewModel, FormInputsChangedMessage>(this,
             static (root, _) => root.Invalidate());
-        messenger.Register<DesktopShellViewModel, DefinitionClearedMessage>(this,
-            static (root, _) => root.Invalidate());
+        messenger.Register<DesktopShellViewModel, AdmissionRequestedMessage>(this,
+            static (root, message) => message.Reply(root.BeginAdmission(message.CancellationToken)));
+        messenger.Register<DesktopShellViewModel, WorkspaceReplacementRequestedMessage>(this,
+            static (root, message) => message.Reply(root.ReplaceWorkspaceAsync(message)));
         messenger.Register<DesktopShellViewModel, StatusChangedMessage>(this, static (root, message) =>
         {
             if (!root._disposed && (message.Generation is null || message.Generation == root._generation))
@@ -166,6 +132,12 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
                 root.ImportTaskExpanded = true;
                 root._messenger.Send(new FocusRequestedMessage("SelectImport"));
             }
+            else if (root._pendingEntryTask == DesktopEntryTask.SavedProfile)
+            {
+                root.Navigation.OpenCommand.Execute(null);
+                root.ProfileTaskExpanded = true;
+                root._messenger.Send(new FocusRequestedMessage("ProfileDirectory"));
+            }
             root._pendingEntryTask = null;
         });
     }
@@ -178,177 +150,33 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     public ArtifactPublisherViewModel Publisher { get; }
     public DesktopImportReviewViewModel ImportReview { get; }
     public ProfileManagerViewModel Profiles { get; }
+    public string WorkspaceIdentity => Workspace.Form is { } form
+        ? Workspace.Strings.Format("WorkspaceIdentityFormat", form.Definition.Title, form.Definition.Revision)
+        : string.Empty;
+    public string WorkspaceDigestPreview => Workspace.Form is { } form
+        ? form.Definition.Digest.Value[..12] : string.Empty;
+
+    [RelayCommand]
+    private async Task CopyWorkspaceDigestAsync()
+    {
+        if (!_disposed && _clipboard is not null && Workspace.Form is { } form)
+            await _clipboard.CopyAsync(form.Definition.Digest.Value);
+    }
+    public string WorkspaceContext => Workspace.Form is { } form
+        ? form.Projection.ContextSummary?.Summary ?? Workspace.Strings.Read(form.Profile is null
+            ? "WorkspaceFreshContext" : "WorkspaceProfileContext")
+        : string.Empty;
     public int AppearanceIndex
     {
-        get => _appearanceIndex;
-        set
-        {
-            if (_disposed || value is < 0 or > 2) return;
-            if (_theme is not null) _theme.Preference = (DesktopAppearance)value;
-            SetProperty(ref _appearanceIndex, value);
-            if (_appearanceModeIndex != value)
-            {
-                _appearanceModeIndex = value;
-                OnPropertyChanged(nameof(AppearanceModeIndex));
-            }
-        }
+        get => _theme?.AppearanceIndex ?? 0;
+        set { if (!_disposed && _theme is not null) _theme.AppearanceIndex = value; }
+    }
+    public int AccentIndex
+    {
+        get => _theme?.AccentIndex ?? 0;
+        set { if (!_disposed && _theme is not null) _theme.AccentIndex = value; }
     }
 
-    public int AppearanceModeIndex
-    {
-        get => _appearanceModeIndex;
-        set
-        {
-            if (_disposed || value is < 0 or > 4 || value == _appearanceModeIndex) return;
-            _appearanceModeIndex = value;
-            if (_theme is not null) _theme.Preference = (DesktopAppearance)value;
-            OnPropertyChanged(nameof(AppearanceModeIndex));
-            if (value is >= 0 and <= 2 && _appearanceIndex != value)
-            {
-                _appearanceIndex = value;
-                OnPropertyChanged(nameof(AppearanceIndex));
-            }
-        }
-    }
-
-    public IReadOnlyList<DesktopThemePresetItem> ThemePresets => _themePresets;
-    public string ActiveThemeKey => _theme?.ThemeKey ?? ThemePresetCatalog.DefaultThemeKey;
-    public bool IsCustomPreset => string.Equals(ActiveThemeKey, ThemePresetCatalog.CustomThemeKey, StringComparison.OrdinalIgnoreCase);
-
-    public string CustomNaturalHex
-    {
-        get => _customNaturalHex;
-        set
-        {
-            string trimmed = (value ?? string.Empty).Trim();
-            if (_disposed || !SetProperty(ref _customNaturalHex, trimmed) || _updatingThemeControls) return;
-            if (HslColor.TryNormalizeHex(trimmed, out string normalized))
-            {
-                SyncCustomSlidersFromHex(normalized, _customBrandHex);
-                _theme?.SetCustomColors(normalized, _customBrandHex);
-            }
-        }
-    }
-
-    public string CustomBrandHex
-    {
-        get => _customBrandHex;
-        set
-        {
-            string trimmed = (value ?? string.Empty).Trim();
-            if (_disposed || !SetProperty(ref _customBrandHex, trimmed) || _updatingThemeControls) return;
-            if (HslColor.TryNormalizeHex(trimmed, out string normalized))
-            {
-                SyncCustomSlidersFromHex(_customNaturalHex, normalized);
-                _theme?.SetCustomColors(_customNaturalHex, normalized);
-            }
-        }
-    }
-
-    public double CustomNaturalHue
-    {
-        get => _customNaturalHue;
-        set { if (!_disposed && SetProperty(ref _customNaturalHue, Math.Clamp(value, 0, 360)) && !_updatingThemeControls) PushCustomNaturalFromSliders(); }
-    }
-
-    public double CustomNaturalSaturation
-    {
-        get => _customNaturalSaturation;
-        set { if (!_disposed && SetProperty(ref _customNaturalSaturation, Math.Clamp(value, 0, 100)) && !_updatingThemeControls) PushCustomNaturalFromSliders(); }
-    }
-
-    public double CustomNaturalLightness
-    {
-        get => _customNaturalLightness;
-        set { if (!_disposed && SetProperty(ref _customNaturalLightness, Math.Clamp(value, 0, 100)) && !_updatingThemeControls) PushCustomNaturalFromSliders(); }
-    }
-
-    public double CustomBrandHue
-    {
-        get => _customBrandHue;
-        set { if (!_disposed && SetProperty(ref _customBrandHue, Math.Clamp(value, 0, 360)) && !_updatingThemeControls) PushCustomBrandFromSliders(); }
-    }
-
-    public double CustomBrandSaturation
-    {
-        get => _customBrandSaturation;
-        set { if (!_disposed && SetProperty(ref _customBrandSaturation, Math.Clamp(value, 0, 100)) && !_updatingThemeControls) PushCustomBrandFromSliders(); }
-    }
-
-    public double CustomBrandLightness
-    {
-        get => _customBrandLightness;
-        set { if (!_disposed && SetProperty(ref _customBrandLightness, Math.Clamp(value, 0, 100)) && !_updatingThemeControls) PushCustomBrandFromSliders(); }
-    }
-
-    [RelayCommand]
-    public void SelectThemePreset(string? themeKey)
-    {
-        if (_disposed || string.IsNullOrWhiteSpace(themeKey)) return;
-        if (_theme is not null)
-        {
-            _theme.SelectPreset(themeKey);
-            SyncThemeStateFromTheme();
-        }
-        else
-        {
-            foreach (DesktopThemePresetItem item in _themePresets)
-                item.IsSelected = string.Equals(item.ThemeKey, themeKey, StringComparison.OrdinalIgnoreCase);
-            OnPropertyChanged(nameof(ActiveThemeKey));
-            OnPropertyChanged(nameof(IsCustomPreset));
-        }
-    }
-
-    [RelayCommand]
-    public void SelectCustomTheme()
-    {
-        if (_disposed) return;
-        if (_theme is not null)
-        {
-            _theme.SelectPreset(ThemePresetCatalog.CustomThemeKey);
-            SyncThemeStateFromTheme();
-        }
-        else
-        {
-            foreach (DesktopThemePresetItem item in _themePresets)
-                item.IsSelected = false;
-            OnPropertyChanged(nameof(ActiveThemeKey));
-            OnPropertyChanged(nameof(IsCustomPreset));
-        }
-    }
-
-    [RelayCommand]
-    public void ResetCustomTheme()
-    {
-        if (_disposed) return;
-        if (_theme is not null)
-            _theme.ResetCustomColors();
-        else
-            SyncCustomSlidersFromHex(ThemePreference.DefaultNaturalHex, ThemePreference.DefaultBrandHex);
-        SyncThemeStateFromTheme();
-    }
-    public WorkspaceDensity Density
-    {
-        get => _density;
-        set
-        {
-            if (_disposed || !Enum.IsDefined(value) || value == _density) return;
-            _density = value;
-            if (_theme is not null) _theme.Density = value;
-            else DesktopDensity.Apply(Avalonia.Application.Current, value);
-            Workspace.SetDensity(value);
-            OnPropertyChanged(nameof(Density));
-            OnPropertyChanged(nameof(DensityIndex));
-        }
-    }
-    public int DensityIndex
-    {
-        get => (int)_density;
-        set
-        {
-            if (value is >= 0 and <= 3) Density = (WorkspaceDensity)value;
-        }
-    }
     public WorkspaceNamingMode DefaultNamingMode
     {
         get => _defaultNamingMode;
@@ -382,129 +210,25 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     [RelayCommand]
     public void CloseShortcutsHelp() => ShortcutsDialogOpen = false;
+
+    [RelayCommand]
+    private Task SaveProfileTargetAsync() => Publisher.ArtifactId is { } artifact
+        ? Profiles.SaveTargetAsync(artifact, Publisher.OutputDirectory, Publisher.FileName)
+        : Task.CompletedTask;
     /// <summary>Physical settlement, including consumer-owned cleanup; cancellation alone never completes this task.</summary>
-    public Task ActiveCompletion => _activeOperation?.Completion ?? Task.CompletedTask;
+    public Task ActiveCompletion => Task.WhenAll(_admissions.Select(operation => operation.Completion)
+        .Append(_activeOperation?.Completion ?? Task.CompletedTask));
+    public bool HasPendingAdmission => _admissions.Count > 0;
+    internal Func<CancellationToken, Task<bool>>? ConfirmWorkspaceDiscard { get; set; }
     public bool IsCloseAuthorized { get; private set; }
     public string CloseMessage => Workspace.Strings.Read(CloseDecisionRequired ? "CloseUnknown" : "ClosePending");
     public bool CanForceClose => !_disposed && CloseDecisionRequired;
     public bool CanStayOpen => !_disposed && IsClosing;
     public string StatusHelp => Workspace.Strings.Read("Status" + _guidance);
     public string StatusDisplay => ResolveStatusDisplay(Status, Workspace.Strings);
-    public bool IsHighContrast => _theme?.IsHighContrast ?? false;
-    public string HighContrastStatus => Workspace.Strings.Read(IsHighContrast ? "SettingsContrastActive" : "SettingsContrastInactive");
-
-    private void OnHighContrastChanged(object? sender, EventArgs args)
+    private void OnAppearanceChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (_disposed) return;
-        OnPropertyChanged(nameof(IsHighContrast));
-        OnPropertyChanged(nameof(HighContrastStatus));
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs args)
-    {
-        if (!_disposed) SyncThemeStateFromTheme();
-    }
-
-    private void OnInspectorPropertyChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (!_disposed && args.PropertyName == nameof(DesktopInspectorViewModel.IsOpen))
-            Navigation.SyncInspectorOpen(Inspector.IsOpen);
-    }
-
-    private void SyncThemeStateFromTheme()
-    {
-        if (_theme is null) return;
-        string key = _theme.ThemeKey;
-        foreach (DesktopThemePresetItem item in _themePresets)
-            item.IsSelected = string.Equals(item.ThemeKey, key, StringComparison.OrdinalIgnoreCase);
-
-        int modeIndex = (int)_theme.Preference;
-        if (_appearanceModeIndex != modeIndex)
-        {
-            _appearanceModeIndex = modeIndex;
-            OnPropertyChanged(nameof(AppearanceModeIndex));
-        }
-        if (modeIndex is >= 0 and <= 2 && _appearanceIndex != modeIndex)
-        {
-            _appearanceIndex = modeIndex;
-            OnPropertyChanged(nameof(AppearanceIndex));
-        }
-
-        SyncCustomSlidersFromHex(_theme.CustomNaturalHex, _theme.CustomBrandHex);
-        OnPropertyChanged(nameof(ActiveThemeKey));
-        OnPropertyChanged(nameof(IsCustomPreset));
-        OnPropertyChanged(nameof(IsHighContrast));
-        OnPropertyChanged(nameof(HighContrastStatus));
-    }
-
-    private void SyncCustomSlidersFromHex(string naturalHex, string brandHex)
-    {
-        _updatingThemeControls = true;
-        try
-        {
-            if (HslColor.TryNormalizeHex(naturalHex, out string normNat) &&
-                HslColor.TryParseHex(normNat, out HslColor natHsl))
-            {
-                _customNaturalHex = normNat;
-                _customNaturalHue = Math.Round(natHsl.H, 1);
-                _customNaturalSaturation = Math.Round(natHsl.S, 1);
-                _customNaturalLightness = Math.Round(natHsl.L, 1);
-            }
-            if (HslColor.TryNormalizeHex(brandHex, out string normBrand) &&
-                HslColor.TryParseHex(normBrand, out HslColor brandHsl))
-            {
-                _customBrandHex = normBrand;
-                _customBrandHue = Math.Round(brandHsl.H, 1);
-                _customBrandSaturation = Math.Round(brandHsl.S, 1);
-                _customBrandLightness = Math.Round(brandHsl.L, 1);
-            }
-            OnPropertyChanged(nameof(CustomNaturalHex));
-            OnPropertyChanged(nameof(CustomBrandHex));
-            OnPropertyChanged(nameof(CustomNaturalHue));
-            OnPropertyChanged(nameof(CustomNaturalSaturation));
-            OnPropertyChanged(nameof(CustomNaturalLightness));
-            OnPropertyChanged(nameof(CustomBrandHue));
-            OnPropertyChanged(nameof(CustomBrandSaturation));
-            OnPropertyChanged(nameof(CustomBrandLightness));
-        }
-        finally
-        {
-            _updatingThemeControls = false;
-        }
-    }
-
-    private void PushCustomNaturalFromSliders()
-    {
-        string hex = HslColor.FromHsl(_customNaturalHue, _customNaturalSaturation, _customNaturalLightness).ToHex();
-        _updatingThemeControls = true;
-        try
-        {
-            _customNaturalHex = hex;
-            OnPropertyChanged(nameof(CustomNaturalHex));
-        }
-        finally
-        {
-            _updatingThemeControls = false;
-        }
-        _theme?.SetCustomColors(hex, _customBrandHex);
-        SyncThemeStateFromTheme();
-    }
-
-    private void PushCustomBrandFromSliders()
-    {
-        string hex = HslColor.FromHsl(_customBrandHue, _customBrandSaturation, _customBrandLightness).ToHex();
-        _updatingThemeControls = true;
-        try
-        {
-            _customBrandHex = hex;
-            OnPropertyChanged(nameof(CustomBrandHex));
-        }
-        finally
-        {
-            _updatingThemeControls = false;
-        }
-        _theme?.SetCustomColors(_customNaturalHex, hex);
-        SyncThemeStateFromTheme();
+        if (!_disposed) OnPropertyChanged(args.PropertyName);
     }
 
     private void SetStatus(string status, DesktopStatusGuidance guidance)
@@ -517,12 +241,19 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(FormWorkspaceViewModel.Form) or nameof(FormWorkspaceViewModel.HasChanges)
+            or nameof(FormWorkspaceViewModel.Strings))
+        {
+            OnPropertyChanged(nameof(WorkspaceIdentity));
+            OnPropertyChanged(nameof(WorkspaceDigestPreview));
+            OnPropertyChanged(nameof(WorkspaceContext));
+            NotifyOpenMode();
+        }
         if (args.PropertyName != nameof(FormWorkspaceViewModel.Strings)) return;
         Loader.SetLocale(Workspace.SelectedLocale);
         OnPropertyChanged(nameof(StatusHelp));
         OnPropertyChanged(nameof(StatusDisplay));
         OnPropertyChanged(nameof(CloseMessage));
-        OnPropertyChanged(nameof(HighContrastStatus));
     }
 
     private static string ResolveStatusDisplay(string? status, DesktopStrings strings)
@@ -538,6 +269,10 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             "definition-required" => "StatusCodeDefinitionRequired",
             "definition-loaded" => "StatusCodeDefinitionLoaded",
             "definition-invalid" => "StatusCodeDefinitionInvalid",
+            "definition-revision-conflict" => "WorkspaceRevisionConflict",
+            "definition-admission-limit" => "WorkspaceAdmissionLimit",
+            "workspace-discard-denied" => "WorkspaceDiscardDenied",
+            "workspace-discard-stale" => "WorkspaceDiscardStale",
             "definition-unreadable" => "StatusCodeDefinitionUnreadable",
             "path-empty" => "StatusCodePathEmpty",
             "load-cancelled" => "StatusCodeLoadCancelled",
@@ -576,7 +311,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             _ => null
         };
 
-        return resourceKey is not null ? strings.Read(resourceKey) : code.Replace('-', ' ');
+        return resourceKey is not null ? strings.Read(resourceKey) : string.Empty;
     }
 
     private void Begin(OperationRequestedMessage message)
@@ -601,6 +336,88 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             }, message.CancellationToken);
         operation = _activeOperation;
         message.Reply(_activeOperation);
+    }
+
+    private DesktopOperation? BeginAdmission(CancellationToken token)
+    {
+        if (_disposed || IsClosing || IsCloseAuthorized || token.IsCancellationRequested) return null;
+        DesktopOperation? previous = _currentAdmission;
+        DesktopOperation? operation = null;
+        operation = new DesktopOperation(_generation,
+            () => !_disposed && !IsClosing && ReferenceEquals(_currentAdmission, operation),
+            () =>
+            {
+                _admissions.Remove(operation!);
+                if (ReferenceEquals(_currentAdmission, operation)) _currentAdmission = null;
+                OnPropertyChanged(nameof(HasPendingAdmission));
+            }, token)
+        {
+            ExpectedForm = Workspace.Form,
+            ExpectedRevision = Workspace.Form?.InputRevision ?? 0
+        };
+        _currentAdmission = operation;
+        _admissions.Add(operation);
+        OnPropertyChanged(nameof(HasPendingAdmission));
+        previous?.Cancel();
+        return operation;
+    }
+
+    private async Task<bool> ReplaceWorkspaceAsync(WorkspaceReplacementRequestedMessage request)
+    {
+        bool IsReplacementCurrent() => ReferenceEquals(Workspace.Form, request.ExpectedForm) &&
+            (Workspace.Form?.InputRevision ?? 0) == request.ExpectedRevision &&
+            (request.IsSourceCurrent?.Invoke() ?? true);
+
+        if (!request.Operation.IsCurrent || !IsReplacementCurrent())
+            return false;
+
+        var definition = request.Candidate.Definition;
+        var key = (definition.FamilyId, definition.Revision);
+        bool CheckIdentity()
+        {
+            if (_admittedDefinitions.TryGetValue(key, out var digest))
+            {
+                if (digest == definition.Digest) return true;
+                SetStatus("definition-revision-conflict", DesktopStatusGuidance.DefinitionInvalid);
+                return false;
+            }
+            if (_admittedDefinitions.Count < MaximumAdmittedDefinitions) return true;
+            SetStatus("definition-admission-limit", DesktopStatusGuidance.General);
+            return false;
+        }
+
+        if (!CheckIdentity()) return false;
+        if (request.ExpectedForm?.HasWorkspaceChanges == true)
+        {
+            if (!request.Interactive || ConfirmWorkspaceDiscard is not { } confirm)
+            {
+                SetStatus("workspace-discard-denied", DesktopStatusGuidance.General);
+                return false;
+            }
+            if (!await confirm(request.Operation.Token))
+            {
+                if (request.Operation.IsCurrent) SetStatus("workspace-discard-denied", DesktopStatusGuidance.General);
+                return false;
+            }
+        }
+
+        return await request.Operation.TryCommitAsync(() =>
+        {
+            if (!IsReplacementCurrent())
+            {
+                SetStatus("workspace-discard-stale", DesktopStatusGuidance.General);
+                return false;
+            }
+            if (!CheckIdentity()) return false;
+
+            _admittedDefinitions.TryAdd(key, definition.Digest);
+            Invalidate();
+            Workspace.Replace(request.Candidate);
+            Loader.ObserveAdmittedDefinition(definition);
+            SetStatus("definition-loaded", DesktopStatusGuidance.General);
+            _messenger.Send(new FormFocusRequestedMessage());
+            return true;
+        });
     }
 
     private void SetOperationState(bool busy, string? kind)
@@ -633,6 +450,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     public void Cancel()
     {
         if (_disposed) return;
+        _currentAdmission?.Cancel(explicitlyRequested: true);
         Invalidate(explicitlyCancelled: true);
         SetStatus("operation-cancelled", DesktopStatusGuidance.Cancelled);
     }
@@ -643,6 +461,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void StartFreshTask()
     {
+        _openMode = DesktopEntryTask.Fresh;
+        NotifyOpenMode();
         _pendingEntryTask = DesktopEntryTask.Fresh;
         ImportTaskExpanded = false;
         ProfileTaskExpanded = false;
@@ -652,18 +472,41 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void UseExistingTask()
     {
+        _openMode = DesktopEntryTask.Import;
+        NotifyOpenMode();
         _pendingEntryTask = DesktopEntryTask.Import;
         ProfileTaskExpanded = false;
+        if (Workspace.Form is not null)
+        {
+            Navigation.Stage = DesktopWorkspaceStage.Review;
+            ImportTaskExpanded = true;
+            _pendingEntryTask = null;
+            _messenger.Send(new FocusRequestedMessage("SelectImport"));
+            return;
+        }
         FocusDefinitionPath();
     }
 
     [RelayCommand]
     private void OpenSavedProfileTask()
     {
-        _pendingEntryTask = null;
+        _openMode = DesktopEntryTask.SavedProfile;
+        _pendingEntryTask = Workspace.Form is null ? DesktopEntryTask.SavedProfile : null;
+        NotifyOpenMode();
         ImportTaskExpanded = false;
-        ProfileTaskExpanded = true;
-        _messenger.Send(new FocusRequestedMessage("ProfileDirectory"));
+        ProfileTaskExpanded = Workspace.Form is not null;
+        if (Workspace.Form is not null) _messenger.Send(new FocusRequestedMessage("ProfileDirectory"));
+        else FocusDefinitionPath();
+    }
+
+    private void NotifyOpenMode()
+    {
+        OnPropertyChanged(nameof(IsFreshEntry));
+        OnPropertyChanged(nameof(IsExistingEntry));
+        OnPropertyChanged(nameof(IsProfileEntry));
+        OnPropertyChanged(nameof(NeedsEntryDefinition));
+        OnPropertyChanged(nameof(ShowEntryDefinitionSources));
+        OnPropertyChanged(nameof(ShowEntryProfile));
     }
 
     [RelayCommand]
@@ -680,12 +523,11 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         if (_disposed || Workspace.Form is null) return;
         if (Navigation.IsEndDockOpen && Navigation.IsInspectorTabVisible)
         {
-            Inspector.Close();
+            Navigation.CloseDiagnostics();
         }
         else
         {
             Navigation.Stage = DesktopWorkspaceStage.Configure;
-            Inspector.IsOpen = true;
             Navigation.SelectInspectorTab();
         }
     }
@@ -695,7 +537,6 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     {
         if (_disposed || Workspace.Form is null) return;
         Navigation.Stage = DesktopWorkspaceStage.Configure;
-        Inspector.IsOpen = true;
         Navigation.SelectInspectorTab();
     }
 
@@ -704,16 +545,22 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     {
         if (_disposed || Workspace.Form is null) return;
         Navigation.Stage = DesktopWorkspaceStage.Configure;
-        Navigation.IsDocumentOpen = true;
         Navigation.SelectDocumentTab();
+    }
+
+    [RelayCommand]
+    public void SelectDiffTab()
+    {
+        if (_disposed || Workspace.Form is null) return;
+        Navigation.Stage = DesktopWorkspaceStage.Configure;
+        Navigation.SelectDiffTab();
     }
 
     [RelayCommand]
     public void CloseEndDock()
     {
         if (_disposed) return;
-        Inspector.Close();
-        Navigation.IsDocumentOpen = false;
+        Navigation.CloseDiagnostics();
     }
 
     [RelayCommand]
@@ -810,6 +657,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _closeDecision = decision;
         IsClosing = true;
+        foreach (DesktopOperation admission in _admissions.ToArray()) admission.Cancel();
         Invalidate();
         _closeTask = DrainForCloseAsync(settlement, decision);
         return _closeTask;
@@ -859,6 +707,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         decision.TrySetResult(false);
         CloseDecisionRequired = false;
         IsClosing = false;
+        foreach (DesktopOperation admission in _admissions.ToArray()) admission.Cancel();
         _messenger.Send(new FocusRequestedMessage("Cancel"));
     }
 
@@ -871,14 +720,9 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     public void Dispose()
     {
         Workspace.PropertyChanged -= WorkspaceChanged;
-        Inspector.PropertyChanged -= OnInspectorPropertyChanged;
-        if (_theme is not null)
-        {
-            _theme.HighContrastChanged -= OnHighContrastChanged;
-            _theme.ThemeChanged -= OnThemeChanged;
-        }
         if (_disposed) return;
         _disposed = true;
+        if (_theme is not null) _theme.PropertyChanged -= OnAppearanceChanged;
         _closeDecision?.TrySetResult(false);
         _closeDecision = null;
         CloseDecisionRequired = false;

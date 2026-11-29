@@ -85,7 +85,10 @@ public sealed class DesktopWorkflowReadinessTests
         switch (change)
         {
             case "edit": shell.Workspace.Form!.Fields[0].Text = "corrected"; break;
-            case "definition": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+            case "definition":
+                shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+                await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+                break;
             case "destination": shell.Publisher.OutputDirectory = directory.Path + "-synthetic-private-path"; break;
             case "cancel": shell.Cancel(); break;
             case "dispose": shell.Dispose(); break;

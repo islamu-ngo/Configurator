@@ -155,49 +155,158 @@ public sealed class DesktopSecretGeneratorDialogTests
 
     [Test]
     [NotInParallel]
+    public async Task CancelledSecretRequestDoesNotOpenOrChangeTheOwnerWorkspace()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var source = new CancellationTokenSource();
+            await source.CancelAsync();
+            int ownerRequests = 0;
+            var service = new AvaloniaSecretGeneratorDialogService(() =>
+            {
+                ownerRequests++;
+                return null;
+            });
+
+            var outcome = await service.OpenAsync(form, DefinitionPath.FromSegments(["password"]),
+                new DesktopStrings("en"), cancellationToken: source.Token);
+            return (outcome, ownerRequests, committed: form.Snapshot().Values.ContainsKey("password"));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+
+        await Assert.That(result.outcome).IsNull();
+        await Assert.That(result.ownerRequests).IsEqualTo(0);
+        await Assert.That(result.committed).IsFalse();
+    }
+
+    [Test]
+    [NotInParallel]
+    [Arguments("background-cancel")]
+    [Arguments("cancel-button")]
+    [Arguments("dialog-close")]
+    [Arguments("owner-close")]
+    public async Task DismissalClosesOwnedWindowAndRetiresItsPreview(string dismissal)
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var source = new CancellationTokenSource();
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                var service = new AvaloniaSecretGeneratorDialogService(() => owner);
+                var completion = service.OpenAsync(form, DefinitionPath.FromSegments(["password"]),
+                    new DesktopStrings("en"), cancellationToken: source.Token);
+                var dialog = owner.OwnedWindows.OfType<SecretGeneratorDialog>().Single();
+                var model = (SecretGeneratorDialogViewModel)dialog.DataContext!;
+                var preview = await model.GeneratePreviewAsync();
+                Dispatcher.UIThread.RunJobs();
+                var editor = dialog.GetNamedControl<TextBox>("GeneratedPreviewBox");
+                bool ownModal = dialog.IsVisible && !completion.IsCompleted && preview.Succeeded && model.HasPreview;
+                bool masked = editor.IsEffectivelyVisible && editor.PasswordChar != '\0' && dialog.Hosts.Count == 0;
+                switch (dismissal)
+                {
+                    case "background-cancel": await Task.Run(source.Cancel); break;
+                    case "cancel-button": dialog.GetNamedControl<Button>("CancelSecretGeneratorButton").Command!.Execute(null); break;
+                    case "dialog-close": dialog.Close(); break;
+                    case "owner-close": owner.Close(); break;
+                    default: throw new ArgumentOutOfRangeException(nameof(dismissal));
+                }
+                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10));
+                return (ownModal, masked, dismissed: result is null && owner.OwnedWindows.Count == 0,
+                    retired: dialog.DataContext is null && !model.HasPreview && model.PreviewText.Length == 0,
+                    unchanged: !form.Snapshot().Values.ContainsKey("password"));
+            }
+            finally { owner.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        await Assert.That(observed.ownModal).IsTrue();
+        await Assert.That(observed.masked).IsTrue();
+        await Assert.That(observed.dismissed).IsTrue();
+        await Assert.That(observed.retired).IsTrue();
+        await Assert.That(observed.unchanged).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task CancellationAlreadyRequestedOnAnotherThreadWinsBeforeApply()
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var source = new CancellationTokenSource();
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                var service = new AvaloniaSecretGeneratorDialogService(() => owner);
+                var completion = service.OpenAsync(form, DefinitionPath.FromSegments(["password"]),
+                    new DesktopStrings("en"), cancellationToken: source.Token);
+                var dialog = owner.OwnedWindows.OfType<SecretGeneratorDialog>().Single();
+                var model = (SecretGeneratorDialogViewModel)dialog.DataContext!;
+                if (!(await model.GeneratePreviewAsync()).Succeeded)
+                    throw new InvalidOperationException("The fixture did not generate a secret preview.");
+
+                // Keep the dispatcher occupied until cancellation has been requested,
+                // so its posted dialog callback cannot run before the Apply attempt.
+                var cancel = new Thread(source.Cancel);
+                cancel.Start();
+                if (!cancel.Join(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The cancellation thread did not finish.");
+
+                var applied = await model.ApplyAsync();
+                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10));
+                return (applied.Succeeded, cancelled: result is null,
+                    cleared: dialog.DataContext is null && !model.HasPreview && model.PreviewText.Length == 0,
+                    unchanged: !form.Snapshot().Values.ContainsKey("password"));
+            }
+            finally { owner.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        await Assert.That(observed.Succeeded).IsFalse();
+        await Assert.That(observed.cancelled).IsTrue();
+        await Assert.That(observed.cleared).IsTrue();
+        await Assert.That(observed.unchanged).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
     public async Task RealSecretGeneratorDialogGeneratesAppliesAndCancelsOnEscape()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopSecretGeneratorDialogTests));
-        try
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            var observed = await session.Dispatch(async () =>
-            {
-                using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
-                DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
-                using DefinitionSecretGeneratorSession generatorSession = form.CreateSecretGeneratorSession(passwordPath)!;
+            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
+            using DefinitionSecretGeneratorSession generatorSession = form.CreateSecretGeneratorSession(passwordPath)!;
 
-                using var viewModel = new SecretGeneratorDialogViewModel(form, generatorSession, new DesktopStrings("en"));
-                var dialog = new SecretGeneratorDialog { DataContext = viewModel };
-                var owner = new Window { Width = 900, Height = 700 };
-                owner.Show();
-                Dispatcher.UIThread.RunJobs();
+            using var viewModel = new SecretGeneratorDialogViewModel(form, generatorSession, new DesktopStrings("en"));
+            var dialog = new SecretGeneratorDialog { DataContext = viewModel };
+            var owner = new Window { Width = 900, Height = 700 };
+            owner.Show();
+            Dispatcher.UIThread.RunJobs();
 
-                Task<bool> dialogTask = dialog.ShowDialog<bool>(owner);
-                Dispatcher.UIThread.RunJobs();
+            Task<bool> dialogTask = dialog.ShowDialog<bool>(owner);
+            Dispatcher.UIThread.RunJobs();
 
-                await viewModel.GeneratePreviewAsync();
-                Dispatcher.UIThread.RunJobs();
-                bool previewGeneratedBeforeCommit = viewModel.HasPreview && !form.Snapshot().Values.ContainsKey("password");
+            await viewModel.GeneratePreviewAsync();
+            Dispatcher.UIThread.RunJobs();
+            bool previewGeneratedBeforeCommit = viewModel.HasPreview && !form.Snapshot().Values.ContainsKey("password");
 
-                // Escape closes and clears generated candidate without committing to form.
-                dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, "\x1b");
-                Dispatcher.UIThread.RunJobs();
-                bool escapeResult = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5));
-                bool snapshotCleanAfterEscape = !form.Snapshot().Values.ContainsKey("password") && !viewModel.HasPreview;
+            // Escape closes and clears generated candidate without committing to form.
+            dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, "\x1b");
+            Dispatcher.UIThread.RunJobs();
+            bool escapeResult = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5));
+            bool snapshotCleanAfterEscape = !form.Snapshot().Values.ContainsKey("password") && !viewModel.HasPreview;
 
-                owner.Close();
-                Dispatcher.UIThread.RunJobs();
-                return (previewGeneratedBeforeCommit, escapeResult, snapshotCleanAfterEscape);
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+            owner.Close();
+            Dispatcher.UIThread.RunJobs();
+            return (previewGeneratedBeforeCommit, escapeResult, snapshotCleanAfterEscape);
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
 
-            await Assert.That(observed.previewGeneratedBeforeCommit).IsTrue();
-            await Assert.That(observed.escapeResult).IsFalse();
-            await Assert.That(observed.snapshotCleanAfterEscape).IsTrue();
-        }
-        finally
-        {
-            await Task.Run(session.Dispose);
-        }
+        await Assert.That(observed.previewGeneratedBeforeCommit).IsTrue();
+        await Assert.That(observed.escapeResult).IsFalse();
+        await Assert.That(observed.snapshotCleanAfterEscape).IsTrue();
     }
 
     private sealed class RecordingClipboard : ISecretClipboardService

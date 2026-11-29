@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Configurator.Desktop.Views"
+    xmlns:res="using:Configurator.Desktop.Resources"
+    xmlns:store="using:Configurator.Presentation.Store"
+    x:Class="Configurator.Desktop.Views.StoreProjectDetailsView"
+    x:DataType="local:StoreProjectDetailsContent" x:CompileBindings="True"
+    Name="StoreProjectDetailsDialog" Width="620" MaxHeight="580">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+    <Grid Grid.Row="0" ColumnDefinitions="76,*,Auto" ColumnSpacing="12">
+      <Border Grid.Column="0" Classes="store-logo-tile">
+        <Panel>
+          <Image Width="74" Height="74" Stretch="Uniform"
+                 IsVisible="{Binding Card.HasIcon, FallbackValue=False}"
+                 Source="{Binding Card.IconBytes, Converter={x:Static res:StoreIconBitmapConverter.Instance}, FallbackValue={x:Null}}" />
+          <TextBlock Text="{Binding Card.Monogram, FallbackValue=''}"
+                     IsVisible="{Binding !Card.HasIcon, FallbackValue=False}"
+                     FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Panel>
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Strings[StoreDetailsTitle]}"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}" FontSize="{DynamicResource WorkspaceTextSize}" />
+        <TextBlock Text="{Binding Card.Name, FallbackValue=''}"
+                   FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Card.ApplicationId, FallbackValue=''}"
+                   Classes="code-font" Foreground="{DynamicResource WorkspaceMutedBrush}" />
+      </StackPanel>
+      <Button Grid.Column="2" Name="CloseStoreDetailsButton"
+              Content="{Binding Strings[StoreDetailsCloseLabel]}"
+              Command="{Binding CloseCommand}" VerticalAlignment="Top" Margin="0" />
+    </Grid>
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding Card.Description, FallbackValue=''}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Card.TagsDisplay, FallbackValue=''}"
+                   IsVisible="{Binding Card.HasTags, FallbackValue=False}"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+        <Border Classes="workspace-card" IsVisible="{Binding Card.HasIcon, FallbackValue=False}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding Strings[StoreDetailsLicenseLabel]}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Card.IconLicense, FallbackValue=''}" Classes="code-font" />
+            <TextBlock Text="{Binding Strings[StoreDetailsAttributionLabel]}" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding Card.IconAttribution, FallbackValue=''}"
+                       Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding Strings[StoreDetailsRevisionsHeading]}" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding Card.Project.Revisions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="store:DefinitionStoreRevision">
+              <Border Classes="workspace-card" Margin="0,0,0,6">
+                <StackPanel Spacing="2">
+                  <WrapPanel ItemSpacing="8">
+                    <TextBlock Text="{Binding Revision, StringFormat='Revision {0}'}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Publisher}" Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding Digest}" Classes="code-font"
+                             Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+    <WrapPanel Grid.Row="2" HorizontalAlignment="Right" ItemSpacing="8">
+      <Button Content="{Binding Strings[InspectProjectLabel]}"
+              Command="{Binding InspectCommand}"
+              CommandParameter="{Binding Card}" Margin="0" />
+      <Button Classes="active-stage"
+              Content="{Binding Strings[ConfigureProject]}"
+              Command="{Binding ConfigureCommand}"
+              CommandParameter="{Binding Card}" Margin="0" />
+    </WrapPanel>
+  </Grid>
+</UserControl>

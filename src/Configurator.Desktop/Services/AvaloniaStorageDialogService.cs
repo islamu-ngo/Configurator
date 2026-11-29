@@ -59,6 +59,7 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
         switch (kind)
         {
             case DesktopPathSelectionKind.OutputDirectory:
+            case DesktopPathSelectionKind.ProfileDirectory:
                 if (!storageProvider.CanPickFolder) return new(StorageSelectionStatus.Unavailable);
                 items = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
                 {

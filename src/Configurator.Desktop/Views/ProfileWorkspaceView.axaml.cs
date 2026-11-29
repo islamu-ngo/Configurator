@@ -1,14 +1,60 @@
 namespace Configurator.Desktop.Views;
 
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.VisualTree;
 using Configurator.Desktop.ViewModels;
 using Configurator.Presentation;
 
 public sealed partial class ProfileWorkspaceView : UserControl
 {
-    public ProfileWorkspaceView() => AvaloniaXamlLoader.Load(this);
+    private ProfileManagerViewModel? _subscribedProfiles;
+
+    public ProfileWorkspaceView()
+    {
+        AvaloniaXamlLoader.Load(this);
+        AttachedToVisualTree += (_, _) => BindProfiles();
+        DataContextChanged += (_, _) => BindProfiles();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            UnbindProfiles();
+            ClearCredentials();
+        };
+    }
+
+    private void BindProfiles()
+    {
+        UnbindProfiles();
+        ClearCredentials();
+        if (this.IsAttachedToVisualTree() && DataContext is DesktopShellViewModel shell)
+        {
+            _subscribedProfiles = shell.Profiles;
+            _subscribedProfiles.PropertyChanged += OnProfileSelectionChanged;
+        }
+    }
+
+    private void UnbindProfiles()
+    {
+        if (_subscribedProfiles is not null)
+            _subscribedProfiles.PropertyChanged -= OnProfileSelectionChanged;
+        _subscribedProfiles = null;
+    }
+
+    private void OnProfileSelectionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ProfileManagerViewModel.Directory)
+            or nameof(ProfileManagerViewModel.SelectedRevision) or nameof(ProfileManagerViewModel.SelectedRecipient))
+            ClearCredentials();
+    }
+
+    private void ClearCredentials()
+    {
+        if (this.FindControl<TextBox>("ProfilePassphrase") is { } passphrase) passphrase.Text = string.Empty;
+        if (this.FindControl<TextBox>("ProfileConfirmation") is { } confirmation) confirmation.Text = string.Empty;
+    }
 
     private string Take(string name)
     {
@@ -37,12 +83,6 @@ public sealed partial class ProfileWorkspaceView : UserControl
     private async void CompareProfile(object? sender, RoutedEventArgs args)
     {
         if (DataContext is DesktopShellViewModel shell) await shell.Profiles.CompareAsync();
-    }
-
-    private async void SaveTarget(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is DesktopShellViewModel shell && shell.Publisher.ArtifactId is { } artifact)
-            await shell.Profiles.SaveTargetAsync(artifact, shell.Publisher.OutputDirectory, shell.Publisher.FileName);
     }
 
     private async void CheckRecovery(object? sender, RoutedEventArgs args)

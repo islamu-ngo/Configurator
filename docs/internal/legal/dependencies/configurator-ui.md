@@ -1,9 +1,10 @@
 # Configurator UI Dependency Transfer Record
 
 > **Audience:** Maintainers and release reviewers
+> **Status:** Active dependency transfer record; Desktop distribution follow-up deferred
 > **Owner:** Platform/Ops
-> **Reviewed:** 2026-09-30
-> **Evidence:** Central package versions, generated target lockfiles and NuGet package metadata
+> **Last Verified:** 2026-11-29
+> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Desktop/packages.lock.json`
 
 ## Reviewed Components
 
@@ -60,6 +61,31 @@ The headless harness and its font dependency remain private test dependencies.
 Native release-contract tests reject both packages in a shipped target's
 dependency manifest. This record does not authorize moving test fonts into
 application assets or changing their upstream font terms.
+
+## Desktop SukiUI development hold
+
+The Desktop development graph pins `SukiUI` and resolves `SukiUI.Motion` at
+`7.0.2-nightly20261121.525`, pins `Material.Icons.Avalonia` at `3.0.2` with
+`Material.Icons` at `3.0.2`, and aligns `Avalonia.Themes.Simple` with Avalonia
+`12.1.6`. The product and its two Desktop harness locks record the exact
+NuGet content hashes. The library packages declare MIT; that declaration is
+not clearance for their embedded artwork, fonts, or icon vectors.
+
+**Development only; do not distribute a Desktop package with this closure.**
+`SukiUI.dll` contains the extractable Icons8 image
+`Content/Images/icons8-file-explorer-new-48.png`, SHA-256
+`0c3249eff3e91db5cd7830d42cc0119dbece86b8185683ca7202ae922bd60252`.
+The image matches the blob at SukiUI revision
+`f636e09dea8f950ab28da4d66b61d544fedbcdc5`. No asset-specific redistribution
+grant was verified. Local development retains the official artifact as-is;
+do not copy the image, substitute a fork, or treat a metadata check as clearance.
+
+The packaged fonts' own name tables identify Roboto Regular and Medium
+`2.137` as Apache-2.0 and the five Quicksand `3.006` faces as SIL OFL 1.1
+with reserved font name `Quicksand`. The exact Material Design Icons corpus
+and applicable terms, any remaining asset provenance, and reviewed notices
+must be reconciled before release along with the image. See the
+[Desktop provider responsibility assessment](../../../../islamic-value-sensitive-design/workstreams/i-vsd-desktop-sukiui-adoption.md#ivsd-f002--exact-dependency-and-embedded-asset-attribution).
 
 ## Source Register And Independent Design
 

@@ -11,12 +11,10 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Configurator.Desktop.Resources;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
-using Configurator.Presentation.Theming;
 
 public sealed class DesktopNavigationTests
 {
@@ -112,48 +110,43 @@ public sealed class DesktopNavigationTests
     [NotInParallel]
     public async Task LoadedDefinitionExposesNamedSectionsWithoutChangingDrafts()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopNavigationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                    var form = shell.Workspace.Form!;
-                    shell.Workspace.Fields.Single(field => field.Id == "mode").Text = "remote";
-                    var port = shell.Workspace.Fields.Single(field => field.Id == "port");
-                    port.Text = "unfinished-number";
-                    long revision = form.InputRevision;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var sections = window.FindNamedControl<ComboBox>("SectionSelector");
-                    return (sectionCount: sections?.ItemCount ?? 0,
-                        selected: sections?.SelectedItem is DesktopSectionViewModel selected &&
-                            !string.IsNullOrWhiteSpace(selected.Title) && sections.SelectionBoxItem is not null,
-                        revision: form.InputRevision == revision,
-                        sameEditor: ReferenceEquals(port, shell.Workspace.Fields.Single(field => field.Id == "port")),
-                        draft: port.Text,
-                        readyRequired: window.FindNamedControl<TextBlock>("ReadyRequiredCount")?.Text,
-                        expectedReady: form.Projection.ProgressSummary.ReadyRequired.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.sectionCount).IsEqualTo(1);
-            await Assert.That(result.selected).IsTrue();
-            await Assert.That(result.revision).IsTrue();
-            await Assert.That(result.sameEditor).IsTrue();
-            await Assert.That(result.draft).IsEqualTo("unfinished-number");
-            await Assert.That(result.readyRequired).IsEqualTo(result.expectedReady);
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                var form = shell.Workspace.Form!;
+                shell.Workspace.Fields.Single(field => field.Id == "mode").Text = "remote";
+                var port = shell.Workspace.Fields.Single(field => field.Id == "port");
+                port.Text = "unfinished-number";
+                long revision = form.InputRevision;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var sections = window.FindNamedControl<ComboBox>("SectionSelector");
+                return (sectionCount: sections?.ItemCount ?? 0,
+                    selected: sections?.SelectedItem is DesktopSectionViewModel selected &&
+                        !string.IsNullOrWhiteSpace(selected.Title) && sections.SelectionBoxItem is not null,
+                    revision: form.InputRevision == revision,
+                    sameEditor: ReferenceEquals(port, shell.Workspace.Fields.Single(field => field.Id == "port")),
+                    draft: port.Text,
+                    readyRequired: window.FindNamedControl<TextBlock>("ReadyRequiredCount")?.Text,
+                    expectedReady: form.Projection.ProgressSummary.ReadyRequired.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.sectionCount).IsEqualTo(1);
+        await Assert.That(result.selected).IsTrue();
+        await Assert.That(result.revision).IsTrue();
+        await Assert.That(result.sameEditor).IsTrue();
+        await Assert.That(result.draft).IsEqualTo("unfinished-number");
+        await Assert.That(result.readyRequired).IsEqualTo(result.expectedReady);
     }
 
     [Test]
-    public async Task SettingsStageRemainsReachableWithoutWorkspaceAndDirectionModeSyncsBidirectionally()
+    public async Task SettingsStageAndLanguageSectionRemainReachableWithoutWorkspace()
     {
         using var shell = DesktopTestContext.Root();
         using var navigation = new DesktopNavigationViewModel(shell.Workspace);
@@ -168,148 +161,125 @@ public sealed class DesktopNavigationTests
 
         navigation.SelectedSettingsSection = navigation.SettingsSections[1];
         await Assert.That(navigation.IsLanguageSettings).IsTrue();
-
-        shell.Workspace.DirectionModeIndex = 2;
-        await Assert.That(shell.Workspace.FollowLocaleDirection).IsFalse();
-        await Assert.That(shell.Workspace.IsRightToLeft).IsTrue();
-        await Assert.That(shell.Workspace.FlowDirection).IsEqualTo(Avalonia.Media.FlowDirection.RightToLeft);
-
-        shell.Workspace.DirectionModeIndex = 1;
-        await Assert.That(shell.Workspace.FollowLocaleDirection).IsFalse();
-        await Assert.That(shell.Workspace.IsRightToLeft).IsFalse();
-        await Assert.That(shell.Workspace.FlowDirection).IsEqualTo(Avalonia.Media.FlowDirection.LeftToRight);
-
-        shell.Workspace.DirectionModeIndex = 0;
-        await Assert.That(shell.Workspace.FollowLocaleDirection).IsTrue();
     }
 
     [Test]
     [NotInParallel]
     public async Task ExistingConfigurationEntryWaitsForDefinitionThenOpensImportWithoutReadingAFile()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopNavigationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    Button? fresh = window.FindNamedControl<Button>("StartFreshTask");
-                    Button? profile = window.FindNamedControl<Button>("OpenSavedProfileTask");
-                    fresh?.Command?.Execute(null);
-                    bool freshFocused = shell.FocusTarget == "DefinitionPath";
-                    profile?.Command?.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    bool profileFocused = shell.ProfileTaskExpanded && window.GetLogicalDescendants()
-                        .OfType<TextBox>().Any(control => control.Name == "ProfileDirectory" && control.IsFocused);
-                    Button? entry = window.FindNamedControl<Button>("UseExistingTask");
-                    entry?.Command?.Execute(null);
-                    bool loaded = shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    return (hasEntry: entry is not null && fresh is not null && profile is not null,
-                        freshFocused, profileFocused, loaded,
-                        stage: shell.Navigation.Stage, focus: shell.FocusTarget,
-                        focusedName: (window.FocusManager?.GetFocusedElement() as Control)?.Name,
-                        importVisible: window.FindNamedControl<Button>("SelectImport")?.IsEffectivelyVisible == true,
-                        importEnabled: window.FindNamedControl<Button>("SelectImport")?.IsEffectivelyEnabled == true,
-                        hasComparison: shell.Workspace.Form?.ImportComparison is not null);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.hasEntry).IsTrue();
-            await Assert.That(result.freshFocused).IsTrue();
-            await Assert.That(result.profileFocused).IsTrue();
-            await Assert.That(result.loaded).IsTrue();
-            await Assert.That(result.stage).IsEqualTo(DesktopWorkspaceStage.Review);
-            await Assert.That(result.focus).IsEqualTo("SelectImport");
-            await Assert.That(result.importVisible).IsTrue();
-            await Assert.That(result.importEnabled).IsTrue();
-            await Assert.That(result.focusedName).IsEqualTo("SelectImport");
-            await Assert.That(result.hasComparison).IsFalse();
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                Button? fresh = window.FindNamedControl<Button>("StartFreshTask");
+                Button? profile = window.FindNamedControl<Button>("OpenSavedProfileTask");
+                fresh?.Command?.Execute(null);
+                bool freshFocused = shell.FocusTarget == "DefinitionPath";
+                profile?.Command?.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                bool profileWaitsForDefinition = shell.NeedsEntryDefinition && !shell.ProfileTaskExpanded &&
+                    !shell.ShowEntryProfile && shell.ShowEntryDefinitionSources;
+                Button? entry = window.FindNamedControl<Button>("UseExistingTask");
+                entry?.Command?.Execute(null);
+                bool loaded = shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return (hasEntry: entry is not null && fresh is not null && profile is not null,
+                    freshFocused, profileWaitsForDefinition, loaded,
+                    stage: shell.Navigation.Stage, focus: shell.FocusTarget,
+                    focusedName: (window.FocusManager?.GetFocusedElement() as Control)?.Name,
+                    importVisible: window.FindNamedControl<Button>("SelectImport")?.IsEffectivelyVisible == true,
+                    importEnabled: window.FindNamedControl<Button>("SelectImport")?.IsEffectivelyEnabled == true,
+                    hasComparison: shell.Workspace.Form?.ImportComparison is not null);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.hasEntry).IsTrue();
+        await Assert.That(result.freshFocused).IsTrue();
+        await Assert.That(result.profileWaitsForDefinition).IsTrue();
+        await Assert.That(result.loaded).IsTrue();
+        await Assert.That(result.stage).IsEqualTo(DesktopWorkspaceStage.Review);
+        await Assert.That(result.focus).IsEqualTo("SelectImport");
+        await Assert.That(result.importVisible).IsTrue();
+        await Assert.That(result.importEnabled).IsTrue();
+        await Assert.That(result.focusedName).IsEqualTo("SelectImport");
+        await Assert.That(result.hasComparison).IsFalse();
     }
 
     [Test]
     [NotInParallel]
     public async Task ConstrainedSlotHostsCompactOrDocumentWithoutUnboundedWorkspaceScrollWhilePreservingRailAndUndo()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopNavigationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
-                var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                    var rail = window.GetNamedControl<ListBox>("SectionRail");
-                    double railWidth = rail.Bounds.Width;
+                var rail = window.GetNamedControl<ListBox>("SectionRail");
+                double railWidth = rail.Bounds.Width;
 
-                    var field = shell.Workspace.Fields.Single(item => item.Id == "name");
-                    field.Text = "Updated service";
-                    bool canUndoBefore = shell.Workspace.UndoCommand.CanExecute(null);
-                    shell.Workspace.UndoCommand.Execute(null);
-                    bool revertedByUndo = field.Text != "Updated service";
-                    bool canRedoAfter = shell.Workspace.RedoCommand.CanExecute(null);
-                    shell.Workspace.RedoCommand.Execute(null);
-                    bool restoredByRedo = field.Text == "Updated service";
+                var field = shell.Workspace.Fields.Single(item => item.Id == "name");
+                field.Text = "Updated service";
+                bool canUndoBefore = shell.Workspace.UndoCommand.CanExecute(null);
+                shell.Workspace.UndoCommand.Execute(null);
+                bool revertedByUndo = field.Text != "Updated service";
+                bool canRedoAfter = shell.Workspace.RedoCommand.CanExecute(null);
+                shell.Workspace.RedoCommand.Execute(null);
+                bool restoredByRedo = field.Text == "Updated service";
 
-                    long revBeforeNaming = shell.Workspace.Form!.InputRevision;
-                    shell.Workspace.ToggleNamingModeCommand.Execute(null);
-                    bool technicalNaming = shell.Workspace.NamingMode == Configurator.Presentation.WorkspaceNamingMode.Technical;
-                    bool revisionUnchanged = shell.Workspace.Form.InputRevision == revBeforeNaming;
+                long revBeforeNaming = shell.Workspace.Form!.InputRevision;
+                shell.Workspace.ToggleNamingModeCommand.Execute(null);
+                bool technicalNaming = shell.Workspace.NamingMode == Configurator.Presentation.WorkspaceNamingMode.Technical;
+                bool revisionUnchanged = shell.Workspace.Form.InputRevision == revBeforeNaming;
 
-                    shell.Navigation.LayoutMode = ConfigureLayoutMode.AllSections;
-                    shell.Workspace.Fields.Single(f => f.Id == "name").ClearCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                shell.Navigation.LayoutMode = ConfigureLayoutMode.AllSections;
+                shell.Workspace.Fields.Single(f => f.Id == "name").ClearCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                    var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
-                    var boundedSlot = window.FindNamedControl<Grid>("BoundedConfigureSlot");
-                    bool insideScroll = boundedSlot is not null &&
-                        Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(boundedSlot).Contains(scroll);
+                var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
+                var boundedSlot = window.FindNamedControl<Grid>("BoundedConfigureSlot");
+                bool insideScroll = boundedSlot is not null &&
+                    Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(boundedSlot).Contains(scroll);
 
-                    return (railWidth,
-                        canUndoBefore,
-                        revertedByUndo,
-                        canRedoAfter,
-                        restoredByRedo,
-                        technicalNaming,
-                        revisionUnchanged,
-                        boundedVisible: boundedSlot?.IsVisible == true,
-                        scrollHiddenInBounded: !scroll.IsVisible,
-                        outsideScroll: boundedSlot is not null && !insideScroll,
-                        finiteHeight: boundedSlot is not null && !double.IsPositiveInfinity(boundedSlot.Bounds.Height) && boundedSlot.Bounds.Height <= 820,
-                        hasThreeRows: boundedSlot?.RowDefinitions.Count == 3);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+                return (railWidth,
+                    canUndoBefore,
+                    revertedByUndo,
+                    canRedoAfter,
+                    restoredByRedo,
+                    technicalNaming,
+                    revisionUnchanged,
+                    boundedVisible: boundedSlot?.IsVisible == true,
+                    scrollHiddenInBounded: !scroll.IsVisible,
+                    outsideScroll: boundedSlot is not null && !insideScroll,
+                    finiteHeight: boundedSlot is not null && !double.IsPositiveInfinity(boundedSlot.Bounds.Height) && boundedSlot.Bounds.Height <= 820,
+                    persistentStatus: window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions").IsEffectivelyVisible);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-            await Assert.That(result.railWidth).IsBetween(240d, 460d);
-            await Assert.That(result.canUndoBefore).IsTrue();
-            await Assert.That(result.revertedByUndo).IsTrue();
-            await Assert.That(result.canRedoAfter).IsTrue();
-            await Assert.That(result.restoredByRedo).IsTrue();
-            await Assert.That(result.technicalNaming).IsTrue();
-            await Assert.That(result.revisionUnchanged).IsTrue();
-            await Assert.That(result.boundedVisible).IsTrue();
-            await Assert.That(result.scrollHiddenInBounded).IsTrue();
-            await Assert.That(result.outsideScroll).IsTrue();
-            await Assert.That(result.finiteHeight).IsTrue();
-            await Assert.That(result.hasThreeRows).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+        await Assert.That(result.railWidth).IsBetween(240d, 460d);
+        await Assert.That(result.canUndoBefore).IsTrue();
+        await Assert.That(result.revertedByUndo).IsTrue();
+        await Assert.That(result.canRedoAfter).IsTrue();
+        await Assert.That(result.restoredByRedo).IsTrue();
+        await Assert.That(result.technicalNaming).IsTrue();
+        await Assert.That(result.revisionUnchanged).IsTrue();
+        await Assert.That(result.boundedVisible).IsTrue();
+        await Assert.That(result.scrollHiddenInBounded).IsTrue();
+        await Assert.That(result.outsideScroll).IsTrue();
+        await Assert.That(result.finiteHeight).IsTrue();
+        await Assert.That(result.persistentStatus).IsTrue();
     }
 
     [Test]
@@ -318,261 +288,188 @@ public sealed class DesktopNavigationTests
     [Arguments("ar")]
     public async Task ErrorSummaryF7F8AndCtrlKFocusTargetsAndCtrlShiftETogglesDocumentDrawerWithoutEjectingAllSections(string locale)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopNavigationTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            shell.Workspace.SelectedLocale = locale;
+            var window = new MainWindow { DataContext = shell, Width = 1200, Height = 800 };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
-                shell.Workspace.SelectedLocale = locale;
-                var window = new MainWindow { DataContext = shell, Width = 1200, Height = 800 };
-                try
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                shell.Navigation.LayoutMode = ConfigureLayoutMode.AllSections;
+                shell.Workspace.Fields.Single(f => f.Id == "name").ClearCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                // Missing required validation surfaces ErrorSummary and preserves AllSections on F8.
+                bool valid = shell.Workspace.Validate();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                var errorBanner = window.FindNamedControl<Control>("ErrorSummaryBanner");
+                window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                window.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                Dispatcher.UIThread.RunJobs();
+                var layoutAfterF8 = shell.Navigation.LayoutMode;
+                var focusedAfterF8 = window.FocusManager?.GetFocusedElement() as Control;
+
+                // Ctrl+K opens DiscoveryOverlay and focuses ConfigurationSearch.
+                var cmdMod = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
+                window.RaiseEvent(new KeyEventArgs
                 {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                    RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.K,
+                    KeyModifiers = cmdMod,
+                    Source = window
+                });
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var discoveryOverlay = window.FindNamedControl<Control>("DiscoveryOverlay");
+                bool discoveryVisibleOnCtrlK = discoveryOverlay?.IsEffectivelyVisible == true;
 
-                    shell.Navigation.LayoutMode = ConfigureLayoutMode.AllSections;
-                    shell.Workspace.Fields.Single(f => f.Id == "name").ClearCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                // Ctrl+Shift+E opens docked Document tab without losing AllSections.
+                window.RaiseEvent(new KeyEventArgs
+                {
+                    RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.E,
+                    KeyModifiers = cmdMod | KeyModifiers.Shift,
+                    Source = window
+                });
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var docDrawer = window.FindNamedControl<Control>("DocumentDockPanel");
+                bool docDrawerOpen = docDrawer?.IsEffectivelyVisible == true;
+                window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = window });
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                bool docDrawerClosedOnEsc = docDrawer?.IsEffectivelyVisible != true;
 
-                    // Missing required validation surfaces ErrorSummary and preserves AllSections on F8.
-                    bool valid = shell.Workspace.Validate();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                // Toggle SetSectionReviewed via form & section model cleanly.
+                var section = shell.Navigation.SelectedSection!;
+                shell.Workspace.Form!.SetSectionReviewed(section.Id, true);
+                bool reviewedAfterSet = section.Coverage == Configurator.Presentation.SectionReviewCoverage.Reviewed;
 
-                    var errorBanner = window.FindNamedControl<Control>("ErrorSummaryBanner");
-                    window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
-                    window.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
-                    Dispatcher.UIThread.RunJobs();
-                    var layoutAfterF8 = shell.Navigation.LayoutMode;
-                    var focusedAfterF8 = window.FocusManager?.GetFocusedElement() as Control;
+                return (
+                    valid,
+                    hasErrorBanner: errorBanner?.IsEffectivelyVisible == true,
+                    layoutAfterF8,
+                    f8FocusedFieldControl: focusedAfterF8?.DataContext is FieldViewModel,
+                    discoveryVisibleOnCtrlK,
+                    docDrawerOpen,
+                    docDrawerClosedOnEsc,
+                    layoutAtEnd: shell.Navigation.LayoutMode,
+                    reviewedAfterSet);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-                    // Ctrl+K opens DiscoveryOverlay and focuses ConfigurationSearch.
-                    var cmdMod = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
-                    window.RaiseEvent(new KeyEventArgs
-                    {
-                        RoutedEvent = InputElement.KeyDownEvent,
-                        Key = Key.K,
-                        KeyModifiers = cmdMod,
-                        Source = window
-                    });
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var discoveryOverlay = window.FindNamedControl<Control>("DiscoveryOverlay");
-                    bool discoveryVisibleOnCtrlK = discoveryOverlay?.IsEffectivelyVisible == true;
-
-                    // Ctrl+Shift+E opens docked Document tab without losing AllSections.
-                    window.RaiseEvent(new KeyEventArgs
-                    {
-                        RoutedEvent = InputElement.KeyDownEvent,
-                        Key = Key.E,
-                        KeyModifiers = cmdMod | KeyModifiers.Shift,
-                        Source = window
-                    });
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var docDrawer = window.FindNamedControl<Control>("DocumentDockPanel");
-                    bool docDrawerOpen = docDrawer?.IsEffectivelyVisible == true;
-                    window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = window });
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    bool docDrawerClosedOnEsc = docDrawer?.IsEffectivelyVisible != true;
-
-                    // Toggle SetSectionReviewed via form & section model cleanly.
-                    var section = shell.Navigation.SelectedSection!;
-                    shell.Workspace.Form!.SetSectionReviewed(section.Id, true);
-                    bool reviewedAfterSet = section.Coverage == Configurator.Presentation.SectionReviewCoverage.Reviewed;
-
-                    return (
-                        valid,
-                        hasErrorBanner: errorBanner?.IsEffectivelyVisible == true,
-                        layoutAfterF8,
-                        f8FocusedFieldControl: focusedAfterF8?.DataContext is FieldViewModel,
-                        discoveryVisibleOnCtrlK,
-                        docDrawerOpen,
-                        docDrawerClosedOnEsc,
-                        layoutAtEnd: shell.Navigation.LayoutMode,
-                        reviewedAfterSet);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-            await Assert.That(result.valid).IsFalse();
-            await Assert.That(result.hasErrorBanner).IsTrue();
-            await Assert.That(result.layoutAfterF8).IsEqualTo(ConfigureLayoutMode.AllSections);
-            await Assert.That(result.f8FocusedFieldControl).IsTrue();
-            await Assert.That(result.discoveryVisibleOnCtrlK).IsTrue();
-            await Assert.That(result.docDrawerOpen).IsTrue();
-            await Assert.That(result.docDrawerClosedOnEsc).IsTrue();
-            await Assert.That(result.layoutAtEnd).IsEqualTo(ConfigureLayoutMode.AllSections);
-            await Assert.That(result.reviewedAfterSet).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+        await Assert.That(result.valid).IsFalse();
+        await Assert.That(result.hasErrorBanner).IsTrue();
+        await Assert.That(result.layoutAfterF8).IsEqualTo(ConfigureLayoutMode.AllSections);
+        await Assert.That(result.f8FocusedFieldControl).IsTrue();
+        await Assert.That(result.discoveryVisibleOnCtrlK).IsTrue();
+        await Assert.That(result.docDrawerOpen).IsTrue();
+        await Assert.That(result.docDrawerClosedOnEsc).IsTrue();
+        await Assert.That(result.layoutAtEnd).IsEqualTo(ConfigureLayoutMode.AllSections);
+        await Assert.That(result.reviewedAfterSet).IsTrue();
     }
 
     [Test]
     [NotInParallel]
-    public async Task InPlaceSettingsReturnsToConfigurationWithAnswersIntactAndAppliesEventPresetsAndCustomHsl()
+    public async Task InPlaceSettingsSharesAppearanceWithHeaderAndReturnsToConfigurationWithAnswersIntact()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopNavigationTests));
-        try
+        var observed = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var observed = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+
+            var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
+            try
             {
-                using var theme = new DesktopTheme(Application.Current!, _ => () => { });
-                var messenger = new CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger();
-                var dialogs = new NoDialogs();
-                using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
-                using var workspace = new FormWorkspaceViewModel(messenger);
-                using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new Configurator.Artifacts.ProtectedArtifactWriter());
-                using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
-                using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview, theme: theme);
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
-                try
+                var nameField = shell.Workspace.Fields.Single(f => f.Id == "name");
+                nameField.Text = "preserved-desktop-answer";
+                long revisionBefore = shell.Workspace.Form!.InputRevision;
+                var sectionBefore = shell.Navigation.SelectedSection;
+
+                shell.Navigation.SettingsCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                var modeSelector = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "SettingsAppearanceModeSelector" && control.IsEffectivelyVisible);
+                var headerMode = window.GetNamedControl<ComboBox>("Appearance");
+                var accentSelector = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "SettingsAccentSelector" && control.IsEffectivelyVisible);
+                var headerAccent = window.GetNamedControl<ComboBox>("AccentSelector");
+                bool selectorsVisible = modeSelector.IsEffectivelyVisible && accentSelector.IsEffectivelyVisible &&
+                    headerMode.IsEffectivelyVisible && headerAccent.IsEffectivelyVisible;
+                modeSelector.SelectedIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                bool darkSynced = headerMode.SelectedIndex == 2 && window.ActualThemeVariant == ThemeVariant.Dark;
+                headerMode.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                bool lightSynced = modeSelector.SelectedIndex == 1 && window.ActualThemeVariant == ThemeVariant.Light;
+                modeSelector.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                bool systemSynced = headerMode.SelectedIndex == 0 &&
+                    Application.Current!.RequestedThemeVariant == ThemeVariant.Default;
+                var accentColors = new List<Color>();
+                bool accentsSynced = true;
+                for (int step = 1; step <= 4; step++)
                 {
-                    window.Show();
-                    window.UpdateLayout();
+                    int index = step % 4;
+                    var (source, peer) = index == 0 ? (headerAccent, accentSelector) : (accentSelector, headerAccent);
+                    source.SelectedIndex = index;
                     Dispatcher.UIThread.RunJobs();
-
-                    var nameField = shell.Workspace.Fields.Single(f => f.Id == "name");
-                    nameField.Text = "preserved-desktop-answer";
-                    long revisionBefore = shell.Workspace.Form!.InputRevision;
-
-                    shell.Navigation.SettingsCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-
-                    var returnButton = window.FindNamedControl<Button>("ReturnToConfigurationButton");
-                    bool returnVisible = returnButton?.IsEffectivelyVisible == true;
-                    returnButton?.Command?.Execute(returnButton.CommandParameter);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-
-                    DesktopWorkspaceStage stageAfterReturn = shell.Navigation.Stage;
-                    string? answerAfterReturn = shell.Workspace.Form.Snapshot().Values["name"].GetString();
-                    long revisionAfterReturn = shell.Workspace.Form.InputRevision;
-
-                    shell.Navigation.SettingsCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-
-                    var modeSelector = window.FindNamedControl<ComboBox>("SettingsAppearanceModeSelector");
-                    var presetGallery = window.FindNamedControl<ItemsControl>("SettingsPresetGallery");
-                    var naturalHexBox = window.FindNamedControl<TextBox>("SettingsCustomNaturalHex");
-                    var brandHexBox = window.FindNamedControl<TextBox>("SettingsCustomBrandHex");
-
-                    int modeCount = modeSelector?.ItemCount ?? 0;
-                    int presetCount = presetGallery?.ItemCount ?? 0;
-
-                    var accentColors = new List<Color>();
-                    if (presetGallery is not null)
-                    {
-                        foreach (Button presetButton in presetGallery.GetVisualDescendants().OfType<Button>().Take(ThemePresetCatalog.All.Count))
-                        {
-                            presetButton.Command?.Execute(presetButton.CommandParameter);
-                            window.UpdateLayout();
-                            Dispatcher.UIThread.RunJobs();
-                            if (window.TryFindResource("ConfiguratorAccentBrush", window.ActualThemeVariant, out object? brush) &&
-                                brush is SolidColorBrush solid)
-                            {
-                                accentColors.Add(solid.Color);
-                            }
-                        }
-                    }
-
-                    if (naturalHexBox is not null && brandHexBox is not null)
-                    {
-                        naturalHexBox.Text = "#F4EFE6";
-                        brandHexBox.Text = "#0E7490";
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
-                    }
-
-                    Color? customAccent = window.TryFindResource("ConfiguratorAccentBrush", window.ActualThemeVariant, out object? customBrush) &&
-                        customBrush is SolidColorBrush customSolid
-                        ? customSolid.Color
-                        : null;
-
-                    if (modeSelector is { ItemCount: >= 5 })
-                    {
-                        modeSelector.SelectedIndex = 3; // Light High Contrast
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
-                    }
-                    ThemeVariant? lightHcVariant = window.ActualThemeVariant;
-                    Color? lightHcCanvas = window.TryFindResource("ConfiguratorCanvasBrush", window.ActualThemeVariant, out object? lhcCanvas) &&
-                        lhcCanvas is SolidColorBrush lhcCanvasBrush ? lhcCanvasBrush.Color : null;
-                    Color? lightHcText = window.TryFindResource("ConfiguratorTextBrush", window.ActualThemeVariant, out object? lhcText) &&
-                        lhcText is SolidColorBrush lhcTextBrush ? lhcTextBrush.Color : null;
-
-                    if (modeSelector is { ItemCount: >= 5 })
-                    {
-                        modeSelector.SelectedIndex = 4; // Dark High Contrast
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
-                    }
-                    ThemeVariant? darkHcVariant = window.ActualThemeVariant;
-
-                    return (
-                        returnVisible,
-                        stageAfterReturn,
-                        answerAfterReturn,
-                        revisionPreserved: revisionBefore == revisionAfterReturn,
-                        modeCount,
-                        presetCount,
-                        distinctPresetAccents: accentColors.Distinct().Count(),
-                        customApplied: customAccent is not null,
-                        lightHcDistinct: lightHcVariant is not null &&
-                            lightHcVariant != ThemeVariant.Light &&
-                            lightHcVariant != DesktopTheme.HighContrast &&
-                            string.Equals(lightHcVariant.Key?.ToString(), "ConfiguratorLightHighContrast", StringComparison.Ordinal),
-                        lightHcContrastOk: lightHcCanvas is not null && lightHcText is not null && Contrast(lightHcText.Value, lightHcCanvas.Value) >= 7.0,
-                        darkHcActive: darkHcVariant == DesktopTheme.HighContrast);
+                    accentsSynced &= peer.SelectedIndex == index;
+                    if (window.TryFindResource("SukiPrimaryColor", window.ActualThemeVariant, out object? value) &&
+                        value is Color color)
+                        accentColors.Add(color);
                 }
-                finally
-                {
-                    DesktopDensity.Apply(Application.Current, WorkspaceDensity.Comfortable);
-                    window.Close();
-                }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-            await Assert.That(observed.returnVisible).IsTrue();
-            await Assert.That(observed.stageAfterReturn).IsEqualTo(DesktopWorkspaceStage.Configure);
-            await Assert.That(observed.answerAfterReturn).IsEqualTo("preserved-desktop-answer");
-            await Assert.That(observed.revisionPreserved).IsTrue();
-            await Assert.That(observed.modeCount).IsEqualTo(5);
-            await Assert.That(observed.presetCount).IsGreaterThanOrEqualTo(ThemePresetCatalog.All.Count);
-            await Assert.That(observed.distinctPresetAccents).IsGreaterThanOrEqualTo(4);
-            await Assert.That(observed.customApplied).IsTrue();
-            await Assert.That(observed.lightHcDistinct).IsTrue();
-            await Assert.That(observed.lightHcContrastOk).IsTrue();
-            await Assert.That(observed.darkHcActive).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
-    }
+                var configure = window.FindNamedControl<SukiUI.Controls.SukiSideMenuItem>("ConfigureStage");
+                var rail = window.FindNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail");
+                bool returnVisible = configure?.IsEffectivelyVisible == true;
+                bool returnFocusedBeforeActivation = configure?.Focus() == true;
+                if (rail is not null) rail.SelectedItem = configure;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var focusedAfterReturn = window.FocusManager?.GetFocusedElement() as Control;
 
-    private static double Contrast(Color first, Color second)
-    {
-        static double Channel(byte channel)
-        {
-            double value = channel / 255.0;
-            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
-        }
-        static double Luminance(Color color) => 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
-        double a = Luminance(first), b = Luminance(second);
-        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
-    }
+                return (
+                    returnVisible,
+                    returnFocusedBeforeActivation,
+                    focusReturnedToConfigure: focusedAfterReturn is { Name: "ConfigureStage", IsEffectivelyVisible: true },
+                    stageAfterReturn: shell.Navigation.Stage,
+                    answerAfterReturn: shell.Workspace.Form.Snapshot().Values["name"].GetString(),
+                    revisionPreserved: revisionBefore == shell.Workspace.Form.InputRevision,
+                    sectionPreserved: sectionBefore is not null && ReferenceEquals(sectionBefore, shell.Navigation.SelectedSection),
+                    modeCount: modeSelector.ItemCount,
+                    accentCounts: (headerAccent.ItemCount, accentSelector.ItemCount),
+                    selectorsVisible, darkSynced, lightSynced, systemSynced, accentsSynced,
+                    distinctAccents: accentColors.Distinct().Count());
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-    private sealed class NoDialogs : Configurator.Desktop.Services.IStorageDialogService
-    {
-        public Task<Configurator.Desktop.Services.StorageSelection<Uri>> SelectAsync(DesktopPathSelectionKind kind, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new Configurator.Desktop.Services.StorageSelection<Uri>(Configurator.Desktop.Services.StorageSelectionStatus.Cancelled));
-        public Task<Configurator.Desktop.Services.StorageSelection<Configurator.Artifacts.BoundedFileInput>> ReadImportAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new Configurator.Desktop.Services.StorageSelection<Configurator.Artifacts.BoundedFileInput>(Configurator.Desktop.Services.StorageSelectionStatus.Cancelled));
+        await Assert.That(observed.returnVisible).IsTrue();
+        await Assert.That(observed.returnFocusedBeforeActivation).IsTrue();
+        await Assert.That(observed.focusReturnedToConfigure).IsTrue();
+        await Assert.That(observed.stageAfterReturn).IsEqualTo(DesktopWorkspaceStage.Configure);
+        await Assert.That(observed.answerAfterReturn).IsEqualTo("preserved-desktop-answer");
+        await Assert.That(observed.revisionPreserved).IsTrue();
+        await Assert.That(observed.sectionPreserved).IsTrue();
+        await Assert.That(observed.modeCount).IsEqualTo(3);
+        await Assert.That(observed.accentCounts).IsEqualTo((4, 4));
+        await Assert.That(observed.selectorsVisible).IsTrue();
+        await Assert.That((observed.darkSynced, observed.lightSynced, observed.systemSynced)).IsEqualTo((true, true, true));
+        await Assert.That(observed.accentsSynced).IsTrue();
+        await Assert.That(observed.distinctAccents).IsEqualTo(4);
     }
 }

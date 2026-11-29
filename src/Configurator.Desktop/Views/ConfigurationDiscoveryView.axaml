@@ -43,7 +43,7 @@
               Command="{Binding Navigation.SetDiscoveryFilterCommand}"
               CommandParameter="{x:Static p:DefinitionDiscoveryFilter.DeferredSecret}" />
     </WrapPanel>
-    <Border Classes="m3-surface-subtle" Padding="10" IsVisible="{Binding Navigation.HasDiscoveryCommands}">
+    <Border Padding="10" IsVisible="{Binding Navigation.HasDiscoveryCommands}">
       <StackPanel Spacing="6">
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="{Binding Workspace.Strings[CommandPaletteCloseLabel]}"
@@ -62,10 +62,10 @@
                 <StackPanel Spacing="2">
                   <WrapPanel Orientation="Horizontal" ItemSpacing="8">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding ShortcutHint}" Foreground="{DynamicResource ConfiguratorAccentBrush}"
+                    <TextBlock Text="{Binding ShortcutHint}" Foreground="{DynamicResource WorkspaceAccentBrush}"
                                IsVisible="{Binding ShortcutHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                   </WrapPanel>
-                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>
               </DockPanel>
             </DataTemplate>

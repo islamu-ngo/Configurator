@@ -2,19 +2,22 @@
 
 > **Audience:** Contributors | Maintainers | AI agents
 > **Kind:** Accepted decision
-> **Status:** Accepted 2026-11-23 product-owner direction; implementation, dependency admission and qualification remain planned (Desktop currently runs `Avalonia.Themes.Fluent` 12.1.6)
+> **Status:** Accepted 2026-11-23; SukiUI implemented and exercised on local Linux x64/X11. Distribution remains deferred.
 > **Owner:** Desktop
 > **Last Verified:** 2026-11-23
-> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Desktop/App.axaml`, `src/Configurator.Desktop/Resources/DesktopTheme.cs`, `src/Configurator.Desktop/Resources/DesktopDensity.cs`, `docs/internal/DESKTOP_CLIENT.md`, `docs/internal/PRODUCT_VISION.md`
-> **Review basis:** Product-owner decision on 2026-11-23 informed by source-free public ecosystem evaluation; no dependency, lockfile, code or runtime qualification changed in this documentation record.
+> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Desktop/App.axaml`, `src/Configurator.Desktop/Services/DesktopSukiThemeService.cs`, `docs/internal/DESKTOP_CLIENT.md`, `docs/internal/PRODUCT_VISION.md`
+> **Review basis:** Product-owner decision on 2026-11-23 and the local-development appearance cutover on 2026-11-29; package qualification remains separate.
 
 Date: 2026-11-23  
 Decision authority: Product Steward / Owner.  
-Implementation status: **Decision and documentation only.** `Configurator.Desktop` currently builds on `Avalonia 12.1.6` and `Avalonia.Themes.Fluent 12.1.6`. No `SukiUI` package reference, lockfile entry, notice update or code migration exists yet. Dependency admission (pinned version, restored lockfile closure, license verification and `THIRD-PARTY-NOTICES.md` / `docs/internal/legal/dependencies/configurator-ui.md` updates) and implementation planning remain separate next steps.
+Implementation status: **Development only.** SukiUI supplies the active theme;
+Desktop owns a single session preference and delegates the effective variant and
+accent to Avalonia and SukiUI. The [dependency record](../legal/dependencies/configurator-ui.md#desktop-sukiui-development-hold)
+records the exact pinned closure and unresolved bundled asset rights.
 
 ## Context
 
-`Configurator.Browser` uses `MudBlazor` (MIT) as a full-featured component library so Browser UI work can delegate control behavior, dialogs, drawers, notifications and visual polish instead of hand-building every widget. `Configurator.Desktop` currently uses Avalonia's baseline `Avalonia.Themes.Fluent` (`12.1.6`) with a local `DesignTokens.axaml` / `ThemePalettes.axaml` / `DesktopTheme` / `DesktopDensity` override layer. That baseline is functional, but delivering a modern, cohesive desktop UI/UX by hand-styling raw Fluent primitives creates ongoing UI maintenance overhead.
+`Configurator.Browser` uses `MudBlazor` (MIT) as a full-featured component library so Browser UI work can delegate control behavior, dialogs, drawers, notifications and visual polish instead of hand-building every widget. Before this decision, `Configurator.Desktop` used Avalonia's `Avalonia.Themes.Fluent` (`12.1.6`) with a local `DesignTokens.axaml` / `ThemePalettes.axaml` / `DesktopTheme` / `DesktopDensity` override layer. That baseline was functional, but hand-styling raw Fluent controls added ongoing UI maintenance.
 
 Two strategic realities govern how ISLAMU chooses a Desktop UI component library:
 
@@ -67,8 +70,8 @@ Public ecosystem evaluation conducted on **2026-11-23** against Avalonia 12 comp
 ## Relationship to existing Desktop records
 
 - **[Desktop workspace composition](ADR-desktop-workspace-composition.md):** Remains accepted for semantic workspace ownership (`Configurator.Presentation` / `Configurator.Artifacts` boundaries, non-destructive stage switching, stable editor projection identity and generation fencing). Its sentence tying appearance to the custom native high-contrast owner is superseded for the planned SukiUI direction by this ADR.
-- **[Desktop client contract](../DESKTOP_CLIENT.md) and [public Desktop guide](../../public/desktop.md):** Continue to document the currently shipped `Avalonia.Themes.Fluent 12.1.6` implementation accurately until the SukiUI implementation plan is authored and executed, with an explicit note linking this accepted planned direction.
-- **Dependency and legal records (`docs/internal/legal/dependencies/configurator-ui.md`, `THIRD-PARTY-NOTICES.md`):** Remain unchanged by this prose decision. Adding `SukiUI` to `Directory.Packages.props` during implementation requires native NuGet restore, lockfile hash verification, transitive dependency/license validation (`validate-dependency-license-policy.cs`) and notice updates.
+- **[Desktop client contract](../DESKTOP_CLIENT.md) and [public Desktop guide](../../public/desktop.md):** Document the implemented appearance and distinguish development source from qualified distribution.
+- **[Dependency and legal record](../legal/dependencies/configurator-ui.md):** Tracks exact restore identities and the distribution hold separately from this design decision.
 
 ## Consequences and implementation prerequisites
 

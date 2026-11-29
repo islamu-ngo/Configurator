@@ -21,7 +21,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     private IReadOnlyList<FieldViewModel> _fields = [];
     private IReadOnlyList<ExperienceChoiceViewModel> _experiences = [];
     private IReadOnlyList<ConfigurationContextChoice> _configurationChoices = [];
-    private WorkspaceDensity _density = WorkspaceDensity.Comfortable;
     private WorkspaceNamingMode _defaultNamingMode = WorkspaceNamingMode.Humanized;
     private string? _experienceLocale;
     private bool _disposed;
@@ -36,15 +35,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     [NotifyCanExecuteChangedFor(nameof(SwitchWithoutCopyCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelTransferCommand))]
     private bool _isBusy;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FlowDirection))]
-    [NotifyPropertyChangedFor(nameof(DirectionModeIndex))]
-    private bool _isRightToLeft;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FlowDirection))]
-    [NotifyPropertyChangedFor(nameof(DirectionModeIndex))]
-    private bool _followLocaleDirection = true;
-    partial void OnIsRightToLeftChanged(bool value) => FollowLocaleDirection = false;
 
     public FormWorkspaceViewModel(
         IMessenger messenger,
@@ -62,13 +52,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         CancelTransferCommand = new RelayCommand(() => CancelTransfer(null), static () => false);
         messenger.Register<FormWorkspaceViewModel, WorkspaceInvalidatedMessage>(this,
             static (workspace, _) => workspace.RetireTransfer());
-        messenger.Register<FormWorkspaceViewModel, DefinitionClearedMessage>(this,
-            static (workspace, _) => workspace.Replace(null));
-        messenger.Register<FormWorkspaceViewModel, DefinitionLoadedMessage>(this,
-            static (workspace, message) =>
-            {
-                workspace.Replace(new DefinitionFormModel(message.Definition));
-            });
         messenger.Register<FormWorkspaceViewModel, OperationStateMessage>(this,
             static (workspace, message) => workspace.IsBusy = message.IsBusy);
         messenger.Register<FormWorkspaceViewModel, FormValidationRequestedMessage>(this,
@@ -78,6 +61,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     }
 
     public DefinitionFormModel? Form => _form;
+    public bool HasChanges => _form?.HasWorkspaceChanges == true;
     internal event Action? TransferReviewRequested;
     public IReadOnlyList<ExperienceChoiceViewModel> OutputTasks => _outputTasks;
     public bool HasOutputTasks => OutputTasks.Count > 1;
@@ -256,7 +240,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     public IReadOnlyList<string> Locales => Form?.Definition.Locales ?? [];
     public Configurator.Desktop.Resources.DesktopStrings Strings => new(Form?.Locale);
     public string LocaleLabel => Strings.LocaleLabel;
-    public string FollowLocaleDirectionLabel => Strings.FollowLocaleDirectionLabel;
     public string? SelectedLocale
     {
         get => Form?.Locale;
@@ -278,33 +261,13 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             if (!_disposed) Form?.SetAllSectionsExpanded(value);
         }
     }
-    public FlowDirection FlowDirection => (FollowLocaleDirection
-        ? Form is null ? Strings.Culture.TextInfo.IsRightToLeft : Form.Direction == "rtl"
-        : IsRightToLeft)
+    public FlowDirection FlowDirection => (Form is null ? Strings.Culture.TextInfo.IsRightToLeft : Form.Direction == "rtl")
         ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-    public int DirectionModeIndex
-    {
-        get => FollowLocaleDirection ? 0 : IsRightToLeft ? 2 : 1;
-        set
-        {
-            if (_disposed || value is < 0 or > 2 || value == DirectionModeIndex) return;
-            if (value == 0)
-            {
-                FollowLocaleDirection = true;
-                return;
-            }
-            FollowLocaleDirection = false;
-            IsRightToLeft = value == 2;
-            OnPropertyChanged(nameof(DirectionModeIndex));
-            OnPropertyChanged(nameof(FlowDirection));
-        }
-    }
     public FieldViewModel? FirstError => Fields.FirstOrDefault(item => item.IsVisible && item.HasError);
     public FieldViewModel? FirstVisible => Fields.FirstOrDefault(item => item.IsVisible && item.IsRequired)
         ?? Fields.FirstOrDefault(item => item.IsVisible);
     public bool CanValidate => !_disposed && !IsBusy && Form is not null;
     public IRelayCommand ValidateCommand { get; }
-    public WorkspaceDensity Density => _density;
     public WorkspaceNamingMode DefaultNamingMode
     {
         get => _defaultNamingMode;
@@ -327,14 +290,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     public IRelayCommand UndoCommand { get; }
     public IRelayCommand RedoCommand { get; }
     public IRelayCommand ToggleNamingModeCommand { get; }
-
-    internal void SetDensity(WorkspaceDensity density)
-    {
-        if (_disposed || !Enum.IsDefined(density) || _density == density) return;
-        _density = density;
-        Form?.SetWorkspaceDensity(density);
-        OnPropertyChanged(nameof(Density));
-    }
 
     internal void RunOnUiContext(Action action)
     {
@@ -359,7 +314,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         NotifyPresentationState();
     }
 
-    private void Replace(DefinitionFormModel? form)
+    internal void Replace(DefinitionFormModel? form)
     {
         if (_form is not null)
         {
@@ -373,7 +328,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         _form = form;
         if (form is not null)
         {
-            form.SetWorkspaceDensity(_density);
             form.SetWorkspaceNamingMode(_defaultNamingMode);
         }
         _experiences = form?.DisplayExperiences.Select(experience =>
@@ -426,6 +380,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
 
     private void NotifyPresentationState()
     {
+        OnPropertyChanged(nameof(HasChanges));
         OnPropertyChanged(nameof(NamingMode));
         OnPropertyChanged(nameof(IsTechnicalNaming));
         OnPropertyChanged(nameof(CanUndo));
@@ -442,7 +397,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         RefreshConfigurationChoices();
         OnPropertyChanged(nameof(Strings));
         OnPropertyChanged(nameof(LocaleLabel));
-        OnPropertyChanged(nameof(FollowLocaleDirectionLabel));
         OnPropertyChanged(nameof(FirstError));
         OnPropertyChanged(nameof(FirstVisible));
     }

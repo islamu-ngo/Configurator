@@ -24,85 +24,80 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments(true)]
     public async Task OpenReviewFollowsLocaleWithoutReplacingSelectionOrConfirmationAuthority(bool masked)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopOutputGuidanceTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    var runtime = JsonNode.Parse(WorkflowDefinition(masked: masked))!.AsObject();
-                    runtime["configuration"]!["properties"]!["source"]!["title"] = "Source title";
-                    runtime["configuration"]!["properties"]!["target"]!["title"] = "Target title";
-                    runtime["localization"]!["translations"]!["ar"]!["overrides"] =
-                        JsonNode.Parse("""
-                        {"/configuration/properties/source/title":"المصدر",
-                         "/configuration/properties/target/title":"الوجهة"}
-                        """);
-                    window.Show();
-                    bool admitted = shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
-                    var form = shell.Workspace.Form!;
-                    form.EditValue(["source"], "Synthetic source");
-                    form.SelectOutput("identity");
-                    form.EditValue(["target"], "Synthetic destination");
-                    form.SelectOutput("settings");
-                    var export = form.CaptureOutputExportContext(form.InputRevision, ["settings"]);
-                    form.RecordOutputExport(export, ["settings"], DefinitionOutputDeliveryKind.NativeSaveVerified);
-                    var target = shell.Workspace.OutputTasks.Single(task => task.Id == "identity");
-                    shell.Workspace.OutputTask = target;
-                    var obsolete = shell.Workspace.ApplyTransferCommand;
-                    shell.Workspace.CancelTransferCommand.Execute(null);
-                    shell.Workspace.OutputTask = target;
-                    var row = shell.Workspace.TransferCandidates.Single();
-                    row.IsSelected = true;
-                    var current = shell.Workspace.ApplyTransferCommand;
-                    long revision = form.InputRevision;
-                    string answers = System.Text.Json.JsonSerializer.Serialize(form.Snapshot().Values);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                var runtime = JsonNode.Parse(WorkflowDefinition(masked: masked))!.AsObject();
+                runtime["configuration"]!["properties"]!["source"]!["title"] = "Source title";
+                runtime["configuration"]!["properties"]!["target"]!["title"] = "Target title";
+                runtime["localization"]!["translations"]!["ar"]!["overrides"] =
+                    JsonNode.Parse("""
+                    {"/configuration/properties/source/title":"المصدر",
+                     "/configuration/properties/target/title":"الوجهة"}
+                    """);
+                window.Show();
+                bool admitted = shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+                var form = shell.Workspace.Form!;
+                form.EditValue(["source"], "Synthetic source");
+                form.SelectOutput("identity");
+                form.EditValue(["target"], "Synthetic destination");
+                form.SelectOutput("settings");
+                var export = form.CaptureOutputExportContext(form.InputRevision, ["settings"]);
+                form.RecordOutputExport(export, ["settings"], DefinitionOutputDeliveryKind.NativeSaveVerified);
+                var target = shell.Workspace.OutputTasks.Single(task => task.Id == "identity");
+                shell.Workspace.OutputTask = target;
+                var obsolete = shell.Workspace.ApplyTransferCommand;
+                shell.Workspace.CancelTransferCommand.Execute(null);
+                shell.Workspace.OutputTask = target;
+                var row = shell.Workspace.TransferCandidates.Single();
+                row.IsSelected = true;
+                var current = shell.Workspace.ApplyTransferCommand;
+                long revision = form.InputRevision;
+                string answers = System.Text.Json.JsonSerializer.Serialize(form.Snapshot().Values);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                    shell.Workspace.SelectedLocale = "ar";
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var review = window.FindNamedControl<StackPanel>("TransferReview")!;
-                    var choice = review.GetLogicalDescendants().OfType<CheckBox>().Single();
-                    var apply = window.FindNamedControl<Button>("TransferApply")!;
-                    string expectedTitle = "المصدر → الوجهة — " + PresentationStrings.Get("TransferOverwrite", "ar");
-                    bool titleUpdated = AutomationProperties.GetName(choice) == expectedTitle &&
-                        choice.GetLogicalDescendants().OfType<TextBlock>().Any(text => text.Text == expectedTitle);
-                    bool applyUpdated = Equals(apply.Content, PresentationStrings.Get("TransferApplyAndSwitch", "ar")) &&
-                        AutomationProperties.GetName(apply) == PresentationStrings.Get("TransferApplyAndSwitch", "ar");
-                    bool previewUpdated = review.GetLogicalDescendants().OfType<TextBlock>().Any(text =>
-                        text.Text == (masked ? PresentationStrings.Get("TransferMasked", "ar") : "Synthetic source"));
-                    bool selectionPreserved = ReferenceEquals(row, shell.Workspace.TransferCandidates.Single()) &&
-                        choice.IsChecked == true && row.IsSelected;
-                    bool authorityPreserved = ReferenceEquals(current, shell.Workspace.ApplyTransferCommand) &&
-                        current.CanExecute(null) && !obsolete.CanExecute(null);
-                    obsolete.Execute(null);
-                    bool unchanged = shell.Workspace.HasTransferReview && form.InputRevision == revision &&
-                        System.Text.Json.JsonSerializer.Serialize(form.Snapshot().Values) == answers;
-                    bool exported = form.OutputWorkflow.Tasks.Single(task => task.Option == "settings").Status ==
-                        DefinitionOutputExportStatus.ExportedCurrent;
-                    current.Execute(null);
-                    return (admitted, titleUpdated, applyUpdated, previewUpdated, selectionPreserved,
-                        authorityPreserved, unchanged, exported,
-                        applied: ReadTarget(form) == "Synthetic source" && form.InputRevision == revision + 1);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.admitted).IsTrue();
-            await Assert.That(result.titleUpdated).IsTrue();
-            await Assert.That(result.applyUpdated).IsTrue();
-            await Assert.That(result.previewUpdated).IsTrue();
-            await Assert.That(result.selectionPreserved).IsTrue();
-            await Assert.That(result.authorityPreserved).IsTrue();
-            await Assert.That(result.unchanged).IsTrue();
-            await Assert.That(result.exported).IsTrue();
-            await Assert.That(result.applied).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                shell.Workspace.SelectedLocale = "ar";
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var review = window.FindNamedControl<StackPanel>("TransferReview")!;
+                var choice = review.GetLogicalDescendants().OfType<CheckBox>().Single();
+                var apply = window.FindNamedControl<Button>("TransferApply")!;
+                string expectedTitle = "المصدر → الوجهة — " + PresentationStrings.Get("TransferOverwrite", "ar");
+                bool titleUpdated = AutomationProperties.GetName(choice) == expectedTitle &&
+                    choice.GetLogicalDescendants().OfType<TextBlock>().Any(text => text.Text == expectedTitle);
+                bool applyUpdated = Equals(apply.Content, PresentationStrings.Get("TransferApplyAndSwitch", "ar")) &&
+                    AutomationProperties.GetName(apply) == PresentationStrings.Get("TransferApplyAndSwitch", "ar");
+                bool previewUpdated = review.GetLogicalDescendants().OfType<TextBlock>().Any(text =>
+                    text.Text == (masked ? PresentationStrings.Get("TransferMasked", "ar") : "Synthetic source"));
+                bool selectionPreserved = ReferenceEquals(row, shell.Workspace.TransferCandidates.Single()) &&
+                    choice.IsChecked == true && row.IsSelected;
+                bool authorityPreserved = ReferenceEquals(current, shell.Workspace.ApplyTransferCommand) &&
+                    current.CanExecute(null) && !obsolete.CanExecute(null);
+                obsolete.Execute(null);
+                bool unchanged = shell.Workspace.HasTransferReview && form.InputRevision == revision &&
+                    System.Text.Json.JsonSerializer.Serialize(form.Snapshot().Values) == answers;
+                bool exported = form.OutputWorkflow.Tasks.Single(task => task.Option == "settings").Status ==
+                    DefinitionOutputExportStatus.ExportedCurrent;
+                current.Execute(null);
+                return (admitted, titleUpdated, applyUpdated, previewUpdated, selectionPreserved,
+                    authorityPreserved, unchanged, exported,
+                    applied: ReadTarget(form) == "Synthetic source" && form.InputRevision == revision + 1);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.admitted).IsTrue();
+        await Assert.That(result.titleUpdated).IsTrue();
+        await Assert.That(result.applyUpdated).IsTrue();
+        await Assert.That(result.previewUpdated).IsTrue();
+        await Assert.That(result.selectionPreserved).IsTrue();
+        await Assert.That(result.authorityPreserved).IsTrue();
+        await Assert.That(result.unchanged).IsTrue();
+        await Assert.That(result.exported).IsTrue();
+        await Assert.That(result.applied).IsTrue();
     }
 
     [Test]
@@ -151,54 +146,49 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments("ar")]
     public async Task InstantiatedReviewOffersUncheckedOverwriteAndExplicitApply(string locale)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopOutputGuidanceTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(WorkflowDefinition(masked: true));
-                    var form = shell.Workspace.Form!;
-                    form.SelectLocale(locale);
-                    form.EditValue(["source"], "Synthetic protected source");
-                    form.SelectOutput("identity");
-                    form.EditValue(["target"], "Synthetic protected target");
-                    form.SelectOutput("settings");
-                    shell.Navigation.ConfigureCommand.Execute(null);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var picker = window.FindNamedControl<ComboBox>("OutputTask")!;
-                    picker.SelectedIndex = 1;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var review = window.FindNamedControl<StackPanel>("TransferReview")!;
-                    var choice = review.GetLogicalDescendants().OfType<CheckBox>().Single();
-                    bool uncheckedOverwrite = choice.IsChecked == false &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(choice));
-                    string preview = shell.Workspace.TransferCandidates.Single().Preview;
-                    var apply = window.FindNamedControl<Button>("TransferApply")!;
-                    bool named = AutomationProperties.GetName(apply) ==
-                        PresentationStrings.Get("TransferApplyAndSwitch", locale);
-                    choice.IsChecked = true;
-                    apply.Command!.Execute(null);
-                    Dispatcher.UIThread.RunJobs();
-                    return (uncheckedOverwrite, named, masked: preview == PresentationStrings.Get("TransferMasked", locale),
-                        copied: ReadTarget(form), direction: shell.Workspace.FlowDirection);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.uncheckedOverwrite).IsTrue();
-            await Assert.That(result.named).IsTrue();
-            await Assert.That(result.masked).IsTrue();
-            await Assert.That(result.copied).IsEqualTo("Synthetic protected source");
-            await Assert.That(result.direction).IsEqualTo(locale == "ar"
-                ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight);
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                shell.Loader.LoadDefinition(WorkflowDefinition(masked: true));
+                var form = shell.Workspace.Form!;
+                form.SelectLocale(locale);
+                form.EditValue(["source"], "Synthetic protected source");
+                form.SelectOutput("identity");
+                form.EditValue(["target"], "Synthetic protected target");
+                form.SelectOutput("settings");
+                shell.Navigation.ConfigureCommand.Execute(null);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var picker = window.FindNamedControl<ComboBox>("OutputTask")!;
+                picker.SelectedIndex = 1;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var review = window.FindNamedControl<StackPanel>("TransferReview")!;
+                var choice = review.GetLogicalDescendants().OfType<CheckBox>().Single();
+                bool uncheckedOverwrite = choice.IsChecked == false &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetName(choice));
+                string preview = shell.Workspace.TransferCandidates.Single().Preview;
+                var apply = window.FindNamedControl<Button>("TransferApply")!;
+                bool named = AutomationProperties.GetName(apply) ==
+                    PresentationStrings.Get("TransferApplyAndSwitch", locale);
+                choice.IsChecked = true;
+                apply.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                return (uncheckedOverwrite, named, masked: preview == PresentationStrings.Get("TransferMasked", locale),
+                    copied: ReadTarget(form), direction: shell.Workspace.FlowDirection);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.uncheckedOverwrite).IsTrue();
+        await Assert.That(result.named).IsTrue();
+        await Assert.That(result.masked).IsTrue();
+        await Assert.That(result.copied).IsEqualTo("Synthetic protected source");
+        await Assert.That(result.direction).IsEqualTo(locale == "ar"
+            ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight);
     }
 
     [Test]
@@ -369,39 +359,34 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments("ar")]
     public async Task NativeTaskPickerIsDistinctFromDirectoryPickerAndSwitchesWithoutCopy(string locale)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopOutputGuidanceTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    bool admitted = shell.Loader.LoadDefinition(WorkflowDefinition());
-                    shell.Workspace.Form!.SelectLocale(locale);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var picker = window.FindNamedControl<ComboBox>("OutputTask");
-                    bool named = picker is not null &&
-                        AutomationProperties.GetName(picker) == shell.Workspace.Strings["OutputTask"];
-                    if (picker is not null) picker.SelectedIndex = 1;
-                    Dispatcher.UIThread.RunJobs();
-                    shell.Navigation.ReviewCommand.Execute(null);
-                    window.UpdateLayout();
-                    shell.Workspace.Form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/task"), out var task);
-                    return (admitted, named, task: task.GetString(),
-                        directory: window.FindNamedControl<Button>("SelectOutput") is not null);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.admitted).IsTrue();
-            await Assert.That(result.named).IsTrue();
-            await Assert.That(result.task).IsEqualTo("identity");
-            await Assert.That(result.directory).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                bool admitted = shell.Loader.LoadDefinition(WorkflowDefinition());
+                shell.Workspace.Form!.SelectLocale(locale);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var picker = window.FindNamedControl<ComboBox>("OutputTask");
+                bool named = picker is not null &&
+                    AutomationProperties.GetName(picker) == shell.Workspace.Strings["OutputTask"];
+                if (picker is not null) picker.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                shell.Navigation.ReviewCommand.Execute(null);
+                window.UpdateLayout();
+                shell.Workspace.Form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/task"), out var task);
+                return (admitted, named, task: task.GetString(),
+                    directory: window.FindNamedControl<Button>("SelectOutput") is not null);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.admitted).IsTrue();
+        await Assert.That(result.named).IsTrue();
+        await Assert.That(result.task).IsEqualTo("identity");
+        await Assert.That(result.directory).IsTrue();
     }
 
     internal static byte[] WorkflowDefinition(bool bundle = false, bool masked = false)

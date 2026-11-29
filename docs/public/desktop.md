@@ -14,14 +14,9 @@ outbound HTTPS requests only when you explicitly enter a public HTTPS
 definition URL and choose **Fetch** on the **Open** screen.
 
 > [!NOTE]
-> **Planned Desktop UI Refresh:** Current builds use Avalonia's built-in Fluent
-> theme with custom local styling. The accepted future UI direction migrates
-> Desktop to the 100% MIT open-source **SukiUI** component library to deliver a
-> more polished native desktop interface with lower maintenance overhead while
-> keeping offline security, secret custody, and protected file output unchanged
-> ([Desktop UI decision](../internal/adr/ADR-desktop-ui-library-and-sukiui.md)).
-> This migration is planned and not yet shipped; the layout and display options
-> below describe the current release.
+> **Development build:** Desktop uses SukiUI for appearance in the current
+> source checkout. This refresh has not shipped. Offline security, secret
+> custody and protected file output are unchanged.
 
 ---
 
@@ -63,20 +58,39 @@ after cancellation or workspace replacement cannot change the new workspace.
 
 ## Desktop GUI Layout
 
-The workspace has four top-level stages accessible from the fixed header bar:
-**Open** admits a definition from compact 2-per-row landscape Store cards (`76×76` curated PNG icon or fallback monogram, `ⓘ` **Project details** modal showing license attribution, outputs, and digests), local files, or public HTTPS links.
+The fixed stage rail shows **Open** and **Settings** at startup. **Configure**
+and **Review outputs** appear when a configuration is loaded. The active
+stage uses a highlighted label and icon without moving the icon.
+
+On Linux, Desktop uses native Wayland when available and otherwise uses X11.
+The title-bar **Maximize** button uses the compositor’s normal maximize
+behavior, which is distinct from full-screen mode.
+**Open** admits definitions from Store cards, local files, or public HTTPS links.
+Each Store card gives the application ID its own line and keeps the full ID
+in **Project details** alongside attribution, outputs, and digests. Choose
+**Configure** to use the definition or **Explore schema** to inspect it first.
+Workspace validation actions belong to **Configure**, not **Open**.
+To import an existing configuration or open a saved profile, first choose the
+matching definition. A failed load leaves your current workspace in place.
+Switching away from unsaved changes requires confirmation.
 **Configure** pairs a single-row Configure Ribbon over two continuous/stepped Presentation layouts (**Section by section** and virtualized **All sections**, sharing live reactive editors without a duplicate table fork) with a resizable **Start section rail** (`240–460` logical units, default `310`, dragged via splitter or keyboard arrow keys without repeated per-item review buttons), a resizable **Tabbed End dock** (**Inspector (`F2`)** | **Document (`Ctrl + Shift + E` JSON/`.env` diff)**, `300–620` logical units, default `360`, falling back cleanly to overlay mode below `900` logical units or when center width would fall below `420` units), inline **Error summary** banners (`F7` next issue, `F8` next required setting, `F9` next unreviewed section), a keyboard-driven **Find / Commands** popover (`Ctrl + K`), minority `Required` pills with 3 px `inline-start` semantic stripes (and single header section-review toggle and universal-required notice), and metadata-only schema inspection that never displays supplied answers or secrets.
 The required-work summary shows ready and total required counts from the
 current selected scope, placing Field #1 directly above the fold at `960×800`. Switching layouts or pages does not create a second answer set.
 Window text scaling also reaches section summaries, unified All-sections rows, field help and
 Inspector details; those controls follow the application's text size setting.
+Diagnostics offers separate **Inspector**, **Document (JSON)**, and **Diff**
+tabs. Previewing switches to **Diff** without applying changes. Closing
+diagnostics and reopening it preserves an unapplied document draft.
 **Review outputs** separates step **1. Review & prepare outputs** from step **2. Deliberate create-only save**.
 **Settings** provides a dedicated left-sidebar workspace organized into sections
-(**Appearance**, **Language & layout**, **Keyboard & dialogs**, and
-**Privacy & host output**) with a top-left **← Return to configuration** button when a workspace is loaded, switching back without discarding active answers or secret consent.
-Compact **Appearance** (**System**, **Light**, **Dark**), **Language**, and **Direction** selectors also remain
-directly accessible in the top header without an extra dropdown panel. **Settings → Appearance** additionally exposes all **5 contrast modes** (**System**, **Light**, **Dark**, **Light High Contrast**, **Dark High Contrast**), all **8 ISLAMU Event presets**, and the **Custom `Natural + Brand`** HSL palette generator with live contrast preview. The top
-header stays fixed while only the active stage body scrolls.
+(**Appearance**, **Language & Locale**, **Keyboard & Shortcuts**, and
+**Privacy & Host**) with a top-left **← Return to configuration** button when a workspace is loaded, switching back without discarding active answers or secret consent.
+If the return button had keyboard focus, focus moves to **Configure** in the
+stage rail.
+The header and **Settings → Appearance** share **System**, **Light**, and
+**Dark** modes and four built-in accents. The header also has the definition
+locale selector. The top header stays fixed while only the active stage body
+scrolls.
 Changing stages does not collect another copy of your answers or discard
 unfinished numeric text. Validation and missing counts cover the whole active
 configuration, including fields on other pages.
@@ -89,9 +103,11 @@ Configure section so their recursive editor remains reachable.
 Small windows (`< 900` logical units) collapse the responsive `SplitView` rail into an overlay drawer behind **Sections**, expose a compact section selector, and show the **Tabbed End dock** (**Inspector** / **Document**) as an overlay sheet when opened. Wider workspaces (`>= 900` logical units with `>= 420` center units) dock both the resizable `240–460`-unit Start section rail and `300–620`-unit **End dock** (`Inspector` | `Document`), while the active workspace body scrolls independently within its reading container (`<= 800` units in Section-by-section mode, or `Grid` `*`-row virtualized bounds in All-sections mode). Resizing rearranges the existing editing surface rather than
 replacing an in-progress text input.
 
-Appearance supports session-scoped **System**, **Light**, **Dark**, **Light High Contrast**, and **Dark High Contrast** modes across all **8 Event presets** and Custom `Natural + Brand` palettes; restarting resets to the default session preference.
-Native high contrast takes priority for non-explicit contrast modes, and turning it off restores your chosen
-ordinary appearance. Appearance and localized status text changes never alter answers or preparation.
+**System** follows the host's light or dark preference. Appearance and accent
+choices reset on restart and never alter answers or prepared output. Desktop
+no longer offers custom palettes, high-contrast modes, density presets, or
+manual layout direction. Use the [Browser client](browser.md) if you need
+its high-contrast, density, or direction options.
 
 ---
 
@@ -139,7 +155,7 @@ Navigate quickly using native keyboard controls:
 | `Escape` | Dismiss popups, Project details dialog, discovery popover, or the End dock Document tab first; otherwise cancel work or discard preparation |
 | Splitter `←` / `→` / `Home` | Resize focused Start or End dock splitters (inverting naturally in RTL) or reset to default width (`310` / `360`) |
 | `Alt + <Letter>` | Activate button matching the underlined access key |
-| Direction controls | Follow the definition locale's direction, or explicitly override left-to-right/right-to-left layout |
+| Text direction | Follows the definition locale where supported; file paths remain left-to-right |
 
 On macOS the application uses the platform's Command modifier for Open and
 Prepare. Focused editors and native popups receive keyboard input first.
@@ -171,7 +187,7 @@ target acceptance.
 Fields dynamically render native controls matching their admitted types:
 - **Strings and Numbers:** Ordinary text inputs validating invariant decimal formatting.
 - **Booleans:** A choice control distinguishes **Not supplied**, **Yes**, and **No**. Explicit null remains a separate action when the definition permits it.
-- **Enums:** Dropdown choices retain their declared ordinal and exact JSON type/value. Labels are display metadata, not identity: two choices with the same localized label remain distinct, and an empty-string choice is not **Not supplied**.
+- **Enums:** Dropdown choices retain their declared ordinal and exact JSON type/value. Labels are display metadata, not identity: two choices with the same localized label remain distinct, and an empty-string choice is not **Not supplied**. When provided, choice explanations appear beside radio options or below the closed dropdown for the selected option.
 - **Protected Secrets:** Password-masked controls. Protected booleans and enums use masked inputs instead of open dropdowns to avoid leaking values.
 
 ### Find settings and correct errors
@@ -200,6 +216,10 @@ and unfinished numeric text. Secondary omission, suggestion, reset, null and
 removal actions live in each field's **Actions** menu. **Supply** remains a
 distinct deliberate operation for absent containers.
 
+Invalid numeric text stays in the field when you leave it, so you can return
+and correct it. Review blocks preparation rather than silently reverting to
+the last valid number.
+
 ### Secret Generation and Deliberate Copy
 
 PEM private-key fields accept multiple lines, preserving the original key envelope
@@ -213,6 +233,11 @@ schema bounds, allowed character classes, and excluded characters with live
 deliberately replaces the current value. Existing or issuer-supplied credentials
 remain manual input; Configurator does not contact the issuer or prove that a
 target accepts a key.
+
+The generator opens in a separate window owned by the active Desktop
+workspace. Closing it, pressing Escape, or cancelling discards the uncommitted
+preview. Only **Apply** writes the preview into the selected field. This is a
+workspace custody boundary, not a guarantee about process-wide memory.
 
 Secret fields start masked. **Show/Hide** changes visibility, and editing or
 closing the workspace hides the value again. **Copy value** deliberately sends
@@ -281,15 +306,10 @@ The same workspace selection refreshes provider action labels, window controls,
 field guidance and import review text in English or Arabic. Other provider
 languages fall back to English without changing the computer's language settings.
 
-The window starts with System appearance; Light and Dark are session choices.
-Native high contrast takes precedence over either ordinary choice.
 Validation errors retain visible text as well as a distinct color and weight.
-Appearance, language and direction are under **Display settings**, available
-across stages. Experience and optional-detail controls belong to Configure.
-
-**Follow locale direction** is enabled initially. Changing **Right-to-left
-layout** selects an explicit direction override; enable follow-direction again
-to resume the locale's direction. Neither direction control changes language.
+The surrounding layout follows the selected locale where supported; Desktop
+does not provide a manual direction switch or claim full right-to-left support.
+Experience and optional-detail controls belong to Configure.
 Definition metadata uses its admitted translations. Shipped controls use the
 workspace's English/Arabic resources, falling back to English for other
 definition languages. Before a workspace is loaded, the process UI culture
@@ -396,7 +416,7 @@ again using fresh destinations.
 
 > [!NOTE]
 The **Local profiles and recovery** disclosure is available in Open, Review and
-Settings under Privacy &amp; host output. Enter an absolute private profile
+Settings under Privacy &amp; Host. Enter an absolute private profile
 directory and list its immutable revisions. Discovery is unverified; opening
 authenticates the selected encrypted revision against the currently admitted
 definition. Choose one recipient index for each attempt. Enable the configured

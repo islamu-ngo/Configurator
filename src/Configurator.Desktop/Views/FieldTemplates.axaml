@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:fields="using:Configurator.Desktop.ViewModels.Fields"
     xmlns:local="using:Configurator.Desktop.Views"
+    xmlns:sukiTheme="using:SukiUI.Theme"
     xmlns:converters="using:Avalonia.Data.Converters"
     x:CompileBindings="True">
   <DataTemplate x:Key="RootFieldTemplate" DataType="fields:RootFieldViewModel" x:DataType="fields:RootFieldViewModel">
@@ -14,11 +15,27 @@
             Classes.stripe-modified="{Binding IsModifiedStripe}"
             Classes.stripe-required="{Binding IsRequiredStripe}">
       <StackPanel Spacing="3">
-        <WrapPanel Orientation="Horizontal" ItemSpacing="8" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Menu Grid.Column="1" IsVisible="{Binding HasFieldActions}">
+            <MenuItem Header="{Binding Strings[FieldActions]}">
+              <MenuItem Header="{Binding ClearLabel}" Command="{Binding ClearCommand}" IsVisible="{Binding CanClear}"
+                        AutomationProperties.Name="{Binding ClearName}" AutomationProperties.HelpText="{Binding ClearHelp}" />
+              <MenuItem Header="{Binding SuggestionLabel}" Command="{Binding ApplySuggestionCommand}" IsVisible="{Binding HasSuggestion}"
+                        AutomationProperties.Name="{Binding SuggestionName}" />
+              <MenuItem Header="{Binding ResetLabel}" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
+                        AutomationProperties.Name="{Binding ResetName}" AutomationProperties.HelpText="{Binding ResetHelp}" />
+              <MenuItem Header="{Binding NullLabel}" Command="{Binding SetNullCommand}" IsVisible="{Binding CanSetNull}"
+                        AutomationProperties.Name="{Binding NullName}" />
+              <MenuItem Header="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
+                        AutomationProperties.Name="{Binding RemoveName}" />
+            </MenuItem>
+          </Menu>
+        </Grid>
+        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4">
           <Border Classes="required-pill" IsVisible="{Binding ShowRequiredPill}" VerticalAlignment="Center">
             <TextBlock Text="{Binding Strings[Required]}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource ConfiguratorOnPrimaryContainerBrush}" />
+                       Foreground="{DynamicResource WorkspaceTextBrush}" />
           </Border>
           <Button Name="CopyWireKey"
                   Content="{Binding WireToken}"
@@ -27,10 +44,25 @@
                   AutomationProperties.Name="{Binding CopyWireKeyName}"
                   Padding="8,2" Margin="0" />
           <TextBlock Text="{Binding WireKeyStatus}"
-                     Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
+                     Foreground="{DynamicResource WorkspaceMutedBrush}"
                      IsVisible="{Binding WireKeyStatus, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
                      VerticalAlignment="Center" />
         </WrapPanel>
+        <Button Content="{Binding ControllerImpactSummary}" IsVisible="{Binding IsController}" Margin="0">
+          <Button.Flyout>
+            <Flyout>
+              <ScrollViewer MaxHeight="300" MaxWidth="420">
+                <ItemsControl ItemsSource="{Binding ControllerDependents}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Classes="code-font" FlowDirection="LeftToRight" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <TextBlock Text="{Binding DeprecationDisplay}" Classes="warning" TextWrapping="Wrap"
                    IsVisible="{Binding HasDeprecationBanner}" />
         <TextBlock Text="{Binding Help}" TextWrapping="Wrap"
@@ -38,7 +70,7 @@
         <TextBlock Text="{Binding Instructions}" TextWrapping="Wrap"
                    IsVisible="{Binding Instructions, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
         <TextBlock Text="{Binding CompactMetadataLine}"
-                   Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}"
                    TextWrapping="Wrap"
                    IsVisible="{Binding CompactMetadataLine, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
@@ -51,20 +83,6 @@
         <Button Content="{Binding SupplyLabel}" Command="{Binding SupplyCommand}" IsVisible="{Binding IsContainer}"
                 AutomationProperties.Name="{Binding SupplyName}" AutomationProperties.HelpText="{Binding SupplyHelp}"
                 local:FocusBehavior.Request="{Binding SupplyFocusRequestVersion}" />
-        <Menu IsVisible="{Binding HasFieldActions}">
-          <MenuItem Header="{Binding Strings[FieldActions]}">
-            <MenuItem Header="{Binding ClearLabel}" Command="{Binding ClearCommand}" IsVisible="{Binding CanClear}"
-                      AutomationProperties.Name="{Binding ClearName}" AutomationProperties.HelpText="{Binding ClearHelp}" />
-            <MenuItem Header="{Binding SuggestionLabel}" Command="{Binding ApplySuggestionCommand}" IsVisible="{Binding HasSuggestion}"
-                      AutomationProperties.Name="{Binding SuggestionName}" />
-            <MenuItem Header="{Binding ResetLabel}" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
-                      AutomationProperties.Name="{Binding ResetName}" AutomationProperties.HelpText="{Binding ResetHelp}" />
-            <MenuItem Header="{Binding NullLabel}" Command="{Binding SetNullCommand}" IsVisible="{Binding CanSetNull}"
-                      AutomationProperties.Name="{Binding NullName}" />
-            <MenuItem Header="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
-                      AutomationProperties.Name="{Binding RemoveName}" />
-          </MenuItem>
-        </Menu>
       </WrapPanel>
     </StackPanel>
   </DataTemplate>
@@ -90,20 +108,31 @@
                 HorizontalAlignment="Stretch" AutomationProperties.AutomationId="{Binding AutomationId}"
                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
                 local:FocusBehavior.Request="{Binding FocusRequestVersion}">
+        <ComboBox.SelectionBoxItemTemplate>
+          <DataTemplate x:DataType="fields:EnumChoice">
+            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+          </DataTemplate>
+        </ComboBox.SelectionBoxItemTemplate>
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="fields:EnumChoice">
             <StackPanel Spacing="2">
               <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
               <TextBlock Text="{Binding Explanation}"
                          IsVisible="{Binding Explanation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
-                         Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                         Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
             </StackPanel>
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
       <TextBlock Text="{Binding SelectedChoiceExplanation}"
-                 IsVisible="{Binding SelectedChoiceExplanation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
-                 Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                 Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap">
+        <TextBlock.IsVisible>
+          <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+            <Binding Path="IsSelectWidget" />
+            <Binding Path="SelectedChoiceExplanation" Converter="{x:Static converters:StringConverters.IsNotNullOrEmpty}" />
+          </MultiBinding>
+        </TextBlock.IsVisible>
+      </TextBlock>
       <TextBlock Text="{Binding SelectedChoiceDeprecation}"
                  Classes="warning"
                  IsVisible="{Binding SelectedChoiceDeprecation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
@@ -116,7 +145,7 @@
               <TextBlock Text="{Binding Explanation}"
                          IsVisible="{Binding Explanation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
                          Margin="28,0,0,2"
-                         Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                         Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding DeprecationGuidance}"
                          Classes="warning"
                          IsVisible="{Binding DeprecationGuidance, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
@@ -143,6 +172,7 @@
               Value="{Binding SliderValue, Mode=TwoWay}"
               AutomationProperties.Name="{Binding Name}" />
       <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="65536"
+               sukiTheme:TextBoxExtensions.Unit="{Binding Units}"
                PlaceholderText="{Binding PlaceholderText}"
                AutomationProperties.AutomationId="{Binding AutomationId}"
                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
@@ -171,7 +201,7 @@
                       local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
         <TextBlock Text="{Binding Strings[SwitchOmittedStatus]}"
                    IsVisible="{Binding IsOmitted}"
-                   Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}"
                    VerticalAlignment="Center" />
         <Button Content="{Binding Strings[OmitSwitchLabel]}"
                 Command="{Binding OmitSwitchCommand}"

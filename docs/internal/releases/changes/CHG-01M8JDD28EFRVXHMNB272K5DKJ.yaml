@@ -1,0 +1,28 @@
+Change-Id: CHG-01M8JDD28EFRVXHMNB272K5DKJ
+Title: "Use SukiUI appearance in Desktop"
+Type: feat
+Scope: desktop
+Summary: "Replace Desktop custom high-contrast, HSL and density controls with SukiUI appearance and accents."
+Group: desktop-sukiui-adoption
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/public/desktop.md
+    Disposition: documented
+    Detail: "Desktop removes custom high-contrast modes, HSL palettes, density presets, and manual layout direction. System, Light and Dark with built-in accents replace the previous appearance controls."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/desktop.md
+    Disposition: documented
+    Detail: "Select appearance and accent in the header or Settings. Use Browser for its high-contrast, density or direction options. Appearance does not change answers or prepared outputs."

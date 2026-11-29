@@ -2,14 +2,16 @@
     xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Configurator.Desktop.ViewModels" xmlns:definitions="using:Configurator.Core.Definitions"
     xmlns:local="using:Configurator.Desktop.Views"
+    xmlns:suki="using:SukiUI.Controls"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
     <StackPanel Spacing="12">
-      <local:ProfileWorkspaceView />
-      <Border Name="ReviewPrepareCard" Classes="m3-card" Padding="14">
+      <Button Content="{Binding Workspace.Strings[ProfilePrepareOutput]}" Command="{Binding SaveProfileTargetCommand}"
+              IsVisible="{Binding Profiles.HasProfile}" />
+      <suki:GlassCard Name="ReviewPrepareCard" Padding="14" IsOpaque="True" IsInteractive="False" IsAnimated="False">
         <StackPanel Spacing="8">
-          <TextBlock Text="{Binding Workspace.Strings[ReviewPrepareCardTitle]}" Classes="m3-section" />
+          <TextBlock Text="{Binding Workspace.Strings[ReviewPrepareCardTitle]}" />
           <TextBlock Text="{Binding Workspace.Strings[ReviewPrepareCardDescription]}"
-                     Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                     Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
           <WrapPanel>
             <TextBlock Text="{Binding Workspace.Strings[RequiredCount]}" Margin="0,0,8,0" />
             <TextBlock Text="{Binding Navigation.Progress.Required}" Margin="0,0,16,0" />
@@ -18,6 +20,13 @@
             <TextBlock Text="{Binding Workspace.Strings[InvalidCount]}" Margin="0,0,8,0" />
             <TextBlock Text="{Binding Navigation.Progress.Invalid}" />
           </WrapPanel>
+          <Border Classes="error-summary" IsVisible="{Binding Publisher.HasReviewBlockers}">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding Workspace.Strings[ReviewBlockers]}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Publisher.ReviewBlockerCounts}" TextWrapping="Wrap" />
+              <Button Content="{Binding Workspace.Strings[ReviewCorrect]}" Command="{Binding Navigation.JumpNextRequiredCommand}" />
+            </StackPanel>
+          </Border>
           <TextBlock Text="{Binding Workspace.Strings[SelectedOutputs]}" />
           <ItemsControl Name="ArtifactSelections" ItemsSource="{Binding Publisher.ArtifactSelections}">
             <ItemsControl.ItemsPanel>
@@ -85,17 +94,17 @@
           </StackPanel>
           </Expander>
           <WrapPanel>
-            <Button Name="PrepareSelection" Classes="m3-primary" Content="{Binding Workspace.Strings[PrepareSelection]}"
+            <Button Name="PrepareSelection" Content="{Binding Workspace.Strings[PrepareSelection]}"
                     Command="{Binding Publisher.PrepareSelectionCommand}" />
           </WrapPanel>
         </StackPanel>
-      </Border>
+      </suki:GlassCard>
 
-      <Border Name="CreateOnlySaveCard" Classes="m3-card" Padding="14">
+      <suki:GlassCard Name="CreateOnlySaveCard" Padding="14" IsOpaque="True" IsInteractive="False" IsAnimated="False">
         <StackPanel Spacing="8">
-          <TextBlock Text="{Binding Workspace.Strings[CreateOnlySaveCardTitle]}" Classes="m3-section" />
+          <TextBlock Text="{Binding Workspace.Strings[CreateOnlySaveCardTitle]}" />
           <TextBlock Text="{Binding Workspace.Strings[CreateOnlySaveCardDescription]}"
-                     Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                     Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
           <StackPanel IsVisible="{Binding Publisher.IsSingleSelection}">
             <TextBlock Text="{Binding Workspace.Strings[FileName]}" />
             <TextBox Name="FileName" Text="{Binding Publisher.FileName, Mode=TwoWay}" FlowDirection="LeftToRight" AutomationProperties.Name="{Binding Workspace.Strings[FileName]}" />
@@ -111,11 +120,19 @@
                     VerticalAlignment="Bottom" />
           </Grid>
           <WrapPanel>
-            <Button Name="SaveSelection" Classes="m3-primary" Content="{Binding Workspace.Strings[SaveSelection]}"
+            <Button Name="SaveSelection" Content="{Binding Workspace.Strings[SaveSelection]}"
                     Command="{Binding Publisher.SaveSelectionCommand}" />
           </WrapPanel>
+          <TextBlock Text="{Binding Publisher.SaveAvailability}" IsVisible="{Binding !Publisher.CanSaveSelection}"
+                     TextWrapping="Wrap" Foreground="{DynamicResource WorkspaceMutedBrush}" />
+          <suki:BusyArea Name="PublicationPending" IsBusy="{Binding Publisher.IsSaving}"
+                         IsVisible="{Binding Publisher.IsSaving}"
+                         BusyText="{Binding Workspace.Strings[PublicationPending]}"
+                         AutomationProperties.Name="{Binding Workspace.Strings[PublicationPending]}"
+                         MinHeight="42" />
           <TextBlock Text="{Binding Workspace.Strings[PublicationFacts]}" FontWeight="SemiBold" />
           <TextBlock Name="PublicationReceipt" Text="{Binding Publisher.PublicationSummary}" TextWrapping="Wrap"
+                     Focusable="True"
                      AutomationProperties.Name="{Binding Workspace.Strings[PublicationFacts]}"
                      AutomationProperties.HelpText="{Binding Workspace.Strings[PublicationHelp]}" />
           <Expander Header="{Binding Workspace.Strings[PublicationHistory]}" AutomationProperties.Name="{Binding Workspace.Strings[PublicationHistory]}">
@@ -128,7 +145,7 @@
             </ItemsControl>
           </Expander>
         </StackPanel>
-      </Border>
+      </suki:GlassCard>
       <TextBlock Name="OutputWorkflowStatus" Text="{Binding Workspace.OutputStatus}" TextWrapping="Wrap"
                  AutomationProperties.Name="{Binding Workspace.Strings[OutputTaskStatus]}" />
       <StackPanel IsVisible="{Binding Workspace.HasNextActions}" Spacing="8">

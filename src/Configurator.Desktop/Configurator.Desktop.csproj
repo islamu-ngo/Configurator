@@ -11,9 +11,12 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.BuildServices" ExcludeAssets="build;buildTransitive" />
     <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Themes.Simple" />
+    <PackageReference Include="Avalonia.Wayland" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Material.Icons.Avalonia" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="SukiUI" />
   </ItemGroup>
 
   <ItemGroup>

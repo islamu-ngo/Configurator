@@ -9,6 +9,7 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
+using Configurator.Presentation;
 using Configurator.Presentation.Intake;
 using Configurator.Presentation.Store;
 
@@ -26,6 +27,8 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     private string? _locale;
     private long _generation;
     private bool _disposed;
+    private bool _applyingPickedPath;
+    private bool _hasManualPathToLoad;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LoadDefinitionCommand))]
@@ -91,8 +94,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         Explorer = new DefinitionExplorerViewModel(definition =>
         {
             if (_disposed) return;
-            ClearDefinition();
-            Admit(definition, _generation);
+            _ = ConfigureExploredAsync(definition);
         });
 
         messenger.Register<DefinitionLoaderViewModel, OperationStateMessage>(this,
@@ -101,19 +103,23 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             static (loader, message) => loader._generation = message.Generation);
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStoreDetails))]
     private StoreProjectCardViewModel? _selectedStoreDetails;
 
     public bool CanSelectPath => !_disposed && !IsBusy;
+    public bool HasManualPathToLoad => _hasManualPathToLoad;
+    internal IStorageDialogService StorageDialogs => _dialogs;
     public StoreCatalogViewModel StoreCatalog { get; }
     public DefinitionExplorerViewModel Explorer { get; }
-    public bool HasStoreDetails => !_disposed && SelectedStoreDetails is not null;
+    public StoreProjectCardViewModel? SelectedStoreDetails
+    {
+        get => _selectedStoreDetails;
+        private set => SetProperty(ref _selectedStoreDetails, value);
+    }
 
     [RelayCommand]
     public void OpenStoreDetails(StoreProjectCardViewModel? card)
     {
-        if (_disposed || card is null) return;
+        if (_disposed || SelectedStoreDetails is not null || card is null || !StoreCatalog.Projects.Contains(card)) return;
         SelectedStoreDetails = card;
     }
 
@@ -137,7 +143,19 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         OnPropertyChanged(nameof(DefinitionPin));
     }
 
-    partial void OnDefinitionPathChanged(string value) => _messenger.Send(new InputsInvalidatedMessage());
+    partial void OnDefinitionPathChanged(string value)
+    {
+        if (_applyingPickedPath)
+        {
+            SetManualPathPending(false);
+            return;
+        }
+        SetManualPathPending(!string.IsNullOrWhiteSpace(value));
+        _messenger.Send(new DefinitionPathEditedMessage());
+    }
+
+    private void SetManualPathPending(bool value) =>
+        SetProperty(ref _hasManualPathToLoad, value, nameof(HasManualPathToLoad));
 
     private void OnStoreCatalogPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -145,19 +163,34 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             OnPropertyChanged(nameof(StoreSearchQuery));
     }
 
-    private void ClearDefinition()
+    internal void ObserveAdmittedDefinition(Definition definition)
     {
         SelectedStoreDetails = null;
-        _definition = null;
-        _messenger.Send(new DefinitionClearedMessage());
+        Explorer.Close();
+        _definition = definition;
         OnPropertyChanged(nameof(DefinitionPin));
     }
 
     public bool LoadDefinition(ReadOnlyMemory<byte> source, bool yaml = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ClearDefinition();
-        return ParseAndAdmit(source, yaml, _generation);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger);
+        return operation is not null &&
+            ParseAndAdmitAsync(source, yaml, operation, interactive: false).GetAwaiter().GetResult();
+    }
+
+    public async Task<bool> LoadDefinitionBytesAsync(ReadOnlyMemory<byte> source, bool yaml = false,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
+        return operation is not null && await ParseAndAdmitAsync(source, yaml, operation);
+    }
+
+    private async Task ConfigureExploredAsync(Definition definition)
+    {
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger);
+        if (operation is not null) await AdmitAsync(definition, operation);
     }
 
     public async Task<bool> LoadStoreAsync(CancellationToken cancellationToken = default)
@@ -183,8 +216,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             return false;
         }
 
-        ClearDefinition();
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "remote-fetch", cancellationToken);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         if (operation is null) return false;
 
         bool accepted = false;
@@ -193,7 +225,9 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         {
             DefinitionRemoteResult result = await _remoteFetcher.FetchAsync(url, operation.Token);
             if (!operation.IsCurrent) return false;
-            accepted = ApplyRemoteResult(result, operation.Generation);
+            accepted = result is DefinitionRemoteResult.Success(var definition)
+                ? await AdmitAsync(definition, operation)
+                : ApplyRemoteFailure(result, _generation);
             return accepted;
         }
         catch (OperationCanceledException)
@@ -234,7 +268,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
                 Explorer.Show(definition, new DesktopStrings(_locale));
                 return true;
             }
-            return ApplyStoreResult(result, operation.Generation);
+            return ApplyStoreFailure(result, operation.Generation);
         }
         catch (OperationCanceledException)
         {
@@ -256,15 +290,16 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             return false;
         }
 
-        ClearDefinition();
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "store-open", cancellationToken);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         if (operation is null) return false;
 
         try
         {
             DefinitionStoreResult result = await _storeProvider.OpenAsync(card.ProjectId, card.LatestRevision, operation.Token);
             if (!operation.IsCurrent) return false;
-            return ApplyStoreResult(result, operation.Generation);
+            return result is DefinitionStoreResult.Success(var definition)
+                ? await AdmitAsync(definition, operation)
+                : ApplyStoreFailure(result, _generation);
         }
         catch (OperationCanceledException)
         {
@@ -285,9 +320,13 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             _messenger.Send(new StatusChangedMessage("path-empty", _generation, DesktopStatusGuidance.PathEmpty));
             return false;
         }
-        ClearDefinition();
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "load", cancellationToken);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         if (operation is null) return false;
+        return await LoadPathAsync(path, operation);
+    }
+
+    private async Task<bool> LoadPathAsync(string path, DesktopOperation operation)
+    {
         try
         {
             string extension = Path.GetExtension(path).ToLowerInvariant();
@@ -299,21 +338,27 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             using BoundedFileInput source = await BoundedFileInput.ReadAsync(() => _openRead(path),
                 ProtectedArtifactWriter.MaximumBytes, operation.Token);
             if (!operation.IsCurrent) return false;
-            return ParseAndAdmit(source.Bytes, extension is ".yaml" or ".yml", operation.Generation);
+            bool accepted = await ParseAndAdmitAsync(source.Bytes, extension is ".yaml" or ".yml", operation);
+            if (accepted && string.Equals(DefinitionPath, path, StringComparison.Ordinal))
+            {
+                SetManualPathPending(false);
+            }
+            return accepted;
         }
         catch (InvalidDataException)
         {
-            _messenger.Send(new StatusChangedMessage("definition-invalid:source-limit", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
+            if (operation.IsCurrent)
+                _messenger.Send(new StatusChangedMessage("definition-invalid:source-limit", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
             return false;
         }
         catch (OperationCanceledException)
         {
-            _messenger.Send(new StatusChangedMessage("load-cancelled", operation.Generation));
             return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            _messenger.Send(new StatusChangedMessage("definition-unreadable", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
+            if (operation.IsCurrent)
+                _messenger.Send(new StatusChangedMessage("definition-unreadable", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
             return false;
         }
     }
@@ -322,7 +367,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     public async Task<bool> SelectDefinitionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "selection", cancellationToken);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         if (operation is null) return false;
         bool accepted = false;
         long focusGeneration = operation.Generation;
@@ -341,11 +386,10 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
                 _messenger.Send(new StatusChangedMessage("selection-nonlocal", operation.Generation, DesktopStatusGuidance.SelectionNonlocal));
                 return false;
             }
-            operation.Dispose();
-            DefinitionPath = path;
-            Task<bool> loading = LoadDefinitionAsync(cancellationToken);
-            focusGeneration = _generation;
-            accepted = await loading;
+            _applyingPickedPath = true;
+            try { DefinitionPath = path; }
+            finally { _applyingPickedPath = false; }
+            accepted = await LoadPathAsync(path, operation);
             return accepted;
         }
         catch (OperationCanceledException) { return false; }
@@ -368,25 +412,26 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         }
     }
 
-    private bool ParseAndAdmit(ReadOnlyMemory<byte> source, bool yaml, long generation)
+    private async Task<bool> ParseAndAdmitAsync(ReadOnlyMemory<byte> source, bool yaml, DesktopOperation operation,
+        bool interactive = true)
     {
         try
         {
-            Definition definition = yaml
-                ? DefinitionSourceCodec.ParseYaml(source)
-                : DefinitionSourceCodec.ParseJson(source);
-            return Admit(definition, generation);
+            Definition Parse() => yaml ? DefinitionSourceCodec.ParseYaml(source) : DefinitionSourceCodec.ParseJson(source);
+            Definition definition = interactive ? await Task.Run(Parse, operation.Token) : Parse();
+            return operation.IsCurrent && await AdmitAsync(definition, operation, interactive);
         }
         catch (DefinitionException exception)
         {
-            _messenger.Send(new StatusChangedMessage($"definition-invalid:{exception.Code}", generation, DesktopStatusGuidance.DefinitionInvalid));
+            if (operation.IsCurrent)
+                _messenger.Send(new StatusChangedMessage($"definition-invalid:{exception.Code}", _generation, DesktopStatusGuidance.DefinitionInvalid));
             return false;
         }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { return false; }
     }
 
-    private bool ApplyRemoteResult(DefinitionRemoteResult result, long generation) => result switch
+    private bool ApplyRemoteFailure(DefinitionRemoteResult result, long generation) => result switch
     {
-        DefinitionRemoteResult.Success(var definition) => Admit(definition, generation),
         DefinitionRemoteResult.InvalidUri => Fail("remote-uri-invalid", generation, DesktopStatusGuidance.RemoteUriInvalid),
         DefinitionRemoteResult.BlockedHost => Fail("remote-host-blocked", generation, DesktopStatusGuidance.RemoteHostBlocked),
         DefinitionRemoteResult.PayloadTooLarge => Fail("remote-payload-limit", generation, DesktopStatusGuidance.RemotePayloadLimit),
@@ -395,9 +440,8 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         _ => Fail("remote-fetch-failed", generation, DesktopStatusGuidance.RemoteFetchFailed)
     };
 
-    private bool ApplyStoreResult(DefinitionStoreResult result, long generation) => result switch
+    private bool ApplyStoreFailure(DefinitionStoreResult result, long generation) => result switch
     {
-        DefinitionStoreResult.Success(var definition) => Admit(definition, generation),
         DefinitionStoreResult.ProjectNotFound => Fail("store-project-not-found", generation, DesktopStatusGuidance.StoreOpenFailed),
         DefinitionStoreResult.RevisionNotFound => Fail("store-revision-not-found", generation, DesktopStatusGuidance.StoreOpenFailed),
         DefinitionStoreResult.SnapshotMismatch => Fail("store-snapshot-mismatch", generation, DesktopStatusGuidance.StoreOpenFailed),
@@ -411,15 +455,20 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         return false;
     }
 
-    private bool Admit(Definition definition, long generation)
+    private async Task<bool> AdmitAsync(Definition definition, DesktopOperation operation, bool interactive = true)
     {
-        Explorer.Close();
-        _definition = definition;
-        _messenger.Send(new DefinitionLoadedMessage(definition));
-        _messenger.Send(new StatusChangedMessage("definition-loaded", generation));
-        OnPropertyChanged(nameof(DefinitionPin));
-        _messenger.Send(new FormFocusRequestedMessage());
-        return true;
+        DefinitionFormModel? candidate = null;
+        try
+        {
+            candidate = new DefinitionFormModel(definition);
+            Task<bool>? result = null;
+            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, candidate, operation.ExpectedForm,
+                operation.ExpectedRevision, interactive, value => result = value));
+            if (result is null || !await result) return false;
+            candidate = null;
+            return true;
+        }
+        finally { candidate?.Dispose(); }
     }
 
     public void Dispose()

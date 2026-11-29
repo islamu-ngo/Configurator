@@ -2,6 +2,7 @@
     xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Configurator.Desktop.ViewModels"
     xmlns:local="using:Configurator.Desktop.Views"
+    xmlns:suki="using:SukiUI.Controls"
     xmlns:converters="using:Avalonia.Data.Converters"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
   <StackPanel Spacing="10" MaxWidth="800">
@@ -19,7 +20,7 @@
           </ComboBox.ItemTemplate>
         </ComboBox>
       </StackPanel>
-      <CheckBox Name="OptionalEditors" IsChecked="{Binding Workspace.OptionalEditorsExpanded, Mode=TwoWay}"
+      <CheckBox Name="OptionalEditors" Classes="workbench-check" IsChecked="{Binding Workspace.OptionalEditorsExpanded, Mode=TwoWay}"
                 AutomationProperties.Name="{Binding Workspace.Strings[OptionalEditors]}" VerticalAlignment="Center">
         <TextBlock Text="{Binding Workspace.Strings[OptionalEditors]}" />
       </CheckBox>
@@ -51,14 +52,14 @@
         </ComboBox>
       </StackPanel>
       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" ItemSpacing="6">
-        <TextBlock Text="{Binding Workspace.Strings[ReadyRequiredCount]}" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
+        <TextBlock Text="{Binding Workspace.Strings[ReadyRequiredCount]}" Foreground="{DynamicResource WorkspaceMutedBrush}" />
         <TextBlock Name="ReadyRequiredCount" Text="{Binding Navigation.ProgressSummary.ReadyRequired}" FontWeight="SemiBold" />
-        <TextBlock Text="/" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
-        <TextBlock Text="{Binding Navigation.ProgressSummary.TotalRequired}" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
+        <TextBlock Text="/" Foreground="{DynamicResource WorkspaceMutedBrush}" />
+        <TextBlock Text="{Binding Navigation.ProgressSummary.TotalRequired}" Foreground="{DynamicResource WorkspaceMutedBrush}" />
       </WrapPanel>
     </WrapPanel>
 
-    <TextBlock Text="{Binding Workspace.TransferStatus}" TextWrapping="Wrap"
+    <suki:InfoBar Message="{Binding Workspace.TransferStatus}" Severity="Warning" IsClosable="False" IsOpen="True"
                IsVisible="{Binding Workspace.TransferStatus, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
     <StackPanel Name="TransferReview" IsVisible="{Binding Workspace.HasTransferReview}" Spacing="8">
       <TextBlock Text="{Binding Workspace.Strings[TransferReviewTitle]}" FontWeight="SemiBold" />
@@ -66,7 +67,7 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:DesktopTransferCandidateViewModel">
             <StackPanel Spacing="4">
-              <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+              <CheckBox Classes="workbench-check" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                         AutomationProperties.Name="{Binding Title}">
                 <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
               </CheckBox>
@@ -75,6 +76,11 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <suki:BusyArea Name="TransferPending" IsBusy="{Binding Workspace.IsBusy}"
+                     IsVisible="{Binding Workspace.IsBusy}"
+                     BusyText="{Binding Workspace.Strings[TransferPending]}"
+                     AutomationProperties.Name="{Binding Workspace.Strings[TransferPending]}"
+                     MinHeight="42" />
       <WrapPanel IsEnabled="{Binding !Workspace.IsBusy}">
         <Button Name="TransferApply" Content="{Binding Workspace.TransferApplyLabel}"
                 AutomationProperties.Name="{Binding Workspace.TransferApplyLabel}" Command="{Binding Workspace.ApplyTransferCommand}" />
@@ -95,11 +101,11 @@
       </ComboBox>
     </StackPanel>
     <WrapPanel Orientation="Horizontal" ItemSpacing="8" VerticalAlignment="Center">
-      <TextBlock Text="{Binding Navigation.SelectedSection.Title}"
-                 FontSize="{DynamicResource ConfiguratorHeadingFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Navigation.SelectedSection.Title}" TextWrapping="Wrap"
+                 FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
       <Border Classes="required-pill" IsVisible="{Binding Navigation.SelectedSection.IsAllRequired}" VerticalAlignment="Center">
         <TextBlock Text="{Binding Workspace.Strings[SectionAllFieldsRequired]}" FontWeight="SemiBold"
-                   Foreground="{DynamicResource ConfiguratorOnPrimaryContainerBrush}" />
+                   Foreground="{DynamicResource WorkspaceTextBrush}" />
       </Border>
       <Button Name="SectionReviewButton"
               Content="{Binding Navigation.SelectedSection.ReviewActionLabel}"
@@ -121,18 +127,18 @@
         <DataTemplate x:DataType="vm:DesktopSectionGroupViewModel">
           <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="0,0,0,8">
             <Expander.Header>
-              <StackPanel Spacing="2">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Expander.Header>
+            <StackPanel Spacing="8" Margin="0,8,0,0">
                 <TextBlock Text="{Binding Description}"
                            IsVisible="{Binding Description, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
-                           Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
-              </StackPanel>
-            </Expander.Header>
-            <ItemsControl ItemsSource="{Binding Fields}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-            </ItemsControl>
+                           Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Fields}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
           </Expander>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

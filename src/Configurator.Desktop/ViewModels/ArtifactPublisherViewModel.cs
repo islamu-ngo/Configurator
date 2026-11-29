@@ -118,9 +118,15 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             artifact.Format.ToToken(), artifact.ApplySemantics.ToToken(), artifact.Restart.ToToken())));
     public DefinitionPreparationMetadata? Preparation => _preparedOutcome?.CoreResult as DefinitionPreparationMetadata;
     public bool CanSelectPath => !_disposed && !IsBusy;
-    public bool CanPrepare => !_disposed && !IsBusy && _form is not null && SelectedArtifactIds.Count > 0;
+    public bool HasReviewBlockers => _form is not null && !_form.Validate().IsReady;
+    public string ReviewBlockerCounts => _form?.Projection.ProgressSummary is { } progress
+        ? Strings.Format("ReviewBlockerCounts", progress.MissingRequired, progress.TotalInvalidCount)
+        : string.Empty;
+    public bool CanPrepare => !_disposed && !IsBusy && _form is not null && !HasReviewBlockers && SelectedArtifactIds.Count > 0;
     public bool IsSingleSelection => SelectedArtifactIds.Count == 1;
     public bool CanSaveSelection => CanSave || CanSaveBundle;
+    public string SaveAvailability => CanSaveSelection ? string.Empty
+        : Strings[IsBusy ? "ReviewSaveBusy" : !ProtectedSaveAvailable ? "ReviewSaveUnavailable" : "ReviewSaveRequiresPreparation"];
     public bool CanSave => !_disposed && !IsBusy && ProtectedSaveAvailable &&
         Preparation is { Succeeded: true } && _preparedOutcome is { Output.IsEmpty: false };
     public bool CanSaveBundle => !_disposed && !IsBusy && ProtectedSaveAvailable && _preparedBundleSelection is not null;
@@ -672,9 +678,12 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     {
         foreach (ArtifactSelectionViewModel artifact in _artifactSelections) artifact.RefreshPreparation();
         OnPropertyChanged(nameof(CanPrepare));
+        OnPropertyChanged(nameof(HasReviewBlockers));
+        OnPropertyChanged(nameof(ReviewBlockerCounts));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(CanSaveBundle));
         OnPropertyChanged(nameof(CanSaveSelection));
+        OnPropertyChanged(nameof(SaveAvailability));
         OnPropertyChanged(nameof(IsSingleSelection));
         OnPropertyChanged(nameof(ArtifactConsequences));
         OnPropertyChanged(nameof(CanSelectPath));

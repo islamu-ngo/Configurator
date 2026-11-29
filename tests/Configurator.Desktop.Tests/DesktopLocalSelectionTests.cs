@@ -24,7 +24,6 @@ public sealed class DesktopLocalSelectionTests
     [Arguments("replacement")]
     public async Task RealSelectionControlsReturnFocusAndRejectLateWindowResults(string outcome)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopLocalSelectionTests));
         DesktopShellViewModel? shell = null;
         MainWindow? window = null;
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -32,7 +31,7 @@ public sealed class DesktopLocalSelectionTests
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            var observed = await session.Dispatch(async () =>
+            var observed = await DesktopHeadless.Session.Dispatch(async () =>
             {
                 shell = DesktopTestContext.Root(select: (_, _) => outcome switch
                 {
@@ -81,8 +80,7 @@ public sealed class DesktopLocalSelectionTests
         finally
         {
             selected.TrySetResult(null);
-            await session.Dispatch(() => { window?.Close(); shell?.Dispose(); }, CancellationToken.None);
-            await Task.Run(session.Dispose);
+            await DesktopHeadless.Session.Dispatch(() => { window?.Close(); shell?.Dispose(); }, CancellationToken.None);
         }
     }
 
@@ -92,49 +90,44 @@ public sealed class DesktopLocalSelectionTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TemporaryDirectory();
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopLocalSelectionTests));
-        try
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            var observed = await session.Dispatch(async () =>
+            var staged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var shell = DesktopTestContext.Root(async (path, bytes, cancellation) =>
             {
-                var staged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                using var shell = DesktopTestContext.Root(async (path, bytes, cancellation) =>
-                {
-                    using var output = await new ProtectedArtifactWriter().PrepareAsync(
-                        ArtifactKind.Unknown, path, bytes, cancellation);
-                    staged.SetResult();
-                    await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                    return await output.CommitAsync(cancellation);
-                }, directory.Path, protectedOutputAvailable: true);
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                var window = new MainWindow { DataContext = shell };
-                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                window.Closed += (_, _) => closed.TrySetResult();
-                try
-                {
-                    window.Show();
-                    await shell.Publisher.PrepareAsync();
-                    Task<ProtectedArtifactCommitResult> saving = shell.Publisher.SaveAsync();
-                    await staged.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    window.Close();
-                    string status = shell.Status;
-                    release.SetResult();
-                    await saving.WaitAsync(TimeSpan.FromSeconds(10));
-                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    return (noFiles: Directory.GetFiles(directory.Path).Length == 0,
-                        currentStatus: shell.Status == status,
-                        noPreparation: !shell.Publisher.CanSave && !shell.Publisher.IsSaving,
-                        disposed: window.DataContext is null && shell.Workspace.Form is null);
-                }
-                finally { release.TrySetResult(); window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(observed.noFiles).IsTrue();
-            await Assert.That(observed.currentStatus).IsTrue();
-            await Assert.That(observed.noPreparation).IsTrue();
-            await Assert.That(observed.disposed).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                using var output = await new ProtectedArtifactWriter().PrepareAsync(
+                    ArtifactKind.Unknown, path, bytes, cancellation);
+                staged.SetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                return await output.CommitAsync(cancellation);
+            }, directory.Path, protectedOutputAvailable: true);
+            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            var window = new MainWindow { DataContext = shell };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            try
+            {
+                window.Show();
+                await shell.Publisher.PrepareAsync();
+                Task<ProtectedArtifactCommitResult> saving = shell.Publisher.SaveAsync();
+                await staged.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                window.Close();
+                string status = shell.Status;
+                release.SetResult();
+                await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                return (noFiles: Directory.GetFiles(directory.Path).Length == 0,
+                    currentStatus: shell.Status == status,
+                    noPreparation: !shell.Publisher.CanSave && !shell.Publisher.IsSaving,
+                    disposed: window.DataContext is null && shell.Workspace.Form is null);
+            }
+            finally { release.TrySetResult(); window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(observed.noFiles).IsTrue();
+        await Assert.That(observed.currentStatus).IsTrue();
+        await Assert.That(observed.noPreparation).IsTrue();
+        await Assert.That(observed.disposed).IsTrue();
     }
 
     [Test]
@@ -224,7 +217,7 @@ public sealed class DesktopLocalSelectionTests
     }
 
     [Test]
-    public async Task LocalCompactSourceLoadsBeforeAnswersAndInvalidReloadDropsPreparation()
+    public async Task LocalCompactSourceLoadsBeforeAnswersAndInvalidReloadPreservesPreparation()
     {
         using var directory = new TemporaryDirectory();
         string path = Path.Combine(directory.Path, "source.json");
@@ -270,11 +263,13 @@ public sealed class DesktopLocalSelectionTests
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
         await Assert.That(shell.Workspace.Form!.Definition.Digest).IsEqualTo(digest);
         await shell.Publisher.PrepareAsync();
-        await Assert.That(shell.Publisher.Preparation).IsNotNull();
+        var form = shell.Workspace.Form;
+        var preparation = shell.Publisher.Preparation;
+        await Assert.That(preparation).IsNotNull();
         await File.WriteAllTextAsync(yamlPath, "synthetic-private-invalid-source");
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsFalse();
-        await Assert.That(shell.Workspace.Form).IsNull();
-        await Assert.That(shell.Publisher.Preparation).IsNull();
+        await Assert.That(shell.Workspace.Form).IsSameReferenceAs(form);
+        await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(preparation);
         await Assert.That(shell.Status).DoesNotContain("synthetic-private");
     }
 

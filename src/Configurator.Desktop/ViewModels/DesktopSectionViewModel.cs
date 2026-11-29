@@ -137,6 +137,12 @@ public sealed class DesktopSectionViewModel : ObservableObject
     public IReadOnlyList<DesktopSectionGroupViewModel> Groups => _groups;
     public bool HasGroups => _groups.Count > 0;
     public string StatusSummary => _statusSummary;
+    private bool _isChanged;
+    public bool IsChanged
+    {
+        get => _isChanged;
+        internal set => SetProperty(ref _isChanged, value);
+    }
 
     internal void Refresh(
         string title,
@@ -193,10 +199,13 @@ public sealed class DesktopSectionViewModel : ObservableObject
         {
             SectionConfigurationStatus.Invalid => "SectionStatusInvalid",
             SectionConfigurationStatus.MissingRequired => "SectionStatusMissing",
+            SectionConfigurationStatus.UnresolvedApplicability => "SectionStatusUnresolved",
             SectionConfigurationStatus.SecretDeferred => "SectionStatusDeferred",
             SectionConfigurationStatus.RequiredComplete => "SectionStatusReady",
             SectionConfigurationStatus.OutsideSelectedScope => "SectionStatusOutsideScope",
-            _ => "SectionStatusOptional"
+            SectionConfigurationStatus.PendingEvaluation => "SectionStatusPending",
+            SectionConfigurationStatus.OptionalUnset => "SectionStatusOptional",
+            _ => throw new ArgumentOutOfRangeException(nameof(configurationStatus))
         };
         string coverageKey = coverage switch
         {

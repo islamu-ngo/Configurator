@@ -335,79 +335,69 @@ public sealed class DesktopImportComparisonTests
     [NotInParallel]
     public async Task NativePublisherDefaultYieldLetsQueuedInputCancelComparison()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        await DesktopHeadless.Session.Dispatch(async () =>
         {
-            await session.Dispatch(async () =>
+            var messenger = new WeakReferenceMessenger();
+            var dialogs = new AvaloniaStorageDialogService(() => throw new InvalidOperationException("picker-not-used"));
+            using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
+            using var workspace = new FormWorkspaceViewModel(messenger);
+            using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
+            using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
+            using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
+            loader.LoadDefinition(DesktopApplicationTests.Definition());
+            var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool heldLease = false;
+            Dispatcher.UIThread.Post(() =>
             {
-                var messenger = new WeakReferenceMessenger();
-                var dialogs = new AvaloniaStorageDialogService(() => throw new InvalidOperationException("picker-not-used"));
-                using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
-                using var workspace = new FormWorkspaceViewModel(messenger);
-                using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
-                using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
-                using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-                loader.LoadDefinition(DesktopApplicationTests.Definition());
-                var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                bool heldLease = false;
-                Dispatcher.UIThread.Post(() =>
-                {
-                    heldLease = shell.IsBusy && !shell.ActiveCompletion.IsCompleted;
-                    shell.Cancel();
-                    cancelled.TrySetResult();
-                }, DispatcherPriority.Input);
-                byte[] bytes = """{"name":"obsolete-private-import"}"""u8.ToArray();
-                Task<bool> pending = importReview.CompareAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(bytes));
-                await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(10))).IsFalse();
-                await Assert.That(heldLease).IsTrue();
-                await Assert.That(workspace.Form!.ImportComparison).IsNull();
-                await Assert.That(shell.Status).IsEqualTo("operation-cancelled");
-                await Assert.That(bytes.All(value => value == 0)).IsTrue();
-                await Assert.That(shell.IsBusy).IsFalse();
-                return true;
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
-        }
-        finally { await Task.Run(session.Dispose); }
+                heldLease = shell.IsBusy && !shell.ActiveCompletion.IsCompleted;
+                shell.Cancel();
+                cancelled.TrySetResult();
+            }, DispatcherPriority.Input);
+            byte[] bytes = """{"name":"obsolete-private-import"}"""u8.ToArray();
+            Task<bool> pending = importReview.CompareAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(bytes));
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(10))).IsFalse();
+            await Assert.That(heldLease).IsTrue();
+            await Assert.That(workspace.Form!.ImportComparison).IsNull();
+            await Assert.That(shell.Status).IsEqualTo("operation-cancelled");
+            await Assert.That(bytes.All(value => value == 0)).IsTrue();
+            await Assert.That(shell.IsBusy).IsFalse();
+            return true;
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     [Test]
     [NotInParallel]
     public async Task ComparisonPublishesOnlyReportBindingsOnTheDispatcherOwner()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        await DesktopHeadless.Session.Dispatch(async () =>
         {
-            await session.Dispatch(async () =>
+            using var shell = DesktopTestContext.Root(openImport: _ =>
+                new MemoryStream("""{"name":7}"""u8.ToArray()));
+            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            shell.ImportReview.ExistingFilePath = "synthetic.json";
+            bool owner = true;
+            int publications = 0;
+            int inputEvents = 0;
+            int viewEvents = 0;
+            shell.ImportReview.PropertyChanged += (_, args) =>
             {
-                using var shell = DesktopTestContext.Root(openImport: _ =>
-                    new MemoryStream("""{"name":7}"""u8.ToArray()));
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
-                shell.ImportReview.ExistingFilePath = "synthetic.json";
-                bool owner = true;
-                int publications = 0;
-                int inputEvents = 0;
-                int viewEvents = 0;
-                shell.ImportReview.PropertyChanged += (_, args) =>
-                {
-                    if (args.PropertyName != nameof(shell.ImportReview.ImportFacts)) return;
-                    publications++;
-                    owner &= Dispatcher.UIThread.CheckAccess();
-                };
-                shell.Workspace.Form!.InputChanged += (_, _) => inputEvents++;
-                shell.Workspace.Form.ViewChanged += (_, _) => viewEvents++;
-                await Assert.That(await shell.ImportReview.ImportFileAsync()).IsTrue();
-                await Assert.That(shell.ImportReview.ImportFindings.Count > 0).IsTrue();
-                shell.ImportReview.ImportFindings.First(item => item.CanExplain).ExplainCommand.Execute(null);
-                await Assert.That(shell.ImportReview.ImportExplanation.Length > 0).IsTrue();
-                await Assert.That(publications > 0).IsTrue();
-                await Assert.That(owner).IsTrue();
-                await Assert.That(inputEvents).IsEqualTo(0);
-                await Assert.That(viewEvents).IsEqualTo(0);
-                return true;
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
-        }
-        finally { await Task.Run(session.Dispose); }
+                if (args.PropertyName != nameof(shell.ImportReview.ImportFacts)) return;
+                publications++;
+                owner &= Dispatcher.UIThread.CheckAccess();
+            };
+            shell.Workspace.Form!.InputChanged += (_, _) => inputEvents++;
+            shell.Workspace.Form.ViewChanged += (_, _) => viewEvents++;
+            await Assert.That(await shell.ImportReview.ImportFileAsync()).IsTrue();
+            await Assert.That(shell.ImportReview.ImportFindings.Count > 0).IsTrue();
+            shell.ImportReview.ImportFindings.First(item => item.CanExplain).ExplainCommand.Execute(null);
+            await Assert.That(shell.ImportReview.ImportExplanation.Length > 0).IsTrue();
+            await Assert.That(publications > 0).IsTrue();
+            await Assert.That(owner).IsTrue();
+            await Assert.That(inputEvents).IsEqualTo(0);
+            await Assert.That(viewEvents).IsEqualTo(0);
+            return true;
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     [Test]
@@ -418,14 +408,13 @@ public sealed class DesktopImportComparisonTests
     [Arguments("dispose")]
     public async Task RetiredReviewCannotPublishAndPhysicalReadOwnsStorageUntilSettlement(string retirement)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
         using var stream = new HeldReadStream();
         Configurator.Desktop.ViewModels.DesktopShellViewModel? shell = null;
         var retired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task? pending = null;
         try
         {
-            pending = session.Dispatch(async () =>
+            pending = DesktopHeadless.Session.Dispatch(async () =>
             {
                 shell = DesktopTestContext.Root(openImport: _ => stream);
                 shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
@@ -466,8 +455,7 @@ public sealed class DesktopImportComparisonTests
             }
             finally
             {
-                await session.Dispatch(() => { shell?.Dispose(); return true; }, CancellationToken.None);
-                await Task.Run(session.Dispose);
+                await DesktopHeadless.Session.Dispatch(() => { shell?.Dispose(); return true; }, CancellationToken.None);
             }
         }
     }

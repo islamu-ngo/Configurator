@@ -165,6 +165,9 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     public bool HasDeprecationBanner => IsDeprecated || DeprecationGuidance.Length > 0;
     public bool IsController => _presentation?.IsController == true;
     public string ControllerImpactSummary => _presentation?.ControllerImpactSummary ?? string.Empty;
+    public IReadOnlyList<string> ControllerDependents => !IsDisposed && IsController
+        ? Form.GetDeclaredControllerDependents(EditorPath).Select(path => path.ToPointer()).ToArray()
+        : [];
     public string WireToken => IsPublic && !RequiresMasking ? (_presentation?.WireToken ?? string.Empty) : string.Empty;
     public bool HasCopyableWireToken => IsPublic && !RequiresMasking &&
         _presentation?.HasCopyableWireToken == true && WireToken.Length > 0;
@@ -437,6 +440,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasDeprecationBanner));
         OnPropertyChanged(nameof(IsController));
         OnPropertyChanged(nameof(ControllerImpactSummary));
+        OnPropertyChanged(nameof(ControllerDependents));
         OnPropertyChanged(nameof(WireToken));
         OnPropertyChanged(nameof(HasCopyableWireToken));
         OnPropertyChanged(nameof(CopyWireKeyLabel));

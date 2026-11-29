@@ -55,7 +55,7 @@ public sealed class DesktopApplicationTests
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<Configurator.Desktop.App>()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true });
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true, OverlayPopups = false });
 
     [Test]
     [NotInParallel]
@@ -128,7 +128,9 @@ public sealed class DesktopApplicationTests
                       "projection":{"op":"literal","value":{}}}]
                     """);
                 var shell = (DesktopShellViewModel)window.DataContext!;
-                shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+                source["revision"] = 2;
+                if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+                    throw new InvalidOperationException("Container fixture admission failed.");
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var form = shell.Workspace.Form!;
@@ -207,7 +209,9 @@ public sealed class DesktopApplicationTests
                   "projection":{"op":"literal","value":{}}}]
                 """);
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+            source["revision"] = 2;
+            if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+                throw new InvalidOperationException("Collection fixture admission failed.");
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var list = (ListFieldViewModel)shell.Workspace.Fields.Single();
@@ -306,7 +310,8 @@ public sealed class DesktopApplicationTests
                 snapshot.RootElement.GetProperty("owner").GetProperty("name").GetString() == "Private owner" &&
                 snapshot.RootElement.GetProperty("hosts")[0].GetString() == "alpha.example";
             bool masked = Input<TextBox>(window, "Owner name").PasswordChar != '\0';
-            Click(window.GetNamedControl<Button>("ConfigureStage"));
+            window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                    window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("ConfigureStage");
             name.Text = "Changed service";
             Dispatcher.UIThread.RunJobs();
             return (prepared, preparationStatus, values, masked, invalidated: !shell.Publisher.CanSave);
@@ -325,7 +330,8 @@ public sealed class DesktopApplicationTests
         var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            Click(window.GetNamedControl<Button>("OpenStage"));
+            window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                    window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("OpenStage");
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var path = window.GetNamedControl<TextBox>("DefinitionPath");
@@ -334,7 +340,8 @@ public sealed class DesktopApplicationTests
             window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             bool tabMoved = window.GetNamedControl<Button>("SelectDefinition").IsFocused;
             string tabTarget = (window.FocusManager?.GetFocusedElement() as Control)?.Name ?? "unnamed";
-            Click(window.GetNamedControl<Button>("ConfigureStage"));
+            window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                    window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("ConfigureStage");
             Input<TextBox>(window, "Service name").Text = " ";
             Dispatcher.UIThread.RunJobs();
             Click(window.GetNamedControl<Button>("Validate"));
@@ -419,7 +426,8 @@ public sealed class DesktopApplicationTests
             var preparation = shell.Publisher.Preparation;
             long revision = shell.Workspace.Form!.InputRevision;
             string status = shell.Status;
-            Click(window.GetNamedControl<Button>("ConfigureStage"));
+            window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                    window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("ConfigureStage");
             bool initiallyHidden = !note.IsVisible;
             experience.SelectedItem = shell.Workspace.Experiences.Single(item => item.Id == "inspection");
             // Journeys select layout in v2; optional detail is a deliberate view action.
@@ -489,17 +497,24 @@ public sealed class DesktopApplicationTests
         var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            Input<TextBox>(window, "Owner age").Text = "not-an-integer";
+            var editor = Input<TextBox>(window, "Owner age");
+            editor.Focus();
+            editor.Text = "not-an-integer";
             Dispatcher.UIThread.RunJobs();
             EnterReview(window);
             Click(window.GetNamedControl<Button>("PrepareSelection"));
             await CompletePreparationAsync(shell);
             Dispatcher.UIThread.RunJobs();
-            return (shell.Publisher.CanSave, shell.Status, shell.Workspace.Form!.HasInputErrors);
+            var rejected = (shell.Publisher.CanSave, shell.Status, shell.Workspace.Form!.HasInputErrors);
+            window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("ConfigureStage");
+            var returnedEditor = Input<TextBox>(window, "Owner age");
+            return (rejected.CanSave, rejected.Status, rejected.HasInputErrors, draft: returnedEditor.Text);
         });
         await Assert.That(result.CanSave).IsFalse();
         await Assert.That(result.HasInputErrors).IsTrue();
         await Assert.That(result.Status).Contains("owner:input-invalid");
+        await Assert.That(result.draft).IsEqualTo("not-an-integer");
     }
 
     [Test]
@@ -556,15 +571,18 @@ public sealed class DesktopApplicationTests
         await Assert.That(shell.Publisher.CanSave).IsFalse();
         await shell.Publisher.PrepareAsync();
         string pin = shell.Loader.DefinitionPin;
-        shell.Loader.LoadDefinition(Definition(revision: 2));
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(Definition(revision: 2))).IsTrue();
         await Assert.That(shell.Publisher.CanSave).IsFalse();
         await Assert.That(shell.Loader.DefinitionPin == pin).IsFalse();
         await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
         await Assert.That(shell.Workspace.Form.Fields.Single(item => item.Definition.Id == "name").Text).IsEqualTo("Example service");
         await shell.Publisher.PrepareAsync();
+        var active = shell.Workspace.Form;
+        var prepared = shell.Publisher.Preparation;
         await Assert.That(shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes("{}"))).IsFalse();
-        await Assert.That(shell.Workspace.Form).IsNull();
-        await Assert.That(shell.Publisher.CanSave).IsFalse();
+        await Assert.That(shell.Workspace.Form).IsSameReferenceAs(active);
+        await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(prepared);
     }
 
     [Test]
@@ -1046,7 +1064,9 @@ public sealed class DesktopApplicationTests
               "projection":{"op":"object","members":{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}}}}}]
             """);
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+            source["revision"] = 2;
+            if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+                throw new InvalidOperationException("Object list fixture admission failed.");
             var editor = window.GetNamedControl<ItemsControl>("Fields");
             window.UpdateLayout();
             Click(editor.GetLogicalDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Add item to Rows"));
@@ -1099,7 +1119,8 @@ public sealed class DesktopApplicationTests
     }
     private static void EnterReview(MainWindow window, bool import = false)
     {
-        Click(window.GetNamedControl<Button>("ReviewStage"));
+        window.GetNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail").SelectedItem =
+                    window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("ReviewStage");
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         if (import)
@@ -1143,108 +1164,98 @@ public sealed class DesktopApplicationTests
 
     private static async Task<T> InWindowAsync<T>(Func<MainWindow, Task<T>> action)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        return await DesktopHeadless.Session.Dispatch(async () =>
         {
-            return await session.Dispatch(async () =>
+            using var shell = Shell();
+            shell.Loader.LoadDefinition(Definition());
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = Shell();
-                shell.Loader.LoadDefinition(Definition());
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    return await action(window);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        }
-        finally { await Task.Run(session.Dispose).ConfigureAwait(false); }
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return await action(window);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
     }
 
     [Test]
     [NotInParallel]
     public async Task RealCloseControlsRemainReachableAndForceCloseFencesLateResults()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
-        try
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            var observed = await session.Dispatch(async () =>
+            var clock = new DesktopCloseLifecycleTests.CloseClock();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            ReadOnlyMemory<byte> borrowed = default;
+            using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
             {
-                var clock = new DesktopCloseLifecycleTests.CloseClock();
-                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                ReadOnlyMemory<byte> borrowed = default;
-                using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
-                {
-                    borrowed = bytes;
-                    entered.TrySetResult();
-                    await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                    return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
-                }, protectedOutputAvailable: true, timeProvider: clock);
-                var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
-                int closeCount = 0;
-                window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(Definition());
-                    shell.Publisher.ArtifactId = "environment";
-                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                    await shell.Publisher.PrepareAsync();
-                    Task saving = shell.Publisher.SaveAsync();
-                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    Task decision = DesktopCloseLifecycleTests.DecisionSignal(shell);
-                    window.Close();
-                    clock.Advance(TimeSpan.FromSeconds(2));
-                    await decision.WaitAsync(TimeSpan.FromSeconds(10));
-                    window.UpdateLayout();
-                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                    var stay = window.GetNamedControl<Button>("StayOpen");
-                    var force = window.GetNamedControl<Button>("ForceClose");
-                    bool reachable = stay.IsEffectivelyVisible && stay.IsEffectivelyEnabled &&
-                        force.IsEffectivelyVisible && force.IsEffectivelyEnabled &&
-                        ReferenceEquals(stay.Command, shell.StayOpenCommand) &&
-                        ReferenceEquals(force.Command, shell.ForceCloseCommand) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(stay)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(force)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(stay)) &&
-                        !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(force)) && stay.Focus() && stay.IsFocused;
-                    bool heldOpen = window.IsVisible && !closed.Task.IsCompleted && !shell.ActiveCompletion.IsCompleted;
-                    Click(stay);
-                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                    bool stayed = window.IsVisible && !shell.IsClosing && shell.IsBusy;
-                    decision = DesktopCloseLifecycleTests.DecisionSignal(shell);
-                    window.Close();
-                    clock.Advance(TimeSpan.FromSeconds(2));
-                    await decision.WaitAsync(TimeSpan.FromSeconds(10));
-                    Click(force);
-                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    bool retained = !shell.ActiveCompletion.IsCompleted &&
-                        borrowed.Span.SequenceEqual("NAME=Example service\n"u8);
-                    release.TrySetResult();
-                    await saving.WaitAsync(TimeSpan.FromSeconds(10));
-                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                    return (reachable, heldOpen, stayed, retained, closeCount,
-                        detached: window.DataContext is null && shell.Workspace.Form is null && !window.IsVisible,
-                        cleared: borrowed.ToArray().All(value => value == 0),
-                        installed: shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result!.InstallationEstablished);
-                }
-                finally
-                {
-                    release.TrySetResult();
-                    await shell.ActiveCompletion.WaitAsync(TimeSpan.FromSeconds(10));
-                    window.Close();
-                }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(observed.reachable && observed.heldOpen && observed.stayed && observed.retained).IsTrue();
-            await Assert.That(observed.closeCount).IsEqualTo(1);
-            await Assert.That(observed.detached && observed.cleared && observed.installed).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                borrowed = bytes;
+                entered.TrySetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+            }, protectedOutputAvailable: true, timeProvider: clock);
+            var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
+            int closeCount = 0;
+            window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
+            try
+            {
+                window.Show();
+                shell.Loader.LoadDefinition(Definition());
+                shell.Publisher.ArtifactId = "environment";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                await shell.Publisher.PrepareAsync();
+                Task saving = shell.Publisher.SaveAsync();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Task decision = DesktopCloseLifecycleTests.DecisionSignal(shell);
+                window.Close();
+                clock.Advance(TimeSpan.FromSeconds(2));
+                await decision.WaitAsync(TimeSpan.FromSeconds(10));
+                window.UpdateLayout();
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var stay = window.GetNamedControl<Button>("StayOpen");
+                var force = window.GetNamedControl<Button>("ForceClose");
+                bool reachable = stay.IsEffectivelyVisible && stay.IsEffectivelyEnabled &&
+                    force.IsEffectivelyVisible && force.IsEffectivelyEnabled &&
+                    ReferenceEquals(stay.Command, shell.StayOpenCommand) &&
+                    ReferenceEquals(force.Command, shell.ForceCloseCommand) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetName(stay)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetName(force)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(stay)) &&
+                    !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(force)) && stay.Focus() && stay.IsFocused;
+                bool heldOpen = window.IsVisible && !closed.Task.IsCompleted && !shell.ActiveCompletion.IsCompleted;
+                Click(stay);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                bool stayed = window.IsVisible && !shell.IsClosing && shell.IsBusy;
+                decision = DesktopCloseLifecycleTests.DecisionSignal(shell);
+                window.Close();
+                clock.Advance(TimeSpan.FromSeconds(2));
+                await decision.WaitAsync(TimeSpan.FromSeconds(10));
+                Click(force);
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                bool retained = !shell.ActiveCompletion.IsCompleted &&
+                    borrowed.Span.SequenceEqual("NAME=Example service\n"u8);
+                release.TrySetResult();
+                await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                return (reachable, heldOpen, stayed, retained, closeCount,
+                    detached: window.DataContext is null && shell.Workspace.Form is null && !window.IsVisible,
+                    cleared: borrowed.ToArray().All(value => value == 0),
+                    installed: shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result!.InstallationEstablished);
+            }
+            finally
+            {
+                release.TrySetResult();
+                await shell.ActiveCompletion.WaitAsync(TimeSpan.FromSeconds(10));
+                window.Close();
+            }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(observed.reachable && observed.heldOpen && observed.stayed && observed.retained).IsTrue();
+        await Assert.That(observed.closeCount).IsEqualTo(1);
+        await Assert.That(observed.detached && observed.cleared && observed.installed).IsTrue();
     }
 
     internal static byte[] Definition(long revision = 1) => Encoding.UTF8.GetBytes(

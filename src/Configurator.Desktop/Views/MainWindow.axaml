@@ -1,10 +1,11 @@
-<Window
+<suki:SukiWindow
     x:Class="Configurator.Desktop.Views.MainWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:suki="using:SukiUI.Controls"
+    xmlns:sukiMotion="using:SukiUI.ControlsAnimation"
+    xmlns:icons="using:Material.Icons.Avalonia"
     xmlns:vm="using:Configurator.Desktop.ViewModels"
-    xmlns:res="using:Configurator.Desktop.Resources"
-    xmlns:store="using:Configurator.Presentation.Store"
     xmlns:local="using:Configurator.Desktop.Views"
     x:DataType="vm:DesktopShellViewModel"
     x:CompileBindings="True"
@@ -13,23 +14,15 @@
     local:FocusBehavior.OnOpened="True"
     FlowDirection="{Binding Workspace.FlowDirection}"
     Title="{Binding Workspace.Strings[WindowTitle]}"
+    BackgroundStyle="Flat" BackgroundAnimationEnabled="False" BackgroundTransitionsEnabled="False"
+    TitleBarAnimationEnabled="False" LogoDoubleTapClosesWindow="False"
     Width="960" Height="800" MinWidth="600" MinHeight="540"
     AutomationProperties.Name="{Binding Workspace.Strings[WindowTitle]}">
-  <Window.Styles>
-    <Style Selector="WrapPanel.header-controls">
-      <Setter Property="Grid.Row" Value="1" />
-      <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="2" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
+  <suki:SukiWindow.Styles>
+    <!-- The pinned item's selected pose clips or hides icons on X11. Keep stage icons stationary. -->
+    <Style Selector="suki|SukiSideMenu#StageRail suki|SukiSideMenuItem">
+      <Setter Property="sukiMotion:SukiSideMenuItemMotion.Enable" Value="False" />
     </Style>
-    <ContainerQuery Name="Header" Query="min-width: 820">
-      <Style Selector="WrapPanel.header-controls">
-        <Setter Property="Grid.Row" Value="0" />
-        <Setter Property="Grid.Column" Value="1" />
-        <Setter Property="Grid.ColumnSpan" Value="1" />
-        <Setter Property="HorizontalAlignment" Value="Right" />
-      </Style>
-    </ContainerQuery>
     <Style Selector="SplitView.workspace-split">
       <Setter Property="DisplayMode" Value="Inline" />
     </Style>
@@ -49,8 +42,10 @@
     </Style>
     <Style Selector="Border.end-dock.overlay-end-dock">
       <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="Width" Value="340" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MaxWidth" Value="Infinity" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="ZIndex" Value="10" />
     </Style>
@@ -59,28 +54,36 @@
         <Setter Property="IsVisible" Value="False" />
       </Style>
     </ContainerQuery>
-  </Window.Styles>
+  </suki:SukiWindow.Styles>
   <Panel>
-  <Grid RowDefinitions="Auto,*" Margin="20" RowSpacing="12">
-    <Border Grid.Row="0" BorderBrush="{DynamicResource ConfiguratorBorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8">
-      <Grid Classes="header-bar" Container.Name="Header" Container.Sizing="Width" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <WrapPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
-          <Button Name="OpenStage" AutomationProperties.AutomationId="OpenStage"
-                  Classes.active-stage="{Binding Navigation.IsOpen}"
-                  Content="{Binding Workspace.Strings[Open]}"
-                  Command="{Binding Navigation.OpenCommand}" />
-          <Button Name="ConfigureStage" AutomationProperties.AutomationId="ConfigureStage"
-                  Classes.active-stage="{Binding Navigation.IsConfigure}"
-                  Content="{Binding Workspace.Strings[Configure]}"
-                  Command="{Binding Navigation.ConfigureCommand}"
-                  IsEnabled="{Binding Navigation.HasWorkspace}" />
-          <Button Name="ReviewStage" AutomationProperties.AutomationId="ReviewStage"
-                  Classes.active-stage="{Binding Navigation.IsReview}"
-                  Content="{Binding Workspace.Strings[ReviewOutputs]}"
-                  Command="{Binding Navigation.ReviewCommand}"
-                  IsEnabled="{Binding Navigation.HasWorkspace}" />
-        </WrapPanel>
-        <WrapPanel Classes="header-controls" VerticalAlignment="Center">
+    <Grid ColumnDefinitions="Auto,*">
+    <suki:SukiSideMenu Name="StageRail" IsContentVisible="False"
+                       IsToggleButtonVisible="True" IsSearchEnabled="False" SidebarToggleEnabled="True"
+                       OpenPaneLength="168" IsMenuExpanded="{Binding Navigation.IsWideViewport, Mode=OneWay}"
+                       SelectionChanged="OnStageSelectionChanged"
+                       AutomationProperties.Name="{Binding Workspace.Strings[WindowTitle]}">
+      <suki:SukiSideMenuItem Name="OpenStage" Header="{Binding Workspace.Strings[Open]}" AutomationProperties.AutomationId="OpenStage" AutomationProperties.Name="{Binding Workspace.Strings[Open]}">
+        <suki:SukiSideMenuItem.Icon><icons:MaterialIcon Kind="FolderOpen" /></suki:SukiSideMenuItem.Icon>
+      </suki:SukiSideMenuItem>
+      <suki:SukiSideMenuItem Name="ConfigureStage" Header="{Binding Workspace.Strings[Configure]}" IsVisible="{Binding Navigation.HasWorkspace}" IsEnabled="{Binding Navigation.HasWorkspace}" AutomationProperties.AutomationId="ConfigureStage" AutomationProperties.Name="{Binding Workspace.Strings[Configure]}">
+        <suki:SukiSideMenuItem.Icon><icons:MaterialIcon Kind="Tune" /></suki:SukiSideMenuItem.Icon>
+      </suki:SukiSideMenuItem>
+      <suki:SukiSideMenuItem Name="ReviewStage" Header="{Binding Workspace.Strings[ReviewOutputs]}" IsVisible="{Binding Navigation.HasWorkspace}" IsEnabled="{Binding Navigation.HasWorkspace}" AutomationProperties.AutomationId="ReviewStage" AutomationProperties.Name="{Binding Workspace.Strings[ReviewOutputs]}">
+        <suki:SukiSideMenuItem.Icon><icons:MaterialIcon Kind="ClipboardCheckOutline" /></suki:SukiSideMenuItem.Icon>
+      </suki:SukiSideMenuItem>
+      <suki:SukiSideMenuItem Name="SettingsStage" Header="{Binding Workspace.Strings[Settings]}" AutomationProperties.AutomationId="SettingsStage" AutomationProperties.Name="{Binding Workspace.Strings[Settings]}">
+        <suki:SukiSideMenuItem.Icon><icons:MaterialIcon Kind="Cog" /></suki:SukiSideMenuItem.Icon>
+      </suki:SukiSideMenuItem>
+    </suki:SukiSideMenu>
+  <Grid Grid.Column="1" Name="StageBody" RowDefinitions="Auto,*,Auto" Margin="12" RowSpacing="10">
+    <Border Grid.Row="0" BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6">
+      <ScrollViewer MaxHeight="104" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Classes="header-bar" Spacing="4">
+        <TextBlock Text="{Binding WorkspaceIdentity}" FontWeight="SemiBold"
+                   IsVisible="{Binding Navigation.HasWorkspace}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding WorkspaceContext}" Foreground="{DynamicResource WorkspaceMutedBrush}"
+                   IsVisible="{Binding Navigation.HasWorkspace}" TextWrapping="Wrap" />
+        <WrapPanel VerticalAlignment="Top">
           <ComboBox Name="Appearance" SelectedIndex="{Binding AppearanceIndex, Mode=TwoWay}"
                     AutomationProperties.Name="{Binding Workspace.Strings[AppearanceLabel]}"
                     ToolTip.Tip="{Binding Workspace.Strings[AppearanceLabel]}"
@@ -95,21 +98,17 @@
                     AutomationProperties.Name="{Binding Workspace.LocaleLabel}"
                     ToolTip.Tip="{Binding Workspace.LocaleLabel}"
                     MinWidth="76" />
-          <ComboBox Name="DirectionMode" SelectedIndex="{Binding Workspace.DirectionModeIndex, Mode=TwoWay}"
-                    IsVisible="{Binding Navigation.HasWorkspace}"
-                    AutomationProperties.Name="{Binding Workspace.Strings[DirectionLabel]}"
-                    ToolTip.Tip="{Binding Workspace.Strings[DirectionLabel]}"
-                    MinWidth="136">
-            <ComboBoxItem Content="{Binding Workspace.Strings[DirectionAuto]}" />
-            <ComboBoxItem Content="{Binding Workspace.Strings[DirectionLtr]}" />
-            <ComboBoxItem Content="{Binding Workspace.Strings[DirectionRtl]}" />
+          <ComboBox Name="AccentSelector" SelectedIndex="{Binding AccentIndex, Mode=TwoWay}"
+                    AutomationProperties.Name="{Binding Workspace.Strings[AccentLabel]}"
+                    ToolTip.Tip="{Binding Workspace.Strings[AccentLabel]}" MinWidth="96">
+            <ComboBoxItem Content="{Binding Workspace.Strings[AccentBlue]}" />
+            <ComboBoxItem Content="{Binding Workspace.Strings[AccentGreen]}" />
+            <ComboBoxItem Content="{Binding Workspace.Strings[AccentRed]}" />
+            <ComboBoxItem Content="{Binding Workspace.Strings[AccentOrange]}" />
           </ComboBox>
-          <Button Name="SettingsStage" AutomationProperties.AutomationId="SettingsStage"
-                  Classes.active-stage="{Binding Navigation.IsSettings}"
-                  Content="{Binding Workspace.Strings[Settings]}"
-                  Command="{Binding Navigation.SettingsCommand}" />
         </WrapPanel>
-      </Grid>
+      </StackPanel>
+      </ScrollViewer>
     </Border>
     <Grid Grid.Row="1" Container.Name="Workspace" Container.Sizing="Width">
       <Grid.ColumnDefinitions>
@@ -118,15 +117,24 @@
         <ColumnDefinition Width="{Binding Navigation.EndDockColumnWidth, Mode=TwoWay}" MinWidth="0" />
       </Grid.ColumnDefinitions>
       <SplitView Name="WorkspaceSplitView" Grid.Column="0"
+                 IsEnabled="{Binding !Navigation.IsOverlayEndDockVisible}"
                  Classes="workspace-split"
                  Classes.overlay-pane="{Binding Navigation.IsOverlayPane}"
                  OpenPaneLength="{Binding Navigation.SplitPaneOpenLength}" CompactPaneLength="0"
                  IsPaneOpen="{Binding Navigation.IsSplitPaneOpen, Mode=OneWay}">
         <SplitView.Pane>
           <Grid IsVisible="{Binding Navigation.IsSplitPaneOpen}" Width="{Binding Navigation.StartPaneWidth}">
-            <Panel IsVisible="{Binding Navigation.IsConfigure}">
-              <ListBox Name="SectionRail" Classes="section-rail" HorizontalAlignment="Stretch" Margin="0,0,4,0"
-                       ItemsSource="{Binding Navigation.Sections}" SelectedItem="{Binding Navigation.SelectedSection, Mode=TwoWay}"
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4" IsVisible="{Binding Navigation.IsConfigure}">
+              <ComboBox SelectedIndex="{Binding Navigation.SectionFilterIndex, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding Workspace.Strings[SectionFilterLabel]}" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="{Binding Workspace.Strings[SectionFilterAll]}" />
+                <ComboBoxItem Content="{Binding Workspace.Strings[Required]}" />
+                <ComboBoxItem Content="{Binding Workspace.Strings[SectionFilterModified]}" />
+              </ComboBox>
+              <TextBlock Grid.Row="1" IsVisible="{Binding Navigation.SelectedSectionOutsideFilter}"
+                         Text="{Binding Workspace.Strings[SectionOutsideFilter]}" />
+              <ListBox Grid.Row="2" Name="SectionRail" Classes="section-rail" HorizontalAlignment="Stretch" Margin="0,0,4,0"
+                       ItemsSource="{Binding Navigation.FilteredSections}" SelectedItem="{Binding Navigation.SelectedSection, Mode=TwoWay}"
                        AutomationProperties.Name="{Binding Workspace.Strings[Section]}"
                        VerticalAlignment="Stretch"
                        ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -140,7 +148,7 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-            </Panel>
+            </Grid>
             <Panel IsVisible="{Binding Navigation.IsSettings}">
               <ListBox Name="SettingsSectionRail" Classes="section-rail" HorizontalAlignment="Stretch" Margin="0,0,4,0"
                        ItemsSource="{Binding Navigation.SettingsSections}"
@@ -168,7 +176,8 @@
                    ToolTip.Tip="{Binding Workspace.Strings[DockResizeStartLabel]}" />
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
             <Border Grid.Row="0" IsVisible="{Binding Navigation.IsConfigure}" Padding="0,0,0,6" Margin="0,0,0,6"
-                    BorderBrush="{DynamicResource ConfiguratorOutlineVariantBrush}" BorderThickness="0,0,0,1" MaxWidth="1040" HorizontalAlignment="Stretch">
+                    BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <ScrollViewer MaxHeight="100" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <WrapPanel ItemSpacing="6" VerticalAlignment="Center">
                 <Button Name="RailToggleButton" Content="{Binding Workspace.Strings[RailToggleLabel]}"
                         Command="{Binding Navigation.ToggleNarrowRailCommand}"
@@ -186,15 +195,14 @@
                         Classes.active-stage="{Binding Workspace.IsTechnicalNaming}"
                         Command="{Binding Workspace.ToggleNamingModeCommand}" Margin="0" />
                 <Button Name="InspectorToggleButton" Content="{Binding Workspace.Strings[InspectorToggleLabel]}"
-                        Classes.active-stage="{Binding Inspector.IsOpen}"
+                        Classes.active-stage="{Binding Navigation.IsInspectorTabVisible}"
                         Command="{Binding ToggleInspectorCommand}" Margin="0" />
-                <Button Name="CommandPaletteButton" Content="{Binding Workspace.Strings[DiscoveryToggleLabel]}"
-                        Classes.active-stage="{Binding Navigation.IsDiscoveryOpen}"
-                        Command="{Binding OpenCommandPaletteCommand}" Margin="0" />
-                <Button Name="UndoButton" Content="{Binding Workspace.UndoLabel}"
-                        Command="{Binding Workspace.UndoCommand}" Margin="0" />
-                <Button Name="RedoButton" Content="{Binding Workspace.RedoLabel}"
-                        Command="{Binding Workspace.RedoCommand}" Margin="0" />
+                <Menu VerticalAlignment="Center">
+                  <MenuItem Header="{Binding Workspace.Strings[WorkspaceEditHistory]}">
+                    <MenuItem Header="{Binding Workspace.UndoLabel}" Command="{Binding Workspace.UndoCommand}" />
+                    <MenuItem Header="{Binding Workspace.RedoLabel}" Command="{Binding Workspace.RedoCommand}" />
+                  </MenuItem>
+                </Menu>
                 <Button Name="WizardPrevButton" Content="{Binding Workspace.Strings[PreviousStepLabel]}"
                         Command="{Binding Navigation.PreviousStepCommand}"
                         IsVisible="{Binding Navigation.IsWizardMode}" Margin="0" />
@@ -202,6 +210,7 @@
                         Command="{Binding Navigation.NextStepCommand}"
                         IsVisible="{Binding Navigation.IsWizardMode}" Margin="0" />
               </WrapPanel>
+              </ScrollViewer>
             </Border>
             <Panel Grid.Row="1">
               <Grid RowDefinitions="Auto,*" RowSpacing="8">
@@ -214,7 +223,7 @@
                         <DataTemplate x:DataType="vm:DesktopErrorSummaryItem">
                           <WrapPanel Orientation="Horizontal" ItemSpacing="8" Margin="0,2">
                             <Button Content="{Binding Title}" Command="{Binding NavigateCommand}" Padding="8,2" Margin="0" />
-                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
+                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource WorkspaceMutedBrush}"
                                        VerticalAlignment="Center" TextWrapping="Wrap" />
                           </WrapPanel>
                         </DataTemplate>
@@ -223,12 +232,12 @@
                   </StackPanel>
                 </Border>
                 <!-- Unified virtualized AllSections host (Grid * row gives VirtualizingStackPanel finite bounds) -->
-                <Grid Grid.Row="1" Name="BoundedConfigureSlot" RowDefinitions="Auto,*,Auto"
+                <Grid Grid.Row="1" Name="BoundedConfigureSlot" RowDefinitions="Auto,*"
                       IsVisible="{Binding Navigation.IsBoundedAllSections}"
                       MaxWidth="1040" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" RowSpacing="8">
                   <TextBlock Grid.Row="0" Text="{Binding Workspace.Strings[AllSectionsNote]}"
-                             Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
-                  <Border Grid.Row="1" Classes="m3-card" VerticalAlignment="Stretch">
+                             Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                  <Border Grid.Row="1" Classes="workspace-card" VerticalAlignment="Stretch">
                     <ListBox Name="AllSectionsFieldsList"
                              ItemsSource="{Binding Navigation.AllSectionsFields}"
                              AutomationProperties.Name="{Binding Workspace.Strings[ConfigureModeAllSections]}">
@@ -239,19 +248,16 @@
                       </ListBox.ItemsPanel>
                     </ListBox>
                   </Border>
-                  <TextBlock Grid.Row="2" Name="BoundedStatus" Text="{Binding StatusDisplay}" Margin="0,4,0,0"
-                             Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap"
-                             IsVisible="{Binding StatusDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </Grid>
 
                 <ScrollViewer Grid.Row="1" Name="WorkspaceScroll" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0"
+                              ScrollChanged="OnWorkspaceViewportChanged"
                               IsVisible="{Binding !Navigation.IsBoundedAllSections}">
                   <StackPanel Spacing="14">
                     <local:DefinitionLoaderView IsVisible="{Binding Navigation.IsOpen}" MaxWidth="920" HorizontalAlignment="Stretch" />
                     <local:ConfigurationWorkspaceView IsVisible="{Binding Navigation.IsConfigure}" MaxWidth="800" HorizontalAlignment="Stretch" />
                     <local:ArtifactPublicationView IsVisible="{Binding Navigation.IsReview}" MaxWidth="800" HorizontalAlignment="Stretch" />
                     <local:SettingsWorkspaceView IsVisible="{Binding Navigation.IsSettings}" MaxWidth="860" HorizontalAlignment="Stretch" />
-                    <local:WorkspaceActionBar IsVisible="{Binding !Navigation.IsSettings}" MaxWidth="800" HorizontalAlignment="Stretch" />
                   </StackPanel>
                 </ScrollViewer>
               </Grid>
@@ -290,6 +296,10 @@
                       Classes.active-stage="{Binding Navigation.IsDocumentTabSelected}"
                       Content="{Binding Workspace.Strings[EndDockDocumentTab]}"
                       Command="{Binding SelectDocumentTabCommand}" Margin="0" />
+              <Button Name="DiffDockTab"
+                      Classes.active-stage="{Binding Navigation.IsDiffTabSelected}"
+                      Content="{Binding Workspace.Strings[EndDockDiffTab]}"
+                      Command="{Binding SelectDiffTabCommand}" Margin="0" />
             </WrapPanel>
             <Button Grid.Column="1" Name="CloseEndDockButton"
                     Content="✕" MinWidth="32" Padding="8,2" Margin="0"
@@ -301,87 +311,16 @@
             <local:DesktopInspectorView DataContext="{Binding Inspector}" />
           </Border>
           <Border Grid.Row="1" Name="DocumentDockPanel"
-                  IsVisible="{Binding Navigation.IsDocumentTabVisible}">
+                  IsVisible="{Binding Navigation.IsDocumentPaneVisible}">
             <local:DocumentEditorView DataContext="{Binding DocumentEditor}" />
           </Border>
         </Grid>
       </Border>
     </Grid>
+    <ScrollViewer Grid.Row="2" MaxHeight="126" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <local:WorkspaceActionBar Name="PersistentWorkspaceActions" />
+    </ScrollViewer>
   </Grid>
-  <Border Background="#80000000" IsVisible="{Binding Loader.HasStoreDetails}" ZIndex="20">
-    <Border Name="StoreProjectDetailsDialog" Classes="overlay-drawer"
-            HorizontalAlignment="Center" VerticalAlignment="Center"
-            Width="640" MaxHeight="620" Margin="24">
-      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-        <Grid Grid.Row="0" ColumnDefinitions="76,*,Auto" ColumnSpacing="12">
-          <Border Grid.Column="0" Classes="store-logo-tile">
-            <Panel>
-              <Image Width="74" Height="74" Stretch="Uniform"
-                     IsVisible="{Binding Loader.SelectedStoreDetails.HasIcon, FallbackValue=False}"
-                     Source="{Binding Loader.SelectedStoreDetails.IconBytes, Converter={x:Static res:StoreIconBitmapConverter.Instance}, FallbackValue={x:Null}}" />
-              <TextBlock Text="{Binding Loader.SelectedStoreDetails.Monogram, FallbackValue=''}"
-                         IsVisible="{Binding !Loader.SelectedStoreDetails.HasIcon, FallbackValue=False}"
-                         FontSize="22" FontWeight="SemiBold"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Panel>
-          </Border>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Workspace.Strings[StoreDetailsTitle]}"
-                       Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" FontSize="12" />
-            <TextBlock Text="{Binding Loader.SelectedStoreDetails.Name, FallbackValue=''}"
-                       FontSize="{DynamicResource ConfiguratorHeadingFontSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Loader.SelectedStoreDetails.ApplicationId, FallbackValue=''}"
-                       Classes="code-font" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
-          </StackPanel>
-          <Button Grid.Column="2" Name="CloseStoreDetailsButton"
-                  Content="{Binding Workspace.Strings[StoreDetailsCloseLabel]}"
-                  Command="{Binding Loader.CloseStoreDetailsCommand}" VerticalAlignment="Top" Margin="0" />
-        </Grid>
-        <ScrollViewer Grid.Row="1">
-          <StackPanel Spacing="10">
-            <TextBlock Text="{Binding Loader.SelectedStoreDetails.Description, FallbackValue=''}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Loader.SelectedStoreDetails.TagsDisplay, FallbackValue=''}"
-                       IsVisible="{Binding Loader.SelectedStoreDetails.HasTags, FallbackValue=False}"
-                       Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
-            <Border Classes="m3-card" IsVisible="{Binding Loader.SelectedStoreDetails.HasIcon, FallbackValue=False}">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Workspace.Strings[StoreDetailsLicenseLabel]}" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loader.SelectedStoreDetails.IconLicense, FallbackValue=''}" Classes="code-font" />
-                <TextBlock Text="{Binding Workspace.Strings[StoreDetailsAttributionLabel]}" FontWeight="SemiBold" Margin="0,4,0,0" />
-                <TextBlock Text="{Binding Loader.SelectedStoreDetails.IconAttribution, FallbackValue=''}"
-                           Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding Workspace.Strings[StoreDetailsRevisionsHeading]}" FontWeight="SemiBold" />
-            <ItemsControl ItemsSource="{Binding Loader.SelectedStoreDetails.Project.Revisions}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="store:DefinitionStoreRevision">
-                  <Border Classes="m3-card" Margin="0,0,0,6">
-                    <StackPanel Spacing="2">
-                      <WrapPanel ItemSpacing="8">
-                        <TextBlock Text="{Binding Revision, StringFormat='Revision {0}'}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Publisher}" Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" />
-                      </WrapPanel>
-                      <TextBlock Text="{Binding Digest}" Classes="code-font"
-                                 Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
-        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" ItemSpacing="8">
-          <Button Content="{Binding Workspace.Strings[InspectProjectLabel]}"
-                  Command="{Binding Loader.InspectStoreProjectCommand}"
-                  CommandParameter="{Binding Loader.SelectedStoreDetails}" Margin="0" />
-          <Button Classes="active-stage"
-                  Content="{Binding Workspace.Strings[ConfigureProject]}"
-                  Command="{Binding Loader.ConfigureStoreProjectCommand}"
-                  CommandParameter="{Binding Loader.SelectedStoreDetails}" Margin="0" />
-        </WrapPanel>
-      </Grid>
-    </Border>
-  </Border>
+    </Grid>
   </Panel>
-</Window>
+</suki:SukiWindow>

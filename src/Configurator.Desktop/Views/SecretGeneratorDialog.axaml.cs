@@ -1,13 +1,13 @@
 namespace Configurator.Desktop.Views;
 
-using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Configurator.Desktop.ViewModels;
+using SukiUI.Controls;
 
 /// <summary>Modal options dialog for bounded local secret generation preview and explicit apply.</summary>
-public sealed partial class SecretGeneratorDialog : Window
+public sealed partial class SecretGeneratorDialog : SukiWindow
 {
     private SecretGeneratorDialogViewModel? _attached;
     private bool _closingFromRequest;
@@ -21,7 +21,7 @@ public sealed partial class SecretGeneratorDialog : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        base.OnClosed(e);
+        KeyDown -= OnDialogKeyDown;
         if (_attached is not null)
         {
             _attached.RequestClose -= OnRequestClose;
@@ -29,6 +29,8 @@ public sealed partial class SecretGeneratorDialog : Window
                 _attached.CancelCommand.Execute(null);
             _attached = null;
         }
+        DataContext = null;
+        base.OnClosed(e);
     }
 
     private void Reattach()
@@ -48,8 +50,9 @@ public sealed partial class SecretGeneratorDialog : Window
             Dispatcher.UIThread.Post(() => OnRequestClose(sender, applied));
             return;
         }
-        if (_closingFromRequest) return;
+        if (_closingFromRequest || !ReferenceEquals(sender, _attached) || _attached is null) return;
         _closingFromRequest = true;
+        DataContext = null;
         Close(applied);
     }
 

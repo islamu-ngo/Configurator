@@ -174,6 +174,8 @@ An application needs a definition describing the settings and file mappings Conf
 
 Choose the **Browser** for a guided workspace without native installation, **Desktop** for native forms and local file workflows, **Terminal** for keyboard-driven work in a local or remote shell, or **CLI** for scripts and agents. They share configuration semantics, but feature coverage and platform qualification differ. Browser-first development is the current adoption focus; a richer TUI workbench is part of the [documented direction](docs/internal/adr/ADR-terminal-framework-and-workbench.md).
 
+In the Desktop development checkout, SukiUI supplies **System**, **Light**, and **Dark** with four accents in the header and **Settings → Appearance**. Changing appearance does not change your workspace answers or prepared files. See the [Desktop guide](docs/public/desktop.md) for what changed and which display options the Browser still provides.
+
 ### Where are my answers and secrets processed?
 
 Locally. The static Blazor WebAssembly app runs forms, validation and file preparation in your browser, rather than sending answers to a Configurator server. It downloads public app assets and may retrieve a public definition before collecting answers. Answers and generated files are excluded from application requests, persistent storage and public caches. This local-processing choice costs a larger initial download; see [why WebAssembly](docs/public/browser.md#why-webassembly-interactivity).

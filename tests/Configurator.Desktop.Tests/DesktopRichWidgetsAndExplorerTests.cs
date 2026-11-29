@@ -14,6 +14,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation.Store;
+using SukiUI.Theme;
 
 public sealed class DesktopRichWidgetsAndExplorerTests
 {
@@ -129,143 +130,143 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             }
             """);
 
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopRichWidgetsAndExplorerTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            var clipboard = new RecordingClipboard();
+            var messenger = new WeakReferenceMessenger();
+            var dialogs = new NoDialogs();
+            var loader = DesktopTestContext.Loader(messenger, dialogs);
+            var workspace = new FormWorkspaceViewModel(messenger, clipboard);
+            var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
+            var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
+            using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
+            shell.Loader.LoadDefinition(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes);
+
+            var routes = (ListFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "routes");
+            routes.SupplyCommand.Execute(null);
+            routes.AddItemCommand.Execute(null);
+            routes.AddItemCommand.Execute(null);
+            ((ObjectFieldViewModel)routes.Items[0]).Children.Single(f => f.Id == "name").Text = "dup";
+            ((ObjectFieldViewModel)routes.Items[1]).Children.Single(f => f.Id == "name").Text = "dup";
+
+            var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
+            try
             {
-                var clipboard = new RecordingClipboard();
-                var messenger = new WeakReferenceMessenger();
-                var dialogs = new NoDialogs();
-                var loader = DesktopTestContext.Loader(messenger, dialogs);
-                var workspace = new FormWorkspaceViewModel(messenger, clipboard);
-                var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
-                var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
-                using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-                shell.Loader.LoadDefinition(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes);
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                var routes = (ListFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "routes");
-                routes.SupplyCommand.Execute(null);
-                routes.AddItemCommand.Execute(null);
-                routes.AddItemCommand.Execute(null);
-                ((ObjectFieldViewModel)routes.Items[0]).Children.Single(f => f.Id == "name").Text = "dup";
-                ((ObjectFieldViewModel)routes.Items[1]).Children.Single(f => f.Id == "name").Text = "dup";
+                var visibleTexts = window.GetVisualDescendants()
+                    .OfType<TextBlock>()
+                    .Where(tb => tb.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(tb.Text))
+                    .Select(tb => tb.Text!)
+                    .ToArray();
 
-                var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                var timeoutField = shell.Workspace.Fields.Single(f => f.Id == "hostTimeout");
+                var notesField = shell.Workspace.Fields.Single(f => f.Id == "notes");
+                var notesBox = window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(tb => ReferenceEquals(tb.DataContext, notesField));
+                var radioChoices = window.GetVisualDescendants().OfType<RadioButton>()
+                    .Where(rb => rb.DataContext is EnumChoice choice && (choice.Label == "Local Only" || choice.Label == "Relay Bridge"))
+                    .ToArray();
+                var boolField = (BooleanFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "strictTls");
+                var switchControl = window.GetVisualDescendants().OfType<ToggleSwitch>()
+                    .Single(ts => ReferenceEquals(ts.DataContext, boolField));
+                var sliderControl = window.GetVisualDescendants().OfType<Slider>()
+                    .Single(sl => ReferenceEquals(sl.DataContext, timeoutField));
+                var timeoutEditor = window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(editor => ReferenceEquals(editor.DataContext, timeoutField));
 
-                    var visibleTexts = window.GetVisualDescendants()
-                        .OfType<TextBlock>()
-                        .Where(tb => tb.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(tb.Text))
-                        .Select(tb => tb.Text!)
-                        .ToArray();
+                Button? publicCopyBtn = window.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, timeoutField) && btn.Name == "CopyWireKey" && btn.IsVisible);
+                var secretField = shell.Workspace.Fields.Single(f => f.Id == "apiSecret");
+                var secretEditors = window.GetVisualDescendants().OfType<TextBox>()
+                    .Where(editor => ReferenceEquals(editor.DataContext, secretField)).ToArray();
+                Button? secretCopyBtn = window.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, secretField) && btn.Name == "CopyWireKey" && btn.IsVisible);
+                publicCopyBtn?.Command?.Execute(publicCopyBtn.CommandParameter);
 
-                    var timeoutField = shell.Workspace.Fields.Single(f => f.Id == "hostTimeout");
-                    var notesField = shell.Workspace.Fields.Single(f => f.Id == "notes");
-                    var notesBox = window.GetVisualDescendants().OfType<TextBox>()
-                        .Single(tb => ReferenceEquals(tb.DataContext, notesField));
-                    var radioChoices = window.GetVisualDescendants().OfType<RadioButton>()
-                        .Where(rb => rb.DataContext is EnumChoice choice && (choice.Label == "Local Only" || choice.Label == "Relay Bridge"))
-                        .ToArray();
-                    var boolField = (BooleanFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "strictTls");
-                    var switchControl = window.GetVisualDescendants().OfType<ToggleSwitch>()
-                        .Single(ts => ReferenceEquals(ts.DataContext, boolField));
-                    var sliderControl = window.GetVisualDescendants().OfType<Slider>()
-                        .Single(sl => ReferenceEquals(sl.DataContext, timeoutField));
+                shell.Workspace.Validate();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                bool groupAutoExpanded = shell.Navigation.SelectedSection?.Groups
+                    .FirstOrDefault(g => g.Id == "collapsed-secrets")?.IsExpanded == true;
 
-                    Button? publicCopyBtn = window.GetVisualDescendants().OfType<Button>()
-                        .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, timeoutField) && btn.Name == "CopyWireKey" && btn.IsVisible);
-                    var secretField = shell.Workspace.Fields.Single(f => f.Id == "apiSecret");
-                    Button? secretCopyBtn = window.GetVisualDescendants().OfType<Button>()
-                        .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, secretField) && btn.Name == "CopyWireKey" && btn.IsVisible);
-                    publicCopyBtn?.Command?.Execute(publicCopyBtn.CommandParameter);
+                return (
+                    hasUnits: visibleTexts.Any(t => t.Contains("ms", StringComparison.Ordinal)),
+                    hasDefault: visibleTexts.Any(t => t.Contains("1000 ms", StringComparison.Ordinal)),
+                    hasDeprecation: visibleTexts.Any(t => t.Contains("Use gatewayTimeout in v2", StringComparison.Ordinal)),
+                    hasChoiceExplanation: visibleTexts.Any(t => t.Contains("Runs embedded listener only", StringComparison.Ordinal)),
+                    multilineAcceptsReturn: notesBox.AcceptsReturn,
+                    radioCount: radioChoices.Length,
+                    omittedSwitchStartsNull: !boolField.Value.HasValue && switchControl.IsChecked is null,
+                    sliderBounds: sliderControl.Minimum == 100d && sliderControl.Maximum == 5000d,
+                    unitOnEditor: TextBoxExtensions.GetUnit(timeoutEditor)?.ToString(),
+                    secretEditorProtected: secretEditors.Length > 0 &&
+                        secretEditors.All(editor => editor.PasswordChar != '\0' &&
+                            !TextBoxExtensions.GetAddDeleteButton(editor)),
+                    itemTitleRendered: routes.Items[0].Title.Contains("dup", StringComparison.Ordinal),
+                    uniqueDuplicateDetected: routes.HasDuplicateKeys,
+                    groupAutoExpanded,
+                    copiedPublicKey: clipboard.CopiedValues.Contains("hostTimeout"),
+                    secretCopySuppressed: secretCopyBtn is null);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-                    shell.Workspace.Validate();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    bool groupAutoExpanded = shell.Navigation.SelectedSection?.Groups
-                        .FirstOrDefault(g => g.Id == "collapsed-secrets")?.IsExpanded == true;
-
-                    return (
-                        hasUnits: visibleTexts.Any(t => t.Contains("ms", StringComparison.Ordinal)),
-                        hasDefault: visibleTexts.Any(t => t.Contains("1000 ms", StringComparison.Ordinal)),
-                        hasDeprecation: visibleTexts.Any(t => t.Contains("Use gatewayTimeout in v2", StringComparison.Ordinal)),
-                        hasChoiceExplanation: visibleTexts.Any(t => t.Contains("Runs embedded listener only", StringComparison.Ordinal)),
-                        multilineAcceptsReturn: notesBox.AcceptsReturn,
-                        radioCount: radioChoices.Length,
-                        omittedSwitchStartsNull: !boolField.Value.HasValue && switchControl.IsChecked is null,
-                        sliderBounds: sliderControl.Minimum == 100d && sliderControl.Maximum == 5000d,
-                        itemTitleRendered: routes.Items[0].Title.Contains("dup", StringComparison.Ordinal),
-                        uniqueDuplicateDetected: routes.HasDuplicateKeys,
-                        groupAutoExpanded,
-                        copiedPublicKey: clipboard.CopiedValues.Contains("hostTimeout"),
-                        secretCopySuppressed: secretCopyBtn is null);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-            await Assert.That(result.hasUnits).IsTrue();
-            await Assert.That(result.hasDefault).IsTrue();
-            await Assert.That(result.hasDeprecation).IsTrue();
-            await Assert.That(result.hasChoiceExplanation).IsTrue();
-            await Assert.That(result.multilineAcceptsReturn).IsTrue();
-            await Assert.That(result.radioCount).IsGreaterThanOrEqualTo(2);
-            await Assert.That(result.omittedSwitchStartsNull).IsTrue();
-            await Assert.That(result.sliderBounds).IsTrue();
-            await Assert.That(result.itemTitleRendered).IsTrue();
-            await Assert.That(result.uniqueDuplicateDetected).IsTrue();
-            await Assert.That(result.groupAutoExpanded).IsTrue();
-            await Assert.That(result.copiedPublicKey).IsTrue();
-            await Assert.That(result.secretCopySuppressed).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+        await Assert.That(result.hasUnits).IsTrue();
+        await Assert.That(result.hasDefault).IsTrue();
+        await Assert.That(result.hasDeprecation).IsTrue();
+        await Assert.That(result.hasChoiceExplanation).IsTrue();
+        await Assert.That(result.multilineAcceptsReturn).IsTrue();
+        await Assert.That(result.radioCount).IsGreaterThanOrEqualTo(2);
+        await Assert.That(result.omittedSwitchStartsNull).IsTrue();
+        await Assert.That(result.sliderBounds).IsTrue();
+        await Assert.That(result.unitOnEditor).IsEqualTo("ms");
+        await Assert.That(result.secretEditorProtected).IsTrue();
+        await Assert.That(result.itemTitleRendered).IsTrue();
+        await Assert.That(result.uniqueDuplicateDetected).IsTrue();
+        await Assert.That(result.groupAutoExpanded).IsTrue();
+        await Assert.That(result.copiedPublicKey).IsTrue();
+        await Assert.That(result.secretCopySuppressed).IsTrue();
     }
 
     [Test]
     [NotInParallel]
     public async Task DefinitionExplorerViewInspectsStoreProjectReadOnlyWithoutCreatingWorkspace()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopRichWidgetsAndExplorerTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            var result = await session.Dispatch(async () =>
+            using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
+            await shell.Loader.LoadStoreAsync();
+            var card = shell.Loader.StoreCatalog.Projects.Single();
+            await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(card);
+
+            var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
+            try
             {
-                using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
-                await shell.Loader.LoadStoreAsync();
-                var card = shell.Loader.StoreCatalog.Projects.Single();
-                await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(card);
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-                var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
-                try
-                {
-                    window.Show();
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                var explorer = window.FindNamedControl<DefinitionExplorerView>("DefinitionExplorer");
+                return (
+                    explorerOpen: shell.Loader.Explorer.IsOpen,
+                    explorerVisible: explorer?.IsVisible == true,
+                    sectionCount: shell.Loader.Explorer.Sections.Count,
+                    outputCount: shell.Loader.Explorer.Outputs.Count,
+                    formStillNull: shell.Workspace.Form is null,
+                    stillOnOpenStage: shell.Navigation.Stage == DesktopWorkspaceStage.Open);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
-                    var explorer = window.FindNamedControl<DefinitionExplorerView>("DefinitionExplorer");
-                    return (
-                        explorerOpen: shell.Loader.Explorer.IsOpen,
-                        explorerVisible: explorer?.IsVisible == true,
-                        sectionCount: shell.Loader.Explorer.Sections.Count,
-                        outputCount: shell.Loader.Explorer.Outputs.Count,
-                        formStillNull: shell.Workspace.Form is null,
-                        stillOnOpenStage: shell.Navigation.Stage == DesktopWorkspaceStage.Open);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-            await Assert.That(result.explorerOpen).IsTrue();
-            await Assert.That(result.explorerVisible).IsTrue();
-            await Assert.That(result.sectionCount).IsGreaterThanOrEqualTo(1);
-            await Assert.That(result.outputCount).IsGreaterThanOrEqualTo(1);
-            await Assert.That(result.formStillNull).IsTrue();
-            await Assert.That(result.stillOnOpenStage).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+        await Assert.That(result.explorerOpen).IsTrue();
+        await Assert.That(result.explorerVisible).IsTrue();
+        await Assert.That(result.sectionCount).IsGreaterThanOrEqualTo(1);
+        await Assert.That(result.outputCount).IsGreaterThanOrEqualTo(1);
+        await Assert.That(result.formStillNull).IsTrue();
+        await Assert.That(result.stillOnOpenStage).IsTrue();
     }
 
     private sealed class RecordingClipboard : ISecretClipboardService

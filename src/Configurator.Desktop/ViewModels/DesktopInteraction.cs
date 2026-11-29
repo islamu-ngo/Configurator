@@ -1,3 +1,3 @@
 namespace Configurator.Desktop.ViewModels;
 
-public enum DesktopPathSelectionKind { Definition, Import, OutputDirectory }
+public enum DesktopPathSelectionKind { Definition, Import, OutputDirectory, ProfileDirectory }

@@ -4,6 +4,8 @@
     xmlns:res="using:Configurator.Desktop.Resources"
     xmlns:local="using:Configurator.Desktop.Views"
     xmlns:store="using:Configurator.Presentation.Store"
+    xmlns:suki="using:SukiUI.Controls"
+    xmlns:theme="using:SukiUI.Theme"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
     <UserControl.Styles>
       <Style Selector="UniformGrid.store-cards-grid">
@@ -18,14 +20,34 @@
     <StackPanel Spacing="14">
       <WrapPanel ItemSpacing="8">
         <Button Name="StartFreshTask" Content="{Binding Workspace.Strings[StartFreshTask]}"
+                Classes.active-stage="{Binding IsFreshEntry}"
                 Command="{Binding StartFreshTaskCommand}" />
         <Button Name="UseExistingTask" Content="{Binding Workspace.Strings[UseExistingTask]}"
+                Classes.active-stage="{Binding IsExistingEntry}"
                 Command="{Binding UseExistingTaskCommand}" />
         <Button Name="OpenSavedProfileTask" Content="{Binding Workspace.Strings[OpenSavedProfileTask]}"
+                Classes.active-stage="{Binding IsProfileEntry}"
                 Command="{Binding OpenSavedProfileTaskCommand}" />
       </WrapPanel>
-      <local:ProfileWorkspaceView />
-      <TextBlock Text="{Binding Workspace.Strings[PreparationTitle]}" FontSize="{DynamicResource ConfiguratorTitleFontSize}" FontWeight="SemiBold" />
+      <Border Classes="workspace-card" IsVisible="{Binding Navigation.HasWorkspace}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding WorkspaceIdentity}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding WorkspaceContext}" />
+          <WrapPanel ItemSpacing="8" LineSpacing="4">
+            <TextBlock Text="{Binding WorkspaceDigestPreview}" Classes="code-font" FlowDirection="LeftToRight"
+                       VerticalAlignment="Center" />
+            <Button Content="{Binding Workspace.Strings[CopyWorkspaceDigest]}"
+                    AutomationProperties.HelpText="{Binding Workspace.Strings[WorkspaceDigestHelp]}"
+                    ToolTip.Tip="{Binding Workspace.Strings[WorkspaceDigestHelp]}"
+                    Command="{Binding CopyWorkspaceDigestCommand}" />
+          </WrapPanel>
+          <Button Content="{Binding Workspace.Strings[ContinueWorkspace]}" Command="{Binding Navigation.ConfigureCommand}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Text="{Binding Workspace.Strings[EntryDefinitionRequired]}" IsVisible="{Binding NeedsEntryDefinition}" />
+      <local:ProfileWorkspaceView IsVisible="{Binding ShowEntryProfile}" />
+      <StackPanel IsVisible="{Binding ShowEntryDefinitionSources}" Spacing="14">
+      <TextBlock Text="{Binding Workspace.Strings[PreparationTitle]}" FontSize="{DynamicResource WorkspaceTitleSize}" FontWeight="SemiBold" />
 
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <StackPanel Spacing="4">
@@ -51,6 +73,7 @@
                 AutomationProperties.Name="{Binding Workspace.Strings[ChooseDefinition]}"
                 VerticalAlignment="Bottom" />
         <Button Grid.Column="2" Name="LoadDefinition" Content="{Binding Workspace.Strings[LoadDefinition]}"
+                IsVisible="{Binding Loader.HasManualPathToLoad}"
                 Command="{Binding Loader.LoadDefinitionCommand}"
                 AutomationProperties.Name="{Binding Workspace.Strings[LoadDefinition]}"
                 VerticalAlignment="Bottom" />
@@ -59,15 +82,16 @@
       <TextBlock Text="{Binding Loader.DefinitionPin}" TextWrapping="Wrap" />
 
       <StackPanel Spacing="8">
-        <TextBlock Text="{Binding Workspace.Strings[RepositoryStore]}" FontSize="{DynamicResource ConfiguratorHeadingFontSize}" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding Workspace.Strings[RepositoryStore]}" FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold" />
         <TextBox Name="StoreSearchQuery" Text="{Binding Loader.StoreSearchQuery, Mode=TwoWay}"
+                 theme:TextBoxExtensions.AddDeleteButton="True"
                  PlaceholderText="{Binding Workspace.Strings[SearchSchemas]}"
                  AutomationProperties.Name="{Binding Workspace.Strings[SearchSchemas]}" />
         <TextBlock Name="StoreUnavailableText" Text="{Binding Workspace.Strings[StoreUnavailable]}"
                    IsVisible="{Binding Loader.StoreCatalog.LoadFailed}" Classes="error" TextWrapping="Wrap" />
         <TextBlock Name="StoreNoProjectsText" Text="{Binding Workspace.Strings[StoreNoProjects]}"
                    IsVisible="{Binding Loader.StoreCatalog.HasNoMatches}"
-                   Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}" TextWrapping="Wrap" />
+                   Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
         <Border Container.Name="StoreGridHost" Container.Sizing="Width">
           <ItemsControl Name="StoreProjects" ItemsSource="{Binding Loader.StoreCatalog.Projects}">
             <ItemsControl.ItemsPanel>
@@ -77,67 +101,69 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="store:StoreProjectCardViewModel">
-                <Border Classes="store-project-card" Margin="0,0,10,10" MinHeight="128" MaxHeight="164">
-                  <Grid ColumnDefinitions="76,*" ColumnSpacing="12">
+                <suki:GlassCard Classes="store-project-card" Margin="0,0,10,10"
+                                IsAnimated="False" IsOpaque="True" IsInteractive="False"
+                                CornerRadius="10" BorderThickness="1" Padding="12">
+                  <Grid ColumnDefinitions="40,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
                     <Border Grid.Column="0" Classes="store-logo-tile" VerticalAlignment="Top">
                       <Panel>
                         <Image Name="StoreProjectLogo"
-                               Width="74" Height="74" Stretch="Uniform"
+                               Width="40" Height="40" Stretch="Uniform"
                                IsVisible="{Binding HasIcon}"
                                Source="{Binding IconBytes, Converter={x:Static res:StoreIconBitmapConverter.Instance}}"
                                AutomationProperties.Name="{Binding Name}" />
                         <TextBlock Name="StoreProjectMonogram"
                                    Text="{Binding Monogram}"
                                    IsVisible="{Binding !HasIcon}"
-                                   FontSize="22" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                       </Panel>
                     </Border>
-                    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="4">
-                      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="SemiBold"
-                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <Border Grid.Column="1" Classes="tonal-pill" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding LatestRevision, StringFormat='r{0}'}" FontSize="12" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <WrapPanel ItemSpacing="6" LineSpacing="4">
+                        <Border Classes="workspace-pill" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding LatestRevision, StringFormat='r{0}'}" FontSize="{DynamicResource WorkspaceTextSize}" />
                         </Border>
-                        <Button Grid.Column="2" Name="StoreProjectDetailsButton"
+                        <Button Name="StoreProjectDetailsButton"
                                 Content="ⓘ"
                                 Padding="8,2" MinHeight="28" MinWidth="32" Margin="0"
                                 Command="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Loader.OpenStoreDetailsCommand}"
                                 CommandParameter="{Binding}"
                                 AutomationProperties.Name="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[StoreProjectDetailsButtonLabel]}"
                                 ToolTip.Tip="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[StoreProjectDetailsButtonLabel]}" />
-                      </Grid>
-                      <TextBlock Grid.Row="1" Text="{Binding Description}"
-                                 Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
-                                 MaxLines="2" TextTrimming="CharacterEllipsis" />
-                      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Grid.Column="0" Text="{Binding ApplicationId}" Classes="code-font"
-                                   Foreground="{DynamicResource ConfiguratorSecondaryTextBrush}"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                          <Button Content="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[InspectProjectLabel]}"
-                                  Command="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Loader.InspectStoreProjectCommand}"
-                                  CommandParameter="{Binding}"
-                                  Padding="10,4" MinHeight="32" Margin="0" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
+                      <TextBlock Text="{Binding ApplicationId}" Classes="code-font" FlowDirection="LeftToRight"
+                                 Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding ApplicationId}"
+                                 ToolTip.Tip="{Binding ApplicationId}" />
+                      <TextBlock Text="{Binding Description}" Foreground="{DynamicResource WorkspaceMutedBrush}"
+                                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" ItemSpacing="6" LineSpacing="6">
                           <Button Name="ConfigureStoreProject"
                                   Classes="active-stage"
                                   Content="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[Configure]}"
                                   Command="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Loader.ConfigureStoreProjectCommand}"
                                   CommandParameter="{Binding}"
                                   Padding="12,4" MinHeight="32" Margin="0"
-                                  AutomationProperties.Name="{Binding Name}" />
-                        </StackPanel>
-                      </Grid>
-                    </Grid>
+                                  AutomationProperties.HelpText="{Binding Name}" />
+                          <Button Content="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[InspectProjectLabel]}"
+                                  Command="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Loader.InspectStoreProjectCommand}"
+                                  CommandParameter="{Binding}"
+                                  Padding="10,4" MinHeight="32" Margin="0" />
+                    </WrapPanel>
                   </Grid>
-                </Border>
+                </suki:GlassCard>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </Border>
         <local:DefinitionExplorerView Name="DefinitionExplorer"
                                       IsVisible="{Binding Loader.Explorer.IsOpen}" />
+      </StackPanel>
       </StackPanel>
     </StackPanel>
 </UserControl>

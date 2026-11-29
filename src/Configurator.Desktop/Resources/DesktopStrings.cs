@@ -27,7 +27,6 @@ public sealed class DesktopStrings
     public string NewKeyLabel => Read(nameof(NewKeyLabel));
     public string AddEntryLabel => Read(nameof(AddEntryLabel));
     public string LocaleLabel => Read(nameof(LocaleLabel));
-    public string FollowLocaleDirectionLabel => Read(nameof(FollowLocaleDirectionLabel));
     public string GenerateLabel => Read(nameof(GenerateLabel));
     public string RegenerateLabel => Read(nameof(RegenerateLabel));
     public string ShowLabel => Read(nameof(ShowLabel));

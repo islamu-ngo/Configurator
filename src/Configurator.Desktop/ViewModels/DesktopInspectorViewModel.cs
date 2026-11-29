@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
+using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
@@ -15,12 +16,11 @@ using Configurator.Presentation;
 public sealed partial class DesktopInspectorViewModel : ObservableObject, IDisposable
 {
     private readonly FormWorkspaceViewModel _workspace;
+    private readonly ISecretClipboardService? _clipboard;
     private DefinitionFormModel? _form;
     private DefinitionPath? _inspectedPath;
     private bool _disposed;
 
-    [ObservableProperty]
-    private bool _isOpen;
     [ObservableProperty]
     private bool _hasSelection;
     [ObservableProperty]
@@ -56,13 +56,14 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
     [ObservableProperty]
     private string _controlledBySummary = string.Empty;
     [ObservableProperty]
-    private string _outputBindingsSummary = string.Empty;
+    private IReadOnlyList<string> _outputBindings = [];
     [ObservableProperty]
     private IReadOnlyList<DefinitionGuidanceLink> _links = [];
 
-    public DesktopInspectorViewModel(FormWorkspaceViewModel workspace)
+    public DesktopInspectorViewModel(FormWorkspaceViewModel workspace, ISecretClipboardService? clipboard = null)
     {
         _workspace = workspace;
+        _clipboard = clipboard;
         _workspace.PropertyChanged += WorkspacePropertyChanged;
         AttachForm(_workspace.Form);
     }
@@ -77,18 +78,15 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
     public bool HasConstraints => ConstraintsSummary.Length > 0;
     public bool HasControllerImpact => ControllerImpact.Length > 0;
     public bool HasControlledBy => ControlledBySummary.Length > 0;
-    public bool HasOutputBindings => OutputBindingsSummary.Length > 0;
-    public bool HasLinks => Links.Count > 0;
+    public bool HasOutputBindings => OutputBindings.Count > 0;
 
     [RelayCommand]
-    public void Toggle()
+    private async Task CopyOutputBindingAsync(string binding)
     {
-        if (_disposed) return;
-        IsOpen = !IsOpen;
+        if (!_disposed && _clipboard is not null && OutputBindings.Contains(binding, StringComparer.Ordinal))
+            await _clipboard.CopyAsync(binding);
     }
-
-    [RelayCommand]
-    public void Close() => IsOpen = false;
+    public bool HasLinks => Links.Count > 0;
 
     public void InspectField(FieldViewModel? field)
     {
@@ -162,15 +160,8 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
             ? string.Join(", ", metadata.ActiveControllerFields)
             : string.Empty;
 
-        string[] artifacts = metadata?.OutputArtifactIds.ToArray() ?? [];
-        string[] bindings = metadata?.BindingKeys.ToArray() ?? [];
-        OutputBindingsSummary = artifacts.Length > 0 || bindings.Length > 0
-            ? string.Join(" | ", new[]
-            {
-                artifacts.Length > 0 ? string.Join(", ", artifacts) : string.Empty,
-                bindings.Length > 0 ? string.Join(", ", bindings) : string.Empty
-            }.Where(s => s.Length > 0))
-            : string.Empty;
+        OutputBindings = metadata is null ? [] : Array.AsReadOnly(metadata.OutputArtifactIds
+            .Concat(metadata.BindingKeys).Distinct(StringComparer.Ordinal).ToArray());
 
         Links = presentation?.Links ?? [];
         NotifyDerivedProperties();
@@ -195,7 +186,7 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
         IsController = false;
         ControllerImpact = string.Empty;
         ControlledBySummary = string.Empty;
-        OutputBindingsSummary = string.Empty;
+        OutputBindings = [];
         Links = [];
         NotifyDerivedProperties();
     }

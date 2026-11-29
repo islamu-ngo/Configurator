@@ -86,7 +86,6 @@ public sealed class DesktopShellViewModelTests
     [Arguments(false, "read")]
     public async Task NativeAcquisitionKeepsDispatcherResponsiveAndDrainsCancelledInput(bool definition, string boundary)
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopApplicationTests));
         byte[] bytes = definition ? DesktopApplicationTests.Definition() : """{"name":"late-import"}"""u8.ToArray();
         using var stream = new AcquisitionStream(bytes, boundary);
         var responsive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -94,7 +93,7 @@ public sealed class DesktopShellViewModelTests
         Task? pending = null;
         try
         {
-            pending = session.Dispatch(async () =>
+            pending = DesktopHeadless.Session.Dispatch(async () =>
             {
                 Stream Open(string _)
                 {
@@ -112,7 +111,7 @@ public sealed class DesktopShellViewModelTests
                 {
                     if (!Dispatcher.UIThread.CheckAccess()) throw new InvalidOperationException("not-ui-owner");
                     shell.Cancel();
-                    if (!shell.IsBusy || shell.ActiveCompletion.IsCompleted)
+                    if (!(definition ? shell.HasPendingAdmission : shell.IsBusy) || shell.ActiveCompletion.IsCompleted)
                         throw new InvalidOperationException("physical-read-retired-early");
                     if (boundary == "read" && !stream.Borrowed.Span[..bytes.Length].SequenceEqual(bytes))
                         throw new InvalidOperationException("borrowed-read-cleared-early");
@@ -142,8 +141,7 @@ public sealed class DesktopShellViewModelTests
             }
             finally
             {
-                await session.Dispatch(() => { shell?.Dispose(); return true; }, CancellationToken.None);
-                await Task.Run(session.Dispose);
+                await DesktopHeadless.Session.Dispatch(() => { shell?.Dispose(); return true; }, CancellationToken.None);
             }
         }
     }
@@ -292,7 +290,7 @@ public sealed class DesktopShellViewModelTests
         try
         {
             await Assert.That(held.IsEmpty).IsFalse();
-            Change(shell, change);
+            await ChangeAsync(shell, change);
             string status = shell.Status;
             await Assert.That(held.ToArray().Any(value => value != 0)).IsTrue();
             release.SetResult();
@@ -329,7 +327,7 @@ public sealed class DesktopShellViewModelTests
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
-            Change(shell, change);
+            await ChangeAsync(shell, change);
             string status = shell.Status;
             release.SetResult();
             await pending.WaitAsync(TimeSpan.FromSeconds(10));
@@ -360,7 +358,7 @@ public sealed class DesktopShellViewModelTests
         shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
         string destination = shell.Publisher.OutputDirectory;
         Task<bool> pending = shell.Publisher.SelectOutputDirectoryAsync();
-        Change(shell, change);
+        await ChangeAsync(shell, change);
         string currentDestination = shell.Publisher.OutputDirectory;
         string status = shell.Status;
         selected.SetResult(new Uri(Path.Combine(Path.GetTempPath(), "discarded")));
@@ -452,7 +450,7 @@ public sealed class DesktopShellViewModelTests
         using var shell = CreateShell();
         shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
         Task<bool> pending = shell.ImportReview.ImportAsync(_ => supplied.Task);
-        Change(shell, change);
+        await ChangeAsync(shell, change);
         string status = shell.Status;
         byte[] bytes = Encoding.UTF8.GetBytes("""{"owner":{"name":"synthetic-private"}}""");
         supplied.SetResult(bytes);
@@ -572,7 +570,7 @@ public sealed class DesktopShellViewModelTests
     }
 
     [Test]
-    public async Task LocalDefinitionPinsBytesAndFailedReloadUnloadsPrivateWorkspace()
+    public async Task LocalDefinitionPinsBytesAndFailedReloadRetainsPrivateWorkspace()
     {
         using var directory = new TemporaryDirectory();
         using var shell = CreateShell();
@@ -586,10 +584,12 @@ public sealed class DesktopShellViewModelTests
         await Assert.That(shell.Publisher.Preparation!.DefinitionDigest).IsEqualTo(digest);
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
         await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
+        var active = shell.Workspace.Form;
+        var artifacts = shell.Publisher.Artifacts;
         await File.WriteAllTextAsync(path, "synthetic-private-invalid");
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsFalse();
-        await Assert.That(shell.Workspace.Form).IsNull();
-        await Assert.That(shell.Publisher.Artifacts.Count).IsEqualTo(0);
+        await Assert.That(shell.Workspace.Form).IsSameReferenceAs(active);
+        await Assert.That(shell.Publisher.Artifacts).IsSameReferenceAs(artifacts);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Status).DoesNotContain("synthetic-private");
     }
@@ -717,8 +717,6 @@ public sealed class DesktopShellViewModelTests
         await Assert.That(shell.Workspace.Fields.Single(item => item.Id == "note").IsVisible).IsTrue();
         shell.Workspace.OptionalEditorsExpanded = false;
         await Assert.That(shell.Workspace.Fields.Single(item => item.Id == "note").IsVisible).IsFalse();
-        shell.Workspace.IsRightToLeft = true;
-        await Assert.That(shell.Workspace.FlowDirection).IsEqualTo(Avalonia.Media.FlowDirection.RightToLeft);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(ReferenceEquals(preparation, shell.Publisher.Preparation)).IsTrue();
         await Assert.That(ReferenceEquals(editors, shell.Workspace.Fields)).IsTrue();
@@ -726,12 +724,14 @@ public sealed class DesktopShellViewModelTests
         await Assert.That(shell.Status).IsEqualTo(status);
     }
 
-    private static void Change(TestShell shell, string change)
+    private static async Task ChangeAsync(TestShell shell, string change)
     {
         switch (change)
         {
             case "edit": shell.Workspace.Form!.Fields[0].Text = "later-edit"; break;
-            case "definition": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+            case "definition":
+                await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+                break;
             case "definition-path": shell.Loader.DefinitionPath = "later.json"; break;
             case "artifact": shell.Publisher.SelectArtifact("yaml", true); break;
             case "filename": shell.Publisher.FileName = "later.json"; break;
@@ -802,6 +802,7 @@ public sealed class DesktopShellViewModelTests
             _importReview = new DesktopImportReviewViewModel(messenger, dialogs, _publisher,
                 static _ => ValueTask.CompletedTask);
             _root = new DesktopShellViewModel(messenger, _loader, _workspace, _publisher, _importReview);
+            _root.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
             if (native) _publisher.OutputDirectory = outputDirectory!;
         }
 

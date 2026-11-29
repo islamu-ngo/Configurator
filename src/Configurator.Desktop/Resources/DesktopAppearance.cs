@@ -4,7 +4,5 @@ public enum DesktopAppearance
 {
     System,
     Light,
-    Dark,
-    LightHighContrast,
-    DarkHighContrast
+    Dark
 }

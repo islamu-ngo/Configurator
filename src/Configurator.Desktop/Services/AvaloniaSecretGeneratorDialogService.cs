@@ -1,6 +1,7 @@
 namespace Configurator.Desktop.Services;
 
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.ViewModels;
@@ -21,25 +22,31 @@ public sealed class AvaloniaSecretGeneratorDialogService(
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(strings);
+        Dispatcher.UIThread.VerifyAccess();
+        if (cancellationToken.IsCancellationRequested) return null;
+
+        Window? owner = ownerWindow();
+        if (owner is not { IsVisible: true }) return null;
 
         using DefinitionSecretGeneratorSession? session = form.CreateSecretGeneratorSession(path);
         if (session is null)
-            return null;
-
-        Window? owner = ownerWindow();
-        if (owner is null)
             return null;
 
         using var viewModel = new SecretGeneratorDialogViewModel(
             form,
             session,
             strings,
-            clipboard ?? defaultClipboard);
-        var dialog = new SecretGeneratorDialog { DataContext = viewModel };
-        using CancellationTokenRegistration cancelRegistration =
-            cancellationToken.Register(() => viewModel.CancelCommand.Execute(null));
-
-        await dialog.ShowDialog<bool>(owner);
-        return viewModel.LastResult;
+            clipboard ?? defaultClipboard,
+            cancellationToken);
+        using var dialog = new SecretGeneratorDialog { DataContext = viewModel };
+        if (cancellationToken.IsCancellationRequested) return null;
+        Task<bool> completion = dialog.ShowDialog<bool>(owner);
+        using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(() =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!completion.IsCompleted && ReferenceEquals(dialog.DataContext, viewModel))
+                    viewModel.CancelCommand.Execute(null);
+            }));
+        return await completion ? viewModel.LastResult : null;
     }
 }

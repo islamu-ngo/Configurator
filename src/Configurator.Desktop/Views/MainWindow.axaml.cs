@@ -1,27 +1,40 @@
 namespace Configurator.Desktop.Views;
 
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels.Fields;
+using SukiUI.Controls;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : SukiWindow
 {
+    protected override Type StyleKeyOverride => typeof(SukiWindow);
+
     private bool _allowClose;
     private bool _closed;
     private DesktopShellViewModel? _attachedShell;
+    private Control? _diagnosticsInvoker;
+    private bool _diagnosticsWasOpen;
+    private readonly DesktopInformationalDialogs _informationalDialogs;
+    private readonly DesktopNotificationPresenter _notifications;
 
     public MainWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        _informationalDialogs = new DesktopInformationalDialogs(this);
+        _notifications = new DesktopNotificationPresenter(this);
         AddHandler(InputElement.KeyDownEvent, OnUnhandledKeyDown, RoutingStrategies.Bubble, handledEventsToo: false);
         AddHandler(InputElement.GotFocusEvent, OnWorkspaceGotFocus, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(RequestBringIntoViewEvent, OnWorkspaceBringIntoView, RoutingStrategies.Bubble, handledEventsToo: true);
         Closing += OnClosing;
         Closed += OnClosed;
         DataContextChanged += (_, _) => BindNavigationViewport();
@@ -39,19 +52,175 @@ public sealed partial class MainWindow : Window
             double width = Bounds.Width > 0 ? Bounds.Width : Width;
             if (!double.IsNaN(width) && width > 0)
                 shell.Navigation.UpdateViewportWidth(width);
+            if (change.Property == BoundsProperty && shell.Navigation.IsSectionBySectionMode &&
+                FocusManager?.GetFocusedElement() is Control { DataContext: FieldViewModel } editor)
+                KeepFocusedEditorInView(editor);
         }
     }
 
     private void BindNavigationViewport()
     {
-        if (_attachedShell is not null)
-            _attachedShell.Navigation.AllSectionsScrollRequested -= OnAllSectionsScrollRequested;
+        DetachNavigation();
         _attachedShell = DataContext as DesktopShellViewModel;
         if (_attachedShell is null) return;
+        _attachedShell.ConfirmWorkspaceDiscard = token =>
+            _informationalDialogs.ConfirmWorkspaceDiscardAsync(_attachedShell.Workspace.Strings, token);
         _attachedShell.Navigation.AllSectionsScrollRequested += OnAllSectionsScrollRequested;
+        _attachedShell.Navigation.PropertyChanged += OnNavigationChanged;
+        _attachedShell.Loader.PropertyChanged += OnLoaderChanged;
+        _attachedShell.PropertyChanged += OnShellChanged;
+        SyncStageSelection();
         double width = Bounds.Width > 0 ? Bounds.Width : Width;
         if (!double.IsNaN(width) && width > 0)
             _attachedShell.Navigation.UpdateViewportWidth(width);
+    }
+
+    private void DetachNavigation()
+    {
+        if (_attachedShell is null) return;
+        _attachedShell.ConfirmWorkspaceDiscard = null;
+        _attachedShell.Loader.PropertyChanged -= OnLoaderChanged;
+        _attachedShell.PropertyChanged -= OnShellChanged;
+        _informationalDialogs.Retire();
+        _notifications.Clear();
+        _attachedShell.Navigation.AllSectionsScrollRequested -= OnAllSectionsScrollRequested;
+        _attachedShell.Navigation.PropertyChanged -= OnNavigationChanged;
+        _diagnosticsInvoker = null;
+        _diagnosticsWasOpen = false;
+        _attachedShell = null;
+    }
+
+    private void OnShellChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, _attachedShell) || _attachedShell is not { } shell)
+            return;
+
+        if (args.PropertyName == nameof(DesktopShellViewModel.Status) && IsVisible && shell.Navigation.IsWideViewport)
+        {
+            DesktopNotification? outcome = shell.Status switch
+            {
+                "definition-loaded" => DesktopNotification.DefinitionLoaded,
+                "validation-ready" => DesktopNotification.ValidationPassed,
+                "import-comparison-ready" => DesktopNotification.ComparisonReady,
+                _ => null
+            };
+            if (outcome is { } notice)
+                _notifications.Show(notice, shell.Workspace.Strings);
+        }
+
+        if (args.PropertyName != nameof(DesktopShellViewModel.ShortcutsDialogOpen) ||
+            !shell.ShortcutsDialogOpen) return;
+
+        if (!_informationalDialogs.ShowShortcuts(shell.Workspace.Strings,
+                FocusManager?.GetFocusedElement() as Control, shell.CloseShortcutsHelp, () =>
+                    this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+                        button.Name == "SettingsShortcutsButton" && button.IsEffectivelyVisible)))
+            shell.CloseShortcutsHelp();
+    }
+
+    private void OnLoaderChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(DefinitionLoaderViewModel.SelectedStoreDetails) ||
+            _attachedShell is not { } shell || !ReferenceEquals(sender, shell.Loader)) return;
+        var loader = shell.Loader;
+        if (loader.SelectedStoreDetails is { } card)
+            _informationalDialogs.ShowStoreDetails(
+                new StoreProjectDetailsContent(card, shell.Workspace.Strings, loader.CloseStoreDetailsCommand,
+                    loader.InspectStoreProjectCommand, loader.ConfigureStoreProjectCommand),
+                FocusManager?.GetFocusedElement() as Control, loader.CloseStoreDetails);
+        else
+            _informationalDialogs.Dismiss();
+    }
+
+    private void OnNavigationChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(DesktopNavigationViewModel.IsEndDockOpen) &&
+            _attachedShell is { Navigation: var diagnostics } && diagnostics.IsEndDockOpen != _diagnosticsWasOpen)
+        {
+            _diagnosticsWasOpen = diagnostics.IsEndDockOpen;
+            if (_diagnosticsWasOpen)
+            {
+                _diagnosticsInvoker = FocusManager?.GetFocusedElement() as Control;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed || _attachedShell?.Navigation != diagnostics || !diagnostics.IsEndDockOpen ||
+                        !diagnostics.IsOverlayEndDockVisible) return;
+                    string tab = diagnostics.ActiveEndDockTab switch
+                    {
+                        DesktopEndDockTab.Diff => "DiffDockTab",
+                        DesktopEndDockTab.Document => "DocumentDockTab",
+                        _ => "InspectorDockTab"
+                    };
+                    this.FindControl<Button>(tab)?.Focus();
+                }, DispatcherPriority.Loaded);
+            }
+            else
+            {
+                var invoker = _diagnosticsInvoker;
+                _diagnosticsInvoker = null;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed || _attachedShell?.Navigation != diagnostics || diagnostics.IsEndDockOpen ||
+                        !diagnostics.IsConfigure || _informationalDialogs.IsShowing) return;
+                    if (invoker is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } && invoker.Focus()) return;
+                    this.FindControl<Button>("InspectorToggleButton")?.Focus();
+                }, DispatcherPriority.Loaded);
+            }
+        }
+        else if (args.PropertyName == nameof(DesktopNavigationViewModel.Stage))
+        {
+            SyncStageSelection();
+            _informationalDialogs.Retire();
+            if (_attachedShell is { } shell && ReferenceEquals(sender, shell.Navigation))
+            {
+                var stage = shell.Navigation.Stage;
+                int focusRequest = shell.FocusRequestGeneration;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed || !IsVisible || !ReferenceEquals(shell, _attachedShell) ||
+                        stage != shell.Navigation.Stage || focusRequest != shell.FocusRequestGeneration ||
+                        _informationalDialogs.IsShowing ||
+                        FocusManager?.GetFocusedElement() is Control { IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
+                        return;
+
+                    if (this.FindControl<SukiSideMenu>("StageRail")?.SelectedItem is Control stageItem)
+                        stageItem.Focus();
+                }, DispatcherPriority.Loaded);
+            }
+        }
+        else if (args.PropertyName == nameof(DesktopNavigationViewModel.IsWideViewport) &&
+            _attachedShell is { Navigation.IsWideViewport: false })
+            _notifications.Clear();
+    }
+
+    private void SyncStageSelection()
+    {
+        if (_attachedShell is not { Navigation: var navigation }) return;
+        var rail = this.FindControl<SukiSideMenu>("StageRail");
+        if (rail is null) return;
+        var item = rail.Items[(int)navigation.Stage];
+        if (!ReferenceEquals(rail.SelectedItem, item))
+            rail.SelectedItem = item;
+    }
+
+    private void OnStageSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (_attachedShell is not { Navigation: var navigation } ||
+            sender is not SukiSideMenu rail || !ReferenceEquals(args.Source, rail))
+            return;
+
+        var selection = rail.Items.IndexOf(rail.SelectedItem);
+        if (selection != (int)navigation.Stage)
+        {
+            switch ((DesktopWorkspaceStage)selection)
+            {
+                case DesktopWorkspaceStage.Open: navigation.OpenCommand.Execute(null); break;
+                case DesktopWorkspaceStage.Configure when navigation.HasWorkspace: navigation.ConfigureCommand.Execute(null); break;
+                case DesktopWorkspaceStage.Review when navigation.HasWorkspace: navigation.ReviewCommand.Execute(null); break;
+                case DesktopWorkspaceStage.Settings: navigation.SettingsCommand.Execute(null); break;
+            }
+        }
+        SyncStageSelection();
     }
 
     private void OnStartDockDragDelta(object? sender, VectorEventArgs args)
@@ -128,12 +297,63 @@ public sealed partial class MainWindow : Window
         if (args.Source is Visual visual && visual.GetVisualAncestors().OfType<DesktopInspectorView>().Any())
             return;
         if ((args.Source as StyledElement)?.DataContext is FieldViewModel field)
+        {
             shell.Inspector.InspectField(field);
+            if (shell.Navigation.IsSectionBySectionMode && args.Source is Control editor)
+                KeepFocusedEditorInView(editor);
+        }
+    }
+
+    private void OnWorkspaceViewportChanged(object? sender, ScrollChangedEventArgs args)
+    {
+        if ((args.ViewportDelta.Y != 0 || args.ExtentDelta.Y != 0) &&
+            _attachedShell is { Navigation.IsSectionBySectionMode: true } &&
+            FocusManager?.GetFocusedElement() is Control { DataContext: FieldViewModel } editor &&
+            editor.GetVisualAncestors().Any(ancestor => ReferenceEquals(ancestor, sender)))
+            KeepFocusedEditorInView(editor);
+    }
+
+    private void OnWorkspaceBringIntoView(object? sender, RoutedEventArgs args)
+    {
+        if (_attachedShell is { Navigation.IsSectionBySectionMode: true } &&
+            args.Source is Control { IsFocused: true, DataContext: FieldViewModel } editor)
+            KeepFocusedEditorInView(editor);
+    }
+
+    private void KeepFocusedEditorInView(Control editor)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed || !editor.IsFocused || !editor.IsEffectivelyVisible ||
+                editor.GetVisualAncestors().OfType<ScrollViewer>()
+                    .FirstOrDefault(viewport => viewport.Name == "WorkspaceScroll") is not { } scroll ||
+                scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
+                    .FirstOrDefault(presenter => ReferenceEquals(presenter.TemplatedParent, scroll)) is not { } viewport ||
+                editor.TranslatePoint(default, viewport) is not { } origin)
+                return;
+
+            double height = viewport.Bounds.Height;
+            if (height <= 0 || editor.Bounds.Height > height) return;
+            double delta = origin.Y < 0 ? origin.Y : Math.Max(0, origin.Y + editor.Bounds.Height - height);
+            if (Math.Abs(delta) >= 1)
+                scroll.Offset = new Vector(scroll.Offset.X,
+                    Math.Clamp(scroll.Offset.Y + delta, 0, Math.Max(0, scroll.Extent.Height - height)));
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnUnhandledKeyDown(object? sender, KeyEventArgs args)
     {
         if (DataContext is not DesktopShellViewModel shell) return;
+        var modifiers = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
+        if (_informationalDialogs.IsShowing &&
+            (args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None))
+        {
+            args.Handled = ((args.KeyModifiers & modifiers) == modifiers &&
+                args.Key is Key.O or Key.K or Key.Enter or Key.Z or Key.Y or Key.E) ||
+                (args.KeyModifiers == KeyModifiers.None && args.Key is Key.F2 or Key.F7 or Key.F8 or Key.F9) ||
+                (args.KeyModifiers == KeyModifiers.Shift && args.Key == Key.OemQuestion);
+            return;
+        }
         if (args.Key == Key.F2 && args.KeyModifiers == KeyModifiers.None)
         {
             if (shell.ToggleInspectorCommand.CanExecute(null))
@@ -178,17 +398,17 @@ public sealed partial class MainWindow : Window
                 while (popup.OpenedPopups.Count > 0) popup = popup.OpenedPopups[^1];
                 popup.Close();
             }
-            else if (shell.Loader.HasStoreDetails)
+            else if (_informationalDialogs.IsShowing)
             {
-                shell.Loader.CloseStoreDetailsCommand.Execute(null);
+                _informationalDialogs.Dismiss();
             }
             else if (shell.Navigation.IsDiscoveryOpen)
             {
                 shell.Navigation.CloseCommandPaletteCommand.Execute(null);
             }
-            else if (shell.Navigation.IsDocumentOpen)
+            else if (shell.Navigation.IsEndDockOpen)
             {
-                shell.Navigation.CloseDocumentDrawerCommand.Execute(null);
+                shell.CloseEndDock();
             }
             else shell.CancelCommand.Execute(null);
             args.Handled = true;
@@ -201,7 +421,6 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
             return;
         }
-        var modifiers = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
         if (args.KeyModifiers == (modifiers | KeyModifiers.Shift))
         {
             if (args.Key == Key.Z && shell.Workspace.RedoCommand.CanExecute(null))
@@ -253,11 +472,8 @@ public sealed partial class MainWindow : Window
         Closed -= OnClosed;
         RemoveHandler(InputElement.KeyDownEvent, OnUnhandledKeyDown);
         RemoveHandler(InputElement.GotFocusEvent, OnWorkspaceGotFocus);
-        if (_attachedShell is not null)
-        {
-            _attachedShell.Navigation.AllSectionsScrollRequested -= OnAllSectionsScrollRequested;
-            _attachedShell = null;
-        }
+        DetachNavigation();
+        _notifications.Dispose();
         var shell = DataContext as DesktopShellViewModel;
         DataContext = null;
         shell?.Dispose();

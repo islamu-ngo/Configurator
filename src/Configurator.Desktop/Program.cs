@@ -11,7 +11,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect();
+        AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect().UseWaylandWithFallback();
         if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             builder.UseManagedSystemDialogs();
         return builder;

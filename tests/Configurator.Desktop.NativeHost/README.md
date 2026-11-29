@@ -9,7 +9,9 @@ named set. No previous guard is removed.
 - `D32-profile-controls-focus`: rendered password and confirmation masking,
   deliberate Open click, credential retirement and focus, nonempty retained
   slots, ordinary snapshot and visible text/editor/automation disclosure checks.
-  It visits Open, Review and Settings/Privacy using the real profile views.
+  It visits Open and Settings/Privacy using the real profile views, verifies
+  that Review does not expose credential controls, and approves the rendered
+  discard prompt when opening the saved profile would replace a dirty workspace.
 - `D33-profile-protected-target`: held secret composition through the native
   protected writer, exact synthetic output, owner-only permissions and
   create-only conflict without replacement.
@@ -18,7 +20,9 @@ All inputs are synthetic. These scenarios do not create keyring entries.
 They do not establish actual-host recovery, assistive-technology conformance,
 published Desktop execution or Browser custody/performance qualification.
 
-Run from the repository root on Linux x64 with an X11 session. The Core analyzer
+Run from the repository root on Linux x64 with an X11 session and `xdotool`
+available on `PATH`. The held-write close check uses X11 pointer input to press
+the SukiUI title-bar close button before the write is released. The Core analyzer
 blocker recorded during source authorship has been resolved; subsequent staged
 Desktop builds passed without compiler or analyzer warnings.
 
@@ -29,10 +33,10 @@ CONFIGURATOR_NATIVE_UI_CULTURE=en dotnet run --project tests/Configurator.Deskto
 CONFIGURATOR_NATIVE_UI_CULTURE=ar dotnet run --project tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --configuration Release --no-build -- --expected-rid linux-x64 --minimum-expected-checks 33 --capture-directory "$PWD/.tmp/profile-native/ar"
 ```
 
-The five new capture state prefixes are `profile-open-masked`,
+The profile capture state prefixes are `profile-open-masked`,
 `profile-open-held`, `profile-review-held`, `profile-settings-held` and
 `profile-protected-target`. Each uses the existing real `RenderTargetBitmap`
-capture with Light, Dark and HighContrast themes, desktop/minimum/wide sizes,
+capture with Light and Dark themes, desktop/minimum/wide sizes,
 and top/end scroll positions: 90 profile PNGs per culture, 180 across both
 invocations, plus JSON metadata and all existing captures. These are expected
 counts, not executed evidence. The parent must inspect the rendered PNGs for
@@ -45,10 +49,11 @@ Earlier full runs failed `D27-responsive-scale-focus` in the rail, compact
 settings and inspector controls. The retained logs are
 `profiles-nativehost-{en,scale-diagnosis,scale-ancestry}.log` under the cached
 agent temporary directory. Type/ancestor/font-size diagnostics contain no UI
-values. The view templates now inherit the window's text scale. Current English
-and Arabic Linux x64/X11 full cohorts both pass 33/33 guards; manual dialog,
-keyboard, RTL, scaling, assistive-technology and published-payload checks remain
-separate qualification work.
+values. The view templates now inherit the window's text scale. A development
+checkpoint passed 33/33 guards in each of English and Arabic on Linux x64/X11.
+That result applies to the assemblies recorded in its qualification receipts,
+not later edits. Manual dialog, keyboard, RTL, scaling, assistive-technology and
+published-payload checks remain separate qualification work.
 
 An explicit cohort selector exercises exactly D31-D33 without claiming a full
 native qualification. It requires a minimum of three and reports

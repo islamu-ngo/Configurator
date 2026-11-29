@@ -9,11 +9,12 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
-/// <summary>Active tab inside the desktop End Dock (<see cref="Inspector"/> or <see cref="Document"/>).</summary>
+/// <summary>Selected diagnostics surface.</summary>
 public enum DesktopEndDockTab
 {
     Inspector = 0,
-    Document = 1
+    Document = 1,
+    Diff = 2
 }
 
 /// <summary>Single actionable error/required entry displayed inside the inline Desktop ErrorSummary banner.</summary>
@@ -52,11 +53,9 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     private bool _isNarrowRailOpen;
     private double _startPaneWidth = StartDockDefaultWidth;
     private double _endPaneWidth = EndDockDefaultWidth;
-    private bool _isEndDockInspectorOpen;
-    private DesktopEndDockTab _activeEndDockTab = DesktopEndDockTab.Inspector;
+    private DesktopEndDockTab? _activeEndDockTab;
     private bool _isDiscoveryOpen;
     private bool _showErrorSummary;
-    private bool _isDocumentOpen;
     private bool _refreshing;
     private int _pageIndex;
     private string _searchText = string.Empty;
@@ -197,17 +196,9 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         }
     }
 
-    public DesktopEndDockTab ActiveEndDockTab
-    {
-        get => _activeEndDockTab;
-        set
-        {
-            if (_disposed || !Enum.IsDefined(value) || !SetProperty(ref _activeEndDockTab, value)) return;
-            NotifyEndDockChanged();
-        }
-    }
+    public DesktopEndDockTab? ActiveEndDockTab => _activeEndDockTab;
 
-    public bool IsEndDockOpen => !_disposed && IsConfigure && (_isDocumentOpen || _isEndDockInspectorOpen);
+    public bool IsEndDockOpen => !_disposed && IsConfigure && _activeEndDockTab.HasValue;
     public bool IsOverlayEndDock =>
         !IsWideViewport ||
         (_viewportWidth - (IsSplitPaneOpen ? StartPaneWidth : 0) - EndPaneWidth < CenterCanvasMinWidth);
@@ -215,8 +206,11 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public bool IsOverlayEndDockVisible => IsEndDockOpen && IsOverlayEndDock;
     public bool IsInspectorTabSelected => ActiveEndDockTab == DesktopEndDockTab.Inspector;
     public bool IsDocumentTabSelected => ActiveEndDockTab == DesktopEndDockTab.Document;
+    public bool IsDiffTabSelected => ActiveEndDockTab == DesktopEndDockTab.Diff;
     public bool IsInspectorTabVisible => IsEndDockOpen && ActiveEndDockTab == DesktopEndDockTab.Inspector;
     public bool IsDocumentTabVisible => IsEndDockOpen && ActiveEndDockTab == DesktopEndDockTab.Document;
+    public bool IsDiffTabVisible => IsEndDockOpen && ActiveEndDockTab == DesktopEndDockTab.Diff;
+    public bool IsDocumentPaneVisible => IsDocumentTabVisible || IsDiffTabVisible;
 
     public void ResizeStartPane(double deltaPx, bool isRightToLeft = false)
     {
@@ -234,33 +228,23 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
 
     public void ResetEndPaneWidth() => EndPaneWidth = EndDockDefaultWidth;
 
-    internal void SyncInspectorOpen(bool open)
+    private void SelectDiagnostics(DesktopEndDockTab? tab)
     {
-        if (_disposed || _isEndDockInspectorOpen == open) return;
-        _isEndDockInspectorOpen = open;
-        if (open)
-            _activeEndDockTab = DesktopEndDockTab.Inspector;
-        else if (_isDocumentOpen)
-            _activeEndDockTab = DesktopEndDockTab.Document;
+        if (_disposed || (tab.HasValue && _form is null) || _activeEndDockTab == tab) return;
+        if (tab.HasValue) Stage = DesktopWorkspaceStage.Configure;
+        _activeEndDockTab = tab;
+        if (tab.HasValue)
+        {
+            IsDiscoveryOpen = false;
+            IsCommandPaletteOpen = false;
+        }
         NotifyEndDockChanged();
     }
 
-    public void SelectInspectorTab()
-    {
-        if (_disposed || _form is null) return;
-        _activeEndDockTab = DesktopEndDockTab.Inspector;
-        NotifyEndDockChanged();
-    }
-
-    public void SelectDocumentTab()
-    {
-        if (_disposed || _form is null) return;
-        _activeEndDockTab = DesktopEndDockTab.Document;
-        if (!_isDocumentOpen)
-            IsDocumentOpen = true;
-        else
-            NotifyEndDockChanged();
-    }
+    public void SelectInspectorTab() => SelectDiagnostics(DesktopEndDockTab.Inspector);
+    public void SelectDocumentTab() => SelectDiagnostics(DesktopEndDockTab.Document);
+    public void SelectDiffTab() => SelectDiagnostics(DesktopEndDockTab.Diff);
+    public void CloseDiagnostics() => SelectDiagnostics(null);
 
     private void NotifyEndDockChanged()
     {
@@ -275,6 +259,10 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(IsDocumentTabSelected));
         OnPropertyChanged(nameof(IsInspectorTabVisible));
         OnPropertyChanged(nameof(IsDocumentTabVisible));
+        OnPropertyChanged(nameof(IsDiffTabVisible));
+        OnPropertyChanged(nameof(IsDiffTabSelected));
+        OnPropertyChanged(nameof(IsDocumentPaneVisible));
+        OnPropertyChanged(nameof(IsDocumentOpen));
     }
     public bool IsDiscoveryOpen
     {
@@ -317,6 +305,36 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public bool IsKeyboardSettings => SelectedSettingsSection?.Id == DesktopSettingsSectionId.KeyboardAndDialogs;
     public bool IsPrivacySettings => SelectedSettingsSection?.Id == DesktopSettingsSectionId.PrivacyAndHost;
     public IReadOnlyList<DesktopSectionViewModel> Sections => _sections;
+    private int _sectionFilterIndex;
+    public int SectionFilterIndex
+    {
+        get => _sectionFilterIndex;
+        set
+        {
+            if (value is < 0 or > 2 || !SetProperty(ref _sectionFilterIndex, value)) return;
+            NotifySectionFilter();
+        }
+    }
+
+    public IReadOnlyList<DesktopSectionViewModel> FilteredSections => SectionFilterIndex == 0
+        ? _sections
+        : Array.AsReadOnly(_sections.Where(section =>
+            ReferenceEquals(section, _selectedSection) || MatchesSectionFilter(section)).ToArray());
+
+    public bool SelectedSectionOutsideFilter => _selectedSection is { } section && !MatchesSectionFilter(section);
+
+    private bool MatchesSectionFilter(DesktopSectionViewModel section) => SectionFilterIndex switch
+    {
+        1 => section.Progress.Required > 0,
+        2 => section.IsChanged,
+        _ => true
+    };
+
+    private void NotifySectionFilter()
+    {
+        OnPropertyChanged(nameof(FilteredSections));
+        OnPropertyChanged(nameof(SelectedSectionOutsideFilter));
+    }
     public DesktopSectionViewModel? SelectedSection
     {
         get => _selectedSection;
@@ -350,28 +368,11 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
 
     public bool IsDocumentOpen
     {
-        get => _isDocumentOpen;
+        get => _activeEndDockTab is DesktopEndDockTab.Document or DesktopEndDockTab.Diff;
         set
         {
-            if (_disposed || !SetProperty(ref _isDocumentOpen, value)) return;
-            if (value)
-            {
-                Stage = DesktopWorkspaceStage.Configure;
-                _activeEndDockTab = DesktopEndDockTab.Document;
-                _isDiscoveryOpen = false;
-                _isCommandPaletteOpen = false;
-                OnPropertyChanged(nameof(IsDiscoveryOpen));
-                OnPropertyChanged(nameof(IsCommandPaletteOpen));
-                OnPropertyChanged(nameof(HasDiscoveryCommands));
-            }
-            else if (_isEndDockInspectorOpen)
-            {
-                _activeEndDockTab = DesktopEndDockTab.Inspector;
-            }
-            OnPropertyChanged(nameof(IsSectionBySectionMode));
-            OnPropertyChanged(nameof(IsAllSectionsMode));
-            OnPropertyChanged(nameof(IsBoundedAllSections));
-            NotifyEndDockChanged();
+            if (value) SelectDocumentTab();
+            else if (IsDocumentOpen) CloseDiagnostics();
         }
     }
 
@@ -529,7 +530,9 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     private bool FocusActionableTarget(bool errorsOnly)
     {
         if (_disposed || _form is not { } form) return false;
-        WorkspaceActionableTarget? target = form.ResolveNextActionableTarget(SelectedSection?.Id, errorsOnly);
+        Stage = DesktopWorkspaceStage.Configure;
+        WorkspaceActionableTarget? target = form.ResolveNextActionableTarget(SelectedSection?.Id, errorsOnly,
+            preferMissingRequired: !errorsOnly);
         if (target is null)
         {
             string? fallbackSection = errorsOnly ? WizardNavigation?.NextErrorSectionId : WizardNavigation?.NextRequiredSectionId;
@@ -620,10 +623,13 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
                 if (existing is null)
                 {
                     string capturedId = id;
-                    return new(id, title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings,
+                    existing = new(id, title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings,
                         reviewed => _form?.SetSectionReviewed(capturedId, reviewed));
                 }
-                existing.Refresh(title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings);
+                else existing.Refresh(title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings);
+                existing.IsChanged = id == "root"
+                    ? _form?.HasWorkspaceChanges == true
+                    : _form?.Projection.ChangedSectionIds.Contains(id) == true;
                 return existing;
             }
             DesktopSectionViewModel[] sections;
@@ -647,7 +653,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             {
                 _pageIndex = 0;
                 _layoutMode = ConfigureLayoutMode.SectionBySection;
-                _isDocumentOpen = false;
+                _activeEndDockTab = null;
                 _searchText = _form?.DiscoveryQuery ?? string.Empty;
                 _includeInactive = _form?.DiscoverySelection.IncludeInactive ?? false;
                 _discoveryFilter = _form?.DiscoverySelection.Filter ?? DefinitionDiscoveryFilter.All;
@@ -668,7 +674,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
                 OnPropertyChanged(nameof(IsDiscoveryOpen));
                 OnPropertyChanged(nameof(HasDiscoveryCommands));
                 OnPropertyChanged(nameof(LayoutMode));
-                OnPropertyChanged(nameof(IsDocumentOpen));
+                NotifyEndDockChanged();
                 OnPropertyChanged(nameof(IsSectionBySectionMode));
                 OnPropertyChanged(nameof(IsAllSectionsMode));
                 OnPropertyChanged(nameof(IsBoundedAllSections));
@@ -683,6 +689,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
                 OnPropertyChanged(nameof(SearchText));
             }
             if (sectionsChanged) OnPropertyChanged(nameof(Sections));
+            NotifySectionFilter();
             RefreshSettingsSections();
             OnPropertyChanged(nameof(SelectedSection));
             OnPropertyChanged(nameof(HasSectionGroups));

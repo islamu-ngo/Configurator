@@ -275,7 +275,7 @@ public sealed class DesktopPublicationLifetimeTests
             shell.Dispose();
             await Assert.That(stream.Borrowed.Span[..input.Length].SequenceEqual(input)).IsTrue();
             await Assert.That(settlement.IsCompleted).IsFalse();
-            await Assert.That(shell.IsBusy).IsTrue();
+            await Assert.That(definitionRead ? shell.HasPendingAdmission : shell.IsBusy).IsTrue();
             // A disposed CTS would make registration throw while the consumer still owns its token.
             using CancellationTokenRegistration registration = stream.Token.Register(() => { });
         }

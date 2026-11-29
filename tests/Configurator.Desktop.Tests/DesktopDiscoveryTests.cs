@@ -112,28 +112,23 @@ public sealed class DesktopDiscoveryTests
     [NotInParallel]
     public async Task ConfigurationExposesMetadataSearchWithoutChangingAnswers()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopDiscoveryTests));
-        try
+        var result = await DesktopHeadless.Session.Dispatch(() =>
         {
-            var result = await session.Dispatch(() =>
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
             {
-                using var shell = DesktopTestContext.Root();
-                var window = new MainWindow { DataContext = shell };
-                try
-                {
-                    window.Show();
-                    shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
-                    long revision = shell.Workspace.Form!.InputRevision;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var search = window.FindNamedControl<TextBox>("ConfigurationSearch");
-                    return (present: search is not null, revision: shell.Workspace.Form.InputRevision == revision);
-                }
-                finally { window.Close(); }
-            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            await Assert.That(result.present).IsTrue();
-            await Assert.That(result.revision).IsTrue();
-        }
-        finally { await Task.Run(session.Dispose); }
+                window.Show();
+                shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                long revision = shell.Workspace.Form!.InputRevision;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var search = window.FindNamedControl<TextBox>("ConfigurationSearch");
+                return (present: search is not null, revision: shell.Workspace.Form.InputRevision == revision);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(result.present).IsTrue();
+        await Assert.That(result.revision).IsTrue();
     }
 }

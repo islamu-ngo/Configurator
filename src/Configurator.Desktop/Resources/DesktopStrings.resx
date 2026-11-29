@@ -39,6 +39,7 @@
   <data name="TransferReviewTitle" xml:space="preserve"><value>Review values to reuse</value></data>
   <data name="TransferSwitchWithoutCopy" xml:space="preserve"><value>Switch without copying</value></data>
   <data name="TransferCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="TransferPending" xml:space="preserve"><value>Waiting for the workspace operation to finish.</value></data>
   <data name="Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="OutputNotEvaluated" xml:space="preserve"><value>Completeness not evaluated</value></data>
   <data name="OutputPreparedComplete" xml:space="preserve"><value>Prepared; complete output</value></data>
@@ -104,7 +105,6 @@
   <data name="AddEntryLabel" xml:space="preserve"><value>_Add entry</value></data>
   <data name="AddEntryName" xml:space="preserve"><value>Add an entry to {0}</value></data>
   <data name="LocaleLabel" xml:space="preserve"><value>Language</value></data>
-  <data name="FollowLocaleDirectionLabel" xml:space="preserve"><value>Follow definition direction</value></data>
   <data name="ImportPurposeLabel" xml:space="preserve"><value>Existing file purpose</value></data>
   <data name="CompareLabel" xml:space="preserve"><value>Compare with this definition</value></data>
   <data name="FillFieldsLabel" xml:space="preserve"><value>Fill fields</value></data>
@@ -165,7 +165,6 @@
   <data name="ApplicationIdLabel" xml:space="preserve"><value>Application:</value></data>
   <data name="Experience" xml:space="preserve"><value>Configuration experience</value></data>
   <data name="OptionalEditors" xml:space="preserve"><value>Show optional editors</value></data>
-  <data name="RightToLeft" xml:space="preserve"><value>_Right-to-left layout</value></data>
   <data name="Artifact" xml:space="preserve"><value>Declared artifact</value></data>
   <data name="FileName" xml:space="preserve"><value>New file name</value></data>
   <data name="BundleOutputs" xml:space="preserve"><value>Bundle outputs (select one or more declared files)</value></data>
@@ -250,20 +249,13 @@ Family: {3} | revision: {4} | SHA-256: {5}
 Publisher metadata is not a trust assertion. Local preparation does not apply configuration.</value></data>
   <data name="ConfigurationContext" xml:space="preserve"><value>Deployment recipe and component scope</value></data>
   <data name="ConfigurationContextHelp" xml:space="preserve"><value>Choose a compatible recipe and scope before editing. Readiness and destinations follow these components; changing scope retires prepared output.</value></data>
-  <data name="DirectionLabel" xml:space="preserve"><value>Direction</value></data>
-  <data name="DirectionAuto" xml:space="preserve"><value>Auto direction</value></data>
-  <data name="DirectionLtr" xml:space="preserve"><value>Left to right</value></data>
-  <data name="DirectionRtl" xml:space="preserve"><value>Right to left</value></data>
   <data name="SettingsAppearanceTitle" xml:space="preserve"><value>Appearance</value></data>
-  <data name="SettingsAppearanceDescription" xml:space="preserve"><value>Session-scoped color theme and native host high-contrast handling.</value></data>
+  <data name="SettingsAppearanceDescription" xml:space="preserve"><value>Choose the session appearance and accent color.</value></data>
   <data name="SettingsAppearanceSessionNote" xml:space="preserve"><value>Theme changes apply immediately across the workspace for this session and reset to System on restart.</value></data>
-  <data name="SettingsContrastLabel" xml:space="preserve"><value>Host high contrast</value></data>
-  <data name="SettingsContrastActive" xml:space="preserve"><value>Active — overriding session appearance</value></data>
-  <data name="SettingsContrastInactive" xml:space="preserve"><value>Inactive — following selected session appearance</value></data>
-  <data name="SettingsLanguageTitle" xml:space="preserve"><value>Language &amp; layout</value></data>
-  <data name="SettingsLanguageDescription" xml:space="preserve"><value>Workspace localization and bidirectional layout direction without losing answers.</value></data>
+  <data name="SettingsLanguageTitle" xml:space="preserve"><value>Language &amp; Locale</value></data>
+  <data name="SettingsLanguageDescription" xml:space="preserve"><value>Change the workspace language without losing answers.</value></data>
   <data name="SettingsNoWorkspaceLocales" xml:space="preserve"><value>Load a definition with multiple declared languages from the Open stage to switch workspace language.</value></data>
-  <data name="SettingsKeyboardTitle" xml:space="preserve"><value>Keyboard &amp; dialogs</value></data>
+  <data name="SettingsKeyboardTitle" xml:space="preserve"><value>Keyboard &amp; Shortcuts</value></data>
   <data name="SettingsKeyboardDescription" xml:space="preserve"><value>Desktop navigation shortcuts and managed cross-platform file pickers.</value></data>
   <data name="SettingsShortcutsHelp" xml:space="preserve"><value>Ctrl+O (or Cmd+O): Open stage and focus local definition path
 Ctrl+Enter (or Cmd+Enter): Review stage and prepare selected outputs
@@ -276,11 +268,6 @@ F7 / F8 / F9: Jump to next issue, required setting, or unreviewed section
 ?: Open keyboard shortcuts reference
 Escape: Close open popup or cancel active operation
 File and folder pickers use Avalonia managed system dialogs on X11, Wayland, macOS, and Windows.</value></data>
-  <data name="SettingsDensityLabel" xml:space="preserve"><value>Layout density</value></data>
-  <data name="DensitySpacious" xml:space="preserve"><value>Spacious</value></data>
-  <data name="DensityComfortable" xml:space="preserve"><value>Comfortable</value></data>
-  <data name="DensityCompact" xml:space="preserve"><value>Compact</value></data>
-  <data name="DensityDense" xml:space="preserve"><value>Dense</value></data>
   <data name="SettingsDefaultNamingLabel" xml:space="preserve"><value>Default field labels</value></data>
   <data name="NamingHumanized" xml:space="preserve"><value>Humanized labels</value></data>
   <data name="NamingTechnical" xml:space="preserve"><value>Technical wire keys</value></data>
@@ -334,7 +321,7 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>Public</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>Private / Secret</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>All sections view edits the active workspace directly across sections.</value></data>
-  <data name="SettingsPrivacyTitle" xml:space="preserve"><value>Privacy &amp; host output</value></data>
+  <data name="SettingsPrivacyTitle" xml:space="preserve"><value>Privacy &amp; Host</value></data>
   <data name="SettingsPrivacyDescription" xml:space="preserve"><value>Offline custody guarantees and local protected-save capability.</value></data>
   <data name="SettingsPrivacyHelp" xml:space="preserve"><value>Answers remain in local memory with zero background telemetry or target apply authority. Remote HTTPS schema fetches execute only on explicit Fetch action on the Open stage with private/local IP blocking, zero redirects, and a 4 MiB ceiling.</value></data>
   <data name="SettingsWorkstationHostLabel" xml:space="preserve"><value>Workstation protected-save capability</value></data>
@@ -400,20 +387,6 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="SecretApplyGenerated" xml:space="preserve"><value>Apply secret</value></data>
   <data name="SecretDialogCancelLabel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ReturnToConfigurationLabel" xml:space="preserve"><value>← Return to configuration</value></data>
-  <data name="AppearanceLightHighContrast" xml:space="preserve"><value>Light High Contrast</value></data>
-  <data name="AppearanceDarkHighContrast" xml:space="preserve"><value>Dark High Contrast</value></data>
-  <data name="ThemePresetLabel" xml:space="preserve"><value>Theme preset</value></data>
-  <data name="ThemePresetCustomName" xml:space="preserve"><value>Custom palette</value></data>
-  <data name="ThemeCustomNaturalLabel" xml:space="preserve"><value>Natural (surfaces and neutrals)</value></data>
-  <data name="ThemeCustomBrandLabel" xml:space="preserve"><value>Brand (accent and focus)</value></data>
-  <data name="ThemeHueLabel" xml:space="preserve"><value>Hue</value></data>
-  <data name="ThemeSaturationLabel" xml:space="preserve"><value>Saturation</value></data>
-  <data name="ThemeLightnessLabel" xml:space="preserve"><value>Lightness</value></data>
-  <data name="ThemeHexLabel" xml:space="preserve"><value>Hex color</value></data>
-  <data name="ThemeResetCustomLabel" xml:space="preserve"><value>Reset custom colors</value></data>
-  <data name="ThemePreviewLabel" xml:space="preserve"><value>Live theme preview</value></data>
-  <data name="ThemePreviewSurfaceSample" xml:space="preserve"><value>Surface and body text contrast preview</value></data>
-  <data name="ThemePreviewAccentSample" xml:space="preserve"><value>Selected accent</value></data>
   <data name="DockResizeStartLabel" xml:space="preserve"><value>Resize navigation sidebar</value></data>
   <data name="DockResizeEndLabel" xml:space="preserve"><value>Resize side panel</value></data>
   <data name="EndDockInspectorTab" xml:space="preserve"><value>Inspector (F2)</value></data>
@@ -457,4 +430,48 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="StatusCodeSelectionNonlocal" xml:space="preserve"><value>Only local files on this computer can be opened.</value></data>
   <data name="StatusCodeRemoteError" xml:space="preserve"><value>Remote schema fetch did not complete.</value></data>
   <data name="StatusCodeStoreOpenFailed" xml:space="preserve"><value>Embedded store definition could not be opened.</value></data>
+  <data name="AccentLabel" xml:space="preserve"><value>Accent color</value></data>
+  <data name="AccentBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="AccentGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="AccentRed" xml:space="preserve"><value>Red</value></data>
+  <data name="AccentOrange" xml:space="preserve"><value>Orange</value></data>
+  <data name="PublicationPending" xml:space="preserve"><value>Waiting for the file write to finish.</value></data>
+  <data name="SettingsBrowserDisplayHelp" xml:space="preserve"><value>Use the Browser client if you need its high-contrast, density, or layout direction options.</value></data>
+  <data name="WorkspaceRevisionConflict" xml:space="preserve"><value>This revision conflicts with a definition already opened in this session.</value></data>
+  <data name="WorkspaceAdmissionLimit" xml:space="preserve"><value>This session has opened 128 distinct definition revisions. You can continue the current workspace, but cannot open a new revision in this session.</value></data>
+  <data name="WorkspaceDiscardDenied" xml:space="preserve"><value>The current workspace was kept.</value></data>
+  <data name="WorkspaceDiscardStale" xml:space="preserve"><value>The workspace changed while switching. Review your changes and try again.</value></data>
+  <data name="KeepWorkspace" xml:space="preserve"><value>Keep current workspace</value></data>
+  <data name="DiscardWorkspace" xml:space="preserve"><value>Discard changes and switch</value></data>
+  <data name="DiscardWorkspaceQuestion" xml:space="preserve"><value>The current workspace has unsaved changes. Keep working or discard those changes and switch?</value></data>
+  <data name="WorkspaceIdentityFormat" xml:space="preserve"><value>{0} · revision {1}</value></data>
+  <data name="WorkspaceFreshContext" xml:space="preserve"><value>Local configuration</value></data>
+  <data name="WorkspaceProfileContext" xml:space="preserve"><value>Opened from a saved profile</value></data>
+  <data name="WorkspaceChanged" xml:space="preserve"><value>Unsaved configuration changes</value></data>
+  <data name="SectionStatusUnresolved" xml:space="preserve"><value>Needs prerequisite</value></data>
+  <data name="SectionStatusPending" xml:space="preserve"><value>Evaluation pending</value></data>
+  <data name="SectionFilterLabel" xml:space="preserve"><value>Filter sections</value></data>
+  <data name="SectionFilterAll" xml:space="preserve"><value>All sections</value></data>
+  <data name="SectionFilterModified" xml:space="preserve"><value>Modified sections</value></data>
+  <data name="SectionOutsideFilter" xml:space="preserve"><value>Current section is outside this filter.</value></data>
+  <data name="NextCorrectionHelp" xml:space="preserve"><value>Go to the next configuration item that needs attention.</value></data>
+  <data name="EndDockDiffTab" xml:space="preserve"><value>Diff</value></data>
+  <data name="ProfileDeviceRecipient" xml:space="preserve"><value>Device key (OS keyring)</value></data>
+  <data name="ProfilePortableRecipient" xml:space="preserve"><value>Portable passphrase</value></data>
+  <data name="ProfileRecipientLabel" xml:space="preserve"><value>Recovery method (unverified)</value></data>
+  <data name="ReviewBlockers" xml:space="preserve"><value>Resolve the outstanding configuration items before preparing outputs.</value></data>
+  <data name="ReviewCorrect" xml:space="preserve"><value>Go to configuration issue</value></data>
+  <data name="EntryDefinitionRequired" xml:space="preserve"><value>Choose the matching definition before importing a configuration or opening a saved profile.</value></data>
+  <data name="ContinueWorkspace" xml:space="preserve"><value>Continue current workspace</value></data>
+  <data name="ReviewSaveBusy" xml:space="preserve"><value>Wait for the current operation to finish before saving.</value></data>
+  <data name="ReviewSaveUnavailable" xml:space="preserve"><value>Protected saving is not available on this host. No ordinary-file fallback is used.</value></data>
+  <data name="ReviewSaveRequiresPreparation" xml:space="preserve"><value>Prepare the current selection before saving. Changes to inputs or targets require preparing again.</value></data>
+  <data name="WorkspaceEditHistory" xml:space="preserve"><value>Edit history</value></data>
+  <data name="ReviewBlockerCounts" xml:space="preserve"><value>Missing required: {0} · Invalid: {1}</value></data>
+  <data name="CopyWorkspaceDigest" xml:space="preserve"><value>Copy full digest</value></data>
+  <data name="WorkspaceDigestHelp" xml:space="preserve"><value>The digest identifies the loaded definition bytes. It does not verify publisher identity or establish trust.</value></data>
+  <data name="ProfileRecipientDraftHelp" xml:space="preserve"><value>A new encrypted revision can use one portable passphrase and one device key. Adding a method here does not change a stored revision.</value></data>
+  <data name="ProfileAddDevice" xml:space="preserve"><value>Add device method</value></data>
+  <data name="ProfileRemoveDevice" xml:space="preserve"><value>Remove device method</value></data>
+  <data name="ProfileTechnicalDetails" xml:space="preserve"><value>Encryption details</value></data>
 </root>

@@ -1,0 +1,202 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Light">
+        <SolidColorBrush x:Key="WorkspaceDangerBrush" Color="#A91A25" />
+        <SolidColorBrush x:Key="WorkspaceTextBrush" Color="#17202E" />
+        <SolidColorBrush x:Key="WorkspaceMutedBrush" Color="#465469" />
+        <SolidColorBrush x:Key="WorkspaceWarningBrush" Color="#754010" />
+        <SolidColorBrush x:Key="WorkspaceInputSurfaceBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="WorkspaceInputBorderBrush" Color="#68768A" />
+        <SolidColorBrush x:Key="WorkspaceFocusBrush" Color="#164DA1" />
+        <SolidColorBrush x:Key="WorkspaceBadgeSurfaceBrush" Color="#E8EFFB" />
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Dark">
+        <SolidColorBrush x:Key="WorkspaceDangerBrush" Color="#FF9BA2" />
+        <SolidColorBrush x:Key="WorkspaceTextBrush" Color="#F1F5F9" />
+        <SolidColorBrush x:Key="WorkspaceMutedBrush" Color="#BAC8D9" />
+        <SolidColorBrush x:Key="WorkspaceWarningBrush" Color="#FFD193" />
+        <SolidColorBrush x:Key="WorkspaceInputSurfaceBrush" Color="#17212E" />
+        <SolidColorBrush x:Key="WorkspaceInputBorderBrush" Color="#8B9DB4" />
+        <SolidColorBrush x:Key="WorkspaceFocusBrush" Color="#A8C7FF" />
+        <SolidColorBrush x:Key="WorkspaceBadgeSurfaceBrush" Color="#243955" />
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <x:Double x:Key="WorkspaceTextSize">14</x:Double>
+    <x:Double x:Key="WorkspaceHeadingSize">24</x:Double>
+    <x:Double x:Key="WorkspaceTitleSize">26</x:Double>
+    <SolidColorBrush x:Key="WorkspaceSurfaceBrush" Color="{DynamicResource SukiCardBackground}" />
+    <SolidColorBrush x:Key="WorkspaceBorderBrush" Color="{DynamicResource SukiBorderBrush}" />
+    <SolidColorBrush x:Key="WorkspaceAccentBrush" Color="{DynamicResource SukiPrimaryColor}" />
+    <SolidColorBrush x:Key="WorkspaceCanvasBrush" Color="{DynamicResource SukiCardBackground}" />
+    </ResourceDictionary>
+  </Styles.Resources>
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceCanvasBrush}" />
+  </Style>
+  <Style Selector="TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource WorkspaceTextSize}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector=":is(Button), ComboBox, MenuItem">
+    <Setter Property="FontSize" Value="{DynamicResource WorkspaceTextSize}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="FontSize" Value="{DynamicResource WorkspaceTextSize}" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkspaceTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource WorkspaceInputSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceInputBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceFocusBrush}" />
+  </Style>
+  <Style Selector="TextBox:error">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDangerBrush}" />
+  </Style>
+  <Style Selector="TextBox, CheckBox">
+    <Setter Property="FocusAdorner">
+      <Template>
+        <Border BorderBrush="{DynamicResource WorkspaceFocusBrush}" BorderThickness="2" CornerRadius="4" />
+      </Template>
+    </Setter>
+  </Style>
+  <Style Selector="CheckBox.workbench-check">
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkspaceTextBrush}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent" Padding="4">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <Border Name="CheckIndicator" Width="20" Height="20" CornerRadius="4" BorderThickness="2"
+                    VerticalAlignment="Center" Background="{DynamicResource WorkspaceInputSurfaceBrush}"
+                    BorderBrush="{DynamicResource WorkspaceInputBorderBrush}">
+              <Path Name="CheckMark" Width="12" Height="12" Stretch="Uniform"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    StrokeThickness="2" Stroke="{DynamicResource WorkspaceTextBrush}" Data="M 1,6 L 4,9 L 10,2" />
+            </Border>
+            <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" VerticalAlignment="Center"
+                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="CheckBox.workbench-check /template/ Path#CheckMark">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="CheckBox.workbench-check:checked /template/ Path#CheckMark">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="CheckBox.workbench-check:disabled">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="TextBlock.code-font">
+    <Setter Property="FontFamily" Value="Consolas, Liberation Mono, Menlo, monospace" />
+  </Style>
+  <Style Selector="TextBox.code-editor">
+    <Setter Property="FontFamily" Value="Consolas, Liberation Mono, Menlo, monospace" />
+  </Style>
+  <Style Selector="TextBox.multiline-editor">
+    <Setter Property="MinHeight" Value="88" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.workspace-card">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+  <Style Selector="Border.workspace-pill">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="TextBlock.error">
+    <Setter Property="Foreground" Value="{DynamicResource WorkspaceDangerBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource WorkspaceWarningBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.header-bar Button, Grid.header-bar ComboBox">
+    <Setter Property="Margin" Value="0,0,8,4" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.field-row">
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="Padding" Value="10,2,0,2" />
+  </Style>
+  <Style Selector="Border.field-row.stripe-modified">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceAccentBrush}" />
+  </Style>
+  <Style Selector="Border.field-row.stripe-required">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceAccentBrush}" />
+  </Style>
+  <Style Selector="Border.field-row.stripe-error">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDangerBrush}" />
+  </Style>
+  <Style Selector="Border.required-pill">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceBadgeSurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Border.error-summary">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDangerBrush}" />
+    <Setter Property="BorderThickness" Value="3,1,1,1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+  <Style Selector="Border.overlay-drawer">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceCanvasBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14" />
+  </Style>
+  <Style Selector="Border.end-dock">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+  <Style Selector="Thumb.dock-splitter, GridSplitter.dock-splitter">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="Width" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+  </Style>
+  <Style Selector="Thumb.dock-splitter">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Thumb.dock-splitter:pointerover, Thumb.dock-splitter:focus-visible, GridSplitter.dock-splitter:pointerover, GridSplitter.dock-splitter:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource WorkspaceAccentBrush}" />
+  </Style>
+  <Style Selector="Border.store-logo-tile">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Button.active-stage">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceAccentBrush}" />
+  </Style>
+</Styles>

@@ -67,6 +67,23 @@ public sealed class DefinitionLoaderViewModelTests
     }
 
     [Test]
+    public async Task StoreDetailsRejectsAnUnpublishedCardEvenWhenItsIdentityMatchesTheCatalogue()
+    {
+        using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider(null));
+        await shell.Loader.LoadStoreAsync();
+        var published = shell.Loader.StoreCatalog.Projects.Single();
+        var forged = new StoreProjectCardViewModel(published.Project with
+        {
+            Description = "synthetic-unpublished-description"
+        });
+
+        shell.Loader.OpenStoreDetails(forged);
+        await Assert.That(shell.Loader.SelectedStoreDetails).IsNull();
+        shell.Loader.OpenStoreDetails(published);
+        await Assert.That(shell.Loader.SelectedStoreDetails).IsSameReferenceAs(published);
+    }
+
+    [Test]
     public async Task DesktopSearchFiltersTheSharedCatalogueImmediately()
     {
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider(null));

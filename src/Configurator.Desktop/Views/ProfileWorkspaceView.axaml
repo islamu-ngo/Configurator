@@ -2,13 +2,17 @@
     xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Configurator.Desktop.ViewModels"
     xmlns:profiles="using:Configurator.Artifacts.Profiles"
+    xmlns:suki="using:SukiUI.Controls"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
-  <Expander Header="{Binding Workspace.Strings[ProfileTitle]}" HorizontalAlignment="Stretch"
+  <Expander Name="ProfileDisclosure" Header="{Binding Workspace.Strings[ProfileTitle]}" HorizontalAlignment="Stretch"
             IsExpanded="{Binding ProfileTaskExpanded, Mode=TwoWay}">
+    <suki:GlassCard Padding="12" IsOpaque="True" IsInteractive="False" IsAnimated="False">
     <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
       <TextBlock Text="{Binding Workspace.Strings[ProfileDirectory]}" />
       <TextBox Name="ProfileDirectory" Text="{Binding Profiles.Directory, Mode=TwoWay}" MaxLength="4096" FlowDirection="LeftToRight"
                AutomationProperties.Name="{Binding Workspace.Strings[ProfileDirectory]}" />
+      <Button Content="{Binding Workspace.Strings[ChooseFolder]}" Command="{Binding Profiles.BrowseDirectoryCommand}"
+              IsVisible="{Binding Navigation.IsSettings}" />
       <Button Content="{Binding Workspace.Strings[ProfileRefresh]}" Command="{Binding Profiles.RefreshCommand}" />
       <TextBlock Text="{Binding Workspace.Strings[ProfileRevisionHelp]}" TextWrapping="Wrap" />
       <ListBox Name="ProfileRevisions" ItemsSource="{Binding Profiles.Revisions}" FlowDirection="LeftToRight"
@@ -24,8 +28,9 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock Text="{Binding Workspace.Strings[ProfileModeLabel]}" />
+      <TextBlock Text="{Binding Workspace.Strings[ProfileModeLabel]}" IsVisible="{Binding Navigation.IsSettings}" />
       <ComboBox Name="ProfileMode" SelectedIndex="{Binding Profiles.ModeIndex, Mode=TwoWay}"
+                IsVisible="{Binding Navigation.IsSettings}"
                 IsEnabled="{Binding !Profiles.HasProfile}"
                 AutomationProperties.Name="{Binding Workspace.Strings[ProfileTitle]}">
         <ComboBoxItem><TextBlock Text="{Binding Workspace.Strings[ProfileModeCompareOnly]}" TextWrapping="Wrap" MaxWidth="360" /></ComboBoxItem>
@@ -33,30 +38,44 @@
         <ComboBoxItem><TextBlock Text="{Binding Workspace.Strings[ProfileModeInspectableEncrypted]}" TextWrapping="Wrap" MaxWidth="360" /></ComboBoxItem>
         <ComboBoxItem><TextBlock Text="{Binding Workspace.Strings[ProfileModeUnencryptedTarget]}" TextWrapping="Wrap" MaxWidth="360" /></ComboBoxItem>
       </ComboBox>
-      <TextBlock Text="{Binding Profiles.ReviewedProfile}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Profiles.Profile.Mode}" FlowDirection="LeftToRight" IsVisible="{Binding Profiles.HasProfile}" />
-      <CheckBox Content="{Binding Workspace.Strings[ProfileUseDevice]}" IsChecked="{Binding Profiles.UseDevice, Mode=TwoWay}" />
-      <TextBlock Text="{Binding Workspace.Strings[ProfileDeviceKeyId]}" />
-      <TextBox Text="{Binding Profiles.DeviceKeyId, Mode=TwoWay}" MaxLength="36" FlowDirection="LeftToRight"
-               AutomationProperties.Name="{Binding Workspace.Strings[ProfileDeviceKeyId]}" />
-      <Button Content="{Binding Workspace.Strings[ProfileCreateDevice]}" Command="{Binding Profiles.CreateDeviceKeyCommand}" />
-      <TextBlock Text="{Binding Workspace.Strings[ProfileDeviceWarning]}" TextWrapping="Wrap" />
-      <CheckBox Content="{Binding Workspace.Strings[ProfileDeviceAcknowledgement]}"
-                IsChecked="{Binding Profiles.AcknowledgeDeviceOnly, Mode=TwoWay}" />
+      <StackPanel IsVisible="{Binding Navigation.IsSettings}" Spacing="6">
+        <TextBlock Text="{Binding Workspace.Strings[ProfileRecipientDraftHelp]}" TextWrapping="Wrap" />
+        <Button Content="{Binding Workspace.Strings[ProfileAddDevice]}" Command="{Binding Profiles.AddDeviceRecipientCommand}"
+                IsVisible="{Binding !Profiles.UseDevice}" />
+        <StackPanel Spacing="6" IsVisible="{Binding Profiles.UseDevice}">
+          <TextBlock Text="{Binding Workspace.Strings[ProfileDeviceRecipient]}" FontWeight="SemiBold" />
+          <TextBox Text="{Binding Profiles.DeviceKeyId, Mode=TwoWay}" MaxLength="36" FlowDirection="LeftToRight"
+                   AutomationProperties.Name="{Binding Workspace.Strings[ProfileDeviceKeyId]}" />
+          <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <Button Content="{Binding Workspace.Strings[ProfileCreateDevice]}" Command="{Binding Profiles.CreateDeviceKeyCommand}" />
+            <Button Content="{Binding Workspace.Strings[ProfileRemoveDevice]}" Command="{Binding Profiles.RemoveDeviceRecipientCommand}" />
+          </WrapPanel>
+          <TextBlock Text="{Binding Workspace.Strings[ProfileDeviceWarning]}" TextWrapping="Wrap" />
+          <CheckBox Content="{Binding Workspace.Strings[ProfileDeviceAcknowledgement]}"
+                    IsChecked="{Binding Profiles.AcknowledgeDeviceOnly, Mode=TwoWay}" />
+        </StackPanel>
+      </StackPanel>
       <TextBlock Text="{Binding Workspace.Strings[ProfilePassphrase]}" />
       <TextBox Name="ProfilePassphrase" PasswordChar="●" MaxLength="1024"
                AutomationProperties.Name="{Binding Workspace.Strings[ProfilePassphrase]}" />
-      <TextBlock Text="{Binding Workspace.Strings[ProfileConfirmPassphrase]}" />
-      <TextBox Name="ProfileConfirmation" PasswordChar="●" MaxLength="1024"
+      <TextBlock Text="{Binding Workspace.Strings[ProfileConfirmPassphrase]}" IsVisible="{Binding Navigation.IsSettings}" />
+      <TextBox Name="ProfileConfirmation" PasswordChar="●" MaxLength="1024" IsVisible="{Binding Navigation.IsSettings}"
                AutomationProperties.Name="{Binding Workspace.Strings[ProfileConfirmPassphrase]}" />
-      <TextBlock Text="{Binding Workspace.Strings[ProfileRecipientIndex]}" />
-      <NumericUpDown Value="{Binding Profiles.RecipientIndex, Mode=TwoWay}" Minimum="0" Maximum="7"
-                     AutomationProperties.Name="{Binding Workspace.Strings[ProfileRecipientIndex]}" />
+      <ComboBox Name="ProfileRecipient" ItemsSource="{Binding Profiles.RecipientOptions}"
+                SelectedItem="{Binding Profiles.SelectedRecipient, Mode=TwoWay}"
+                AutomationProperties.Name="{Binding Workspace.Strings[ProfileRecipientLabel]}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ProfileManagerViewModel+ProfileRecipientOption">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
       <WrapPanel ItemSpacing="8">
-        <Button Content="{Binding Workspace.Strings[ProfileOpen]}" Click="OpenProfile" />
-        <Button Content="{Binding Workspace.Strings[ProfileSave]}" Click="SaveProfile" />
-        <Button Content="{Binding Workspace.Strings[ProfileCompare]}" Click="CompareProfile" />
-        <Button Content="{Binding Workspace.Strings[ProfileRecoveryCheck]}" Click="CheckRecovery" />
+        <Button Content="{Binding Workspace.Strings[ProfileOpen]}" Click="OpenProfile" IsVisible="{Binding Navigation.IsOpen}" />
+        <Button Content="{Binding Workspace.Strings[ProfileSave]}" Click="SaveProfile" IsVisible="{Binding Navigation.IsSettings}" />
+        <Button Content="{Binding Workspace.Strings[ProfileCompare]}" Click="CompareProfile" IsVisible="{Binding Navigation.IsOpen}" />
+        <Button Content="{Binding Workspace.Strings[ProfileRecoveryCheck]}" Click="CheckRecovery" IsVisible="{Binding Navigation.IsSettings}" />
       </WrapPanel>
       <TextBlock Text="{Binding Workspace.Strings[ProfileRetained]}" IsVisible="{Binding Profiles.HasProfile}" TextWrapping="Wrap" />
       <ListBox Name="ProfileRetainedSlots" ItemsSource="{Binding Profiles.RetainedSlots}" MaxHeight="180" FlowDirection="LeftToRight"
@@ -67,8 +86,7 @@
                AutomationProperties.Name="{Binding Workspace.Strings[ProfileCompare]}" />
       <CheckBox Name="ProfileConfirmReplacement" Content="{Binding Workspace.Strings[ProfileConfirmReplacement]}" />
       <Button Content="{Binding Workspace.Strings[ProfileReplace]}" Click="ReplaceRetained" />
-      <Button Content="{Binding Workspace.Strings[ProfilePrepareOutput]}" Click="SaveTarget"
-              IsVisible="{Binding Profiles.HasProfile}" />
+      <StackPanel Spacing="4" IsVisible="{Binding Navigation.IsSettings}">
       <TextBlock Text="{Binding Workspace.Strings[ProfileRecoveryHelp]}" TextWrapping="Wrap" />
       <StackPanel Spacing="4" IsVisible="{Binding Profiles.HasRecoveryReference}">
         <TextBlock Text="{Binding Workspace.Strings[ProfileSavedReferenceHelp]}" TextWrapping="Wrap" />
@@ -84,9 +102,14 @@
       </StackPanel>
       <TextBlock Text="{Binding Workspace.Strings[ProfileRekeyHelp]}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Workspace.Strings[ProfileUninstallHelp]}" TextWrapping="Wrap" />
+      <Expander Header="{Binding Workspace.Strings[ProfileTechnicalDetails]}">
+        <TextBlock Text="{Binding Profiles.ReviewedProfile}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
+      </Expander>
       <TextBlock Text="{Binding Profiles.RecoveryStatus}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
+      </StackPanel>
       <TextBlock Text="{Binding Workspace.Strings[ProfileStatusHelp]}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Profiles.Status}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
     </StackPanel>
+    </suki:GlassCard>
   </Expander>
 </UserControl>

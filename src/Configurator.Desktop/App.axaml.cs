@@ -5,29 +5,31 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
-using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Presentation.Intake;
 using Configurator.Presentation.Store;
 using Microsoft.Extensions.DependencyInjection;
+using SukiUI;
 
 public sealed partial class App : Application, IDisposable
 {
     private ServiceProvider? _services;
-    private DesktopTheme? _theme;
+    public DesktopSukiThemeService Appearance { get; private set; } = null!;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Appearance = new DesktopSukiThemeService(this, Styles.OfType<SukiTheme>().Single());
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            if (PlatformSettings is { } settings) _theme = new DesktopTheme(this, settings);
-            else DesktopDensity.Apply(this, Configurator.Presentation.WorkspaceDensity.Comfortable);
             var services = new ServiceCollection();
-            if (_theme is not null) services.AddSingleton(_theme);
+            services.AddSingleton(Appearance);
             services.AddSingleton<IProtectedArtifactWriter, ProtectedArtifactWriter>();
             services.AddSingleton<IMessenger, WeakReferenceMessenger>();
             services.AddSingleton<IStorageDialogService>(provider =>
@@ -81,8 +83,6 @@ public sealed partial class App : Application, IDisposable
 
     public void Dispose()
     {
-        _theme?.Dispose();
-        _theme = null;
         _services?.Dispose();
         _services = null;
     }

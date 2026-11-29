@@ -6,6 +6,17 @@ using Configurator.Desktop.Messages;
 public sealed class DesktopStatusGuidanceTests
 {
     [Test]
+    public async Task UnknownStatusNeverProjectsDiagnosticPayloadIntoTheWorkspace()
+    {
+        var messenger = new WeakReferenceMessenger();
+        using var shell = DesktopTestContext.Root(messenger: messenger);
+        messenger.Send(new StatusChangedMessage("synthetic-private-marker:diagnostic-value"));
+        await Assert.That(shell.StatusDisplay).IsEqualTo(string.Empty);
+        messenger.Send(new StatusChangedMessage("save-complete:synthetic-private-marker"));
+        await Assert.That(shell.StatusDisplay).IsEqualTo(shell.Workspace.Strings.Read("StatusCodeSaveComplete"));
+    }
+
+    [Test]
     public async Task DiagnosticTextCannotChooseCorrectionGuidanceAndStaleMessagesCannotReplaceIt()
     {
         var messenger = new WeakReferenceMessenger();
