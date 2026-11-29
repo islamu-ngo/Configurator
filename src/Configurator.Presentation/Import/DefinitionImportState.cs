@@ -138,7 +138,7 @@ public sealed partial class DefinitionFormModel
 
     public DefinitionImportResult AdoptImportComparison()
     {
-        using (BeginMutation())
+        using (BeginMutation(PresentationStrings.Get("UndoActionImport", Locale)))
         {
             if (_disposed || _importComparison is null || _importComparisonRevision != InputRevision)
                 return new(false, null, "import-stale");
@@ -187,7 +187,7 @@ public sealed partial class DefinitionFormModel
         {
             return new(false, null, cancellationToken.IsCancellationRequested ? "import-cancelled" : "import-stale");
         }
-        using (BeginMutation())
+        using (BeginMutation(PresentationStrings.Get("UndoActionImport", Locale)))
         {
             if (!ImportIsCurrent(generation, revision, cancellationToken) ||
                 !ReferenceEquals(assessment, _importComparison))

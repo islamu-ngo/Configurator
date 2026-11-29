@@ -58,6 +58,7 @@ public sealed partial class DefinitionFormModel
                 _profileSession = candidate;
                 candidate = null;
                 profile = null;
+                CaptureWorkspaceBaseline();
                 OnInputChanged();
                 OnPropertyChanged(nameof(Profile));
                 return true;
@@ -81,6 +82,7 @@ public sealed partial class DefinitionFormModel
         RetireProfilePreparation();
         if (!_profileSession.Retire(path)) return false;
         // Retirement survives a rejected replacement and every undo/redo operation.
+        _retainedProfileChanged = true;
         OnInputChanged();
         OnPropertyChanged(nameof(Profile));
         return SetValue(path, value);

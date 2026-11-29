@@ -253,7 +253,8 @@ public sealed class DefinitionFormProjection
         WorkspaceContextProjection? contextSummary,
         IReadOnlyList<ArtifactDefinition> eligibleArtifacts,
         DefinitionDiagnostic? nextActionableDiagnostic,
-        WorkspaceActionableTarget? nextActionableTarget)
+        WorkspaceActionableTarget? nextActionableTarget,
+        WorkspaceChangeFacts changes)
     {
         Progress = progress;
         _discovery = discovery;
@@ -272,6 +273,8 @@ public sealed class DefinitionFormProjection
         EligibleArtifacts = eligibleArtifacts;
         NextActionableDiagnostic = nextActionableDiagnostic;
         NextActionableTarget = nextActionableTarget;
+        HasChanges = changes.HasChanges;
+        ChangedSectionIds = changes.ChangedSectionIds;
     }
 
     private DefinitionFormProjection(
@@ -302,6 +305,8 @@ public sealed class DefinitionFormProjection
         EligibleArtifacts = current.EligibleArtifacts;
         NextActionableDiagnostic = updateNextActionable ? nextActionableDiagnostic : current.NextActionableDiagnostic;
         NextActionableTarget = updateNextActionable ? nextActionableTarget : current.NextActionableTarget;
+        HasChanges = current.HasChanges;
+        ChangedSectionIds = current.ChangedSectionIds;
     }
 
     internal DefinitionFormProjection WithDiscovery(Lazy<DefinitionDiscoverySnapshot> discovery) =>
@@ -400,6 +405,10 @@ public sealed class DefinitionFormProjection
     /// <summary>Active relevant effects and their literal-path ancestors, before client paging.</summary>
     public IReadOnlyList<DefinitionDiscoveryEntry> RelevantEntries => _relevantEntries.Value;
     public IReadOnlyList<DefinitionFormSection> Sections { get; }
+    /// <summary>Whether answers, omissions, or drafts differ from the adopted workspace.</summary>
+    public bool HasChanges { get; }
+    /// <summary>Declared section IDs whose editing state differs from the adopted workspace.</summary>
+    public IReadOnlySet<string> ChangedSectionIds { get; }
     public IReadOnlyDictionary<string, DefinitionFormProgress> SectionProgress { get; }
     public IReadOnlyDictionary<string, SectionStatusProjection> SectionStatuses { get; }
     public IReadOnlyDictionary<string, FieldState> FieldStatesById { get; }
@@ -516,7 +525,8 @@ public sealed class DefinitionFormProjection
             contextSummary,
             eligibleArtifacts,
             nextActionableDiagnostic,
-            nextActionableTarget);
+            nextActionableTarget,
+            form.WorkspaceChanges);
     }
 
     private static WorkspaceContextProjection? BuildContextSummary(

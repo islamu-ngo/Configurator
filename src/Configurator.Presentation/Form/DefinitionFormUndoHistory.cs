@@ -1,8 +1,11 @@
 namespace Configurator.Presentation;
 
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
+
+internal sealed record WorkspaceChangeFacts(bool HasChanges, IReadOnlySet<string> ChangedSectionIds);
 
 /// <summary>
 /// Bounded (max 32) memory-only undo/redo stack for accepted workspace states.
@@ -220,16 +223,19 @@ public sealed class DefinitionFormUndoHistory
         return parts.Count == 0 ? null : string.Join("|", parts);
     }
 
-    private static void ScrubSnapshot(
+    internal static void ScrubSnapshot(
         DefinitionAcceptedEditingState state,
         Definition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
-        Func<IReadOnlyList<string>, bool> isPrivatePath)
+        Func<IReadOnlyList<string>, bool> isPrivatePath,
+        bool preservePublicSiblings = false)
     {
         bool configLocked = secretsOnly
             ? DefinitionSecretPolicy.IsSecret(definition.Configuration)
-            : DefinitionSecretPolicy.IsProtected(definition.Configuration);
+            : preservePublicSiblings
+                ? DefinitionSecretPolicy.DeclaresProtected(definition.Configuration)
+                : DefinitionSecretPolicy.IsProtected(definition.Configuration);
 
         if (configLocked)
         {
@@ -246,7 +252,7 @@ public sealed class DefinitionFormUndoHistory
         if (scrubbedRoot is JsonObject mapping)
         {
             foreach ((string key, JsonNode? val) in mapping)
-                if (val is not null) state.Root.Add(key, JsonSerializer.SerializeToElement(val));
+                state.Root.Add(key, JsonSerializer.SerializeToElement(val));
         }
 
         for (int index = 0; index < fields.Count; index++)
@@ -307,6 +313,121 @@ public sealed class DefinitionFormUndoHistory
         for (int index = 0; index < a.Inputs.Length; index++)
             if (!FieldStateEquivalent(a.Inputs[index], b.Inputs[index])) return false;
         return FieldStateEquivalent(a.RootInput, b.RootInput);
+    }
+
+    internal static WorkspaceChangeFacts CompareWorkspace(
+        DefinitionAcceptedEditingState baseline,
+        IReadOnlyDictionary<string, JsonElement> current,
+        IReadOnlySet<DefinitionPath> omissions,
+        IReadOnlyList<DefinitionFieldInput> fields,
+        Func<int, DefinitionFieldState> currentInput,
+        DefinitionFieldState rootInput,
+        IReadOnlyList<DefinitionFormSection> sections,
+        Func<IReadOnlyList<string>, DefinitionPath> dataPath,
+        bool retainedProfileChanged)
+    {
+        var changed = new HashSet<DefinitionPath>();
+        foreach (string name in baseline.Root.Keys.Concat(current.Keys).Distinct(StringComparer.Ordinal))
+        {
+            baseline.Root.TryGetValue(name, out JsonElement previous);
+            current.TryGetValue(name, out JsonElement next);
+            CollectValueChanges(previous, next, DefinitionPath.FromSegments([name]), changed);
+        }
+        foreach (DefinitionPath path in baseline.Omitted)
+            if (!omissions.Contains(path)) changed.Add(path);
+        foreach (DefinitionPath path in omissions)
+            if (!baseline.Omitted.Contains(path)) changed.Add(path);
+
+        for (int index = 0; index < fields.Count; index++)
+        {
+            DefinitionFieldState previous = baseline.Inputs[index], next = currentInput(index);
+            if (previous.InputDiagnosticCode != next.InputDiagnosticCode ||
+                (previous.InputDiagnosticCode is not null && previous.Text != next.Text))
+                changed.Add(dataPath([fields[index].Definition.Id]));
+            CollectDraftChanges(previous, next, dataPath, changed);
+        }
+        CollectDraftChanges(baseline.RootInput, rootInput, DefinitionPath.FromSegments, changed);
+
+        var affectedSections = new List<string>();
+        if (changed.Count > 0)
+        {
+            foreach (DefinitionFormSection section in sections)
+                if (section.Pointers.Any(pointer => OverlapsAny(DefinitionPath.Parse(pointer), changed)) ||
+                    (sections.Count == 1 && section.Pointers.Count == 0))
+                    affectedSections.Add(section.Id);
+        }
+        return new(changed.Count > 0 || retainedProfileChanged, affectedSections.ToFrozenSet(StringComparer.Ordinal));
+    }
+
+    private static void CollectValueChanges(JsonElement previous, JsonElement current, DefinitionPath path,
+        HashSet<DefinitionPath> changed)
+    {
+        if (previous.ValueKind == JsonValueKind.Undefined || current.ValueKind == JsonValueKind.Undefined)
+        {
+            if (previous.ValueKind != current.ValueKind) changed.Add(path);
+            return;
+        }
+        if (JsonElement.DeepEquals(previous, current)) return;
+        if (previous.ValueKind == JsonValueKind.Object && current.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty property in previous.EnumerateObject())
+            {
+                current.TryGetProperty(property.Name, out JsonElement next);
+                CollectValueChanges(property.Value, next, DefinitionPath.FromSegments([.. path.Segments, property.Name]), changed);
+            }
+            foreach (JsonProperty property in current.EnumerateObject())
+                if (!previous.TryGetProperty(property.Name, out _))
+                    changed.Add(DefinitionPath.FromSegments([.. path.Segments, property.Name]));
+            return;
+        }
+        if (previous.ValueKind == JsonValueKind.Array && current.ValueKind == JsonValueKind.Array &&
+            previous.GetArrayLength() == current.GetArrayLength())
+        {
+            for (int index = 0; index < previous.GetArrayLength(); index++)
+                CollectValueChanges(previous[index], current[index],
+                    DefinitionPath.FromSegments([.. path.Segments, index.ToString(System.Globalization.CultureInfo.InvariantCulture)]), changed);
+            return;
+        }
+        changed.Add(path);
+    }
+
+    private static void CollectDraftChanges(DefinitionFieldState previous, DefinitionFieldState current,
+        Func<IReadOnlyList<string>, DefinitionPath> literal, HashSet<DefinitionPath> changed)
+    {
+        if (DefinitionFieldState.EqualCollections(previous, current)) return;
+        var drafts = new Dictionary<DefinitionPath, (string? Text, bool Invalid)>();
+        var nextDrafts = new Dictionary<DefinitionPath, (string? Text, bool Invalid)>();
+        AddDrafts(previous, drafts);
+        AddDrafts(current, nextDrafts);
+        foreach (DefinitionPath path in drafts.Keys.Concat(nextDrafts.Keys))
+            if (!drafts.TryGetValue(path, out var before) || !nextDrafts.TryGetValue(path, out var after) || before != after)
+                changed.Add(path);
+
+        void AddDrafts(DefinitionFieldState state, Dictionary<DefinitionPath, (string? Text, bool Invalid)> target)
+        {
+            if (state.HasDraftTexts)
+                foreach ((string[] path, string text) in state.DraftTexts)
+                    target[literal(path)] = (text, false);
+            if (state.HasInvalidPaths)
+                foreach (string[] path in state.InvalidPaths)
+                {
+                    DefinitionPath key = literal(path);
+                    target[key] = (target.GetValueOrDefault(key).Text, true);
+                }
+        }
+    }
+
+    private static bool OverlapsAny(DefinitionPath pointer, HashSet<DefinitionPath> changed)
+    {
+        foreach (DefinitionPath path in changed)
+        {
+            int length = Math.Min(pointer.Segments.Count, path.Segments.Count);
+            int index = 0;
+            while (index < length && string.Equals(pointer.Segments[index], path.Segments[index], StringComparison.Ordinal))
+                index++;
+            if (index == length) return true;
+        }
+        return false;
     }
 
     private static bool FieldStateEquivalent(DefinitionFieldState a, DefinitionFieldState b) =>

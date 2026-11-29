@@ -32,6 +32,9 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     private DefinitionFormProjection? _projection;
     private readonly DefinitionFormUndoHistory _undoHistory = new();
     private DefinitionAcceptedEditingState? _undoBaseline;
+    private DefinitionAcceptedEditingState _workspaceBaseline;
+    private WorkspaceChangeFacts? _workspaceChanges;
+    private bool _retainedProfileChanged;
     private string? _pendingUndoLabel;
     private bool _inputChangedInUndoScope;
     private bool _undoReplayActive;
@@ -108,6 +111,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             EditorVisibility = editorVisibility
         };
         _index = new DefinitionFormIndex(definition, Sections, Experiences);
+        _workspaceBaseline = _editing.Capture();
     }
 
     private static string[] SectionFieldIdsFromPointers(IReadOnlyList<string> pointers) =>
@@ -732,6 +736,18 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     foreach (string identity in ChangedBranchIdentities(_editing.Root, originalBranches))
                         _editing.RetireBranch(identity);
                 _undoHistory.PurgeProtected(Definition, Fields, IsProtectedPathForUndo);
+                DefinitionFormUndoHistory.ScrubSnapshot(_workspaceBaseline, Definition, Fields,
+                    secretsOnly: false, IsProtectedPathForUndo, preservePublicSiblings: true);
+                // Clearing a whole editor leaves an omission that suppresses its default.
+                // The same retirement marker belongs on the checkpoint, not in the operator's dirty state.
+                foreach (DefinitionFieldInput field in Fields)
+                    if (configurationProtected || DefinitionSecretPolicy.DeclaresProtected(field.Definition.Node))
+                    {
+                        DefinitionPath path = DataPath([field.Definition.Id]);
+                        if (Omitted.Contains(path)) _workspaceBaseline.Omitted.Add(path);
+                    }
+                _retainedProfileChanged = false;
+                _workspaceChanges = null;
                 NotifyUndoPropertiesChanged();
                 if (hasProtectedRoots) OnInputChanged();
                 else NotifySecretSessions(consentChanged: true, formDisposed: false);
@@ -845,6 +861,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     _editing.RootInput.DraftTexts.RemoveAll(draft => !CanMutate(draft.Path));
                     _editing.RootInput.InvalidPaths.RemoveAll(path => !CanMutate(path));
                     _undoHistory.PurgeSecrets(Definition, Fields, IsSecretPathForUndo);
+                    DefinitionFormUndoHistory.ScrubSnapshot(_workspaceBaseline, Definition, Fields,
+                        secretsOnly: true, IsSecretPathForUndo);
                     NotifyUndoPropertiesChanged();
                 }
                 OnPropertyChanged(nameof(SessionPrivacy));
@@ -1015,7 +1033,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
             (int controlledFields, int controlledSections) = path.Segments.Count > 0 &&
                 _index!.DependentsByController.TryGetValue(DataPath(path.Segments), out var counts)
-                    ? counts
+                    ? (counts.Fields.Count, counts.SectionCount)
                     : (0, 0);
             string? controllerSummary = controlledFields > 0
                 ? PresentationStrings.FormatControllerImpact(Locale, controlledFields, controlledSections)
@@ -1433,7 +1451,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Whether discarding would lose supplied values, explicit omissions or retained invalid drafts, including inactive drafts.</summary>
+    /// <summary>Whether the current editing state differs from the adopted workspace, including inactive drafts.</summary>
     public bool HasWorkspaceChanges
     {
         get
@@ -1441,10 +1459,20 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                return Omitted.Count > 0 || _editing.Root.Count > 0 ||
-                    Fields.Any(input => input.InputDiagnosticCode is not null) || _editing.RootInput.InvalidPaths.Count > 0;
+                return WorkspaceChanges.HasChanges;
             }
         }
+    }
+
+    internal WorkspaceChangeFacts WorkspaceChanges => _workspaceChanges ??=
+        DefinitionFormUndoHistory.CompareWorkspace(_workspaceBaseline, _editing.Root, Omitted,
+            Fields, _editing.Input, _editing.RootInput, Sections, DataPath, _retainedProfileChanged);
+
+    private void CaptureWorkspaceBaseline()
+    {
+        _workspaceBaseline.Retire();
+        _workspaceBaseline = _editing.Capture();
+        _retainedProfileChanged = false;
     }
 
     public AnswerSnapshot Snapshot()
@@ -1581,12 +1609,14 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         _relevantEntries = null;
         _discovery = null;
         _projection = null;
+        _workspaceChanges = null;
         _promotionPending = true;
         _editing.AdvanceRevision();
         RetireOutputWorkflow(clearHistory: false);
         RetireTransferReviews();
         OnPropertyChanged(nameof(InputRevision));
         OnPropertyChanged(nameof(HasInputErrors));
+        OnPropertyChanged(nameof(HasWorkspaceChanges));
         OnPropertyChanged(nameof(HasAnswerBudgetError));
         OnPropertyChanged(nameof(VisibleFields));
         Notify(RaiseInputChanged);
@@ -1618,6 +1648,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             _undoHistory.Clear();
             _undoBaseline?.Retire();
             _undoBaseline = null;
+            _workspaceBaseline.Retire();
+            _workspaceChanges = null;
             RetireSecretResult();
             NotifySecretSessions(consentChanged: true, formDisposed: true);
             RetireDocument();
@@ -1860,12 +1892,26 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     public WorkspaceActionableTarget? ResolveNextActionableTarget(
         string? preferredSectionId = null,
-        bool errorsOnly = false)
+        bool errorsOnly = false,
+        bool preferMissingRequired = false)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.ResolveNextActionableTarget(this, preferredSectionId ?? _view.CurrentSectionId, errorsOnly);
+            return Facts.ResolveNextActionableTarget(this, preferredSectionId ?? _view.CurrentSectionId,
+                errorsOnly, preferMissingRequired);
+        }
+    }
+
+    /// <summary>Returns definition-declared dependent paths without reading answers or dynamic keys.</summary>
+    public IReadOnlyList<DefinitionPath> GetDeclaredControllerDependents(DefinitionPath controller)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _index is { } index && index.DependentsByController.TryGetValue(controller, out var impact)
+                ? impact.Fields : [];
         }
     }
 

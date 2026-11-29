@@ -184,7 +184,7 @@ internal sealed class DefinitionFormIndex
     internal Dictionary<(string SectionId, string GroupId), DefinitionPath[]> GroupPointers { get; }
     internal Dictionary<string, DefinitionFormSection> SectionsByField { get; }
     internal IReadOnlyDictionary<DefinitionPath, DefinitionFormSection> SectionsByPointer { get; }
-    internal IReadOnlyDictionary<DefinitionPath, (int FieldCount, int SectionCount)> DependentsByController { get; }
+    internal IReadOnlyDictionary<DefinitionPath, (IReadOnlyList<DefinitionPath> Fields, int SectionCount)> DependentsByController { get; }
     internal Dictionary<string, IReadOnlyList<DefinitionFormSection>> ExperienceSections { get; }
     internal Dictionary<string, (IReadOnlyList<string> Artifacts, IReadOnlyList<string> Keys)> Bindings { get; }
 
@@ -214,13 +214,15 @@ internal sealed class DefinitionFormIndex
         return _fallbackSection;
     }
 
-    private static Dictionary<DefinitionPath, (int FieldCount, int SectionCount)> CollectControllerDependents(
+    private static Dictionary<DefinitionPath, (IReadOnlyList<DefinitionPath> Fields, int SectionCount)> CollectControllerDependents(
         Node root,
         Func<DefinitionPath, DefinitionFormSection?> resolveSection)
     {
         var map = new Dictionary<DefinitionPath, (HashSet<DefinitionPath> Fields, HashSet<string> Sections)>();
         Visit(root, []);
-        return map.ToDictionary(pair => pair.Key, pair => (pair.Value.Fields.Count, pair.Value.Sections.Count));
+        return map.ToDictionary(pair => pair.Key, pair =>
+            ((IReadOnlyList<DefinitionPath>)Array.AsReadOnly(pair.Value.Fields
+                .OrderBy(path => path.ToPointer(), StringComparer.Ordinal).ToArray()), pair.Value.Sections.Count));
 
         void Visit(Node node, string[] segments)
         {

@@ -1,0 +1,124 @@
+namespace Configurator.Presentation.Tests;
+
+using System.Security.Cryptography;
+using System.Text.Json;
+using Configurator.Core.Definitions;
+using Configurator.Core.Profiles;
+
+public sealed class DefinitionWorkspaceChangeTests
+{
+    [Test]
+    public async Task AdmittedProfileStartsCleanAndUndoReturnsToItsBaseline()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await AdoptProfile(form);
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+        await Assert.That(form.Projection.HasChanges).IsFalse();
+        await Assert.That(form.Projection.ChangedSectionIds.Count).IsEqualTo(0);
+
+        form.EditValue(["name"], "new-public-name");
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity"]);
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.ReadValue(["name"])?.GetString()).IsEqualTo("admitted-name");
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+        await Assert.That(form.Redo()).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+    }
+
+    [Test]
+    public async Task CompareDoesNotRebaseAndUndoingFillKeepsEarlierChanges()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await AdoptProfile(form);
+        form.EditValue(["name"], "earlier-edit");
+        long editedRevision = form.InputRevision;
+
+        DefinitionImportComparisonResult compared = await form.CompareAsync("config",
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"port":8080}"""u8.ToArray()));
+        await Assert.That(compared.Succeeded).IsTrue();
+        await Assert.That(form.InputRevision).IsEqualTo(editedRevision);
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+
+        await Assert.That(form.AdoptImportComparison().Succeeded).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity", "network"]);
+        await Assert.That(form.ReadValue(["port"])?.GetInt32()).IsEqualTo(8080);
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.ReadValue(["port"])).IsNull();
+        await Assert.That(form.ReadValue(["name"])?.GetString()).IsEqualTo("earlier-edit");
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity"]);
+    }
+
+    [Test]
+    public async Task InvalidDraftAndOmissionCountUntilUndone()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await AdoptProfile(form);
+        form.EditValue(["port"], "invalid-number");
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["network"]);
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+
+        await Assert.That(form.SetValue(["name"], null)).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+    }
+
+    [Test]
+    public async Task PrivateRetirementDoesNotRebaseOrDiscardPublicBaseline()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await AdoptProfile(form);
+        form.EditValue(["password"], "synthetic-private-draft");
+
+        await Assert.That(form.Projection.HasChanges).IsTrue();
+        form.ClearPrivateState();
+
+        await Assert.That(form.ReadValue(["password"])).IsNull();
+        await Assert.That(form.Projection.HasChanges).IsFalse();
+        form.EditValue(["name"], "other-name");
+        await Assert.That(form.Projection.HasChanges).IsTrue();
+        form.Dispose();
+        await Assert.That(() => _ = form.Projection).Throws<ObjectDisposedException>();
+    }
+
+    private static async Task AdoptProfile(DefinitionFormModel form)
+    {
+        byte[] bytes = ProfilePayloadCodec.Serialize(form.Definition,
+            new AnswerSnapshot(0, new Dictionary<string, JsonElement>
+            {
+                ["name"] = JsonSerializer.SerializeToElement("admitted-name")
+            }),
+            ProfileProtectionMode.ImportUpgradeOnly,
+            Guid.Parse("8aa6ab83-1c62-49b9-a209-0b7eb94b734f"),
+            Guid.Parse("56d78672-2cac-489c-8b3d-ea2187b21faf"), "fixture", "fixture");
+        try
+        {
+            await Assert.That(await form.OpenProfileAsync(_ => Task.FromResult(ProfilePayloadCodec.Admit(bytes)))).IsTrue();
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private static Definition Definition() => DefinitionSourceCodec.ParseJson("""
+        {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+         "identity":{"familyId":"5fdd3967-3826-4489-a15e-345f59485ca0","revision":1},
+         "project":{"id":"workspace-changes","name":"Workspace changes"},
+         "applicationVersions":["1"],
+         "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+           "properties":{
+             "name":{"type":"string","x-configurator":{"sensitivity":"public"}},
+             "port":{"type":"integer","x-configurator":{"sensitivity":"public"}},
+             "password":{"type":"string","writeOnly":true}}},
+         "presentation":{"defaultJourney":"main","navigation":"sections","sections":[
+           {"id":"identity","title":"Identity","pointers":["/name"]},
+           {"id":"network","title":"Network","pointers":["/port","/password"]}],
+           "journeys":[{"id":"main","title":"Main","sections":["identity","network"]}]},
+         "outputs":{"config.json":{"id":"config","format":"json",
+           "projection":{"op":"object","members":{
+             "name":{"op":"copy","reference":{"scope":"root","path":"/name"}},
+             "port":{"op":"copy","reference":{"scope":"root","path":"/port"}}}}}}}
+        """u8.ToArray());
+}

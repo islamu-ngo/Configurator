@@ -46,6 +46,32 @@ Changing Desktop stage or page introduces no shared state mutation or second
 answer tree. Root maps and variants remain reachable through their existing
 literal-root editor.
 
+`DefinitionFormProjection.HasChanges` and `ChangedSectionIds` compare accepted
+values, explicit omissions, and pending drafts against one in-memory adoption
+checkpoint. A fresh form starts with an empty accepted baseline; opening a profile
+sets the checkpoint from its admitted public inputs. Section IDs come from the
+definition, not answer keys. The comparison is cached per input state and does
+not serialize a second document or change discovery's separate supplied-value
+filter. Import comparison never rebases; adopting Fill Fields records one
+undoable change, so undoing that fill does not undo earlier manual edits.
+Privacy retirement scrubs the checkpoint with undo and disposal retires it.
+
+`DefinitionFormProjection.HasChanges` and `ChangedSectionIds` compare accepted
+values, explicit omissions, and pending drafts against one in-memory adoption
+checkpoint. A fresh form starts with an empty accepted baseline; opening a profile
+sets the checkpoint from its admitted public inputs. Section IDs come from the
+definition, not answer keys. The comparison is cached per input state and does
+not serialize a second document or change discovery's separate supplied-value
+filter. Import comparison never rebases; adopting Fill Fields records one
+undoable change, so undoing that fill does not undo earlier manual edits.
+Privacy retirement scrubs the checkpoint with undo and disposal retires it.
+
+The Desktop stage rail projects the selected stage from the navigation view
+model. Configure and Review outputs are visible only while an admitted
+workspace exists. SukiUI item motion is disabled on that rail because the pinned selected
+pose can clip or hide its icon on X11. Navigation and focus do not depend on
+animation completion.
+
 `DefinitionAcceptedEditingState.Root` owns the supplied recursive configuration.
 Stable `DefinitionFieldInput` facades read and write their ordinary property
 through that root; field state retains editor text, origins and drafts, not

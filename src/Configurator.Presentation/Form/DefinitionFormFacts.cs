@@ -518,8 +518,21 @@ internal sealed class DefinitionFormFacts
     internal WorkspaceActionableTarget? ResolveNextActionableTarget(
         DefinitionFormModel form,
         string? preferredSectionId = null,
-        bool errorsOnly = false)
+        bool errorsOnly = false,
+        bool preferMissingRequired = false)
     {
+        if (!errorsOnly && preferMissingRequired)
+        {
+            WorkspaceActionableTarget? first = null;
+            foreach (DefinitionDiagnostic missing in Validation.Diagnostics)
+            {
+                if (missing.Code != "value-required") continue;
+                var target = ResolveActionableTarget(form, missing);
+                if (target.SectionId == preferredSectionId) return target;
+                first ??= target;
+            }
+            if (first is not null) return first;
+        }
         DefinitionDiagnostic? diagnostic = SelectNextDiagnostic(form, preferredSectionId, includeRequired: !errorsOnly);
         return diagnostic is null ? null : ResolveActionableTarget(form, diagnostic);
     }
