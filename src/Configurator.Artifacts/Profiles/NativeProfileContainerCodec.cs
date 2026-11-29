@@ -114,19 +114,27 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
     public async ValueTask<UnlockedProfile> OpenAsync(ReadOnlyMemory<byte> container, int recipientIndex,
         ReadOnlyMemory<byte> passphraseUtf8, CancellationToken cancellationToken = default)
     {
-        EnsureAlive();
         if (container.Length is 0 or > ProfileContainerPolicy.MaximumContainerBytes)
+            throw new ProfileException(ProfileFailureCode.LimitExceeded);
+        byte[] owned = container.ToArray();
+        try { return await OpenOwnedAsync(owned, recipientIndex, passphraseUtf8, cancellationToken).ConfigureAwait(false); }
+        finally { CryptographicOperations.ZeroMemory(owned); }
+    }
+
+    private async ValueTask<UnlockedProfile> OpenOwnedAsync(byte[] ownedContainer, int recipientIndex,
+        ReadOnlyMemory<byte> passphraseUtf8, CancellationToken cancellationToken)
+    {
+        EnsureAlive();
+        if (ownedContainer.Length is 0 or > ProfileContainerPolicy.MaximumContainerBytes)
             throw new ProfileException(ProfileFailureCode.LimitExceeded);
         if (passphraseUtf8.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
             throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
         cancellationToken.ThrowIfCancellationRequested();
         if (!Work.Wait(0, cancellationToken)) throw new ProfileException(ProfileFailureCode.Busy);
-        byte[]? ownedContainer = null;
         byte[]? material = null;
         UnlockedProfile? result = null;
         try
         {
-            ownedContainer = container.ToArray();
             material = passphraseUtf8.ToArray();
             ProfileContainerPolicy.ValidatePassphrase(material, creating: false);
             result = await Task.Run(() =>
@@ -173,9 +181,55 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         finally
         {
             result?.Dispose();
-            if (ownedContainer is not null) CryptographicOperations.ZeroMemory(ownedContainer);
             if (material is not null) CryptographicOperations.ZeroMemory(material);
             Work.Release();
+        }
+    }
+
+    /// <summary>Authenticates exactly the selected route over its matching stored ciphertext.</summary>
+    public async ValueTask<UnlockedProfile> OpenSelectedAsync(IProfileVaultStore store, ProfileRecipientChoice choice,
+        ReadOnlyMemory<byte> passphraseUtf8, IOsKeyringProvider? keyring = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(choice);
+        EnsureAlive();
+        if (passphraseUtf8.Length > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
+            throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
+        byte[] material = passphraseUtf8.ToArray();
+        byte[]? container = null;
+        UnlockedProfile? opened = null;
+        try
+        {
+            container = await store.ReadAsync(choice.Revision, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            Guid? keyId = ProfileRecipientRoster.Verify(container, choice);
+            if (keyId is not { } id)
+                opened = await OpenOwnedAsync(container, choice.Slot, material, cancellationToken).ConfigureAwait(false);
+            else
+            {
+                if (keyring is null) throw new OsKeyringException(OsKeyringStatus.InvalidRequest);
+                using OsKeyringResult key = await keyring.LookupAsync(id, OsKeyringPurpose.NativeRecipient,
+                    cancellationToken).ConfigureAwait(false);
+                if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
+                if (key.KeyId != id || key.Purpose != OsKeyringPurpose.NativeRecipient ||
+                    key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != id)
+                    throw new OsKeyringException(OsKeyringStatus.InvalidValue);
+                byte[] deviceMaterial = lease.CopyRecipientUtf8();
+                try { opened = await OpenOwnedAsync(container, choice.Slot, deviceMaterial, cancellationToken).ConfigureAwait(false); }
+                finally { CryptographicOperations.ZeroMemory(deviceMaterial); }
+            }
+            BindIdentity(opened, choice.Revision);
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureAlive();
+            UnlockedProfile result = opened;
+            opened = null;
+            return result;
+        }
+        finally
+        {
+            opened?.Dispose();
+            CryptographicOperations.ZeroMemory(material);
+            if (container is not null) CryptographicOperations.ZeroMemory(container);
         }
     }
 

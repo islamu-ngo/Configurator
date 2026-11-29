@@ -18,6 +18,49 @@ public sealed class ProfileRecoveryTests
     private static readonly Guid NewSnapshot = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
     [Test]
+    public async Task RosterBindsSelectedPortableMethodAndWillNotTrustSubstitutedBytes()
+    {
+        using var codec = new NativeProfileContainerCodec();
+        using var profile = Profile();
+        using var sealedProfile = await ProfileRecipientLifecycle.SealAsync(profile, codec, [Recovery, Replacement]);
+        using var directory = new StoreDirectory();
+        ProfileRevisionDescriptor revision = await Save(directory.Store, sealedProfile);
+        var choices = await ProfileRecipientRoster.ReadAsync(directory.Store, revision);
+        await Assert.That(choices.Count).IsEqualTo(2);
+        await Assert.That(choices[1].Method).IsEqualTo(ProfileRecipientMethod.PortablePassphrase);
+        await Assert.That(choices[1].Ordinal).IsEqualTo(2);
+        var verified = await ProfileRecoveryVerifier.VerifySelectedAsync(directory.Store, choices[1],
+            sealedProfile.Reference, Replacement);
+        await Assert.That(verified.State).IsEqualTo(ProfileRecoveryState.VerifiedForSnapshot);
+        var notOtherRecipient = await ProfileRecoveryVerifier.VerifySelectedAsync(directory.Store, choices[1],
+            sealedProfile.Reference, Recovery);
+        await Assert.That(notOtherRecipient.Failure).IsEqualTo(ProfileRecoveryFailure.AuthenticationFailed);
+
+        var substituted = new SubstitutingReadStore(directory.Store);
+        var refused = await ProfileRecoveryVerifier.VerifySelectedAsync(substituted, choices[1],
+            sealedProfile.Reference, Replacement);
+        await Assert.That(refused.Failure).IsEqualTo(ProfileRecoveryFailure.CiphertextMismatch);
+        await Assert.That(refused.State).IsEqualTo(ProfileRecoveryState.ConfiguredUnverified);
+    }
+
+    private sealed class SubstitutingReadStore(IProfileVaultStore store) : IProfileVaultStore
+    {
+        public ValueTask<IReadOnlyList<ProfileRevisionDescriptor>> ListAsync(CancellationToken cancellationToken = default) =>
+            store.ListAsync(cancellationToken);
+
+        public async ValueTask<byte[]> ReadAsync(ProfileRevisionDescriptor revision, CancellationToken cancellationToken = default)
+        {
+            byte[] copy = await store.ReadAsync(revision, cancellationToken);
+            copy[^1] ^= 1;
+            return copy;
+        }
+
+        public Task<ProtectedArtifactBundleResult> SaveAsync(Guid profileId, Guid snapshotId, ProfileFileKind kind,
+            ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    [Test]
     public async Task ExactCopiedSnapshotRecoversWithoutTheNativeRecipientOrAnswerDisclosure()
     {
         using var native = new NativeStore();
