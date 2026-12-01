@@ -60,6 +60,26 @@ public sealed class BlindSecretCustodyTests
     }
 
     [Test]
+    public async Task ExplicitOutputRetirementRejectsSaveAndAllowsFreshPreparation()
+    {
+        Definition definition = Definition();
+        using var form = new DefinitionFormModel(definition);
+        using UnlockedProfile profile = Profile(definition);
+        await Assert.That(await form.OpenProfileAsync(_ => Task.FromResult(profile))).IsTrue();
+        string artifactId = definition.Artifacts[0].Id;
+
+        var preparing = form.PrepareProfileOutputAsync(artifactId);
+        form.DiscardPreparedProfileOutput();
+        await preparing;
+
+        await Assert.That(form.HasPreparedProfileOutput(artifactId)).IsFalse();
+        await Assert.That(await form.WriteProfileOutputToNativeSaveAsync((_, _) =>
+            throw new InvalidOperationException("Retired output must not enter the sink."))).IsFalse();
+        await Assert.That(await form.PrepareProfileOutputAsync(artifactId)).IsEmpty();
+        await Assert.That(form.HasPreparedProfileOutput(artifactId)).IsTrue();
+    }
+
+    [Test]
     public async Task PublicEditRetiresPreparedOutputButKeepsRetainedSecretAvailableForNewPreparation()
     {
         Definition definition = Definition();

@@ -9,6 +9,7 @@ public sealed partial class DefinitionFormModel
     private ProfileWorkspaceSession? _profileSession;
     private ProfileCompositionInput? _profileComposition;
     private ProfileArtifact? _profileArtifact;
+    private bool _profileCompositionIsForOutput;
 
     public ProfileComparisonProjection? Profile
     {
@@ -101,6 +102,7 @@ public sealed partial class DefinitionFormModel
             RetireProfilePreparation();
             if (_profileSession is null) return ["profile-unavailable"];
             _profileComposition = input = _profileSession.Capture(Snapshot());
+            _profileCompositionIsForOutput = true;
             generation = _importGeneration;
             revision = InputRevision;
         }
@@ -208,6 +210,19 @@ public sealed partial class DefinitionFormModel
         finally { artifact.Dispose(); }
     }
 
+    public bool HasPreparedProfileOutput(string artifactId)
+    {
+        lock (_gate)
+            return !_disposed && _profileArtifact is { } artifact && artifact.ArtifactId == artifactId &&
+                artifact.InputRevision == InputRevision;
+    }
+
+    public void DiscardPreparedProfileOutput()
+    {
+        using var mutation = BeginMutation();
+        if (_profileCompositionIsForOutput) RetireProfilePreparation();
+    }
+
     private bool ProfileBlocks(DefinitionPath path) =>
         _profileSession?.Blocks(path) == true || BrowserProfileBlocks(path);
 
@@ -220,6 +235,7 @@ public sealed partial class DefinitionFormModel
 
     private void RetireProfilePreparation()
     {
+        _profileCompositionIsForOutput = false;
         _profileComposition?.Dispose();
         _profileComposition = null;
         _profileArtifact?.Dispose();
