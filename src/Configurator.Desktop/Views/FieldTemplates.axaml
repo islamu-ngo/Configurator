@@ -89,14 +89,16 @@
   <DataTemplate x:Key="StringFieldTemplate" DataType="fields:StringFieldViewModel" x:DataType="fields:StringFieldViewModel">
     <StackPanel Spacing="5" IsVisible="{Binding IsVisible}" local:FieldFeedbackBehavior.Enabled="True">
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
-      <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="{Binding MaxLength}"
-               AcceptsReturn="{Binding AcceptsReturn}"
-               PlaceholderText="{Binding PlaceholderText}"
-               Classes.multiline-editor="{Binding AcceptsReturn}"
-               Classes.code-editor="{Binding IsCodeOrMarkdown}"
-               AutomationProperties.AutomationId="{Binding AutomationId}"
-               AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding InputHelpText}"
-               local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      <Border Classes="field-textbox-outline" Classes.error="{Binding ShowError}">
+        <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="{Binding MaxLength}"
+                 AcceptsReturn="{Binding AcceptsReturn}"
+                 PlaceholderText="{Binding PlaceholderText}"
+                 Classes.multiline-editor="{Binding AcceptsReturn}"
+                 Classes.code-editor="{Binding IsCodeOrMarkdown}"
+                 AutomationProperties.AutomationId="{Binding AutomationId}"
+                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding InputHelpText}"
+                 local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      </Border>
       <local:SecretActionsView IsVisible="{Binding HasSecretPolicy}" />
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldActions}" />
     </StackPanel>
@@ -154,10 +156,12 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" IsVisible="{Binding RequiresMasking}" MaxLength="65536"
-               AutomationProperties.AutomationId="{Binding AutomationId}"
-               AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
-               local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      <Border Classes="field-textbox-outline" Classes.error="{Binding ShowError}" IsVisible="{Binding RequiresMasking}">
+        <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="65536"
+                 AutomationProperties.AutomationId="{Binding AutomationId}"
+                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
+                 local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      </Border>
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldActions}" />
     </StackPanel>
   </DataTemplate>
@@ -171,12 +175,14 @@
               IsSnapToTickEnabled="{Binding IsInteger}"
               Value="{Binding SliderValue, Mode=TwoWay}"
               AutomationProperties.Name="{Binding Name}" />
-      <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="65536"
-               sukiTheme:TextBoxExtensions.Unit="{Binding Units}"
-               PlaceholderText="{Binding PlaceholderText}"
-               AutomationProperties.AutomationId="{Binding AutomationId}"
-               AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
-               local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      <Border Classes="field-textbox-outline" Classes.error="{Binding ShowError}">
+        <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="65536"
+                 sukiTheme:TextBoxExtensions.Unit="{Binding Units}"
+                 PlaceholderText="{Binding PlaceholderText}"
+                 AutomationProperties.AutomationId="{Binding AutomationId}"
+                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
+                 local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      </Border>
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldActions}" />
     </StackPanel>
   </DataTemplate>
@@ -208,19 +214,20 @@
                 IsVisible="{Binding !IsOmitted}"
                 Margin="0" />
       </WrapPanel>
-      <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" IsVisible="{Binding RequiresMasking}" MaxLength="65536"
-               AutomationProperties.AutomationId="{Binding AutomationId}"
-               AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
-               local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      <Border Classes="field-textbox-outline" Classes.error="{Binding ShowError}" IsVisible="{Binding RequiresMasking}">
+        <TextBox Text="{Binding Text, Mode=TwoWay}" PasswordChar="{Binding PasswordChar}" MaxLength="65536"
+                 AutomationProperties.AutomationId="{Binding AutomationId}"
+                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}"
+                 local:FocusBehavior.Request="{Binding FocusRequestVersion}" />
+      </Border>
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldActions}" />
     </StackPanel>
   </DataTemplate>
   <DataTemplate x:Key="ObjectFieldTemplate" DataType="fields:ObjectFieldViewModel" x:DataType="fields:ObjectFieldViewModel">
     <StackPanel Spacing="5" IsVisible="{Binding IsVisible}">
-      <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-        <Expander.Header>
-          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
-        </Expander.Header>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
+      <Expander Header="{Binding Strings[GroupMembers]}" AutomationProperties.Name="{Binding Title}"
+                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
         <ItemsControl ItemsSource="{Binding VisibleChildren}" Margin="16,0,0,0" />
       </Expander>
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldActions}" />
@@ -228,10 +235,9 @@
   </DataTemplate>
   <DataTemplate x:Key="ListFieldTemplate" DataType="fields:ListFieldViewModel" x:DataType="fields:ListFieldViewModel">
     <StackPanel Spacing="5" IsVisible="{Binding IsVisible}">
-      <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-        <Expander.Header>
-          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
-        </Expander.Header>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
+      <Expander Header="{Binding Strings[GroupMembers]}" AutomationProperties.Name="{Binding Title}"
+                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
         <StackPanel Spacing="5">
           <TextBlock Text="{Binding DuplicateKeysWarning}" Classes="error" IsVisible="{Binding HasDuplicateKeys}" TextWrapping="Wrap" />
           <TextBlock Text="{Binding PageText}" TextWrapping="Wrap" />
@@ -258,10 +264,9 @@
   </DataTemplate>
   <DataTemplate x:Key="MapFieldTemplate" DataType="fields:MapFieldViewModel" x:DataType="fields:MapFieldViewModel">
     <StackPanel Spacing="5" IsVisible="{Binding IsVisible}">
-      <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-        <Expander.Header>
-          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
-        </Expander.Header>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
+      <Expander Header="{Binding Strings[GroupMembers]}" AutomationProperties.Name="{Binding Title}"
+                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
         <StackPanel Spacing="5">
           <ItemsControl ItemsSource="{Binding VisibleChildren}" Margin="16,0,0,0" />
           <TextBlock Text="{Binding PageText}" TextWrapping="Wrap" />
@@ -291,10 +296,9 @@
   </DataTemplate>
   <DataTemplate x:Key="VariantFieldTemplate" DataType="fields:VariantFieldViewModel" x:DataType="fields:VariantFieldViewModel">
     <StackPanel Spacing="5" IsVisible="{Binding IsVisible}">
-      <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-      <Expander.Header>
-        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
-      </Expander.Header>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
+      <Expander Header="{Binding Strings[GroupMembers]}" AutomationProperties.Name="{Binding Title}"
+                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
       <StackPanel Spacing="8">
       <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
                 HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Title}"

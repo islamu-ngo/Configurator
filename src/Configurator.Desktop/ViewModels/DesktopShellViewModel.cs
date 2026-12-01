@@ -48,6 +48,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     private bool _isBusy;
     [ObservableProperty]
     private bool _isSaving;
+    private string? _activeOperationKind;
     [ObservableProperty]
     private bool _isSelecting;
     [ObservableProperty]
@@ -55,7 +56,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [NotifyPropertyChangedFor(nameof(StatusDisplay))]
     private string _status = "definition-required";
     [ObservableProperty]
-    private string _focusTarget = "DefinitionPath";
+    private string? _focusTarget = "DefinitionPath";
     [ObservableProperty]
     private int _focusRequestGeneration = 1;
     [ObservableProperty]
@@ -211,10 +212,6 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     public void CloseShortcutsHelp() => ShortcutsDialogOpen = false;
 
-    [RelayCommand]
-    private Task SaveProfileTargetAsync() => Publisher.ArtifactId is { } artifact
-        ? Profiles.SaveTargetAsync(artifact, Publisher.OutputDirectory, Publisher.FileName)
-        : Task.CompletedTask;
     /// <summary>Physical settlement, including consumer-owned cleanup; cancellation alone never completes this task.</summary>
     public Task ActiveCompletion => Task.WhenAll(_admissions.Select(operation => operation.Completion)
         .Append(_activeOperation?.Completion ?? Task.CompletedTask));
@@ -278,6 +275,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             "load-cancelled" => "StatusCodeLoadCancelled",
             "inputs-changed" => "StatusCodeInputsChanged",
             "operation-cancelled" => "StatusCodeOperationCancelled",
+             "review-cancellation-requested" => "StatusCodeReviewCancellationRequested",
+             "review-preparation-discarded" => "StatusCodeReviewPreparationDiscarded",
             "validation-ready" => "StatusCodeValidationReady",
             "validation-invalid" => "StatusCodeValidationInvalid",
             "artifact-ready" => "StatusCodePreparationReady",
@@ -322,7 +321,6 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             return;
         }
         long generation = _generation;
-        SetOperationState(true, message.Kind);
         DesktopOperation? operation = null;
         _activeOperation = new DesktopOperation(generation,
             () => !_disposed && generation == _generation,
@@ -335,6 +333,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
                 }
             }, message.CancellationToken);
         operation = _activeOperation;
+        SetOperationState(true, message.Kind);
         message.Reply(_activeOperation);
     }
 
@@ -412,6 +411,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
             _admittedDefinitions.TryAdd(key, definition.Digest);
             Invalidate();
+            FocusTarget = null;
+            FocusRequestGeneration = checked(FocusRequestGeneration + 1);
             Workspace.Replace(request.Candidate);
             Loader.ObserveAdmittedDefinition(definition);
             SetStatus("definition-loaded", DesktopStatusGuidance.General);
@@ -422,6 +423,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     private void SetOperationState(bool busy, string? kind)
     {
+        _activeOperationKind = busy ? kind : null;
         IsBusy = busy;
         IsSaving = busy && kind == "save";
         IsSelecting = busy && kind == "selection";
@@ -435,15 +437,36 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             ImportReview.IsBusy = busy;
         }
         else _messenger.Send(new OperationStateMessage(busy, kind));
+        NotifyReviewCancellation();
     }
+
+    public bool CanCancelReviewWork => !_disposed && !IsClosing &&
+        _activeOperationKind is "prepare" or "save" && _activeOperation?.IsCurrent == true;
+
+    private void NotifyReviewCancellation()
+    {
+        OnPropertyChanged(nameof(CanCancelReviewWork));
+        CancelReviewWorkCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsClosingChanged(bool value) => NotifyReviewCancellation();
 
     private void Invalidate(bool explicitlyCancelled = false)
     {
         checked { _generation++; }
         _activeOperation?.Cancel(explicitlyCancelled);
+        NotifyReviewCancellation();
         _messenger.Send(new WorkspaceInvalidatedMessage(_generation));
         if (!_disposed) SetStatus(Workspace.Form is null ? "definition-required" : "inputs-changed",
             Workspace.Form is null ? DesktopStatusGuidance.DefinitionRequired : DesktopStatusGuidance.InputsChanged);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancelReviewWork))]
+    private void CancelReviewWork()
+    {
+        if (!CanCancelReviewWork) return;
+        Invalidate(explicitlyCancelled: true);
+        SetStatus("review-cancellation-requested", DesktopStatusGuidance.Cancelled);
     }
 
     [RelayCommand]
@@ -490,6 +513,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void OpenSavedProfileTask()
     {
+        Navigation.Stage = DesktopWorkspaceStage.Open;
         _openMode = DesktopEntryTask.SavedProfile;
         _pendingEntryTask = Workspace.Form is null ? DesktopEntryTask.SavedProfile : null;
         NotifyOpenMode();

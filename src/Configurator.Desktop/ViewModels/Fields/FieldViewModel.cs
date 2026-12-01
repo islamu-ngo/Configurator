@@ -188,8 +188,10 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         }
     }
     public string Format => ReadMetadata("format");
-    public string ConstraintsSummary => string.Join(" | ", Validation?.Bounds.Select(bound =>
-        PresentationStrings.Format("Field" + bound.Kind, Form.Locale, bound.Value)) ?? []);
+    public string ConstraintsSummary => string.Join(" | ", Validation?.Bounds
+        .Where(bound => Schema.Secret is null ||
+            bound.Kind is not (DefinitionFieldBoundKind.MinLength or DefinitionFieldBoundKind.MaxLength))
+        .Select(bound => PresentationStrings.Format("Field" + bound.Kind, Form.Locale, bound.Value)) ?? []);
     public bool RequiresMasking => Validation?.RequiresMasking ?? _requiresMasking;
     public virtual char PasswordChar => RequiresMasking ? '●' : '\0';
     public bool IsPublic => !RequiresMasking;
@@ -218,7 +220,6 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         Format,
         ConstraintsSummary,
         IfOmittedDisplay,
-        IsController ? ControllerImpactSummary : string.Empty,
         RequiresMasking ? Strings["ProtectedInput"] : string.Empty
     }.Where(part => !string.IsNullOrWhiteSpace(part)));
 

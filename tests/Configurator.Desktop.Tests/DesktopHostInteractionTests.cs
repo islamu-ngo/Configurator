@@ -1,9 +1,11 @@
 namespace Configurator.Desktop.Tests;
 
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Views;
@@ -101,7 +103,7 @@ public sealed class DesktopHostInteractionTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            using var window = new MainWindow { DataContext = shell };
+            using var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
             window.Show();
             try
             {
@@ -110,12 +112,23 @@ public sealed class DesktopHostInteractionTests
                 await shell.Publisher.PrepareSelectionAsync();
                 var preparation = shell.Publisher.Preparation;
                 long revision = shell.Workspace.Form!.InputRevision;
-                shell.SelectInspectorTab();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var invoker = window.GetNamedControl<Button>("ConfigureTools");
+                bool invokedFromTools = invoker.Focus();
+                window.KeyPress(Key.F2, RawInputModifiers.None, PhysicalKey.F2, null);
+                window.KeyRelease(Key.F2, RawInputModifiers.None, PhysicalKey.F2, null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var inspectorTab = window.GetNamedControl<Button>("InspectorDockTab");
+                bool shortcutOpened = shell.Navigation.IsOverlayEndDockVisible &&
+                    shell.Navigation.IsInspectorTabVisible && inspectorTab.IsFocused;
                 shell.SelectDocumentTab();
                 shell.SelectInspectorTab();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                 bool opened = shell.Navigation.IsInspectorTabVisible && !shell.Navigation.IsDocumentTabVisible;
+                bool opened = shell.Navigation.IsOverlayEndDockVisible && shell.Navigation.IsInspectorTabVisible &&
+                    !shell.Navigation.IsDocumentTabVisible;
 
                 void Escape()
                 {
@@ -125,17 +138,73 @@ public sealed class DesktopHostInteractionTests
                 }
 
                 Escape();
-                 bool closed = !shell.Navigation.IsInspectorTabVisible && !shell.Navigation.IsEndDockOpen;
-                return (opened, closed, preserved: preparation is not null &&
+                bool closed = !shell.Navigation.IsInspectorTabVisible && !shell.Navigation.IsEndDockOpen;
+                return (shortcutOpened, opened, closed, focusRestored: invokedFromTools && invoker.IsFocused,
+                    preserved: preparation is not null &&
                     ReferenceEquals(preparation, shell.Publisher.Preparation) &&
                     shell.Workspace.Form.InputRevision == revision);
             }
             finally { window.Close(); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
 
+        await Assert.That(result.shortcutOpened).IsTrue();
         await Assert.That(result.opened).IsTrue();
         await Assert.That(result.closed).IsTrue();
+        await Assert.That(result.focusRestored).IsTrue();
         await Assert.That(result.preserved).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task CompactDiagnosticsTraversalSkipsCoveredWorkspaceControls()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            using var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
+            window.Show();
+            try
+            {
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                    throw new InvalidOperationException("The keyboard traversal fixture did not load.");
+                shell.SelectDocumentTab();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var dock = window.GetNamedControl<Border>("EndDockPane");
+                var body = window.GetNamedControl<SplitView>("WorkspaceSplitView");
+                var footer = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
+                var appearance = window.GetNamedControl<ComboBox>("Appearance");
+                var close = window.GetNamedControl<Button>("CloseEndDockButton");
+                var source = dock.GetVisualDescendants().OfType<TextBox>()
+                    .Single(editor => editor.Name == "DocumentSourceTextBox");
+                var visited = new HashSet<Control>();
+                bool coveredReached = false;
+                foreach (var modifiers in new[] { RawInputModifiers.None, RawInputModifiers.Shift })
+                {
+                    if (!window.GetNamedControl<Button>("DocumentDockTab").Focus(NavigationMethod.Tab))
+                        throw new InvalidOperationException("The document tab could not receive keyboard focus.");
+                    for (int index = 0; index < 32; index++)
+                    {
+                        window.KeyPress(Key.Tab, modifiers, PhysicalKey.Tab, null);
+                        window.KeyRelease(Key.Tab, modifiers, PhysicalKey.Tab, null);
+                        Dispatcher.UIThread.RunJobs();
+                        if (window.FocusManager?.GetFocusedElement() is not Control focused) continue;
+                        visited.Add(focused);
+                        coveredReached |= ReferenceEquals(focused, appearance) ||
+                            focused.GetVisualAncestors().Any(ancestor => ancestor == body || ancestor == footer);
+                    }
+                }
+                return (overlay: shell.Navigation.IsOverlayEndDockVisible, coveredReached,
+                    reachesClose: visited.Contains(close), reachesSource: visited.Contains(source));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        await Assert.That(result.overlay).IsTrue();
+        await Assert.That(result.coveredReached).IsFalse();
+        await Assert.That(result.reachesClose).IsTrue();
+        await Assert.That(result.reachesSource).IsTrue();
     }
 
     [Test]
@@ -173,13 +242,18 @@ public sealed class DesktopHostInteractionTests
                 bool fixedTitles = toasts.All(title =>
                     title == shell.Workspace.Strings["StatusCodeValidationReady"] ||
                     title == shell.Workspace.Strings["StatusCodeDefinitionLoaded"]);
+                messenger.Send(new StatusChangedMessage("save-target-exists"));
+                bool superseded = live == 0;
+                messenger.Send(new StatusChangedMessage("definition-loaded"));
+                bool visibleBeforeNarrowing = live == 1;
                 window.Width = 600;
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 bool cleared = live == 0;
                 int previous = toasts.Count;
                 messenger.Send(new StatusChangedMessage("validation-ready"));
-                return (rejected, fixedTitles, peak, cleared, narrowUsesInlineOnly: toasts.Count == previous);
+                return (rejected, fixedTitles, peak, superseded, visibleBeforeNarrowing, cleared,
+                    narrowUsesInlineOnly: toasts.Count == previous);
             }
             finally { window.Close(); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
@@ -187,7 +261,9 @@ public sealed class DesktopHostInteractionTests
         await Assert.That(result.rejected).IsTrue();
         await Assert.That(result.fixedTitles).IsTrue();
         await Assert.That(result.peak).IsGreaterThan(0);
-        await Assert.That(result.peak).IsLessThanOrEqualTo(3);
+        await Assert.That(result.peak).IsEqualTo(1);
+        await Assert.That(result.superseded).IsTrue();
+        await Assert.That(result.visibleBeforeNarrowing).IsTrue();
         await Assert.That(result.cleared).IsTrue();
         await Assert.That(result.narrowUsesInlineOnly).IsTrue();
     }

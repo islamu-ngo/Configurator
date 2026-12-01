@@ -26,9 +26,35 @@
   <data name="ProfileCompare" xml:space="preserve"><value>Compare public baseline or review upgrade</value></data>
   <data name="ProfileRecoveryCheck" xml:space="preserve"><value>Check selected revision using portable recipient alone</value></data>
   <data name="ProfileRetained" xml:space="preserve"><value>Retained fields contain no displayed values. Select a field to retire before entering its replacement. Upgrade facts are advisory and require revalidation.</value></data>
+  <data name="ProfileSlotHeld" xml:space="preserve"><value>Retained for restricted output</value></data>
+  <data name="ProfileSlotRetired" xml:space="preserve"><value>Retired from the current workspace</value></data>
+  <data name="ProfileFieldFinding" xml:space="preserve"><value>Carry forward: {0} · Comparison: {1}</value></data>
+  <data name="ProfileEligibilityEligible" xml:space="preserve"><value>Eligible, subject to final validation</value></data>
+  <data name="ProfileEligibilityMissing" xml:space="preserve"><value>Missing</value></data>
+  <data name="ProfileEligibilityRemoved" xml:space="preserve"><value>Removed</value></data>
+  <data name="ProfileEligibilityInvalid" xml:space="preserve"><value>Invalid</value></data>
+  <data name="ProfileEligibilityInactive" xml:space="preserve"><value>Inactive</value></data>
+  <data name="ProfileEligibilityReplacementRequired" xml:space="preserve"><value>Replacement required</value></data>
+  <data name="ProfileEligibilityRevalidationRequired" xml:space="preserve"><value>Revalidation required</value></data>
+  <data name="ProfileComparisonUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="ProfileComparisonUnchanged" xml:space="preserve"><value>Unchanged</value></data>
+  <data name="ProfileComparisonChanged" xml:space="preserve"><value>Changed</value></data>
+  <data name="ProfileSchemaChangeAddedRequired" xml:space="preserve"><value>Required setting added</value></data>
+  <data name="ProfileSchemaChangeAddedOptional" xml:space="preserve"><value>Optional setting added</value></data>
+  <data name="ProfileSchemaChangeRemoved" xml:space="preserve"><value>Setting removed</value></data>
+  <data name="ProfileSchemaChangeRequired" xml:space="preserve"><value>Required status changed</value></data>
+  <data name="ProfileSchemaChangeType" xml:space="preserve"><value>Type changed</value></data>
+  <data name="ProfileSchemaChangeRange" xml:space="preserve"><value>Range changed</value></data>
+  <data name="ProfileSchemaChangeChoice" xml:space="preserve"><value>Allowed choices changed</value></data>
+  <data name="ProfileSchemaChangeActivation" xml:space="preserve"><value>Activation changed</value></data>
+  <data name="ProfileSchemaChangeSensitivity" xml:space="preserve"><value>Sensitivity changed</value></data>
+  <data name="ProfileSchemaChangeSecretPolicy" xml:space="preserve"><value>Secret policy changed</value></data>
+  <data name="ProfileSchemaChangeCollection" xml:space="preserve"><value>Collection rules changed</value></data>
+  <data name="ProfileSchemaChangeVariant" xml:space="preserve"><value>Variant rules changed</value></data>
+  <data name="ProfileSchemaChangeOtherConstraint" xml:space="preserve"><value>Other constraint changed</value></data>
   <data name="ProfileConfirmReplacement" xml:space="preserve"><value>Confirm permanent retirement of this retained field, including from undo.</value></data>
   <data name="ProfileReplace" xml:space="preserve"><value>Retire selected field for replacement</value></data>
-  <data name="ProfilePrepareOutput" xml:space="preserve"><value>Compose retained values and save selected target output directly</value></data>
+  <data name="RetainedOutputHelp" xml:space="preserve"><value>Select one output. Prepare checks retained values without displaying them; only Save writes a file.</value></data>
   <data name="ProfileRecoveryHelp" xml:space="preserve"><value>After saving, list and select that exact revision. Select the portable recipient and enter its passphrase. Verification uses a fresh context without the device key and covers only this revision. An opened historical copy without a trusted saved reference remains unverified.</value></data>
   <data name="ProfileRekeyHelp" xml:space="preserve"><value>Saving an opened profile preserves its mode and creates a fresh snapshot with new encryption keys and nonce. Old copies retain old access. This does not rotate target credentials.</value></data>
   <data name="ProfileUninstallHelp" xml:space="preserve"><value>A vault copy is insufficient without a working recipient. Reinstall and support cannot reconstruct lost keys. Uninstall or reset may leave files or keyring entries, but preservation is not guaranteed.</value></data>
@@ -290,6 +316,8 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="SectionAllFieldsRequired" xml:space="preserve"><value>All fields required</value></data>
   <data name="RailToggleLabel" xml:space="preserve"><value>Sections</value></data>
   <data name="DiscoveryToggleLabel" xml:space="preserve"><value>Find (Ctrl+K)</value></data>
+  <data name="FindAction" xml:space="preserve"><value>Find</value></data>
+  <data name="ReviewAction" xml:space="preserve"><value>Review</value></data>
   <data name="DiscoveryCloseLabel" xml:space="preserve"><value>Close search</value></data>
   <data name="DocumentDrawerCloseLabel" xml:space="preserve"><value>Close document</value></data>
   <data name="ErrorSummaryTitle" xml:space="preserve"><value>There is a problem</value></data>
@@ -333,6 +361,7 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="DocumentMergeOption" xml:space="preserve"><value>Merge updates</value></data>
   <data name="DocumentReplaceScopeOption" xml:space="preserve"><value>Replace represented scope</value></data>
   <data name="DocumentReloadLabel" xml:space="preserve"><value>Reload from workspace</value></data>
+  <data name="DocumentReloadShort" xml:space="preserve"><value>Reload</value></data>
   <data name="DocumentPreviewLabel" xml:space="preserve"><value>Preview changes</value></data>
   <data name="DocumentApplyLabel" xml:space="preserve"><value>Apply diff</value></data>
   <data name="DocumentPreviewHeading" xml:space="preserve"><value>Pending changes preview</value></data>
@@ -386,11 +415,12 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="SecretPreviewLabel" xml:space="preserve"><value>Generated preview</value></data>
   <data name="SecretApplyGenerated" xml:space="preserve"><value>Apply secret</value></data>
   <data name="SecretDialogCancelLabel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="ReturnToConfigurationLabel" xml:space="preserve"><value>← Return to configuration</value></data>
   <data name="DockResizeStartLabel" xml:space="preserve"><value>Resize navigation sidebar</value></data>
   <data name="DockResizeEndLabel" xml:space="preserve"><value>Resize side panel</value></data>
   <data name="EndDockInspectorTab" xml:space="preserve"><value>Inspector (F2)</value></data>
+  <data name="EndDockInspectorShort" xml:space="preserve"><value>Inspector</value></data>
   <data name="EndDockDocumentTab" xml:space="preserve"><value>Document (JSON)</value></data>
+  <data name="EndDockDocumentShort" xml:space="preserve"><value>Document</value></data>
   <data name="EndDockCloseLabel" xml:space="preserve"><value>Close side panel</value></data>
   <data name="StoreProjectDetailsButtonLabel" xml:space="preserve"><value>Project details</value></data>
   <data name="StoreDetailsTitle" xml:space="preserve"><value>Project metadata and icon license</value></data>
@@ -466,8 +496,14 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="ReviewSaveBusy" xml:space="preserve"><value>Wait for the current operation to finish before saving.</value></data>
   <data name="ReviewSaveUnavailable" xml:space="preserve"><value>Protected saving is not available on this host. No ordinary-file fallback is used.</value></data>
   <data name="ReviewSaveRequiresPreparation" xml:space="preserve"><value>Prepare the current selection before saving. Changes to inputs or targets require preparing again.</value></data>
+  <data name="ConfigureTools" xml:space="preserve"><value>Configure tools</value></data>
+  <data name="GroupMembers" xml:space="preserve"><value>Group contents</value></data>
   <data name="WorkspaceEditHistory" xml:space="preserve"><value>Edit history</value></data>
-  <data name="ReviewBlockerCounts" xml:space="preserve"><value>Missing required: {0} · Invalid: {1}</value></data>
+  <data name="WorkspaceBlockerCounts" xml:space="preserve"><value>Missing required: {0} · Invalid: {1}</value></data>
+  <data name="DiscardReviewPreparation" xml:space="preserve"><value>Discard prepared outputs</value></data>
+  <data name="CancelReviewWork" xml:space="preserve"><value>Request cancellation</value></data>
+  <data name="StatusCodeReviewCancellationRequested" xml:space="preserve"><value>Cancellation requested. Check publication facts for any file already created.</value></data>
+  <data name="StatusCodeReviewPreparationDiscarded" xml:space="preserve"><value>Prepared outputs discarded.</value></data>
   <data name="CopyWorkspaceDigest" xml:space="preserve"><value>Copy full digest</value></data>
   <data name="WorkspaceDigestHelp" xml:space="preserve"><value>The digest identifies the loaded definition bytes. It does not verify publisher identity or establish trust.</value></data>
   <data name="ProfileRecipientDraftHelp" xml:space="preserve"><value>A new encrypted revision can use one portable passphrase and one device key. Adding a method here does not change a stored revision.</value></data>

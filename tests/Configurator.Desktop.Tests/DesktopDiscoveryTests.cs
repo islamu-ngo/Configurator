@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,6 +14,51 @@ using Configurator.Desktop.Views;
 public sealed class DesktopDiscoveryTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
+
+    [Test]
+    [NotInParallel]
+    public async Task ControllerImpactShowsOneAffordanceAndOnlyDeclaredDependentPaths()
+    {
+        const string privateAnswer = "synthetic-controller-private-answer";
+        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            using var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+            try
+            {
+                window.Show();
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                    throw new InvalidOperationException("The controller impact fixture did not load.");
+                var form = shell.Workspace.Form!;
+                form.EditValue(["owner", "name"], privateAnswer);
+                long revision = form.InputRevision;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var controller = shell.Workspace.Fields.Single(field => field.Id == "mode");
+                var impact = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                    ReferenceEquals(button.DataContext, controller) && button.IsEffectivelyVisible &&
+                    Equals(button.Content, controller.ControllerImpactSummary));
+                var flyout = (Flyout)impact.Flyout!;
+                flyout.ShowAt(impact);
+                try
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    var dependents = ((ScrollViewer)flyout.Content!).GetVisualDescendants()
+                        .OfType<TextBlock>().Where(text => text.IsEffectivelyVisible)
+                        .Select(text => text.Text).OfType<string>().ToArray();
+                    return (dependents, unchanged: form.InputRevision == revision,
+                        repeated: window.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                            ReferenceEquals(text.DataContext, controller) && text.IsEffectivelyVisible &&
+                            text.Text?.Contains(controller.ControllerImpactSummary, StringComparison.Ordinal) == true));
+                }
+                finally { flyout.Hide(); }
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(25));
+        await Assert.That(observed.dependents).IsEquivalentTo(["/port"]);
+        await Assert.That(observed.unchanged).IsTrue();
+        await Assert.That(observed.repeated).IsFalse();
+    }
 
     [Test]
     public async Task DiscoveryExcludesAnswersAndPrivateKeysAndPreservesPreparation()

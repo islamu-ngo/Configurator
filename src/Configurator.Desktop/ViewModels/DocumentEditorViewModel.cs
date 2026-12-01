@@ -87,10 +87,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     public DesktopStrings Strings => _workspace.Strings;
 
-    public IReadOnlyList<string> RepresentationOptions => HasEnvironmentArtifacts
-        ? [Strings["DocumentCanonicalOption"], Strings["DocumentEnvironmentOption"]]
-        : [Strings["DocumentCanonicalOption"]];
-
     public int RepresentationIndex
     {
         get => Representation == DefinitionDocumentRepresentation.Environment && HasEnvironmentArtifacts ? 1 : 0;
@@ -102,12 +98,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
             Representation = next;
         }
     }
-
-    public IReadOnlyList<string> ApplyModeOptions =>
-    [
-        Strings["DocumentMergeOption"],
-        Strings["DocumentReplaceScopeOption"]
-    ];
 
     public int ApplyModeIndex
     {
@@ -318,7 +308,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
         if (Representation == DefinitionDocumentRepresentation.Environment && !HasEnvironmentArtifacts)
             Representation = DefinitionDocumentRepresentation.Canonical;
         OnPropertyChanged(nameof(HasEnvironmentArtifacts));
-        OnPropertyChanged(nameof(RepresentationOptions));
         OnPropertyChanged(nameof(IsEnvironmentRepresentation));
     }
 
@@ -403,8 +392,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     private void NotifyMetadataChanged()
     {
         OnPropertyChanged(nameof(Strings));
-        OnPropertyChanged(nameof(RepresentationOptions));
-        OnPropertyChanged(nameof(ApplyModeOptions));
         OnPropertyChanged(nameof(ChangesCountSummary));
         NotifyCommands();
     }

@@ -4,26 +4,38 @@
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
   <StackPanel Spacing="4" MinHeight="32">
     <WrapPanel IsVisible="{Binding Navigation.IsConfigure}" ItemSpacing="8" LineSpacing="6">
-      <Button Name="Validate" Content="{Binding Workspace.Strings[Validate]}" Margin="0,0,8,0"
+      <Button Name="Validate" Content="{Binding Workspace.Strings[Validate]}" Margin="0" Padding="10,4"
               Command="{Binding Workspace.ValidateCommand}" />
-      <Button Name="CommandPaletteButton" Content="{Binding Workspace.Strings[DiscoveryToggleLabel]}"
-              Command="{Binding OpenCommandPaletteCommand}" Margin="0" />
-      <Button Name="ReviewWorkspace" Content="{Binding Workspace.Strings[ReviewOutputs]}"
-              Command="{Binding Navigation.ReviewCommand}" Margin="0" />
-      <Button Content="{Binding Navigation.CompactProgressText}" Command="{Binding Navigation.JumpNextRequiredCommand}"
-              AutomationProperties.HelpText="{Binding Workspace.Strings[NextCorrectionHelp]}" Margin="0" />
+      <Button Name="CommandPaletteButton" Content="{Binding Workspace.Strings[FindAction]}"
+              AutomationProperties.Name="{Binding Workspace.Strings[DiscoveryToggleLabel]}"
+              ToolTip.Tip="{Binding Workspace.Strings[DiscoveryToggleLabel]}"
+              Command="{Binding OpenCommandPaletteCommand}" Margin="0" Padding="10,4" />
+      <Button Name="ReviewWorkspace" Classes="primary" Content="{Binding Workspace.Strings[ReviewAction]}"
+              Background="{StaticResource WorkspacePrimaryActionSurfaceBrush}"
+              Foreground="{StaticResource WorkspacePrimaryActionTextBrush}" FontWeight="SemiBold"
+              AutomationProperties.Name="{Binding Workspace.Strings[ReviewOutputs]}"
+              Command="{Binding Navigation.ReviewCommand}" Margin="0" Padding="10,4" />
+      <Button Name="NextCorrection" Content="{Binding Navigation.CompactProgressText}" Command="{Binding Navigation.JumpNextRequiredCommand}"
+              AutomationProperties.HelpText="{Binding Workspace.Strings[NextCorrectionHelp]}" Margin="0" Padding="10,4" />
       <Button Name="Cancel" Content="{Binding Workspace.Strings[Cancel]}" Command="{Binding CancelCommand}"
-              IsVisible="{Binding IsBusy}" Margin="0" />
+              IsVisible="{Binding IsBusy}" Margin="0" Padding="10,4" />
     </WrapPanel>
-    <TextBlock Text="{Binding Workspace.Strings[WorkspaceChanged]}" IsVisible="{Binding Workspace.HasChanges}" />
-    <TextBlock Name="ProtectedCapability" Text="{Binding Publisher.ProtectedCapability}" TextWrapping="Wrap"
-               IsVisible="{Binding Navigation.IsReview}" />
-    <TextBlock Name="Status" AutomationProperties.AutomationId="OperationStatus" Text="{Binding StatusDisplay}" TextWrapping="Wrap"
-               AutomationProperties.Name="{Binding Workspace.Strings[OperationStatus]}" AutomationProperties.LiveSetting="Polite"
-               IsVisible="{Binding StatusDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    <TextBlock Name="StatusHelp" Text="{Binding StatusHelp}" TextWrapping="Wrap"
-               AutomationProperties.Name="{Binding Workspace.Strings[NextStep]}"
-               IsVisible="{Binding StatusHelp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <ScrollViewer Name="StatusDetails" MaxHeight="52" HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto" Focusable="True" IsTabStop="False"
+                  AutomationProperties.Name="{Binding Workspace.Strings[OperationStatus]}"
+                  ScrollChanged="OnStatusScrollChanged">
+      <StackPanel Spacing="4">
+        <TextBlock Text="{Binding Workspace.Strings[WorkspaceChanged]}" IsVisible="{Binding Workspace.HasChanges}" />
+        <TextBlock Name="ProtectedCapability" Text="{Binding Publisher.ProtectedCapability}" TextWrapping="Wrap"
+                   IsVisible="{Binding Navigation.IsReview}" />
+        <TextBlock Name="Status" AutomationProperties.AutomationId="OperationStatus" Text="{Binding StatusDisplay}" TextWrapping="Wrap"
+                   AutomationProperties.Name="{Binding Workspace.Strings[OperationStatus]}" AutomationProperties.LiveSetting="Polite"
+                   IsVisible="{Binding StatusDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Name="StatusHelp" Text="{Binding StatusHelp}" TextWrapping="Wrap"
+                   AutomationProperties.Name="{Binding Workspace.Strings[NextStep]}"
+                   IsVisible="{Binding StatusHelp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </ScrollViewer>
     <Border IsVisible="{Binding IsClosing}" BorderBrush="{DynamicResource WorkspaceBorderBrush}"
             BorderThickness="1" Padding="12">
       <StackPanel Spacing="8">

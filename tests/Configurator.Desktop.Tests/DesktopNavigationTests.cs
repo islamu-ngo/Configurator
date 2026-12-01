@@ -11,6 +11,8 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Configurator.Desktop.Resources;
+using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
@@ -19,6 +21,71 @@ using Configurator.Presentation;
 public sealed class DesktopNavigationTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
+
+    [Test]
+    [NotInParallel]
+    public async Task OpenCardCopiesOnlyTheFullDigestAndManualLoadRequiresAnEditedPath()
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            var clipboard = new DigestClipboard();
+            using var shell = DesktopTestContext.Root(clipboard: clipboard);
+            using var window = new MainWindow { DataContext = shell, Width = 960, Height = 800 };
+            try
+            {
+                window.Show();
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                    throw new InvalidOperationException("The Open card fixture did not load.");
+                var form = shell.Workspace.Form!;
+                string expected = form.Definition.Digest.Value;
+                shell.Navigation.OpenCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var load = window.GetNamedControl<Button>("LoadDefinition");
+                var copy = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                    ReferenceEquals(button.Command, shell.CopyWorkspaceDigestCommand));
+                bool initiallyHidden = !load.IsEffectivelyVisible;
+                bool showsShortDigest = window.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                    text.IsEffectivelyVisible && text.Text == expected[..12]);
+                bool hasTrustHelp = !string.IsNullOrWhiteSpace(
+                    Avalonia.Automation.AutomationProperties.GetHelpText(copy));
+                bool copyWasExplicit = clipboard.Values.Count == 0 && copy.IsEffectivelyVisible;
+                await shell.CopyWorkspaceDigestCommand.ExecuteAsync(null);
+                shell.Loader.DefinitionPath = "synthetic-not-opened.yaml";
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                bool exposesManualLoad = load.IsEffectivelyVisible;
+                shell.Loader.DefinitionPath = string.Empty;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                return (initiallyHidden, showsShortDigest, hasTrustHelp, copyWasExplicit, exposesManualLoad,
+                    resetHidesLoad: !load.IsEffectivelyVisible,
+                    unchangedWorkspace: ReferenceEquals(shell.Workspace.Form, form),
+                    onlyExpectedCopy: clipboard.Values is [var value] && value == expected);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(observed.initiallyHidden).IsTrue();
+        await Assert.That(observed.showsShortDigest).IsTrue();
+        await Assert.That(observed.hasTrustHelp).IsTrue();
+        await Assert.That(observed.copyWasExplicit).IsTrue();
+        await Assert.That(observed.exposesManualLoad).IsTrue();
+        await Assert.That(observed.resetHidesLoad).IsTrue();
+        await Assert.That(observed.unchangedWorkspace).IsTrue();
+        await Assert.That(observed.onlyExpectedCopy).IsTrue();
+    }
+
+    private sealed class DigestClipboard : ISecretClipboardService
+    {
+        public List<string> Values { get; } = [];
+
+        public Task<bool> CopyAsync(string value)
+        {
+            Values.Add(value);
+            return Task.FromResult(true);
+        }
+    }
 
     [Test]
     public async Task StageAndSectionSelectionPreserveCurrentPreparation()
@@ -37,6 +104,117 @@ public sealed class DesktopNavigationTests
         await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(preparation);
         await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(revision);
         await Assert.That(navigation.SelectedSection!.Id).IsEqualTo("service");
+    }
+
+    [Test]
+    [Arguments("en", SectionConfigurationStatus.PendingEvaluation, "Evaluation pending · Reviewed")]
+    [Arguments("en", SectionConfigurationStatus.UnresolvedApplicability, "Needs prerequisite · Reviewed")]
+    [Arguments("ar", SectionConfigurationStatus.PendingEvaluation, "بانتظار التقييم · تمت المراجعة")]
+    [Arguments("ar", SectionConfigurationStatus.UnresolvedApplicability, "يتطلب إعدادًا مسبقًا · تمت المراجعة")]
+    public async Task PendingSectionHealthRemainsDistinctFromReviewCoverage(
+        string locale, SectionConfigurationStatus health, string statusSummary)
+    {
+        using var shell = DesktopTestContext.Root();
+        await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+        var projected = shell.Navigation.Sections.Single();
+        var section = new DesktopSectionViewModel(projected.Id, projected.Title, projected.Description, [],
+            projected.Progress, health, SectionReviewCoverage.Reviewed, strings: new DesktopStrings(locale));
+
+        await Assert.That(section.ConfigurationStatus).IsEqualTo(health);
+        await Assert.That(section.IsReviewed).IsTrue();
+        await Assert.That(section.StatusSummary).IsEqualTo(statusSummary);
+    }
+
+    [Test]
+    [Arguments("en", "Invalid: 1")]
+    [Arguments("ar", "غير الصالح: 1")]
+    public async Task OptionalInvalidAnswerBlocksASectionWithoutRequiredFieldsAndReceivesCorrection(
+        string locale, string invalidCount)
+    {
+        var source = JsonNode.Parse(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true))!;
+        source["configuration"]!.AsObject().Remove("required");
+        using var shell = DesktopTestContext.Root();
+        await Assert.That(shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+            .IsTrue().Because(shell.Status);
+        shell.Workspace.SelectedLocale = locale;
+        await Assert.That(shell.Workspace.SelectedLocale).IsEqualTo(locale);
+        var navigation = shell.Navigation;
+        var form = shell.Workspace.Form!;
+        var section = navigation.Sections.Single();
+        var note = shell.Workspace.Fields.Single(field => field.Id == "note");
+        form.SetSectionReviewed(section.Id, true);
+        int beforeFocus = note.FocusRequestVersion;
+
+        note.Text = "longer-than-eight";
+
+        await Assert.That(navigation.Progress!.Required).IsEqualTo(0);
+        await Assert.That(section.ConfigurationStatus).IsEqualTo(SectionConfigurationStatus.Invalid);
+        await Assert.That(section.StatusSummary).Contains(invalidCount);
+        await Assert.That(section.IsReviewed).IsTrue();
+        await Assert.That(shell.Publisher.CanPrepare).IsFalse();
+        await Assert.That(navigation.JumpNextRequiredCommand.CanExecute(null)).IsTrue();
+        navigation.JumpNextRequiredCommand.Execute(null);
+        await Assert.That(note.FocusRequestVersion).IsGreaterThan(beforeFocus);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task SectionRailShowsAnAccessibleHealthBadgeThatUpdatesAfterAnEdit()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            using var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+            try
+            {
+                window.Show();
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                    throw new InvalidOperationException("The section rail fixture did not load.");
+                var rail = window.GetNamedControl<ListBox>("SectionRail");
+                string? ReadBadge()
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    return rail.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(element => element is { Name: "SectionHealthBadge", IsEffectivelyVisible: true })
+                        .Select(element => Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(element)?.GetName())
+                        .SingleOrDefault();
+                }
+                string? ready = ReadBadge();
+                shell.Workspace.Fields.Single(field => field.Id == "note").Text = "longer-than-eight";
+                return (ready, invalid: ReadBadge());
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(result.ready).IsNotNull();
+        await Assert.That(result.ready!).Contains("Ready");
+        await Assert.That(result.invalid).IsNotNull();
+        await Assert.That(result.invalid!).Contains("Invalid: 1");
+    }
+
+    [Test]
+    public async Task ModifiedSectionFilterTracksSharedUndoWithoutHidingTheCurrentSection()
+    {
+        using var shell = DesktopTestContext.Root();
+        await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+        var navigation = shell.Navigation;
+        var form = shell.Workspace.Form!;
+        var section = navigation.Sections.Single();
+        navigation.SelectedSection = section;
+        navigation.SectionFilterIndex = 2;
+
+        await Assert.That(navigation.FilteredSections.Single()).IsSameReferenceAs(section);
+        await Assert.That(navigation.SelectedSectionOutsideFilter).IsTrue();
+
+        form.EditValue(["name"], "edited-service");
+        await Assert.That(section.IsChanged).IsTrue();
+        await Assert.That(navigation.SelectedSectionOutsideFilter).IsFalse();
+
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(section.IsChanged).IsFalse();
+        await Assert.That(navigation.SelectedSectionOutsideFilter).IsTrue();
+        await Assert.That(navigation.FilteredSections.Single()).IsSameReferenceAs(section);
     }
 
     [Test]
@@ -212,6 +390,38 @@ public sealed class DesktopNavigationTests
 
     [Test]
     [NotInParallel]
+    public async Task SavedProfileEntryWaitsForDefinitionThenFocusesTheExistingProfileWorkflow()
+    {
+        var result = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell };
+            try
+            {
+                window.Show();
+                window.GetNamedControl<Button>("OpenSavedProfileTask").Command!.Execute(null);
+                bool waiting = shell.NeedsEntryDefinition && !shell.ShowEntryProfile &&
+                    shell.FocusTarget == "DefinitionPath";
+                bool loaded = shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return (waiting, loaded, onOpen: shell.Navigation.IsOpen, profileVisible: shell.ShowEntryProfile,
+                    focused: (window.FocusManager?.GetFocusedElement() as Control)?.Name,
+                    noImport: !shell.ImportTaskExpanded && shell.Workspace.Form?.ImportComparison is null);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(result.waiting).IsTrue();
+        await Assert.That(result.loaded).IsTrue();
+        await Assert.That(result.onOpen).IsTrue();
+        await Assert.That(result.profileVisible).IsTrue();
+        await Assert.That(result.focused).IsEqualTo("ProfileDirectory");
+        await Assert.That(result.noImport).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
     public async Task ConstrainedSlotHostsCompactOrDocumentWithoutUnboundedWorkspaceScrollWhilePreservingRailAndUndo()
     {
         var result = await DesktopHeadless.Session.Dispatch(() =>
@@ -288,11 +498,16 @@ public sealed class DesktopNavigationTests
     [Arguments("ar")]
     public async Task ErrorSummaryF7F8AndCtrlKFocusTargetsAndCtrlShiftETogglesDocumentDrawerWithoutEjectingAllSections(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            var definition = JsonNode.Parse(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true))!;
+            definition["configuration"]!["properties"]!["name"]!["x-configurator"]!.AsObject().Remove("initialValue");
+            if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(definition.ToJsonString())))
+                throw new InvalidOperationException("The missing-required correction fixture did not load.");
             shell.Workspace.SelectedLocale = locale;
+            if (shell.Workspace.SelectedLocale != locale)
+                throw new InvalidOperationException("The correction fixture did not select the requested locale.");
             var window = new MainWindow { DataContext = shell, Width = 1200, Height = 800 };
             try
             {
@@ -301,21 +516,41 @@ public sealed class DesktopNavigationTests
                 Dispatcher.UIThread.RunJobs();
 
                 shell.Navigation.LayoutMode = ConfigureLayoutMode.AllSections;
-                shell.Workspace.Fields.Single(f => f.Id == "name").ClearCommand.Execute(null);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
 
                 // Missing required validation surfaces ErrorSummary and preserves AllSections on F8.
                 bool valid = shell.Workspace.Validate();
+                shell.Navigation.SectionFilterIndex = 2;
+                bool targetExcludedBeforeF8 = shell.Navigation.SelectedSectionOutsideFilter;
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
 
                 var errorBanner = window.FindNamedControl<Control>("ErrorSummaryBanner");
-                window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
-                window.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
-                Dispatcher.UIThread.RunJobs();
+                var focus = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void ObserveCorrectionFocus(object? sender, FocusChangedEventArgs args)
+                {
+                    if (args.Source is TextBox { IsEffectivelyVisible: true, DataContext: FieldViewModel { Id: "name" } })
+                        focus.TrySetResult();
+                }
+                var invoker = window.GetNamedControl<Button>("ConfigureTools");
+                bool invokedFromTools = invoker.Focus(NavigationMethod.Tab);
+                window.AddHandler(InputElement.GotFocusEvent, ObserveCorrectionFocus, handledEventsToo: true);
+                try
+                {
+                    window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                    window.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                    await focus.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                finally
+                {
+                    window.RemoveHandler(InputElement.GotFocusEvent, ObserveCorrectionFocus);
+                }
                 var layoutAfterF8 = shell.Navigation.LayoutMode;
+                int filterAfterF8 = shell.Navigation.SectionFilterIndex;
                 var focusedAfterF8 = window.FocusManager?.GetFocusedElement() as Control;
+                string focusDescription = focusedAfterF8 is null ? "<none>" :
+                    $"{focusedAfterF8.GetType().Name}/{focusedAfterF8.Name}; visible={focusedAfterF8.IsEffectivelyVisible}";
 
                 // Ctrl+K opens DiscoveryOverlay and focuses ConfigurationSearch.
                 var cmdMod = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers;
@@ -357,7 +592,12 @@ public sealed class DesktopNavigationTests
                     valid,
                     hasErrorBanner: errorBanner?.IsEffectivelyVisible == true,
                     layoutAfterF8,
-                    f8FocusedFieldControl: focusedAfterF8?.DataContext is FieldViewModel,
+                    targetExcludedBeforeF8,
+                    filterAfterF8,
+                    invokedFromTools,
+                    focusDescription,
+                    f8FocusedFieldControl:
+                        focusedAfterF8 is TextBox { IsEffectivelyVisible: true, DataContext: FieldViewModel { Id: "name" } },
                     discoveryVisibleOnCtrlK,
                     docDrawerOpen,
                     docDrawerClosedOnEsc,
@@ -370,7 +610,10 @@ public sealed class DesktopNavigationTests
         await Assert.That(result.valid).IsFalse();
         await Assert.That(result.hasErrorBanner).IsTrue();
         await Assert.That(result.layoutAfterF8).IsEqualTo(ConfigureLayoutMode.AllSections);
-        await Assert.That(result.f8FocusedFieldControl).IsTrue();
+        await Assert.That(result.targetExcludedBeforeF8).IsTrue();
+        await Assert.That(result.filterAfterF8).IsEqualTo(0);
+        await Assert.That(result.invokedFromTools).IsTrue().Because("F8 must start from Configure tools.");
+        await Assert.That(result.f8FocusedFieldControl).IsTrue().Because(result.focusDescription);
         await Assert.That(result.discoveryVisibleOnCtrlK).IsTrue();
         await Assert.That(result.docDrawerOpen).IsTrue();
         await Assert.That(result.docDrawerClosedOnEsc).IsTrue();

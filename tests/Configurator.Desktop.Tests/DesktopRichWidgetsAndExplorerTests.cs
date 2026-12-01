@@ -269,6 +269,50 @@ public sealed class DesktopRichWidgetsAndExplorerTests
         await Assert.That(result.stillOnOpenStage).IsTrue();
     }
 
+    [Test]
+    public async Task ExplorerConfigureRequiresDiscardConsentBeforeReplacingPreparedWorkspace()
+    {
+        using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
+        await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.Definition())).IsTrue();
+        var original = shell.Workspace.Form!;
+        original.EditValue(["owner", "name"], "synthetic-explorer-private-edit");
+        await shell.Publisher.PrepareSelectionAsync();
+        var preparation = shell.Publisher.Preparation;
+        await Assert.That(preparation).IsNotNull();
+
+        await shell.Loader.LoadStoreAsync();
+        var project = shell.Loader.StoreCatalog.Projects.Single();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        shell.ConfirmWorkspaceDiscard = _ =>
+        {
+            requested.TrySetResult();
+            return decision.Task;
+        };
+
+        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project);
+        await Assert.That(shell.Loader.Explorer.IsOpen).IsTrue();
+        shell.Loader.Explorer.ConfigureCommand.Execute(null);
+        try { await requested.Task.WaitAsync(cancellation.Token); }
+        finally { decision.TrySetResult(false); }
+        await shell.ActiveCompletion.WaitAsync(cancellation.Token);
+        await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
+        await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(preparation);
+        await Assert.That(original.Snapshot().Values["owner"].GetProperty("name").GetString())
+            .IsEqualTo("synthetic-explorer-private-edit");
+
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project);
+        await Assert.That(shell.Loader.Explorer.IsOpen).IsTrue();
+        shell.Loader.Explorer.ConfigureCommand.Execute(null);
+        await shell.ActiveCompletion.WaitAsync(cancellation.Token);
+        await Assert.That(ReferenceEquals(shell.Workspace.Form, original)).IsFalse();
+        await Assert.That(shell.Navigation.IsConfigure).IsTrue();
+        await Assert.That(shell.Publisher.Preparation).IsNull();
+        await Assert.That(original.Snapshot).Throws<ObjectDisposedException>();
+    }
+
     private sealed class RecordingClipboard : ISecretClipboardService
     {
         public List<string> CopiedValues { get; } = [];

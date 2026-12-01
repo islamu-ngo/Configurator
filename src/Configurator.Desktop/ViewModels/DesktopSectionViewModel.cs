@@ -115,7 +115,7 @@ public sealed class DesktopSectionViewModel : ObservableObject
         _availableOptionalCount = availableOptionalCount;
         _groups = groups ?? [];
         _setReviewed = setReviewed;
-        _statusSummary = BuildStatusSummary(configurationStatus, coverage, strings);
+        _statusSummary = BuildStatusSummary(configurationStatus, coverage, progress, strings);
         _reviewActionLabel = BuildReviewLabel(coverage, strings);
         ToggleReviewedCommand = new RelayCommand(() => _setReviewed?.Invoke(!IsReviewed), () => _setReviewed is not null);
         UpdateUniformRequiredChrome(fields);
@@ -170,7 +170,7 @@ public sealed class DesktopSectionViewModel : ObservableObject
             SetProperty(ref _groups, groups, nameof(Groups));
             OnPropertyChanged(nameof(HasGroups));
         }
-        SetProperty(ref _statusSummary, BuildStatusSummary(configurationStatus, coverage, strings), nameof(StatusSummary));
+        SetProperty(ref _statusSummary, BuildStatusSummary(configurationStatus, coverage, progress, strings), nameof(StatusSummary));
         SetProperty(ref _reviewActionLabel, BuildReviewLabel(coverage, strings), nameof(ReviewActionLabel));
         OnPropertyChanged(nameof(IsAllRequired));
         UpdateUniformRequiredChrome(fields);
@@ -192,6 +192,7 @@ public sealed class DesktopSectionViewModel : ObservableObject
     private static string BuildStatusSummary(
         SectionConfigurationStatus configurationStatus,
         SectionReviewCoverage coverage,
+        DefinitionFormProgress progress,
         DesktopStrings? strings)
     {
         if (strings is null) return $"{configurationStatus} · {coverage}";
@@ -213,6 +214,9 @@ public sealed class DesktopSectionViewModel : ObservableObject
             SectionReviewCoverage.Opened => "SectionCoverageOpened",
             _ => "SectionCoverageUnvisited"
         };
-        return $"{strings.Read(healthKey)} · {strings.Read(coverageKey)}";
+        string summary = $"{strings.Read(healthKey)} · {strings.Read(coverageKey)}";
+        return progress.Missing > 0 || progress.Invalid > 0
+            ? $"{summary}\n{strings.Format("WorkspaceBlockerCounts", progress.Missing, progress.Invalid)}"
+            : summary;
     }
 }

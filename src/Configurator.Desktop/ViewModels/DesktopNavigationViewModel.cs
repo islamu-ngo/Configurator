@@ -35,6 +35,8 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public const double EndDockMinWidth = 300;
     public const double EndDockMaxWidth = 620;
     public const double CenterCanvasMinWidth = 420;
+    // Leave room for the stage menu, gutters, default section rail, and editor.
+    private const double InlineStartRailMinimumWidth = 960;
 
     private readonly FormWorkspaceViewModel _workspace;
     private DefinitionFormModel? _form;
@@ -111,8 +113,6 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             OnPropertyChanged(nameof(SplitPaneOpenLength));
             OnPropertyChanged(nameof(IsBoundedAllSections));
             OnPropertyChanged(nameof(ShowRailToggle));
-            OnPropertyChanged(nameof(CanReturnToConfiguration));
-            ReturnToConfigurationCommand.NotifyCanExecuteChanged();
             NotifyEndDockChanged();
         }
     }
@@ -136,7 +136,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     {
         if (_disposed || double.IsNaN(width) || width <= 0) return;
         _viewportWidth = width;
-        IsWideViewport = width >= 900;
+        IsWideViewport = width >= InlineStartRailMinimumWidth;
         NotifyEndDockChanged();
     }
 
@@ -376,7 +376,6 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         }
     }
 
-    public bool CanReturnToConfiguration => !_disposed && IsSettings && HasWorkspace;
 
     public bool IsSectionBySectionMode => LayoutMode == ConfigureLayoutMode.SectionBySection;
     public bool IsAllSectionsMode => LayoutMode == ConfigureLayoutMode.AllSections;
@@ -472,8 +471,6 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     [RelayCommand] private void Configure() => Stage = DesktopWorkspaceStage.Configure;
     [RelayCommand] private void Review() => Stage = DesktopWorkspaceStage.Review;
     [RelayCommand] private void Settings() => Stage = DesktopWorkspaceStage.Settings;
-    [RelayCommand(CanExecute = nameof(CanReturnToConfiguration))]
-    private void ReturnToConfiguration() => Stage = DesktopWorkspaceStage.Configure;
     [RelayCommand] private void ToggleNarrowRail() { if (!IsWideViewport) IsNarrowRailOpen = !IsNarrowRailOpen; }
     [RelayCommand] private void SelectSectionBySectionMode() { IsDocumentOpen = false; LayoutMode = ConfigureLayoutMode.SectionBySection; }
     [RelayCommand] private void SelectAllSectionsMode() { IsDocumentOpen = false; LayoutMode = ConfigureLayoutMode.AllSections; }
@@ -704,8 +701,6 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             OnPropertyChanged(nameof(IsOverlayPane));
             OnPropertyChanged(nameof(SplitPaneOpenLength));
             OnPropertyChanged(nameof(ShowRailToggle));
-            OnPropertyChanged(nameof(CanReturnToConfiguration));
-            ReturnToConfigurationCommand.NotifyCanExecuteChanged();
             NotifyEndDockChanged();
             RefreshPage();
             RefreshAllSections();
@@ -852,6 +847,8 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         if (section is null) return;
         Stage = DesktopWorkspaceStage.Configure;
         IsDocumentOpen = false;
+        if (!MatchesSectionFilter(section))
+            SectionFilterIndex = 0;
         SelectedSection = section;
         _pageIndex = section.Fields.ToList().IndexOf(root) / RootPageSize;
         RefreshPage();

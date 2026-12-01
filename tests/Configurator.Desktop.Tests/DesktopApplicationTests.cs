@@ -366,6 +366,46 @@ public sealed class DesktopApplicationTests
 
     [Test]
     [NotInParallel]
+    public async Task CollapsingAnOptionalGroupPreservesItsAnswerUntilExplicitClear()
+    {
+        const string answer = "synthetic-group-owner";
+        var result = await InWindow(window =>
+        {
+            var shell = (DesktopShellViewModel)window.DataContext!;
+            var owner = shell.Workspace.Fields.OfType<ObjectFieldViewModel>().Single(field => field.Id == "owner");
+            var group = window.GetVisualDescendants().OfType<Expander>().Single(control =>
+                control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, owner));
+            var form = shell.Workspace.Form!;
+            Input<TextBox>(window, "Owner name").Text = answer;
+            long revision = form.InputRevision;
+
+            void SetExpanded(bool value)
+            {
+                group.IsExpanded = value;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+
+            SetExpanded(false);
+            bool collapsed = !owner.IsExpanded && !RenderedField(window, "Owner name") &&
+                RenderedField(window, "Owner");
+            bool unchanged = form.InputRevision == revision &&
+                form.Snapshot().Values["owner"].GetProperty("name").GetString() == answer;
+            SetExpanded(true);
+            var editor = Input<TextBox>(window, "Owner name");
+            bool restored = owner.IsExpanded && editor.Text == answer && editor.PasswordChar != '\0';
+            owner.ClearCommand.Execute(null);
+            return (collapsed, unchanged, restored, cleared: !form.Snapshot().Values.ContainsKey("owner"));
+        });
+
+        await Assert.That(result.collapsed).IsTrue();
+        await Assert.That(result.unchanged).IsTrue();
+        await Assert.That(result.restored).IsTrue();
+        await Assert.That(result.cleared).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
     public async Task OptionalEditorControlRestoresDefaultsWithoutHidingActiveCorrections()
     {
         var result = await InWindow(window =>
@@ -773,17 +813,22 @@ public sealed class DesktopApplicationTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task SourceChangeAfterImportCommitDoesNotReportStaleReadyStatus()
     {
-        using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
-        shell.Workspace.Form!.InputChanged += (_, _) => shell.ImportReview.ExistingFilePath = "next.json";
-        bool committed = await shell.ImportReview.ImportAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(
-            Encoding.UTF8.GetBytes("{\"owner\":{\"name\":\"Synthetic private\"}}")));
-        await Assert.That(committed).IsTrue();
-        await Assert.That(shell.Status).IsEqualTo("inputs-changed");
-        await Assert.That(shell.Workspace.Form.Fields.Single(item => item.Definition.Id == "owner").Text)
-            .Contains("Synthetic private");
+        var result = await InWindowAsync(async window =>
+        {
+            var shell = (DesktopShellViewModel)window.DataContext!;
+            shell.Workspace.Form!.InputChanged += (_, _) => shell.ImportReview.ExistingFilePath = "next.json";
+            bool committed = await shell.ImportReview.ImportAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(
+                Encoding.UTF8.GetBytes("{\"owner\":{\"name\":\"Synthetic private\"}}")));
+            return (committed, shell.Status,
+                owner: shell.Workspace.Form.Fields.Single(item => item.Definition.Id == "owner").Text);
+        });
+
+        await Assert.That(result.committed).IsTrue();
+        await Assert.That(result.Status).IsEqualTo("inputs-changed");
+        await Assert.That(result.owner).Contains("Synthetic private");
     }
 
     [Test]
@@ -1300,9 +1345,16 @@ public sealed class DesktopApplicationTests
         }
         """.Replace("REVISION", revision.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
-    internal static byte[] DefinitionWithExperiences()
+    internal static byte[] DefinitionWithExperiences(bool includeArabic = false, long revision = 2)
     {
-        JsonObject source = JsonNode.Parse(Definition(2))!.AsObject();
+        JsonObject source = JsonNode.Parse(Definition(revision))!.AsObject();
+        if (includeArabic)
+        {
+            source["locales"] = new JsonArray("ar", "en");
+            source["localization"] = JsonNode.Parse("""
+                {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
+                """);
+        }
         source["presentation"] = JsonNode.Parse("""
             {"defaultJourney":"deployment","navigation":"sections",
              "sections":[{"id":"service","title":"Service settings","pointers":["/name","/mode","/enabled","/port","/ratio","/owner","/hosts","/note"]}],

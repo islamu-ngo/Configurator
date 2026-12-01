@@ -76,13 +76,16 @@
       </suki:SukiSideMenuItem>
     </suki:SukiSideMenu>
   <Grid Grid.Column="1" Name="StageBody" RowDefinitions="Auto,*,Auto" Margin="12" RowSpacing="10">
-    <Border Grid.Row="0" BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6">
-      <ScrollViewer MaxHeight="104" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <StackPanel Classes="header-bar" Spacing="4">
-        <TextBlock Text="{Binding WorkspaceIdentity}" FontWeight="SemiBold"
-                   IsVisible="{Binding Navigation.HasWorkspace}" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding WorkspaceContext}" Foreground="{DynamicResource WorkspaceMutedBrush}"
-                   IsVisible="{Binding Navigation.HasWorkspace}" TextWrapping="Wrap" />
+    <Border Grid.Row="0" Name="ContextHeader" IsVisible="{Binding !Navigation.IsOverlayEndDockVisible}"
+            BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6">
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="12" IsVisible="{Binding Navigation.HasWorkspace}">
+          <TextBlock Text="{Binding WorkspaceIdentity}" FontWeight="SemiBold" TextWrapping="NoWrap"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding WorkspaceIdentity}" />
+          <TextBlock Grid.Column="1" Text="{Binding WorkspaceContext}" TextWrapping="NoWrap"
+                     Foreground="{DynamicResource WorkspaceMutedBrush}"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding WorkspaceContext}" />
+        </Grid>
         <WrapPanel VerticalAlignment="Top">
           <ComboBox Name="Appearance" SelectedIndex="{Binding AppearanceIndex, Mode=TwoWay}"
                     AutomationProperties.Name="{Binding Workspace.Strings[AppearanceLabel]}"
@@ -108,7 +111,6 @@
           </ComboBox>
         </WrapPanel>
       </StackPanel>
-      </ScrollViewer>
     </Border>
     <Grid Grid.Row="1" Container.Name="Workspace" Container.Sizing="Width">
       <Grid.ColumnDefinitions>
@@ -143,7 +145,9 @@
                   <DataTemplate x:DataType="vm:DesktopSectionViewModel">
                     <StackPanel Spacing="4" Margin="8,6">
                       <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding StatusSummary}" TextWrapping="Wrap" Opacity="0.88" />
+                      <Border Classes="workspace-pill" HorizontalAlignment="Left">
+                        <TextBlock Name="SectionHealthBadge" Text="{Binding StatusSummary}" TextWrapping="Wrap" />
+                      </Border>
                     </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -177,40 +181,36 @@
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
             <Border Grid.Row="0" IsVisible="{Binding Navigation.IsConfigure}" Padding="0,0,0,6" Margin="0,0,0,6"
                     BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <ScrollViewer MaxHeight="100" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <WrapPanel ItemSpacing="6" VerticalAlignment="Center">
+              <WrapPanel ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
                 <Button Name="RailToggleButton" Content="{Binding Workspace.Strings[RailToggleLabel]}"
                         Command="{Binding Navigation.ToggleNarrowRailCommand}"
                         IsVisible="{Binding Navigation.ShowRailToggle}" Margin="0" />
-                <Button Name="GuidedModeButton" Content="{Binding Workspace.Strings[ConfigureModeGuided]}"
-                        Classes.active-stage="{Binding Navigation.IsSectionBySectionMode}"
-                        Command="{Binding Navigation.SelectSectionBySectionModeCommand}" Margin="0" />
-                <Button Name="AllSectionsModeButton" Content="{Binding Workspace.Strings[ConfigureModeAllSections]}"
-                        Classes.active-stage="{Binding Navigation.IsAllSectionsMode}"
-                        Command="{Binding Navigation.SelectAllSectionsModeCommand}" Margin="0" />
-                <Button Name="DocumentModeButton" Content="{Binding Workspace.Strings[ConfigureModeDocument]}"
-                        Classes.active-stage="{Binding Navigation.IsDocumentOpen}"
-                        Command="{Binding Navigation.SelectDocumentModeCommand}" Margin="0" />
-                <Button Name="NamingModeButton" Content="{Binding Workspace.Strings[ToggleNamingLabel]}"
-                        Classes.active-stage="{Binding Workspace.IsTechnicalNaming}"
-                        Command="{Binding Workspace.ToggleNamingModeCommand}" Margin="0" />
-                <Button Name="InspectorToggleButton" Content="{Binding Workspace.Strings[InspectorToggleLabel]}"
-                        Classes.active-stage="{Binding Navigation.IsInspectorTabVisible}"
-                        Command="{Binding ToggleInspectorCommand}" Margin="0" />
-                <Menu VerticalAlignment="Center">
-                  <MenuItem Header="{Binding Workspace.Strings[WorkspaceEditHistory]}">
-                    <MenuItem Header="{Binding Workspace.UndoLabel}" Command="{Binding Workspace.UndoCommand}" />
-                    <MenuItem Header="{Binding Workspace.RedoLabel}" Command="{Binding Workspace.RedoCommand}" />
-                  </MenuItem>
-                </Menu>
-                <Button Name="WizardPrevButton" Content="{Binding Workspace.Strings[PreviousStepLabel]}"
-                        Command="{Binding Navigation.PreviousStepCommand}"
-                        IsVisible="{Binding Navigation.IsWizardMode}" Margin="0" />
-                <Button Name="WizardNextButton" Content="{Binding Workspace.Strings[NextStepLabel]}"
-                        Command="{Binding Navigation.NextStepCommand}"
-                        IsVisible="{Binding Navigation.IsWizardMode}" Margin="0" />
+                <Button Name="ConfigureTools" Content="{Binding Workspace.Strings[ConfigureTools]}" Margin="0">
+                  <Button.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="{Binding Workspace.Strings[ConfigureModeGuided]}"
+                                ToggleType="Radio" GroupName="ConfigureMode" IsChecked="{Binding Navigation.IsSectionBySectionMode, Mode=OneWay}"
+                                Command="{Binding Navigation.SelectSectionBySectionModeCommand}" />
+                      <MenuItem Header="{Binding Workspace.Strings[ConfigureModeAllSections]}"
+                                ToggleType="Radio" GroupName="ConfigureMode" IsChecked="{Binding Navigation.IsAllSectionsMode, Mode=OneWay}"
+                                Command="{Binding Navigation.SelectAllSectionsModeCommand}" />
+                      <MenuItem Header="{Binding Workspace.Strings[ConfigureModeDocument]}" Command="{Binding Navigation.SelectDocumentModeCommand}" />
+                      <MenuItem Header="{Binding Workspace.Strings[InspectorToggleLabel]}" Command="{Binding ToggleInspectorCommand}" />
+                      <MenuItem Header="{Binding Workspace.Strings[ToggleNamingLabel]}" Command="{Binding Workspace.ToggleNamingModeCommand}" />
+                      <MenuItem Name="OpenSavedProfileShortcut" Header="{Binding Workspace.Strings[OpenSavedProfileTask]}"
+                                IsVisible="{Binding Profiles.HasSavedProfileChoice}" Command="{Binding OpenSavedProfileTaskCommand}" />
+                      <MenuItem Header="{Binding Workspace.Strings[WorkspaceEditHistory]}">
+                        <MenuItem Header="{Binding Workspace.UndoLabel}" Command="{Binding Workspace.UndoCommand}" />
+                        <MenuItem Header="{Binding Workspace.RedoLabel}" Command="{Binding Workspace.RedoCommand}" />
+                      </MenuItem>
+                      <MenuItem Header="{Binding Workspace.Strings[PreviousStepLabel]}" Command="{Binding Navigation.PreviousStepCommand}"
+                                IsVisible="{Binding Navigation.IsWizardMode}" />
+                      <MenuItem Header="{Binding Workspace.Strings[NextStepLabel]}" Command="{Binding Navigation.NextStepCommand}"
+                                IsVisible="{Binding Navigation.IsWizardMode}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
               </WrapPanel>
-              </ScrollViewer>
             </Border>
             <Panel Grid.Row="1">
               <Grid RowDefinitions="Auto,*" RowSpacing="8">
@@ -287,22 +287,38 @@
               IsVisible="{Binding Navigation.IsEndDockOpen}">
         <Grid RowDefinitions="Auto,*" RowSpacing="8">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <WrapPanel Grid.Column="0" ItemSpacing="6" VerticalAlignment="Center">
+            <WrapPanel Grid.Column="0" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
               <Button Name="InspectorDockTab"
-                      Classes.active-stage="{Binding Navigation.IsInspectorTabSelected}"
-                      Content="{Binding Workspace.Strings[EndDockInspectorTab]}"
-                      Command="{Binding SelectInspectorTabCommand}" Margin="0" />
+                      AutomationProperties.Name="{Binding Workspace.Strings[EndDockInspectorTab]}"
+                      ToolTip.Tip="{Binding Workspace.Strings[EndDockInspectorTab]}"
+                      Command="{Binding SelectInspectorTabCommand}" Padding="10,4" Margin="0">
+                <Grid RowDefinitions="*,3" RowSpacing="2">
+                  <TextBlock Text="{Binding Workspace.Strings[EndDockInspectorShort]}" />
+                  <Border Grid.Row="1" Name="InspectorDockSelection" Background="{DynamicResource WorkspaceFocusBrush}"
+                          IsVisible="{Binding Navigation.IsInspectorTabSelected}" />
+                </Grid>
+              </Button>
               <Button Name="DocumentDockTab"
-                      Classes.active-stage="{Binding Navigation.IsDocumentTabSelected}"
-                      Content="{Binding Workspace.Strings[EndDockDocumentTab]}"
-                      Command="{Binding SelectDocumentTabCommand}" Margin="0" />
+                      AutomationProperties.Name="{Binding Workspace.Strings[EndDockDocumentTab]}"
+                      Command="{Binding SelectDocumentTabCommand}" Padding="10,4" Margin="0">
+                <Grid RowDefinitions="*,3" RowSpacing="2">
+                  <TextBlock Text="{Binding Workspace.Strings[EndDockDocumentShort]}" />
+                  <Border Grid.Row="1" Name="DocumentDockSelection" Background="{DynamicResource WorkspaceFocusBrush}"
+                          IsVisible="{Binding Navigation.IsDocumentTabSelected}" />
+                </Grid>
+              </Button>
               <Button Name="DiffDockTab"
-                      Classes.active-stage="{Binding Navigation.IsDiffTabSelected}"
-                      Content="{Binding Workspace.Strings[EndDockDiffTab]}"
-                      Command="{Binding SelectDiffTabCommand}" Margin="0" />
+                      AutomationProperties.Name="{Binding Workspace.Strings[EndDockDiffTab]}"
+                      Command="{Binding SelectDiffTabCommand}" Padding="10,4" Margin="0">
+                <Grid RowDefinitions="*,3" RowSpacing="2">
+                  <TextBlock Text="{Binding Workspace.Strings[EndDockDiffTab]}" />
+                  <Border Grid.Row="1" Name="DiffDockSelection" Background="{DynamicResource WorkspaceFocusBrush}"
+                          IsVisible="{Binding Navigation.IsDiffTabSelected}" />
+                </Grid>
+              </Button>
             </WrapPanel>
             <Button Grid.Column="1" Name="CloseEndDockButton"
-                    Content="✕" MinWidth="32" Padding="8,2" Margin="0"
+                    Content="✕" MinWidth="32" Padding="8,2" Margin="0" VerticalAlignment="Top"
                     Command="{Binding CloseEndDockCommand}"
                     AutomationProperties.Name="{Binding Workspace.Strings[EndDockCloseLabel]}" />
           </Grid>
@@ -317,9 +333,8 @@
         </Grid>
       </Border>
     </Grid>
-    <ScrollViewer Grid.Row="2" MaxHeight="126" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <local:WorkspaceActionBar Name="PersistentWorkspaceActions" />
-    </ScrollViewer>
+    <local:WorkspaceActionBar Grid.Row="2" Name="PersistentWorkspaceActions"
+                              IsVisible="{Binding !Navigation.IsOverlayEndDockVisible}" />
   </Grid>
     </Grid>
   </Panel>

@@ -629,7 +629,7 @@ public sealed class DesktopShellViewModelTests
         bool accepted = kind == "definition" ? await shell.Loader.SelectDefinitionAsync()
             : await shell.ImportReview.SelectImportAsync();
         await Assert.That(accepted).IsTrue();
-        await Assert.That(shell.FocusTarget).IsEqualTo("DefinitionPath");
+        await Assert.That(shell.FocusTarget).IsNull();
         await Assert.That(shell.Workspace.FirstVisible!.FocusRequestVersion > 0).IsTrue();
         await Assert.That(shell.IsBusy).IsFalse();
     }
@@ -811,7 +811,7 @@ public sealed class DesktopShellViewModelTests
         public ArtifactPublisherViewModel Publisher => _publisher;
         public DesktopImportReviewViewModel ImportReview => _root.ImportReview;
         public string Status => _root.Status;
-        public string FocusTarget => _root.FocusTarget;
+        public string? FocusTarget => _root.FocusTarget;
         public int FocusRequestGeneration => _root.FocusRequestGeneration;
         public bool IsBusy => _root.IsBusy;
         public bool IsSelecting => _root.IsSelecting;

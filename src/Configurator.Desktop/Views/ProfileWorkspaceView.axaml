@@ -4,6 +4,14 @@
     xmlns:profiles="using:Configurator.Artifacts.Profiles"
     xmlns:suki="using:SukiUI.Controls"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ProfileFindingTemplate" x:DataType="vm:ProfileManagerViewModel+ProfileFindingRow">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{Binding Path}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <Expander Name="ProfileDisclosure" Header="{Binding Workspace.Strings[ProfileTitle]}" HorizontalAlignment="Stretch"
             IsExpanded="{Binding ProfileTaskExpanded, Mode=TwoWay}">
     <suki:GlassCard Padding="12" IsOpaque="True" IsInteractive="False" IsAnimated="False">
@@ -38,7 +46,7 @@
         <ComboBoxItem><TextBlock Text="{Binding Workspace.Strings[ProfileModeInspectableEncrypted]}" TextWrapping="Wrap" MaxWidth="360" /></ComboBoxItem>
         <ComboBoxItem><TextBlock Text="{Binding Workspace.Strings[ProfileModeUnencryptedTarget]}" TextWrapping="Wrap" MaxWidth="360" /></ComboBoxItem>
       </ComboBox>
-      <TextBlock Text="{Binding Profiles.Profile.Mode}" FlowDirection="LeftToRight" IsVisible="{Binding Profiles.HasProfile}" />
+      <TextBlock Text="{Binding Profiles.AuthenticatedModeDescription}" IsVisible="{Binding Profiles.HasProfile}" TextWrapping="Wrap" />
       <StackPanel IsVisible="{Binding Navigation.IsSettings}" Spacing="6">
         <TextBlock Text="{Binding Workspace.Strings[ProfileRecipientDraftHelp]}" TextWrapping="Wrap" />
         <Button Content="{Binding Workspace.Strings[ProfileAddDevice]}" Command="{Binding Profiles.AddDeviceRecipientCommand}"
@@ -78,12 +86,21 @@
         <Button Content="{Binding Workspace.Strings[ProfileRecoveryCheck]}" Click="CheckRecovery" IsVisible="{Binding Navigation.IsSettings}" />
       </WrapPanel>
       <TextBlock Text="{Binding Workspace.Strings[ProfileRetained]}" IsVisible="{Binding Profiles.HasProfile}" TextWrapping="Wrap" />
-      <ListBox Name="ProfileRetainedSlots" ItemsSource="{Binding Profiles.RetainedSlots}" MaxHeight="180" FlowDirection="LeftToRight"
-               AutomationProperties.Name="{Binding Workspace.Strings[ProfileRetained]}" />
-      <ListBox ItemsSource="{Binding Profiles.UpgradeFields}" MaxHeight="180" FlowDirection="LeftToRight"
-               AutomationProperties.Name="{Binding Workspace.Strings[ProfileCompare]}" />
-      <ListBox ItemsSource="{Binding Profiles.SchemaChanges}" MaxHeight="180" FlowDirection="LeftToRight"
-               AutomationProperties.Name="{Binding Workspace.Strings[ProfileCompare]}" />
+      <ListBox Name="ProfileRetainedSlots" ItemsSource="{Binding Profiles.RetainedSlotRows}" MaxHeight="180"
+               AutomationProperties.Name="{Binding Workspace.Strings[ProfileRetained]}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ProfileManagerViewModel+RetainedSlotRow">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Path}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <ListBox ItemsSource="{Binding Profiles.UpgradeFields}" ItemTemplate="{StaticResource ProfileFindingTemplate}"
+               MaxHeight="180" AutomationProperties.Name="{Binding Workspace.Strings[ProfileCompare]}" />
+      <ListBox ItemsSource="{Binding Profiles.SchemaChanges}" ItemTemplate="{StaticResource ProfileFindingTemplate}"
+               MaxHeight="180" AutomationProperties.Name="{Binding Workspace.Strings[ProfileCompare]}" />
       <CheckBox Name="ProfileConfirmReplacement" Content="{Binding Workspace.Strings[ProfileConfirmReplacement]}" />
       <Button Content="{Binding Workspace.Strings[ProfileReplace]}" Click="ReplaceRetained" />
       <StackPanel Spacing="4" IsVisible="{Binding Navigation.IsSettings}">

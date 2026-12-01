@@ -50,10 +50,14 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     [ObservableProperty] private int _modeIndex = 1;
     [ObservableProperty] private string _status = string.Empty;
     [ObservableProperty] private string _recoveryStatus = string.Empty;
-    [ObservableProperty] private IReadOnlyList<ProfileRevisionDescriptor> _revisions = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSavedProfileChoice))]
+    private IReadOnlyList<ProfileRevisionDescriptor> _revisions = [];
     [ObservableProperty] private ProfileRevisionDescriptor? _selectedRevision;
     [ObservableProperty] private IReadOnlyList<ProfileRecipientOption> _recipientOptions = [];
     [ObservableProperty] private ProfileRecipientOption? _selectedRecipient;
+
+    public bool HasSavedProfileChoice => Revisions.Any(revision => revision.Kind == ProfileFileKind.Encrypted);
 
     [RelayCommand]
     private void AddDeviceRecipient() => UseDevice = true;
@@ -115,9 +119,26 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         }
     }
     public ProfileComparisonProjection? Profile => _workspace.Form?.Profile;
+    public string AuthenticatedModeDescription => Profile?.Mode switch
+    {
+        ProfileProtectionMode.ImportUpgradeOnly => _workspace.Strings["ProfileModeImportUpgradeOnly"],
+        ProfileProtectionMode.InspectableEncrypted => _workspace.Strings["ProfileModeInspectableEncrypted"],
+        _ => string.Empty
+    };
     public IReadOnlyList<BlindSecretSlot> RetainedSlots => _slots;
-    public IReadOnlyList<ProfileDeltaSummary> UpgradeFields => Profile?.Upgrade.Fields ?? [];
-    public IReadOnlyList<DefinitionSchemaDelta> SchemaChanges => Profile?.Upgrade.SchemaDeltas ?? [];
+    public sealed record RetainedSlotRow(BlindSecretSlot Slot, string Path, string Status);
+    public sealed record ProfileFindingRow(string Path, string Status);
+
+    public IReadOnlyList<RetainedSlotRow> RetainedSlotRows => _slots.Select(slot => new RetainedSlotRow(
+        slot, slot.Path, _workspace.Strings[slot.IsRetained ? "ProfileSlotHeld" : "ProfileSlotRetired"])).ToArray();
+
+    public IReadOnlyList<ProfileFindingRow> UpgradeFields => _slotProfile?.Upgrade.Fields.Select(finding =>
+        new ProfileFindingRow(finding.FieldPath, _workspace.Strings.Format("ProfileFieldFinding",
+            _workspace.Strings["ProfileEligibility" + finding.Eligibility],
+            _workspace.Strings["ProfileComparison" + finding.Comparison]))).ToArray() ?? [];
+
+    public IReadOnlyList<ProfileFindingRow> SchemaChanges => _slotProfile?.Upgrade.SchemaDeltas.Select(change =>
+        new ProfileFindingRow(change.SchemaPath, _workspace.Strings["ProfileSchemaChange" + change.Kind])).ToArray() ?? [];
     public string ReviewedProfile => "\u2066RFC 7516 JSON JWE / A256GCM / PBES2-HS512+A256KW / PBKDF2-HMAC-SHA512 600000\u2069";
     public bool HasProfile => Profile is not null;
     public ProfileRecoveryReference? RecoveryReference => _reference;
@@ -129,8 +150,10 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         {
             RefreshSlots();
             OnPropertyChanged(nameof(Profile));
+            OnPropertyChanged(nameof(AuthenticatedModeDescription));
             OnPropertyChanged(nameof(HasProfile));
             OnPropertyChanged(nameof(RetainedSlots));
+            OnPropertyChanged(nameof(RetainedSlotRows));
             OnPropertyChanged(nameof(UpgradeFields));
             OnPropertyChanged(nameof(SchemaChanges));
             OnPropertyChanged(nameof(RecoveryReference));
@@ -349,28 +372,6 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         else Status = "profile-unavailable";
     });
 
-    /// <summary>Composes held values directly into a create-only sink, without ordinary preview or clipboard.</summary>
-    public Task SaveTargetAsync(string artifactId, string outputDirectory, string fileName) => RunAsync(async token =>
-    {
-        if (_workspace.Form is not { } form || form.Profile is null) return;
-        if (!Path.IsPathFullyQualified(outputDirectory) || Path.GetFileName(fileName) != fileName ||
-            string.IsNullOrEmpty(fileName))
-        {
-            Status = "profile-storage-InvalidRequest";
-            return;
-        }
-        IReadOnlyList<string> diagnostics = await form.PrepareProfileOutputAsync(artifactId, token);
-        if (diagnostics.Count != 0) { Status = string.Join(",", diagnostics); return; }
-        ProtectedArtifactCommitResult? installed = null;
-        bool current = await form.WriteProfileOutputToNativeSaveAsync(async (bytes, cancellation) =>
-        {
-            using ProtectedArtifactPreparation preparation = await new ProtectedArtifactWriter().PrepareAsync(
-                Configurator.Core.ArtifactKind.Configuration, Path.Combine(outputDirectory, fileName), bytes, cancellation);
-            installed = await preparation.CommitAsync(cancellation);
-        }, token);
-        Status = "profile-output:" + (installed?.ToString() ?? "unattempted") + ":current=" + current;
-    });
-
     public bool Replace(BlindSecretSlot? slot, bool confirmed)
     {
         if (_disposed || slot is null || !confirmed || _workspace.IsBusy) return false;
@@ -381,6 +382,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         bool replaced = form.ReplaceRetainedProfileValue(DefinitionPath.Parse(slot.Path), null, true);
         RefreshSlots();
         OnPropertyChanged(nameof(RetainedSlots));
+        OnPropertyChanged(nameof(RetainedSlotRows));
         return replaced;
     }
 
@@ -444,8 +446,10 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             OnPropertyChanged(nameof(HasRecoveryReference));
             RefreshSlots();
             OnPropertyChanged(nameof(Profile));
+            OnPropertyChanged(nameof(AuthenticatedModeDescription));
             OnPropertyChanged(nameof(HasProfile));
             OnPropertyChanged(nameof(RetainedSlots));
+            OnPropertyChanged(nameof(RetainedSlotRows));
             OnPropertyChanged(nameof(UpgradeFields));
             OnPropertyChanged(nameof(SchemaChanges));
         }

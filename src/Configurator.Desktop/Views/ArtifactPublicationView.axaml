@@ -5,14 +5,12 @@
     xmlns:suki="using:SukiUI.Controls"
     x:DataType="vm:DesktopShellViewModel" x:CompileBindings="True">
     <StackPanel Spacing="12">
-      <Button Content="{Binding Workspace.Strings[ProfilePrepareOutput]}" Command="{Binding SaveProfileTargetCommand}"
-              IsVisible="{Binding Profiles.HasProfile}" />
       <suki:GlassCard Name="ReviewPrepareCard" Padding="14" IsOpaque="True" IsInteractive="False" IsAnimated="False">
         <StackPanel Spacing="8">
           <TextBlock Text="{Binding Workspace.Strings[ReviewPrepareCardTitle]}" />
           <TextBlock Text="{Binding Workspace.Strings[ReviewPrepareCardDescription]}"
                      Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
-          <WrapPanel>
+          <WrapPanel IsVisible="{Binding !Publisher.UsesRetainedOutput}">
             <TextBlock Text="{Binding Workspace.Strings[RequiredCount]}" Margin="0,0,8,0" />
             <TextBlock Text="{Binding Navigation.Progress.Required}" Margin="0,0,16,0" />
             <TextBlock Text="{Binding Workspace.Strings[MissingCount]}" Margin="0,0,8,0" />
@@ -28,6 +26,8 @@
             </StackPanel>
           </Border>
           <TextBlock Text="{Binding Workspace.Strings[SelectedOutputs]}" />
+          <TextBlock Text="{Binding Publisher.RetainedOutputHelp}" TextWrapping="Wrap"
+                     IsVisible="{Binding Publisher.UsesRetainedOutput}" />
           <ItemsControl Name="ArtifactSelections" ItemsSource="{Binding Publisher.ArtifactSelections}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
@@ -96,6 +96,10 @@
           <WrapPanel>
             <Button Name="PrepareSelection" Content="{Binding Workspace.Strings[PrepareSelection]}"
                     Command="{Binding Publisher.PrepareSelectionCommand}" />
+            <Button Name="DiscardReviewPreparation" Content="{Binding Workspace.Strings[DiscardReviewPreparation]}"
+                    IsVisible="{Binding Publisher.CanDiscardPreparation}" Command="{Binding Publisher.DiscardPreparationCommand}" />
+            <Button Name="CancelReviewWork" Content="{Binding Workspace.Strings[CancelReviewWork]}"
+                    IsVisible="{Binding CanCancelReviewWork}" Command="{Binding CancelReviewWorkCommand}" />
           </WrapPanel>
         </StackPanel>
       </suki:GlassCard>
@@ -104,6 +108,7 @@
         <StackPanel Spacing="8">
           <TextBlock Text="{Binding Workspace.Strings[CreateOnlySaveCardTitle]}" />
           <TextBlock Text="{Binding Workspace.Strings[CreateOnlySaveCardDescription]}"
+                     IsVisible="{Binding Publisher.ProtectedSaveAvailable}"
                      Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
           <StackPanel IsVisible="{Binding Publisher.IsSingleSelection}">
             <TextBlock Text="{Binding Workspace.Strings[FileName]}" />
@@ -136,7 +141,7 @@
                      AutomationProperties.Name="{Binding Workspace.Strings[PublicationFacts]}"
                      AutomationProperties.HelpText="{Binding Workspace.Strings[PublicationHelp]}" />
           <Expander Header="{Binding Workspace.Strings[PublicationHistory]}" AutomationProperties.Name="{Binding Workspace.Strings[PublicationHistory]}">
-            <ItemsControl Name="PublicationHistory" ItemsSource="{Binding Publisher.PublicationHistoryText}">
+            <ItemsControl Name="PublicationHistory" ItemsSource="{Binding Publisher.PreviousPublicationAttempts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                   <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,4" />

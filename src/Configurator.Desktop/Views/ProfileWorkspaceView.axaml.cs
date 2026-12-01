@@ -12,6 +12,7 @@ using Configurator.Presentation;
 public sealed partial class ProfileWorkspaceView : UserControl
 {
     private ProfileManagerViewModel? _subscribedProfiles;
+    private DesktopShellViewModel? _subscribedShell;
 
     public ProfileWorkspaceView()
     {
@@ -31,8 +32,11 @@ public sealed partial class ProfileWorkspaceView : UserControl
         ClearCredentials();
         if (this.IsAttachedToVisualTree() && DataContext is DesktopShellViewModel shell)
         {
+            _subscribedShell = shell;
             _subscribedProfiles = shell.Profiles;
             _subscribedProfiles.PropertyChanged += OnProfileSelectionChanged;
+            shell.PropertyChanged += OnProfileSurfaceChanged;
+            shell.Navigation.PropertyChanged += OnProfileNavigationChanged;
         }
     }
 
@@ -40,13 +44,34 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         if (_subscribedProfiles is not null)
             _subscribedProfiles.PropertyChanged -= OnProfileSelectionChanged;
+        if (_subscribedShell is { } shell)
+        {
+            shell.PropertyChanged -= OnProfileSurfaceChanged;
+            shell.Navigation.PropertyChanged -= OnProfileNavigationChanged;
+        }
         _subscribedProfiles = null;
+        _subscribedShell = null;
     }
 
     private void OnProfileSelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(ProfileManagerViewModel.Directory)
             or nameof(ProfileManagerViewModel.SelectedRevision) or nameof(ProfileManagerViewModel.SelectedRecipient))
+            ClearCredentials();
+    }
+
+    private void OnProfileSurfaceChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (_subscribedShell is not { } shell) return;
+        if (args.PropertyName == nameof(DesktopShellViewModel.ProfileTaskExpanded) && !shell.ProfileTaskExpanded ||
+            args.PropertyName == nameof(DesktopShellViewModel.ShowEntryProfile) &&
+            shell.Navigation.IsOpen && !shell.ShowEntryProfile)
+            ClearCredentials();
+    }
+
+    private void OnProfileNavigationChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(DesktopNavigationViewModel.Stage) or nameof(DesktopNavigationViewModel.IsPrivacySettings))
             ClearCredentials();
     }
 
@@ -97,7 +122,8 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         CheckBox confirmation = this.FindControl<CheckBox>("ProfileConfirmReplacement")!;
         if (DataContext is DesktopShellViewModel shell)
-            shell.Profiles.Replace(this.FindControl<ListBox>("ProfileRetainedSlots")?.SelectedItem as BlindSecretSlot,
+            shell.Profiles.Replace((this.FindControl<ListBox>("ProfileRetainedSlots")?.SelectedItem
+                as ProfileManagerViewModel.RetainedSlotRow)?.Slot,
                 confirmation.IsChecked == true);
         confirmation.IsChecked = false;
         this.FindControl<ListBox>("ProfileRetainedSlots")?.Focus();

@@ -26,9 +26,35 @@
   <data name="ProfileCompare" xml:space="preserve"><value>مقارنة الأساس العام أو مراجعة الترقية</value></data>
   <data name="ProfileRecoveryCheck" xml:space="preserve"><value>اختبار النسخة المحددة بالمستلم المحمول وحده</value></data>
   <data name="ProfileRetained" xml:space="preserve"><value>لا تعرض الحقول المحتفظ بها أي قيم. حدد حقلا لإلغاء الاحتفاظ به قبل إدخال بديله. نتائج الترقية استشارية وتتطلب إعادة التحقق.</value></data>
+  <data name="ProfileSlotHeld" xml:space="preserve"><value>محتفظ به للإخراج المقيّد</value></data>
+  <data name="ProfileSlotRetired" xml:space="preserve"><value>أُلغي الاحتفاظ به في مساحة العمل الحالية</value></data>
+  <data name="ProfileFieldFinding" xml:space="preserve"><value>الترحيل: {0} · المقارنة: {1}</value></data>
+  <data name="ProfileEligibilityEligible" xml:space="preserve"><value>مؤهل بشرط التحقق النهائي</value></data>
+  <data name="ProfileEligibilityMissing" xml:space="preserve"><value>مفقود</value></data>
+  <data name="ProfileEligibilityRemoved" xml:space="preserve"><value>محذوف</value></data>
+  <data name="ProfileEligibilityInvalid" xml:space="preserve"><value>غير صالح</value></data>
+  <data name="ProfileEligibilityInactive" xml:space="preserve"><value>غير نشط</value></data>
+  <data name="ProfileEligibilityReplacementRequired" xml:space="preserve"><value>يتطلب الاستبدال</value></data>
+  <data name="ProfileEligibilityRevalidationRequired" xml:space="preserve"><value>يتطلب إعادة التحقق</value></data>
+  <data name="ProfileComparisonUnavailable" xml:space="preserve"><value>غير متاحة</value></data>
+  <data name="ProfileComparisonUnchanged" xml:space="preserve"><value>لم يتغير</value></data>
+  <data name="ProfileComparisonChanged" xml:space="preserve"><value>تغيّر</value></data>
+  <data name="ProfileSchemaChangeAddedRequired" xml:space="preserve"><value>أُضيف إعداد مطلوب</value></data>
+  <data name="ProfileSchemaChangeAddedOptional" xml:space="preserve"><value>أُضيف إعداد اختياري</value></data>
+  <data name="ProfileSchemaChangeRemoved" xml:space="preserve"><value>حُذف الإعداد</value></data>
+  <data name="ProfileSchemaChangeRequired" xml:space="preserve"><value>تغيّرت حالة الإلزام</value></data>
+  <data name="ProfileSchemaChangeType" xml:space="preserve"><value>تغيّر النوع</value></data>
+  <data name="ProfileSchemaChangeRange" xml:space="preserve"><value>تغيّر النطاق</value></data>
+  <data name="ProfileSchemaChangeChoice" xml:space="preserve"><value>تغيّرت الخيارات المسموح بها</value></data>
+  <data name="ProfileSchemaChangeActivation" xml:space="preserve"><value>تغيّرت شروط التفعيل</value></data>
+  <data name="ProfileSchemaChangeSensitivity" xml:space="preserve"><value>تغيّرت الحساسية</value></data>
+  <data name="ProfileSchemaChangeSecretPolicy" xml:space="preserve"><value>تغيّرت سياسة الأسرار</value></data>
+  <data name="ProfileSchemaChangeCollection" xml:space="preserve"><value>تغيّرت قواعد المجموعة</value></data>
+  <data name="ProfileSchemaChangeVariant" xml:space="preserve"><value>تغيّرت قواعد البدائل</value></data>
+  <data name="ProfileSchemaChangeOtherConstraint" xml:space="preserve"><value>تغيّر قيد آخر</value></data>
   <data name="ProfileConfirmReplacement" xml:space="preserve"><value>تأكيد الإلغاء الدائم للاحتفاظ بهذا الحقل، بما في ذلك التراجع.</value></data>
   <data name="ProfileReplace" xml:space="preserve"><value>إلغاء الاحتفاظ بالحقل المحدد لاستبداله</value></data>
-  <data name="ProfilePrepareOutput" xml:space="preserve"><value>تركيب القيم المحتفظ بها وحفظ إخراج الهدف المحدد مباشرة</value></data>
+  <data name="RetainedOutputHelp" xml:space="preserve"><value>اختر مخرجًا واحدًا. يتحقق التحضير من القيم المحتفظ بها دون عرضها، ولا تُكتب إلى ملف إلا عند الحفظ.</value></data>
   <data name="ProfileRecoveryHelp" xml:space="preserve"><value>بعد الحفظ اعرض النسخ وحدد النسخة ذاتها. اختر المستلم المحمول وأدخل عبارة مروره. يستخدم التحقق سياقا جديدا دون مفتاح الجهاز ويخص هذه النسخة وحدها. تظل النسخة التاريخية المفتوحة دون مرجع حفظ موثوق غير موثقة.</value></data>
   <data name="ProfileRekeyHelp" xml:space="preserve"><value>يحافظ حفظ ملف مفتوح على وضعه وينشئ نسخة جديدة بمفاتيح تشفير وقيمة فريدة جديدة. تحتفظ النسخ القديمة بإمكانية الوصول القديمة. لا يغير ذلك بيانات اعتماد الهدف.</value></data>
   <data name="ProfileUninstallHelp" xml:space="preserve"><value>لا تكفي نسخة الملف المشفر دون مستلم يعمل. لا تعيد إعادة التثبيت أو خدمة الدعم بناء المفاتيح المفقودة. قد تبقى الملفات أو مدخلات المفاتيح بعد الإزالة أو إعادة الضبط لكن بقاءها غير مضمون.</value></data>
@@ -290,6 +316,8 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="SectionAllFieldsRequired" xml:space="preserve"><value>جميع الحقول مطلوبة</value></data>
   <data name="RailToggleLabel" xml:space="preserve"><value>الأقسام</value></data>
   <data name="DiscoveryToggleLabel" xml:space="preserve"><value>بحث (Ctrl+K)</value></data>
+  <data name="FindAction" xml:space="preserve"><value>بحث</value></data>
+  <data name="ReviewAction" xml:space="preserve"><value>مراجعة</value></data>
   <data name="DiscoveryCloseLabel" xml:space="preserve"><value>إغلاق البحث</value></data>
   <data name="DocumentDrawerCloseLabel" xml:space="preserve"><value>إغلاق المستند</value></data>
   <data name="ErrorSummaryTitle" xml:space="preserve"><value>توجد مشكلة</value></data>
@@ -333,6 +361,7 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="DocumentMergeOption" xml:space="preserve"><value>دمج التحديثات</value></data>
   <data name="DocumentReplaceScopeOption" xml:space="preserve"><value>استبدال النطاق الممثل</value></data>
   <data name="DocumentReloadLabel" xml:space="preserve"><value>إعادة التحميل من مساحة العمل</value></data>
+  <data name="DocumentReloadShort" xml:space="preserve"><value>إعادة التحميل</value></data>
   <data name="DocumentPreviewLabel" xml:space="preserve"><value>معاينة التغييرات</value></data>
   <data name="DocumentApplyLabel" xml:space="preserve"><value>تطبيق الفروقات</value></data>
   <data name="DocumentPreviewHeading" xml:space="preserve"><value>معاينة التغييرات المعلقة</value></data>
@@ -386,11 +415,12 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="SecretPreviewLabel" xml:space="preserve"><value>المعاينة المولّدة</value></data>
   <data name="SecretApplyGenerated" xml:space="preserve"><value>تطبيق السر</value></data>
   <data name="SecretDialogCancelLabel" xml:space="preserve"><value>إلغاء</value></data>
-  <data name="ReturnToConfigurationLabel" xml:space="preserve"><value>← العودة إلى الإعداد</value></data>
   <data name="DockResizeStartLabel" xml:space="preserve"><value>تغيير عرض شريط التنقل</value></data>
   <data name="DockResizeEndLabel" xml:space="preserve"><value>تغيير عرض اللوحة الجانبية</value></data>
   <data name="EndDockInspectorTab" xml:space="preserve"><value>المفتش (F2)</value></data>
+  <data name="EndDockInspectorShort" xml:space="preserve"><value>المفتش</value></data>
   <data name="EndDockDocumentTab" xml:space="preserve"><value>المستند (JSON)</value></data>
+  <data name="EndDockDocumentShort" xml:space="preserve"><value>المستند</value></data>
   <data name="EndDockCloseLabel" xml:space="preserve"><value>إغلاق اللوحة الجانبية</value></data>
   <data name="StoreProjectDetailsButtonLabel" xml:space="preserve"><value>تفاصيل المشروع</value></data>
   <data name="StoreDetailsTitle" xml:space="preserve"><value>بيانات المشروع ورخصة الأيقونة</value></data>
@@ -466,8 +496,14 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="ReviewSaveBusy" xml:space="preserve"><value>انتظر انتهاء العملية الحالية قبل الحفظ.</value></data>
   <data name="ReviewSaveUnavailable" xml:space="preserve"><value>الحفظ المحمي غير متاح على هذا المضيف. لن يُحفظ الناتج في ملف عادي بديل.</value></data>
   <data name="ReviewSaveRequiresPreparation" xml:space="preserve"><value>جهّز الاختيار الحالي قبل الحفظ. تتطلب تغييرات المدخلات أو الوجهات إعادة التجهيز.</value></data>
+  <data name="ConfigureTools" xml:space="preserve"><value>أدوات الإعداد</value></data>
+  <data name="GroupMembers" xml:space="preserve"><value>محتويات المجموعة</value></data>
   <data name="WorkspaceEditHistory" xml:space="preserve"><value>سجل التعديلات</value></data>
-  <data name="ReviewBlockerCounts" xml:space="preserve"><value>المطلوب المفقود: {0} · غير الصالح: {1}</value></data>
+  <data name="WorkspaceBlockerCounts" xml:space="preserve"><value>المطلوب المفقود: {0} · غير الصالح: {1}</value></data>
+  <data name="DiscardReviewPreparation" xml:space="preserve"><value>تجاهل المخرجات المُحضَّرة</value></data>
+  <data name="CancelReviewWork" xml:space="preserve"><value>طلب الإلغاء</value></data>
+  <data name="StatusCodeReviewCancellationRequested" xml:space="preserve"><value>طُلب الإلغاء. راجع حقائق النشر لمعرفة ما إذا كان قد أُنشئ أي ملف.</value></data>
+  <data name="StatusCodeReviewPreparationDiscarded" xml:space="preserve"><value>تم تجاهل المخرجات المُحضَّرة.</value></data>
   <data name="CopyWorkspaceDigest" xml:space="preserve"><value>نسخ البصمة كاملة</value></data>
   <data name="WorkspaceDigestHelp" xml:space="preserve"><value>تحدد البصمة محتوى التعريف المحمّل، لكنها لا تتحقق من هوية الناشر ولا تثبت موثوقيته.</value></data>
   <data name="ProfileRecipientDraftHelp" xml:space="preserve"><value>يمكن تشفير المراجعة الجديدة بعبارة مرور واحدة قابلة للنقل ومفتاح جهاز واحد. لا تؤدي إضافة طريقة هنا إلى تغيير مراجعة محفوظة.</value></data>

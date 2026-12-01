@@ -8,6 +8,7 @@ using Configurator.Artifacts;
 using Configurator.Core;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
+using Configurator.Core.Profiles;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
@@ -26,6 +27,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     private PresentationOutcome? _preparedOutcome;
     private DefinitionOutputExportContext? _preparedExportContext;
     private string[]? _preparedBundleSelection;
+    private string? _preparedProfileArtifactId;
     private long _preparedBundleInputRevision;
     private readonly HashSet<string> _selectedArtifactIds = new(StringComparer.Ordinal);
     private ArtifactSelectionViewModel[] _artifactSelections = [];
@@ -118,17 +120,35 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             artifact.Format.ToToken(), artifact.ApplySemantics.ToToken(), artifact.Restart.ToToken())));
     public DefinitionPreparationMetadata? Preparation => _preparedOutcome?.CoreResult as DefinitionPreparationMetadata;
     public bool CanSelectPath => !_disposed && !IsBusy;
-    public bool HasReviewBlockers => _form is not null && !_form.Validate().IsReady;
+    public bool UsesRetainedOutput => _form?.Profile?.Mode == ProfileProtectionMode.ImportUpgradeOnly;
+    public string RetainedOutputHelp => Strings["RetainedOutputHelp"];
+    public bool HasReviewBlockers => _form is { } form &&
+        (UsesRetainedOutput ? form.HasInputErrors : !form.Validate().IsReady);
     public string ReviewBlockerCounts => _form?.Projection.ProgressSummary is { } progress
-        ? Strings.Format("ReviewBlockerCounts", progress.MissingRequired, progress.TotalInvalidCount)
+        ? Strings.Format("WorkspaceBlockerCounts", progress.MissingRequired, progress.TotalInvalidCount)
         : string.Empty;
-    public bool CanPrepare => !_disposed && !IsBusy && _form is not null && !HasReviewBlockers && SelectedArtifactIds.Count > 0;
+    public bool CanPrepare => !_disposed && !IsBusy && _form is not null && !HasReviewBlockers &&
+        (UsesRetainedOutput ? IsSingleSelection : SelectedArtifactIds.Count > 0);
     public bool IsSingleSelection => SelectedArtifactIds.Count == 1;
+    public bool CanDiscardPreparation => !_disposed && !IsBusy &&
+        (Preparation is { Succeeded: true } || _preparedBundleSelection is not null ||
+            _preparedProfileArtifactId is { } id && _form?.HasPreparedProfileOutput(id) == true);
+
+    [RelayCommand(CanExecute = nameof(CanDiscardPreparation))]
+    private void DiscardPreparation()
+    {
+        if (!CanDiscardPreparation) return;
+        ClearPreparation();
+        _messenger.Send(new StatusChangedMessage("review-preparation-discarded", _generation,
+            DesktopStatusGuidance.Cancelled));
+    }
+
     public bool CanSaveSelection => CanSave || CanSaveBundle;
     public string SaveAvailability => CanSaveSelection ? string.Empty
-        : Strings[IsBusy ? "ReviewSaveBusy" : !ProtectedSaveAvailable ? "ReviewSaveUnavailable" : "ReviewSaveRequiresPreparation"];
+        : Strings[!ProtectedSaveAvailable ? "ReviewSaveUnavailable" : IsBusy ? "ReviewSaveBusy" : "ReviewSaveRequiresPreparation"];
     public bool CanSave => !_disposed && !IsBusy && ProtectedSaveAvailable &&
-        Preparation is { Succeeded: true } && _preparedOutcome is { Output.IsEmpty: false };
+        (Preparation is { Succeeded: true } && _preparedOutcome is { Output.IsEmpty: false } ||
+            _preparedProfileArtifactId is { } id && _form?.HasPreparedProfileOutput(id) == true);
     public bool CanSaveBundle => !_disposed && !IsBusy && ProtectedSaveAvailable && _preparedBundleSelection is not null;
     public IReadOnlyList<ProtectedArtifactPublicationReceipt> PublicationHistory
     {
@@ -143,7 +163,16 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         get { lock (_receiptGate) return _publication?.Receipt ?? _publicationHistory.LastOrDefault(); }
     }
     public string PublicationSummary => LatestPublication is { } receipt ? FormatReceipt(receipt) : Strings["NoPublication"];
-    public IReadOnlyList<string> PublicationHistoryText => PublicationHistory.Select(FormatReceipt).ToArray();
+    public IReadOnlyList<string> PreviousPublicationAttempts
+    {
+        get
+        {
+            ProtectedArtifactPublicationReceipt[] previous;
+            lock (_receiptGate)
+                previous = (_publication is null ? _publicationHistory.SkipLast(1) : _publicationHistory).ToArray();
+            return Array.ConvertAll(previous, FormatReceipt);
+        }
+    }
 
     private DesktopPublicationOperation BeginPublication(IEnumerable<string> artifactIds, byte[]? bytes = null)
     {
@@ -186,7 +215,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(CurrentPublication));
         OnPropertyChanged(nameof(LatestPublication));
         OnPropertyChanged(nameof(PublicationSummary));
-        OnPropertyChanged(nameof(PublicationHistoryText));
+        OnPropertyChanged(nameof(PreviousPublicationAttempts));
     }
 
     internal void MarkPublicationUnknown()
@@ -261,7 +290,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         if (_disposed || !ReferenceEquals(sender, _form)) return;
         foreach (ArtifactSelectionViewModel selection in _artifactSelections) selection.SetLocale(_form?.Locale ?? "en");
         foreach (string property in new[] { nameof(ProtectedCapability), nameof(ArtifactConsequences),
-            nameof(PublicationSummary), nameof(PublicationHistoryText) })
+            nameof(PublicationSummary), nameof(PreviousPublicationAttempts) })
             OnPropertyChanged(property);
     }
 
@@ -334,7 +363,57 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         ObjectDisposedException.ThrowIf(_disposed, this);
         string[] selection = SelectedArtifactIds.ToArray();
         if (selection.Length == 0) return Task.FromResult(DesktopPreparationOutcome.Invalid);
+        if (UsesRetainedOutput && _form is { } form)
+            return selection.Length == 1 ? PrepareRetainedOutputAsync(form, selection[0], cancellationToken)
+                : Task.FromResult(DesktopPreparationOutcome.Invalid);
         return PrepareOutputAsync(selection.Length > 1, cancellationToken, selection);
+    }
+
+    private async Task<DesktopPreparationOutcome> PrepareRetainedOutputAsync(
+        DefinitionFormModel form, string artifactId, CancellationToken cancellationToken)
+    {
+        if (IsBusy) return DesktopPreparationOutcome.Busy;
+        if (cancellationToken.IsCancellationRequested) return DesktopPreparationOutcome.Cancelled;
+        _messenger.Send(new InputsInvalidatedMessage());
+        if (form.HasInputErrors) return DesktopPreparationOutcome.Invalid;
+        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "prepare", cancellationToken);
+        if (operation is null) return DesktopPreparationOutcome.Busy;
+        long revision = form.InputRevision;
+        bool prepared = false;
+        Action? failure = null;
+        try
+        {
+            var diagnostics = await form.PrepareProfileOutputAsync(artifactId, operation.Token).ConfigureAwait(false);
+            bool applied = await operation.TryApplyAsync(() =>
+            {
+                if (_disposed || !ReferenceEquals(_form, form) || form.InputRevision != revision) return;
+                bool ready = form.HasPreparedProfileOutput(artifactId);
+                if (ready) _preparedProfileArtifactId = artifactId;
+                _messenger.Send(new StatusChangedMessage(ready ? "artifact-ready" :
+                    "preparation-invalid:" + string.Join(",", diagnostics), operation.Generation,
+                    ready ? DesktopStatusGuidance.General : DesktopStatusGuidance.PreparationInvalid));
+                NotifyCommands();
+                prepared = ready;
+            }).ConfigureAwait(false);
+            prepared &= applied;
+            return operation.WasCancelled ? DesktopPreparationOutcome.Cancelled :
+                !applied ? DesktopPreparationOutcome.Retired :
+                prepared ? DesktopPreparationOutcome.Prepared : DesktopPreparationOutcome.Invalid;
+        }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        {
+            return operation.WasCancelled ? DesktopPreparationOutcome.Cancelled : DesktopPreparationOutcome.Retired;
+        }
+        catch (Exception)
+        {
+            failure = () => _messenger.Send(new StatusChangedMessage("preparation-fault", operation.Generation));
+            return DesktopPreparationOutcome.Faulted;
+        }
+        finally
+        {
+            try { if (!prepared) form.DiscardPreparedProfileOutput(); }
+            finally { operation.Finish(failure); }
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanSaveSelection))]
@@ -462,14 +541,16 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (IsBusy || Preparation is not { Succeeded: true } || _preparedOutcome is null)
+        var form = _form;
+        string? profileArtifactId = _preparedProfileArtifactId;
+        bool retained = profileArtifactId is not null && form?.HasPreparedProfileOutput(profileArtifactId) == true;
+        if (IsBusy || (!retained && (Preparation is not { Succeeded: true } || _preparedOutcome is null)))
             return Task.FromResult(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest));
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-start");
 #endif
-        byte[] bytes = _preparedOutcome.Output.ToArray();
-        string artifactId = Preparation.ArtifactId;
-        DefinitionFormModel? form = _form;
+        byte[]? bytes = retained ? null : _preparedOutcome!.Output.ToArray();
+        string artifactId = retained ? profileArtifactId! : Preparation!.ArtifactId;
         DefinitionOutputExportContext? exportContext = _preparedExportContext;
         string fileName = FileName;
         string directory = OutputDirectory;
@@ -480,7 +561,8 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         DesktopOperation? operation = DesktopOperation.Begin(_messenger, "save", cancellationToken);
         if (operation is null)
         {
-            CryptographicOperations.ZeroMemory(bytes);
+            if (bytes is not null) CryptographicOperations.ZeroMemory(bytes);
+            if (retained) form!.DiscardPreparedProfileOutput();
             return Task.FromResult(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest));
         }
         DesktopPublicationOperation publication = BeginPublication([artifactId], bytes);
@@ -503,7 +585,9 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                         ? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsafeTarget)
                     : operation.Token.IsCancellationRequested
                         ? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest)
-                    : await _save(Path.Combine(directory, fileName), bytes, operation.Token).ConfigureAwait(false);
+                        : retained
+                            ? await SaveRetainedAsync(form!, Path.Combine(directory, fileName), operation.Token).ConfigureAwait(false)
+                            : await _save(Path.Combine(directory, fileName), bytes, operation.Token).ConfigureAwait(false);
                 publication.Complete([new(artifactId, result)], operation.Token.IsCancellationRequested
                     ? ProtectedArtifactBundleCompletionCode.Cancelled : ProtectedArtifactBundleCompletionCode.Completed);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -541,10 +625,23 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             finally
             {
-                try { publication.Dispose(); }
+                try
+                {
+                    try { if (retained) form!.DiscardPreparedProfileOutput(); }
+                    finally { publication.Dispose(); }
+                }
                 finally { operation.Finish(completion); }
             }
         }, CancellationToken.None);
+    }
+
+    private async Task<ProtectedArtifactCommitResult> SaveRetainedAsync(
+        DefinitionFormModel form, string target, CancellationToken cancellationToken)
+    {
+        ProtectedArtifactCommitResult? result = null;
+        await form.WriteProfileOutputToNativeSaveAsync(async (bytes, token) =>
+            result = await _save(target, bytes, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return result ?? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest);
     }
 
     internal Task<ProtectedArtifactBundleResult?> SaveBundleAsync(Action<DesktopPublicationOperation>? started = null,
@@ -667,6 +764,8 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     private void ClearPreparation(bool invalidateExports = true)
     {
         _preparedExportContext = null;
+        _preparedProfileArtifactId = null;
+        if (invalidateExports) _form?.DiscardPreparedProfileOutput();
         if (invalidateExports) _form?.InvalidateOutputExports();
         _preparedBundleSelection = null;
         _preparedOutcome?.Dispose();
@@ -678,11 +777,14 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     {
         foreach (ArtifactSelectionViewModel artifact in _artifactSelections) artifact.RefreshPreparation();
         OnPropertyChanged(nameof(CanPrepare));
+        OnPropertyChanged(nameof(UsesRetainedOutput));
+        OnPropertyChanged(nameof(RetainedOutputHelp));
         OnPropertyChanged(nameof(HasReviewBlockers));
         OnPropertyChanged(nameof(ReviewBlockerCounts));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(CanSaveBundle));
         OnPropertyChanged(nameof(CanSaveSelection));
+        OnPropertyChanged(nameof(CanDiscardPreparation));
         OnPropertyChanged(nameof(SaveAvailability));
         OnPropertyChanged(nameof(IsSingleSelection));
         OnPropertyChanged(nameof(ArtifactConsequences));
@@ -690,11 +792,14 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(Preparation));
         PrepareSelectionCommand.NotifyCanExecuteChanged();
         SaveSelectionCommand.NotifyCanExecuteChanged();
+        DiscardPreparationCommand.NotifyCanExecuteChanged();
         SelectOutputDirectoryCommand.NotifyCanExecuteChanged();
     }
 
     private string OutputPreparationStatus(string artifactId)
     {
+        if (_preparedProfileArtifactId == artifactId && _form?.HasPreparedProfileOutput(artifactId) == true)
+            return Strings["OutputPreparedComplete"];
         if (Preparation is { } metadata && metadata.ArtifactId == artifactId)
             return Strings[!metadata.Succeeded ? "OutputPreparationInvalid"
                 : metadata.IsDraft || metadata.Completions.Count > 0 ? "OutputPreparedIncomplete" : "OutputPreparedComplete"];

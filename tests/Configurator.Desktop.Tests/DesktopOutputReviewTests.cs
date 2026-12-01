@@ -3,6 +3,7 @@ namespace Configurator.Desktop.Tests;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Artifacts;
@@ -34,14 +35,29 @@ public sealed class DesktopOutputReviewTests
                 window.Show();
                 shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
                 shell.Navigation.ReviewCommand.Execute(null);
+                var review = window.GetVisualDescendants().OfType<ArtifactPublicationView>().Single();
+                var cancel = review.FindNamedControl<Button>("CancelReviewWork");
+                var discard = review.FindNamedControl<Button>("DiscardReviewPreparation");
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                bool initiallyQuiet = cancel is { IsEffectivelyVisible: false } &&
+                    discard is { IsEffectivelyVisible: false };
                 await shell.Publisher.PrepareSelectionAsync();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                bool discarded = false;
+                if (discard is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Command: { } discardCommand })
+                {
+                    discardCommand.Execute(null);
+                    discarded = !shell.Publisher.CanSaveSelection && shell.Status == "review-preparation-discarded";
+                    await shell.Publisher.PrepareSelectionAsync();
+                }
                 var save = window.GetNamedControl<Button>("SaveSelection");
                 var receipt = window.GetNamedControl<TextBlock>("PublicationReceipt");
+                var history = window.GetNamedControl<ItemsControl>("PublicationHistory");
                 string unknown = shell.Workspace.Strings["PublicationUnknown"];
                 string settled = shell.Workspace.Strings["PublicationSettled"];
                 string verified = shell.Workspace.Strings["PublicationVerified"];
                 var saving = shell.Publisher.SaveSelectionCommand.ExecuteAsync(null);
-                bool busy, disabled, receiptPending;
+                bool busy, disabled, receiptPending, canCancelWhileHeld, cancellationStillPending;
                 try
                 {
                     await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -54,6 +70,14 @@ public sealed class DesktopOutputReviewTests
                         pendingText.Contains(unknown, StringComparison.Ordinal) &&
                         !pendingText.Contains(settled, StringComparison.Ordinal) &&
                         !pendingText.Contains(verified, StringComparison.Ordinal);
+                    canCancelWhileHeld = cancel is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } &&
+                        discard is { IsEffectivelyVisible: false };
+                    if (canCancelWhileHeld)
+                        cancel!.Command!.Execute(null);
+                    await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                    cancellationStillPending = cancel is { IsEffectivelyVisible: false } &&
+                        pending is { IsBusy: true } && !save.IsEffectivelyEnabled &&
+                        shell.Status == "review-cancellation-requested";
                 }
                 finally
                 {
@@ -61,19 +85,72 @@ public sealed class DesktopOutputReviewTests
                     await saving.WaitAsync(TimeSpan.FromSeconds(10));
                 }
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
-                return (busy, disabled, receiptPending,
+                string firstAttempt = shell.Publisher.LatestPublication!.AttemptId.ToString("N");
+                bool noDuplicateFirstReceipt = history.Items.Count == 0;
+                bool receiptSettled = receipt.Text is { } settledText &&
+                    settledText.Contains(settled, StringComparison.Ordinal) &&
+                    settledText.Contains(verified, StringComparison.Ordinal);
+                await shell.Publisher.PrepareSelectionAsync();
+                await shell.Publisher.SaveSelectionCommand.ExecuteAsync(null);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                string secondAttempt = shell.Publisher.LatestPublication!.AttemptId.ToString("N");
+                var historyItems = history.Items.OfType<string>().ToArray();
+                return (busy, disabled, receiptPending, initiallyQuiet, discarded, canCancelWhileHeld, cancellationStillPending,
                     noLongerBusy: window.FindNamedControl<SukiUI.Controls.BusyArea>("PublicationPending") is { IsBusy: false },
-                    receiptSettled: receipt.Text is { } settledText &&
-                        settledText.Contains(settled, StringComparison.Ordinal) &&
-                        settledText.Contains(verified, StringComparison.Ordinal));
+                    receiptSettled,
+                    noDuplicateFirstReceipt,
+                    previousAttemptOnly: historyItems is [var previous] &&
+                        previous.Contains(firstAttempt, StringComparison.Ordinal),
+                    currentAttemptOnly: receipt.Text is { } current &&
+                        current.Contains(secondAttempt, StringComparison.Ordinal) &&
+                        !current.Contains(firstAttempt, StringComparison.Ordinal));
             }
             finally { window.Close(); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
         await Assert.That(observed.busy).IsTrue();
         await Assert.That(observed.disabled).IsTrue();
         await Assert.That(observed.receiptPending).IsTrue();
+        await Assert.That(observed.initiallyQuiet).IsTrue();
+        await Assert.That(observed.discarded).IsTrue();
+        await Assert.That(observed.canCancelWhileHeld).IsTrue();
+        await Assert.That(observed.cancellationStillPending).IsTrue();
         await Assert.That(observed.noLongerBusy).IsTrue();
         await Assert.That(observed.receiptSettled).IsTrue();
+        await Assert.That(observed.noDuplicateFirstReceipt).IsTrue();
+        await Assert.That(observed.previousAttemptOnly).IsTrue();
+        await Assert.That(observed.currentAttemptOnly).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task ReviewExplainsUnavailableProtectedSaveWithoutOfferingAnOrdinaryWrite()
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
+        {
+            using var shell = DesktopTestContext.Root(protectedOutputAvailable: false);
+            using var window = new MainWindow { DataContext = shell };
+            try
+            {
+                window.Show();
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                    throw new InvalidOperationException("The Review fixture did not load.");
+                shell.Navigation.ReviewCommand.Execute(null);
+                var outcome = await shell.Publisher.PrepareSelectionAsync();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+                var save = window.GetNamedControl<Button>("SaveSelection");
+                var card = window.GetNamedControl<SukiUI.Controls.GlassCard>("CreateOnlySaveCard");
+                var visible = card.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(text => text.IsEffectivelyVisible).Select(text => text.Text).ToArray();
+                return (outcome, disabled: !save.IsEffectivelyEnabled,
+                    reasonVisible: visible.Contains(shell.Workspace.Strings["ReviewSaveUnavailable"]),
+                    ineligiblePromiseHidden: !visible.Contains(shell.Workspace.Strings["CreateOnlySaveCardDescription"]));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await Assert.That(observed.outcome).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await Assert.That(observed.disabled).IsTrue();
+        await Assert.That(observed.reasonVisible).IsTrue();
+        await Assert.That(observed.ineligiblePromiseHidden).IsTrue();
     }
 
     [Test]

@@ -20,7 +20,8 @@ internal static class DesktopTestContext
         Func<string, Stream>? openDefinition = null, Func<string, Stream>? openImport = null,
         TimeProvider? timeProvider = null, Func<CancellationToken, ValueTask>? cooperativeYield = null,
         IMessenger? messenger = null, IDefinitionRemoteFetcher? remoteFetcher = null,
-        IDefinitionStoreProvider? storeProvider = null, ISecretGeneratorDialogService? secretGeneratorDialog = null)
+        IDefinitionStoreProvider? storeProvider = null, ISecretGeneratorDialogService? secretGeneratorDialog = null,
+        ISecretClipboardService? clipboard = null)
     {
         messenger ??= new WeakReferenceMessenger();
         var dialogs = new Dialogs(select ?? ((_, _) => Task.FromResult<Uri?>(null)));
@@ -47,7 +48,8 @@ internal static class DesktopTestContext
             importReview = openImport is null
                 ? new DesktopImportReviewViewModel(messenger, dialogs, publisher, cooperativeYield)
                 : new DesktopImportReviewViewModel(messenger, dialogs, publisher, openImport, cooperativeYield);
-            var root = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview, timeProvider);
+            var root = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview, timeProvider,
+                clipboard: clipboard);
             loader = null;
             workspace = null;
             publisher = null;

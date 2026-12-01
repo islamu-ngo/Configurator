@@ -26,6 +26,9 @@
     <x:Double x:Key="WorkspaceTextSize">14</x:Double>
     <x:Double x:Key="WorkspaceHeadingSize">24</x:Double>
     <x:Double x:Key="WorkspaceTitleSize">26</x:Double>
+    <!-- Keep the primary label legible while the native button fill transitions between themes. -->
+    <SolidColorBrush x:Key="WorkspacePrimaryActionSurfaceBrush" Color="#243955" />
+    <SolidColorBrush x:Key="WorkspacePrimaryActionTextBrush" Color="#F1F5F9" />
     <SolidColorBrush x:Key="WorkspaceSurfaceBrush" Color="{DynamicResource SukiCardBackground}" />
     <SolidColorBrush x:Key="WorkspaceBorderBrush" Color="{DynamicResource SukiBorderBrush}" />
     <SolidColorBrush x:Key="WorkspaceAccentBrush" Color="{DynamicResource SukiPrimaryColor}" />
@@ -55,6 +58,22 @@
   </Style>
   <Style Selector="TextBox:error">
     <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDangerBrush}" />
+  </Style>
+  <Style Selector="Border.field-textbox-outline">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceInputBorderBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="9" />
+  </Style>
+  <Style Selector="Border.field-textbox-outline:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceFocusBrush}" />
+  </Style>
+  <Style Selector="Border.field-textbox-outline.error:not(:focus-within)">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDangerBrush}" />
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_TypingGlow">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceFocusBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="TextBox, CheckBox">
     <Setter Property="FocusAdorner">

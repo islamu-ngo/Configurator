@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 using Configurator.Desktop.Resources;
@@ -18,6 +19,33 @@ using Configurator.Presentation;
 public sealed class DesktopSecretGeneratorDialogTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
+
+    [Test]
+    [NotInParallel]
+    public async Task ConfigureShowsAuthoredSecretLengthOnceWithTheCorrectUnit()
+    {
+        var hints = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            using var window = new MainWindow { DataContext = shell };
+            try
+            {
+                window.Show();
+                if (!shell.Loader.LoadDefinition(SecretOptionsDefinitionBytes()))
+                    throw new InvalidOperationException("The secret guidance fixture did not load.");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                return window.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(block => block.IsEffectivelyVisible && block.Text is not null)
+                    .Select(block => block.Text!).ToArray();
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(hints.Count(text => text.Contains("At least 12", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(hints.Any(text => text.Contains("At least 12 Unicode characters", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(hints.Any(text => text.Contains("16–64 bytes", StringComparison.Ordinal))).IsTrue();
+    }
 
     [Test]
     public async Task SecretGeneratorDialogViewModelEnforcesPasswordPolicyAndOnlyWritesSnapshotOnApply()
@@ -131,6 +159,32 @@ public sealed class DesktopSecretGeneratorDialogTests
         await Assert.That(viewModel.HasPreview).IsFalse();
         await Assert.That(viewModel.CanApply).IsFalse();
         await Assert.That(viewModel.PreviewText).IsEqualTo(string.Empty);
+        await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
+    }
+
+    [Test]
+    public async Task RevokingConsentRetiresTheVisibleGeneratorPreviewAndBlocksCopyAndApply()
+    {
+        using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var session = form.CreateSecretGeneratorSession(["password"])!;
+        var clipboard = new RecordingClipboard();
+        using var dialog = new SecretGeneratorDialogViewModel(form, session, new DesktopStrings("en"), clipboard);
+        await Assert.That((await dialog.GeneratePreviewAsync()).Succeeded).IsTrue();
+        dialog.ToggleRevealPreviewCommand.Execute(null);
+        await Assert.That(dialog.IsPreviewRevealed).IsTrue();
+        await Assert.That(dialog.CopyPreviewCommand.CanExecute(null)).IsTrue();
+
+        bool? closeResult = null;
+        dialog.RequestClose += (_, result) => closeResult = result;
+        form.SetSecretEntryEnabled(false);
+
+        await Assert.That(closeResult).IsFalse();
+        await Assert.That(dialog.IsPreviewRevealed).IsFalse();
+        await Assert.That(dialog.HasPreview).IsFalse();
+        await Assert.That(dialog.CopyPreviewCommand.CanExecute(null)).IsFalse();
+        await dialog.CopyPreviewCommand.ExecuteAsync(null);
+        await Assert.That(clipboard.LastSecret).IsNull();
+        await Assert.That((await dialog.ApplyAsync()).Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
     }
 

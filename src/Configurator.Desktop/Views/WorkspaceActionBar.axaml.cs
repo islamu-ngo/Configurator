@@ -6,4 +6,10 @@ using Avalonia.Markup.Xaml;
 public sealed partial class WorkspaceActionBar : UserControl
 {
     public WorkspaceActionBar() => AvaloniaXamlLoader.Load(this);
+
+    private void OnStatusScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (sender is ScrollViewer details && ReferenceEquals(e.Source, details))
+            details.IsTabStop = details.ScrollBarMaximum.Y > 0;
+    }
 }

@@ -11,20 +11,27 @@
     <!-- Toolbar -->
     <WrapPanel Grid.Row="0" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
       <ComboBox Name="DocumentRepresentationPicker" IsVisible="{Binding Navigation.IsDocumentTabVisible}"
-                ItemsSource="{Binding RepresentationOptions}"
                 SelectedIndex="{Binding RepresentationIndex, Mode=TwoWay}"
-                AutomationProperties.Name="{Binding Strings[DocumentRepresentationLabel]}" />
+                AutomationProperties.Name="{Binding Strings[DocumentRepresentationLabel]}">
+        <ComboBoxItem Content="{Binding Strings[DocumentCanonicalOption]}" />
+        <ComboBoxItem Content="{Binding Strings[DocumentEnvironmentOption]}"
+                      IsVisible="{Binding HasEnvironmentArtifacts}" IsEnabled="{Binding HasEnvironmentArtifacts}" />
+      </ComboBox>
       <ComboBox Name="DocumentEnvironmentArtifactPicker"
                 IsVisible="{Binding IsEnvironmentRepresentation}"
                 ItemsSource="{Binding EnvironmentArtifacts}"
                 SelectedItem="{Binding SelectedEnvironmentArtifactId, Mode=TwoWay}"
                 AutomationProperties.Name="{Binding Strings[DocumentArtifactLabel]}" />
       <ComboBox Name="DocumentApplyModePicker" IsVisible="{Binding Navigation.IsDocumentTabVisible}"
-                ItemsSource="{Binding ApplyModeOptions}"
                 SelectedIndex="{Binding ApplyModeIndex, Mode=TwoWay}"
-                AutomationProperties.Name="{Binding Strings[DocumentApplyModeLabel]}" />
+                AutomationProperties.Name="{Binding Strings[DocumentApplyModeLabel]}">
+        <ComboBoxItem Content="{Binding Strings[DocumentMergeOption]}" />
+        <ComboBoxItem Content="{Binding Strings[DocumentReplaceScopeOption]}" />
+      </ComboBox>
       <Button Name="DocumentReloadButton" IsVisible="{Binding Navigation.IsDocumentTabVisible}"
-              Content="{Binding Strings[DocumentReloadLabel]}"
+              Content="{Binding Strings[DocumentReloadShort]}"
+              AutomationProperties.Name="{Binding Strings[DocumentReloadLabel]}"
+              ToolTip.Tip="{Binding Strings[DocumentReloadLabel]}"
               Command="{Binding ReloadFromWorkspaceCommand}" />
       <Button Name="DocumentPreviewButton" IsVisible="{Binding Navigation.IsDocumentTabVisible}"
               Content="{Binding Strings[DocumentPreviewLabel]}"
@@ -44,7 +51,7 @@
                Text="{Binding DocumentText, Mode=TwoWay}"
                AutomationProperties.Name="{Binding Strings[DocumentEditorLabel]}" />
 
-      <Border Grid.Row="1" Classes="workspace-card" IsVisible="{Binding Navigation.IsDiffTabVisible}">
+      <Border Grid.Row="1" Name="DocumentDiffPane" Classes="workspace-card" IsVisible="{Binding Navigation.IsDiffTabVisible}">
         <ScrollViewer>
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding Strings[DocumentPreviewHeading]}" FontWeight="SemiBold" />

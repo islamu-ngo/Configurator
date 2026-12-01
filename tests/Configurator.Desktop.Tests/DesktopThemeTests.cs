@@ -75,6 +75,50 @@ public sealed class DesktopThemeTests
 
     [Test]
     [NotInParallel]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task OptionalEditorsCheckboxKeepsAReadableBoundaryAndKeyboardFocus(int appearance)
+    {
+        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            var window = new MainWindow { DataContext = shell, Width = 900, Height = 700 };
+            int previousAppearance = shell.AppearanceIndex;
+            try
+            {
+                window.Show();
+                shell.AppearanceIndex = appearance;
+                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                    throw new InvalidOperationException("The checkbox layout fixture did not load.");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var checkbox = window.GetNamedControl<CheckBox>("OptionalEditors");
+                checkbox.IsChecked = false;
+                var indicator = checkbox.GetVisualDescendants().OfType<Border>()
+                    .Single(border => border.Name == "CheckIndicator");
+                var border = ((ISolidColorBrush)indicator.BorderBrush!).Color;
+                var fill = ((ISolidColorBrush)indicator.Background!).Color;
+                bool focus = checkbox.Focus(NavigationMethod.Tab);
+                Dispatcher.UIThread.RunJobs();
+                return (contrast: Contrast(border, fill),
+                    visible: indicator.IsEffectivelyVisible && indicator.Bounds.Width >= 16 &&
+                        indicator.Bounds.Height >= 16,
+                    focused: focus && checkbox.IsFocused && checkbox.IsChecked == false);
+            }
+            finally
+            {
+                shell.AppearanceIndex = previousAppearance;
+                window.Close();
+            }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(observed.visible).IsTrue();
+        await Assert.That(observed.focused).IsTrue();
+        await Assert.That(observed.contrast).IsGreaterThanOrEqualTo(3d);
+    }
+
+    [Test]
+    [NotInParallel]
     public async Task BuiltInAccentChangesTheRenderedSettingsAndTitleBarTogether()
     {
         var result = await DesktopHeadless.Session.Dispatch(() =>

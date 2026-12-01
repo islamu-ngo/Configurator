@@ -95,8 +95,9 @@ public sealed partial class MainWindow : SukiWindow
         if (!ReferenceEquals(sender, _attachedShell) || _attachedShell is not { } shell)
             return;
 
-        if (args.PropertyName == nameof(DesktopShellViewModel.Status) && IsVisible && shell.Navigation.IsWideViewport)
+        if (args.PropertyName == nameof(DesktopShellViewModel.Status))
         {
+            _notifications.Clear();
             DesktopNotification? outcome = shell.Status switch
             {
                 "definition-loaded" => DesktopNotification.DefinitionLoaded,
@@ -104,7 +105,7 @@ public sealed partial class MainWindow : SukiWindow
                 "import-comparison-ready" => DesktopNotification.ComparisonReady,
                 _ => null
             };
-            if (outcome is { } notice)
+            if (IsVisible && shell.Navigation.IsWideViewport && outcome is { } notice)
                 _notifications.Show(notice, shell.Workspace.Strings);
         }
 
@@ -163,7 +164,7 @@ public sealed partial class MainWindow : SukiWindow
                     if (_closed || _attachedShell?.Navigation != diagnostics || diagnostics.IsEndDockOpen ||
                         !diagnostics.IsConfigure || _informationalDialogs.IsShowing) return;
                     if (invoker is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } && invoker.Focus()) return;
-                    this.FindControl<Button>("InspectorToggleButton")?.Focus();
+                    this.FindControl<Button>("ConfigureTools")?.Focus();
                 }, DispatcherPriority.Loaded);
             }
         }
@@ -284,12 +285,22 @@ public sealed partial class MainWindow : SukiWindow
             shell.Navigation.ResetEndPaneWidth();
     }
 
-    private void OnAllSectionsScrollRequested(FieldViewModel field) =>
+    private void OnAllSectionsScrollRequested(FieldViewModel field)
+    {
+        var shell = _attachedShell;
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_closed)
-                this.FindControl<ListBox>("AllSectionsFieldsList")?.ScrollIntoView(field);
+            if (_closed || shell is null || !ReferenceEquals(shell, _attachedShell) ||
+                !shell.Navigation.IsBoundedAllSections || !shell.Navigation.AllSectionsFields.Contains(field) ||
+                this.FindControl<ListBox>("AllSectionsFieldsList") is not { } list)
+                return;
+
+            // Selection gives the virtualized list an anchor while it realizes the
+            // requested row and the nested editor fulfills its own focus request.
+            list.SelectedItem = field;
+            list.ScrollIntoView(field);
         });
+    }
 
     private void OnWorkspaceGotFocus(object? sender, FocusChangedEventArgs args)
     {
@@ -459,6 +470,8 @@ public sealed partial class MainWindow : SukiWindow
     {
         if (_allowClose || DataContext is not DesktopShellViewModel shell) return;
         args.Cancel = true;
+        if (shell.Navigation.IsOverlayEndDockVisible)
+            shell.CloseEndDock(); // Reveal any pending-write close decision without retiring the draft.
         bool close = await shell.RequestCloseAsync();
         if (!close || _closed || !ReferenceEquals(DataContext, shell)) return;
         _allowClose = true;

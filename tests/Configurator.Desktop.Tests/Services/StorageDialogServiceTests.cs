@@ -126,6 +126,7 @@ public sealed class StorageDialogServiceTests
     [Arguments(DesktopPathSelectionKind.Definition)]
     [Arguments(DesktopPathSelectionKind.Import)]
     [Arguments(DesktopPathSelectionKind.OutputDirectory)]
+    [Arguments(DesktopPathSelectionKind.ProfileDirectory)]
     public async Task SingleLocalSelectionUsesCorrectPickerAndReleasesItem(DesktopPathSelectionKind kind)
     {
         var location = new Uri(Path.Combine(Path.GetTempPath(), "synthetic selection.json"));
@@ -138,7 +139,7 @@ public sealed class StorageDialogServiceTests
         await Assert.That(AvaloniaStorageDialogService.TryGetLocalPath(location, out string path)).IsTrue();
         await Assert.That(path).IsEqualTo(Path.Combine(Path.GetTempPath(), "synthetic selection.json"));
         await Assert.That(item.Disposed).IsTrue();
-        if (kind == DesktopPathSelectionKind.OutputDirectory)
+        if (kind is DesktopPathSelectionKind.OutputDirectory or DesktopPathSelectionKind.ProfileDirectory)
         {
             await Assert.That(provider.FolderOptions).IsNotNull();
             await Assert.That(provider.FileOptions).IsNull();
@@ -156,6 +157,20 @@ public sealed class StorageDialogServiceTests
                 await Assert.That(string.Join(",", patterns)).IsEqualTo("*.json,*.yaml,*.yml");
             else await Assert.That(patterns.Contains("*")).IsTrue();
         }
+    }
+
+    [Test]
+    public async Task NonlocalProfileFolderReturnsNoLocationAndReleasesItem()
+    {
+        var item = new StorageItem(new Uri("https://example.invalid/profile"));
+        var provider = new StorageProvider { Items = [item] };
+        var service = new AvaloniaStorageDialogService(() => provider.Proxy);
+
+        StorageSelection<Uri> selection = await service.SelectAsync(DesktopPathSelectionKind.ProfileDirectory);
+
+        await Assert.That(selection.Status).IsEqualTo(StorageSelectionStatus.Nonlocal);
+        await Assert.That(selection.Value).IsNull();
+        await Assert.That(item.Disposed).IsTrue();
     }
 
     [Test]
@@ -178,6 +193,7 @@ public sealed class StorageDialogServiceTests
     [Arguments(DesktopPathSelectionKind.Definition)]
     [Arguments(DesktopPathSelectionKind.Import)]
     [Arguments(DesktopPathSelectionKind.OutputDirectory)]
+    [Arguments(DesktopPathSelectionKind.ProfileDirectory)]
     public async Task CancellationDiscardsLateResultsAndReleasesItems(DesktopPathSelectionKind kind)
     {
         var completion = new TaskCompletionSource<IReadOnlyList<StorageItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -218,6 +234,7 @@ public sealed class StorageDialogServiceTests
     [Arguments(DesktopPathSelectionKind.Definition)]
     [Arguments(DesktopPathSelectionKind.Import)]
     [Arguments(DesktopPathSelectionKind.OutputDirectory)]
+    [Arguments(DesktopPathSelectionKind.ProfileDirectory)]
     public async Task UnsupportedPickerFailsWithoutOpeningDialog(DesktopPathSelectionKind kind)
     {
         var provider = new StorageProvider { CanOpen = false, CanPickFolder = false };
