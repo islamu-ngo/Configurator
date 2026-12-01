@@ -15,12 +15,14 @@ using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -64,6 +66,7 @@ internal static partial class Program
     private static string _currentCheck = "native-startup";
     private static string _currentStep = "startup";
     private static string? _captureDirectory;
+    private static string? _framebufferDirectory;
 
     [STAThread]
     public static int Main(string[] args)
@@ -79,10 +82,16 @@ internal static partial class Program
             return Reject("arguments-invalid");
         if (args.Length == optionOffset + 2)
         {
-            if (args[optionOffset] != "--capture-directory" || !Path.IsPathFullyQualified(args[optionOffset + 1]))
+            if (!Path.IsPathFullyQualified(args[optionOffset + 1]))
                 return Reject("arguments-invalid");
-            _captureDirectory = args[optionOffset + 1];
-            Directory.CreateDirectory(_captureDirectory);
+            string directory = args[optionOffset + 1];
+            switch (args[optionOffset])
+            {
+                case "--capture-directory": _captureDirectory = directory; break;
+                case "--framebuffer-directory" when !profilesOnly: _framebufferDirectory = directory; break;
+                default: return Reject("arguments-invalid");
+            }
+            Directory.CreateDirectory(directory);
         }
         if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
             return Reject("expected-rid-mismatch");
@@ -103,7 +112,7 @@ internal static partial class Program
         try
         {
             using var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = [], ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect();
+            AppBuilder builder = Configurator.Desktop.Program.BuildAvaloniaApp();
             builder.SetupWithLifetime(lifetime);
             if (lifetime.MainWindow is not MainWindow window || window.DataContext is not DesktopShellViewModel shell)
                 return Reject("native-application-missing");
@@ -117,8 +126,8 @@ internal static partial class Program
                     Require(window.TryGetPlatformHandle() is { Handle: not 0 }, "native-window-missing");
                     await RunAsync(window, shell, profilesOnly);
                     Require(Completed.SetEquals(requiredChecks) && Completed.Count >= minimum, "checks-incomplete");
-                    if (_captureDirectory is not null)
-                        File.WriteAllText(Path.Combine(_captureDirectory, "qualification.json"), JsonSerializer.Serialize(new
+                    if ((_captureDirectory ?? _framebufferDirectory) is { } evidenceDirectory)
+                        File.WriteAllText(Path.Combine(evidenceDirectory, "qualification.json"), JsonSerializer.Serialize(new
                         {
                             schemaVersion = 2,
                             rid = "linux-x64",
@@ -239,6 +248,7 @@ internal static partial class Program
             _ = DefinitionCodec.ParseJson(definition);
             await File.WriteAllBytesAsync(definitionPath, definition);
             await LoadAsync(window, shell, definitionPath, true);
+            await CheckOpenWorkspaceCardAsync(window, shell);
             await CaptureAsync(window, "loaded");
             Require(shell.Loader.DefinitionPin.Contains(workspace.Form!.Definition.Digest.Value, StringComparison.Ordinal), "pin-missing");
             window.GetNamedControl<TextBox>("OutputDirectory").Text = directory;
@@ -646,6 +656,8 @@ internal static partial class Program
             foreach (var size in new[] { new Size(600, 540), new Size(960, 800), new Size(1440, 1000) })
             {
                 await ResizeAsync(window, size);
+                if (size.Width == 600)
+                    await WaitForCompactStageRailAsync(window);
                 Require(ReferenceEquals(editor, Input<TextBox>(window, "Service name")) &&
                     editor.FontSize == editorFontSize * 2, "responsive-editor-text-scale");
                 foreach (var item in textSizes.Where(item => item.control.FontSize != item.size * 2).Take(10))
@@ -668,6 +680,12 @@ internal static partial class Program
                 {
                     Console.Error.WriteLine(FormattableString.Invariant(
                         $"native-responsive:{size.Width}x{size.Height}:focus={editor.IsFocused}:visible={editor.IsEffectivelyVisible}:editor={location.X:F1},{location.Y:F1},{editor.Bounds.Width:F1},{editor.Bounds.Height:F1}:viewport={scroll.Bounds.Width:F1},{scroll.Bounds.Height:F1}"));
+                    var stageBody = window.GetNamedControl<Grid>("StageBody");
+                    foreach (Control row in stageBody.Children)
+                        Console.Error.WriteLine(FormattableString.Invariant(
+                            $"native-responsive-row:{Grid.GetRow(row)}:{row.Name}:{row.Bounds.Height:F1}:desired={row.DesiredSize.Height:F1}"));
+                    if (_framebufferDirectory is { } captureDirectory)
+                        await CaptureX11WindowAsync(window, Path.Combine(captureDirectory, "responsive-focus-failure.png"));
                     foreach (var ancestor in scroll.GetLogicalAncestors().OfType<Control>())
                         Console.Error.WriteLine(FormattableString.Invariant(
                             $"native-responsive-layout:{ancestor.GetType().Name}:{ancestor.Name}:{ancestor.Bounds.Width:F1},{ancestor.Bounds.Height:F1}"));
@@ -675,12 +693,35 @@ internal static partial class Program
                 Require(editorVisible, "responsive-focus-visibility");
             }
             await CaptureAsync(window, "responsive-text-200");
+            if (_framebufferDirectory is not null)
+            {
+                PixelPoint originalPosition = window.Position;
+                int captureAccent = theme.AccentIndex;
+                try
+                {
+                    window.Position = new PixelPoint(20, 20);
+                    await CaptureFocusedEditorAsync(window, editor, new Size(600, 540), 2, 2, "compact-dark-200");
+                    await CaptureCompactContextPointerAsync(window);
+                    await CaptureFooterKeyboardAsync(window, shell);
+                    await CaptureFocusedEditorAsync(window, editor, new Size(900, 700), 1, 1.5, "medium-light-150");
+                    theme.AccentIndex = 3; // Orange exercises a different stage accent from the default blue.
+                    await CaptureOptionalCheckboxAsync(window);
+                    await CaptureFocusedEditorAsync(window, editor, new Size(1440, 900), 0, 1, "wide-system-100");
+                    await CaptureDocumentDrawerAsync(window, shell);
+                }
+                finally
+                {
+                    theme.AccentIndex = captureAccent;
+                    window.Position = originalPosition;
+                }
+            }
         }
         finally
         {
             window.Resources["WorkspaceTextSize"] = 14d;
             window.Resources["WorkspaceHeadingSize"] = 24d;
             window.Resources["WorkspaceTitleSize"] = 26d;
+            theme.AppearanceIndex = originalAppearance;
             await ResizeAsync(window, new Size(width, height));
         }
         Pass();
@@ -770,13 +811,24 @@ internal static partial class Program
         shell.Publisher.OutputDirectory = outputDirectory;
         shell.Publisher.FileName = "qualification-ignored.json";
         await FlushAsync();
+        var review = window.GetVisualDescendants().OfType<ArtifactPublicationView>().Single();
+        var discard = review.GetNamedControl<Button>("DiscardReviewPreparation");
+        var cancel = review.GetNamedControl<Button>("CancelReviewWork");
         Require(!window.GetNamedControl<TextBox>("FileName").IsEffectivelyVisible &&
-            !window.GetNamedControl<Button>("SaveSelection").IsEffectivelyEnabled, "selected-output-review-state");
+            !window.GetNamedControl<Button>("SaveSelection").IsEffectivelyEnabled &&
+            !discard.IsEffectivelyVisible && !cancel.IsEffectivelyVisible, "selected-output-review-state");
         CheckBox[] selections = window.GetLogicalDescendants().OfType<CheckBox>()
             .Where(control => control.DataContext is ArtifactSelectionViewModel { IsSelected: true }).ToArray();
         Require(selections.Length == 2 && selections.All(control => control.IsEffectivelyVisible &&
             !string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(control)?.GetName())),
             "selected-output-semantics");
+        await PrepareBundleAsync(window, shell);
+        Require(discard.IsEffectivelyVisible && discard.IsEffectivelyEnabled &&
+            !cancel.IsEffectivelyVisible, "selected-output-discard-state");
+        Click(discard);
+        await FlushAsync();
+        Require(!shell.Publisher.CanSaveSelection && !discard.IsEffectivelyVisible &&
+            Directory.GetFileSystemEntries(outputDirectory).Length == 0, "selected-output-discard-result");
         await PrepareBundleAsync(window, shell);
         Require(shell.Publisher.CanSaveSelection, "selected-output-prepared");
         window.GetNamedControl<Expander>("OptionalImport").IsExpanded = true;
@@ -832,6 +884,460 @@ internal static partial class Program
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.RequestAnimationFrame(_ => rendered.TrySetResult());
         await rendered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static async Task CaptureCompactContextPointerAsync(MainWindow window)
+    {
+        _currentStep = "framebuffer-context-pointer";
+        var appearance = window.GetNamedControl<ComboBox>("Appearance");
+        var selectors = new[]
+        {
+            appearance, window.GetNamedControl<ComboBox>("DefinitionLocale"),
+            window.GetNamedControl<ComboBox>("AccentSelector")
+        };
+        var header = window.GetNamedControl<Border>("ContextHeader");
+        if (window.TryGetPlatformHandle() is not { Handle: not 0 } platform)
+            throw new QualificationException("framebuffer-context-window");
+        string xid = platform.Handle.ToInt64().ToString(CultureInfo.InvariantCulture);
+        await FrameAsync(window);
+        string directory = _framebufferDirectory ?? throw new InvalidOperationException();
+        await CaptureX11WindowAsync(window, Path.Combine(directory, "compact-dark-200-context-pointer.png"));
+        foreach (var selector in selectors)
+        {
+            var origin = selector.TranslatePoint(default, header);
+            Require(selector.IsEffectivelyVisible && origin is { } position &&
+                new Rect(header.Bounds.Size).Inflate(1).Contains(new Rect(position, selector.Bounds.Size)),
+                $"framebuffer-context-selector-outside-{selector.Name}");
+            await ClickAsync(selector);
+            Require(selector.IsDropDownOpen, $"framebuffer-context-selector-not-operable-{selector.Name}");
+            await SendAsync("key", "Escape");
+            Require(!selector.IsDropDownOpen, "framebuffer-context-selector-dismiss");
+        }
+
+        Task ClickAsync(Control control)
+        {
+            PixelPoint point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));
+            return SendAsync("windowfocus", "--sync", xid, "mousemove",
+                point.X.ToString(CultureInfo.InvariantCulture), point.Y.ToString(CultureInfo.InvariantCulture),
+                "click", "1");
+        }
+
+        async Task SendAsync(params string[] arguments)
+        {
+            var input = new ProcessStartInfo("xdotool") { UseShellExecute = false };
+            foreach (string argument in arguments)
+                input.ArgumentList.Add(argument);
+            using var process = Process.Start(input) ?? throw new QualificationException("framebuffer-context-input-unavailable");
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(process.ExitCode == 0, "framebuffer-context-input-failed");
+            await FrameAsync(window);
+        }
+    }
+
+    private static async Task CaptureFooterKeyboardAsync(MainWindow window, DesktopShellViewModel shell)
+    {
+        _currentStep = "framebuffer-footer-keyboard";
+        shell.Workspace.Validate();
+        await FrameAsync(window);
+        var footer = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
+        var details = footer.GetNamedControl<ScrollViewer>("StatusDetails");
+        var correction = footer.GetNamedControl<Button>("NextCorrection");
+        var lastAction = correction.IsEffectivelyEnabled ? correction : footer.GetNamedControl<Button>("ReviewWorkspace");
+        Require(details.ScrollBarMaximum.Y > 0 && lastAction.Focus(NavigationMethod.Tab),
+            "framebuffer-footer-keyboard-fixture");
+        double before = details.Offset.Y;
+        if (window.TryGetPlatformHandle() is not { Handle: not 0 } platform)
+            throw new QualificationException("framebuffer-footer-window");
+        string xid = platform.Handle.ToInt64().ToString(CultureInfo.InvariantCulture);
+        var input = new ProcessStartInfo("xdotool") { UseShellExecute = false };
+        foreach (string argument in new[] { "windowfocus", "--sync", xid, "key", "Tab", "Page_Down" })
+            input.ArgumentList.Add(argument);
+        using var process = Process.Start(input) ?? throw new QualificationException("framebuffer-footer-input-unavailable");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Require(process.ExitCode == 0, "framebuffer-footer-input-failed");
+        await FrameAsync(window);
+        Require(details.IsFocused && details.Offset.Y > before, "framebuffer-footer-keyboard-scroll");
+        string directory = _framebufferDirectory ?? throw new InvalidOperationException();
+        await CaptureX11WindowAsync(window, Path.Combine(directory, "compact-dark-200-footer-keyboard.png"));
+        File.WriteAllText(Path.Combine(directory, "compact-dark-200-footer-keyboard.json"),
+            JsonSerializer.Serialize(new { bounds = FramebufferBounds(window, details), before, after = details.Offset.Y }));
+    }
+
+    private static async Task CaptureFocusedEditorAsync(
+        MainWindow window, TextBox editor, Size viewport, int appearanceIndex, double textScale, string name)
+    {
+        _currentStep = "framebuffer-" + name;
+        var appearance = ((App)Application.Current!).Appearance;
+        appearance.AppearanceIndex = appearanceIndex;
+        window.Resources["WorkspaceTextSize"] = 14d * textScale;
+        window.Resources["WorkspaceHeadingSize"] = 24d * textScale;
+        window.Resources["WorkspaceTitleSize"] = 26d * textScale;
+        await ResizeAsync(window, viewport);
+        if (viewport.Width == 600)
+            await WaitForCompactStageRailAsync(window);
+        if (viewport.Width == 1440)
+            await WaitForInlineSectionRailAsync(window);
+        Require(editor.Focus(NavigationMethod.Tab), "framebuffer-editor-focus");
+        editor.BringIntoView();
+        await FrameAsync(window);
+        await FrameAsync(window);
+
+        var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
+        Point origin = editor.TranslatePoint(default, scroll)
+            ?? throw new QualificationException("framebuffer-editor-detached");
+        Require(editor.IsFocused && editor.FontSize == 14d * textScale &&
+            new Rect(scroll.Bounds.Size).Contains(new Rect(origin, editor.Bounds.Size)),
+            "framebuffer-editor-outside-viewport");
+
+        string directory = _framebufferDirectory ?? throw new InvalidOperationException();
+        await CaptureX11WindowAsync(window, Path.Combine(directory, name + ".png"));
+        File.WriteAllText(Path.Combine(directory, name + ".json"), JsonSerializer.Serialize(new
+        {
+            viewport = new { width = viewport.Width, height = viewport.Height },
+            appearance = window.ActualThemeVariant.Key,
+            appearancePreference = appearanceIndex,
+            uiCulture = CultureInfo.CurrentUICulture.Name,
+            renderScale = window.RenderScaling,
+            textScale,
+            editorBounds = new { x = origin.X, y = origin.Y, width = editor.Bounds.Width, height = editor.Bounds.Height },
+            editorWindowBounds = editor.TranslatePoint(default, window) is { } editorOrigin
+                ? new Rect(editorOrigin, editor.Bounds.Size) : (Rect?)null,
+            editorFramebufferBounds = FramebufferBounds(window, editor),
+            editorBorders = editor.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.IsEffectivelyVisible)
+                .Select(border => new { border.Name, border.Bounds.Width, border.Bounds.Height,
+                    brush = (border.BorderBrush as ISolidColorBrush)?.Color.ToString(),
+                    background = (border.Background as ISolidColorBrush)?.Color.ToString() }).ToArray(),
+            payloadAssemblies = PayloadIdentities()
+        }));
+        if (viewport.Width is 600 or 900)
+        {
+            var tools = window.GetNamedControl<Button>("ConfigureTools");
+            Control outline = editor.GetVisualAncestors().OfType<Border>()
+                .FirstOrDefault(border => border.Classes.Contains("field-textbox-outline")) ?? (Control)editor;
+            Vector editorOffset = scroll.Offset;
+            Require(tools.Focus(NavigationMethod.Tab), "framebuffer-resting-focus-transfer");
+            await FrameAsync(window);
+            scroll.Offset = editorOffset;
+            await FrameAsync(window);
+            var presenter = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
+                .Single(item => ReferenceEquals(item.TemplatedParent, scroll));
+            Point edge = outline.TranslatePoint(new Point(0, outline.Bounds.Height / 2), presenter)
+                ?? throw new QualificationException("framebuffer-resting-editor-detached");
+            Require(tools.IsFocused && !editor.IsFocused && outline.IsEffectivelyVisible &&
+                edge.X >= 0 && edge.X <= presenter.Bounds.Width &&
+                edge.Y >= 10 && edge.Y <= presenter.Bounds.Height - 10,
+                "framebuffer-resting-sample-outside-viewport");
+            await CaptureX11WindowAsync(window, Path.Combine(directory, name + "-rest.png"));
+            File.WriteAllText(Path.Combine(directory, name + "-rest.json"), JsonSerializer.Serialize(new
+            {
+                editorFramebufferBounds = FramebufferBounds(window, outline),
+                sampleEdge = editor.FlowDirection == FlowDirection.RightToLeft ? "right" : "left",
+                appearance = window.ActualThemeVariant.Key,
+                uiCulture = CultureInfo.CurrentUICulture.Name,
+                renderScale = window.RenderScaling,
+                textScale
+            }));
+        }
+        var correction = window.GetNamedControl<Button>("NextCorrection");
+        Control footerViewport = correction.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault() is { } scroller
+            ? scroller : window;
+        Point top = correction.TranslatePoint(default, footerViewport)
+            ?? throw new QualificationException("framebuffer-correction-detached");
+        double available = footerViewport is ScrollViewer scrollFooter ? scrollFooter.Viewport.Height : window.Bounds.Height;
+        Require(correction.IsEffectivelyVisible && correction.Bounds.Height > 0 &&
+            top.Y >= -1 && top.Y + correction.Bounds.Height <= available + 1,
+            "framebuffer-correction-clipped");
+
+        if (viewport.Width is 900 or 1440)
+        {
+            var navigation = ((DesktopShellViewModel)window.DataContext!).Navigation;
+            var split = window.GetNamedControl<SplitView>("WorkspaceSplitView");
+            var rail = window.GetNamedControl<ListBox>("SectionRail");
+            if (viewport.Width == 900)
+            {
+                Require(!navigation.IsWideRailOpen && split.DisplayMode == SplitViewDisplayMode.Overlay &&
+                    window.GetNamedControl<Button>("RailToggleButton").IsEffectivelyVisible,
+                    "framebuffer-medium-rail-overlay-unavailable");
+                navigation.ToggleNarrowRailCommand.Execute(null);
+                try
+                {
+                    await FrameAsync(window);
+                    Require(split.IsPaneOpen && rail.IsEffectivelyVisible &&
+                        rail.Bounds.Width >= DesktopNavigationViewModel.StartDockMinWidth - 1,
+                        "framebuffer-medium-rail-overlay-clipped");
+                }
+                finally
+                {
+                    if (navigation.IsNarrowRailOpen) navigation.ToggleNarrowRailCommand.Execute(null);
+                    await FrameAsync(window);
+                }
+            }
+            else
+            {
+                Require(InlineSectionRailFits(rail, scroll, split), "framebuffer-section-rail-clipped");
+                var badges = rail.GetVisualDescendants().OfType<TextBlock>().Where(text =>
+                    text.Name == "SectionHealthBadge" && text.IsEffectivelyVisible).ToArray();
+                Require(badges.Length > 0 && badges.All(badge =>
+                    badge.Bounds.Width > 0 && badge.Bounds.Height > 0 &&
+                    !string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(badge)?.GetName())),
+                    "framebuffer-section-health-badge");
+            }
+        }
+
+        if (viewport.Width == 1440)
+        {
+            var owner = Editor(window, "Owner");
+            var child = Editor(window, "Owner name");
+            var headerText = owner.GetVisualDescendants().OfType<TextBlock>().Where(text =>
+                ReferenceEquals(text.DataContext, owner.DataContext) && text.IsEffectivelyVisible &&
+                !string.IsNullOrWhiteSpace(text.Text)).ToArray();
+            Require(headerText.Length > 0 && child.IsEffectivelyVisible, "nested-protected-layout-missing");
+            Point childStart = child.TranslatePoint(default, owner)
+                ?? throw new QualificationException("nested-protected-editor-detached");
+            foreach (var text in headerText)
+            {
+                Point bottom = text.TranslatePoint(new Point(0, text.Bounds.Height), owner)
+                    ?? throw new QualificationException("nested-protected-header-detached");
+                Require(bottom.Y <= childStart.Y + 1, "nested-protected-header-overlaps-editor");
+            }
+        }
+    }
+
+    private static async Task CaptureOptionalCheckboxAsync(MainWindow window)
+    {
+        _currentStep = "framebuffer-optional-checkbox";
+        string directory = _framebufferDirectory ?? throw new InvalidOperationException();
+        var toggle = window.GetNamedControl<CheckBox>("OptionalEditors");
+        var tools = window.GetNamedControl<Button>("ConfigureTools");
+        bool? previous = toggle.IsChecked;
+        try
+        {
+            toggle.IsChecked = false;
+            Require(tools.Focus(NavigationMethod.Tab), "framebuffer-checkbox-rest-focus");
+            toggle.BringIntoView();
+            await CaptureStateAsync("medium-light-orange-checkbox-rest", focused: false);
+
+            Require(toggle.Focus(NavigationMethod.Tab), "framebuffer-checkbox-keyboard-focus");
+            toggle.BringIntoView();
+            await CaptureStateAsync("medium-light-orange-checkbox-focus", focused: true);
+        }
+        finally
+        {
+            toggle.IsChecked = previous;
+        }
+
+        async Task CaptureStateAsync(string state, bool focused)
+        {
+            await FrameAsync(window);
+            await FrameAsync(window);
+            var indicator = toggle.GetVisualDescendants().OfType<Border>().Single(item => item.Name == "CheckIndicator");
+            PixelRect indicatorBounds = FramebufferBounds(window, indicator);
+            PixelRect controlBounds = FramebufferBounds(window, toggle);
+            var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
+            var presenter = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
+                .Single(item => ReferenceEquals(item.TemplatedParent, scroll));
+            PixelRect viewport = FramebufferBounds(window, presenter);
+            Require(toggle.IsEffectivelyVisible && toggle.IsChecked == false && toggle.IsFocused == focused &&
+                indicatorBounds.Width > 0 && indicatorBounds.Height > 0 &&
+                indicatorBounds.X >= viewport.X && indicatorBounds.Right <= viewport.Right &&
+                indicatorBounds.Y >= viewport.Y && indicatorBounds.Bottom <= viewport.Bottom,
+                "framebuffer-checkbox-indicator-outside-viewport");
+            await CaptureX11WindowAsync(window, Path.Combine(directory, state + ".png"));
+            File.WriteAllText(Path.Combine(directory, state + ".json"), JsonSerializer.Serialize(new
+            {
+                indicatorBounds, controlBounds, viewport, focused,
+                appearance = window.ActualThemeVariant.Key,
+                accentIndex = ((App)Application.Current!).Appearance.AccentIndex,
+                uiCulture = CultureInfo.CurrentUICulture.Name,
+                renderScale = window.RenderScaling,
+                textScale = toggle.FontSize / 14d,
+                payloadAssemblies = PayloadIdentities()
+            }));
+        }
+    }
+
+    private static async Task CaptureDocumentDrawerAsync(MainWindow window, DesktopShellViewModel shell)
+    {
+        _currentStep = "compact-document-drawer";
+        string directory = _framebufferDirectory ?? throw new InvalidOperationException();
+        ((App)Application.Current!).Appearance.AppearanceIndex = 2;
+        window.Resources["WorkspaceTextSize"] = 28d;
+        window.Resources["WorkspaceHeadingSize"] = 48d;
+        window.Resources["WorkspaceTitleSize"] = 52d;
+        await ResizeAsync(window, new Size(600, 540));
+        await WaitForCompactStageRailAsync(window);
+        shell.SelectDocumentTab();
+        try
+        {
+            await FrameAsync(window);
+            var document = window.GetVisualDescendants().OfType<DocumentEditorView>().Single();
+            var source = document.GetNamedControl<TextBox>("DocumentSourceTextBox");
+            var diff = document.GetNamedControl<Border>("DocumentDiffPane");
+            var session = shell.DocumentEditor;
+            var form = shell.Workspace.Form ?? throw new QualificationException("framebuffer-document-form-missing");
+            long revision = form.InputRevision;
+            var draft = JsonNode.Parse(session.DocumentText)!.AsObject();
+            JsonObject values = draft["values"]?.AsObject() ?? (JsonObject)(draft["values"] = new JsonObject());
+            values["name"] = "Synthetic drawer draft";
+            session.DocumentText = draft.ToJsonString();
+            string exactDraft = session.DocumentText;
+            await FrameAsync(window);
+            await CaptureX11WindowAsync(window, Path.Combine(directory, "compact-document-dark-200.png"));
+            PixelRect sourceBounds = FramebufferBounds(window, source);
+            Require(source.IsEffectivelyVisible && !diff.IsEffectivelyVisible &&
+                sourceBounds.Width >= document.Bounds.Width * window.RenderScaling * 0.95 &&
+                source.Bounds.Height >= 72, "framebuffer-document-source-space");
+            var representation = document.GetNamedControl<ComboBox>("DocumentRepresentationPicker");
+            var applyMode = document.GetNamedControl<ComboBox>("DocumentApplyModePicker");
+            static bool HasSelectedLabel(ComboBox picker) => picker.SelectedItem switch
+            {
+                ComboBoxItem { Content: string label } => !string.IsNullOrWhiteSpace(label),
+                string label => !string.IsNullOrWhiteSpace(label),
+                _ => false
+            };
+            Require(HasSelectedLabel(representation) && HasSelectedLabel(applyMode),
+                "framebuffer-document-picker-selection-missing");
+            Require(session.PreviewChanges() && session.HasPreview && revision == form.InputRevision &&
+                session.PendingChanges.Any(change => change.Path == DefinitionPath.Parse("/name")),
+                "framebuffer-document-preview-committed");
+            await FrameAsync(window);
+            await CaptureX11WindowAsync(window, Path.Combine(directory, "compact-diff-dark-200.png"));
+            PixelRect diffBounds = FramebufferBounds(window, diff);
+            Require(diff.IsEffectivelyVisible && !source.IsEffectivelyVisible &&
+                diffBounds.Width >= document.Bounds.Width * window.RenderScaling * 0.95 &&
+                diff.Bounds.Height >= 72, "framebuffer-document-diff-space");
+            await ResizeAsync(window, new Size(1440, 900));
+            await WaitForInlineSectionRailAsync(window);
+            await FrameAsync(window);
+            Require(shell.Navigation.IsInlineEndDockVisible && diff.IsEffectivelyVisible && diff.Bounds.Height >= 72 &&
+                session.HasPreview && session.DocumentText == exactDraft && revision == form.InputRevision,
+                "framebuffer-inline-diff-state-lost");
+            await CaptureX11WindowAsync(window, Path.Combine(directory, "wide-inline-diff-dark-200.png"));
+            PixelRect inlineDiffBounds = FramebufferBounds(window, diff);
+            shell.SelectDocumentTab();
+            await FrameAsync(window);
+            Require(source.IsEffectivelyVisible && !diff.IsEffectivelyVisible && source.Bounds.Height >= 72 &&
+                source.Bounds.Width >= document.Bounds.Width * 0.95,
+                "framebuffer-inline-document-source-space");
+            var diffTab = window.GetNamedControl<Button>("DiffDockTab");
+            var documentSelection = window.GetNamedControl<Border>("DocumentDockSelection");
+            var diffSelection = window.GetNamedControl<Border>("DiffDockSelection");
+            Require(documentSelection.IsEffectivelyVisible && documentSelection.Bounds is { Width: > 0, Height: > 0 } &&
+                !diffSelection.IsEffectivelyVisible,
+                "framebuffer-inline-document-selection");
+            // Keep keyboard focus separate from the active-tab indicator in the specimen.
+            Require(source.Focus(NavigationMethod.Tab), "framebuffer-inline-document-focus");
+            await FrameAsync(window);
+            Require(source.IsFocused && !diffTab.IsFocused, "framebuffer-inline-document-focus-lost");
+            await CaptureX11WindowAsync(window, Path.Combine(directory, "wide-inline-document-dark-200.png"));
+            PixelRect inlineSourceBounds = FramebufferBounds(window, source);
+            await ResizeAsync(window, new Size(600, 540));
+            await WaitForCompactStageRailAsync(window);
+            Require(shell.Navigation.IsOverlayEndDockVisible && session.DocumentText == exactDraft,
+                "framebuffer-overlay-document-state-lost");
+            shell.CloseEndDock();
+            await FrameAsync(window);
+            shell.SelectDocumentTab();
+            await FrameAsync(window);
+            Require(session.DocumentText == exactDraft && revision == form.InputRevision,
+                "framebuffer-document-draft-lost-or-applied");
+            File.WriteAllText(Path.Combine(directory, "compact-diagnostics-dark-200.json"), JsonSerializer.Serialize(new
+            {
+                sourceBounds, diffBounds, inlineSourceBounds, inlineDiffBounds, uiCulture = CultureInfo.CurrentUICulture.Name,
+                renderScale = window.RenderScaling, textScale = 2, payloadAssemblies = PayloadIdentities()
+            }));
+        }
+        finally
+        {
+            shell.DocumentEditor.ReloadFromWorkspace();
+            shell.CloseEndDock();
+        }
+    }
+
+    private static PixelRect FramebufferBounds(MainWindow window, Control control)
+    {
+        PixelPoint windowOrigin = window.PointToScreen(default);
+        PixelPoint first = control.PointToScreen(default);
+        PixelPoint last = control.PointToScreen(new Point(control.Bounds.Width, control.Bounds.Height));
+        return new PixelRect(Math.Min(first.X, last.X) - windowOrigin.X, Math.Min(first.Y, last.Y) - windowOrigin.Y,
+            Math.Abs(last.X - first.X), Math.Abs(last.Y - first.Y));
+    }
+
+    private static async Task CaptureX11WindowAsync(MainWindow window, string path)
+    {
+        // A UI animation callback can run before the compositor paints the new tab.
+        window.UpdateLayout();
+        await FlushAsync();
+        var compositor = ElementComposition.GetElementVisual(window)?.Compositor
+            ?? throw new QualificationException("framebuffer-compositor-unavailable");
+        var batch = compositor.RequestCompositionBatchCommitAsync();
+        await batch.Rendered.WaitAsync(TimeSpan.FromSeconds(10));
+        if (window.TryGetPlatformHandle() is not { Handle: not 0, HandleDescriptor: "XID" } platform)
+            throw new QualificationException("framebuffer-window-missing");
+        var import = new ProcessStartInfo("magick") { UseShellExecute = false };
+        import.ArgumentList.Add("import");
+        import.ArgumentList.Add("-screen");
+        import.ArgumentList.Add("-window");
+        import.ArgumentList.Add(platform.Handle.ToInt64().ToString(CultureInfo.InvariantCulture));
+        import.ArgumentList.Add(path);
+        using var process = Process.Start(import) ?? throw new QualificationException("framebuffer-capture-unavailable");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited) process.Kill();
+            throw new QualificationException("framebuffer-capture-timeout");
+        }
+        Require(process.ExitCode == 0, "framebuffer-capture-failed");
+    }
+
+    private static async Task WaitForCompactStageRailAsync(MainWindow window)
+    {
+        var rail = window.GetNamedControl<SukiSideMenu>("StageRail");
+        bool Collapsed() => !rail.IsMenuExpanded && rail.Bounds.Width is > 0 and <= 64;
+        long start = Stopwatch.GetTimestamp();
+        // Client resize precedes the stage menu's width transition.
+        while (!Collapsed() && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(2))
+            await FrameAsync(window);
+        Require(Collapsed(), "responsive-stage-rail-did-not-collapse");
+        await FrameAsync(window);
+    }
+
+    private static async Task WaitForInlineSectionRailAsync(MainWindow window)
+    {
+        var rail = window.GetNamedControl<ListBox>("SectionRail");
+        var editor = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
+        var split = window.GetNamedControl<SplitView>("WorkspaceSplitView");
+        long start = Stopwatch.GetTimestamp();
+        // Resized reports the client size before the pane finishes its transition.
+        // Wait for the measured predicate on a frame, rather than delaying by a guessed duration.
+        while (!InlineSectionRailFits(rail, editor, split) && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(2))
+            await FrameAsync(window);
+        Require(InlineSectionRailFits(rail, editor, split), "framebuffer-inline-rail-did-not-settle");
+    }
+
+    private static bool InlineSectionRailFits(Control rail, Control editor, SplitView split)
+    {
+        static (int Left, int Right) HorizontalPixels(Control control)
+        {
+            int start = control.PointToScreen(default).X;
+            int end = control.PointToScreen(new Point(control.Bounds.Width, 0)).X;
+            return (Math.Min(start, end), Math.Max(start, end));
+        }
+
+        if (!split.IsPaneOpen || split.DisplayMode != SplitViewDisplayMode.Inline || !rail.IsEffectivelyVisible)
+            return false;
+
+        var (railLeft, railRight) = HorizontalPixels(rail);
+        var (editorLeft, editorRight) = HorizontalPixels(editor);
+        var (splitLeft, splitRight) = HorizontalPixels(split);
+        return rail.Bounds.Width >= DesktopNavigationViewModel.StartDockMinWidth - 1 &&
+            railLeft >= splitLeft - 1 && railRight <= splitRight + 1 &&
+            (railRight <= editorLeft + 1 || editorRight <= railLeft + 1);
     }
 
     private static async Task ResizeAsync(MainWindow window, Size size)

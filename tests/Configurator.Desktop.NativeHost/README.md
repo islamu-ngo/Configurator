@@ -4,14 +4,25 @@ Phase13 source adds three required guards to the existing thirty. The executable
 requires exactly `--minimum-expected-checks 33` and completion of the entire
 named set. No previous guard is removed.
 
+- `D01-offline-intake` also checks that the active Open workspace card, short
+  digest, Copy action and Continue action fit within the native viewport.
+  Continuing retains the same admitted workspace. Framebuffer runs capture
+  the card as `open-active-workspace.png` in each locale.
 - `D31-profile-library-custody`: real `NativeProfileContainerCodec` seal/open,
   blind inspection refusal, secret-stripped comparison and protected local store.
 - `D32-profile-controls-focus`: rendered password and confirmation masking,
   deliberate Open click, credential retirement and focus, nonempty retained
   slots, ordinary snapshot and visible text/editor/automation disclosure checks.
   It visits Open and Settings/Privacy using the real profile views, verifies
-  that Review does not expose credential controls, and approves the rendered
+  that leaving Settings clears unsubmitted credentials and that Review does
+  not expose credential controls, and approves the rendered
   discard prompt when opening the saved profile would replace a dirty workspace.
+  It also saves an encrypted revision from Settings, selects the named
+  portable recipient for the freshly listed revision, and checks that Settings
+  displays `VerifiedForSnapshot`, clears the passphrase, and restores focus.
+  It also opens and cancels the managed X11 folder chooser and checks that
+  the previously entered directory stays selected. The separate packaged
+  smoke tests Escape; nonlocal results are tested at the storage boundary.
 - `D33-profile-protected-target`: held secret composition through the native
   protected writer, exact synthetic output, owner-only permissions and
   create-only conflict without replacement.
@@ -43,7 +54,40 @@ counts, not executed evidence. The parent must inspect the rendered PNGs for
 clipping, overlap, focus visibility, RTL layout and masking. Capture metadata
 contains no textbox values.
 
+For focused field readability, use `--framebuffer-directory` **instead of**
+`--capture-directory` in the full 33-check run. This captures the actual X11
+window during D27 using ImageMagick (`magick` on `PATH`). Use a private Xvfb
+session with a framebuffer of at least 1480×940 and an empty output directory
+per culture. The three captures pair 600×540 Dark with 200% text, 900×700
+Light with 150% text, and 1440×900 System with 100% text. JSON records the
+resolved theme, viewport, editor bounds, text scale, and assembly hashes
+without recording the editor value. Use only synthetic fixtures; these images
+are local visual evidence, not an assistive-technology result. At 600×540 and
+900×700 the harness also captures `-rest.png` after transferring focus to
+Configure tools. Focus transfer can change the scroll offset, so use the
+framebuffer bounds in each image's own JSON when comparing the same edge.
+A 600×540 resize must reach the collapsed stage rail before measurement:
+the client resize event arrives sooner than the rail's width transition.
+A color configured in the theme is not proof that the native template paints it.
+The compact Dark/200% run also uses X11 Tab and Page Down to focus and scroll
+overflowing footer status. The footer capture and JSON record the visible
+focus outline, viewport bounds, and before/after scroll offsets. A separate
+pointer check opens each of the three context selectors with a native click
+without first scrolling the header; Escape closes each popup. It also
+captures the Document and Diff tabs separately.
+It checks that each active pane gets the drawer's width, Preview leaves the
+workspace revision unchanged, and closing and reopening preserves the draft.
+The medium Light/150% run also captures the unchecked Optional Editors
+checkbox with the Orange accent, at rest and with keyboard focus. Its JSON
+records the indicator and control bounds for sampling the painted outline
+and adjacent surfaces.
+
 ## Scoped profile checks
+
+`D33-profile-protected-target` drives the rendered Review Prepare and Save
+actions for a blind profile. Prepare must not write or expose a preview; Save
+must report a protected installation, then report `TargetExists` on a new
+attempt without changing the original file.
 
 Earlier full runs failed `D27-responsive-scale-focus` in the rail, compact
 settings and inspector controls. The retained logs are

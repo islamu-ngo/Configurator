@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Configurator.Artifacts;
 using Configurator.Artifacts.Profiles;
 using Configurator.Core.Profiles;
 using Configurator.Desktop.ViewModels;
@@ -145,6 +146,20 @@ internal static partial class Program
                 Require(password.PasswordChar != '\0' && password.Focus(), "profile-stage-masking-focus");
                 await FlushAsync();
                 Require(password.IsFocused, "profile-stage-focus");
+                var mode = view.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(label => label.IsEffectivelyVisible).Select(label => label.Text).ToArray();
+                Require(mode.Contains(shell.Workspace.Strings["ProfileModeImportUpgradeOnly"]) &&
+                    !mode.Contains(nameof(ProfileProtectionMode.ImportUpgradeOnly)), "profile-mode-description");
+                var retained = view.GetNamedControl<ListBox>("ProfileRetainedSlots");
+                var retainedText = retained.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(label => label.IsEffectivelyVisible).Select(label => label.Text).ToArray();
+                Require(retainedText.Contains(shell.Profiles.RetainedSlots.Single().Path) &&
+                    retainedText.Contains(shell.Workspace.Strings["ProfileSlotHeld"]) &&
+                    !mode.Any(text => text is not null &&
+                        (text.StartsWith("BlindSecretSlot {", StringComparison.Ordinal) ||
+                         text.StartsWith("ProfileDeltaSummary {", StringComparison.Ordinal) ||
+                         text.StartsWith("DefinitionSchemaDelta {", StringComparison.Ordinal))),
+                    "profile-findings-rendering");
             }
             else
             {
@@ -164,11 +179,37 @@ internal static partial class Program
             }
             await CaptureAsync(window, "profile-" + stage + "-held");
         }
+        confirmation = view.GetNamedControl<TextBox>("ProfileConfirmation");
+        Require(confirmation.IsEffectivelyVisible && password.IsEffectivelyVisible, "profile-settings-entry-unavailable");
+        password.Text = passphrase;
+        confirmation.Text = passphrase;
+        shell.Navigation.ConfigureCommand.Execute(null);
+        await FlushAsync();
+        Require(string.IsNullOrEmpty(password.Text) && string.IsNullOrEmpty(confirmation.Text),
+            "profile-settings-hide-retained-credentials");
+
+        shell.Navigation.SettingsCommand.Execute(null);
+        shell.Navigation.SelectedSettingsSection = shell.Navigation.SettingsSections.Single(
+            section => section.Id == DesktopSettingsSectionId.PrivacyAndHost);
+        view = await ProfileViewAsync(window);
+        string recoveryDirectory = Path.Combine(storeDirectory, "recovery");
+        Directory.CreateDirectory(recoveryDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await VerifySavedProfileRecoveryAsync(view, shell, recoveryDirectory, passphrase);
         Pass();
 
         _currentCheck = "D33-profile-protected-target";
         string target = Path.Combine(directory, "profile-target.json");
-        await shell.Profiles.SaveTargetAsync("config", directory, "profile-target.json");
+        Review(window, shell);
+        shell.Publisher.OutputDirectory = directory;
+        shell.Publisher.FileName = "profile-target.json";
+        Require(!window.GetNamedControl<Button>("SaveSelection").IsEffectivelyEnabled,
+            "profile-target-save-before-prepare");
+        await PrepareBundleAsync(window, shell);
+        Require(shell.Publisher.CanSaveSelection && !File.Exists(target) && shell.Publisher.Preparation is null,
+            "profile-target-prepare-wrote-or-exposed-output");
+        await SaveProfileReviewOutputAsync();
+        Require(shell.Publisher.LatestPublication is { IsSettled: true } installed &&
+            installed.Outcomes.Single().Result is { Succeeded: true }, "profile-target-installation-unreported");
         Require(File.Exists(target), "profile-target-missing");
         using (JsonDocument result = JsonDocument.Parse(await File.ReadAllBytesAsync(target)))
             Require(result.RootElement.GetProperty("token").GetString() == secret, "profile-target-value");
@@ -177,13 +218,26 @@ internal static partial class Program
         byte[] original = await File.ReadAllBytesAsync(target);
         try
         {
-            await shell.Profiles.SaveTargetAsync("config", directory, "profile-target.json");
+            await PrepareBundleAsync(window, shell);
+            Require(shell.Publisher.CanSaveSelection, "profile-target-reprepare");
+            await SaveProfileReviewOutputAsync();
             Require((await File.ReadAllBytesAsync(target)).AsSpan().SequenceEqual(original), "profile-target-overwritten");
-            Require(shell.Profiles.Status.Contains("TargetExists", StringComparison.Ordinal), "profile-target-conflict-unreported");
+            Require(shell.Publisher.LatestPublication is { IsSettled: true } conflict &&
+                conflict.Outcomes.Single().Result is { Status: ProtectedArtifactStatus.TargetExists },
+                "profile-target-conflict-unreported");
         }
         finally { CryptographicOperations.ZeroMemory(original); }
         await CaptureAsync(window, "profile-protected-target");
         Pass();
+
+        async Task SaveProfileReviewOutputAsync()
+        {
+            // Readiness is consumed before the writer starts; only command
+            // settlement proves the physical receipt is available.
+            Click(window.GetNamedControl<Button>("SaveSelection"));
+            await shell.Publisher.SaveSelectionCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
+            await FlushAsync();
+        }
     }
 
     // Intentional reset between independent synthetic scenarios. D32 exercises the real
