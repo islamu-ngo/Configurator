@@ -276,7 +276,7 @@ dotnet build tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHo
 dotnet run --project tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --configuration Release --no-build -- --expected-rid linux-x64 --minimum-expected-checks 33
 ```
 
-Its exact thirty-name set preserves the original twenty-four guards, including
+Its exact 33-name set preserves the original twenty-four guards, including
 shared editing, typed maps/variants, import comparison and secret generation.
 The generation scenario exercises rendered generation, validation correction,
 reveal, explicit clipboard transfer and separate generated-password dismissal.
@@ -285,11 +285,24 @@ selection and eligible destination refresh.
 `D23-root-map-literal-controls` and `D24-root-variant-retirement` retain root
 editing and retirement checks. D25-D30 cover appearance/contrast, guided root
 correction, responsive text/focus, collection identity, metadata-only discovery
-and selected-output review. Completion requires exact name-set equality.
+and selected-output review. D31–D33 cover profile library custody, profile
+controls and focus, and protected profile output. Completion requires exact
+name-set equality.
 The count is the actual required name set,
 not a claim that the current source has passed native qualification.
 Parent-owned startup cohorts use
 `CONFIGURATOR_NATIVE_UI_CULTURE=en` and `CONFIGURATOR_NATIVE_UI_CULTURE=ar`.
+For settled X11 pixels, use `--framebuffer-directory` with a private display
+as described in the [NativeHost README](tests/Configurator.Desktop.NativeHost/README.md).
+Compare the exact guard inventory across both locales, not just the totals.
+D01 checks that the active Open workspace card and its actions fit the native
+viewport, and that Continue preserves the admitted workspace. D32 cancels
+the managed X11 folder chooser without changing the selected directory, then
+verifies recovery of the exact stored copy. Nonlocal folder selection is
+covered at the storage-service boundary, not in the chooser.
+Keep the NativeHost assembly identities separate from the private executable
+digest and individual packaged smoke results; rebuilding either does not
+refresh the other's receipt.
 The scenarios reject missing/wrong native backend,
 failed checks and incomplete counts. It does not qualify manual native dialogs,
 assistive technology, a published payload or installers; those require separate

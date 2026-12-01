@@ -34,13 +34,15 @@ host with its own fixed content. Neither receives secret editor state.
 ## Encrypted local profile adapter
 
 `DesktopShellViewModel.Profiles` owns one `ProfileManagerViewModel`, shared by
-`ProfileWorkspaceView` disclosures in Open, Review and Privacy settings. The
+profile views in Open and Privacy settings. The
 manager retains only safe projections, selected revision metadata and a trusted
 recovery reference from successful installation. `DefinitionFormModel` remains
 the sole retained-profile custodian. English/Arabic resources describe all four
 modes, device loss, exact-revision recovery and immutable rekey semantics;
 technical suite identifiers use Unicode direction isolation and native LTR
 containers. Passphrase controls are masked, bounded and cleared when submitted.
+The view also clears unsubmitted credentials when the stage, privacy section,
+profile entry mode, or disclosure state hides the credential surface.
 Managed strings still have no guaranteed erasure.
 
 Fresh saves use `Snapshot`, `ProfilePayloadCodec.Serialize`/`Admit` and
@@ -51,8 +53,11 @@ incomplete ordinary snapshot as a complete profile. Mode changes are disabled
 for opened profiles, and blind baseline creation is explicitly refused.
 `OpenProfileAsync` transfers native codec custody into the shared form.
 `ReplaceRetainedProfileValue` permanently retires confirmed roots.
-`PrepareProfileOutputAsync` and `WriteProfileOutputToNativeSaveAsync` compose
-directly to the protected native writer, outside ordinary preview and clipboard.
+For blind profiles, Review prepares one selected output through the form's
+`PrepareProfileOutputAsync`. The output stays in form custody until an explicit
+Save hands it to the restricted writer through `WriteProfileOutputToNativeSaveAsync`.
+The publisher records the normal physical attempt receipt without acquiring a
+preview or clipboard result.
 
 Operations join the shell's `DesktopOperation` lifetime so cancellation,
 replacement and close track physical settlement. The native store supplies
@@ -62,6 +67,11 @@ reported separately. Key lookup never invokes creation. Recovery uses
 codec without the OS lease. An unauthenticated discovery descriptor never
 creates that trust. Rekey creates a new file; historical recipients and target
 credentials remain unchanged.
+
+The profile view renders retained slots and upgrade findings with localized
+status labels and definition-declared paths. It does not render internal
+record strings or answer data. Retiring a slot still requires the original
+slot object and confirmation; the display row does not grant that authority.
 
 `DesktopProfileWorkflowTests` exercises native save/open,
 blind absence, confirmed retirement, comparison, exact-revision recovery,
@@ -73,9 +83,10 @@ Scoped NativeHost guards D31-D33 passed in English and Arabic, exercising the
 real routed Open action, credential retirement and protected output. The 180-frame
 visual matrix plus 90 refreshed Arabic frames cover three sizes and themes; the
 refresh corrects directory direction while retaining surrounding Arabic layout.
-Top/end captures do not cover every intermediate scroll position. Full NativeHost
-qualification remains blocked by the unrelated D27 text-scaling failure; actual
-keyring hosts and assistive technology remain separate gates.
+Top/end captures do not cover every intermediate scroll position. The later
+workbench runs passed the full 33-guard source cohort in each locale on
+Linux/X11, including D27. Actual keyring hosts and assistive technology
+remain separate gates.
 
 ## Guided workspace composition
 
@@ -87,12 +98,17 @@ change pages. `DefinitionFormProjection` supplies authored order and global
 required/missing/invalid/deferred progress. Root maps and variants use a neutral
 section rather than depending on ordinary field facades.
 The Open task buttons set a typed pending entry intent in `DesktopShellViewModel`.
+Configure tools exposes the same saved-profile command only when the current
+profile roster contains an encrypted revision. It does not scan, unlock, or
+change the active form; those actions remain in Open.
 After definition admission and the ordinary form-focus notification, an import
 intent opens Review and focuses file selection; no chooser or file read occurs
 from the entry button. The profile task expands its existing native controls.
 The Configure summary binds `ReadyRequired`, `TotalRequired`, `MissingRequired`
 and `InvalidCount` from the shared `WorkspaceProgressSummary` rather than
 recounting rendered controls; the localized labels remain native XAML resources.
+The section rail uses the cached `DefinitionFormProgress` per section to show
+missing and invalid counts alongside, not instead of, health and review coverage.
 Desktop view templates no longer pin local numeric font sizes for Compact rows,
 Inspector metadata, section summaries or field help. They inherit the window's
 body size, while title and heading tokens remain independently scaled.
@@ -112,7 +128,7 @@ keystrokes. In `MainWindow`, `WorkspaceSplitView` (`SplitView` switching between
 `Inline` `>= 900` logical units and `Overlay` `< 900` logical units) hosts the
 resizable Start dock (`StartDockMinWidth = 240` to `StartDockMaxWidth = 460`,
 default `StartDockDefaultWidth = 310` with keyboard/drag `StartDockSplitter` `Thumb`,
-hosting 2-line concise `SectionRail` items without repeated per-item review buttons and
+hosting concise `SectionRail` items without repeated per-item review buttons and
 `SettingsSectionRail`) alongside a resizable Tabbed End dock (`EndDockMinWidth = 300`
 to `EndDockMaxWidth = 620`, default `EndDockDefaultWidth = 360` with native `<GridSplitter>`
 `EndDockSplitter` and `Inspector (F2)`, `Document (JSON)`, and `Diff` tabs, switching automatically to
@@ -125,30 +141,46 @@ an overlay drawer when viewport `< 900` or remaining center canvas would fall be
 `StoreProjectDetailsDialog` `ⓘ` modal,
 `ArtifactPublicationView`, and `WorkspaceActionBar`) without nesting virtualization inside
 infinite `ScrollViewer` bounds. Inline `ConfigurationDiscoveryView` moves behind
-`DiscoveryOverlay` (`Ctrl+K`) and pre-field controls condense onto a compact setup strip
-so Field #1 renders above the fold at `960×800`; inline `ErrorSummaryBanner`
+`DiscoveryOverlay` (`Ctrl+K`). The Configure toolbar uses one `ConfigureTools`
+menu for layout, diagnostics, naming, history, and guided steps. The section
+rail toggle remains direct where needed. The toolbar measures complete rows
+instead of cropping vertically; it is also the fallback focus destination
+when closing diagnostics. Inline `ErrorSummaryBanner`
 (`ErrorSummaryItems`), `F7`, `F8`, and `F9` route focus through `ResolveNextActionableTarget`
-without ejecting `ConfigureLayoutMode`. Field headers in `FieldTemplates.axaml` use a
+without ejecting `ConfigureLayoutMode`. A field reveal clears the section filter
+only when its target section does not match that filter. Field headers in `FieldTemplates.axaml` use a
 3 px semantic border (`Border.field-row` using SukiUI-backed theme brushes),
 minority `Required` pills (and
 `SectionAllFieldsRequired` header notices when multi-field sections are 100% required), a
 single section-header `SectionReviewButton`, and a condensed secondary metadata line.
 The Store card measures identity and action rows separately to keep package IDs on
 one line. The workspace action bar suppresses configuration actions outside
-Configure without suppressing status or close feedback. Navigation owns one
+Configure without suppressing status or close feedback. The action and close
+controls measure outside the bounded status scroll area so a longer status
+cannot cut through the correction action. Navigation owns one
 diagnostics selection and one close action. Source and diff each use the full
 dock width; Preview selects Diff, and the document session still owns Apply
 authority. Closing or resizing the dock does not discard an unapplied draft.
-Group descriptions measure outside the expander
-header and the collapsed choice display does not repeat the selected choice's help.
+The shell status owns current operation feedback. Each status change retires
+the previous transient toast before optionally showing a new fixed message
+on wide windows. Publication receipts remain separate from transient feedback.
+In overlay mode, the stage header and footer yield their rows to the dock.
+The persistent action bar keeps commands outside its status scroller. That
+scroller joins the tab order only when its vertical content overflows and uses
+the pinned ScrollViewer's keyboard handling; it does not scroll the workspace.
+A window close request dismisses the overlay before entering close settlement,
+so any pending-write decision remains visible and focusable.
+Group descriptions measure outside the expander header. Nested object, list,
+map, and variant fields also keep their title, help, and actions in the measured
+field header, separate from the disclosure control and its children. The
+collapsed choice display does not repeat the selected choice's help.
 `DesktopShellViewModel.StatusDisplay` maps machine codes (`inputs-changed`,
 `import-ready`, etc.) strictly to localized UI strings, `WireKeyCopiedStatus` is
 localized in EN/AR, and `OptionalEditors` drops unparsed `_` mnemonics from
 `<TextBlock>` rendering. A compact fixed header keeps stage navigation (`Open`,
 `Configure`, `Review outputs`, `Settings`) alongside direct session selectors
-(`Appearance`, `AccentSelector`, `DefinitionLocale`), while `SettingsWorkspaceView` renders a
-top-left `ReturnToConfigurationButton` (`CanReturnToConfiguration`, `ReturnToConfigurationCommand`)
-when a workspace is loaded without discarding answers or secrets. `WorkspaceScroll` scrolls
+(`Appearance`, `AccentSelector`, `DefinitionLocale`). The same stage rail
+returns from Settings to Configure without discarding answers or secrets. `WorkspaceScroll` scrolls
 the active body independently of the left sidebar's own vertical scrollbar.
 `DesktopSettingsSection` exposes Appearance, Language & Locale, Keyboard &
 dialogs, and Privacy & host output. The header and Settings project the same
@@ -372,6 +404,13 @@ publishing the modal result. This does not guarantee process-wide memory
 erasure or control OS clipboard history.
 
 In **Review outputs** (`ArtifactPublicationView`), `ReviewPrepareCard` separates validation, readiness, and preparation (`PrepareSelection`) from `CreateOnlySaveCard` (`SaveSelection`) so create-only native writes cannot be conflated with bundle staging. The pending indicator follows the existing writer operation; the receipt remains authoritative for pending, partial and verified results.
+The previous-attempts projection excludes the active or latest receipt shown
+under Publication facts. This avoids rendering a receipt twice without changing
+the bounded history or how an attempt settles.
+Review offers discard only for retained preparation when no operation is
+active. It offers cancellation only for a current Prepare or Save operation.
+The cancellation request retires preparation immediately but does not settle
+an in-flight writer or erase its physical receipt.
 
 `ArtifactPublisherViewModel.Artifacts` uses the form's current eligible outputs.
 Input changes reconcile single and bundle selections before their next use,
@@ -728,17 +767,34 @@ history, and immutable strings cannot promise complete memory erasure.
 
 ## Native qualification
 
-The current executable requires thirty distinct names (`D01` through `D30`): the twenty-two
+The current executable requires 33 distinct names: the earlier twenty-two
 guards below plus `D23-root-map-literal-controls`,
 `D24-root-variant-retirement`, `D25-appearance-preference`,
 `D26-guided-root-correction`, `D27-responsive-scale-focus`,
 `D28-collection-page-identity`, `D29-private-metadata-discovery`, and
-`D30-selected-output-review`. The root map guard exercises literal keys, exact
+`D30-selected-output-review`, `D31-profile-library-custody`,
+`D32-profile-controls-focus`, and `D33-profile-protected-target`. The root map guard exercises literal keys, exact
 typed integer/null output, create-only protected publication, reset, comparison
 and deliberate import through the rendered controls. The branch guard checks
 replacement, retired callbacks, masking and correction focus; `D25`–`D30` cover
 session appearance transitions, root correction focus, responsive layout scale,
 collection paging identity, private metadata exclusion, and selected-output review.
+
+Use `--framebuffer-directory` as described in the
+[NativeHost README](../../tests/Configurator.Desktop.NativeHost/README.md) to
+capture the painted X11 window after a compositor render batch. The synthetic
+specimens cover English and Arabic, enlarged text, checked geometry, and
+resting and focused contrast. Source-built NativeHost runs, private package
+smoke tests, and independent operator or assistive-technology qualification
+are separate receipts.
+
+The Linux/X11 profile guard also drives Settings' save and recovery controls.
+It lists the newly saved encrypted revision, selects its named portable method,
+and checks that Settings displays the verified snapshot state, retires the
+credential, and returns focus to the passphrase field. Before saving, the
+guard opens the real managed X11 chooser and checks that its Cancel action
+leaves the manual directory unchanged. A separate packaged smoke exercises
+Escape; nonlocal folder refusal is covered at the storage-service boundary.
 
 On 2026-11-05 the Release NativeHost build and all 24 guards passed separately
 in English and Arabic on Linux x64/X11 after the import-review extraction.

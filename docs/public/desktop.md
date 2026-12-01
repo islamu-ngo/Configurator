@@ -70,23 +70,45 @@ Each Store card gives the application ID its own line and keeps the full ID
 in **Project details** alongside attribution, outputs, and digests. Choose
 **Configure** to use the definition or **Explore schema** to inspect it first.
 Workspace validation actions belong to **Configure**, not **Open**.
+Configure's bottom bar keeps its actions visible when the feedback below
+them needs to scroll. When status details overflow, use Tab to focus them
+and Page Up or Page Down to scroll without moving the workspace.
 To import an existing configuration or open a saved profile, first choose the
 matching definition. A failed load leaves your current workspace in place.
 Switching away from unsaved changes requires confirmation.
-**Configure** pairs a single-row Configure Ribbon over two continuous/stepped Presentation layouts (**Section by section** and virtualized **All sections**, sharing live reactive editors without a duplicate table fork) with a resizable **Start section rail** (`240–460` logical units, default `310`, dragged via splitter or keyboard arrow keys without repeated per-item review buttons), a resizable **Tabbed End dock** (**Inspector (`F2`)** | **Document (`Ctrl + Shift + E` JSON/`.env` diff)**, `300–620` logical units, default `360`, falling back cleanly to overlay mode below `900` logical units or when center width would fall below `420` units), inline **Error summary** banners (`F7` next issue, `F8` next required setting, `F9` next unreviewed section), a keyboard-driven **Find / Commands** popover (`Ctrl + K`), minority `Required` pills with 3 px `inline-start` semantic stripes (and single header section-review toggle and universal-required notice), and metadata-only schema inspection that never displays supplied answers or secrets.
+When the profile list contains an encrypted saved revision, **Configure tools**
+also offers **Open a saved profile**. It takes you to Open without replacing
+your current workspace.
+In **Configure**, open **Configure tools** to switch between **Section by section** and **All sections**, open the document or Inspector, change naming, or use edit history. Both layouts edit the same live workspace. The resizable **Start section rail** supports dragging or keyboard arrows (`240–460` logical units, default `310`). The diagnostics dock is also resizable (`300–620` units, default `360`) and becomes an overlay when there is not enough space. Use `F7` for the next issue, `F8` for the next required setting, `F9` for the next unreviewed section, or `Ctrl+K` to find a setting or command. The Inspector shows schema metadata, not supplied answers or secrets.
 The required-work summary shows ready and total required counts from the
 current selected scope, placing Field #1 directly above the fold at `960×800`. Switching layouts or pages does not create a second answer set.
+Jumping to a field resets the section filter to **All sections** only if
+the current filter would exclude that field's section.
+The section rail's status badge lists missing required and invalid counts
+when a section has either kind of issue. Marking a section reviewed does not
+clear those counts.
 Window text scaling also reaches section summaries, unified All-sections rows, field help and
 Inspector details; those controls follow the application's text size setting.
 Diagnostics offers separate **Inspector**, **Document (JSON)**, and **Diff**
 tabs. Previewing switches to **Diff** without applying changes. Closing
 diagnostics and reopening it preserves an unapplied document draft.
+On a narrow window, diagnostics temporarily replaces the workspace header
+and action bar to give the active pane more room. Close diagnostics to return
+to those controls.
+In nested fields, use **Group contents** to expand or collapse child editors.
+The group title, help, and field actions stay visible when it is collapsed.
 **Review outputs** separates step **1. Review & prepare outputs** from step **2. Deliberate create-only save**.
+Use **Discard prepared outputs** to retire an unused preparation without
+changing answers or files. During Prepare or Save, **Request cancellation**
+does not undo a file that was already created. Check **Publication facts**
+for the outcome.
+Use the current status and publication facts to check the save outcome. A new
+status dismisses earlier notifications, so a validation success does not
+remain on screen alongside a later save conflict.
 **Settings** provides a dedicated left-sidebar workspace organized into sections
 (**Appearance**, **Language & Locale**, **Keyboard & Shortcuts**, and
-**Privacy & Host**) with a top-left **← Return to configuration** button when a workspace is loaded, switching back without discarding active answers or secret consent.
-If the return button had keyboard focus, focus moves to **Configure** in the
-stage rail.
+**Privacy & Host**). Use **Configure** in the stage rail to return without
+discarding active answers or secret consent.
 The header and **Settings → Appearance** share **System**, **Light**, and
 **Dark** modes and four built-in accents. The header also has the definition
 locale selector. The top header stays fixed while only the active stage body
@@ -121,6 +143,9 @@ After a verified native save, Review outputs shows task progress and any
 authored next tasks. A partial bundle records only the files whose installation
 was verified. Physical receipts separately retain failed, unverified and unknown
 outcomes, even if answers changed or another definition replaced the workspace.
+**Publication facts** shows the active or most recent attempt. Once a new
+attempt takes its place, find the older receipt under **Previous publication
+attempts**.
 A single task or simultaneous outputs do not create companion-task prompts.
 
 Choosing a task with reusable values opens a checklist before changing answers.
@@ -415,13 +440,14 @@ again using fresh destinations.
 ## Local Profiles And Key Custody
 
 > [!NOTE]
-The **Local profiles and recovery** disclosure is available in Open, Review and
-Settings under Privacy &amp; Host. Enter an absolute private profile
-directory and list its immutable revisions. Discovery is unverified; opening
-authenticates the selected encrypted revision against the currently admitted
-definition. Choose one recipient index for each attempt. Enable the configured
-OS keyring recipient explicitly, or enter the portable passphrase with device
-access disabled. A failed lookup never creates a key or tries another recipient.
+Set an absolute private profile directory in **Settings → Privacy &amp; Host**.
+Use **Open → Saved profile** to list and open immutable revisions. Listing does
+not verify a revision; opening authenticates it against the currently admitted
+definition. Choose one named method for each attempt: **Device key (OS keyring)**
+or a **Portable passphrase** choice. A failed lookup never creates a key or tries
+another recipient.
+Leaving the profile view or collapsing it clears any unsubmitted passphrase
+and confirmation. This does not change the stored revision or active answers.
 
 For a fresh workspace, choose one of the four modes. Confirm a new portable
 passphrase exactly; it needs at least 15 Unicode characters. Creating a device
@@ -429,13 +455,17 @@ recipient is a separate explicit action. Saving with only that recipient require
 the displayed loss acknowledgement. An opened encrypted profile preserves its
 mode when saved with fresh encryption and a new snapshot identity.
 
-Blind retained fields show only coordinates and eligibility. Confirm retirement
+Blind retained fields show only declared paths and whether the field is still
+retained. Confirm retirement
 of a selected field before entering its replacement in Configure; undo cannot
-recover the retired value. Review shows advisory field and schema changes.
-To produce an upgraded target file, select the artifact and destination in Review,
-then use **Compose retained values and save selected target output directly**.
-This route uses the restricted native writer without an ordinary preview or copy.
-Ordinary unencrypted target output continues through Review's existing actions.
+recover the retired value. The profile view shows advisory field and schema
+findings without displaying answers.
+To produce an upgraded target file from a blind profile, select one output and
+its destination in **Review**, choose **Prepare selected outputs**, and then
+**Save prepared outputs**. Preparation checks the retained values without
+displaying them or writing a file. Save uses the restricted native writer and
+reports the attempt in Review without making the output available for preview
+or copy.
 
 After saving, list and select that exact revision and check its portable recipient
 alone. Verification uses no device key and covers only the saved ciphertext
