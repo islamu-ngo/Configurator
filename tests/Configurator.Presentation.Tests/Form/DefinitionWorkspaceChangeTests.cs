@@ -51,6 +51,38 @@ public sealed class DefinitionWorkspaceChangeTests
     }
 
     [Test]
+    public async Task FailedAndStaleComparisonsPreserveTheAdoptedBaselineAndLocalEdit()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await AdoptProfile(form);
+        form.EditValue(["name"], "local-edit");
+        long editedRevision = form.InputRevision;
+
+        DefinitionImportComparisonResult failed = await form.CompareAsync("config",
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("{"u8.ToArray()));
+        await Assert.That(failed.Succeeded).IsFalse();
+        await Assert.That(form.InputRevision).IsEqualTo(editedRevision);
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity"]);
+
+        var heldRead = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<DefinitionImportComparisonResult> pending = form.CompareAsync("config", _ => heldRead.Task);
+        await Assert.That(form.SetValue(["port"], JsonSerializer.SerializeToElement(8443))).IsTrue();
+        long winningRevision = form.InputRevision;
+        heldRead.SetResult("""{"name":"late-source","port":8080}"""u8.ToArray());
+
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That(form.InputRevision).IsEqualTo(winningRevision);
+        await Assert.That(form.ReadValue(["name"])?.GetString()).IsEqualTo("local-edit");
+        await Assert.That(form.ReadValue(["port"])?.GetInt32()).IsEqualTo(8443);
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity", "network"]);
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity"]);
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.ReadValue(["name"])?.GetString()).IsEqualTo("admitted-name");
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+    }
+
+    [Test]
     public async Task InvalidDraftAndOmissionCountUntilUndone()
     {
         using var form = new DefinitionFormModel(Definition());

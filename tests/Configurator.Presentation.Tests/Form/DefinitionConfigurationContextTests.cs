@@ -33,6 +33,21 @@ public sealed class DefinitionConfigurationContextTests
     }
 
     [Test]
+    public async Task SwitchingDeploymentContextIsDirtyUntilUndone()
+    {
+        using var form = new DefinitionFormModel(Definition());
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.Projection.HasChanges).IsTrue();
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("all");
+        await Assert.That(form.Projection.HasChanges).IsFalse();
+        await Assert.That(form.Redo()).IsTrue();
+        await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("dashboard");
+        await Assert.That(form.Projection.HasChanges).IsTrue();
+    }
+
+    [Test]
     public async Task ScopedRequiredWorkDoesNotIncludeAnotherRecipientsMissingSecret()
     {
         using var form = new DefinitionFormModel(Definition());

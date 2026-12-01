@@ -72,6 +72,26 @@ public sealed class ProfileRecoveryTests
         using var original = new StoreDirectory();
         using var copied = new StoreDirectory();
         ProfileRevisionDescriptor revision = await Save(original.Store, sealedProfile);
+        var choices = await ProfileRecipientRoster.ReadAsync(original.Store, revision);
+        var device = choices.Single(choice => choice.Method == ProfileRecipientMethod.DeviceKey);
+        var portable = choices.Single(choice => choice.Method == ProfileRecipientMethod.PortablePassphrase);
+        await Assert.That(choices.Count).IsEqualTo(2);
+        await Assert.That(device.Ordinal).IsEqualTo(1);
+        await Assert.That(portable.Ordinal).IsEqualTo(1);
+        int lookupsBefore = native.Lookups;
+        ProfileRecoveryException? staleDevice = null;
+        try
+        {
+            using var stale = await codec.OpenSelectedAsync(new SubstitutingReadStore(original.Store), device,
+                ReadOnlyMemory<byte>.Empty, keyring);
+        }
+        catch (ProfileRecoveryException exception) { staleDevice = exception; }
+        await Assert.That(staleDevice?.Failure).IsEqualTo(ProfileRecoveryFailure.CiphertextMismatch);
+        await Assert.That(native.Lookups).IsEqualTo(lookupsBefore);
+        using (UnlockedProfile opened = await codec.OpenSelectedAsync(original.Store, device,
+            ReadOnlyMemory<byte>.Empty, keyring))
+            await Assert.That(opened.SnapshotId).IsEqualTo(profile.SnapshotId);
+        await Assert.That(native.Lookups).IsEqualTo(lookupsBefore + 1);
         byte[] bytes = await original.Store.ReadAsync(revision);
         try
         {
@@ -82,14 +102,18 @@ public sealed class ProfileRecoveryTests
         native.LoseAll();
         using var fresh = new NativeProfileContainerCodec();
         var copiedRevision = (await copied.Store.ListAsync()).Single();
+        var copiedPortable = (await ProfileRecipientRoster.ReadAsync(copied.Store, copiedRevision))
+            .Single(choice => choice.Method == ProfileRecipientMethod.PortablePassphrase);
         OsKeyringException? unavailable = null;
         try { using var opened = await fresh.OpenNativeAsync(copied.Store, copiedRevision, 0, keyring); }
         catch (OsKeyringException exception) { unavailable = exception; }
         await Assert.That(unavailable?.Status).IsEqualTo(OsKeyringStatus.Missing);
         await Assert.That(native.Creations).IsEqualTo(1);
 
-        ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifyAsync(copied.Store, copiedRevision,
-            sealedProfile.Reference, 1, Recovery);
+        lookupsBefore = native.Lookups;
+        ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifySelectedAsync(copied.Store, copiedPortable,
+            sealedProfile.Reference, Recovery);
+        await Assert.That(native.Lookups).IsEqualTo(lookupsBefore);
         await Assert.That(result.State).IsEqualTo(ProfileRecoveryState.VerifiedForSnapshot);
         await Assert.That(result.Failure).IsEqualTo(ProfileRecoveryFailure.None);
         await Assert.That(result.Reference).IsEqualTo(sealedProfile.Reference);
@@ -517,9 +541,11 @@ public sealed class ProfileRecoveryTests
     {
         internal Dictionary<(Guid Id, OsKeyringPurpose Purpose), byte[]> Entries { get; } = [];
         internal int Creations { get; private set; }
+        internal int Lookups { get; private set; }
         internal OsKeyringStatus? Failure { get; set; }
         public async ValueTask<OsKeyringNativeResult> LookupAsync(Guid id, OsKeyringPurpose purpose, CancellationToken cancellationToken)
         {
+            Lookups++;
             await Task.Yield();
             if (Failure is { } failure) return new(failure);
             return Entries.TryGetValue((id, purpose), out byte[]? value)

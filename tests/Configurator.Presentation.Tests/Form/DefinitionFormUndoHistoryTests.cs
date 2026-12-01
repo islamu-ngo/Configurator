@@ -1,6 +1,8 @@
 namespace Configurator.Presentation.Tests;
 
 using System.Text;
+using System.Text.Json;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 
 public sealed class DefinitionFormUndoHistoryTests
@@ -42,6 +44,33 @@ public sealed class DefinitionFormUndoHistoryTests
         while (form.Undo()) undoSteps++;
         await Assert.That(undoSteps).IsEqualTo(DefinitionFormUndoHistory.MaxCapacity);
         await Assert.That(DefinitionFormUndoHistory.MaxCapacity).IsEqualTo(32);
+    }
+
+    [Test]
+    public async Task FullSequenceRetainsItsRowIdentityAcrossBoundedUndo()
+    {
+        using var form = new DefinitionFormModel(UndoDefinition());
+        const int count = CompositionLimits.DefaultSequenceEntries;
+        JsonElement endpoints = JsonSerializer.SerializeToElement(Enumerable.Repeat("endpoint", count).ToArray());
+        await Assert.That(form.SetValue(["endpoints"], endpoints)).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
+        await Assert.That(form.Undo()).IsTrue();
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
+        await Assert.That(form.Redo()).IsTrue();
+
+        IReadOnlyList<long> rows = form.GetListRowIdentities(["endpoints"]);
+        await Assert.That(rows.Count).IsEqualTo(count);
+        long lastRowId = rows[^1];
+        string[] lastRowPath = ["endpoints", (count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        for (int i = 0; i < 34; i++)
+            form.EditValue(lastRowPath, i % 2 == 0 ? "first-edit" : "second-edit");
+
+        int undoCount = 0;
+        while (form.Undo()) undoCount++;
+        await Assert.That(undoCount).IsEqualTo(32);
+        await Assert.That(form.GetListRowIdentities(["endpoints"])[^1]).IsEqualTo(lastRowId);
+        await Assert.That(form.ReadValue(lastRowPath)?.GetString()).IsEqualTo("second-edit");
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
     }
 
     [Test]
