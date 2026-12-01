@@ -2,10 +2,10 @@
 
 > **Audience:** Maintainers | Contributors | AI agents
 > **Status:** Current triage index across backlog documents (`dev/active/` is reserved for currently promoted plans)
-> **Last Verified:** 2026-11-27
-> **Review basis:** Added [`declarative-connectivity-probes.md`](declarative-connectivity-probes.md) on 2026-11-27 Europe/Brussels; baseline Group 1–5 inventory verified 2026-11-24
+> **Last Verified:** 2026-12-01 (archive routing only)
+> **Review basis:** Four archived triads reconciled against their task ledgers; no new runtime verification. Baseline Group 1–5 inventory verified 2026-11-24.
 > **Baseline Commit:** `6996800` (`main`, after Group 1 `browser-launch-readiness` Phases 1–6 archived to `dev/zarchive/`)
-> **Active Workstreams:** [`dev/active/ecosystem-dogfooding-cli-and-perf/`](../active/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-plan.md) (`Phases 1–7 implemented & locally verified 2026-11-24 — awaiting authorized commits/archival`, closing **Group 2 + Group 1 Track A**; concurrent [`dev/active/desktop-sukiui-adoption/`](../active/desktop-sukiui-adoption/) tracked independently)
+> **Archived Workstreams:** See [remaining gates from archived workstreams](#remaining-gates-from-archived-workstreams). Archival does not close verification, history or release gates.
 
 This index organizes every file in `dev/backlog/` so contributors never lose track of priority order, cross-file clusters, already-completed work, or external blockers. Most individual backlog notes predate November 2026 implementation waves (`configuration-experience-unification` Waves 1–2 and `browser-navigation-separation`) and therefore contain resolved or superseded sections alongside genuinely open deliverables.
 
@@ -28,10 +28,10 @@ Tackle open local Linux work in this dependency-driven order (**Group 1 -> Group
   5. Unified `eng/configurator/Configurator.BrowserQualification` (`Microsoft.Playwright` `1.65.1`, MIT, `97` license pairs verified, `13/13` `--self-test`), hardened unified container (`sha256:9eb64f06533d...`, `BrowserHostPolicyTests` `40/40`), live `Q01–Q16` passing **`32/32`** on Chromium & Firefox (`ValidateSupportQualification.cs` exit `0`), and `36/36` core CDP cohorts + `4/4` `1x` `QF01` passing (`96f9240`, `395b890`).
 - **Residual Open Follow-Ups (explicitly kept open):** Track A (`4x` `QF01` and extended-scale tail outliers) was empirically **closed on `2026-11-24`** inside `ecosystem-dogfooding-cli-and-perf` (`56/56` cohorts exit `0`, `8/8` `QF01` pass). Only Track B external human/hardware release gates remain open (physical screen-reader/braille `en`/`ar`, manual `200%`/`400%` zoom, physical macOS/iOS Safari, live Coolify HTTPS edge).
 
-### Group 2 — Ecosystem Dogfooding: Upstream Event `0.0.1` Delivery, Grafana Runtime Proof & CLI Maintainer Polish (`IMPLEMENTED & VERIFIED 2026-11-24 — PENDING COMMITS/ARCHIVAL`)
-- **Workstream Triad (includes Group 1 Track A `4x` performance tail):** [`dev/active/ecosystem-dogfooding-cli-and-perf/`](../active/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-plan.md) ([`tasks`](../active/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-tasks.md), [`context`](../active/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-context.md), [`I-VSD`](../../islamic-value-sensitive-design/workstreams/i-vsd-ecosystem-dogfooding-cli-and-perf.md))
+### Group 2 — Ecosystem Dogfooding: Upstream Event `0.0.1` Delivery, Grafana Runtime Proof & CLI Maintainer Polish (`ARCHIVED — HISTORY AND EXTERNAL GATES OPEN`)
+- **Archived triad (includes Group 1 Track A `4x` performance tail):** [plan](../zarchive/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-plan.md), [tasks](../zarchive/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-tasks.md), [context](../zarchive/ecosystem-dogfooding-cli-and-perf/ecosystem-dogfooding-cli-and-perf-context.md), [I-VSD](../../islamic-value-sensitive-design/workstreams/i-vsd-ecosystem-dogfooding-cli-and-perf.md).
 - **Decision & Durable Journal Records:** [`docs/internal/adr/ADR-configuration-experience-and-answer-authority.md`](../../docs/internal/adr/ADR-configuration-experience-and-answer-authority.md) (`Accepted 2026-11-24`), [`dev/_journal/domains/configuration-experiences.md`](../_journal/domains/configuration-experiences.md), [`docs/internal/releases/browser-v1-qualification.md`](../../docs/internal/releases/browser-v1-qualification.md#7-track-a-4x-performance-tail-closure-addendum-2026-11-24).
-- **Delivered (`Phases 1–7`, working tree verified; git commits awaiting explicit authorization):**
+- **Recorded local delivery (`Phases 1–7`, 2026-11-24; see the ledger for scope and exclusions):**
   1. **Browser `4x` Track A Closure:** Single-pass cooperative `DefinitionPreparationSession` + `ZeroingByteBufferWriter` + precomputed `DefinitionNode` metadata + two-phase Review hydration (`MeasureInteractiveWork.cs` `56/56` exit `0`, `QF01` `8/8` `passed: true` on rebuilt container `sha256:6f56bbed3df0...`).
   2. **Core Authoring Engines & Canonical `0.0.1` CLI:** Value-safe numeric parser coordinates (`line`/`column`/`byteOffset`), `G12` conditional & enum-choice linter, semantic `DefinitionRevisionComparison`, bounded data-only `DefinitionFixtureRunner` (`schemas/configurator-fixtures.schema.json`), clean breaking removal of `env` / `catalogue show` / `artifact open|format|export|preview` / `definition schema`, addition of `--version`, `info`, `schema list|export`, `definition describe|diff|test`, `doctor --require`, and `artifact bundle-create --draft`, regenerated CLI schema/reference/ratchets, updated portable `skills/configurator-integrate/`, and outside-checkout `CliInstalledAdoptionTests` (`421/421` CLI tests, `994/994` Core tests).
   3. **Delivery Verifier & Auditable Store Evidence:** Generic unsigned `eng/configurator/DefinitionDelivery.cs` (`D1`, `--self-test` exit `0`), `P31` bounded Store `conformance` evidence (`format-only | fixture-verified | target-runtime-verified`) in `BuildDefinitionStore.cs` (`67/67`), Presentation, and Browser Store UI (`BrowserDefinitionStoreTests` `20/20`).
@@ -61,7 +61,18 @@ Tackle open local Linux work in this dependency-driven order (**Group 1 -> Group
 
 ---
 
-## Complete 27-File & Report Inventory (Verified 2026-11-24)
+## Remaining Gates from Archived Workstreams
+
+These are follow-up notes, not promoted execution plans. Each links to its archived plan, context and task ledger.
+
+| Follow-up | Open scope |
+|---|---|
+| [Desktop SukiUI adoption](desktop-sukiui-adoption-followups.md) | `TASK-1.3` distribution clearance, RID/package and accessibility qualification, separate baseline failures and conditional history |
+| [Ecosystem dogfooding, CLI and Browser performance](ecosystem-dogfooding-cli-and-perf-followups.md) | Phase 7 recorded-history preflight, conditional Configurator/Event history, Browser Track B and external adoption evidence |
+| [Browser UI/UX polish](browser-ui-ux-polish-followups.md) | `POST-1` published Browser, `POST-2` human assistive technology, scoped exit caveats and seven conditional history packets |
+| [Desktop operator workbench](desktop-operator-workbench-followups.md) | Operator-host recovery, full visual/AT evidence, usability and performance, merge, distribution and conditional history |
+
+## Earlier Backlog & Report Inventory (Baseline 2026-11-24)
 
 ### Active & Actionable Backlog Files (`dev/backlog/*.md`)
 

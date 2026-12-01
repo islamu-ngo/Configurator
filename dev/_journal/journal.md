@@ -837,3 +837,70 @@ heading over revealing a hidden label in document flow.
 
 **Promotion Consideration**:
 - [x] Keep with pinned Desktop harness findings.
+
+### Native framebuffer evidence is separate from layout and control state
+
+Headless checks correctly reported the active diagnostics pane, but the
+X11 frame still highlighted the previous tab. A compositor render barrier
+removed stale pane images; moving focus into the source editor then confirmed
+that the incorrect highlight was not keyboard focus. A separate underline
+bound to the active pane now paints selection independently of button chrome.
+
+For native visual regressions, check geometry and state first, then capture the
+rendered X11 window and inspect the relevant pixels. For contrast, sample the
+painted outline against its adjacent surfaces; resolved brushes alone do not
+prove what a theme paints. Keep keyboard, packaged execution, and independent
+operator and assistive-technology evidence separate.
+
+See `tests/Configurator.Desktop.NativeHost/README.md` for the capture procedure.
+
+The Desktop Operator Workbench also found that the native client-size event
+can arrive before the stage rail reaches its compact width. An immediate
+measurement then reports too little room for the editor or document. Wait for
+the measured rail state with a bounded deadline, then assert the original
+visibility and minimum-height requirements. A resize event is not a layout
+barrier, and a longer fixed delay cannot prove the rail ever settled.
+
+[2026-11-30 Europe/Brussels] — Assert the admitted locale in bilingual UI tests
+
+**Context**: Desktop tests supplied an Arabic parameter while exercising keyboard correction and compact shell layout against a synthetic definition.
+
+**Symptom / Observation**: An Arabic blocker-count assertion rendered English. The old fixture admitted only English, so earlier Arabic-labelled passes had not exercised RTL.
+
+**Root Cause**: Form locale selection accepts admitted definition locales. Setting the requested locale alone did not prove selection; the bilingual fixture also needed translation metadata and canonically ordered locale keys.
+
+**Resolution**: Declare both locales and Arabic RTL in the fixture, and assert the selected locale before exercising the UI. Release Navigation passed 19/19, Layout 14/14, and eight paired English and Arabic F8 reruns passed without skips.
+
+**Why This Matters for Future Work**: A parameter name is neither a locale assertion nor native direction evidence. Check admitted locale before the behavior under test; use native frames to confirm what the renderer actually displays.
+
+**References**:
+- `src/Configurator.Core/Definitions/DefinitionAdmission.cs`
+- `tests/Configurator.Desktop.Tests/DesktopNavigationTests.cs`
+- `tests/Configurator.Desktop.Tests/Views/MainWindowLayoutTests.cs`
+
+**Promotion Consideration**:
+- [x] Stays in journal only (Desktop fixture lesson)
+
+---
+
+[2026-11-30 Europe/Brussels] — Measure action contrast while the theme changes
+
+**Context**: The Desktop Operator Workbench’s two native locale cohorts passed before visual inspection of the primary Review action.
+
+**Symptom / Observation**: The first English X11 Light frame after switching from Dark showed dark glyphs on the previous dark button fill, at 1.40:1. The resting Light frame was readable.
+
+**Root Cause**: The separately themed foreground and background did not reach the painted frame together. A guard that verifies resolved text and button geometry cannot see this mixed frame.
+
+**Resolution**: The primary action now uses one high-contrast pair through the theme switch. Both full NativeHost `--minimum-expected-checks 33 --framebuffer-directory …` runs passed; English and Arabic Light and Dark specimens measured 10.70:1 for the painted label and fill.
+
+**Why This Matters for Future Work**: Settled screenshots can pass while a reachable transition makes text unreadable. When foreground and fill can change independently, inspect both the first painted frame and the resting state.
+
+**References**:
+- `src/Configurator.Desktop/Views/WorkspaceActionBar.axaml`
+- `src/Configurator.Desktop/Resources/DesktopStyles.axaml`
+- `tests/Configurator.Desktop.NativeHost/README.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal only (Desktop paint lesson)
+
+---
