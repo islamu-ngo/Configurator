@@ -1,6 +1,7 @@
 namespace Configurator.Core.Definitions;
 
 using System.Collections.Frozen;
+using System.Text.Json;
 using Configurator.Core.Dotenv;
 
 /// <summary>
@@ -57,6 +58,80 @@ public static class DefinitionFormatValidator
         return !Validators.TryGetValue(format, out Func<string, bool>? validator) || validator(value);
     }
 
+    internal sealed record UrlOptions(FrozenSet<string>? AllowedSchemes, bool NoTrailingSlash, bool AllowNoHost)
+    {
+        internal const int MaximumSchemes = 16;
+        internal const string SchemePattern = "^[A-Za-z][A-Za-z0-9+.-]*(?![\\s\\S])";
+
+        internal static UrlOptions Read(JsonElement options, string? format)
+        {
+            if (format is not ("uri" or "http-url" or "https-url"))
+                throw new DefinitionException("constraint-context");
+            DefinitionAdmission.Only(options, "allowedSchemes", "noTrailingSlash", "allowNoHost");
+            FrozenSet<string>? schemes = null;
+            if (options.TryGetProperty("allowedSchemes", out JsonElement list))
+            {
+                if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() is < 1 or > MaximumSchemes)
+                    throw new DefinitionException("constraint-invalid");
+                var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JsonElement entry in list.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.String || entry.GetString() is not { } scheme ||
+                        !IsScheme(scheme) || !normalized.Add(scheme.ToLowerInvariant()))
+                        throw new DefinitionException("constraint-invalid");
+                }
+                schemes = normalized.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+            }
+            bool noTrailingSlash = Flag("noTrailingSlash");
+            bool allowNoHost = Flag("allowNoHost");
+            if (allowNoHost && (format != "uri" || schemes is null))
+                throw new DefinitionException("constraint-context");
+            return new(schemes, noTrailingSlash, allowNoHost);
+
+            bool Flag(string name) => options.TryGetProperty(name, out JsonElement value) ? value.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => throw new DefinitionException("constraint-invalid")
+            } : false;
+        }
+
+        internal bool IsSubsetOf(UrlOptions target) =>
+            (!target.NoTrailingSlash || NoTrailingSlash) && (target.AllowNoHost || !AllowNoHost)
+            && (target.AllowedSchemes is null || AllowedSchemes is not null && AllowedSchemes.IsSubsetOf(target.AllowedSchemes));
+
+        // The base format has already passed. Inspect only the original delimiters and raw path.
+        internal bool Accepts(string value)
+        {
+            int colon = SchemeLength(value);
+            if (colon < 0) return false;
+            ReadOnlySpan<char> scheme = value.AsSpan(0, colon);
+            if (AllowedSchemes is not null && !AllowedSchemes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(scheme))
+                return false;
+            ReadOnlySpan<char> path = Before(value.AsSpan(colon + 1), "?#");
+            bool hostOptional = AllowNoHost
+                && !scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+                && !scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+                && !scheme.Equals("ws", StringComparison.OrdinalIgnoreCase)
+                && !scheme.Equals("wss", StringComparison.OrdinalIgnoreCase)
+                && !scheme.Equals("ftp", StringComparison.OrdinalIgnoreCase);
+            if (path.StartsWith("//", StringComparison.Ordinal))
+            {
+                ReadOnlySpan<char> authority = Before(path[2..], "/");
+                if (authority.IsEmpty ? !hostOptional : !HostAndPort(authority)) return false;
+                path = path[(2 + authority.Length)..];
+            }
+            else if (!hostOptional) return false;
+            return !NoTrailingSlash || path.IsEmpty || path[^1] != '/';
+
+            static ReadOnlySpan<char> Before(ReadOnlySpan<char> text, ReadOnlySpan<char> delimiters)
+            {
+                int end = text.IndexOfAny(delimiters);
+                return end < 0 ? text : text[..end];
+            }
+        }
+    }
+
     /// <summary>Accumulates an already-verified short ASCII digit span without culture-sensitive parsing.</summary>
     private static int Number(ReadOnlySpan<char> digits)
     {
@@ -65,9 +140,11 @@ public static class DefinitionFormatValidator
         return number;
     }
 
-    private static bool Hostname(string value)
+    private static bool Hostname(string value) => Hostname(value.AsSpan());
+
+    private static bool Hostname(ReadOnlySpan<char> value)
     {
-        ReadOnlySpan<char> host = value.EndsWith('.') ? value.AsSpan(0, value.Length - 1) : value;
+        ReadOnlySpan<char> host = !value.IsEmpty && value[^1] == '.' ? value[..^1] : value;
         if (host.Length is 0 or > 253) return false;
         int labelStart = 0;
         for (int index = 0; index <= host.Length; index++)
@@ -169,10 +246,16 @@ public static class DefinitionFormatValidator
         {
             char character = value[index];
             if (character == ':') return index;
-            if (!char.IsAsciiLetterOrDigit(character) && character is not ('+' or '-' or '.')) return -1;
+            if (!IsSchemeTail(character)) return -1;
         }
         return -1;
     }
+
+    private static bool IsScheme(string value) => value.Length > 0 && char.IsAsciiLetter(value[0])
+        && value.Skip(1).All(IsSchemeTail);
+
+    private static bool IsSchemeTail(char character) =>
+        char.IsAsciiLetterOrDigit(character) || character is '+' or '-' or '.';
 
     private static bool UriCharacters(ReadOnlySpan<char> text)
     {
@@ -209,7 +292,13 @@ public static class DefinitionFormatValidator
         if (start < 0) return false;
         int stop = value.AsSpan(start).IndexOfAny("/?#");
         stop = stop < 0 ? value.Length : start + stop;
-        ReadOnlySpan<char> authority = value.AsSpan(start, stop - start);
+        if (!HostAndPort(value.AsSpan(start, stop - start))) return false;
+        end = stop;
+        return true;
+    }
+
+    private static bool HostAndPort(ReadOnlySpan<char> authority)
+    {
         if (authority.Length == 0 || authority.Contains('@')) return false;
         ReadOnlySpan<char> host = authority;
         ReadOnlySpan<char> port = [];
@@ -229,10 +318,9 @@ public static class DefinitionFormatValidator
                 port = authority[(colon + 1)..];
                 if (port.Length == 0) return false;
             }
-            if (!Hostname(host.ToString()) && !IPv4(host)) return false;
+            if (!Hostname(host) && !IPv4(host)) return false;
         }
         if (port.Length > 0 && !Port(port)) return false;
-        end = stop;
         return true;
     }
 

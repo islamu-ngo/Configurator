@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -187,6 +188,129 @@ public sealed class DefinitionFormatValidatorTests
         await Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code)).Contains("format-invalid");
         await Assert.That(string.Join("|", result.Diagnostics.Select(diagnostic => diagnostic.ToString()))).DoesNotContain(invalid);
         await Assert.That(valid.Diagnostics.Any(diagnostic => diagnostic.Code == "format-invalid")).IsFalse();
+    }
+
+    [Test]
+    [Arguments("uri", """{"allowedSchemes":["Ftp","file"],"noTrailingSlash":true}""", "FTP://ftp.example:21/a%2F?q=/#/", true)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"],"noTrailingSlash":true}""", "ftp://[::1]:65535?x=/", true)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://[::1]:65536/x", false)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://%65xample.test/x", false)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://user@example.test/x", false)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://:21/x", false)]
+    [Arguments("uri", """{"allowedSchemes":["id"],"allowNoHost":true}""", "ID:part", true)]
+    [Arguments("uri", """{"allowedSchemes":["file"],"allowNoHost":true}""", "file:///local/item", true)]
+    [Arguments("uri", """{"allowedSchemes":["file"],"allowNoHost":true,"noTrailingSlash":true}""", "file:///local/?x=ok", false)]
+    [Arguments("uri", """{"allowedSchemes":["file"]}""", "file:///local/item", false)]
+    [Arguments("uri", """{"allowedSchemes":["urn"],"allowNoHost":false}""", "urn:sample", false)]
+    [Arguments("uri", """{"allowedSchemes":["urn"],"allowNoHost":true}""", "mailto:ops@example.test", false)]
+    [Arguments("uri", """{"allowedSchemes":["https"],"allowNoHost":true}""", "https:///no-host", false)]
+    [Arguments("uri", """{"allowedSchemes":["ws"],"allowNoHost":true}""", "WS:///no-host", false)]
+    [Arguments("uri", """{"allowedSchemes":["wss"],"allowNoHost":true}""", "wss:socket", false)]
+    [Arguments("uri", """{"allowedSchemes":["ftp"],"allowNoHost":true}""", "ftp://?q=1", false)]
+    [Arguments("uri", """{"allowedSchemes":["ws","wss","ftp"],"allowNoHost":true}""", "WSS://[::1]:443/socket", true)]
+    [Arguments("uri", """{"allowedSchemes":["id"],"allowNoHost":true}""", "id:bad%XZ", false)]
+    [Arguments("http-url", """{"allowedSchemes":["HTTPS"],"noTrailingSlash":true}""", "http://example.test/x", false)]
+    [Arguments("http-url", """{"noTrailingSlash":true}""", "https://example.test:443/?x=no", false)]
+    [Arguments("http-url", """{"noTrailingSlash":true}""", "https://example.test:443#fragment/", true)]
+    [Arguments("https-url", """{"allowedSchemes":["http","https"]}""", "http://example.test/x", false)]
+    [Arguments("https-url", """{"noTrailingSlash":true}""", "https://example.test/a%2f", true)]
+    public async Task UrlOptionsInspectRawPartsAndIntersectWithBaseFormat(string format, string options, string value, bool expected)
+    {
+        Definition compiled = Compile(Field($$$"""
+            {"type":"string","format":"{{{format}}}","x-configurator":{"urlOptions":{{{options}}}}}
+            """));
+        Definition direct = DefinitionCodec.ParseJson(compiled.CanonicalBytes);
+        foreach (Definition definition in new[] { compiled, direct })
+        {
+            DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+                Answers(new JsonObject { ["endpoint"] = value }.ToJsonString()));
+            await Assert.That(result.IsReady).IsEqualTo(expected);
+            await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "format-invalid")).IsEqualTo(!expected);
+        }
+    }
+
+    [Test]
+    [Arguments("en-US")]
+    [Arguments("ar-SA")]
+    [Arguments("tr-TR")]
+    public async Task LexicalConstraintsDoNotFoldAffixesOrDependOnCulture(string cultureName)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            Definition definition = Compile(Field("""
+                {"type":"string","format":"uri","x-configurator":{"startsWith":"ID:X.","endsWith":"-01","urlOptions":{"allowedSchemes":["ID"],"allowNoHost":true}}}
+                """));
+            foreach ((string value, bool expected) in new[] { ("ID:X.item-01", true), ("id:X.item-01", false), ("ID:X.item-02", false) })
+                await Assert.That(DefinitionValidator.Validate(definition,
+                    Answers(new JsonObject { ["endpoint"] = value }.ToJsonString())).IsReady).IsEqualTo(expected);
+
+            Definition unicode = Compile(Field("""
+                {"type":"string","x-configurator":{"startsWith":"é","endsWith":"🙂"}}
+                """));
+            await Assert.That(DefinitionValidator.Validate(unicode, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsTrue();
+            await Assert.That(DefinitionValidator.Validate(unicode, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsFalse();
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Test]
+    [Arguments(64, 16, true)]
+    [Arguments(65, 16, false)]
+    [Arguments(64, 17, false)]
+    public async Task AffixScalarCountAndClosedSchemeCountAreBounded(int affixCount, int schemeCount, bool admitted)
+    {
+        string affix = string.Concat(Enumerable.Repeat("🙂", affixCount));
+        string affixField = new JsonObject
+        {
+            ["type"] = "string",
+            ["x-configurator"] = new JsonObject { ["startsWith"] = affix, ["endsWith"] = affix }
+        }.ToJsonString();
+        string urlField = new JsonObject
+        {
+            ["type"] = "string", ["format"] = "uri",
+            ["x-configurator"] = new JsonObject
+            {
+                ["urlOptions"] = new JsonObject
+                {
+                    ["allowedSchemes"] = new JsonArray(Enumerable.Range(0, schemeCount)
+                        .Select(i => (JsonNode?)JsonValue.Create("scheme" + i.ToString(CultureInfo.InvariantCulture))).ToArray())
+                }
+            }
+        }.ToJsonString();
+        await Assert.That(Failure(() => Compile(Field(affixField)))).IsEqualTo(affixCount == 65 ? "constraint-invalid" : null);
+        await Assert.That(Failure(() => Compile(Field(urlField)))).IsEqualTo(schemeCount == 17 ? "constraint-invalid" : null);
+        if (admitted)
+            await Assert.That(DefinitionValidator.Validate(Compile(Field(affixField)),
+                Answers(new JsonObject { ["endpoint"] = affix }.ToJsonString())).IsReady).IsTrue();
+    }
+
+    [Test]
+    [Arguments("""{"type":"string","x-configurator":{"StartsWith":"p"}}""", "member-unsupported")]
+    [Arguments("""{"type":"string","x-configurator":{"ends-with":"p"}}""", "member-unsupported")]
+    [Arguments("""{"type":"integer","x-configurator":{"startsWith":"p"}}""", "constraint-context")]
+    [Arguments("""{"type":"string","x-configurator":{"endsWith":""}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","x-configurator":{"startsWith":3}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","x-configurator":{"urlOptions":{"noTrailingSlash":true}}}""", "constraint-context")]
+    [Arguments("""{"type":"string","format":"hostname","x-configurator":{"urlOptions":{}}}""", "constraint-context")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allowNoHost":true}}}""", "constraint-context")]
+    [Arguments("""{"type":"string","format":"http-url","x-configurator":{"urlOptions":{"allowNoHost":true,"allowedSchemes":["http"]}}}""", "constraint-context")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"noTrailingSlash":"true"}}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allow-no-host":true}}}""", "member-unsupported")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allowedSchemes":[]}}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allowedSchemes":["https","HTTPS"]}}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allowedSchemes":["fıle"]}}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","format":"uri","x-configurator":{"urlOptions":{"allowedSchemes":["https:"]}}}""", "constraint-invalid")]
+    [Arguments("""{"type":"string","format":"https-url","examples":["https://example.test/"],"x-configurator":{"sensitivity":"public","urlOptions":{"noTrailingSlash":true}}}""", "public-value-invalid")]
+    [Arguments("""{"type":"string","examples":["svc-1"],"x-configurator":{"startsWith":"svc-"}}""", "public-value-protected")]
+    public async Task MalformedLexicalMetadataAndInvalidPublicExamplesFailAdmission(string field, string code)
+    {
+        await Assert.That(Failure(() => Compile(Field(field)))).IsEqualTo(code);
+        Definition baseline = Compile(Field("""{"type":"string"}"""));
+        JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
+        runtime["configuration"]!["properties"]!["endpoint"] = JsonNode.Parse(field);
+        await Assert.That(Failure(() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())))).IsEqualTo(code);
     }
 
     [Test]

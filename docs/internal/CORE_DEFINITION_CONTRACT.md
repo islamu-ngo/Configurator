@@ -235,7 +235,7 @@ unknown format tokens remain runtime annotations so immutable releases stay admi
 writeOnly true raises secret sensitivity.
 
 Closed `x-configurator` admits sensitivity, initialValue, suggestedValue, suggestedFrom,
-notBlank, detail, units, guidance, secret, choices, uniqueBy, applicableWhen, requiredWhen, propertyOrder,
+notBlank, startsWith, endsWith, urlOptions, detail, units, guidance, secret, choices, uniqueBy, applicableWhen, requiredWhen, propertyOrder,
 order, placeholder, defaultText, deprecationMessage, widget, rows, syntax, booleanLabels,
 itemTitlePointer and displayRawKey. `assertFormat` is retired and rejects.
 Missing sensitivity is sensitive. `uniqueBy` follows a concrete item-relative
@@ -265,6 +265,8 @@ validator. Other domains require the same scalar kind (or integer to number),
 accepted nullability, enclosing length/numeric intervals, enclosing exclusive
 bounds and compatible exact multiples. An asserted destination format requires
 the same source format; destination `notBlank` requires source `notBlank`.
+A source affix must imply each destination affix ordinally; source URL options
+must be at least as restrictive as the destination's.
 Unproven containment rejects rather than invoking a general schema solver.
 All disconnected link components participate in iterative O(V+E) cycle checking.
 The existing document/node/text/predicate budgets bound the graph.
@@ -318,6 +320,23 @@ without regular expressions or backtracking; validation emits value-free
 target acceptance. Asserted formats add no capability. The authoring compiler
 rejects unknown format tokens (`format-unsupported`); runtime admission keeps them
 as annotations for historical releases. `pattern` stays unsupported.
+
+Shared node admission parses `startsWith` and `endsWith` (1–64 Unicode
+scalars; ordinal) and closed `urlOptions` once. The validator intersects them
+with the base constraints for answers and admitted value metadata. A local
+reference overlay cannot replace an inherited lexical assertion with a
+different declaration. The inferred capabilities are `schema.literalAffixes`
+and `schema.urlOptions`; direct runtime bytes must declare the exact inferred
+set. Affix failures use `value-invalid`; URL failures use `format-invalid`.
+
+URL options apply only to `uri`, `http-url`, and `https-url`. The optional
+scheme list is normalized to an ordinal ASCII case-insensitive set of 1–16
+distinct names. When options are present, a host is required by default.
+`allowNoHost: true` requires `uri` and an explicit scheme list; `http`, `https`,
+`ws`, `wss`, and `ftp` remain subject to host/port checks even on `uri`.
+Opaque forms are validated as lexical strings, not interpreted. `noTrailingSlash`
+uses the original path ending before `?` or `#`, not a decoded or normalized URI.
+The separate credential-free public guidance URL policy is unchanged.
 
 ### Applicability across nested members
 

@@ -175,6 +175,10 @@ internal static partial class DefinitionAdmission
                 && (!from.TryGetProperty("format", out JsonElement sourceFormat)
                     || sourceFormat.GetString() != format.GetString())) return false;
             if (NotBlank(to) && !NotBlank(from)) return false;
+            if (destination.StartsWith is { } prefix && source.StartsWith?.StartsWith(prefix, StringComparison.Ordinal) != true
+                || destination.EndsWith is { } suffix && source.EndsWith?.EndsWith(suffix, StringComparison.Ordinal) != true
+                || destination.UrlOptions is { } options && source.UrlOptions?.IsSubsetOf(options) != true)
+                return false;
             return Length(from, "minLength", 0) >= Length(to, "minLength", 0)
                 && Length(from, "maxLength", int.MaxValue) <= Length(to, "maxLength", int.MaxValue);
         }

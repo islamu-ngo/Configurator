@@ -16,7 +16,7 @@ public sealed class DefinitionSourceMap
     }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> MetadataMembers = new[]
     {
-        "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "detail", "guidance", "secret",
+        "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "startsWith", "endsWith", "urlOptions", "detail", "guidance", "secret",
         "choices", "units", "uniqueBy", "applicableWhen", "requiredWhen", "propertyOrder", "order", "placeholder", "defaultText",
         "deprecationMessage", "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints"
     }.ToFrozenSet(StringComparer.Ordinal);
@@ -135,6 +135,8 @@ public sealed class DefinitionSourceMap
                     if (metadata.Entries.TryGetValue("suggestedFrom", out CompositionNode? suggestedFrom)
                         && suggestedFrom is CompositionMap suggestion)
                         FixedMembers(memberPath + "/suggestedFrom", suggestion, ["pointer", "when"]);
+                    if (metadata.Entries.TryGetValue("urlOptions", out CompositionNode? urlOptions) && urlOptions is CompositionMap url)
+                        FixedMembers(memberPath + "/urlOptions", url, ["allowedSchemes", "noTrailingSlash", "allowNoHost"]);
                     if (metadata.Entries.TryGetValue("secret", out CompositionNode? secret) && secret is CompositionMap policy)
                     {
                         FixedMembers(memberPath + "/secret", policy, ["kind", "acquisition", "algorithm", "encoding", "constraints", "generation"]);

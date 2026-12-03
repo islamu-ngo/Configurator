@@ -321,6 +321,18 @@ public static class DefinitionSchema
                 "if":{"required":["type"],"properties":{"type":{"anyOf":[{"const":"array"},{"type":"array","contains":{"const":"array"}}]}}},
                 "then":{"required":["items"]},
                 "else":{"not":{"required":["items"]}}
+              },
+              {
+                "if":{"required":["type","x-configurator"],"properties":{"x-configurator":{"anyOf":[{"required":["startsWith"]},{"required":["endsWith"]},{"required":["urlOptions"]}]}}},
+                "then":{"properties":{"type":{"anyOf":[{"const":"string"},{"type":"array","contains":{"const":"string"}}]}}}
+              },
+              {
+                "if":{"required":["type","x-configurator"],"properties":{"x-configurator":{"required":["urlOptions"]}}},
+                "then":{"required":["format"],"properties":{"format":{"enum":["uri","http-url","https-url"]}}}
+              },
+              {
+                "if":{"required":["type","x-configurator"],"properties":{"x-configurator":{"required":["urlOptions"],"properties":{"urlOptions":{"required":["allowNoHost"],"properties":{"allowNoHost":{"const":true}}}}}}},
+                "then":{"properties":{"format":{"const":"uri"}}}
               }
             ]
             """);
@@ -331,6 +343,28 @@ public static class DefinitionSchema
     {
         ["required"] = Strings(1024, 65536)
     }, "required");
+
+    private static JsonObject Affix() => Text(DefinitionNode.MaximumAffixScalars);
+
+    private static JsonObject UrlOptionShape()
+    {
+        JsonObject options = Closed(new JsonObject
+        {
+            ["allowedSchemes"] = Describe(new JsonObject
+            {
+                ["type"] = "array",
+                ["minItems"] = 1,
+                ["maxItems"] = DefinitionFormatValidator.UrlOptions.MaximumSchemes,
+                ["uniqueItems"] = true,
+                ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = DefinitionFormatValidator.UrlOptions.SchemePattern }
+            }, "Closed list of ASCII scheme names, distinct ignoring ASCII case."),
+            ["noTrailingSlash"] = new JsonObject { ["type"] = "boolean" },
+            ["allowNoHost"] = new JsonObject { ["type"] = "boolean" }
+        });
+        options["if"] = JsonNode.Parse("""{"required":["allowNoHost"],"properties":{"allowNoHost":{"const":true}}}""");
+        options["then"] = JsonNode.Parse("""{"required":["allowedSchemes"]}""");
+        return options;
+    }
 
     private static JsonObject Extension(bool source)
     {
@@ -348,6 +382,9 @@ public static class DefinitionSchema
                 ["when"] = Ref("predicate")
             }, "pointer"),
             ["notBlank"] = Describe(new JsonObject { ["type"] = "boolean" }, "Rejects whitespace-only text."),
+            ["startsWith"] = Describe(Affix(), "Requires this exact ordinal string prefix."),
+            ["endsWith"] = Describe(Affix(), "Requires this exact ordinal string suffix."),
+            ["urlOptions"] = Describe(UrlOptionShape(), "Additional lexical restrictions for `uri`, `http-url` or `https-url`."),
             ["detail"] = Describe(Choice("basic", "standard", "advanced"), "Progressive disclosure level."),
             ["units"] = Describe(Text(128), "Unit label shown beside the value, for example `seconds`."),
             ["uniqueBy"] = Describe(new JsonObject

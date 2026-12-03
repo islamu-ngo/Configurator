@@ -23,7 +23,8 @@ public static class DefinitionProfile
         "projection.omit", "projection.repeat", "relationship.constraints", "relationship.presence", "schema.array", "schema.boolean", "schema.bounds", "schema.const",
         "schema.enum", "schema.integer", "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.secret",
         "schema.string", "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef",
-        "schema.multipleOf", "schema.uniqueItems", "values.initial", "values.suggested", "values.suggested-from"
+        "schema.multipleOf", "schema.uniqueItems", "schema.literalAffixes", "schema.urlOptions",
+        "values.initial", "values.suggested", "values.suggested-from"
     });
 
     public static byte[] CanonicalizeJson(ReadOnlyMemory<byte> bytes) => CanonicalizeJson(bytes, out _);

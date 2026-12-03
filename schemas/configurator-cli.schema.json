@@ -1452,6 +1452,8 @@
               "schema.localRef",
               "schema.multipleOf",
               "schema.uniqueItems",
+              "schema.literalAffixes",
+              "schema.urlOptions",
               "values.initial",
               "values.suggested",
               "values.suggested-from"
@@ -1680,6 +1682,8 @@
               "schema.localRef",
               "schema.multipleOf",
               "schema.uniqueItems",
+              "schema.literalAffixes",
+              "schema.urlOptions",
               "values.initial",
               "values.suggested",
               "values.suggested-from"
@@ -1859,6 +1863,8 @@
               "schema.localRef",
               "schema.multipleOf",
               "schema.uniqueItems",
+              "schema.literalAffixes",
+              "schema.urlOptions",
               "values.initial",
               "values.suggested",
               "values.suggested-from"

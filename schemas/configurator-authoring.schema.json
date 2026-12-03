@@ -1190,6 +1190,58 @@
               "type": "boolean",
               "description": "Rejects whitespace-only text."
             },
+            "startsWith": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Requires this exact ordinal string prefix."
+            },
+            "endsWith": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Requires this exact ordinal string suffix."
+            },
+            "urlOptions": {
+              "type": "object",
+              "properties": {
+                "allowedSchemes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9\u002B.-]*(?![\\s\\S])"
+                  },
+                  "description": "Closed list of ASCII scheme names, distinct ignoring ASCII case."
+                },
+                "noTrailingSlash": {
+                  "type": "boolean"
+                },
+                "allowNoHost": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "required": [],
+              "if": {
+                "required": [
+                  "allowNoHost"
+                ],
+                "properties": {
+                  "allowNoHost": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "allowedSchemes"
+                ]
+              },
+              "description": "Additional lexical restrictions for \u0060uri\u0060, \u0060http-url\u0060 or \u0060https-url\u0060."
+            },
             "detail": {
               "type": "string",
               "enum": [
@@ -4260,6 +4312,115 @@
               "required": [
                 "items"
               ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type",
+              "x-configurator"
+            ],
+            "properties": {
+              "x-configurator": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "startsWith"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "endsWith"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "urlOptions"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "anyOf": [
+                  {
+                    "const": "string"
+                  },
+                  {
+                    "type": "array",
+                    "contains": {
+                      "const": "string"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type",
+              "x-configurator"
+            ],
+            "properties": {
+              "x-configurator": {
+                "required": [
+                  "urlOptions"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "format"
+            ],
+            "properties": {
+              "format": {
+                "enum": [
+                  "uri",
+                  "http-url",
+                  "https-url"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type",
+              "x-configurator"
+            ],
+            "properties": {
+              "x-configurator": {
+                "required": [
+                  "urlOptions"
+                ],
+                "properties": {
+                  "urlOptions": {
+                    "required": [
+                      "allowNoHost"
+                    ],
+                    "properties": {
+                      "allowNoHost": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "format": {
+                "const": "uri"
+              }
             }
           }
         }

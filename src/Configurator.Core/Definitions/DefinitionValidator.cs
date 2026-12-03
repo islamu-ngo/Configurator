@@ -231,6 +231,8 @@ public static class DefinitionValidator
         int length = text.EnumerateRunes().Count();
         if (keywords.TryGetProperty("minLength", out JsonElement minimum) && length < minimum.GetInt32()
             || keywords.TryGetProperty("maxLength", out JsonElement maximum) && length > maximum.GetInt32()
+            || schema.StartsWith is { } prefix && !text.StartsWith(prefix, StringComparison.Ordinal)
+            || schema.EndsWith is { } suffix && !text.EndsWith(suffix, StringComparison.Ordinal)
             || keywords.TryGetProperty("x-configurator", out JsonElement extension)
                 && extension.TryGetProperty("notBlank", out JsonElement notBlank) && notBlank.GetBoolean() && string.IsNullOrWhiteSpace(text))
             return true;
@@ -283,7 +285,9 @@ public static class DefinitionValidator
     /// <summary>True when a supplied string violates its asserted format; unknown formats are annotations only.</summary>
     internal static bool FormatInvalid(DefinitionNode schema, JsonElement value) =>
         value.ValueKind == JsonValueKind.String && schema.Keywords.TryGetProperty("format", out JsonElement format)
-        && format.ValueKind == JsonValueKind.String && !DefinitionFormatValidator.IsValid(format.GetString()!, value.GetString()!);
+        && format.ValueKind == JsonValueKind.String
+        && (!DefinitionFormatValidator.IsValid(format.GetString()!, value.GetString()!)
+            || schema.UrlOptions is { } options && !options.Accepts(value.GetString()!));
 
     internal static bool ConditionMatches(JsonElement condition, IReadOnlyDictionary<string, JsonElement> values) =>
         EvaluateCondition(condition, values, null) == true;

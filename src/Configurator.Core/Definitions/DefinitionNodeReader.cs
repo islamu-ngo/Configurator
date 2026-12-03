@@ -87,8 +87,15 @@ internal static class DefinitionNodeReader
                         if (incoming.ContainsKey("secret")) newSensitivity = "secret";
                         foreach ((string name, JsonNode? value) in incoming)
                             if (name != "sensitivity")
+                            {
+                                // Reference overlays cannot replace inherited lexical assertions.
+                                if ((name is "startsWith" or "endsWith" or "urlOptions")
+                                    && previous.TryGetPropertyValue(name, out var existing)
+                                    && !JsonNode.DeepEquals(existing, value))
+                                    throw new DefinitionException("constraint-conflict");
                                 previous[name] = name == "constraints" && previous.TryGetPropertyValue(name, out var inherited)
                                     ? DefinitionConstraintReader.Merge(inherited, value) : value?.DeepClone();
+                            }
                         previous["sensitivity"] = oldSensitivity == "secret" || newSensitivity == "secret" ? "secret"
                             : oldSensitivity == "sensitive" || newSensitivity == "sensitive" ? "sensitive" : "public";
                         merged["x-configurator"] = previous;
@@ -138,7 +145,7 @@ internal static class DefinitionNodeReader
         string sensitivity = "sensitive";
         if (hasExtension)
         {
-            Only(extension, "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "detail", "guidance", "secret", "choices", "units",
+            Only(extension, "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "startsWith", "endsWith", "urlOptions", "detail", "guidance", "secret", "choices", "units",
                 "uniqueBy", "applicableWhen", "requiredWhen", "propertyOrder", "order", "placeholder", "defaultText", "deprecationMessage",
                 "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints");
             if (extension.TryGetProperty("suggestedFrom", out JsonElement suggestedFrom))
@@ -345,6 +352,8 @@ internal static class DefinitionNodeReader
                 keywords.Add(property.Name, JsonNode.Parse(property.Value.GetRawText()));
         var node = new DefinitionNode(nodeType, nullable, properties, required, items, map, variants,
             keywords: JsonSerializer.SerializeToElement(keywords, CoreJsonContext.Default.JsonObject));
+        if (node.StartsWith is not null || node.EndsWith is not null) capabilities.Add("schema.literalAffixes");
+        if (node.UrlOptions is not null) capabilities.Add("schema.urlOptions");
         ChargeKeywords(node.Keywords, depth);
         void ChargeKeywords(JsonElement value, int level)
         {

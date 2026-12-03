@@ -1,11 +1,39 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
 public sealed class DefinitionAdmissionTests
 {
+    [Test]
+    [Arguments("""{"startsWith":"svc-","endsWith":"-01"}""", "", "schema.literalAffixes")]
+    [Arguments("""{"urlOptions":{"allowedSchemes":["https"],"noTrailingSlash":true}}""", "https-url", "schema.urlOptions")]
+    public async Task RuntimeAdmitsAndAssertsLexicalExtensions(string metadata, string format, string capability)
+    {
+        Definition baseline = DefinitionFixture.Parse();
+        await Assert.That(DefinitionValidator.Validate(baseline, DefinitionFixture.Answers()).IsReady).IsTrue();
+        JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
+        JsonNode field = runtime["configuration"]!["properties"]!["service.name"]!;
+        foreach (var member in JsonNode.Parse(metadata)!.AsObject())
+            field["x-configurator"]![member.Key] = member.Value?.DeepClone();
+        if (format.Length > 0) field["format"] = format;
+        runtime["requiredCapabilities"] = new JsonArray(runtime["requiredCapabilities"]!.AsArray()
+            .Select(item => item!.GetValue<string>()).Append(capability).Order(StringComparer.Ordinal)
+            .Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+
+        Definition? admitted = null;
+        string? failure = null;
+        try { admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())); }
+        catch (DefinitionException exception) { failure = exception.Code; }
+        await Assert.That(failure ?? "admitted").IsEqualTo("admitted");
+        string rejected = format.Length == 0 ? """{"service.name":"other-01"}""" : """{"service.name":"https://test.example/path/"}""";
+        string accepted = format.Length == 0 ? """{"service.name":"svc-app-01"}""" : """{"service.name":"https://test.example/path"}""";
+        await Assert.That(DefinitionValidator.Validate(admitted!, DefinitionFixture.Answers(rejected)).IsReady).IsFalse();
+        await Assert.That(DefinitionValidator.Validate(admitted!, DefinitionFixture.Answers(accepted)).IsReady).IsTrue();
+    }
+
     [Test]
     public async Task NeutralDefinitionCanonicalIdentitySeparatesFamilyRevisionAndContent()
     {

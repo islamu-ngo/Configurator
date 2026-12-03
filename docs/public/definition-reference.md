@@ -133,7 +133,7 @@ array `items` recursively use the same admitted schema grammar.
 | `if`/`then`/`else`, `dependentRequired` | Local object relationships described under Conditions |
 
 The extension admits `sensitivity` (`public`, `sensitive`, `secret`), `initialValue`,
-`suggestedValue`, string `notBlank`, `detail` (`basic`, `standard`, `advanced`),
+`suggestedValue`, string `notBlank`, `startsWith`, `endsWith`, `urlOptions`, `detail` (`basic`, `standard`, `advanced`),
 `guidance`, `secret`, typed enum `choices` (full or partial), `units`, array-object `uniqueBy`
 (one pointer or a composite key), `propertyOrder`, `order`, `placeholder`, `defaultText`,
 `deprecationMessage`, `widget`, `rows`, `syntax`, `booleanLabels`, `itemTitlePointer`,
@@ -166,6 +166,30 @@ Unknown members, incompatible constraints and invalid public literal metadata
 reject. Required property presence does not itself require nonblank text;
 use `minLength` or `x-configurator.notBlank` deliberately.
 
+### Literal affixes and URL options
+
+On a string node, `x-configurator.startsWith` and `endsWith` each take a
+literal of 1–64 Unicode scalar values. Both must match when present. Comparison
+is ordinal: no case folding, Unicode normalization, or pattern expansion.
+A nullable string may still be null. These declarations are public metadata;
+never put secret content in a literal.
+
+On `format: uri`, `http-url`, or `https-url`, the closed
+`x-configurator.urlOptions` object admits:
+
+| Member | Effect |
+|---|---|
+| `allowedSchemes` | A closed list of 1–16 distinct ASCII scheme names without the colon. Names and comparisons are case-insensitive; case-only duplicates reject. |
+| `noTrailingSlash` | When `true`, rejects a literal `/` at the end of the raw path. An empty path, a percent-encoded slash, and slashes in the query or fragment do not count. |
+| `allowNoHost` | When `true`, permits a hostless `uri` only for an explicitly listed scheme. `http`, `https`, `ws`, `wss`, and `ftp` still require a host. |
+
+With URL options present, a host is required unless the explicit exception
+applies. A nonempty authority must contain a host and optional valid port,
+not credentials or encoded host characters. Options cannot make a value
+pass its base format or change the rules for public guidance URLs. Nothing is
+resolved, rewritten, fetched, or executed. A hostless form such as `urn:name`
+is checked as text; acceptance says nothing about its meaning to the target.
+
 ### Exact names and references
 
 `FieldDefinition.Name` is the exact root data key. Its bounded metadata
@@ -196,7 +220,7 @@ runtime definitions contain lowered ASTs. Presence derives
 The source and destination must be statically named scalar leaves. Source
 nullability and values must fit the destination: finite enum/const domains are
 checked value by value; otherwise lengths, numeric bounds, exclusivity, exact
-multiples, asserted formats and `notBlank` must prove containment. Integer to
+multiples, asserted formats, `notBlank`, affixes and URL options must prove containment. Integer to
 number is permitted. Dynamic coordinates, variants, containers, generated-secret
 endpoints, overlapping paths, cycles and reduced effective sensitivity reject.
 Unknown formats remain runtime annotations; unsupported `pattern` still rejects.

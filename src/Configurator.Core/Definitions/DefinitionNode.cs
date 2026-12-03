@@ -35,6 +35,27 @@ public sealed record DefinitionNode
             && extension.TryGetProperty("secret", out JsonElement secret)
             ? DefinitionSecretAdmission.Read(secret, Keywords) : null;
         Constraints = extension.ValueKind == JsonValueKind.Object ? DefinitionConstraintReader.Read(extension, type) : [];
+        if (extension.ValueKind == JsonValueKind.Object)
+        {
+            StartsWith = Affix("startsWith");
+            EndsWith = Affix("endsWith");
+            if (extension.TryGetProperty("urlOptions", out JsonElement urlOptions))
+            {
+                if (type != DefinitionNodeType.Text) throw new DefinitionException("constraint-context");
+                UrlOptions = DefinitionFormatValidator.UrlOptions.Read(urlOptions,
+                    Keywords.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String
+                        ? format.GetString() : null);
+            }
+        }
+        string? Affix(string name)
+        {
+            if (!extension.TryGetProperty(name, out JsonElement literal)) return null;
+            if (type != DefinitionNodeType.Text) throw new DefinitionException("constraint-context");
+            if (literal.ValueKind != JsonValueKind.String || literal.GetString() is not { } text
+                || text.EnumerateRunes().Count() is < 1 or > MaximumAffixScalars)
+                throw new DefinitionException("constraint-invalid");
+            return text;
+        }
         _keywordIdentity = Encoding.UTF8.GetString(canonicalKeywords);
         var propertySnapshot = new SortedDictionary<string, DefinitionNode>(StringComparer.Ordinal);
         foreach ((string name, DefinitionNode child) in properties ?? [])
@@ -130,6 +151,10 @@ public sealed record DefinitionNode
     }
 
     internal IReadOnlyList<DefinitionConstraint> Constraints { get; }
+    internal const int MaximumAffixScalars = 64;
+    internal string? StartsWith { get; }
+    internal string? EndsWith { get; }
+    internal DefinitionFormatValidator.UrlOptions? UrlOptions { get; }
 
     public DefinitionNodeType Type { get; }
     public string JsonType => Type switch
