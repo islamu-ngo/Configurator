@@ -5,6 +5,22 @@ Steward's explicit transfer direction. It does not replace component licenses,
 copyright notices or disclaimers. Preserve the original license material from
 each conveyed NuGet/native artifact with distributions.
 
+## IANA time-zone identifiers
+
+Configurator includes 598 exact zone and link names from the public-domain
+data files in IANA tzdata `2026f` for offline name validation. It includes
+no tzdata code, transition rules, or BSD-exception files. The terms for the
+selected data files are stated in the [2026f LICENSE](https://data.iana.org/time-zones/tzdb-2026f/LICENSE).
+The implementation team's provenance record identifies these inputs:
+
+| Input | SHA-256 |
+|---|---|
+| IANA [data-only `tzdata2026f.tar.gz`](https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz) | `01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d` |
+| Derived Configurator names list | `8725722643bf1f4ff4fc4b22268ade98b6fae047a86897219c3a13d4c4ced93d` |
+
+For the extraction recipe, see `eng/configurator/dependency-notices/iana-tzdata/NOTICE.md`
+in the source repository.
+
 ## Official Terminal.Gui and embedded assets
 
 Terminal packages use official `Terminal.Gui` `2.5.0` under MIT, retaining

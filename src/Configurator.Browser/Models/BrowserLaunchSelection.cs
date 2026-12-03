@@ -18,8 +18,8 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
         "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.string",
         "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef", "schema.multipleOf",
         "schema.uniqueItems", "schema.secret", "schema.literalAffixes", "schema.urlOptions",
-        "values.initial", "values.suggested", "values.suggested-from",
-        "presentation.next-actions",
+        "schema.isoDate", "schema.isoDateTime", "schema.ianaTimezone",
+        "presentation.next-actions", "presentation.tags",
         "deployment.scope", "environment.docker-run", "environment.compose"
     }.ToFrozenSet(StringComparer.Ordinal);
     public static BrowserLaunchSelection Resolve(

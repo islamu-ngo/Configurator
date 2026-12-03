@@ -51,6 +51,17 @@ public sealed class DefinitionFormatValidatorTests
     [Arguments("bcp47-language-tag", "zh-Hant-TW")]
     [Arguments("bcp47-language-tag", "es-419")]
     [Arguments("iso3166-alpha2", "BE")]
+    [Arguments("iso-date", "0001-01-01")]
+    [Arguments("iso-date", "9999-12-31")]
+    [Arguments("iso-date", "1600-02-29")]
+    [Arguments("iso-datetime", "2000-02-29T00:00:00Z")]
+    [Arguments("iso-datetime", "0001-01-01T00:00:00.1+23:59")]
+    [Arguments("iso-datetime", "9999-12-31T23:59:59.123456789-23:59")]
+    [Arguments("iso-datetime", "2024-06-07T08:09:10-00:00")]
+    [Arguments("iana-timezone", "Asia/Kathmandu")]
+    [Arguments("iana-timezone", "US/Eastern")]
+    [Arguments("iana-timezone", "Etc/GMT+5")]
+    [Arguments("iana-timezone", "UTC")]
     [Arguments("uuid", "69cdb122-41d2-4fab-9b82-7929a889c726")]
     [Arguments("semver", "1.2.3")]
     [Arguments("semver", "1.0.0-alpha.1+build.5")]
@@ -114,6 +125,38 @@ public sealed class DefinitionFormatValidatorTests
     [Arguments("bcp47-language-tag", "toolongsubtag")]
     [Arguments("iso3166-alpha2", "be")]
     [Arguments("iso3166-alpha2", "BEL")]
+    [Arguments("iso-date", "0000-01-01")]
+    [Arguments("iso-date", "10000-01-01")]
+    [Arguments("iso-date", "1700-02-29")]
+    [Arguments("iso-date", "2023-02-29")]
+    [Arguments("iso-date", "2024-04-31")]
+    [Arguments("iso-date", "2024-00-01")]
+    [Arguments("iso-date", "2024-01-00")]
+    [Arguments("iso-date", "2024-13-01")]
+    [Arguments("iso-date", "2024-1-01")]
+    [Arguments("iso-date", "٢٠٢٤-٠٢-٢٩")]
+    [Arguments("iso-date", "2024-02-29\n")]
+    [Arguments("iso-datetime", "1900-02-29T00:00:00Z")]
+    [Arguments("iso-datetime", "2024-01-01t00:00:00Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00z")]
+    [Arguments("iso-datetime", "2024-01-01 00:00:00Z")]
+    [Arguments("iso-datetime", "2024-01-01T24:00:00Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:60:00Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:60Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00.Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00.1234567890Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00,1Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00.１Z")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00+2400")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00-24:00")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00+00:60")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00+٠١:٠٠")]
+    [Arguments("iso-datetime", "2024-01-01T00:00:00Z ")]
+    [Arguments("iana-timezone", "america/New_York")]
+    [Arguments("iana-timezone", "Eastern Standard Time")]
+    [Arguments("iana-timezone", "America/Not_A_Zone")]
+    [Arguments("iana-timezone", "UTC ")]
     [Arguments("uuid", "69cdb12241d24fab9b827929a889c726")]
     [Arguments("semver", "01.2.3")]
     [Arguments("semver", "v1.2.3")]
@@ -191,6 +234,38 @@ public sealed class DefinitionFormatValidatorTests
     }
 
     [Test]
+    [Test]
+    [Arguments("iso-date", "schema.isoDate", "2024-02-29", "2023-02-29")]
+    [Arguments("iso-datetime", "schema.isoDateTime", "2024-02-29T00:00:00Z", "2024-02-29T00:00:00z")]
+    [Arguments("iana-timezone", "schema.ianaTimezone", "Etc/UTC", "etc/utc")]
+    public async Task CompiledAndDirectCalendarFormatsRequireExactCapabilities(string format, string capability, string valid, string invalid)
+    {
+        string source = Field($$"""{"type":"string","format":"{{format}}"}""");
+        Definition compiled = Compile(source);
+        Definition direct = DefinitionCodec.ParseJson(compiled.CanonicalBytes);
+        foreach (Definition definition in new[] { compiled, direct })
+        {
+            await Assert.That(definition.RequiredCapabilities).Contains(capability);
+            await Assert.That(Validate(definition, valid).IsReady).IsTrue();
+            await Assert.That(Validate(definition, invalid).Diagnostics.Select(item => item.Code)).Contains("format-invalid");
+        }
+
+        JsonObject runtime = JsonNode.Parse(compiled.CanonicalBytes.Span)!.AsObject();
+        JsonArray capabilities = runtime["requiredCapabilities"]!.AsArray();
+        int index = capabilities.Select(item => item!.GetValue<string>()).ToList().IndexOf(capability);
+        capabilities.RemoveAt(index);
+        await Assert.That(Failure(() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()))))
+            .IsEqualTo("capabilities-invalid");
+        runtime["configuration"]!["properties"]!["endpoint"]!["format"] = "future-annotation";
+        Definition unknown = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+        await Assert.That(Validate(unknown, invalid).IsReady).IsTrue();
+        await Assert.That(Failure(() => Compile(source.Replace(format, "future-annotation", StringComparison.Ordinal))))
+            .IsEqualTo("format-unsupported");
+
+        static DefinitionValidationResult Validate(Definition definition, string value) =>
+            DefinitionValidator.Validate(definition, Answers(new JsonObject { ["endpoint"] = value }.ToJsonString()));
+    }
+
     [Arguments("uri", """{"allowedSchemes":["Ftp","file"],"noTrailingSlash":true}""", "FTP://ftp.example:21/a%2F?q=/#/", true)]
     [Arguments("uri", """{"allowedSchemes":["ftp"],"noTrailingSlash":true}""", "ftp://[::1]:65535?x=/", true)]
     [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://[::1]:65536/x", false)]

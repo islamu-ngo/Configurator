@@ -1454,9 +1454,9 @@
               "schema.uniqueItems",
               "schema.literalAffixes",
               "schema.urlOptions",
-              "values.initial",
-              "values.suggested",
-              "values.suggested-from"
+              "schema.isoDate",
+              "schema.isoDateTime",
+              "schema.ianaTimezone"
             ]
           }
         },
@@ -1684,9 +1684,9 @@
               "schema.uniqueItems",
               "schema.literalAffixes",
               "schema.urlOptions",
-              "values.initial",
-              "values.suggested",
-              "values.suggested-from"
+              "schema.isoDate",
+              "schema.isoDateTime",
+              "schema.ianaTimezone"
             ]
           }
         }
@@ -1865,9 +1865,9 @@
               "schema.uniqueItems",
               "schema.literalAffixes",
               "schema.urlOptions",
-              "values.initial",
-              "values.suggested",
-              "values.suggested-from"
+              "schema.isoDate",
+              "schema.isoDateTime",
+              "schema.ianaTimezone"
             ]
           }
         },

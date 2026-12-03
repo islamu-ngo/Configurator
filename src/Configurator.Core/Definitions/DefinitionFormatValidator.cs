@@ -32,6 +32,9 @@ public static class DefinitionFormatValidator
             ["env-key"] = DotenvCodec.IsEnvironmentKey,
             ["bcp47-language-tag"] = LanguageTag,
             ["iso3166-alpha2"] = value => value.Length == 2 && char.IsAsciiLetterUpper(value[0]) && char.IsAsciiLetterUpper(value[1]),
+            ["iso-date"] = value => IsoDate(value.AsSpan()),
+            ["iso-datetime"] = IsoDateTime,
+            ["iana-timezone"] = IanaZoneNames.Contains,
             ["uuid"] = Uuid,
             ["semver"] = SemanticVersion,
             ["duration"] = Duration,
@@ -49,6 +52,14 @@ public static class DefinitionFormatValidator
 
     /// <summary>Returns whether <paramref name="format"/> is an asserted format token.</summary>
     public static bool IsKnown(string format) => Validators.ContainsKey(format);
+
+    internal static string? RequiredCapability(string format) => format switch
+    {
+        "iso-date" => "schema.isoDate",
+        "iso-datetime" => "schema.isoDateTime",
+        "iana-timezone" => "schema.ianaTimezone",
+        _ => null
+    };
 
     /// <summary>Checks a value against an asserted format. Unknown formats are not asserted and return true.</summary>
     public static bool IsValid(string format, string value)
@@ -138,6 +149,54 @@ public static class DefinitionFormatValidator
         int number = 0;
         foreach (char digit in digits) number = number * 10 + (digit - '0');
         return number;
+    }
+
+    private static bool IsoDate(ReadOnlySpan<char> text)
+    {
+        if (text.Length != 10 || text[4] != '-' || text[7] != '-'
+            || !TryAsciiNumber(text[..4], out int year) || year == 0
+            || !TryAsciiNumber(text[5..7], out int month) || month is < 1 or > 12
+            || !TryAsciiNumber(text[8..], out int day) || day == 0)
+            return false;
+        int days = month switch
+        {
+            2 => year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28,
+            4 or 6 or 9 or 11 => 30,
+            _ => 31
+        };
+        return day <= days;
+    }
+
+    private static bool IsoDateTime(string text)
+    {
+        if (text.Length is < 20 or > 35 || text[10] != 'T' || text[13] != ':' || text[16] != ':'
+            || !IsoDate(text.AsSpan(0, 10))
+            || !TryAsciiNumber(text.AsSpan(11, 2), out int hour) || hour > 23
+            || !TryAsciiNumber(text.AsSpan(14, 2), out int minute) || minute > 59
+            || !TryAsciiNumber(text.AsSpan(17, 2), out int second) || second > 59)
+            return false;
+        ReadOnlySpan<char> zone = text.AsSpan(19);
+        if (zone[0] == '.')
+        {
+            int end = 1;
+            while (end < zone.Length && char.IsAsciiDigit(zone[end])) end++;
+            if (end is < 2 or > 10) return false;
+            zone = zone[end..];
+        }
+        return zone is "Z" || zone.Length == 6 && zone[0] is '+' or '-' && zone[3] == ':'
+            && TryAsciiNumber(zone[1..3], out int offsetHour) && offsetHour <= 23
+            && TryAsciiNumber(zone[4..], out int offsetMinute) && offsetMinute <= 59;
+    }
+
+    private static bool TryAsciiNumber(ReadOnlySpan<char> digits, out int number)
+    {
+        number = 0;
+        foreach (char digit in digits)
+        {
+            if (!char.IsAsciiDigit(digit)) return false;
+            number = number * 10 + digit - '0';
+        }
+        return true;
     }
 
     private static bool Hostname(string value) => Hostname(value.AsSpan());
@@ -566,5 +625,27 @@ public static class DefinitionFormatValidator
             }
         }
         return true;
+    }
+}
+
+internal static partial class IanaZoneNames
+{
+    internal static bool Contains(string value)
+    {
+        if (value.Length is 0 or > MaximumNameLength) return false;
+        int low = 0, high = Names.Length;
+        while (low < high)
+        {
+            int middle = low + (high - low) / 2;
+            // Search whole lines; the first/last intervals may not have a surrounding newline.
+            int start = low + Names.AsSpan(low, middle - low).LastIndexOf('\n') + 1;
+            int delimiter = Names.AsSpan(middle, high - middle).IndexOf('\n');
+            int end = delimiter < 0 ? high : middle + delimiter;
+            int comparison = value.AsSpan().SequenceCompareTo(Names.AsSpan(start, end - start));
+            if (comparison == 0) return true;
+            if (comparison < 0) high = start == low ? low : start - 1;
+            else low = end + 1;
+        }
+        return false;
     }
 }

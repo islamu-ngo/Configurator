@@ -7,6 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Configurator.Artifacts" />
+    <InternalsVisibleTo Include="Configurator.Artifacts.Tests" />
+    <InternalsVisibleTo Include="Configurator.Core.Tests" />
     <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>

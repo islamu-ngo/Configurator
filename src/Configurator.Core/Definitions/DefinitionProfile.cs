@@ -24,7 +24,7 @@ public static class DefinitionProfile
         "schema.enum", "schema.integer", "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.secret",
         "schema.string", "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef",
         "schema.multipleOf", "schema.uniqueItems", "schema.literalAffixes", "schema.urlOptions",
-        "values.initial", "values.suggested", "values.suggested-from"
+        "schema.isoDate", "schema.isoDateTime", "schema.ianaTimezone"
     });
 
     public static byte[] CanonicalizeJson(ReadOnlyMemory<byte> bytes) => CanonicalizeJson(bytes, out _);
