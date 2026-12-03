@@ -125,7 +125,7 @@ public sealed class MaintainerPackageTests
         string package = ReleaseTestPaths.NativeCliPackage;
         string executable = Path.Combine(package, ReleaseTestPaths.CliExecutableName);
         var result = await ReleaseTestPaths.RunInDirectory(package, executable,
-            "definition", "schema", "--kind", kind, "--machine");
+            "schema", "export", "--kind", kind, "--machine");
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
         await Assert.That(result.StandardError).IsEmpty();
         await Assert.That(Encoding.UTF8.GetByteCount(result.Output)).IsLessThanOrEqualTo(65_536);
@@ -134,8 +134,8 @@ public sealed class MaintainerPackageTests
         using JsonDocument receipt = JsonDocument.Parse(result.Output);
         JsonElement root = receipt.RootElement;
         await Assert.That(root.GetProperty("schemaVersion").GetString()).IsEqualTo("islamu-configurator-command/v0.0.1");
-        await Assert.That(root.GetProperty("invocation").GetProperty("commandFamily").GetString()).IsEqualTo("definition");
-        await Assert.That(root.GetProperty("invocation").GetProperty("operation").GetString()).IsEqualTo("schema");
+        await Assert.That(root.GetProperty("invocation").GetProperty("commandFamily").GetString()).IsEqualTo("schema");
+        await Assert.That(root.GetProperty("invocation").GetProperty("operation").GetString()).IsEqualTo("export");
         await Assert.That(root.GetProperty("exitCode").GetInt32()).IsEqualTo(0);
         await Assert.That(root.GetProperty("targetAcceptance").GetString()).IsEqualTo("unassessed");
         await Assert.That(root.GetProperty("artifacts").EnumerateArray()).IsEmpty();
