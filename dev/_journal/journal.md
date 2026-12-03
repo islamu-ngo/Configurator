@@ -904,3 +904,25 @@ barrier, and a longer fixed delay cannot prove the rail ever settled.
 - [x] Stays in journal only (Desktop paint lesson)
 
 ---
+
+[2026-12-03 Europe/Brussels] — A source-only edit can invalidate a valid release receipt
+
+**Context**: Before splitting the Event revision-9 authoring source, we froze the Store package and its local delivery receipt.
+
+**Symptom / Observation**: Adding one trailing LF to a scratch copy left the compiled definition byte-identical to `store/islamu-event/releases/9.json`. Checking it against the frozen receipt nevertheless returned `delivery-receipt-stale` (exit 1).
+
+**Root Cause**: `DefinitionDelivery.cs` verifies two identities: canonical runtime bytes and exact authoring input bytes. Its `--check` compares the complete expected receipt, including `sourceSha256`. A source layout change can preserve the first identity without preserving the second.
+
+**Resolution**: Kept the baseline untouched. Running `DefinitionDelivery.cs --write` to a separate destination for the reformatted input produced a receipt differing only in `sourceSha256`. The decision about recording project-closure provenance belongs to the project migration; ignoring the field would lose evidence.
+
+**Why This Matters for Future Work**: Before promising byte-for-byte parity, name what must stay identical: release, authoring input, or both. Test the promise with the real delivery verifier, not just a comparison of canonical digests.
+
+**References**:
+- `eng/configurator/DefinitionDelivery.cs:150` (canonical comparison), `:158` (receipt check), `:203` (source hash)
+- `store/islamu-event/releases/9.json`
+- Source settlement `6f61d117df4c18b67786bfc2f41689c033ec2cc5`
+
+**Promotion Consideration**:
+- [x] Stays in journal pending the project-source delivery decision.
+
+---
