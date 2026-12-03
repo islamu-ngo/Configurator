@@ -1,0 +1,108 @@
+# Opening an environment schema without inheriting runtime authority
+
+Last Updated: 2026-12-03 Europe/Brussels
+
+## Review Metadata
+- Mode: planning
+- Subject / workstream: env-schema-interoperability
+- Report kind: feature planning handoff
+- Report status: current
+- Disposition: plan-aligned
+- Evidence cutoff: 2026-12-03
+- Reviewed input: December 2 report, Configurator working tree on `0a8eaa3864`, completed planning triad r1, then r2 technical plan/tasks (hashes below)
+- Supersedes: none
+- CTO: r2 alignment reconfirmed after planning revalidation (2026-12-03). User approved review and offline documentation, not product execution.
+
+## Executive Summary
+
+A maintainer should be able to describe an environment variable once. An operator should be able to open that description without installing a runtime, contacting the author's secret manager, or mistaking incomplete preparation for successful deployment. The provider controls which syntax receives authority, what leaves local memory, what the UI calls ready and what is advertised to agents. Bound those decisions, not just the parser.
+
+The completed plan assigns each mitigation to a testable outcome and an owner. Revision r2 made the plan stronger, not weaker. A standalone file now gets a preparation-only model instead of a made-up family, revision or publisher. A late operation is tested against a same-content reopen, with a positive control. Native rechecks are described as mutation detection, not as an atomic snapshot. Plan alignment means the work can be reviewed for execution; it does not mean software was tested, stakeholders approved it or any message was sent.
+
+## Scope
+
+Standalone scaffolding, ephemeral opening, reusable fragments, validation, derivation, operator comprehension, packaging, discovery and collaboration. Includes indirect stakeholders whose service credentials an operator holds. Excludes remote execution and deployment, not their consequences if accidentally introduced.
+
+## Claim Boundary
+
+This is design reasoning, not a religious ruling, legal opinion, security audit, usability result, partner endorsement or implementation approval. Evidence is documentary and structural, not observed operation of the proposed system.
+
+## Findings
+
+**IVSD-F001 — A source file may contain private data even when called a schema.** High, accepted design risk (Amanah; data custody). A literal, free-text comment, vault locator or its reflection in an error can reach a public cache or release. A later `@public` or enrichment must not undo a protected dependency. **IVSD-M001:** Core must classify before mapping, drop private metadata, keep diagnostics value-free and propagate the highest sensitivity transitively. Browser must fence stale results on consent withdrawal. Evidence E2/E4; Core and Presentation owners validate with synthetic canaries, including failure paths.
+
+**IVSD-F002 — Opening a file is not delegating execution.** High, accepted threat (La Darar; infrastructure). Maintainers and local operators cannot reasonably audit arbitrary graphs or third-party code at admission. A safe first read does not prove a later read is the same file. **IVSD-M002:** no execution/network; bound the complete graph, reject ambiguous precedence, recheck native identities before returning a candidate, fail unsupported hosts closed. Evidence E2/E3; Artifacts owner qualifies actual host before support claims.
+
+**IVSD-F003 — A successful translation can tell a false story.** High, accepted comprehension risk (Sidq, Bayan; UX/support). A repository may expect a missing runtime resolver, may distinguish empty from absent, or may depend on a control which must never be emitted. **IVSD-M003:** make losses inspectable, block unresolved required outputs, distinguish draft/prepared/target-verified, present non-emitted controls and an accessible standalone-mode disclosure. Evidence E1/E2/E4; CLI and surface owners validate in both languages; failures must offer a safe correction.
+
+**IVSD-F004 — Portability must include people, not only file bytes.** Moderate, accepted exclusion risk (Adl, Itqan; accessibility and portability). Arabic readers, keyboard-only users and disconnected operators should not need a developer's locale, OS time zone registry, mouse, server or vault account. **IVSD-M004:** pinned offline lexical rules, consistent four-surface behavior, localized accessible guidance, source-owned translations; keep manual AT, editorial and independent operator confirmation distinct from tests. Evidence E2/E4; interface and packaging owners qualify what they ship.
+
+**IVSD-F005 — Discovery can amplify an unwarranted trust claim.** Moderate, accepted governance risk (Sidq, Amanah; strategy, AI and governance). An agent reading a skill or an ecosystem maintainer receiving an email could mistake a static subset for full compatibility, formal sponsorship, or production readiness. An unreviewed dataset or externally copied fixture could also compromise distribution. **IVSD-M005:** first-party conformance evidence, source-free handoff, notices and independent design review; publish only curated static discovery and make the Steward responsible for all external communications. Evidence E1/E5; legal/distribution reviewer for uncertain rights.
+
+## Recommendations
+
+Prefer a subset that refuses unrepresentable behavior over a permissive importer that quietly weakens it. Reject last-writer-wins merging and public Browser vault authentication even if technically possible. Reject scraping upstream tests as a shortcut to conformance. Offer a manual *application value* path, not a prompt for control-plane credentials. Make a missing approval block the specific send, redistribution or claim, not unrelated engineering.
+
+## Stakeholders
+
+Direct: application maintainers, translators, operators, accessibility users, agent-skill consumers, reviewers and Store curators. Indirect: service users whose data an exposed credential can unlock; upstream specification contributors and rights holders. Stakeholders did not participate in this assessment.
+
+## I-VSD Principles And Domains
+
+Amanah: custody through all transformations. La Darar: bounded resource use and no borrowed authority. Sidq/Bayan: visible losses and honest evidence. Adl/Itqan: equivalent access and reproducible contracts. Strategy, UX, code, data, release, support and evaluation apply; no payments, ranking, moderation or religious content decision.
+
+## Validation Gaps
+
+No measured parser cost or package delta, cross-host qualification, real RTL/AT observation, upstream agreement or rights approval for a particular data bundle yet. Track as separate evidence, not assumed outcomes.
+
+## Escalation Needed
+
+No pre-planning religious determination. Steward before contact, speaking for the organization, public launch or claiming conformance; qualified legal/distribution reviewer before importing disputed materials or making governance commitments. A religious-legal or certification claim would require qualified Sunni scholarly review; do not make one. Security owner before any change to custody or privilege.
+
+## Evidence Reviewed
+
+- E1: [strategy report](../../dev/report/varlock-env-schema-analysis.md), §§1–7; public-interface evidence, not market validation.
+- E2: [repository authority](../../AGENTS.md), [authoring compiler](../../src/Configurator.Core/Definitions/Authoring/DefinitionAuthoringCompiler.cs), [runtime admission](../../src/Configurator.Core/Definitions/DefinitionAdmission.cs).
+- E3: [native directory ADR](../../docs/internal/adr/ADR-native-directory-acquisition.md), [Store contract](../../docs/internal/DEFINITION_STORE.md).
+- E4: [launch contract](../../docs/internal/LAUNCH_CONTRACT.md), [anti-conditioning rationale](../../docs/internal/TRUST_BOUNDARY_AND_ANTI_CONDITIONING.md).
+- E5: [IP governance](../../docs/internal/legal/IP_GOVERNANCE.md); research register and qualification boundaries in the task context.
+
+## Missing Evidence
+
+No interviews, independent implementation, operational telemetry (not requested or permitted), legal clearance for a specific collaboration, partner acceptance or published product receipts.
+
+## Context Inventory
+
+One shared technical intake; public facts separated from provider decisions. No need for a second product or data inventory. Local implementation, remote hosting, standardization and legal stewardship are distinct authorities.
+
+## Common Overlooked Failures And Outcomes
+
+A dropped private default may survive in a log; a public alias may reconstruct a protected value; a diamond include may repeat work; a replaced source can race publication; an ephemeral identity may poison revision history; an inaccessible banner can technically exist but never reach a reader. Verify absence of these outcomes, not simply presence of validation code.
+
+## Review Lifecycle
+
+| Date | Previous | New | Reason |
+|---|---|---|---|
+| 2026-12-03 | — | draft | Evidence and decisions inventoried before designing phases. |
+| 2026-12-03 | draft | current | Revalidated the completed r1 triad against E1–E5: floor/retirement, capture, loss, equivalent access and release-claim controls all have scenarios, work and escalation gates. |
+| 2026-12-03 | current | stale | The r2 CTO rewrite changed the standalone identity model and the custody and negative-test obligations behind M001–M003 (plan §9, §13 Blocker). |
+| 2026-12-03 | stale | current | Independently revalidated all five pairs against the exact r2 plan/tasks bytes. Each mitigation is equal or stronger; no finding, stakeholder, default or escalation gate weakened. See r2 revalidation below. |
+
+## Planning Handoff
+
+- Workstream: env-schema-interoperability. Status: current / plan-aligned (r2). r1 record kept below for history.
+- r1 reviewed [plan](../../dev/active/env-schema-interoperability/env-schema-interoperability-plan.md) SHA-256 `f533da72a82a5c36f3589200cad9cd758380e273df05294d7e8b4bcbedf5b055`; [tasks](../../dev/active/env-schema-interoperability/env-schema-interoperability-tasks.md) `8b6950db30db7a672044d932f45d89b627d4a384a73d12708d50011f29ebc492`; [context](../../dev/active/env-schema-interoperability/env-schema-interoperability-context.md) `f256d4ee710320757ba8d34676d7c9e950543636dc4d1370e4f37b7573f9dc8a`.
+- IVSD-F001 → IVSD-M001: S04/S06/S12; TASK-4.1, TASK-5.1, TASK-8.1. IVSD-F002 → IVSD-M002: S06/S08/S09; TASK-5.2, TASK-6.1, TASK-6.2.
+- IVSD-F003 → IVSD-M003: S03/S05/S07/S11; TASK-3.2, TASK-4.3, TASK-5.3, TASK-8.2. IVSD-F004 → IVSD-M004: S02/S10/S11/S12; TASK-2.2, TASK-7.3, TASK-8.3.
+- IVSD-F005 → IVSD-M005: S01/S13; TASK-1.1, TASK-1.2, TASK-9.2. Steward/legal gates apply before outward claims, uncertain redistribution or commitments, not before drafting.
+- r2 reviewed technical inputs: [plan](../../dev/active/env-schema-interoperability/env-schema-interoperability-plan.md) SHA-256 `faeb927c60a0c7aa2c59a76db16e511e23184060775f977de6ee1637d997014f`; [tasks](../../dev/active/env-schema-interoperability/env-schema-interoperability-tasks.md) `f5bde903107b7220dcc3928b833340d5ae64a6b55251e4a1a3da7ab92077c0c7`. Context isn't hash-bound: it records this binding and would be circular. A later metadata-only sync of plan/tasks (revision label, I-VSD status, approval line) doesn't reopen this review; the parent binds those final hashes here.
+- Final r2 files after review-status synchronization: plan SHA-256 `0d198c262aea41b9a1f6317af9a353ae5b6d60ff4f1c91c3a31e0ac00faa620e`; tasks SHA-256 `57e645a4b005302de33aacdccda2ef9f6ab38a7cf405ec220aae4e1b80e8cdf4`. No scenario, task, commit packet or mitigation changed in that synchronization.
+- r2 mappings: plan §9 keeps the r1 table unchanged and it stays valid. Supporting r2 evidence per pair follows.
+- **M001 (custody):** S04/S12 boundary question covers identical bytes in A and B. TASK-4.1 `DerivedValueWorstBreakTests` and TASK-8.1 `EnvSchemaWorstBreakTests` (Presentation and Browser) hold A at a barrier, revoke or reopen as unconsented B, release late, and assert no canary in any public sink. Both require the positive control, so "refuse everything" can't pass. Plan §5E.3: a fresh workspace per open; the content digest never grants permission or continuity. TASK-4.2 applies the static floor of every dependency, guards included. Aligned.
+- **M002 (file authority):** TASK-5.2 runs a three-tier whole-file scan before pick/omit, so selection can't hide a forbidden directive (S05/S06 boundary question). TASK-6.2 states that device/inode/size/time/digest rechecks detect mutation and are not an atomic snapshot, and that Core gets no paths or resolver callbacks. TASK-6.1 Red uses real descriptor/barrier fixtures. TASK-7.1 builds Store output in disposable, unserved staging and proves invalid input leaves the previous index and bytes unchanged. Aligned.
+- **M003 (honest readiness):** TASK-8.2 C8.0 introduces `PreparationDefinition` with no family, revision or publisher, and an Architecture metadata test proves registry, history, profile, Store and signature APIs reject it. That removes the false-identity path r1 left open. TASK-4.3 checks independently written destination bytes apart from the codec round-trip, with no bare inherited `KEY` and no Compose `$` interpolation. TASK-5.1/5.3 keep the loss ledger, fail-closed limits and an explicit `--on-unsupported`. Aligned.
+- **M004 (access and portability):** TASK-2.2 validates under en/ar with a pinned, hashed IANA data-only snapshot and no host timezone database or network. TASK-8.3 requires disclosure at open, review and export, plus bidi, keyboard focus and screen-reader status. TASK-8.4 gives headless checks and assistive-technology/editorial review separate dispositions and says an unavailable host or AT isn't a pass. Aligned.
+- **M005 (claims and discovery):** TASK-1.1 sets the source-free handoff and independent review before merge. TASK-1.2 drafts outreach only; nothing is sent, posted or committed. TASK-9.1/9.2 restrict discovery to public, version-matched first-party content with a real 404 and no deployment. The settled-input release checks run schema, ratchet, Store parity, license policy, locked restore and fresh package inputs once, and record named open gates rather than claiming a pass. Aligned.
+- Remaining evidence, not changes-required: no implementation, measured WASM/package delta, cross-host race, real AT/RTL or operator observation exists yet. The IANA dataset release and its rights need approval before C2.2 ships. The Terminal PTY qualification owner in C8.5 is still unnamed and must be named from `PROJECTS.md` before that edit. The Event-owned flagship freeze (TASK-7.1) and the dirty `frozen-contract-baseline.json` are technical gates that can block packets; they don't change provider responsibility.
+- This is an assessment. It isn't CTO alignment, user execution approval, partner approval or permission to send anything.
+- Keep all five finding/mitigation pairs stable. Reopen on changes to sources, limits, data exposure, release authority, stakeholders, defaults, accessibility, included features or mapped tasks. Formatting and checked boxes alone do not change provider responsibility.
