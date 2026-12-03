@@ -6,8 +6,9 @@
       "recipe": "docker-compose",
       "scope": "all"
     },
-    "platform": {
-      "authenticationProvider": "local"
+    "authentication": {
+      "credentialAuthority": "local",
+      "atproto": { "enabled": false }
     },
     "apiEndpoint": "https://api.example.test/",
     "secrets": {

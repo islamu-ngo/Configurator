@@ -98,11 +98,11 @@ public sealed class ExternalDefinitionConformanceTests
     }
 
     [Test]
-    public async Task EventDefinitionUsesUnifiedFamilyAtRevisionEightWithZeroQualityAdvisories()
+    public async Task EventDefinitionUsesUnifiedFamilyAtRevisionNineWithZeroQualityAdvisories()
     {
         Definition definition = DefinitionCodec.ParseJson(Resource("EventDefinition"));
         await Assert.That(definition.FamilyId).IsEqualTo(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
-        await Assert.That(definition.Revision).IsEqualTo(8);
+        await Assert.That(definition.Revision).IsEqualTo(9);
         await Assert.That(DefinitionQualityLinter.Lint(definition)).IsEmpty();
     }
 

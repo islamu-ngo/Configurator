@@ -160,7 +160,6 @@ public sealed class EventDeploymentContractTests
             "/svix/operationalWebhookSecret",
             "/recipientAuthorities/infisical/api/clientSecret",
             "/recipientAuthorities/infisical/bff/clientSecret",
-            "/recipientAuthorities/infisical/combined/clientSecret",
             "/recipientAuthorities/infisical/migration/clientSecret",
             "/s3Storage/secretAccessKey",
             "/messaging/smtp/password",

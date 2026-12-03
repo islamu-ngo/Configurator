@@ -199,7 +199,7 @@ public sealed class DefinitionEditableProjectionTests
         using var buffer = new MemoryStream();
         source.CopyTo(buffer);
         Definition definition = DefinitionCodec.ParseJson(buffer.ToArray());
-        AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"standalone","scope":"all"},"hosting":{},"platform":{"authenticationProvider":"local"},"secrets":{"provider":"Environment"}}""");
+        AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"standalone","scope":"all"},"hosting":{},"authentication":{"credentialAuthority":"local","atproto":{"enabled":false}},"secrets":{"provider":"Environment"}}""");
         var scope = DefinitionImport.CaptureEditableScope(definition, "environment-standalone", context);
         await Assert.That(scope.IsSupported).IsTrue();
         await Assert.That(scope.Mappings.Single(item => item.Key == "ASPNETCORE_ENVIRONMENT").Path.ToPointer())

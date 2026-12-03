@@ -181,7 +181,7 @@ public sealed class BrowserDeveloperEditingTests
         await engine.Mounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         const string source = """
             {"answerContractVersion":"0.0.1","values":{"operation":"environment",
-             "platform":{"authenticationProvider":"unsupported-synthetic-provider"}},"omitted":[]}
+             "authentication":{"credentialAuthority":"unsupported-synthetic-provider","atproto":{"enabled":false}}},"omitted":[]}
             """;
         long revision = form.InputRevision;
         await component.InvokeAsync(() => engine.ChangeAsync(source));
@@ -194,7 +194,7 @@ public sealed class BrowserDeveloperEditingTests
         await component.InvokeAsync(() => engine.ChangeAsync(source.Replace("unsupported-synthetic-provider", "local", StringComparison.Ordinal)));
         await Click(component, "developer-preview");
         await Click(component, "developer-apply");
-        await Assert.That(form.Snapshot().Values["platform"].GetProperty("authenticationProvider").GetString()).IsEqualTo("local");
+        await Assert.That(form.Snapshot().Values["authentication"].GetProperty("credentialAuthority").GetString()).IsEqualTo("local");
         await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
     }
 

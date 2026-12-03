@@ -6,8 +6,9 @@
       "recipe": "separate-images",
       "scope": "blazor"
     },
-    "platform": {
-      "authenticationProvider": "local"
+    "authentication": {
+      "credentialAuthority": "local",
+      "atproto": { "enabled": false }
     },
     "apiEndpoint": "https://api.example.test/",
     "secrets": {

@@ -426,7 +426,7 @@ public sealed class DefinitionImportAssessmentTests
         using var bytes = new MemoryStream();
         await source.CopyToAsync(bytes);
         Definition definition = DefinitionCodec.ParseJson(bytes.ToArray());
-        AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"separate-images","scope":"blazor"},"platform":{"authenticationProvider":"local"},"secrets":{"provider":"Environment"}}""");
+        AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"separate-images","scope":"blazor"},"authentication":{"credentialAuthority":"local","atproto":{"enabled":false}},"secrets":{"provider":"Environment"}}""");
         DefinitionImportCapability capability = DefinitionImport.GetCapability(definition, "environment-blazor", context);
         Console.WriteLine($"COMPARISON_PROJECTION family={definition.FamilyId:D} digest={definition.Digest.Value} code={capability.Code}");
         await Assert.That(capability.StrictAutofillSupported).IsTrue().Because(capability.Code);

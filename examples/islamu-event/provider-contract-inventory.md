@@ -1,19 +1,45 @@
 # Event provider contract inventory
 
 > **Audience:** Definition maintainers
-> **Status:** Source consumer review; runtime and image qualification remain target-owned
+> **Status:** Local revision 9 parity; upstream publication not verified
 > **Owner:** Event definition integration
-> **Last Verified:** 2026-11-04
+> **Last Verified:** 2026-12-02
 > **Source Anchors:** `configurator.json`, `README.md`
 
-This inventory covers the 361 environment fields in the Configurator baseline
+## Event revision 9 working contract
+
+The sibling Event checkout's authored definition and local unsigned receipt
+identify family `f79259e8-af23-49b0-8d8d-6e371cc96080`, revision `9`. This
+section describes the working contract now mirrored by the Configurator
+example and local Store revision 9. The example's `catalogue.json` lists
+possible dotenv output keys by artifact; the historical inventory below
+is not an authority for this revision.
+
+| Deployment setting | Event consumer and scope |
+| --- | --- |
+| `AUTHENTICATION_CREDENTIAL_AUTHORITY` | API and Blazor share the `local`, `keycloak`, and `none` vocabulary through `AuthenticationDeploymentOptions`; the selection does not enable AT Protocol. |
+| `AUTHENTICATION_ATPROTO_ENABLED` | Independently controls AT Protocol. `none` plus `false` is rejected; the other five combinations are supported. |
+| `ATPROTO_PUBLIC_URL` | API and Blazor accept the dedicated public URL, falling back to `PUBLIC_BASE_URL` when it is absent. |
+| `KEYCLOAK_CLIENT_ID` / `KEYCLOAK__AUDIENCE` | The BFF client identifier and API audience are different public identifiers; the startup validator refuses equality. The BFF client secret remains protected. |
+| `FORMBRICKS_*` | Belong to the optional Formbricks Compose profile. Preparing a sibling service such as Mailpit does not require or emit Formbricks settings. |
+
+Event's `ConfiguratorEnvironmentParityTests` compares the emitted dotenv key
+union with the live registry, Compose inputs, `.env.example`, and host binders.
+Its explicit exclusions require rationales and must remain live. The static
+catalogue referenced below was retired; it is not an input to current checks.
+The exact Mailpit and authentication fixture results establish preparation,
+not startup, image qualification, target acceptance, or publication.
+
+## Historical baseline inventory
+
+The inventory below covers the 361 environment fields in the Configurator baseline
 `a7b09f3cfba0d14a63e3c28402e4effea3299023`. Target facts were read from the
 first-party Event checkout at `b6ad1594b7f92ac3399a5a8bf8d241e4f8d69c66`.
 The definition declares `0.0.0-development`; these facts do not promise support
 for another Event revision. Source paths below are relative to that Event checkout.
 Its modified standalone appsettings and documentation were not used as authority.
 
-## Deployment consumer review
+### Historical deployment consumer review
 
 Reviewed Event source remains commit
 `b6ad1594b7f92ac3399a5a8bf8d241e4f8d69c66` on 2026-11-04. The working
@@ -39,7 +65,7 @@ here is source evidence, not a claim that a new field or destination has already
 been admitted by the maintained definition. The current source and its tests
 determine which inputs Configurator actually supports.
 
-### Current authoring contract
+### Authoring contract at the historical review
 
 Deployment recipes use public `/deployment/recipe` and `/deployment/scope` answers.
 Standalone admits the combined API/Blazor scope. Separate images admit API,
@@ -507,14 +533,14 @@ inventory can support a full coverage claim.
 | `GEOCODING_DATASET_VERSION` | extensible | D09 / baseline string | absent |
 | `GEOCODING_ENDPOINT` | extensible | string | absent |
 | `GEOCODING_LANGUAGE` | extensible | D09 / baseline string | absent |
-| `GEOCODING_MAXIMUM_RESPONSE_BYTES` | domain | D09 / baseline string | absent |
-| `GEOCODING_MAXIMUM_RESULTS` | domain | D09 / baseline string | absent |
-| `GEOCODING_MAXIMUM_RETRY_COUNT` | domain | D09 / baseline string | absent |
+ | `GEOCODING_MAXIMUM_RESPONSE_BYTES` | domain | D09 / integer 1024–1048576 | absent |
+ | `GEOCODING_MAXIMUM_RESULTS` | domain | D09 / integer 1–20 | absent |
+ | `GEOCODING_MAXIMUM_RETRY_COUNT` | domain | D09 / integer 0–2 | absent |
 | `GEOCODING_PROVIDER` | closed | C07 | absent |
-| `GEOCODING_READINESS_TIMEOUT_MILLISECONDS` | domain | D09 / baseline string | absent |
+ | `GEOCODING_READINESS_TIMEOUT_MILLISECONDS` | domain | D09 / integer 1–2000 | absent |
 | `GEOCODING_RETRY_DELAYS_MILLISECONDS` | domain | D09 / baseline string | absent |
-| `GEOCODING_SELECTION_LIFETIME_SECONDS` | domain | D09 / baseline string | absent |
-| `GEOCODING_TOTAL_TIMEOUT_MILLISECONDS` | domain | D09 / baseline string | absent |
+ | `GEOCODING_SELECTION_LIFETIME_SECONDS` | domain | D09 / integer 30–900 | absent |
+ | `GEOCODING_TOTAL_TIMEOUT_MILLISECONDS` | domain | D09 / integer 1–5000 | absent |
 | `HOSTING_REPLICA_COUNT` | domain | integer | 1 |
 | `IDENTITYCORRELATION__TRUSTEDISSUERS__0` | deployment | D10 / baseline string | absent |
 | `IDENTITY_DATABASE_CONNECTION_STRING` | deployment | string | absent |
@@ -572,11 +598,11 @@ inventory can support a full coverage claim.
 | `KEYCLOAK_REQUIRE_HTTPS_METADATA` | domain | D14 / baseline string | absent |
 | `LISTMONK_API_KEY` | deployment | string | absent |
 | `LISTMONK_API_USERNAME` | deployment | string | absent |
-| `LISTMONK_DEFAULT_LIST_ID` | domain | D15 / baseline string | absent |
+ | `LISTMONK_DEFAULT_LIST_ID` | domain | D15 / Int32, nonnegative; required and positive when enabled | absent |
 | `LISTMONK_ENABLED` | domain | boolean | false |
 | `LISTMONK_INSTANCE_URL` | extensible | string | absent |
-| `LISTMONK_PRECONFIRM_SUBSCRIPTIONS` | domain | D15 / baseline string | absent |
-| `LISTMONK_SYNC_ON_REGISTRATION` | domain | D15 / baseline string | absent |
+ | `LISTMONK_PRECONFIRM_SUBSCRIPTIONS` | domain | D15 / Boolean | absent |
+ | `LISTMONK_SYNC_ON_REGISTRATION` | domain | D15 / Boolean | absent |
 | `LOCALIZATION_TMS_API_KEY` | deployment | string | absent |
 | `LOCAL_STORAGE_CREATE_ROOT_IF_MISSING` | domain | D16 / baseline string | absent |
 | `LOCAL_STORAGE_ROOT_PATH` | deployment | D16 / baseline string | absent |

@@ -21,7 +21,7 @@ public sealed class CliEventProviderTests
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("unsupported-synthetic-provider");
 
         io.Files["answers.json"] = Answers("local");
-        io.Files["existing.env"] = "AUTHENTICATION_PROVIDER=unsupported-synthetic-provider\nSETUP_SECRET=synthetic-setup-secret\n"u8.ToArray();
+        io.Files["existing.env"] = "AUTHENTICATION_CREDENTIAL_AUTHORITY=none\nAUTHENTICATION_ATPROTO_ENABLED=true\nSETUP_SECRET=synthetic-setup-secret\n"u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "check-existing", "--definition", "definition.json",
             "--artifact", "environment-standalone", "--input", "existing.env", "--answers", "answers.json", "--machine"))
             .IsEqualTo(CliExitCode.Validation);
@@ -31,7 +31,8 @@ public sealed class CliEventProviderTests
         await Assert.That(await io.ArtifactAsync("create", "environment-standalone", "--output", "prepared.env"))
             .IsEqualTo(CliExitCode.Success);
         string output = Encoding.UTF8.GetString(io.Files["prepared.env"]);
-        await Assert.That(output).Contains("AUTHENTICATION_PROVIDER=local");
+        await Assert.That(output).Contains("AUTHENTICATION_CREDENTIAL_AUTHORITY=local\n");
+        await Assert.That(output).Contains("AUTHENTICATION_ATPROTO_ENABLED=false\n");
         await Assert.That(output).DoesNotContain("KEYCLOAK_");
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("synthetic-setup-secret");
     }
@@ -41,8 +42,7 @@ public sealed class CliEventProviderTests
         using Stream input = typeof(CliEventProviderTests).Assembly.GetManifestResourceStream("EventStandaloneAnswers")!;
         JsonObject answers = JsonNode.Parse(input)!.AsObject();
         JsonObject values = answers["values"]!.AsObject();
-        if (values["platform"] is not JsonObject platform) values["platform"] = platform = new JsonObject();
-        platform["authenticationProvider"] = provider;
+        values["authentication"]!.AsObject()["credentialAuthority"] = provider;
         return Encoding.UTF8.GetBytes(answers.ToJsonString());
     }
 }

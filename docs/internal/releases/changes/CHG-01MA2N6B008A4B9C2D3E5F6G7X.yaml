@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N6B008A4B9C2D3E5F6G7X
+Title: "Append Event configuration definition revision 9"
+Type: feat
+Scope: definitions
+Summary: "Separate Event credential authority and AT Protocol sign-in in the bundled example and Store, preserving all eight earlier releases."
+Group: event-configuration-and-schema-redesign
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Revision 9 replaces the single authentication selection with two independently typed answer fields; retained releases are unchanged."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: documented
+    Detail: "Public connection identifiers are distinguished from protected credentials; offline fixture evidence grants no target authority."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use a revision 9 workspace for the new answer shape; historical workspaces remain pinned."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Environment artifacts render independent credential-authority and AT Protocol settings."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Compare the definition digest before preparing files; local conformance does not verify Event startup."

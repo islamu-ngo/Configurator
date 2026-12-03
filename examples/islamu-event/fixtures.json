@@ -15,8 +15,9 @@
             "recipe": "standalone",
             "scope": "all"
           },
-          "platform": {
-            "authenticationProvider": "local"
+          "authentication": {
+            "credentialAuthority": "local",
+            "atproto": { "enabled": false }
           },
           "secrets": {
             "provider": "Environment"
@@ -45,7 +46,7 @@
           {
             "id": "environment-standalone",
             "fileName": "event-standalone.env",
-            "sha256": "96b59822821b837843d98d84c7a3b5ea3f5ff56c5f1efbdb2959d900b626e880"
+            "sha256": "fb96cc0b51c7c82e17de6df1be4a7dcfa7b8bde02ee33518a462a9b841146f63"
           }
         ]
       }
@@ -63,8 +64,9 @@
             "recipe": "separate-images",
             "scope": "blazor"
           },
-          "platform": {
-            "authenticationProvider": "local"
+          "authentication": {
+            "credentialAuthority": "local",
+            "atproto": { "enabled": false }
           },
           "apiEndpoint": "https://api.example.test/",
           "secrets": {
@@ -94,10 +96,510 @@
           {
             "id": "environment-blazor",
             "fileName": "event-blazor.env",
-            "sha256": "9a885dead06b5539be03c401193d08a5ee7932de411210ad9732768ccc611a88"
+            "sha256": "f9cee3d26967761f06a91cc67185f8408513f025930cfdeca4fa909f9c577a0a"
           }
         ]
       }
+    },
+    {
+      "id": "compose-mailpit-without-formbricks",
+      "description": "Configuring Mailpit alone prepares Compose without requiring or emitting Formbricks credentials.",
+      "kind": "prepare",
+      "artifactId": "environment-compose",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "docker-compose", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": {
+              "api": { "ring": "synthetic-api-authority-ring", "admission": "synthetic-api-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" },
+              "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" }
+            }
+          },
+          "supportingServices": { "mailpit": { "uiPort": 18025 } }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-compose",
+          "fileName": "event-compose.env",
+          "contentUtf8": "API_ENDPOINT=\"https://api.example.test/\"\nAUTHENTICATION_ATPROTO_ENABLED=\"false\"\nAUTHENTICATION_CREDENTIAL_AUTHORITY=\"local\"\nBFF_SESSION_NAMESPACE=\"synthetic-event\"\nBFF_SESSION_REDIS_ENDPOINT=\"redis://session.example.test:6379\"\nBFF_SESSION_REDIS_PASSWORD=\"synthetic-bff-session-password\"\nEVENT_DP_API_ADMISSION=\"synthetic-api-authority-admission\"\nEVENT_DP_API_ADMISSION_SHA256=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nEVENT_DP_API_MINIMUM_GENERATION=\"1\"\nEVENT_DP_API_RING=\"synthetic-api-authority-ring\"\nEVENT_DP_BFF_ADMISSION=\"synthetic-bff-authority-admission\"\nEVENT_DP_BFF_ADMISSION_SHA256=\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\nEVENT_DP_BFF_MINIMUM_GENERATION=\"1\"\nEVENT_DP_BFF_RING=\"synthetic-bff-authority-ring\"\nMAILPIT_UI_PORT=\"18025\"\nMCP_ENABLED=\"false\"\nSECRET_PROVIDER=\"Environment\"\n"
+        }]
+      }
+    },
+    {
+      "id": "compose-api-scope-excludes-bff-settings",
+      "description": "Compose API-only input emits the API authority without BFF settings.",
+      "kind": "prepare",
+      "artifactId": "environment-compose-api",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "docker-compose", "scope": "api" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "dataProtection": {
+              "api": { "ring": "synthetic-api-authority-ring", "admission": "synthetic-api-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" }
+            }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-compose-api",
+          "fileName": "event-compose-api.env",
+          "contentUtf8": "AUTHENTICATION_ATPROTO_ENABLED=\"false\"\nAUTHENTICATION_CREDENTIAL_AUTHORITY=\"local\"\nEVENT_DP_API_ADMISSION=\"synthetic-api-authority-admission\"\nEVENT_DP_API_ADMISSION_SHA256=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nEVENT_DP_API_MINIMUM_GENERATION=\"1\"\nEVENT_DP_API_RING=\"synthetic-api-authority-ring\"\nMCP_ENABLED=\"false\"\nSECRET_PROVIDER=\"Environment\"\n"
+        }]
+      }
+    },
+    {
+      "id": "compose-blazor-scope-excludes-api-settings",
+      "description": "Compose Blazor-only input emits the BFF authority and session settings without API authority settings.",
+      "kind": "prepare",
+      "artifactId": "environment-compose-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "docker-compose", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": {
+              "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" }
+            }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-compose-blazor",
+          "fileName": "event-compose-blazor.env",
+          "contentUtf8": "API_ENDPOINT=\"https://api.example.test/\"\nAUTHENTICATION_ATPROTO_ENABLED=\"false\"\nAUTHENTICATION_CREDENTIAL_AUTHORITY=\"local\"\nBFF_SESSION_NAMESPACE=\"synthetic-event\"\nBFF_SESSION_REDIS_ENDPOINT=\"redis://session.example.test:6379\"\nBFF_SESSION_REDIS_PASSWORD=\"synthetic-bff-session-password\"\nEVENT_DP_BFF_ADMISSION=\"synthetic-bff-authority-admission\"\nEVENT_DP_BFF_ADMISSION_SHA256=\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\nEVENT_DP_BFF_MINIMUM_GENERATION=\"1\"\nEVENT_DP_BFF_RING=\"synthetic-bff-authority-ring\"\nSECRET_PROVIDER=\"Environment\"\n"
+        }]
+      }
+    },
+    {
+      "id": "security-without-ticketing-recovery",
+      "description": "Preparing a Local password blocklist path does not require ticketing recovery credentials.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "security": { "localAuthentication": { "passwordBlocklistPath": "/fixture/password-blocklist.txt" } }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-standalone",
+          "fileName": "event-standalone.env",
+          "contentUtf8": "AUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nAUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES=15\nAUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD=5\nAUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH=/fixture/password-blocklist.txt\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nMCP_ENABLED=false\nRATELIMITING__ANONYMOUSREGISTRATION__CONCURRENCYLIMIT=8\nRATELIMITING__ANONYMOUSREGISTRATION__IPPERMITLIMIT=10\nRATELIMITING__ANONYMOUSREGISTRATION__QUEUELIMIT=0\nRATELIMITING__ANONYMOUSREGISTRATION__SUBNETPERMITLIMIT=40\nRATELIMITING__ANONYMOUSREGISTRATION__WINDOWSECONDS=60\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "ticketing-recovery-equal-age-thresholds",
+      "description": "Enabled ticketing recovery rejects equal numeric warning and unhealthy age thresholds.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "security": { "ticketingRecovery": { "enabled": true, "manifestHmacKey": "synthetic-recovery-manifest-key", "warningOldestDueSeconds": 60, "unhealthyOldestDueSeconds": 60 } }
+        }
+      },
+      "expect": { "ready": false, "refusal": "constraint-failed", "diagnosticCodes": ["constraint-failed"] }
+    },
+    {
+      "id": "infisical-bff-request-timeout-above-runtime-limit",
+      "description": "Refuse a browser-host Infisical request timeout above Event's one-minute limit.",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": {
+            "provider": "Infisical",
+            "infisical": { "url": "https://vault.example.test/", "projectId": "00000000-0000-4000-8000-000000000001", "environment": "fixture" }
+          },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event" },
+            "dataProtection": { "bff": { "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } },
+            "infisical": { "bff": { "clientId": "fixture-bff", "clientSecret": "synthetic-vault-secret", "tokenLifetime": "Finite", "requestTimeoutSeconds": 61 } }
+          }
+        }
+      },
+      "expect": { "ready": false, "refusal": "value-invalid", "diagnosticCodes": ["value-invalid"] }
+    },
+    {
+      "id": "embedded-erasure-busy-timeout-integer-export",
+      "description": "Prepare the maximum valid embedded privacy erasure busy timeout as integer seconds.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "platform": { "erasure": { "databaseTopology": "EmbeddedSqlite", "busyTimeoutSeconds": 300 } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": {
+              "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" }
+            }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-standalone",
+          "fileName": "event-standalone.env",
+          "contentUtf8": "AUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nERASURE_DATABASE_TOPOLOGY=EmbeddedSqlite\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nMCP_ENABLED=false\nPrivacyErasureAuthorityEmbedded__BusyTimeoutSeconds=300\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "embedded-erasure-busy-timeout-above-runtime-limit",
+      "description": "Refuse to import a standalone dotenv file with an embedded busy timeout above 300 seconds.",
+      "kind": "import",
+      "artifactId": "environment-standalone",
+      "contextAnswers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" }
+        }
+      },
+      "contentUtf8": "AUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nERASURE_DATABASE_TOPOLOGY=EmbeddedSqlite\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nMCP_ENABLED=false\nPrivacyErasureAuthorityEmbedded__BusyTimeoutSeconds=301\nSECRET_PROVIDER=Environment\n",
+      "expect": { "importCompatibility": "changes-required", "importReady": false, "refusal": "changes-required", "diagnosticCodes": ["value-invalid"] }
+    },
+    {
+      "id": "geocoding-readiness-timeout-above-runtime-limit",
+      "description": "Refuse to adopt a standalone dotenv file with a Photon readiness timeout above 2000 milliseconds.",
+      "kind": "import",
+      "artifactId": "environment-standalone",
+      "contextAnswers": {
+        "answerContractVersion": "0.0.1",
+        "values": { "operation": "environment", "deployment": { "recipe": "standalone", "scope": "all" } }
+      },
+      "contentUtf8": "AUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nGEOCODING_COUNTRY_CODES=BE\nGEOCODING_DATASET_VERSION=fixture\nGEOCODING_ENDPOINT=https://geocoder.example.test/\nGEOCODING_PROVIDER=Photon\nGEOCODING_READINESS_TIMEOUT_MILLISECONDS=2001\nMCP_ENABLED=false\nSECRET_PROVIDER=Environment\n",
+      "expect": {
+        "importCompatibility": "changes-required",
+        "importReady": false,
+        "refusal": "changes-required",
+        "diagnosticCodes": ["value-invalid"]
+      }
+    },
+    {
+      "id": "geocoding-integer-settings-export",
+      "description": "Prepare a byte-exact standalone dotenv with Photon integer settings at valid runtime bounds.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "integrations": {
+            "geocoding": {
+              "provider": "Photon", "endpoint": "https://geocoder.example.test/", "countryCodes": "BE", "datasetVersion": "fixture",
+              "maximumResults": 20, "maximumResponseBytes": 1048576, "maximumRetryCount": 2,
+              "readinessTimeoutMilliseconds": 2000, "selectionLifetimeSeconds": 30, "totalTimeoutMilliseconds": 5000
+            }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-standalone",
+          "fileName": "event-standalone.env",
+          "contentUtf8": "AI_TOOL_PROPOSALS_ENABLED=false\nAUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nGEOCODING_COUNTRY_CODES=BE\nGEOCODING_DATASET_VERSION=fixture\nGEOCODING_ENDPOINT=https://geocoder.example.test/\nGEOCODING_MAXIMUM_RESPONSE_BYTES=1048576\nGEOCODING_MAXIMUM_RESULTS=20\nGEOCODING_MAXIMUM_RETRY_COUNT=2\nGEOCODING_PROVIDER=Photon\nGEOCODING_READINESS_TIMEOUT_MILLISECONDS=2000\nGEOCODING_SELECTION_LIFETIME_SECONDS=30\nGEOCODING_TOTAL_TIMEOUT_MILLISECONDS=5000\nLISTMONK_ENABLED=false\nMCP_ENABLED=false\nSECRET_PROVIDER=Environment\nWEBHOOKS_ENABLED=false\n"
+        }]
+      }
+    },
+    {
+      "id": "listmonk-boolean-flags-export",
+      "description": "Explicit false and true Listmonk policy flags export as lowercase dotenv booleans.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "integrations": {
+            "listmonk": {
+              "enabled": true, "instanceUrl": "https://mail.example.test/", "defaultListId": 42,
+              "apiUsername": "fixture-user", "apiKey": "synthetic-listmonk-key",
+              "preconfirmSubscriptions": false, "syncOnRegistration": true
+            }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-standalone",
+          "fileName": "event-standalone.env",
+          "contentUtf8": "AI_TOOL_PROPOSALS_ENABLED=false\nAUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_COMBINED_ADMISSION=synthetic-combined-authority-admission\nEVENT_DP_COMBINED_ADMISSION_SHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nEVENT_DP_COMBINED_MINIMUM_GENERATION=1\nEVENT_DP_COMBINED_RING=synthetic-combined-authority-ring\nLISTMONK_API_KEY=synthetic-listmonk-key\nLISTMONK_API_USERNAME=fixture-user\nLISTMONK_DEFAULT_LIST_ID=42\nLISTMONK_ENABLED=true\nLISTMONK_INSTANCE_URL=https://mail.example.test/\nLISTMONK_PRECONFIRM_SUBSCRIPTIONS=false\nLISTMONK_SYNC_ON_REGISTRATION=true\nMCP_ENABLED=false\nSECRET_PROVIDER=Environment\nWEBHOOKS_ENABLED=false\n"
+        }]
+      }
+    },
+    {
+      "id": "enabled-listmonk-refuses-zero",
+      "description": "An enabled Listmonk integration requires a positive default list ID.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "integrations": {
+            "listmonk": {
+              "enabled": true, "instanceUrl": "https://mail.example.test/", "defaultListId": 0,
+              "apiUsername": "fixture-user", "apiKey": "synthetic-listmonk-key",
+              "preconfirmSubscriptions": false, "syncOnRegistration": true
+            }
+          }
+        }
+      },
+      "expect": { "ready": false, "refusal": "constraint-failed", "diagnosticCodes": ["constraint-failed"] }
+    },
+    {
+      "id": "disabled-listmonk-refuses-registration-sync",
+      "description": "Registration sync cannot be enabled while the Listmonk integration is disabled.",
+      "kind": "prepare",
+      "artifactId": "environment-standalone",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "standalone", "scope": "all" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": false } },
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "combined": { "ring": "synthetic-combined-authority-ring", "admission": "synthetic-combined-authority-admission", "admissionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "minimumGeneration": "1" } }
+          },
+          "integrations": {
+            "listmonk": {
+              "enabled": false, "instanceUrl": "https://mail.example.test/", "defaultListId": 42,
+              "apiUsername": "fixture-user", "apiKey": "synthetic-listmonk-key",
+              "preconfirmSubscriptions": false, "syncOnRegistration": true
+            }
+          }
+        }
+      },
+      "expect": { "ready": false, "refusal": "constraint-failed", "diagnosticCodes": ["constraint-failed"] }
+    },
+    {
+      "id": "sign-in-local-and-atproto",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "local", "atproto": { "enabled": true, "publicUrl": "https://events.example.test/" } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-blazor",
+          "fileName": "event-blazor.env",
+          "contentUtf8": "API_ENDPOINT=https://api.example.test/\nATPROTO_PUBLIC_URL=https://events.example.test/\nAUTHENTICATION_ATPROTO_ENABLED=true\nAUTHENTICATION_CREDENTIAL_AUTHORITY=local\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_BFF_ADMISSION=synthetic-bff-authority-admission\nEVENT_DP_BFF_ADMISSION_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nEVENT_DP_BFF_MINIMUM_GENERATION=1\nEVENT_DP_BFF_RING=synthetic-bff-authority-ring\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "sign-in-keycloak-only",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "keycloak", "atproto": { "enabled": false } },
+          "keycloak": { "clientId": "fixture-browser", "audience": "fixture-api", "endpoint": "https://identity.example.test/", "realm": "fixture", "blazorClientSecret": "synthetic-keycloak-browser-secret" },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-blazor",
+          "fileName": "event-blazor.env",
+          "contentUtf8": "API_ENDPOINT=https://api.example.test/\nAUTHENTICATION_ATPROTO_ENABLED=false\nAUTHENTICATION_CREDENTIAL_AUTHORITY=keycloak\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_BFF_ADMISSION=synthetic-bff-authority-admission\nEVENT_DP_BFF_ADMISSION_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nEVENT_DP_BFF_MINIMUM_GENERATION=1\nEVENT_DP_BFF_RING=synthetic-bff-authority-ring\nKEYCLOAK_BLAZOR_CLIENT_SECRET=synthetic-keycloak-browser-secret\nKEYCLOAK_CLIENT_ID=fixture-browser\nKEYCLOAK_ENDPOINT=https://identity.example.test/\nKEYCLOAK_REALM=fixture\nKEYCLOAK__AUDIENCE=fixture-api\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "sign-in-keycloak-refuses-matching-client-and-audience",
+      "description": "A Keycloak BFF client ID cannot also be the Event API audience.",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "keycloak", "atproto": { "enabled": false } },
+          "keycloak": { "clientId": "fixture-browser", "audience": "fixture-browser", "endpoint": "https://identity.example.test/", "realm": "fixture", "blazorClientSecret": "synthetic-keycloak-browser-secret" },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": { "ready": false, "refusal": "constraint-failed", "diagnosticCodes": ["constraint-failed"] }
+    },
+    {
+      "id": "sign-in-keycloak-and-atproto",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "keycloak", "atproto": { "enabled": true, "publicUrl": "https://events.example.test/" } },
+          "keycloak": { "clientId": "fixture-browser", "audience": "fixture-api", "endpoint": "https://identity.example.test/", "realm": "fixture", "blazorClientSecret": "synthetic-keycloak-browser-secret" },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-blazor",
+          "fileName": "event-blazor.env",
+          "contentUtf8": "API_ENDPOINT=https://api.example.test/\nATPROTO_PUBLIC_URL=https://events.example.test/\nAUTHENTICATION_ATPROTO_ENABLED=true\nAUTHENTICATION_CREDENTIAL_AUTHORITY=keycloak\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_BFF_ADMISSION=synthetic-bff-authority-admission\nEVENT_DP_BFF_ADMISSION_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nEVENT_DP_BFF_MINIMUM_GENERATION=1\nEVENT_DP_BFF_RING=synthetic-bff-authority-ring\nKEYCLOAK_BLAZOR_CLIENT_SECRET=synthetic-keycloak-browser-secret\nKEYCLOAK_CLIENT_ID=fixture-browser\nKEYCLOAK_ENDPOINT=https://identity.example.test/\nKEYCLOAK_REALM=fixture\nKEYCLOAK__AUDIENCE=fixture-api\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "sign-in-atproto-only",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "none", "atproto": { "enabled": true, "publicUrl": "https://events.example.test/" } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "artifacts": [{
+          "id": "environment-blazor",
+          "fileName": "event-blazor.env",
+          "contentUtf8": "API_ENDPOINT=https://api.example.test/\nATPROTO_PUBLIC_URL=https://events.example.test/\nAUTHENTICATION_ATPROTO_ENABLED=true\nAUTHENTICATION_CREDENTIAL_AUTHORITY=none\nBFF_SESSION_NAMESPACE=synthetic-event\nBFF_SESSION_REDIS_ENDPOINT=redis://session.example.test:6379\nBFF_SESSION_REDIS_PASSWORD=synthetic-bff-session-password\nEVENT_DP_BFF_ADMISSION=synthetic-bff-authority-admission\nEVENT_DP_BFF_ADMISSION_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nEVENT_DP_BFF_MINIMUM_GENERATION=1\nEVENT_DP_BFF_RING=synthetic-bff-authority-ring\nSECRET_PROVIDER=Environment\n"
+        }]
+      }
+    },
+    {
+      "id": "sign-in-none-with-atproto-disabled-refusal",
+      "kind": "prepare",
+      "artifactId": "environment-blazor",
+      "answers": {
+        "answerContractVersion": "0.0.1",
+        "values": {
+          "operation": "environment",
+          "deployment": { "recipe": "separate-images", "scope": "blazor" },
+          "authentication": { "credentialAuthority": "none", "atproto": { "enabled": false } },
+          "apiEndpoint": "https://api.example.test/",
+          "secrets": { "provider": "Environment" },
+          "recipientAuthorities": {
+            "bffSession": { "redisEndpoint": "redis://session.example.test:6379", "namespace": "synthetic-event", "redisPassword": "synthetic-bff-session-password" },
+            "dataProtection": { "bff": { "ring": "synthetic-bff-authority-ring", "admission": "synthetic-bff-authority-admission", "admissionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "minimumGeneration": "1" } }
+          }
+        }
+      },
+      "expect": { "ready": false, "refusal": "constraint-failed", "diagnosticCodes": ["constraint-failed"] }
     },
     {
       "id": "operator-identity-ready",
@@ -175,8 +677,9 @@
           "hosting": {
             "replicaCount": 2
           },
-          "platform": {
-            "authenticationProvider": "local"
+          "authentication": {
+            "credentialAuthority": "local",
+            "atproto": { "enabled": false }
           },
           "secrets": {
             "provider": "Environment"

@@ -3,9 +3,10 @@
 These public fixtures derive from first-party
 [ISLAMU Event](https://github.com/ISLAMU/Event) configuration metadata, not
 compiled target code or authority to apply configuration. The current
-source uses unified family `f79259e8-af23-49b0-8d8d-6e371cc96080` at revision `8`,
-maintained identically across `examples/islamu-event/`, `store/islamu-event/`, and
-upstream `ISLAMU/Event`. The admitted runtime
+source uses unified family `f79259e8-af23-49b0-8d8d-6e371cc96080` at revision `9`.
+The example and Store use the reviewed JSON mirror of Event's canonical YAML;
+all three compile to identical runtime bytes. This is local parity, not a
+claim that the upstream URL already serves revision 9. The admitted runtime
 owns its current revision and canonical digest. Earlier historical families
 and their publication facts are archived history, not authority for this family.
 
@@ -16,9 +17,9 @@ mappings. Configurator's compiler produces the sole canonical
 `definition.json`, admitted by Configurator Core's bounded parser. `answers/`,
 `expected/`, and `fixtures.json` carry environment, manifest, tenant package,
 operator-identity and legal-draft vectors verified through `definition test` and
-`ExternalDefinitionConformanceTests`. The Event exporter has no
-Configurator assembly dependency. `catalogue.json` is value-safe environment metadata and
-`.env.example` is the target's curated template. `release.json` is the current
+`ExternalDefinitionConformanceTests`. `catalogue.json` lists possible dotenv
+output keys by artifact from the compiled definition. Event's live environment
+declarations and parity tests own the separate input inventory. `release.json` is the current local
 unsigned `0.0.1` delivery receipt generated and verified by
 `eng/configurator/DefinitionDelivery.cs` (`trustBoundary: "unsigned-local-verification-only"`,
 `signatureStatus: "unsigned"`), recording exact source/runtime digests and a pinned
@@ -30,7 +31,7 @@ no separately maintained native/public copies.
 Use `/launch/f79259e8-af23-49b0-8d8d-6e371cc96080` on a Configurator origin
 built with this fixture. Obtain the current canonical digest by admitting
 `definition.json` rather than reusing a historical pin.
-Earlier store snapshots (`store/islamu-event/releases/1..7.json`) retain their
+Earlier store snapshots (`store/islamu-event/releases/1..8.json`) retain their
 immutable bytes and are not silently revised.
 The complete browser workspace accepts typed memory-only answers, with explicit
 consent for secret entry and draft output for deferred secrets.
@@ -80,7 +81,7 @@ Output bindings still write the target's exact names (`DATABASE_HOST`,
   `keycloak`, `secrets`, `recipientAuthorities`, `controlPlane` and the four
   document roots) open through `initialValue: {}` and carry their shared
   condition once, for example `keycloak` applies only when
-  `/platform/authenticationProvider` is `keycloak`.
+  `/authentication/credentialAuthority` is `keycloak`.
 - `/platform/setupSecret` uses `requiredWhen`: it is required when
   `/hosting/replicaCount` is present and not 1.
 
@@ -113,9 +114,13 @@ The inventory distinguishes reviewed source behavior from unqualified image beha
 The unsupported `AI_API_KEY` alias is removed; use the target's provider-specific
 credential fields. Its audit row remains recorded rather than hiding the removal.
 
-Authentication provider selection controls the Keycloak connection group. Keycloak
-requires endpoint, realm, `KEYCLOAK_CLIENT_ID` and `KEYCLOAK_BLAZOR_CLIENT_SECRET`;
-the optional `KEYCLOAK_BLAZOR_CLIENT_ID` is a separate API override. Local Keycloak
+Choose `local`, `keycloak`, or `none` as the credential authority. AT Protocol
+is a separate Boolean switch; `none` requires it to be enabled. Environment
+artifacts write `AUTHENTICATION_CREDENTIAL_AUTHORITY` and
+`AUTHENTICATION_ATPROTO_ENABLED`. Keycloak requires endpoint, realm, and the
+client identifier and secret for the BFF, or the audience for the API, according
+to the selected scope. The BFF `KEYCLOAK_CLIENT_ID` must differ from the API
+`KEYCLOAK__AUDIENCE` when both are supplied. Local Keycloak
 deployment remains a deliberate hosting choice, including `KEYCLOAK_HTTP_PORT`.
 Selecting authentication alone does not activate that local port. Secret-provider selection controls
 Infisical requirements. SQLite uses `DATABASE_NAME` for its persisted file path
@@ -138,11 +143,10 @@ Manifest, tenant, operator and legal tasks have their own sections; additional
 platform and control-plane fields are in Advanced. Membership follows the
 source's existing capability predicates, not guessed environment-key semantics.
 English and Arabic public labels and guidance do not translate technical keys
-or answer values. Existing string-valued switches retain their declared types:
-no target-contract conversion was proved for this content update.
+or answer values. AT Protocol enablement and the Listmonk preconfirmation and
+registration-sync settings accept native Boolean answers.
 
-The optional-store source has the same authored experience in its separate
-family `f79259e8-af23-49b0-8d8d-6e371cc96080`. Its prior release snapshots
+The optional Store uses the same authored source and family. Its prior release snapshots
 remain immutable; an old pinned definition is not silently upgraded.
 
 ## Revise and regenerate
@@ -159,14 +163,14 @@ dotnet run --project src/Configurator.Cli/Configurator.Cli.csproj --configuratio
   --output .tmp/deployment-aware-configuration/event-example-next.json
 dotnet run --project src/Configurator.Cli/Configurator.Cli.csproj --configuration Release -- \
   definition revise --source store/islamu-event/configurator.json \
-  --against store/islamu-event/releases/6.json \
+  --against store/islamu-event/releases/9.json \
   --output .tmp/deployment-aware-configuration/event-store-next.json
 ```
 
 These destinations are create-only. Review both native receipts and candidates,
 then adopt each candidate as its corresponding handwritten source. Never
 hand-increment identity or change historical snapshots. The store command above
-uses the current revision-6 anchor; use the matching immutable anchor when
+uses the current revision-9 anchor; use the matching immutable anchor when
 revising a later release.
 
 Regenerate the local current runtime and append the store release through their
@@ -183,11 +187,11 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- \
   --source store --output .tmp/deployment-aware-configuration/store --check
 ```
 
-The example generator also visits the minimal and Grafana examples; their
+The example generator also visits the minimal, Grafana and secret-generation examples; their
 unchanged canonical bytes must remain unchanged. The store builder appends the
 new release and generates its catalog; it must not rewrite the prior releases
-(`1..6.json` stay immutable while `revision 7` resolves all quality advisories in
-EN and AR under `definition lint --quality --strict`).
+(`1..8.json` stay immutable). The current revision passes
+`definition lint --quality --strict` without advisories.
 The synthetic answer fixtures use the private 0.0.1 answer envelope and cover
 Standalone, API-only, Blazor-only and full Compose inputs. Their independent
 expected bytes include recipient-specific Data Protection/session material;
@@ -197,8 +201,8 @@ Regeneration does not contact Event or establish target acceptance.
 ## Historical Event exporter workflow
 
 The original upstream v1 source was produced in the sibling Event checkout.
-These commands describe that provenance; they do not regenerate the current
-v2 source without a corresponding upstream exporter change:
+These commands describe that provenance; the exporter is retired and these
+commands are not the current workflow:
 
 ```bash
 dotnet run --project eng/configurator/DefinitionExporter/DefinitionExporter.csproj \

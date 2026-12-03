@@ -6,10 +6,10 @@
   "iconAttribution": "Draft ISLAMU logo by Amir Akrari, licensed under CC BY 4.0.",
   "conformance": {
     "evidenceKind": "fixture-verified",
-    "definitionDigest": "1c5c02326014708b23053526ce7e7d4402539fad983d4e16b9539d247ea2e286",
-    "fixtureDigest": "c6bd2983a8657f68dc69fc166e3f027e71f6aac12ce8cceced6f5e4c62da5ac5",
+    "definitionDigest": "c54ace167731030eddc9926a012cc7acf9ed6741b41cf948da098d40a72e310e",
+    "fixtureDigest": "455b3c66233935eb66e79efa145d25a8db0c8fcfebc88075ac241713f49084bf",
     "engineVersion": "0.0.1",
-    "recordedAt": "2026-11-24",
+    "recordedAt": "2026-12-02",
     "claimBoundary": "Verified offline against synthetic conformance fixtures and Event wire vectors only; does not establish live host startup or apply authority."
   }
 }

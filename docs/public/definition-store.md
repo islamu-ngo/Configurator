@@ -72,14 +72,21 @@ drafts remain an optional editorial companion.
 
 Maintainers use `definition revise` against the existing canonical definition
 for each source, then compile the example and generate the store. Preserve each
-source's family; never infer identity from matching project names. The current
-example, store, and upstream `ISLAMU/Event` anchors all use unified family
-`f79259e8-af23-49b0-8d8d-6e371cc96080` at revision `8` (with `fixture-verified`
+source's family; never infer identity from matching project names. Revision `8`
+unified the example, Store and upstream `ISLAMU/Event` definitions in family
+`f79259e8-af23-49b0-8d8d-6e371cc96080` (with `fixture-verified`
 conformance metadata, zero `G12` quality advisories in English and Arabic, and
 first-party local CSPRNG secret profiles separated from third-party manual
-credentials). Releases `1` through `7` remain immutable,
-and the builder appends `store/islamu-event/releases/8.json` without rewriting
-them. Metadata adoption leaves manually supplied artifact values unchanged.
+credentials). For a later revision, match the Event release's family, revision
+and compiled definition digest against the selected Store entry before using it.
+An older entry is not equivalent to a newer Event definition just because the
+family matches. All retained release files are immutable. Metadata adoption
+leaves manually supplied artifact values unchanged.
+
+The local revision `9` entry separates credential authority from AT Protocol
+enablement. Its fixture evidence covers offline configuration preparation,
+not live sign-in or image compatibility. Use the exact revision and digest
+when comparing it with an Event delivery.
 
 ## Grafana OSS 13.2.2 clean-room entry
 

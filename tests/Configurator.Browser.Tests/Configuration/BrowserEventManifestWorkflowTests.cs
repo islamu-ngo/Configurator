@@ -34,7 +34,8 @@ public sealed class BrowserEventManifestWorkflowTests
         await BrowserFixture.NotifyChoiceAsync(component, "operation", "configuration-manifest");
         await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "guided" });
         await component.Find("[data-field='configurationManifest.metadata.name'] input").InputAsync(new ChangeEventArgs { Value = "qa-config" });
-        await component.Find("[data-field='configurationManifest.spec.instance.settings'] > fieldset > button").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-field='configurationManifest.spec.instance.settings'] > fieldset > button[data-action='expand-optional']")
+            .ClickAsync(new MouseEventArgs());
         await Assert.That(component.Find("[data-field='configurationManifest.spec.instance.settings.modules.tech_enabled'] input").GetAttribute("type")).IsEqualTo("password");
         await component.Find("[data-field='configurationManifest.spec.instance.settings.modules.tech_enabled'] input").InputAsync(new ChangeEventArgs { Value = "true" });
         var tenants = new JsonArray();
@@ -42,10 +43,18 @@ public sealed class BrowserEventManifestWorkflowTests
         for (int index = 0; index < count; index++)
         {
             await component.Find("[data-field='configurationManifest.tenants'] > fieldset > button[data-action='add-item']").ClickAsync(new MouseEventArgs());
-            await component.Find($"[data-field='configurationManifest.tenants.{index}.metadata.name'] input").InputAsync(new ChangeEventArgs { Value = "tenant-" + index });
-            await component.Find($"[data-field='configurationManifest.tenants.{index}.spec.displayName'] input").InputAsync(new ChangeEventArgs { Value = "Tenant " + index });
+            string row = $"configurationManifest.tenants.{index}";
+            await ExpandIfCollapsed($"{row}.metadata.name");
+            await component.Find($"[data-field='{row}.metadata.name'] input").InputAsync(new ChangeEventArgs { Value = "tenant-" + index });
+            await ExpandIfCollapsed($"{row}.spec.displayName");
+            await component.Find($"[data-field='{row}.spec.displayName'] input").InputAsync(new ChangeEventArgs { Value = "Tenant " + index });
             foreach (string name in new[] { "settings", "documents", "legalDocuments" })
-                await component.Find($"[data-field='configurationManifest.tenants.{index}.spec.{name}'] > fieldset > button[data-action='supply-object']").ClickAsync(new MouseEventArgs());
+            {
+                string path = $"{row}.spec.{name}";
+                await ExpandIfCollapsed(path);
+                await component.Find($"[data-field='{path}'] > fieldset > button[data-action='supply-object']")
+                    .ClickAsync(new MouseEventArgs());
+            }
             tenants.Add(new JsonObject
             {
                 ["metadata"] = new JsonObject { ["name"] = "tenant-" + index },
@@ -71,6 +80,14 @@ public sealed class BrowserEventManifestWorkflowTests
             """)!;
         expected["spec"]!["tenants"] = tenants;
         await Assert.That(JsonElement.DeepEquals(actual.RootElement, JsonSerializer.SerializeToElement(expected))).IsTrue();
+
+        async Task ExpandIfCollapsed(string path)
+        {
+            var expand = component.FindAll($"[data-field='{path}'] > div > button[data-action='expand-field']")
+                .SingleOrDefault();
+            if (expand is not null)
+                await expand.ClickAsync(new MouseEventArgs());
+        }
     }
 
     [Test]

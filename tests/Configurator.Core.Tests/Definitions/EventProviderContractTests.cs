@@ -8,7 +8,7 @@ public sealed class EventProviderContractTests
 {
     // Target: Event b6ad1594b7f92ac3399a5a8bf8d241e4f8d69c66; canonical wire choices.
     [Test]
-    [Arguments("/platform/authenticationProvider", "local,keycloak,atproto")]
+    [Arguments("/authentication/credentialAuthority", "local,keycloak,none")]
     [Arguments("/platform/authorizationProvider", "local,cerbos")]
     [Arguments("/database/provider", "PostgreSql,Sqlite,SqlServer,MariaDb,MySql")]
     [Arguments("/identity/database/provider", "PostgreSql,Sqlite,SqlServer,MariaDb,MySql")]
@@ -41,8 +41,6 @@ public sealed class EventProviderContractTests
     [Arguments("/observability/reporting/syncReports", "true,false")]
     [Arguments("/observability/reporting/coop/allowLocalProviderEndpoints", "true,false")]
     [Arguments("/observability/reporting/osprey/allowLocalProviderEndpoints", "true,false")]
-    [Arguments("/integrations/listmonk/preconfirmSubscriptions", "true,false")]
-    [Arguments("/integrations/listmonk/syncOnRegistration", "true,false")]
     [Arguments("/platform/provisioning/trusted", "true,false")]
     [Arguments("/platform/mcp/stateless", "true,false")]
     [Arguments("/platform/mcp/enableLegacySse", "true,false")]
@@ -60,6 +58,16 @@ public sealed class EventProviderContractTests
             await Assert.That(string.Join(',', field.Choices.Select(value => value.GetString()))).IsEqualTo(expected);
             await Assert.That(field.Choices.All(value => value.ValueKind == JsonValueKind.String)).IsTrue();
         }
+    }
+
+    [Test]
+    [Arguments("/authentication/atproto/enabled")]
+    [Arguments("/integrations/listmonk/preconfirmSubscriptions")]
+    [Arguments("/integrations/listmonk/syncOnRegistration")]
+    public async Task DeploymentSwitchesUseNativeBooleans(string location)
+    {
+        foreach (Definition definition in new[] { Definition(), StoreDefinition() })
+            await Assert.That(definition.Field(location).Node.Type).IsEqualTo(DefinitionNodeType.Boolean);
     }
 
     [Test]
@@ -87,22 +95,25 @@ public sealed class EventProviderContractTests
     }
 
     [Test]
-    public async Task AuthenticationSelectionControlsConnectionRequirementsWithoutLocalDeployment()
+    [Arguments("local", false)]
+    [Arguments("local", true)]
+    [Arguments("keycloak", false)]
+    [Arguments("keycloak", true)]
+    [Arguments("none", true)]
+    public async Task CredentialAuthorityAloneControlsKeycloakConnectionRequirements(string authority, bool atprotoEnabled)
     {
         Definition definition = Definition();
-        foreach (string provider in new[] { "local", "keycloak", "atproto" })
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+            DefinitionPathLookup.Answers(0, ("/authentication/credentialAuthority", authority),
+                ("/authentication/atproto/enabled", atprotoEnabled)));
+        foreach (string pointer in new[] { "/keycloak/endpoint", "/keycloak/realm", "/keycloak/clientId", "/keycloak/blazorClientSecret" })
         {
-            DefinitionValidationResult result = DefinitionValidator.Validate(definition,
-                DefinitionPathLookup.Answers(0, ("/platform/authenticationProvider", provider)));
-            foreach (string pointer in new[] { "/keycloak/endpoint", "/keycloak/realm", "/keycloak/clientId", "/keycloak/blazorClientSecret" })
-            {
-                DefinitionNodeState node = result.Node(definition, pointer);
-                await Assert.That(node.IsActive).IsEqualTo(provider == "keycloak");
-                await Assert.That(node.IsRequired).IsEqualTo(provider == "keycloak");
-            }
-            await Assert.That(result.Node(definition, "/supportingServices/keycloak/adminPassword").IsActive).IsFalse();
-            await Assert.That(result.Node(definition, "/supportingServices/keycloak/httpPort").IsActive).IsFalse();
+            DefinitionNodeState node = result.Node(definition, pointer);
+            await Assert.That(node.IsActive).IsEqualTo(authority == "keycloak");
+            await Assert.That(node.IsRequired).IsEqualTo(authority == "keycloak");
         }
+        await Assert.That(result.Node(definition, "/supportingServices/keycloak/adminPassword").IsActive).IsFalse();
+        await Assert.That(result.Node(definition, "/supportingServices/keycloak/httpPort").IsActive).IsFalse();
     }
 
     [Test]
@@ -153,13 +164,13 @@ public sealed class EventProviderContractTests
     {
         Definition definition = Definition();
         DefinitionValidationResult result = DefinitionValidator.Validate(definition,
-            DefinitionPathLookup.Answers(0, ("/platform/authenticationProvider", "unsupported-provider")));
-        string platform = definition.Fields.Single(field => field.Name == "platform").Id;
-        await Assert.That(result.Diagnostics.Any(item => item.FieldId == platform && item.Code == "value-invalid"
+            DefinitionPathLookup.Answers(0, ("/authentication/credentialAuthority", "unsupported-provider")));
+        string authentication = definition.Fields.Single(field => field.Name == "authentication").Id;
+        await Assert.That(result.Diagnostics.Any(item => item.FieldId == authentication && item.Code == "value-invalid"
             && item.RelativePath.SequenceEqual(AuthenticationProviderPath))).IsTrue();
     }
 
-    private static readonly string[] AuthenticationProviderPath = ["authenticationProvider"];
+    private static readonly string[] AuthenticationProviderPath = ["credentialAuthority"];
 
     private static Definition Definition()
     {

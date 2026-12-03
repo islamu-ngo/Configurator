@@ -7,7 +7,7 @@ using Bunit;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using MudBlazor;
+using Microsoft.AspNetCore.Components;
 
 public sealed class BrowserProviderJourneyTests
 {
@@ -49,7 +49,7 @@ public sealed class BrowserProviderJourneyTests
     }
 
     [Test]
-    public async Task ProviderDropdownPreservesWireIdentitySwitchBackAndSecretRevocation()
+    public async Task AuthorityCardsPreserveWireIdentitySwitchBackAndSecretRevocation()
     {
         var definition = BrowserDefinitionRegistry.LoadBundled().Current.Resolve(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
         await using var context = BrowserFixture.Context();
@@ -65,11 +65,11 @@ public sealed class BrowserProviderJourneyTests
         form.EditValue(["recipientAuthorities", "dataProtection", "combined", "minimumGeneration"], "1");
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form)
-            .Add(item => item.Fields, form.Validate().Fields.Where(field => field.Id == "platform").ToArray()));
-        await Assert.That(Provider().FindComponents<MudSelect<string>>().Count).IsEqualTo(1);
+            .Add(item => item.Fields, form.Validate().Fields.Where(field => field.Id == "authentication").ToArray()));
+        await Assert.That(Provider().FindAll("input[type='radio']").Count).IsEqualTo(3);
         await Choose("1");
-        await Assert.That(form.Snapshot().Values["platform"].GetProperty("authenticationProvider").GetString()).IsEqualTo("keycloak");
-        var retired = Provider().FindComponent<MudSelect<string>>().Instance.ValueChanged;
+        await Assert.That(Authority()).IsEqualTo("keycloak");
+        var retired = Provider().FindComponent<ChoiceCardsField>().Instance.SelectionChanged;
         await component.InvokeAsync(() =>
         {
             form.EditValue(["keycloak", "endpoint"], "https://identity.example.test");
@@ -79,17 +79,15 @@ public sealed class BrowserProviderJourneyTests
             form.SelectLocale("ar");
         });
         component.Render();
-        // Public choices inside a group that also contains protected settings stay unmasked, while the group container
-        // and any declared sensitive or secret members remain masked and bound to exact wire tokens.
-        await Assert.That(form.GetFieldValidation(AuthenticationProviderPath).RequiresMasking).IsFalse();
+        await Assert.That(form.GetFieldValidation(CredentialAuthorityPath).RequiresMasking).IsFalse();
         await Assert.That(form.GetFieldValidation(["platform"]).RequiresMasking).IsTrue();
         await Assert.That(form.GetFieldValidation(["keycloak", "blazorClientSecret"]).RequiresMasking).IsTrue();
-        await Assert.That(form.Snapshot().Values["platform"].GetProperty("authenticationProvider").GetString()).IsEqualTo("keycloak");
+        await Assert.That(Authority()).IsEqualTo("keycloak");
         await Choose("0");
         long revision = form.InputRevision;
         await component.InvokeAsync(() => retired.InvokeAsync("2"));
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await Assert.That(form.Snapshot().Values["platform"].GetProperty("authenticationProvider").GetString()).IsEqualTo("local");
+        await Assert.That(Authority()).IsEqualTo("local");
         await Assert.That(form.Snapshot().Values["keycloak"].GetProperty("blazorClientSecret").GetString()).IsEqualTo("synthetic-switch-back-secret");
         DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, "environment-standalone", form.Snapshot());
         using DefinitionArtifact? completeArtifact = complete.Artifact;
@@ -105,18 +103,20 @@ public sealed class BrowserProviderJourneyTests
         await Choose("0");
         await component.InvokeAsync(() => form.SetSecretEntryEnabled(false));
         await Assert.That(form.Snapshot().Values.TryGetValue("keycloak", out JsonElement keycloak) && keycloak.TryGetProperty("blazorClientSecret", out _)).IsFalse();
-        await Assert.That(form.Snapshot().Values["platform"].GetProperty("authenticationProvider").GetString()).IsEqualTo("local");
+        await Assert.That(Authority()).IsEqualTo("local");
 
         async Task Choose(string ordinal)
         {
-            await component.InvokeAsync(() => Provider().FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(ordinal));
+            await Provider().Find($"input[type='radio'][value='{ordinal}']")
+                .ChangeAsync(new ChangeEventArgs { Value = ordinal });
             component.Render();
         }
 
-        // The provider is one member of the platform group, which renders several other choices.
+        string? Authority() => form.Snapshot().Values["authentication"].GetProperty("credentialAuthority").GetString();
+
         IRenderedComponent<ConfigurationField> Provider() => component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(AuthenticationProviderPath));
+            .Single(field => field.Instance.Path.SequenceEqual(CredentialAuthorityPath));
     }
 
-    private static readonly string[] AuthenticationProviderPath = ["platform", "authenticationProvider"];
+    private static readonly string[] CredentialAuthorityPath = ["authentication", "credentialAuthority"];
 }

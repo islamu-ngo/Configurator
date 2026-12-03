@@ -104,6 +104,14 @@ candidate as your working source, then build the new revision. An admitted
 family/revision cannot later identify different canonical content, even after
 registry removal. Workspaces remain pinned to their admitted revision and digest.
 
+When distributing a definition through both a target repository and the Store,
+compare the compiled runtime definition bytes for the selected revision. Keep
+fixture evidence tied to that digest. Matching bytes prove content identity, not
+publisher authenticity or acceptance of any answer by the target.
+When mirroring YAML in JSON, preserve authored property order: it can affect
+the compiled field order. An anchor check against the selected runtime catches
+that kind of drift before the mirror or Store release is adopted.
+
 ## Use the supported data model
 
 Start with the [maintained source/runtime pairs](../../examples/README.md).

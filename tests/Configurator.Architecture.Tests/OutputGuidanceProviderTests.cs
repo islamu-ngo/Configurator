@@ -125,9 +125,10 @@ public sealed class OutputGuidanceProviderTests
             "229a6b556f09fe925aa036629fa526db13fc9a2b5c7b3d36eacdf02734af6288",
             "92d46eedad5d252e5d5c157c21c2f42005554dfe30544234cda85d735a3b882b",
             "d401d00661520990575985210c6e699d0697166061d66cf878620ac84788f81f",
-            "798c682454f9fac5fda4d8525a3d9605a0a1fd736e4d961ed885b7a776379f52"
+            "798c682454f9fac5fda4d8525a3d9605a0a1fd736e4d961ed885b7a776379f52",
+            "1c5c02326014708b23053526ce7e7d4402539fad983d4e16b9539d247ea2e286"
         ];
-        for (int revision = 1; revision <= 7; revision++)
+        for (int revision = 1; revision <= hashes.Length; revision++)
         {
             byte[] bytes = File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root,
                 $"store/islamu-event/releases/{revision}.json"));
@@ -135,13 +136,15 @@ public sealed class OutputGuidanceProviderTests
             _ = DefinitionCodec.ParseJson(bytes);
         }
         Definition old = DefinitionCodec.ParseJson(File.ReadAllBytes(
-            Path.Combine(ReleaseTestPaths.Root, "store/islamu-event/releases/7.json")));
+            Path.Combine(ReleaseTestPaths.Root, "store/islamu-event/releases/8.json")));
+        byte[] appended = File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, "store/islamu-event/releases/9.json"));
         foreach (string path in new[] { "examples/islamu-event/configurator.json", "store/islamu-event/configurator.json" })
         {
             Definition current = Compile(path);
-            await Assert.That(current.Revision).IsEqualTo(8);
+            await Assert.That(current.Revision).IsEqualTo(9);
             await Assert.That(current.FamilyId).IsEqualTo(old.FamilyId);
             await Assert.That(current.Digest == old.Digest).IsFalse();
+            await Assert.That(current.CanonicalBytes.Span.SequenceEqual(appended)).IsTrue();
             await Assert.That(DefinitionQualityLinter.Lint(current)).IsEmpty();
         }
     }

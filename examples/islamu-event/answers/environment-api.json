@@ -6,8 +6,9 @@
       "recipe": "separate-images",
       "scope": "api"
     },
-    "platform": {
-      "authenticationProvider": "local"
+    "authentication": {
+      "credentialAuthority": "local",
+      "atproto": { "enabled": false }
     },
     "secrets": {
       "provider": "Environment"

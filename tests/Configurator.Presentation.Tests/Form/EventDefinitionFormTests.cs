@@ -45,9 +45,13 @@ public sealed class EventDefinitionFormTests
         DefinitionPath platform = DefinitionPath.Parse("/platform");
         DefinitionValidationResult initial = form.Validate();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
-        string[] basics = ["/apiEndpoint", "/platform/authenticationProvider", "/platform/publicBaseUrl"];
+        string[] basics = ["/apiEndpoint", "/platform/publicBaseUrl"];
         foreach (string location in basics)
             await Assert.That(initial.TryGetEffectiveValue(DefinitionPath.Parse(location), out _)).IsFalse();
+        await Assert.That(initial.TryGetEffectiveValue(DefinitionPath.Parse("/authentication/credentialAuthority"), out JsonElement authority)).IsTrue();
+        await Assert.That(authority.GetString()).IsEqualTo("local");
+        await Assert.That(initial.TryGetEffectiveValue(DefinitionPath.Parse("/authentication/atproto/enabled"), out JsonElement atproto)).IsTrue();
+        await Assert.That(atproto.GetBoolean()).IsFalse();
         string[] targetSwitches =
         [
             "/hosting/agentBrowserSeedEnabled", "/integrations/ai/toolProposalsEnabled",
