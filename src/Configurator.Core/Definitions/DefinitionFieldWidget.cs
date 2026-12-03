@@ -11,5 +11,7 @@ public enum DefinitionFieldWidget
     Select,
     Radio,
     Switch,
-    Slider
+    Slider,
+    ChoiceCards,
+    CheckboxGroup
 }

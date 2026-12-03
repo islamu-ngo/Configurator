@@ -8,4 +8,5 @@ public enum DefinitionSecretEncoding
     Hex,
     Pkcs8Pem,
     Jwk,
+    Jwks,
 }

@@ -1334,7 +1334,9 @@
                 "select",
                 "radio",
                 "switch",
-                "slider"
+                "slider",
+                "choice-cards",
+                "checkbox-group"
               ],
               "description": "Preferred editor; clients may fall back to \u0060auto\u0060."
             },
@@ -2092,7 +2094,8 @@
                       "type": "string",
                       "enum": [
                         "pkcs8-pem",
-                        "jwk"
+                        "jwk",
+                        "jwks"
                       ]
                     },
                     "constraints": {
@@ -2166,7 +2169,8 @@
                       "type": "string",
                       "enum": [
                         "pkcs8-pem",
-                        "jwk"
+                        "jwk",
+                        "jwks"
                       ]
                     },
                     "constraints": {
@@ -2240,7 +2244,8 @@
                       "type": "string",
                       "enum": [
                         "pkcs8-pem",
-                        "jwk"
+                        "jwk",
+                        "jwks"
                       ]
                     },
                     "constraints": {
@@ -2313,7 +2318,8 @@
                       "type": "string",
                       "enum": [
                         "pkcs8-pem",
-                        "jwk"
+                        "jwk",
+                        "jwks"
                       ]
                     },
                     "constraints": {
@@ -2386,7 +2392,8 @@
                       "type": "string",
                       "enum": [
                         "pkcs8-pem",
-                        "jwk"
+                        "jwk",
+                        "jwks"
                       ]
                     },
                     "constraints": {

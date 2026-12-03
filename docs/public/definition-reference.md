@@ -152,6 +152,16 @@ Admission does not imply handler availability: an unavailable validator blocks
 readiness with `secret-profile-unavailable`. Hash validation inspects bounded
 serialized structure, not the original password or target acceptance.
 
+`private-key` accepts `pkcs8-pem`, `jwk`, and `jwks`. The JWK Set encoding
+generates one signing key with a public thumbprint ID and accepts sets with up
+to 16 compatible private keys. For RSA, local validation checks consistency
+across the private-key members, not that the supplied factors are prime.
+The target application owns key selection and rotation.
+
+Use the `choice-cards` widget on scalar enums and `checkbox-group` on arrays
+with scalar enum items and `uniqueItems: true`. They suggest an editor; clients
+may use a simpler equivalent. Choices do not change validation.
+
 Unknown members, incompatible constraints and invalid public literal metadata
 reject. Required property presence does not itself require nonblank text;
 use `minLength` or `x-configurator.notBlank` deliberately.

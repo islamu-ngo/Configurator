@@ -24,7 +24,7 @@ internal static class DefinitionSecretAdmission
         Require(kind switch
         {
             "opaque-token" or "symmetric-key" or "digest" => encoding is "base64" or "base64url" or "hex",
-            "private-key" => encoding is "pkcs8-pem" or "jwk",
+            "private-key" => encoding is "pkcs8-pem" or "jwk" or "jwks",
             _ => encoding is null
         });
         int minimumBytes = algorithm switch

@@ -41,7 +41,7 @@ internal static class DefinitionSecretSchema
         }
         if (kind is "opaque-token" or "symmetric-key" or "private-key" or "digest")
         {
-            properties["encoding"] = kind == "private-key" ? Choice("pkcs8-pem", "jwk") : Choice("base64", "base64url", "hex");
+            properties["encoding"] = kind == "private-key" ? Choice("pkcs8-pem", "jwk", "jwks") : Choice("base64", "base64url", "hex");
             required.Add("encoding");
         }
         var constraints = new JsonObject();

@@ -21,7 +21,7 @@ using Org.BouncyCastle.Utilities;
 namespace Configurator.Core.Secrets;
 
 /// <summary>Portable private-key encoding with bounded parsing and local mathematical checks.</summary>
-public static class SecretKeyMaterial
+public static partial class SecretKeyMaterial
 {
     private const string InvalidFormat = "secret-key-format-invalid";
     private const string RsaOid = "1.2.840.113549.1.1.1";
@@ -49,6 +49,7 @@ public static class SecretKeyMaterial
         }
 
         if (specification.Encoding == DefinitionSecretEncoding.Jwk) return WriteJwk(specification, pair);
+        if (specification.Encoding == DefinitionSecretEncoding.Jwks) return WriteJwk(specification, pair, set: true);
         byte[] encoded = PrivateKeyInfoFactory.CreatePrivateKeyInfo(pair.Private).GetEncoded();
         try { return PemEncoding.WriteString("PRIVATE KEY", encoded); }
         finally { CryptographicOperations.ZeroMemory(encoded); }
@@ -62,9 +63,12 @@ public static class SecretKeyMaterial
         if (value.Length > 65536 || Encoding.UTF8.GetByteCount(value) > 65536) return InvalidFormat;
         try
         {
-            bool valid = specification.Encoding == DefinitionSecretEncoding.Jwk
-                ? ValidateJwk(specification, value)
-                : ValidatePem(specification, value);
+            bool valid = specification.Encoding switch
+            {
+                DefinitionSecretEncoding.Jwk => ValidateJwk(specification, value, set: false),
+                DefinitionSecretEncoding.Jwks => ValidateJwk(specification, value, set: true),
+                _ => ValidatePem(specification, value)
+            };
             return valid ? null : InvalidFormat;
         }
         catch (Exception exception) when (exception is ArgumentException or ArithmeticException or
@@ -78,7 +82,8 @@ public static class SecretKeyMaterial
     private static bool ValidPolicy(DefinitionSecretSpecification specification)
     {
         if (!DefinitionSecretVocabulary.IsDefined(specification)) return false;
-        if (specification.Kind != DefinitionSecretKind.PrivateKey || specification.Encoding is not (DefinitionSecretEncoding.Pkcs8Pem or DefinitionSecretEncoding.Jwk)) return false;
+        if (specification.Kind != DefinitionSecretKind.PrivateKey || specification.Encoding is not
+            (DefinitionSecretEncoding.Pkcs8Pem or DefinitionSecretEncoding.Jwk or DefinitionSecretEncoding.Jwks)) return false;
         if (IsRsa(specification)) return specification.Constraints.KeySize is 2048 or 3072 or 4096 && specification.Constraints.Curve is null;
         return specification.Algorithm is DefinitionSecretAlgorithm.Es256 or DefinitionSecretAlgorithm.Es384 or DefinitionSecretAlgorithm.Es512 &&
             (specification.Constraints.Curve is null || specification.Constraints.Curve == CurveName(specification));
@@ -107,16 +112,26 @@ public static class SecretKeyMaterial
         _ => throw new ArgumentException("secret-key-policy-invalid"),
     };
 
-    private static string WriteJwk(DefinitionSecretSpecification specification, AsymmetricCipherKeyPair pair)
+    private static string WriteJwk(DefinitionSecretSpecification specification, AsymmetricCipherKeyPair pair, bool set = false)
     {
         var buffer = new ArrayBufferWriter<byte>(8192);
         try
         {
             using (var writer = new Utf8JsonWriter(buffer))
             {
+                if (set)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteStartArray("keys");
+                }
                 writer.WriteStartObject();
                 writer.WriteString("kty", IsRsa(specification) ? "RSA" : "EC");
                 writer.WriteString("alg", DefinitionSecretVocabulary.Token(specification.Algorithm!.Value));
+                if (set)
+                {
+                    writer.WriteString("use", "sig");
+                    writer.WriteString("kid", Thumbprint(specification, pair.Public));
+                }
                 if (pair.Private is RsaPrivateCrtKeyParameters rsa)
                 {
                     WriteInteger(writer, "n", rsa.Modulus);
@@ -139,6 +154,11 @@ public static class SecretKeyMaterial
                     WriteInteger(writer, "d", key.D, width);
                 }
                 writer.WriteEndObject();
+                if (set)
+                {
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                }
             }
             return Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
@@ -156,33 +176,39 @@ public static class SecretKeyMaterial
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    private static bool ValidateJwk(DefinitionSecretSpecification specification, string value)
+    private static bool ValidateJwk(DefinitionSecretSpecification specification, string value, bool set)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(value);
         try
         {
-            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
+            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = set ? 16 : 4 });
             JsonElement root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return false;
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (JsonProperty property in root.EnumerateObject())
-            {
-                if (!names.Add(property.Name)) return false;
-                if (property.Name is not ("kty" or "alg" or "kid" or "use" or "key_ops" or "crv" or "x" or "y" or "d" or "n" or "e" or "p" or "q" or "dp" or "dq" or "qi")) return false;
-            }
-            if (root.TryGetProperty("alg", out JsonElement algorithm) && algorithm.GetString() != DefinitionSecretVocabulary.Token(specification.Algorithm!.Value)) return false;
-            if (IsRsa(specification))
-            {
-                if (root.GetProperty("kty").GetString() != "RSA" || names.Overlaps(["crv", "x", "y"])) return false;
-                return ValidateRsa(specification, ReadInteger(root, "n"), ReadInteger(root, "e"), ReadInteger(root, "d"),
-                    ReadInteger(root, "p"), ReadInteger(root, "q"), ReadInteger(root, "dp"), ReadInteger(root, "dq"), ReadInteger(root, "qi"));
-            }
-            if (root.GetProperty("kty").GetString() != "EC" || root.GetProperty("crv").GetString() != DefinitionSecretVocabulary.Token(CurveName(specification)) ||
-                names.Overlaps(["n", "e", "p", "q", "dp", "dq", "qi"])) return false;
-            int width = CoordinateBytes(specification);
-            return ValidateEc(specification, ReadInteger(root, "d", width), ReadInteger(root, "x", width), ReadInteger(root, "y", width));
+            return set ? ValidateSet(specification, root) : ValidateKey(specification, root, extensions: false);
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private static bool ValidateKey(DefinitionSecretSpecification specification, JsonElement key, bool extensions)
+    {
+        if (key.ValueKind != JsonValueKind.Object) return false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (JsonProperty property in key.EnumerateObject())
+        {
+            if (!names.Add(property.Name)) return false;
+            if (!extensions && property.Name is not ("kty" or "alg" or "kid" or "use" or "key_ops" or "crv" or "x" or "y" or "d"
+                or "n" or "e" or "p" or "q" or "dp" or "dq" or "qi")) return false;
+        }
+        if (key.TryGetProperty("alg", out JsonElement algorithm) && algorithm.GetString() != DefinitionSecretVocabulary.Token(specification.Algorithm!.Value)) return false;
+        if (IsRsa(specification))
+        {
+            if (key.GetProperty("kty").GetString() != "RSA" || names.Overlaps(["crv", "x", "y", "oth"])) return false;
+            return ValidateRsa(specification, ReadInteger(key, "n"), ReadInteger(key, "e"), ReadInteger(key, "d"),
+                ReadInteger(key, "p"), ReadInteger(key, "q"), ReadInteger(key, "dp"), ReadInteger(key, "dq"), ReadInteger(key, "qi"));
+        }
+        if (key.GetProperty("kty").GetString() != "EC" || key.GetProperty("crv").GetString() != DefinitionSecretVocabulary.Token(CurveName(specification))
+            || names.Overlaps(["n", "e", "p", "q", "dp", "dq", "qi", "oth"])) return false;
+        int width = CoordinateBytes(specification);
+        return ValidateEc(specification, ReadInteger(key, "d", width), ReadInteger(key, "x", width), ReadInteger(key, "y", width));
     }
 
     private static BigInteger ReadInteger(JsonElement root, string name, int width = 0)

@@ -41,14 +41,23 @@ input and zeroes that temporary array after the call. SHA256/384/512 digest outp
 the algorithm's complete fixed length. Digests are not password hashes.
 
 Private keys use RSA2048/3072/4096 or P-256/P-384/P-521. The wire format is
-unencrypted PKCS#8 PEM or private JWK. EC x/y/d coordinates have exactly
+unencrypted PKCS#8 PEM, private JWK, or private JWK Set (`jwks`). EC x/y/d coordinates have exactly
 32/48/66 unsigned big-endian bytes, including leading zeros; the public point
 must equal d·G. RSA CRT values are minimal unsigned Base64url integers, with
-odd e ≥ 65537 and n = p·q. Public-only and encrypted containers reject.
+odd e ≥ 65537 and n = p·q. All private-key encodings check RSA exponent and
+CRT consistency. Validation does not retest the supplied factors for primality
+or establish how the key was generated; explicit RSA generation uses the
+cryptographic provider's key generator. Public-only and encrypted containers reject.
 The bounded PKCS#8 profile accepts version-zero containers without attributes,
 two-prime RSA and named-curve EC. EC scalar width is fixed; an optional embedded
 public point must be uncompressed and match the private scalar. Explicit curve
 parameters and compressed embedded points are outside this profile.
+
+Generated `jwks` contains one signing key with `use: "sig"` and a `kid`
+derived from the SHA-256 thumbprint of its required public members (RFC 7638).
+Import accepts 1–16 compatible private keys with distinct, nonempty IDs and
+rejects duplicate JSON members. Bounded JWK extensions are accepted as input;
+they do not tell Configurator which key is active or authorize rotation.
 
 ## Resource and custody boundaries
 

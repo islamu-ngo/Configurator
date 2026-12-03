@@ -107,6 +107,7 @@ public static class DefinitionSecretVocabulary
         "hex" => DefinitionSecretEncoding.Hex,
         "pkcs8-pem" => DefinitionSecretEncoding.Pkcs8Pem,
         "jwk" => DefinitionSecretEncoding.Jwk,
+        "jwks" => DefinitionSecretEncoding.Jwks,
         _ => throw new DefinitionException("secret-policy-invalid"),
     };
 
@@ -118,6 +119,7 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretEncoding.Hex => "hex",
         DefinitionSecretEncoding.Pkcs8Pem => "pkcs8-pem",
         DefinitionSecretEncoding.Jwk => "jwk",
+        DefinitionSecretEncoding.Jwks => "jwks",
         _ => throw new DefinitionException("secret-policy-invalid"),
     };
 

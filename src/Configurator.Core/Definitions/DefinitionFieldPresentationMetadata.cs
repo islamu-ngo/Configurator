@@ -10,7 +10,8 @@ using System.Text.Json;
 public sealed class DefinitionFieldPresentationMetadata
 {
     internal static readonly string[] WidgetTokens =
-        ["auto", "singleline", "multiline", "markdown", "code", "select", "radio", "switch", "slider"];
+        ["auto", "singleline", "multiline", "markdown", "code", "select", "radio", "switch", "slider",
+            "choice-cards", "checkbox-group"];
 
     internal DefinitionFieldPresentationMetadata(JsonElement keywords)
     {
@@ -72,6 +73,8 @@ public sealed class DefinitionFieldPresentationMetadata
         "radio" => DefinitionFieldWidget.Radio,
         "switch" => DefinitionFieldWidget.Switch,
         "slider" => DefinitionFieldWidget.Slider,
+        "choice-cards" => DefinitionFieldWidget.ChoiceCards,
+        "checkbox-group" => DefinitionFieldWidget.CheckboxGroup,
         _ => throw new DefinitionException("widget-invalid")
     };
 
