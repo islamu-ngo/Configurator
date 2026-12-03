@@ -138,6 +138,11 @@ internal static class CliMachineOutput
             Add(diagnostic.ByteOffset?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "");
             Add(diagnostic.Source is null ? "" : JsonSerializer.Serialize(diagnostic.Source, CliJsonContext.Default.CliMachineSourceLocation));
             Add(diagnostic.Correction is null ? "" : JsonSerializer.Serialize(diagnostic.Correction, CliJsonContext.Default.CliMachineCorrectionLocation));
+            Add(diagnostic.ConstraintId ?? "");
+            IReadOnlyList<CliMachineCorrectionLocation> targets = diagnostic.Targets ?? [];
+            Add(targets.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (CliMachineCorrectionLocation target in targets)
+                Add(JsonSerializer.Serialize(target, CliJsonContext.Default.CliMachineCorrectionLocation));
         }
         foreach (string key in result.Coverage.CoveredKeys) { Add("covered"); Add(key); }
         foreach (string key in result.Coverage.MissingKeys) { Add("missing"); Add(key); }
@@ -186,30 +191,15 @@ internal static class CliMachineOutput
                 source = source with { SchemaPath = path };
             }
         }
-        CliMachineCorrectionLocation? correction = source is null ? diagnostic.Correction : null;
-        if (correction is not null)
+        CliMachineCorrectionLocation? correction = source is null ? BoundedCorrection(diagnostic.Correction) : null;
+        string? constraintId = diagnostic.ConstraintId is { Length: > 0 and <= 64 } rule
+            && char.IsAsciiLetter(rule[0]) && rule.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') ? rule : null;
+        var targets = new List<CliMachineCorrectionLocation>();
+        if (constraintId is not null && source is null && diagnostic.Targets is { } declaredTargets)
         {
-            if (correction.InputRevision < 0 || correction.FieldId.Length > 128
-                || correction.FieldId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-' or '_')))
-                correction = null;
-            else
-            {
-                var segments = new List<CliMachineLocationSegment>();
-                int characters = 0;
-                foreach (CliMachineLocationSegment segment in correction.Segments.Take(32))
-                {
-                    if (segment.Kind == "property" && segment.PropertyName is { } name && segment.Index is null
-                        && name.Length <= 256 - characters)
-                    {
-                        characters += name.Length;
-                        segments.Add(segment);
-                    }
-                    else if (segment.Kind is "arrayRow" or "mapEntry" && segment.PropertyName is null
-                        && segment.Index is >= 0 and <= 4095) segments.Add(segment);
-                    else break;
-                }
-                correction = correction with { Segments = segments.AsReadOnly() };
-            }
+            foreach (CliMachineCorrectionLocation target in declaredTargets.Take(16))
+                if (BoundedCorrection(target) is { } bounded && bounded.Segments.Count == target.Segments.Count)
+                    targets.Add(bounded);
         }
         return diagnostic with
         {
@@ -220,7 +210,31 @@ internal static class CliMachineOutput
             Column = diagnostic.Column > 0 ? diagnostic.Column : null,
             ByteOffset = diagnostic.ByteOffset >= 0 ? diagnostic.ByteOffset : null,
             Source = source,
-            Correction = correction
+            Correction = correction,
+            ConstraintId = constraintId,
+            Targets = targets.Count == 0 ? null : targets.AsReadOnly()
         };
+    }
+
+    private static CliMachineCorrectionLocation? BoundedCorrection(CliMachineCorrectionLocation? correction)
+    {
+        if (correction is null || correction.InputRevision < 0 || correction.FieldId.Length > 128
+            || correction.FieldId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-' or '_')))
+            return null;
+        var segments = new List<CliMachineLocationSegment>();
+        int characters = 0;
+        foreach (CliMachineLocationSegment segment in correction.Segments.Take(32))
+        {
+            if (segment.Kind == "property" && segment.PropertyName is { } name && segment.Index is null
+                && name.Length <= 256 - characters)
+            {
+                characters += name.Length;
+                segments.Add(segment);
+            }
+            else if (segment.Kind is "arrayRow" or "mapEntry" && segment.PropertyName is null
+                && segment.Index is >= 0 and <= 4095) segments.Add(segment);
+            else break;
+        }
+        return correction with { Segments = segments.AsReadOnly() };
     }
 }

@@ -65,7 +65,7 @@ internal static partial class CliMachineContractVerifier
             "$.assessment" or "$.detail" => [.. item.Value, "total"],
             "$.artifacts[]" => [.. item.Value, "digest", "completeness", "deferredFieldCount"],
             "$.detail.findings[]" => [.. item.Value, "source", "schema"],
-            "$.diagnostics[]" => [.. item.Value, "line", "column", "byteOffset", "source", "correction"],
+            "$.diagnostics[]" => [.. item.Value, "line", "column", "byteOffset", "source", "correction", "constraintId", "targets"],
             "$.diagnostics[].correction.segments[]" => [.. item.Value, "propertyName", "index"],
             _ => item.Value
         },
@@ -659,6 +659,16 @@ internal static partial class CliMachineContractVerifier
                 errors.Add("machine-diagnostic-location-kind");
             if (diagnostic.ContainsKey("source")) ValidateSource(diagnostic["source"], errors);
             if (diagnostic.ContainsKey("correction")) ValidateCorrection(diagnostic["correction"], errors);
+            if (diagnostic.ContainsKey("constraintId") && (diagnostic["constraintId"] is not JsonValue id
+                || !id.TryGetValue<string>(out string? rule) || rule.Length is < 1 or > 64 || !KeyPattern().IsMatch(rule)))
+                errors.Add("machine-constraint-id");
+            if (diagnostic.ContainsKey("targets"))
+            {
+                if (!diagnostic.ContainsKey("constraintId") || diagnostic["targets"] is not JsonArray { Count: > 0 and <= 16 } targets)
+                    errors.Add("machine-constraint-targets");
+                else
+                    foreach (JsonNode? target in targets) ValidateCorrection(target, errors);
+            }
         }
     }
 

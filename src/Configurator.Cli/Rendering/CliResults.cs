@@ -6,18 +6,24 @@ namespace Configurator.Cli;
 internal static class CliResults
 {
     internal static CliMachineDiagnostic Diagnostic(DefinitionDiagnostic diagnostic) =>
-        new(diagnostic.Code, "/input", "error")
+        new(diagnostic.Code, "/input", diagnostic.Severity == DefinitionDiagnosticSeverity.Warning ? "warning" : "error")
         {
             Correction = diagnostic.Location is { } location
-                ? new(location.InputRevision, diagnostic.FieldId, Array.AsReadOnly(location.Segments.Select(segment =>
-                    new CliMachineLocationSegment(segment.Kind switch
-                    {
-                        DefinitionLocationSegmentKind.Property => "property",
-                        DefinitionLocationSegmentKind.ArrayRow => "arrayRow",
-                        DefinitionLocationSegmentKind.MapEntry => "mapEntry",
-                        _ => throw new InvalidOperationException("diagnostic-location")
-                    }, segment.PropertyName, segment.Index)).ToArray())) : null
+                ? Correction(location, diagnostic.FieldId) : null,
+            ConstraintId = diagnostic.ConstraintId,
+            Targets = diagnostic.Targets.Count == 0 ? null
+                : Array.AsReadOnly(diagnostic.Targets.Select(target => Correction(target, "")).ToArray())
         };
+
+    private static CliMachineCorrectionLocation Correction(DefinitionCorrectionLocation location, string fieldId) =>
+        new(location.InputRevision, fieldId, Array.AsReadOnly(location.Segments.Select(segment =>
+            new CliMachineLocationSegment(segment.Kind switch
+            {
+                DefinitionLocationSegmentKind.Property => "property",
+                DefinitionLocationSegmentKind.ArrayRow => "arrayRow",
+                DefinitionLocationSegmentKind.MapEntry => "mapEntry",
+                _ => throw new InvalidOperationException("diagnostic-location")
+            }, segment.PropertyName, segment.Index)).ToArray()));
 
     internal static CliCommandResult Success(IReadOnlyList<CliMachineArtifact>? artifacts = null,
         CliMachineCoverage? coverage = null, CliMachineReadiness? readiness = null) =>

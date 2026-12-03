@@ -1,0 +1,28 @@
+Change-Id: CHG-01MA2N2B008A4B9C2D3E5F6G7K
+Title: "Expose safe cross-field diagnostics in machine output"
+Type: feat
+Scope: cli
+Summary: "Preserve warning severity, constraint IDs and correction targets without exposing submitted values."
+Group: event-config-schema-cli
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Keep private answer values and map keys out of machine receipts."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Read a rule's declared correction targets and distinguish advisory from blocking results."

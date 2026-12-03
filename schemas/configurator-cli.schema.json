@@ -1201,6 +1201,19 @@
         },
         "correction": {
           "$ref": "#/$defs/correction"
+        },
+        "constraintId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9._-]*$"
+        },
+        "targets": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/correction"
+          }
         }
       },
       "not": {
@@ -1406,7 +1419,10 @@
               "deployment.scope",
               "environment.docker-run",
               "environment.compose",
+              "predicate.compare",
+              "predicate.contains",
               "predicate.item",
+              "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
               "projection.copy",
@@ -1416,6 +1432,7 @@
               "projection.object",
               "projection.omit",
               "projection.repeat",
+              "relationship.constraints",
               "relationship.presence",
               "schema.array",
               "schema.boolean",
@@ -1630,7 +1647,10 @@
               "deployment.scope",
               "environment.docker-run",
               "environment.compose",
+              "predicate.compare",
+              "predicate.contains",
               "predicate.item",
+              "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
               "projection.copy",
@@ -1640,6 +1660,7 @@
               "projection.object",
               "projection.omit",
               "projection.repeat",
+              "relationship.constraints",
               "relationship.presence",
               "schema.array",
               "schema.boolean",
@@ -1805,7 +1826,10 @@
               "deployment.scope",
               "environment.docker-run",
               "environment.compose",
+              "predicate.compare",
+              "predicate.contains",
               "predicate.item",
+              "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
               "projection.copy",
@@ -1815,6 +1839,7 @@
               "projection.object",
               "projection.omit",
               "projection.repeat",
+              "relationship.constraints",
               "relationship.presence",
               "schema.array",
               "schema.boolean",
@@ -2504,7 +2529,8 @@
             "unrecognized-input",
             "structural-output-change",
             "unassessed",
-            "context-derived-value"
+            "context-derived-value",
+            "advisory"
           ]
         },
         "code": {

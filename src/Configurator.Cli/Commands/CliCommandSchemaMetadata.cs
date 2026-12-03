@@ -82,7 +82,9 @@ public static class CliCommandSchemaMetadata
                 ["column"] = Integer(1, int.MaxValue),
                 ["byteOffset"] = Integer(0, long.MaxValue),
                 ["source"] = Ref("source"),
-                ["correction"] = Ref("correction")
+                ["correction"] = Ref("correction"),
+                ["constraintId"] = String(1, 64, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                ["targets"] = BoundedArray("correction", 16)
             }),
             ["source"] = ObjectSchema(["schemaPath", "documentIndex", "startLine", "startColumn", "endLine", "endColumn"], new()
             {
@@ -352,7 +354,7 @@ public static class CliCommandSchemaMetadata
             ["finding"] = ObjectSchema(["classification", "code"], new()
             {
                 ["classification"] = Enum(["missing-required", "invalid-supplied-value", "unrecognized-input",
-                    "structural-output-change", "unassessed", "context-derived-value"]),
+                    "structural-output-change", "unassessed", "context-derived-value", "advisory"]),
                 ["code"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
                 ["source"] = Ref("findingSource"),
                 ["schema"] = Ref("findingSchema")

@@ -468,6 +468,11 @@ ID and typed `property`, `arrayRow`, or `mapEntry` segments. Map entries use
 ordinals, never private keys. A numeric declared property remains a property.
 Do not apply a correction after changing the input revision.
 
+Cross-field diagnostics carry a `constraintId` and may include `targets`
+containing revision-bound correction coordinates for the affected fields.
+Warnings remain visible without failing preparation. The CLI does not echo
+rule messages or any answer values.
+
 Locations may stop at the nearest representable ancestor: pointers are limited
 to 256 characters; corrections to 32 segments and 256 aggregate declared-name
 characters. For omitted diagnostics, request `--detail diagnostics`, use the

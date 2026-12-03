@@ -536,6 +536,11 @@ digest. Pointers retain a safe ancestor within 256 characters; corrections retai
 at most 32 typed segments and 256 aggregate declared-name characters. The input
 revision fences correction use. Source offsets are one-based line/column and a
 zero-based document index; collection coordinates are zero-based ordinals.
+Cross-field diagnostics project the rule's admitted `constraintId`, preserve its
+`severity`, and retain up to 16 safe `targets`. Each target uses the same
+revision-bound correction shape and is omitted rather than truncated if it
+cannot be represented fully. Both the ID and targets enter the detail digest.
+Import findings classify nonblocking relationship warnings as `advisory`.
 Assessment findings instead carry `classification`, `code`, optional
 `source.ordinals` and optional `schema` (`fieldId`, `relativePath`). Source
 ordinals belong only to the assessed file, not current workspace entities.

@@ -9,4 +9,6 @@ public sealed record CliMachineDiagnostic(string Code, string Path, string Sever
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ByteOffset { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CliMachineSourceLocation? Source { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CliMachineCorrectionLocation? Correction { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ConstraintId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CliMachineCorrectionLocation>? Targets { get; internal init; }
 }

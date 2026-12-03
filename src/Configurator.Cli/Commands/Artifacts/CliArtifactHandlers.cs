@@ -64,7 +64,8 @@ internal static class CliArtifactHandlers
             validation.Fields.Where(field => field.IsRequired && (!field.IsProvided || field.HasError)).Select(field => field.Id));
         if (!validation.IsReady)
         {
-            bool missingOnly = validation.Diagnostics.All(item => item.Code == "value-required");
+            bool missingOnly = validation.Diagnostics.All(item =>
+                item.Severity == DefinitionDiagnosticSeverity.Warning || item.Code == "value-required");
             var readiness = new CliMachineReadiness("incomplete",
                 coverage.MissingKeys.Count > 0 ? coverage.MissingKeys : ["input-invalid"], []);
             return new(missingOnly ? CliExitCode.Incomplete : CliExitCode.Validation,
@@ -114,7 +115,11 @@ internal static class CliArtifactHandlers
                 write ? CliResults.PathIntent(command.Output) : "input",
                 write ? command.DryRun ? "planned" : "not-attempted" : "none") { Id = artifact.Id }], coverage, hostReadiness)
                 with
-            { DefinitionDigest = definition.Digest.Value, Preparation = "ready" };
+            {
+                DefinitionDigest = definition.Digest.Value,
+                Preparation = "ready",
+                Diagnostics = validation.Diagnostics.Select(CliResults.Diagnostic).ToArray()
+            };
             if (command.Output == "-") return CliResults.Failure(CliExitCode.Blocked, "restricted-stdout", "/output");
             if (!write || command.DryRun) return result;
             ledger.Plan(invocation, command, result);
@@ -164,6 +169,7 @@ internal static class CliArtifactHandlers
                 DefinitionImportFindingKind.StructuralOutputChange => "structural-output-change",
                 DefinitionImportFindingKind.Unassessed => "unassessed",
                 DefinitionImportFindingKind.ContextDerivedValue => "context-derived-value",
+                DefinitionImportFindingKind.Advisory => "advisory",
                 _ => throw new InvalidOperationException("assessment-finding")
             }, finding.Code,
             finding.Source is { } location ? new(Array.AsReadOnly(location.Ordinals.ToArray())) : null,
@@ -277,7 +283,11 @@ internal static class CliArtifactHandlers
             { Id = artifact.ArtifactId }).ToArray(),
             new(bundle.Artifacts.Select(item => item.ArtifactId), []),
             new("incomplete", ["host-validation-required"], [])) with
-        { DefinitionDigest = definition.Digest.Value, Preparation = "ready" };
+        {
+            DefinitionDigest = definition.Digest.Value,
+            Preparation = "ready",
+            Diagnostics = bundle.Diagnostics.Select(CliResults.Diagnostic).ToArray()
+        };
         if (inspectedOnly) return planned;
         ledger.Plan(invocation, command, planned);
         cancellationToken.ThrowIfCancellationRequested();
@@ -311,6 +321,7 @@ internal static class CliArtifactHandlers
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .Select(path => new CliMachineDiagnostic("secret-deferred", path, "warning"))
+            .Concat(draftBundle.Diagnostics.Select(CliResults.Diagnostic))
             .ToArray();
         string[] usableIds = draftBundle.Artifacts
             .Where(artifact => !deferredByArtifact.ContainsKey(artifact.ArtifactId))
