@@ -19,6 +19,7 @@
 .configuration-field__help { margin-block: var(--isl-space-1) 0; font-size: .8125rem; line-height: 1.45; color: var(--isl-color-text-secondary); max-inline-size: 70ch; }
 .configuration-field__help:empty, .configuration-field__error:empty { display: none; }
 .configuration-field__error { margin-block: var(--isl-space-2) 0; font-size: .8125rem; color: var(--isl-color-error); }
+.configuration-field__advisory { margin-block: var(--isl-space-2) 0; padding-block: var(--isl-space-1); padding-inline: var(--isl-space-2); border-inline-start: 3px solid var(--isl-color-warning-border); background: var(--isl-color-warning-tint); font-size: .8125rem; color: var(--isl-color-warning-strong); }
 .configuration-field__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--isl-space-2); margin-block-end: var(--isl-label-gap); }
 .configuration-field__identity { min-inline-size: 0; }
 .configuration-field__units { display: inline-block; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--isl-color-border); background: var(--isl-surface-container-low); font-family: var(--isl-font-family-mono); font-size: .6875rem; color: var(--isl-color-text-secondary); }

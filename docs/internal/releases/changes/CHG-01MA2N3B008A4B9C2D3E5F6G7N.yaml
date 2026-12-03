@@ -1,0 +1,29 @@
+Change-Id: CHG-01MA2N3B008A4B9C2D3E5F6G7N
+Title: "Render accessible choice cards, checkbox groups and relationship corrections in Browser"
+Type: feat
+Scope: browser
+Summary: "Show choice cards and checkbox groups with native inputs, and link every setting named by a failed cross-field rule."
+Group: event-config-schema-browser
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Masked settings keep masked controls; summary links use revision-fenced public coordinates, not answer values."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Definitions with cross-field relationship rules now open in Browser."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Revealed settings show inline corrections after blur, edit, preparation or a next-required jump."

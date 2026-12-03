@@ -53,7 +53,7 @@ public partial class ConfigurationEditor
         if (form.HasInputErrors)
         {
             _validation = draft ? DefinitionValidator.ValidateDraft(Definition, answers) : form.Validate();
-            _errorSummaryRequested = true;
+            RevealCorrections();
             _diagnostics.Add("input-type-invalid");
             SetStatus("InputTypeInvalidStatus");
             _statusCode = "input-type-invalid";
@@ -87,7 +87,7 @@ public partial class ConfigurationEditor
             {
                 if (prepared.Artifacts.Count == 0 || prepared.Diagnostics.Any(item => item.Code is not ("draft-dependency-unresolved" or "artifact-omitted")))
                 {
-                    _errorSummaryRequested = true;
+                    RevealCorrections();
                     _diagnostics.AddRange(prepared.Diagnostics.Select(item => $"{item.FieldId}: {item.Code}"));
                     SetStatus("PreparationRejectedStatus");
                     _statusCode = "preparation-rejected";
@@ -100,7 +100,7 @@ public partial class ConfigurationEditor
             {
                 if (!prepared.Succeeded)
                 {
-                    _errorSummaryRequested = true;
+                    RevealCorrections();
                     _diagnostics.AddRange(prepared.Diagnostics.Select(item => $"{item.FieldId}: {item.Code}"));
                     SetStatus("PreparationRejectedStatus");
                     _statusCode = "preparation-rejected";

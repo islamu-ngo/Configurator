@@ -1,0 +1,8 @@
+.checkbox-group { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.checkbox-group__options { display: grid; gap: var(--isl-space-1); }
+.checkbox-group__option { display: flex; align-items: flex-start; gap: var(--isl-space-2); min-block-size: var(--isl-target-min); padding-block: var(--isl-space-1); padding-inline: var(--isl-space-1); border-radius: var(--isl-radius-sm); cursor: pointer; }
+.checkbox-group__option:focus-within { outline: var(--isl-focus-ring-width) solid var(--isl-focus-ring); outline-offset: var(--isl-focus-ring-offset); }
+.checkbox-group__input { flex: none; inline-size: max(1.5rem, 24px); block-size: max(1.5rem, 24px); margin: 0; accent-color: var(--isl-color-primary); }
+.checkbox-group__body { display: grid; gap: var(--isl-space-1); min-inline-size: 0; }
+.checkbox-group__explanation { font-size: .8125rem; line-height: 1.45; color: var(--isl-color-text-secondary); }
+.checkbox-group[disabled] .checkbox-group__option { cursor: not-allowed; opacity: .6; }

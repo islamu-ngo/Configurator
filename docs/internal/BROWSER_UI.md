@@ -633,6 +633,41 @@ parameter updates may skip a field tree only while the form, input revision,
 projection and all
 rendering/focus parameters remain current. Parameter delivery still runs; a new
 input revision always refreshes the revision-fenced callbacks.
+Unmasked scalar enumerations that declare `choice-cards` render `ChoiceCardsField`:
+a `fieldset role="radiogroup"` with a visually hidden `legend`, one native radio
+inside each clickable `label` card, and a check-mark indicator beside the border
+change, so selection is never shown by color alone. Unmasked unique scalar-enum arrays
+that declare `checkbox-group` render `CheckboxGroupField` in the scalar branch, not
+the row-collection group. Each labelled native checkbox adds or removes one declared
+value through `ToggleItem`. That toggle uses the same form/path/revision/control-generation
+fence as text and choice edits, and it never writes a duplicate. Both components use
+ordinal option identities, logical CSS properties and `--isl-target-min` targets.
+Masked locations fall back to the masked select or row editor, so a card or checkbox
+never reveals a protected selection. Selection does not request focus, even when it
+discloses dependent settings (WCAG 3.2.2). Explicit focus requests use
+`configuration-rendering.js` `focusChoice`, which focuses the checked or first enabled
+radio or checkbox. The Browser's `EditingCapabilities` declare
+`relationship.constraints`, so definitions with cross-field rules open instead of
+failing capability admission.
+
+Inline correction timing has one owner, the shared form. `ConfigurationField` reports
+`focusout` through `MarkFieldTouched`, and edits mark the field touched inside
+Presentation. `ConfigurationEditor.RevealCorrections` calls `CheckConfiguration` on
+each failed preparation, correction recovery and next-required jump. The field renders
+required text only from `PresentationStrings.FieldCorrection`, whose `Required` reason
+already follows touched/check timing. It never echoes raw `value-required` or
+`constraint-failed` codes, so a field disclosed after Review has no premature error. An
+empty, untouched field also suppresses its own relationship notices until it is
+revealed. Error-severity `DefinitionConstraintNotice` guidance joins the connected
+`-error` text and sets `aria-invalid`. Warning guidance renders separately in
+`-advisory`, which is added to `aria-describedby` without marking the control invalid.
+`ConfigurationErrorSummary` groups each `constraint-failed` diagnostic into one
+`[data-error-summary-constraint]` entry. Each declared target that
+`TryResolveCorrectionPath` resolves at the current revision becomes a
+`[data-error-summary-target]` button. That button is described by the relationship
+message and carries a per-target actionable target, so the existing correction flow
+focuses that exact setting.
+
 Field correction queries read the reason index in the shared current-revision
 `DefinitionFormFacts`. That owner resolves diagnostic coordinates once, including
 typed map-entry locations, rather than resolving every diagnostic again for each

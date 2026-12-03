@@ -1,0 +1,43 @@
+@* Native radios inside labelled cards: the browser owns arrow-key selection and selection never moves focus. *@
+<fieldset class="choice-cards" role="radiogroup" data-widget="choice-cards" @ref="_group"
+          aria-describedby="@DescribedBy" aria-invalid="@(Invalid ? "true" : "false")"
+          aria-required="@(Required ? "true" : "false")" disabled="@Disabled">
+    <legend class="sr-only">@Legend</legend>
+    <div class="choice-cards__options">
+        @foreach (ChoiceFieldOption option in Options)
+        {
+            bool selected = option.Identity == Selected;
+            <label class="choice-cards__card @(selected ? "choice-cards__card--selected" : "")" @key="option.Identity"
+                   data-choice-card="@option.Identity" data-selected="@(selected ? "true" : "false")">
+                <input type="radio" class="choice-cards__input" name="@Name" value="@option.Identity"
+                       checked="@selected" disabled="@Disabled"
+                       @onchange="() => SelectionChanged.InvokeAsync(option.Identity)" />
+                <span class="choice-cards__indicator" aria-hidden="true" data-choice-selected-indicator="@(selected ? "true" : null)">@(selected ? "✓" : "")</span>
+                <span class="choice-cards__body">
+                    <span class="choice-cards__title">@option.Title</span>
+                    @if (!string.IsNullOrWhiteSpace(option.Explanation))
+                    {
+                        <span class="choice-cards__explanation" data-choice-explanation="@option.Identity">@option.Explanation</span>
+                    }
+                </span>
+            </label>
+        }
+    </div>
+</fieldset>
+
+@code {
+    private ElementReference _group;
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Legend { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<ChoiceFieldOption> Options { get; set; } = [];
+    [Parameter] public string Selected { get; set; } = string.Empty;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Invalid { get; set; }
+    [Parameter] public string? DescribedBy { get; set; }
+    [Parameter] public EventCallback<string> SelectionChanged { get; set; }
+
+    /// <summary>The group element whose checked (or first enabled) radio receives requested focus.</summary>
+    internal ElementReference Group => _group;
+}

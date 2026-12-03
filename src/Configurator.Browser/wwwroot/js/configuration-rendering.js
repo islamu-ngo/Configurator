@@ -26,10 +26,10 @@ export function nextTask() {
     });
 }
 
-export function focusRadio(element, preventScroll) {
+export function focusChoice(element, preventScroll) {
     if (!element?.isConnected) return;
-    const input = element.querySelector('input[type="radio"]:checked:not(:disabled)')
-        ?? element.querySelector('input[type="radio"]:not(:disabled)');
+    const input = element.querySelector('input:is([type="radio"], [type="checkbox"]):checked:not(:disabled)')
+        ?? element.querySelector('input:is([type="radio"], [type="checkbox"]):not(:disabled)');
     if (input?.isConnected) input.focus({ preventScroll });
 }
 

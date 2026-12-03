@@ -765,6 +765,7 @@
   <data name="ZeroMatchesOutOfScope" xml:space="preserve"><value>{0} matches excluded by active filters and {1} in inactive conditional settings (private values hidden).</value></data>
   <data name="ErrorSummaryTitle" xml:space="preserve"><value>There is a problem</value></data>
   <data name="ErrorSummaryCount" xml:space="preserve"><value>{0} items need attention</value></data>
+  <data name="ErrorSummaryConstraintTargets" xml:space="preserve"><value>Settings involved:</value></data>
   <data name="SectionAllFieldsRequired" xml:space="preserve"><value>All fields required</value></data>
   <data name="FreshEntryDescription" xml:space="preserve"><value>Start with clean default settings in this browser tab.</value></data>
   <data name="ImportEntryDescription" xml:space="preserve"><value>Load public values from an existing JSON, dotenv, YAML, or TOML file.</value></data>

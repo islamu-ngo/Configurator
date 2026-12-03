@@ -1,0 +1,12 @@
+.choice-cards { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.choice-cards__options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--isl-space-2); }
+.choice-cards__card { position: relative; display: flex; align-items: flex-start; gap: var(--isl-space-2); min-block-size: var(--isl-target-min); padding-block: var(--isl-space-2); padding-inline: var(--isl-space-3) var(--isl-space-6); border: 1px solid var(--isl-color-border); border-radius: var(--isl-radius-card); background: var(--isl-color-surface); cursor: pointer; }
+.choice-cards__card:hover { border-color: var(--isl-color-border-strong); }
+.choice-cards__card:focus-within { outline: var(--isl-focus-ring-width) solid var(--isl-focus-ring); outline-offset: var(--isl-focus-ring-offset); }
+.choice-cards__card--selected { border-color: var(--isl-color-primary); box-shadow: inset 0 0 0 1px var(--isl-color-primary); background: var(--isl-color-primary-soft); }
+.choice-cards__input { flex: none; inline-size: max(1.5rem, 24px); block-size: max(1.5rem, 24px); margin: 0; accent-color: var(--isl-color-primary); }
+.choice-cards__indicator { position: absolute; inset-block-start: var(--isl-space-2); inset-inline-end: var(--isl-space-2); font-weight: 700; color: var(--isl-color-primary); }
+.choice-cards__body { display: grid; gap: var(--isl-space-1); min-inline-size: 0; }
+.choice-cards__title { font-weight: 600; }
+.choice-cards__explanation { font-size: .8125rem; line-height: 1.45; color: var(--isl-color-text-secondary); }
+.choice-cards[disabled] .choice-cards__card { cursor: not-allowed; opacity: .6; }

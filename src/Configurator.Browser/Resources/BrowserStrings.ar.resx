@@ -765,6 +765,7 @@
   <data name="ZeroMatchesOutOfScope" xml:space="preserve"><value>توجد {0} نتائج مطابقة مستبعدة بالفلاتر النشطة و{1} في إعدادات غير نشطة (القيم الخاصة مخفية).</value></data>
   <data name="ErrorSummaryTitle" xml:space="preserve"><value>توجد مشكلة</value></data>
   <data name="ErrorSummaryCount" xml:space="preserve"><value>تتطلب {0} عناصر اهتمامًا</value></data>
+  <data name="ErrorSummaryConstraintTargets" xml:space="preserve"><value>الإعدادات المعنية:</value></data>
   <data name="SectionAllFieldsRequired" xml:space="preserve"><value>جميع الحقول مطلوبة</value></data>
   <data name="FreshEntryDescription" xml:space="preserve"><value>ابدأ بإعدادات افتراضية جديدة في علامة التبويب هذه.</value></data>
   <data name="ImportEntryDescription" xml:space="preserve"><value>حمّل القيم العامة من ملف JSON أو dotenv أو YAML أو TOML موجود لديك.</value></data>

@@ -160,8 +160,8 @@
 .configuration-editor__mode label { font-weight: 500; font-size: .8125rem; color: var(--isl-color-text-secondary); }
 .configuration-editor p[role="status"].notice { padding: var(--isl-space-2) var(--isl-space-3); border: 1px solid var(--isl-color-border); border-radius: var(--isl-radius-sm); background: var(--isl-color-surface-muted); font-size: .8125rem; color: var(--isl-color-text-secondary); margin-block: var(--isl-space-2); }
 .configuration-editor__artifact { border-block-start: var(--isl-card-border); padding-block-start: var(--isl-space-4); }
-.configuration-editor__progress { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--isl-space-2); margin-block: 0; font-variant-numeric: tabular-nums; font-size: .8125rem; flex-shrink: 0; }
-.configuration-editor__progress strong { font-weight: 600; color: var(--isl-color-text); white-space: nowrap; }
+.configuration-editor__progress { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--isl-space-2); margin-block: 0; font-variant-numeric: tabular-nums; font-size: .8125rem; min-inline-size: 0; max-inline-size: 100%; }
+.configuration-editor__progress strong { font-weight: 600; color: var(--isl-color-text); overflow-wrap: anywhere; }
 .configuration-editor__progress progress { appearance: none; inline-size: 4.5rem; block-size: 5px; border: 0; border-radius: 3px; overflow: hidden; background: var(--isl-color-surface-muted); }
 .configuration-editor__progress progress::-webkit-progress-bar { background: var(--isl-color-surface-muted); }
 .configuration-editor__progress progress::-webkit-progress-value { background: var(--isl-color-primary); }

@@ -38,6 +38,9 @@ public partial class ConfigurationField
     private ElementReference _group;
     private ElementReference _radioGroup;
     private MudSelect<string>? _choiceControl;
+    private ChoiceCardsField? _choiceCards;
+    private CheckboxGroupField? _checkboxGroup;
+    private bool _blurred;
     private MudSelect<string>? _variantControl;
     private MudTextField<string>? _mapKeyControl;
     private AppTextField? _textControl;
@@ -136,15 +139,34 @@ public partial class ConfigurationField
         {
             if (Schema.Secret is not null)
                 return string.Join(" ", Form.GetSecretValidation(EditorPath, Validation is not null).Failures.Select(item => item.Message));
-            if (Validation is null && !Form.HasInputError(EditorPath)) return string.Empty;
+            DefinitionFieldValidation facts = CorrectionFacts;
+            bool hasInputError = Form.HasInputError(EditorPath);
+            bool revealed = CorrectionsRevealed(hasInputError);
+            string[] relationships = ConstraintGuidance(facts, DefinitionDiagnosticSeverity.Error, revealed);
+            if (!revealed) return string.Join(" ", relationships);
             string fieldId = Path.Count > 0 ? Path[0] : string.Empty;
             IEnumerable<DefinitionDiagnostic> validationDiagnostics = Validation?.DiagnosticsForField(fieldId) ?? [];
-            IEnumerable<DefinitionDiagnostic> inputDiagnostics = Form.HasInputError(EditorPath) ? Form.InputDiagnostics : [];
-            var codes = validationDiagnostics.Concat(inputDiagnostics).Where(MatchesDiagnostic)
+            IEnumerable<DefinitionDiagnostic> inputDiagnostics = hasInputError ? Form.InputDiagnostics : [];
+            // Required and relationship timing come from shared correction facts: the required code follows the revealed
+            // Required reason, and relationship failures are described by their localized notices.
+            bool requiredRevealed = facts.Reasons.Contains(DefinitionFieldCorrectionReason.Required);
+            var codes = validationDiagnostics.Concat(inputDiagnostics)
+                .Where(diagnostic => diagnostic.Code != "constraint-failed"
+                    && (diagnostic.Code != "value-required" || requiredRevealed) && MatchesDiagnostic(diagnostic))
                 .Select(diagnostic => diagnostic.Code).Distinct(StringComparer.Ordinal);
-            return string.Join(" ", codes.Append(PresentationStrings.FieldCorrection(CorrectionFacts, Form.Locale)));
+            return string.Join(" ", codes.Append(PresentationStrings.FieldCorrection(facts, Form.Locale)).Concat(relationships)
+                .Where(text => text.Length > 0));
         }
     }
+    private string ConstraintAdvisory =>
+        string.Join(" ", ConstraintGuidance(CorrectionFacts, DefinitionDiagnosticSeverity.Warning, CorrectionsRevealed(Form.HasInputError(EditorPath))));
+    private bool CorrectionsRevealed(bool hasInputError) => Validation is not null || hasInputError || _blurred;
+    // A freshly disclosed, still-empty field waits for interaction or an explicit check before showing relationships.
+    private string[] ConstraintGuidance(DefinitionFieldValidation facts, DefinitionDiagnosticSeverity severity, bool revealed) =>
+        facts.Constraints.Count == 0 || !revealed && Form.GetEditorState(EditorPath)?.IsProvided != true
+            ? []
+            : facts.Constraints.Where(notice => notice.Severity == severity)
+                .Select(ConfigurationDiagnosticText.ConstraintGuidance).Distinct(StringComparer.Ordinal).ToArray();
     private bool MatchesDiagnostic(DefinitionDiagnostic diagnostic)
     {
         if (diagnostic.Location is { } location)
@@ -182,6 +204,7 @@ public partial class ConfigurationField
         if (HasHelp(isMasked)) ids.Add(ControlId + "-help");
         ids.Add(ControlId + "-error");
         if (Schema.Secret is not null) ids.Add(ControlId + "-rules");
+        if (ConstraintAdvisory.Length > 0) ids.Add(ControlId + "-advisory");
         return string.Join(' ', ids);
     }
     private bool Required => Path.Count == 0 || (Form.GetEditorState(EditorPath)?.IsRequired ?? RequiredOverride ?? false);
@@ -196,6 +219,42 @@ public partial class ConfigurationField
     private bool UseRadios => !IsMasked && (
         (!HasChoices && Type == "boolean" && _presentation?.Widget != DefinitionFieldWidget.Switch) ||
         (HasChoices && _presentation?.Widget == DefinitionFieldWidget.Radio));
+    private bool UseChoiceCards => !IsMasked && HasChoices && Type is not ("object" or "array")
+        && _presentation?.Widget == DefinitionFieldWidget.ChoiceCards;
+    private bool UseCheckboxGroup => !IsMasked && Type == "array"
+        && _presentation?.Widget == DefinitionFieldWidget.CheckboxGroup && ItemSchema.Keywords.TryGetProperty("enum", out _);
+    private IReadOnlyList<ChoiceFieldOption> ChoiceOptions => Choices.EnumerateArray().Select((choice, index) =>
+        new ChoiceFieldOption(ChoiceIdentity(index), Display(choice), ChoiceLabel(index, choice),
+            _presentation?.Choices.ElementAtOrDefault(index)?.Explanation)).ToArray();
+    private IReadOnlyList<ChoiceFieldOption> ItemChoiceOptions
+    {
+        get
+        {
+            DefinitionNode item = ItemSchema;
+            return item.Keywords.GetProperty("enum").EnumerateArray().Select((choice, index) =>
+            {
+                DefinitionChoice? metadata = item.OptionMetadata.ElementAtOrDefault(index);
+                string label = metadata?.DisplayLabel is { Length: > 0 } declared ? declared : Display(choice);
+                return new ChoiceFieldOption(ChoiceIdentity(index), Display(choice), label.Length == 0 ? Ui("EmptyString") : label,
+                    metadata?.Explanation);
+            }).ToArray();
+        }
+    }
+    private IReadOnlySet<string> SelectedItemIdentities
+    {
+        get
+        {
+            var selected = new HashSet<string>(StringComparer.Ordinal);
+            if (Value is not { ValueKind: JsonValueKind.Array } items) return selected;
+            int index = 0;
+            foreach (JsonElement choice in ItemSchema.Keywords.GetProperty("enum").EnumerateArray())
+            {
+                if (items.EnumerateArray().Any(item => JsonElement.DeepEquals(item, choice))) selected.Add(ChoiceIdentity(index));
+                index++;
+            }
+            return selected;
+        }
+    }
     private bool UseSlider => !IsMasked && Type is "integer" or "number"
         && _presentation?.Widget == DefinitionFieldWidget.Slider && TryGetSliderBounds(out _, out _, out _);
     private bool IsMultilineWidget => !IsMasked && Type == "string"
@@ -269,6 +328,16 @@ public partial class ConfigurationField
         return false;
     }
     private void NotifyFocused() => OnFieldFocused?.Invoke(EditorPath);
+    private void NotifyBlurred()
+    {
+        if (_disposed || !IsVisible || !CanEdit) return;
+        if (!_blurred)
+        {
+            _blurred = true;
+            _selfRenderRequested = true;
+        }
+        Form.MarkFieldTouched(EditorPath);
+    }
     private Dictionary<string, object> BuildInputAttributes(bool canEdit, bool hasError)
     {
         var attributes = new Dictionary<string, object>
@@ -563,6 +632,7 @@ public partial class ConfigurationField
             !ReferenceEquals(_rootForm, Form) || _lastPrivacy != Form.SessionPrivacy ||
             !ConfigurationMountPlan.Descendants([MountNode]).Any(node => node.Identity == _pendingFocusIdentity)))
             ClearPendingFocus();
+        if (!ReferenceEquals(_rootForm, Form) || _lastPrivacy != Form.SessionPrivacy) _blurred = false;
         if (!ReferenceEquals(_rootForm, Form) || _secretRevision != Form.InputRevision || _lastPrivacy != Form.SessionPrivacy)
         {
             if (_secretRevealed && IsMultilineSecret) ++_controlGeneration;
@@ -585,7 +655,7 @@ public partial class ConfigurationField
             _focusMapEntry = null;
         }
         _lastPrivacy = Form.SessionPrivacy;
-        bool controlMounted = visible && canEdit && Type is not ("object" or "array");
+        bool controlMounted = visible && canEdit && (Type is not ("object" or "array") || UseCheckboxGroup);
         bool radiosMounted = controlMounted && !correctionFacts.RequiresMasking
             && !HasChoices && Type == "boolean";
         if (_controlMounted != controlMounted || _radiosMounted != radiosMounted)
@@ -660,6 +730,25 @@ public partial class ConfigurationField
             return true;
         }
         EditText(selection);
+        return true;
+    }
+    private bool ToggleItem(string identity, bool selected, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
+        long expectedRevision, long expectedControlGeneration)
+    {
+        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(Form, expectedForm)
+            || !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath) || !UseCheckboxGroup) return false;
+        JsonElement choices = ItemSchema.Keywords.GetProperty("enum");
+        if (!int.TryParse(identity, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index)
+            || index >= choices.GetArrayLength()) return false;
+        JsonElement choice = choices[index];
+        List<JsonElement> items = Value is { ValueKind: JsonValueKind.Array } current ? [.. current.EnumerateArray()] : [];
+        bool present = items.Any(item => JsonElement.DeepEquals(item, choice));
+        if (present == selected) return false;
+        if (selected) items.Add(choice);
+        else items.RemoveAll(item => JsonElement.DeepEquals(item, choice));
+        _selfRenderRequested = true;
+        _invalid = !Form.SetValue(EditorPath, JsonSerializer.SerializeToElement(items));
+        _ = NotifyValidityAsync();
         return true;
     }
     private void EditText(string? suppliedText)
@@ -831,10 +920,10 @@ public partial class ConfigurationField
             else if (_mapKeyControl is not null) await _mapKeyControl.FocusAsync();
             else await _group.FocusAsync();
         }
-        if (FocusFirstControl && !_focusedForRequest && CanEdit && Type != "object" && (Type != "array" || Count == 0))
+        if (FocusFirstControl && !_focusedForRequest && CanEdit && Type != "object" && (Type != "array" || Count == 0 || UseCheckboxGroup))
         {
             _focusedForRequest = true;
-            if (Type == "array") await _addButton.FocusAsync();
+            if (Type == "array" && !UseCheckboxGroup) await _addButton.FocusAsync();
             else await FocusScalarAsync();
         }
         if (!_focusAdd) return;
@@ -843,25 +932,27 @@ public partial class ConfigurationField
     }
     private async Task FocusScalarAsync(bool preventScroll = false)
     {
-        if (UseRadios)
+        if (ChoiceGroup is { } element)
         {
             DefinitionFormModel form = Form;
             long revision = form.InputRevision;
             long generation = _controlGeneration;
             long focusGeneration = FocusGeneration;
             string controlId = ControlId;
-            ElementReference element = _radioGroup;
             await using IJSObjectReference module =
                 await Javascript.InvokeAsync<IJSObjectReference>("import", "./js/configuration-rendering.js");
             if (_disposed || !_controlMounted || generation != _controlGeneration || focusGeneration != FocusGeneration
-                || !ReferenceEquals(form, Form) || revision != form.InputRevision || ControlId != controlId || !UseRadios
+                || !ReferenceEquals(form, Form) || revision != form.InputRevision || ControlId != controlId || ChoiceGroup is null
                 || !IsVisible || !CanEdit) return;
-            await module.InvokeVoidAsync("focusRadio", element, preventScroll);
+            await module.InvokeVoidAsync("focusChoice", element, preventScroll);
         }
         else if (_textControl is not null && !HasChoices && (Type != "boolean" || IsMasked))
             await _textControl.FocusAsync();
         else if (_choiceControl is not null) await _choiceControl.FocusAsync();
     }
+    private ElementReference? ChoiceGroup => UseRadios ? _radioGroup
+        : UseChoiceCards ? _choiceCards?.Group
+        : UseCheckboxGroup ? _checkboxGroup?.Group : null;
     private bool CanFocus(DefinitionNode schema, IReadOnlyList<string> path)
     {
         if (FocusPath.Count > 0 && !FocusPath.Take(path.Count).SequenceEqual(path)) return false;

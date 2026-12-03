@@ -19,6 +19,10 @@ or adopting an import clears this interaction state. Scalar render keys include
 the visible required hint and relationship notices, so a change to one answer can
 refresh another editor without moving focus.
 
+Browser launch admits the bounded numeric comparisons and field-to-field
+predicates used by Event revision 9. Core still evaluates those rules, and the
+Browser still refuses definitions that require unsupported capabilities.
+
 `DefinitionFormModel.OpenProfileAsync` transfers native encrypted-profile custody
 only after the existing import generation, input revision, form lifetime and
 cancellation checks still match. Browser forms never receive this native owner,

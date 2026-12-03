@@ -10,8 +10,10 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
 {
     internal static IReadOnlySet<string> EditingCapabilities { get; } = new[]
     {
-        "predicate.item", "predicate.root", "projection.copy", "projection.index", "projection.list",
-        "projection.literal", "projection.object", "projection.omit", "projection.repeat", "relationship.presence",
+        "predicate.compare", "predicate.item", "predicate.reference", "predicate.root",
+        "projection.copy", "projection.index", "projection.list",
+        "projection.literal", "projection.object", "projection.omit", "projection.repeat", "relationship.constraints",
+        "relationship.presence",
         "schema.array", "schema.boolean", "schema.bounds", "schema.const", "schema.enum", "schema.integer",
         "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.string",
         "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef", "schema.multipleOf",

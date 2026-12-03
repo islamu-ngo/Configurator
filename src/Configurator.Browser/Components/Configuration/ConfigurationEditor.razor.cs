@@ -408,7 +408,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         switch (recovery.Target)
         {
             case StatusRecoveryTarget.Correction:
-                _errorSummaryRequested = true;
+                RevealCorrections();
                 if (_form.ResolveNextActionableTarget(_selectedSection) is { } target)
                 {
                     await JumpToActionableTargetAsync(target);
@@ -493,7 +493,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         if (_disposed || _form is null) return;
         DefinitionFormModel form = _form;
         if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(form, _form)) return;
-        _errorSummaryRequested = true;
+        RevealCorrections();
         if (form.ResolveNextActionableTarget(_selectedSection) is { } target)
         {
             await JumpToActionableTargetAsync(target);
@@ -972,6 +972,13 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             return SelectSectionAsync(sectionId);
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>An explicit check or submission shows the summary and every inline correction, including untouched disclosed fields.</summary>
+    private void RevealCorrections()
+    {
+        _errorSummaryRequested = true;
+        _form?.CheckConfiguration();
     }
 
     private Task JumpToActionableTargetAsync(WorkspaceActionableTarget target)

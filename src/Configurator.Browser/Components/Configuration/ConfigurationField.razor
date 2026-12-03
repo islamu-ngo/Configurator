@@ -4,7 +4,8 @@
 
 <div class="configuration-field @(Type is "object" or "array" ? "configuration-field--group" : "")"
      data-field="@FieldPathKey"
-     @onfocusin="NotifyFocused" @onfocusin:stopPropagation="true">
+     @onfocusin="NotifyFocused" @onfocusin:stopPropagation="true"
+     @onfocusout="NotifyBlurred" @onfocusout:stopPropagation="true">
     @if (!IsVisible)
     {
         <div class="configuration-field__collapsed">
@@ -43,7 +44,9 @@
     bool isMasked = correctionFacts.RequiresMasking;
     bool useSwitch = UseSwitch;
     bool useRadios = UseRadios;
-    @if (type is "object" or "array")
+    bool useChoiceCards = UseChoiceCards;
+    bool useCheckboxGroup = UseCheckboxGroup;
+    @if (type is "object" or "array" && !useCheckboxGroup)
     {
         <fieldset @ref="_group" tabindex="-1" aria-describedby="@BuildScalarDescribedBy(isMasked)"
                   aria-invalid="@((_invalid || error.Length > 0).ToString().ToLowerInvariant())" disabled="@(!canEdit)">
@@ -197,7 +200,7 @@
         {
         <div class="configuration-field__heading">
             <div class="configuration-field__identity">
-                @if (useRadios)
+                @if (useRadios || useChoiceCards || useCheckboxGroup)
                 {
                     <span id="@(ControlId + "-label")" class="configuration-field__label">@Title
                         @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@Ui("Required")</span> }
@@ -229,13 +232,31 @@
         {
             <p class="configuration-field__help" data-deprecation-guidance>@_presentation.DeprecationGuidance</p>
         }
-        @if (HasChoices || type == "boolean" && !isMasked)
+        @if (useCheckboxGroup)
         {
             var editForm = Form;
             IReadOnlyList<string> editPath = actionPath;
             long editRevision = Form.InputRevision;
             long editControlGeneration = _controlGeneration;
-            @if (useSwitch)
+            <CheckboxGroupField @ref="_checkboxGroup" Name="@ControlId" Legend="@Title" Options="ItemChoiceOptions"
+                                Selected="SelectedItemIdentities" Disabled="@(!canEdit)" Required="@required"
+                                Invalid="@(error.Length > 0)" DescribedBy="@BuildScalarDescribedBy(isMasked)"
+                                SelectionToggled="toggle => { if (ToggleItem(toggle.Identity, toggle.Selected, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }" />
+        }
+        else if (HasChoices || type == "boolean" && !isMasked)
+        {
+            var editForm = Form;
+            IReadOnlyList<string> editPath = actionPath;
+            long editRevision = Form.InputRevision;
+            long editControlGeneration = _controlGeneration;
+            @if (useChoiceCards)
+            {
+                <ChoiceCardsField @ref="_choiceCards" Name="@ControlId" Legend="@Title" Options="ChoiceOptions"
+                                  Selected="@Selection" Disabled="@(!canEdit)" Required="@required"
+                                  Invalid="@(_invalid || error.Length > 0)" DescribedBy="@BuildScalarDescribedBy(isMasked)"
+                                  SelectionChanged="value => { if (Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }" />
+            }
+            else if (useSwitch)
             {
                 <label class="configuration-field__switch">
                     <input id="@ControlId" type="checkbox" role="switch" aria-checked="@SwitchAriaChecked"
@@ -396,7 +417,11 @@
             }
         </ul>
     }
-    @if (type is "object" or "array" || !canEdit || useRadios)
+    @if (ConstraintAdvisory is { Length: > 0 } advisory)
+    {
+        <p id="@(ControlId + "-advisory")" class="configuration-field__advisory" data-constraint-advisory>@advisory</p>
+    }
+    @if (type is "object" or "array" || !canEdit || useRadios || useChoiceCards)
     {
         <p id="@(ControlId + "-error")" class="configuration-field__error">@(_invalid ? Ui("FieldInputTypeInvalid") : error)</p>
     }

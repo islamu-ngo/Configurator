@@ -25,6 +25,31 @@
             @for (int index = 0; index < shown; index++)
             {
                 ErrorItem item = items[index];
+                @if (item.ConstraintId is { } constraintId)
+                {
+                    string messageId = "configuration-error-summary-relationship-" + index.ToString(CultureInfo.InvariantCulture);
+                    <li @key="item.Key" data-error-summary-constraint="@constraintId">
+                        <span id="@messageId" class="configuration-error-summary__relationship">
+                            <bdi>@item.Title</bdi><span class="configuration-error-summary__sep"> — </span><span>@item.Message</span>
+                        </span>
+                        <span class="configuration-error-summary__targets-label">@BrowserStrings.Get("ErrorSummaryConstraintTargets", Form.Locale)</span>
+                        <ul class="configuration-error-summary__targets">
+                            @foreach (ErrorTarget link in item.Targets)
+                            {
+                                <li @key="link.Pointer">
+                                    <button type="button" class="configuration-error-summary__link"
+                                            data-error-summary-target="@link.Pointer"
+                                            data-error-blocking="@(link.Target.IsBlockingError ? "true" : "false")"
+                                            aria-describedby="@messageId"
+                                            @onclick="() => TargetSelected.InvokeAsync(link.Target)">
+                                        <bdi>@link.Title</bdi>
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    </li>
+                    continue;
+                }
                 <li @key="item.Key">
                     <button type="button" class="configuration-error-summary__link"
                             data-error-summary-item="@item.Target.FieldId"
@@ -47,7 +72,13 @@
     [Parameter] public bool ShowRequiredSummary { get; set; }
     [Parameter] public EventCallback<WorkspaceActionableTarget> TargetSelected { get; set; }
 
-    private sealed record ErrorItem(string Key, string Title, string Message, WorkspaceActionableTarget Target);
+    private sealed record ErrorTarget(string Pointer, string Title, WorkspaceActionableTarget Target);
+
+    private sealed record ErrorItem(string Key, string Title, string Message, WorkspaceActionableTarget Target)
+    {
+        public string? ConstraintId { get; init; }
+        public IReadOnlyList<ErrorTarget> Targets { get; init; } = [];
+    }
 
     private IReadOnlyList<ErrorItem> CollectItems()
     {
@@ -58,6 +89,15 @@
 
         foreach (DefinitionDiagnostic diagnostic in Form.InputDiagnostics.Concat(validation.Diagnostics))
         {
+            if (diagnostic.ConstraintId is { } constraintId && diagnostic.Targets.Count > 0)
+            {
+                bool blocks = diagnostic.Severity == DefinitionDiagnosticSeverity.Error;
+                if (!blocks && !ShowRequiredSummary) continue;
+                if (RelationshipItem(diagnostic, constraintId) is not { } relationship || !seen.Add(relationship.Key)) continue;
+                if (blocks) _hasErrors = true;
+                items.Add(relationship);
+                continue;
+            }
             WorkspaceActionableTarget? target = Form.ResolveActionableTarget(diagnostic);
             if (target is null) continue;
             bool blocking = target.IsBlockingError;
@@ -73,6 +113,37 @@
             items.Add(new ErrorItem(dedupeKey, title, message, target));
         }
         return items;
+    }
+
+    /// <summary>One relationship entry linking every declared target the current revision still resolves.</summary>
+    private ErrorItem? RelationshipItem(DefinitionDiagnostic diagnostic, string constraintId)
+    {
+        var targets = new List<ErrorTarget>(diagnostic.Targets.Count);
+        DefinitionConstraintNotice? notice = null;
+        foreach (DefinitionCorrectionLocation location in diagnostic.Targets)
+        {
+            if (!Form.TryResolveCorrectionPath("", location, out DefinitionPath path) || path.Segments.Count == 0) continue;
+            string pointer = path.ToPointer();
+            if (targets.Any(existing => existing.Pointer == pointer)) continue;
+            // Each link carries its own target so the editor's correction flow focuses that exact setting.
+            string? fieldId = Form.Definition.Fields.FirstOrDefault(field =>
+                string.Equals(field.Name, path.Segments[0], StringComparison.Ordinal))?.Id;
+            DefinitionDiagnostic coordinates = fieldId is null
+                ? new DefinitionDiagnostic(diagnostic.Code, "", path.Segments.ToArray())
+                : new DefinitionDiagnostic(diagnostic.Code, fieldId, path.Segments.Skip(1).ToArray());
+            if (Form.ResolveActionableTarget(coordinates with { Severity = diagnostic.Severity, ConstraintId = constraintId })
+                is not { } target) continue;
+            notice ??= Form.GetFieldValidation(path).Constraints.FirstOrDefault(item => item.Id == constraintId);
+            targets.Add(new(pointer, ResolveFieldTitle(target), target));
+        }
+        if (targets.Count == 0) return null;
+        string title = notice?.Title ?? constraintId;
+        string message = notice is null ? BrowserStrings.Get("CompactStateInvalid", Form.Locale) : ConfigurationDiagnosticText.ConstraintGuidance(notice);
+        return new ErrorItem("constraint\0" + constraintId, title, message, targets[0].Target)
+        {
+            ConstraintId = constraintId,
+            Targets = targets.AsReadOnly()
+        };
     }
 
     private string ResolveFieldTitle(WorkspaceActionableTarget target)
