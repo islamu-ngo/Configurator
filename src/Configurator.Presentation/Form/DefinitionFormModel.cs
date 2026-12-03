@@ -608,7 +608,12 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 IsSecretBlocked: SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets && isSecret,
                 ProfileBlocks: ProfileBlocks(dataPath),
                 RequiresMasking: masking,
-                BrowserProfile: BrowserProfile);
+                BrowserProfile: BrowserProfile)
+            {
+                ShowsRequiredCorrection = nodeState is { IsActive: true, IsRequired: true, IsMissing: true }
+                    && RevealsRequiredCorrection(dataPath),
+                ConstraintFingerprint = facts.ConstraintFingerprint(dataPath)
+            };
         }
     }
     public DefinitionDiscoverySelection DiscoverySelection => _view.DiscoverySelection;
@@ -1146,7 +1151,11 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     field.ClearDrafts(path);
                     ClearRowIdentities(path);
                 }
-                if (accepted) RemoveSuppliedOmissions();
+                if (accepted)
+                {
+                    if (clearDrafts) MarkTouchedCore(DataPath(path));
+                    RemoveSuppliedOmissions();
+                }
                 return accepted;
             }
             JsonElement? existing = ReadValue([path[0]]);
@@ -1155,6 +1164,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             {
                 field.RecordOrigin(path, DefinitionAnswerOrigin.Omitted);
                 field.ClearDrafts(path);
+                if (clearDrafts) MarkTouchedCore(DataPath(path));
                 OnInputChanged();
                 return true;
             }
@@ -1215,6 +1225,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 field.RecordOrigin(path, value is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
             if (clearDrafts)
             {
+                MarkTouchedCore(DataPath(path));
                 field.ClearDrafts(path);
                 ClearRowIdentities(path);
             }
@@ -1497,6 +1508,41 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Reveals inline required corrections without changing answers or readiness.</summary>
+    public DefinitionValidationResult CheckConfiguration()
+    {
+        using (BeginMutation())
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_editing.ExplicitCheck)
+            {
+                _editing.ExplicitCheck = true;
+                BumpScalarStampEpoch();
+                OnViewChanged();
+            }
+            return Facts.Validation;
+        }
+    }
+
+    /// <summary>Records interaction with an active editor without changing its answer.</summary>
+    public void MarkFieldTouched(DefinitionPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using (BeginMutation())
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (path.Segments.Count > 0 && CanEdit(path) && MarkTouchedCore(path)) OnViewChanged();
+        }
+    }
+
+    private bool MarkTouchedCore(DefinitionPath path)
+    {
+        if (path.Segments.Count == 0 || _editing.Touched.Count >= 65_536 || !_editing.Touched.Add(path)) return false;
+        BumpPresentationEpoch();
+        BumpScalarStampEpoch();
+        return true;
+    }
+
     public async Task<DefinitionImportResult> ImportAsync(string artifactId,
         Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
         CancellationToken cancellationToken = default)
@@ -1573,6 +1619,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             Omitted.Clear();
             Omitted.UnionWith(result.Answers!.Omitted);
             foreach (string identity in retiredBranches) _editing.RetireBranch(identity);
+            _editing.ResetCorrectionTiming();
             OnInputChanged();
             return result;
         }

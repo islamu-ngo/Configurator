@@ -23,7 +23,13 @@ public sealed partial class DefinitionFormModel
         ArgumentNullException.ThrowIfNull(path);
         using var mutation = BeginMutation(PresentationStrings.Get(value is null ? "UndoActionOmit" : "UndoActionEdit", Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return ApplyEditorValue(path, value, clearDrafts: true);
+        bool accepted = ApplyEditorValue(path, value, clearDrafts: true);
+        if (accepted)
+        {
+            if (path.Segments.Count == 0) _editing.ResetCorrectionTiming();
+            else MarkTouchedCore(path);
+        }
+        return accepted;
     }
 
     /// <summary>Removes the override and omission at literal configuration coordinates.</summary>

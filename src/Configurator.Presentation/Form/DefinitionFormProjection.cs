@@ -736,7 +736,7 @@ public sealed class DefinitionFormProjection
             hiddenTitles.Count,
             hiddenTitles,
             activeCount,
-            suppliedOptional);
+            suppliedOptional) { Constraints = form.LocalizeConstraints(facts.SectionConstraints(section.Id)) };
     }
 
     private static bool SectionHasUnresolvedApplicability(

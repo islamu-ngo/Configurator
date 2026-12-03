@@ -7,6 +7,14 @@ using Configurator.Core.Definitions;
 internal sealed class DefinitionEditingState
 {
     private DefinitionAcceptedEditingState _accepted;
+    internal HashSet<DefinitionPath> Touched { get; } = [];
+    internal bool ExplicitCheck { get; set; }
+
+    internal void ResetCorrectionTiming()
+    {
+        Touched.Clear();
+        ExplicitCheck = false;
+    }
 
     internal DefinitionEditingState(IReadOnlyList<FieldDefinition> definitions,
         DefinitionSessionPrivacy privacy,
@@ -86,6 +94,7 @@ internal sealed class DefinitionEditingState
 
     internal void Clear()
     {
+        ResetCorrectionTiming();
         foreach (DefinitionFieldInput field in Fields) field.Clear();
         _accepted.RootInput.Retire();
         _accepted.Root.Clear();

@@ -36,6 +36,7 @@ public sealed record SectionStatusProjection(
     int SuppliedOptionalCount)
 {
     public bool HasHiddenOptional => AvailableOptionalCount > 0;
+    public IReadOnlyList<DefinitionConstraintNotice> Constraints { get; internal init; } = [];
 }
 
 /// <summary>Dual workspace progress denominators separating required work from section review coverage.</summary>

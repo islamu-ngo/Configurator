@@ -1,0 +1,29 @@
+Change-Id: CHG-01MA2N3A008A4B9C2D3E5F6G7M
+Title: "Project relationship diagnostics and delay inline required hints"
+Type: feat
+Scope: accessibility
+Summary: "Show localized correction targets without marking newly disclosed fields invalid before interaction."
+Group: event-config-schema-accessibility
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Relationship notices use public text and revision-fenced coordinates, not answer values."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Required progress is independent from when inline guidance appears."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Check configuration to reveal required corrections before interacting with each field."

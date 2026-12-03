@@ -33,14 +33,21 @@ public readonly record struct DefinitionScalarFieldStamp(
     bool IsSecretBlocked,
     bool ProfileBlocks,
     bool RequiresMasking,
-    BrowserProfileProjection? BrowserProfile);
+    BrowserProfileProjection? BrowserProfile)
+{
+    public bool ShowsRequiredCorrection { get; internal init; }
+    internal int ConstraintFingerprint { get; init; }
+}
 
 /// <summary>Value-safe current editor affordances and authored requirements; contains no private coordinates or supplied values.</summary>
 public sealed record DefinitionFieldValidation(
     bool CanEdit, bool CanApplySuggestion, bool CanSetNull, bool CanReset, bool CanOmit,
     bool RequiresMasking, bool HasProtectedDescendants,
     IReadOnlyList<DefinitionFieldCorrectionReason> Reasons,
-    IReadOnlyList<DefinitionFieldBound> Bounds, IReadOnlyList<JsonElement> AllowedValues);
+    IReadOnlyList<DefinitionFieldBound> Bounds, IReadOnlyList<JsonElement> AllowedValues)
+{
+    public IReadOnlyList<DefinitionConstraintNotice> Constraints { get; internal init; } = [];
+}
 
 public sealed partial class DefinitionFormModel
 {
@@ -148,12 +155,16 @@ public sealed partial class DefinitionFormModel
             state?.Sensitivity is { } sensitivity && sensitivity != FieldSensitivity.Public;
         ComputeEditAccess(path, literal, node, dataPath, state, inheritedSecret, out bool editable, out bool writable);
         var reasons = new List<DefinitionFieldCorrectionReason>();
-        if (state is { IsActive: true, IsRequired: true, IsMissing: true }) reasons.Add(DefinitionFieldCorrectionReason.Required);
+        bool revealRequired = RevealsRequiredCorrection(dataPath);
+        if (revealRequired && state is { IsActive: true, IsRequired: true, IsMissing: true })
+            reasons.Add(DefinitionFieldCorrectionReason.Required);
         if ((literal ? _editing.RootInput.InvalidPaths.Any(invalid => invalid.SequenceEqual(path))
             : HasInputError(path)) && state?.IsActive != false)
             reasons.Add(DefinitionFieldCorrectionReason.Type);
-        reasons.AddRange(Facts.CorrectionReasons(dataPath));
-        if (state is { HasError: true } && reasons.Count == 0) reasons.Add(DefinitionFieldCorrectionReason.Constraint);
+        reasons.AddRange(Facts.CorrectionReasons(dataPath).Where(reason =>
+            revealRequired || reason != DefinitionFieldCorrectionReason.Required));
+        if (state is { HasError: true } && reasons.Count == 0 && (revealRequired || !state.IsMissing))
+            reasons.Add(DefinitionFieldCorrectionReason.Constraint);
         var bounds = new List<DefinitionFieldBound>();
         foreach (var (kind, jsonName) in s_boundKinds)
         {
@@ -173,7 +184,22 @@ public sealed partial class DefinitionFormModel
             masking, masking,
             reasons.Count == 0 ? [] : Array.AsReadOnly(reasons.Distinct().ToArray()),
             bounds.Count == 0 ? [] : bounds.AsReadOnly(),
-            allowed);
+            allowed) { Constraints = LocalizeConstraints(Facts.FieldConstraints(dataPath)) };
+    }
+
+    private bool RevealsRequiredCorrection(DefinitionPath path) =>
+        _editing.ExplicitCheck || _editing.Touched.Contains(path) || !IsConditionalField(path);
+
+    private bool IsConditionalField(DefinitionPath path)
+    {
+        for (int count = path.Segments.Count; count > 0; count--)
+        {
+            if (!TryRootMetadata(path.Segments.Take(count).ToArray(), out DefinitionFormIndex.Node node, out _)) continue;
+            if (node.Schema.Keywords.TryGetProperty("x-configurator", out JsonElement metadata)
+                && (metadata.TryGetProperty("requiredWhen", out _) || metadata.TryGetProperty("applicableWhen", out _)))
+                return true;
+        }
+        return false;
     }
 
 }

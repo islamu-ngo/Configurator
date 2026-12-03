@@ -203,6 +203,11 @@ internal sealed class DefinitionFormFacts
         {
             foreach (DefinitionDiagnostic diagnostic in validation.Diagnostics)
             {
+                if (diagnostic.ConstraintId is not null)
+                {
+                    AddConstraint(diagnostic);
+                    continue;
+                }
                 DefinitionPath? resolvedLiteral = null;
                 if (diagnostic.FieldId.Length > 0 && diagnostic.Location is { Segments.Count: 0 } &&
                     index.TryGetRootDataPath(diagnostic.FieldId, out DefinitionPath? fastLiteral))
@@ -268,6 +273,41 @@ internal sealed class DefinitionFormFacts
         Entries = new(() => entriesWithPaths.Value.Entries);
         EntryLiteralPaths = new(() => entriesWithPaths.Value.LiteralPaths);
         RelevantPaths = CreateRelevantPaths(capturedEntries, index);
+
+        void AddConstraint(DefinitionDiagnostic diagnostic)
+        {
+            DefinitionConstraintNotice notice = form.DescribeConstraint(diagnostic, validation);
+            var targets = new HashSet<DefinitionPath>();
+            foreach (DefinitionCorrectionLocation target in diagnostic.Targets)
+                if (form.TryCorrectionPath("", target, validation, out IReadOnlyList<string> path))
+                    targets.Add(DefinitionPath.FromSegments(path));
+            if (targets.Count == 0 && diagnostic.Location is { } owner
+                && form.TryCorrectionPath(diagnostic.FieldId, owner, validation, out IReadOnlyList<string> ownerPath))
+                targets.Add(diagnostic.FieldId.Length == 0 ? DefinitionPath.FromSegments(ownerPath) : form.DataPath(ownerPath));
+            if (targets.Count == 0) targets.Add(s_emptyPath);
+            var sections = new HashSet<string>(StringComparer.Ordinal);
+            bool blocks = diagnostic.Severity == DefinitionDiagnosticSeverity.Error;
+            DefinitionPath first = targets.First();
+            if (blocks) totalBucket.AddInvalidPath(first);
+            foreach (DefinitionPath target in targets)
+            {
+                if (!_fieldConstraints.TryGetValue(target, out var notices))
+                    _fieldConstraints.Add(target, notices = []);
+                notices.Add(notice);
+                if (blocks)
+                {
+                    AddPrefixes(target, correction: true, promote: true);
+                    AddCorrectionReason(target, diagnostic);
+                }
+                string? sectionId = index.ResolveSection(target)?.Id ?? (form.Sections.Count > 0 ? form.Sections[0].Id : null);
+                if (sectionId is null || !sections.Add(sectionId)) continue;
+                if (!_sectionConstraints.TryGetValue(sectionId, out var sectionNotices))
+                    _sectionConstraints.Add(sectionId, sectionNotices = []);
+                sectionNotices.Add(notice);
+                if (blocks && !singleFastPath && sectionBuckets!.TryGetValue(sectionId, out var bucket))
+                    bucket.AddInvalidPath(target);
+            }
+        }
 
         void AddCorrectionReason(DefinitionPath path, DefinitionDiagnostic diagnostic)
         {
@@ -365,6 +405,27 @@ internal sealed class DefinitionFormFacts
     }
 
     private readonly Dictionary<DefinitionPath, IReadOnlyList<DefinitionFieldCorrectionReason>> _correctionReasonsBuilder = [];
+    private readonly Dictionary<DefinitionPath, List<DefinitionConstraintNotice>> _fieldConstraints = [];
+    private readonly Dictionary<string, List<DefinitionConstraintNotice>> _sectionConstraints = new(StringComparer.Ordinal);
+
+    internal IReadOnlyList<DefinitionConstraintNotice> FieldConstraints(DefinitionPath path) =>
+        _fieldConstraints.TryGetValue(path, out var notices) ? notices.AsReadOnly() : [];
+
+    internal IReadOnlyList<DefinitionConstraintNotice> SectionConstraints(string id) =>
+        _sectionConstraints.TryGetValue(id, out var notices) ? notices.AsReadOnly() : [];
+
+    internal int ConstraintFingerprint(DefinitionPath path)
+    {
+        if (!_fieldConstraints.TryGetValue(path, out var notices)) return 0;
+        var hash = new HashCode();
+        foreach (DefinitionConstraintNotice notice in notices)
+        {
+            hash.Add(notice.Id, StringComparer.Ordinal);
+            hash.Add(notice.SchemaPath, StringComparer.Ordinal);
+            hash.Add(notice.Severity);
+        }
+        return hash.ToHashCode();
+    }
     private static string[] PrependSegment(string first, IReadOnlyList<string> rest)
     {
         if (rest.Count == 0) return [first];
@@ -541,18 +602,27 @@ internal sealed class DefinitionFormFacts
     {
         DefinitionPath literalPath = DiagnosticLiteralPath(form, diagnostic);
         string sectionId = _index.ResolveSection(literalPath)?.Id ?? (form.Sections.Count > 0 ? form.Sections[0].Id : string.Empty);
-        string fieldId = diagnostic.FieldId.Length > 0
-            ? diagnostic.FieldId
-            : literalPath.Segments.Count > 0 && _index.FieldIdsByName.TryGetValue(literalPath.Segments[0], out string? mappedFieldId)
+        string fieldId = literalPath.Segments.Count > 0 && _index.FieldIdsByName.TryGetValue(literalPath.Segments[0], out string? mappedFieldId)
                 ? mappedFieldId
-                : string.Empty;
-        bool isBlockingError = diagnostic.Code != "value-required" || InputDiagnostics.Contains(diagnostic);
+                : diagnostic.FieldId;
+        bool isBlockingError = diagnostic.Severity == DefinitionDiagnosticSeverity.Error
+            && (diagnostic.Code != "value-required" || InputDiagnostics.Contains(diagnostic));
         bool canEdit = form.CanEdit(literalPath);
         return new WorkspaceActionableTarget(sectionId, literalPath, fieldId, diagnostic, isBlockingError, canEdit);
     }
 
     private DefinitionPath DiagnosticLiteralPath(DefinitionFormModel form, DefinitionDiagnostic diagnostic)
     {
+        DefinitionPath? firstTarget = null;
+        foreach (DefinitionCorrectionLocation target in diagnostic.Targets)
+        {
+            if (target.InputRevision != form.InputRevision) continue;
+            if (!form.TryCorrectionPath("", target, Validation, out IReadOnlyList<string> targetPath)) continue;
+            DefinitionPath literal = DefinitionPath.FromSegments(targetPath);
+            if (form.CanEdit(literal)) return literal;
+            firstTarget ??= literal;
+        }
+        if (firstTarget is not null) return firstTarget;
         if (diagnostic.Location is { } location && form.TryCorrectionPath(diagnostic.FieldId, location, Validation, out IReadOnlyList<string> path))
             return diagnostic.FieldId.Length == 0 ? DefinitionPath.FromSegments(path) : form.DataPath(path);
         if (diagnostic.FieldId.Length == 0)
@@ -580,6 +650,7 @@ internal sealed class DefinitionFormFacts
             }
             foreach (DefinitionDiagnostic diagnostic in Validation.Diagnostics)
             {
+                if (diagnostic.Severity == DefinitionDiagnosticSeverity.Warning) continue;
                 if (diagnostic.Code == "value-required")
                 {
                     if (includeRequired) firstRequired ??= diagnostic;
@@ -604,6 +675,7 @@ internal sealed class DefinitionFormFacts
         if (first is not null) return first;
         foreach (DefinitionDiagnostic diagnostic in Validation.Diagnostics)
         {
+            if (diagnostic.Severity == DefinitionDiagnosticSeverity.Warning) continue;
             if (diagnostic.Code != "value-required") return diagnostic;
             if (includeRequired) firstRequired ??= diagnostic;
         }

@@ -8,6 +8,17 @@
 
 ## Recursive editing and localized display
 
+The form projects each relationship diagnostic onto its declared fields and
+sections using revision-bound correction coordinates. English and Arabic text
+come from the admitted definition and its public locale overrides; no submitted
+values appear in the notice. Warnings are visible without adding invalid
+progress or blocking navigation. A newly disclosed conditional requirement is
+counted in readiness immediately, but its inline required hint waits for
+interaction or an explicit configuration check. Replacing the whole answer tree
+or adopting an import clears this interaction state. Scalar render keys include
+the visible required hint and relationship notices, so a change to one answer can
+refresh another editor without moving focus.
+
 `DefinitionFormModel.OpenProfileAsync` transfers native encrypted-profile custody
 only after the existing import generation, input revision, form lifetime and
 cancellation checks still match. Browser forms never receive this native owner,
