@@ -36,6 +36,9 @@ public sealed record CliMachineDefinitionDescription(
     string Digest,
     IReadOnlyList<CliMachineFieldDescription> Fields)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tag { get; init; }
+
     public int RetainedCount => Total;
     public int ReturnedCount => Fields.Count;
     public bool Terminal => Offset + Fields.Count >= Total;

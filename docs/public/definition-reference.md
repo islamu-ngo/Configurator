@@ -375,6 +375,16 @@ existing text through numeric paths such as
 description path. Option values are not localization array indices.
 Post-export guidance and reviewed value transfer remain planned client behavior.
 
+`x-configurator.tags` accepts up to 16 distinct lowercase ASCII slugs, each
+1–32 characters, using letters, digits and single internal hyphens.
+Canonical definitions sort the slugs ordinally. Tags are public discovery
+metadata, not Store labels, activation rules, or permission to omit a field.
+A tag on a nested node selects its containing top-level field for CLI views.
+
+**العربية:** تقبل `x-configurator.tags` ما يصل إلى 16 وسماً مختلفاً،
+بطول 1–32 محرفاً لكل وسم، من الحروف اللاتينية الصغيرة والأرقام والشرطات
+الداخلية المفردة. تستخدم الوسوم للبحث والعرض فقط؛ ولا تغيّر قواعد التحقق.
+
 `x-configurator.guidance` accepts optional instructions (4096 characters), up to
 four static HTTPS links and sixteen distinct search terms. Instructions support
 plain-text multiline technical punctuation, not executable markup or templates.

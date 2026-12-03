@@ -575,6 +575,14 @@ Top-level discovery replaces `definition schema`:
   optional secret policy) and declared artifacts under an 8,192-byte page budget
   (default and max `--limit 16`), requiring `--expected-detail-digest` on
   non-initial pages.
+  With `--tag`, `definitionDescription.tag` names the view and the pagination
+  digest binds the selector as well as the full definition digest. A valid
+  selector with no matching fields returns a labeled empty page.
+- `definition answer-schema --tag <SLUG>` labels the output with
+  `x-configurator.tag` and gives it a tag-specific `$id`. It reads and admits
+  the entire definition, then emits a value-free structural view or refuses
+  it with `tag-view-incoherent` before publication. This view does not encode
+  Core's runtime predicates or replace full validation.
 - `definition diff` (`DefinitionDiffSettings`, `CliDefinitionHandlers`) compares
   `--against` (compiled JSON or authoring source) against `--source`/`--root`
   using `DefinitionRevisionComparison.Compare`, emitting `revisionDiff` with

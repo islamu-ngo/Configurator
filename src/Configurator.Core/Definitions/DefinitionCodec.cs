@@ -34,6 +34,18 @@ public static class DefinitionCodec
             if (declared.ValueKind != JsonValueKind.Array
                 || !declared.EnumerateArray().Select(item => item.GetString()).SequenceEqual(capabilities, StringComparer.Ordinal))
                 throw new DefinitionException("capabilities-invalid");
+            if (capabilities.Contains(DefinitionTags.Capability))
+            {
+                JsonObject runtime = JsonNode.Parse(canonical)!.AsObject();
+                if (DefinitionTags.Normalize(runtime["configuration"]!.AsObject()))
+                {
+                    canonical = DefinitionJson.Canonicalize(JsonSerializer.SerializeToElement(runtime, CoreJsonContext.Default.JsonObject),
+                        keyPolicy: CompositionKeyPolicy.Exact);
+                    using JsonDocument normalized = JsonDocument.Parse(canonical);
+                    configuration = DefinitionAdmission.Admit(normalized.RootElement, new(StringComparer.Ordinal));
+                    return new Definition(normalized.RootElement, canonical, configuration, sourceMap);
+                }
+            }
             return new Definition(parsed.RootElement, canonical, configuration, sourceMap);
         }
         catch (DefinitionException exception) { throw exception.WithLocation(sourceMap, ""); }

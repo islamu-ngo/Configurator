@@ -13,6 +13,7 @@ internal sealed record CliCommand(
     internal string? Answers { get; init; }
     internal string[]? Artifacts { get; init; }
     internal string? Detail { get; init; }
+    internal string? Tag { get; init; }
     internal int Offset { get; init; }
     internal int Limit { get; init; } = 16;
     internal string? ExpectedDetailDigest { get; init; }

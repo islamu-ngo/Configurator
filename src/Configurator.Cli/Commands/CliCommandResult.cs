@@ -14,6 +14,7 @@ internal sealed record CliCommandResult(
     internal CliMachineSchemaCatalog? SchemaCatalog { get; init; }
     internal CliMachineInfo? Info { get; init; }
     internal CliMachineDefinitionDescription? DefinitionDescription { get; init; }
+    internal string? TagView { get; init; }
     internal CliMachineRevisionDiff? RevisionDiff { get; init; }
     internal CliMachineFixtureReport? FixtureReport { get; init; }
     internal CliMachineAssessment? Assessment { get; init; }

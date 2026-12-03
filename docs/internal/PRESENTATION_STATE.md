@@ -721,6 +721,8 @@ never count as ready.
 section labels, guidance/search terms and declared artifact/binding keys. Literal
 projection values and answer/draft contents never enter the index. Query tokens
 use ordinal case-insensitive AND matching, bounded to 256 characters/16 tokens.
+Admitted field tags match as public search terms; they do not activate fields
+or change validation state, answer revision, or Store curation.
 Exact binding/field keys precede exact titles, prefixes, title tokens, terms
 and help; ties use section order and literal path segments. Facets OR within a
 category and AND across categories; counts remove only their own selection.

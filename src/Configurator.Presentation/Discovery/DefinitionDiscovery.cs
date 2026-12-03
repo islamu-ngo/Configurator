@@ -84,6 +84,7 @@ public sealed class DefinitionDiscoveryEntry
     public bool IsDeferred { get; }
     public DefinitionAnswerOrigin Origin { get; }
     public IReadOnlyList<string> SearchTerms { get; }
+    public IReadOnlyList<string> Tags { get; } = [];
     public string? Help { get; }
     public string? Instructions { get; }
     public IReadOnlyList<string> OutputArtifactIds { get; }
@@ -111,6 +112,7 @@ public sealed class DefinitionDiscoveryEntry
         IsDeferred = state.IsActive && !inputError && deferred;
         Origin = origin;
         SearchTerms = metadata.SearchTerms;
+        Tags = metadata.Schema.PresentationMetadata.Tags;
         Help = metadata.Help;
         Instructions = metadata.Instructions;
         OutputArtifactIds = artifacts ?? [];
@@ -137,6 +139,7 @@ public sealed class DefinitionDiscoveryEntry
         IsDeferred = current.IsDeferred;
         Origin = current.Origin;
         SearchTerms = current.SearchTerms;
+        Tags = current.Tags;
         Help = localization?.Text(locale, _schemaPath + "/description", current.Help) ?? current.Help;
         Instructions = localization?.Text(locale, _schemaPath + "/x-configurator/guidance/instructions", current.Instructions) ?? current.Instructions;
         OutputArtifactIds = current.OutputArtifactIds;
@@ -339,7 +342,7 @@ public static class DefinitionDiscovery
     private static IEnumerable<string> Metadata(DefinitionDiscoveryEntry entry) =>
         new[] { entry.FieldId, entry.Title, entry.SectionId, entry.SectionTitle,
             entry.Help ?? "", entry.Instructions ?? "" }
-        .Concat(entry.RelativePath).Concat(entry.SearchTerms)
+        .Concat(entry.RelativePath).Concat(entry.SearchTerms).Concat(entry.Tags)
         .Concat(entry.OutputArtifactIds).Concat(entry.BindingKeys);
 
     private static bool MatchesFacets(DefinitionDiscoveryEntry entry, DefinitionDiscoverySelection selection,
@@ -418,7 +421,7 @@ public static class DefinitionDiscovery
         if (entry.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.Title, 2);
         if (selection.QueryTerms.All(token => entry.Title.Contains(token, StringComparison.OrdinalIgnoreCase)))
             return new(entry, DefinitionDiscoveryMatchReason.Title, 3);
-        if (selection.QueryTerms.All(token => entry.SearchTerms.Any(term =>
+        if (selection.QueryTerms.All(token => entry.SearchTerms.Concat(entry.Tags).Any(term =>
             term.Contains(token, StringComparison.OrdinalIgnoreCase))))
             return new(entry, DefinitionDiscoveryMatchReason.SearchTerm, 4);
         return new(entry, selection.QueryTerms.Any(token =>

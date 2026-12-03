@@ -17,6 +17,8 @@ public sealed class DefinitionFieldPresentationMetadata
     {
         JsonElement extension = keywords.TryGetProperty("x-configurator", out JsonElement metadata)
             && metadata.ValueKind == JsonValueKind.Object ? metadata : default;
+        Tags = extension.ValueKind == JsonValueKind.Object && extension.TryGetProperty("tags", out JsonElement tags)
+            ? DefinitionTags.Read(tags) : [];
         Placeholder = Text(extension, "placeholder");
         DefaultText = Text(extension, "defaultText");
         DeprecationGuidance = Text(extension, "deprecationMessage");
@@ -43,6 +45,8 @@ public sealed class DefinitionFieldPresentationMetadata
     public string? Placeholder { get; }
     /// <summary>Explains what the target does when the field is omitted; it is not a default value.</summary>
     public string? DefaultText { get; }
+    /// <summary>Public discovery slugs, sorted ordinally; never used as answers or policy.</summary>
+    public IReadOnlyList<string> Tags { get; }
     /// <summary>Authored <c>deprecationMessage</c> for a deprecated field.</summary>
     public string? DeprecationGuidance { get; }
     public string? Units { get; }

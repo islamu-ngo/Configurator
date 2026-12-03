@@ -24,9 +24,11 @@ public static class DefinitionAnswerSchemaGenerator
     ];
 
     /// <summary>Returns the indented answer schema document, terminated by a newline.</summary>
-    public static string Generate(Definition definition)
+    public static string Generate(Definition definition, string? tag = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        IReadOnlySet<string>? included = tag is null ? null
+            : DefinitionTagView.CloseSchema(definition.Configuration, DefinitionTagView.Select(definition, tag));
         var root = new JsonObject
         {
             ["$schema"] = Draft,
@@ -46,7 +48,8 @@ public static class DefinitionAnswerSchemaGenerator
             ["properties"] = new JsonObject
             {
                 ["answerContractVersion"] = new JsonObject { ["const"] = AnswerSnapshotCodec.ContractVersion },
-                ["values"] = Node(definition.Configuration, null, FieldDefinition.SensitivityOf(definition.Configuration)),
+                ["values"] = Node(definition.Configuration, null, FieldDefinition.SensitivityOf(definition.Configuration),
+                    valueFree: tag is not null, included),
                 ["omitted"] = new JsonObject
                 {
                     ["description"] = "JSON Pointers deliberately left unset even when an initial value exists.",
@@ -57,10 +60,19 @@ public static class DefinitionAnswerSchemaGenerator
                 }
             }
         };
+        if (tag is not null)
+        {
+            root["$id"] = root["$id"]!.GetValue<string>() + ":tag:" + tag;
+            root["title"] = "Configuration field view: " + tag;
+            root["description"] = "Value-free field view, not an answer template or validation authority.";
+            root["x-configurator"]!["tag"] = tag;
+            root["properties"]!["omitted"]!.AsObject().Remove("default");
+        }
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
     }
 
-    private static JsonObject Node(DefinitionNode node, string? name, FieldSensitivity inherited)
+    private static JsonObject Node(DefinitionNode node, string? name, FieldSensitivity inherited,
+        bool valueFree, IReadOnlySet<string>? included = null)
     {
         var sensitivity = (FieldSensitivity)Math.Max((int)inherited, (int)FieldDefinition.SensitivityOf(node));
         bool secret = sensitivity == FieldSensitivity.Secret;
@@ -69,17 +81,21 @@ public static class DefinitionAnswerSchemaGenerator
         var schema = new JsonObject();
         if (name is not null)
             schema["title"] = Text(keywords, "title") ?? (node.PresentationMetadata.DisplayRawKey ? name : DefinitionDisplayText.Humanize(name));
-        if (Text(keywords, "description") is { } description) schema["description"] = description;
-        if (node.Variants.Count == 0)
+        if (!valueFree && Text(keywords, "description") is { } description) schema["description"] = description;
+        if (valueFree && name is not null) schema["title"] = DefinitionDisplayText.Humanize(name);
+        if (node.Variants.Count == 0 || included is { Count: 0 })
             schema["type"] = node.IsNullable ? new JsonArray(node.JsonType, "null") : node.JsonType;
         foreach (string bound in Bounds)
-            if (keywords.TryGetProperty(bound, out JsonElement value)) schema[bound] = JsonNode.Parse(value.GetRawText());
+            if (!(included is { Count: 0 } && (bound is "minProperties" or "maxProperties"))
+                && keywords.TryGetProperty(bound, out JsonElement value)
+                && (!valueFree || bound != "format" || DefinitionFormatValidator.IsKnown(value.GetString()!)))
+                schema[bound] = JsonNode.Parse(value.GetRawText());
         if (keywords.TryGetProperty("deprecated", out JsonElement deprecated) && deprecated.ValueKind == JsonValueKind.True)
             schema["deprecated"] = true;
         if (keywords.TryGetProperty("readOnly", out JsonElement readOnly) && readOnly.ValueKind == JsonValueKind.True)
             schema["readOnly"] = true;
         if (secret) schema["writeOnly"] = true;
-        else
+        else if (!valueFree)
         {
             if (keywords.TryGetProperty("enum", out JsonElement values)) schema["enum"] = JsonNode.Parse(values.GetRawText());
             if (exemplarsAllowed)
@@ -91,20 +107,23 @@ public static class DefinitionAnswerSchemaGenerator
                 if (keywords.TryGetProperty("examples", out JsonElement examples)) schema["examples"] = JsonNode.Parse(examples.GetRawText());
             }
         }
-        if (Markdown(schema, node, secret) is { } markdown) schema["markdownDescription"] = markdown;
-        if (node.Type == DefinitionNodeType.Mapping && node.Variants.Count == 0)
+        if (!valueFree && Markdown(schema, node, secret) is { } markdown) schema["markdownDescription"] = markdown;
+        if (node.Type == DefinitionNodeType.Mapping && (node.Variants.Count == 0 || included is { Count: 0 }))
         {
             var properties = new JsonObject();
             foreach (string property in node.OrderedPropertyNames)
-                properties[property] = Node(node.Properties[property], property, sensitivity);
+                if (included is null || included.Contains(property))
+                    properties[property] = Node(node.Properties[property], property, sensitivity, valueFree);
             schema["properties"] = properties;
-            if (node.Required.Count > 0)
-                schema["required"] = new JsonArray(node.Required.Select(item => (JsonNode?)JsonValue.Create(item)).ToArray());
-            schema["additionalProperties"] = node.AdditionalProperties is { } map ? Node(map, null, sensitivity) : false;
+            var requirements = node.Required.Where(item => included is null || included.Contains(item))
+                .Select(item => (JsonNode?)JsonValue.Create(item)).ToArray();
+            if (requirements.Length != 0) schema["required"] = new JsonArray(requirements);
+            schema["additionalProperties"] = included is null && node.AdditionalProperties is { } map
+                ? Node(map, null, sensitivity, valueFree) : false;
         }
-        if (node.Variants.Count > 0)
-            schema["oneOf"] = new JsonArray(node.Variants.Select(variant => (JsonNode?)Node(variant, null, sensitivity)).ToArray());
-        if (node.Items is { } items) schema["items"] = Node(items, null, sensitivity);
+        if (node.Variants.Count > 0 && !valueFree)
+            schema["oneOf"] = new JsonArray(node.Variants.Select(variant => (JsonNode?)Node(variant, null, sensitivity, valueFree)).ToArray());
+        if (node.Items is { } items) schema["items"] = Node(items, null, sensitivity, valueFree);
         return schema;
     }
 

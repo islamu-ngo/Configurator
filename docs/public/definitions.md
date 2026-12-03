@@ -587,6 +587,10 @@ guarantees. See [Browser](browser.md) and [native output](native-output.md).
 
 ### Guidance and credential classification
 
+`x-configurator.tags` adds public search and view labels without changing which
+answers are required. See [field metadata](definition-reference.md) for the
+allowed slugs and [the CLI guide](cli.md) for `--tag`.
+
 `x-configurator` also admits `detail` (`basic`, `standard`, `advanced`), `units`
 (up to 128 characters), `notBlank`, `uniqueBy` (one pointer or a composite of up to
 eight), `applicableWhen`, the ordering and hint keywords above,

@@ -308,6 +308,19 @@ or code widget and `syntax` the code widget. `itemTitlePointer` must reach a pub
 scalar inside list items. Misuse rejects with `widget-invalid`, `item-title-invalid`,
 `deprecation-invalid` or `public-value-protected`.
 
+`DefinitionFieldPresentationMetadata.Tags` contains public ordinal slugs.
+Runtime admission validates every declaration, including unused `$defs` and
+reference-site metadata, before normalizing tag order for canonical identity.
+A declaration requires `presentation.tags`; no tag affects answer readiness,
+sensitivity, output or Store curation. `DefinitionTagView` selects top-level
+containers and closes the schema view over mandatory root fields and admitted
+predicate, suggestion and relationship inputs. Local references are already
+resolved by admission. The view omits exemplars, value-bearing annotations,
+predicate literals and choice values. Where branch identity requires a
+discriminator literal, the schema view refuses rather than emit ambiguous
+`oneOf` branches. An empty selection carries no obligations. Only the entire
+admitted definition remains authoritative.
+
 ### Asserted formats
 
 `DefinitionFormatValidator` owns 23 formats: `hostname`, `ipv4`, `ipv6`,

@@ -452,6 +452,18 @@ secret policy (`acquisition` and `profile`), and the definition's declared
 artifacts. Non-initial pages require `--expected-detail-digest` bound to the
 returned digest so any source change restarts at offset zero.
 
+Add `--tag network` to `definition describe` to see only fields marked with
+that tag. A filtered page is labeled and its pagination digest is specific to
+that tag. Use `definition answer-schema --definition definition.json --tag
+network --output network.schema.json` for a value-free schema view. It can
+include untagged dependencies or refuse a slice it cannot represent.
+Neither view may replace full answer validation or artifact preparation.
+
+**العربية:** يعرض الخيار `--tag network` الحقول الموسومة في أمر
+`definition describe`. ويصدره أمر `definition answer-schema` على هيئة عرض
+بلا قيم، وقد يتضمن الحقول اللازمة التي لا تحمل الوسم. العرض ليس بديلاً عن
+التحقق من الإجابات أو إعداد المخرجات باستخدام التعريف الكامل.
+
 Lint runs the same admission as check, then reports descriptive defaults,
 advisory formats and missing output update/restart advice as warnings. Warnings
 alone succeed; unsupported source still fails admission. Lint never revises or

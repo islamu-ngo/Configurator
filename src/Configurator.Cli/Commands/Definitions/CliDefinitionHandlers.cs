@@ -223,10 +223,12 @@ internal static class CliDefinitionHandlers
     private static CliCommandResult Describe(Definition definition, CliCommand command, CliInvocation invocation,
         CancellationToken cancellationToken)
     {
+        IReadOnlySet<string>? selected = command.Tag is { } tag ? DefinitionTagView.Select(definition, tag) : null;
         var fields = new List<CliMachineFieldDescription>(definition.Fields.Count);
         foreach (FieldDefinition field in definition.Fields)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (selected is not null && !selected.Contains(field.Name)) continue;
             DefinitionNode node = definition.Configuration.Properties[field.Name];
             string pointer = "/configuration/properties/" + field.Name.Replace("~", "~0", StringComparison.Ordinal)
                 .Replace("/", "~1", StringComparison.Ordinal);
@@ -261,7 +263,8 @@ internal static class CliDefinitionHandlers
             });
         }
 
-        string digest = ArtifactDigest.Compute(Encoding.UTF8.GetBytes("describe\0" + definition.Digest.Value)).Value;
+        string digest = ArtifactDigest.Compute(Encoding.UTF8.GetBytes("describe\0" + definition.Digest.Value
+            + (command.Tag is null ? "" : "\0tag\0" + command.Tag))).Value;
         if (command.Offset > 0 && command.ExpectedDetailDigest != digest
             || command.ExpectedDetailDigest is not null && command.ExpectedDetailDigest != digest)
             return CliResults.Failure(CliExitCode.Data, "describe-digest-mismatch", "/source");
@@ -285,7 +288,7 @@ internal static class CliDefinitionHandlers
             limit,
             fields.Count,
             digest,
-            fields.Skip(command.Offset).Take(limit).ToArray());
+            fields.Skip(command.Offset).Take(limit).ToArray()) { Tag = command.Tag };
 
         while (true)
         {
@@ -315,10 +318,10 @@ internal static class CliDefinitionHandlers
         Definition definition = await CliIoOperations.DefinitionAsync(invocation, command.Definition!, cancellationToken)
             .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        byte[] bytes = Encoding.UTF8.GetBytes(DefinitionAnswerSchemaGenerator.Generate(definition));
+        byte[] bytes = Encoding.UTF8.GetBytes(DefinitionAnswerSchemaGenerator.Generate(definition, command.Tag));
         CliCommandResult result = CliResults.Success([CliResults.Artifact("answer-schema", "application/schema+json", bytes,
             "public", CliResults.PathIntent(command.Output), command.DryRun ? "planned" : "not-attempted")]) with
-        { DefinitionDigest = definition.Digest.Value, Preparation = "ready" };
+        { DefinitionDigest = definition.Digest.Value, Preparation = "ready", TagView = command.Tag };
         if (command.DryRun) return result;
         ledger.Plan(invocation, command, result);
         cancellationToken.ThrowIfCancellationRequested();

@@ -241,6 +241,8 @@ public static class CliCommandSchemaMetadata
                     ["terminal"] = new JsonObject { ["type"] = "boolean" },
                     ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(0, int.MaxValue), new JsonObject { ["type"] = "null" }) },
                     ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
+                    ["tag"] = String(1, Configurator.Core.Definitions.DefinitionTags.MaximumLength,
+                        Configurator.Core.Definitions.DefinitionTags.Pattern),
                     ["fields"] = BoundedArray("fieldDescription", 16)
                 }),
             ["artifact"] = ObjectSchema(["id", "kind", "mediaType", "sensitivity", "pathIntent", "writeStatus", "installation", "verification"], new()

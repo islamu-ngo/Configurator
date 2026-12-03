@@ -3,6 +3,7 @@
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
   <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="TagView" xml:space="preserve"><value>Tag view (not for validation)</value></data>
   <data name="Scope" xml:space="preserve"><value>Scope</value></data>
   <data name="ScopeDescription" xml:space="preserve"><value>Local draft or export; no platform changes were applied.</value></data>
   <data name="AssessmentExecution" xml:space="preserve"><value>Assessment execution</value></data>

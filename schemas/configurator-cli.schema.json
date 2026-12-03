@@ -69,6 +69,7 @@
       "--source-definition",
       "--store",
       "--strict",
+      "--tag",
       "--text"
     ],
     "repeatableOptions": [
@@ -466,6 +467,7 @@
               "--offset",
               "--root",
               "--source",
+              "--tag",
               "--text"
             ]
           },
@@ -503,6 +505,7 @@
               "--machine",
               "--offset",
               "--output",
+              "--tag",
               "--text"
             ]
           },
@@ -565,6 +568,7 @@
           "--root",
           "--source",
           "--strict",
+          "--tag",
           "--text"
         ]
       },
@@ -1425,6 +1429,7 @@
               "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
+              "presentation.tags",
               "projection.copy",
               "projection.index",
               "projection.list",
@@ -1655,6 +1660,7 @@
               "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
+              "presentation.tags",
               "projection.copy",
               "projection.index",
               "projection.list",
@@ -1836,6 +1842,7 @@
               "predicate.reference",
               "predicate.root",
               "presentation.next-actions",
+              "presentation.tags",
               "projection.copy",
               "projection.index",
               "projection.list",
@@ -1954,6 +1961,12 @@
         "digest": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9]\u002B(?:-[a-z0-9]\u002B)*(?![\\s\\S])"
         },
         "fields": {
           "type": "array",

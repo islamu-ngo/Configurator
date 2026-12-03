@@ -3,6 +3,7 @@
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
   <data name="Status" xml:space="preserve"><value>الحالة</value></data>
+  <data name="TagView" xml:space="preserve"><value>عرض حسب الوسم (ليس للتحقق)</value></data>
   <data name="Scope" xml:space="preserve"><value>النطاق</value></data>
   <data name="ScopeDescription" xml:space="preserve"><value>مسودة أو تصدير محلي؛ لم تُطبّق أي تغييرات على المنصة.</value></data>
   <data name="AssessmentExecution" xml:space="preserve"><value>تنفيذ التقييم</value></data>

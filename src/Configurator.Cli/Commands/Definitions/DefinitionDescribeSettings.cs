@@ -1,4 +1,5 @@
 using Spectre.Console.Cli;
+using Configurator.Core.Definitions;
 
 namespace Configurator.Cli.Commands;
 
@@ -10,6 +11,9 @@ internal sealed class DefinitionDescribeSettings : CliCommandSettings
 
     [CommandOption("--root <DIRECTORY>")]
     public string? Root { get; set; }
+
+    [CommandOption("--tag <SLUG>")]
+    public string? Tag { get; set; }
 
     [CommandOption("--offset <NUMBER>")]
     public int Offset { get; set; }
@@ -23,6 +27,7 @@ internal sealed class DefinitionDescribeSettings : CliCommandSettings
     protected override string? ValidateValues() => base.ValidateValues()
         ?? (Offset < 0 ? "describe-offset-invalid"
             : Limit is < 1 or > 16 ? "describe-limit-invalid"
+            : Tag is not null && !DefinitionTags.IsSlug(Tag) ? "tag-invalid"
             : ExpectedDetailDigest is not null && !IsDigest(ExpectedDetailDigest) ? "describe-digest-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
@@ -30,6 +35,7 @@ internal sealed class DefinitionDescribeSettings : CliCommandSettings
         {
             Source = Source,
             Root = Root,
+            Tag = Tag,
             Offset = Offset,
             Limit = Limit,
             ExpectedDetailDigest = ExpectedDetailDigest

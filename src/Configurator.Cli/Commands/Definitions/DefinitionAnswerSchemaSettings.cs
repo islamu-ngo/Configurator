@@ -1,4 +1,5 @@
 using Spectre.Console.Cli;
+using Configurator.Core.Definitions;
 
 namespace Configurator.Cli.Commands;
 
@@ -14,8 +15,12 @@ internal sealed class DefinitionAnswerSchemaSettings : DefinitionSettings
     [CommandOption("--dry-run")]
     public bool DryRun { get; set; }
 
-    protected override string? ValidateValues() => base.ValidateValues() ?? ValidateOutput(Output, !DryRun);
+    [CommandOption("--tag <SLUG>")]
+    public string? Tag { get; set; }
+
+    protected override string? ValidateValues() => base.ValidateValues()
+        ?? (Tag is not null && !DefinitionTags.IsSlug(Tag) ? "tag-invalid" : ValidateOutput(Output, !DryRun));
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Output = Output, DryRun = DryRun };
+        base.Bind(family, operation, invocationMode) with { Output = Output, DryRun = DryRun, Tag = Tag };
 }

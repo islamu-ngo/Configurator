@@ -8,6 +8,42 @@ namespace Configurator.Core.Tests.Definitions;
 public sealed class DefinitionAdmissionTests
 {
     [Test]
+    public async Task TagsAreOrdinalAndNormalizeCanonicalIdentityWithoutChangingAnswers()
+    {
+        Definition first = DefinitionCodec.ParseJson(RuntimeWithTags("""["z-last","a-first"]"""));
+        Definition second = DefinitionCodec.ParseJson(RuntimeWithTags("""["a-first","z-last"]"""));
+        await Assert.That(first.Digest).IsEqualTo(second.Digest);
+        await Assert.That(string.Join(",", first.Configuration.Properties["service.name"].PresentationMetadata.Tags))
+            .IsEqualTo("a-first,z-last");
+        await Assert.That(DefinitionValidator.Validate(first, DefinitionFixture.Answers()).IsReady).IsTrue();
+    }
+
+    [Test]
+    [Arguments("""["upper-Case"]""")]
+    [Arguments("""["same","same"]""")]
+    [Arguments("""["bad--slug"]""")]
+    [Arguments("""["bad\n"]""")]
+    [Arguments("""[null]""")]
+    public async Task MalformedTagsAreRejectedAtTheDeclaration(string tags)
+    {
+        DefinitionException? error = null;
+        try { _ = DefinitionCodec.ParseJson(RuntimeWithTags(tags)); }
+        catch (DefinitionException exception) { error = exception; }
+        await Assert.That(error?.Code).IsEqualTo("tags-invalid");
+        await Assert.That(error?.SchemaPath).IsEqualTo("/configuration/properties/service.name/x-configurator/tags");
+    }
+
+    private static byte[] RuntimeWithTags(string tags)
+    {
+        Definition baseline = DefinitionFixture.Parse();
+        JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
+        runtime["configuration"]!["properties"]!["service.name"]!["x-configurator"]!["tags"] = JsonNode.Parse(tags);
+        runtime["requiredCapabilities"] = new JsonArray(baseline.RequiredCapabilities.Append("presentation.tags")
+            .Order(StringComparer.Ordinal).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+        return Encoding.UTF8.GetBytes(runtime.ToJsonString());
+    }
+
+    [Test]
     [Arguments("""{"startsWith":"svc-","endsWith":"-01"}""", "", "schema.literalAffixes")]
     [Arguments("""{"urlOptions":{"allowedSchemes":["https"],"noTrailingSlash":true}}""", "https-url", "schema.urlOptions")]
     public async Task RuntimeAdmitsAndAssertsLexicalExtensions(string metadata, string format, string capability)

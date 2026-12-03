@@ -370,6 +370,17 @@ public static class DefinitionSchema
     {
         JsonObject extension = Closed(new JsonObject
         {
+            ["tags"] = Describe(new JsonObject
+            {
+                ["type"] = "array",
+                ["maxItems"] = DefinitionTags.MaximumCount,
+                ["uniqueItems"] = true,
+                ["items"] = new JsonObject
+                {
+                    ["type"] = "string", ["minLength"] = 1, ["maxLength"] = DefinitionTags.MaximumLength,
+                    ["pattern"] = DefinitionTags.Pattern
+                }
+            }, "Public view selectors, sorted ordinally. Tags do not change validation or output."),
             ["sensitivity"] = Describe(Choice(DefinitionVocabulary.Sensitivities),
                 "Custody floor. Omitted means `sensitive`; `secret` values never appear in public metadata."),
             ["initialValue"] = Describe(new JsonObject(),

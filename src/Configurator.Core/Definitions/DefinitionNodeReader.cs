@@ -32,6 +32,13 @@ internal static class DefinitionNodeReader
         string schemaPath)
     {
         budget.Node(depth);
+        if (schema.TryGetProperty("x-configurator", out JsonElement tagMetadata)
+            && tagMetadata.ValueKind == JsonValueKind.Object && tagMetadata.TryGetProperty("tags", out JsonElement tags))
+        {
+            try { _ = DefinitionTags.Read(tags); }
+            catch (DefinitionException exception) { throw exception.AtSchemaPath(schemaPath + "/x-configurator/tags"); }
+            capabilities.Add(DefinitionTags.Capability);
+        }
         if (schema.TryGetProperty("$defs", out JsonElement definitions))
         {
             if (definitions.ValueKind != JsonValueKind.Object || definitions.EnumerateObject().Count() > 1024)
@@ -147,7 +154,7 @@ internal static class DefinitionNodeReader
         {
             Only(extension, "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "startsWith", "endsWith", "urlOptions", "detail", "guidance", "secret", "choices", "units",
                 "uniqueBy", "applicableWhen", "requiredWhen", "propertyOrder", "order", "placeholder", "defaultText", "deprecationMessage",
-                "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints");
+                "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints", "tags");
             if (extension.TryGetProperty("suggestedFrom", out JsonElement suggestedFrom))
             {
                 if (extension.TryGetProperty("suggestedValue", out _))

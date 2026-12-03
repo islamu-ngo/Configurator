@@ -37,6 +37,8 @@ internal static class CliHumanOutput
             foreach (CliMachineSchemaDescriptor item in catalog.Schemas)
                 grid.AddRow(new Text(item.Kind), new Text($"{item.FileName} ({item.Digest[..12]}…)"));
         }
+        if ((result.DefinitionDescription?.Tag ?? result.TagView) is { } tag)
+            grid.AddRow(new Text(TextFor("TagView")), new Text(tag));
         if (result.DefinitionDescription is { } description)
         {
             grid.AddRow(new Text("definition"), new Text(string.Create(CultureInfo.InvariantCulture,

@@ -6,6 +6,28 @@ using Configurator.Core.Definitions;
 public sealed class DefinitionDiscoveryTests
 {
     [Test]
+    public async Task DiscoveryFindsAnAdmittedTagButNotTheSuppliedAnswer()
+    {
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson("""
+            {"schemaVersion":"0.0.1","profile":"bounded-v0.0.1","familyId":"3e21b448-f6ba-4860-94dd-5df51cae9578","revision":1,
+             "project":{"id":"example","publisher":"example","name":"Settings"},"applicationVersions":["1"],
+             "entryPoints":["setup"],"locales":["en"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+               "properties":{"endpoint":{"type":"string","x-configurator":{"sensitivity":"public","tags":["network"]}}}},
+             "artifacts":[{"id":"config","format":"json","fileName":"config.json","targetUpdateMode":"create","restartRequirement":"process",
+               "projection":{"op":"literal","value":{}}}],
+             "requiredCapabilities":["presentation.tags","projection.literal","schema.object","schema.string"]}
+            """u8.ToArray()));
+        form.EditValue(["endpoint"], "\"synthetic-answer-marker\"");
+        long revision = form.InputRevision;
+        form.SetDiscovery("network");
+        await Assert.That(form.Projection.Matches.Single().Entry.FieldId).IsEqualTo("endpoint");
+        form.SetDiscovery("synthetic-answer-marker");
+        await Assert.That(form.Projection.Matches).IsEmpty();
+        await Assert.That(form.InputRevision).IsEqualTo(revision);
+    }
+
+    [Test]
     [Arguments("", DefinitionDiscoveryMatchReason.All, "all")]
     [Arguments("field", DefinitionDiscoveryMatchReason.FieldId, "field-id")]
     [Arguments("Common", DefinitionDiscoveryMatchReason.Title, "title")]

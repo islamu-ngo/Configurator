@@ -1157,6 +1157,18 @@
         "x-configurator": {
           "type": "object",
           "properties": {
+            "tags": {
+              "type": "array",
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[a-z0-9]\u002B(?:-[a-z0-9]\u002B)*(?![\\s\\S])"
+              },
+              "description": "Public view selectors, sorted ordinally. Tags do not change validation or output."
+            },
             "sensitivity": {
               "type": "string",
               "enum": [
