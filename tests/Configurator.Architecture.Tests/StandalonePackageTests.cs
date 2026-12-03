@@ -1,4 +1,7 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -112,6 +115,106 @@ public sealed class StandalonePackageTests
             await Assert.That(capabilities.GetProperty(enabled).GetBoolean()).IsTrue().Because(enabled);
         foreach (string disabled in new[] { "persistence", "answerPersistence", "nativeProtectedSave", "targetAuthentication", "targetApply", "telemetry" })
             await Assert.That(capabilities.GetProperty(disabled).GetBoolean()).IsFalse().Because(disabled);
+    }
+
+    [Test]
+    public async Task BrowserDiscoveryResolvesOnlyDeclaredPublicBytesOffline()
+    {
+        string webRoot = Path.Combine(ReleaseTestPaths.PackageRoot, "browser/wwwroot");
+        const string prefix = ".well-known/agent-skills/";
+        string indexPath = prefix + "index.json";
+        byte[] Read(string path) => File.ReadAllBytes(Path.Combine(webRoot, path));
+        using JsonDocument index = JsonDocument.Parse(Read(indexPath));
+        await Assert.That(index.RootElement.GetProperty("$schema").GetString())
+            .IsEqualTo("https://schemas.agentskills.io/discovery/0.2.0/schema.json");
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(ReleaseTestPaths.Root, "eng/configurator/browser-discovery.json")));
+        var assets = new HashSet<string>(StringComparer.Ordinal) { "llms.txt", indexPath };
+        var texts = new List<string> { "llms.txt" };
+        var llmsTargets = new HashSet<string>(StringComparer.Ordinal) { indexPath };
+        foreach (JsonElement doc in manifest.RootElement.GetProperty("documents").EnumerateArray())
+            await AddText(doc.GetProperty("path").GetString()!);
+        JsonElement[] skills = index.RootElement.GetProperty("skills").EnumerateArray().ToArray();
+        await Assert.That(skills).IsNotEmpty();
+        var declarations = manifest.RootElement.GetProperty("skills").EnumerateArray()
+            .ToDictionary(skill => skill.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        await Assert.That(skills.Select(skill => skill.GetProperty("name").GetString()!)).IsEquivalentTo(declarations.Keys);
+        foreach (JsonElement skill in skills)
+        {
+            string name = skill.GetProperty("name").GetString()!;
+            string directory = $"skills/{name}/";
+            string[] entries = declarations[name].GetProperty("files").EnumerateArray()
+                .Select(file => file.GetString()!).ToArray();
+            await Assert.That(entries).Contains("SKILL.md");
+            string skillText = directory + "SKILL.md";
+            foreach (string entry in entries)
+                await AddText(directory + entry, entry == "SKILL.md");
+            string url = skill.GetProperty("url").GetString()!;
+            string type = skill.GetProperty("type").GetString()!;
+            await Assert.That(type).IsEqualTo(entries.Length == 1 ? "skill-md" : "skill-zip");
+            await Assert.That(url).IsEqualTo(entries.Length == 1 ? skillText : $"skills/{name}.zip");
+            await Assert.That(string.IsNullOrWhiteSpace(skill.GetProperty("description").GetString())).IsFalse();
+            byte[] payload = Read(prefix + url);
+            await Assert.That(skill.GetProperty("digest").GetString()).IsEqualTo("sha256:" + ReleaseTestPaths.Hash(payload));
+            if (type != "skill-zip") continue;
+            assets.Add(prefix + url);
+            using ZipArchive zip = new(new MemoryStream(payload), ZipArchiveMode.Read);
+            await Assert.That(zip.Entries.Select(entry => entry.FullName)).IsEquivalentTo(entries);
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                using Stream stream = entry.Open();
+                using MemoryStream extracted = new();
+                stream.CopyTo(extracted);
+                await Assert.That(extracted.ToArray().SequenceEqual(Read(prefix + directory + entry.FullName)))
+                    .IsTrue().Because(entry.FullName);
+                foreach (string target in MarkdownTargets(Encoding.UTF8.GetString(extracted.ToArray())))
+                    await Assert.That(entries).Contains(Resolve(entry.FullName, target));
+            }
+        }
+
+        await Assert.That(Directory.EnumerateFiles(Path.Combine(webRoot, prefix), "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(webRoot, path).Replace('\\', '/'))
+            .Where(path => !path.EndsWith(".gz", StringComparison.Ordinal) && !path.EndsWith(".br", StringComparison.Ordinal)))
+            .IsEquivalentTo(assets.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)));
+        await Assert.That(MarkdownTargets(Encoding.UTF8.GetString(Read("llms.txt")))).IsEquivalentTo(llmsTargets);
+        foreach (string path in texts)
+        {
+            string text = Encoding.UTF8.GetString(Read(path));
+            await Assert.That(Regex.IsMatch(text, @"(?i)\.agents/|docs/internal/|(?:^|[\s`])(?:src|dev|eng|tests)/|-----BEGIN [A-Z ]*PRIVATE KEY-----"))
+                .IsFalse().Because(path);
+            foreach (string target in MarkdownTargets(text))
+                await Assert.That(assets).Contains(Resolve(path, target));
+        }
+
+        async Task AddText(string path, bool listed = true)
+        {
+            string publicPath = prefix + path;
+            await Assert.That(Read(publicPath).SequenceEqual(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, path))))
+                .IsTrue().Because(publicPath);
+            assets.Add(publicPath);
+            texts.Add(publicPath);
+            if (listed) llmsTargets.Add(publicPath);
+        }
+
+        static IEnumerable<string> MarkdownTargets(string text) => Regex.Matches(text, @"\[[^]\r\n]+\]\(([^)\r\n]+)\)")
+            .Select(match => match.Groups[1].Value);
+
+        static string Resolve(string source, string target)
+        {
+            if (!Regex.IsMatch(target, @"\A(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]+\z"))
+                throw new InvalidDataException($"Non-local discovery link in {source}");
+            var parts = source.Split('/').SkipLast(1).ToList();
+            foreach (string part in target.Split('/'))
+            {
+                if (part == "..")
+                {
+                    if (parts.Count == 0) throw new InvalidDataException($"Escaping discovery link in {source}");
+                    parts.RemoveAt(parts.Count - 1);
+                }
+                else if (part != ".") parts.Add(part);
+            }
+            return string.Join('/', parts);
+        }
     }
 
     private static async Task AssertPackagedDefinitionContracts(string directory)

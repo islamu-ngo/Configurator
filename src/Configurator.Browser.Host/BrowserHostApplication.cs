@@ -107,6 +107,7 @@ internal static class BrowserHostApplication
             _types.Mappings[".mjs"] = "text/javascript";
             _types.Mappings[".map"] = "application/json";
             _types.Mappings[".md"] = "text/plain";
+            _types.Mappings[".zip"] = "application/zip";
 
             string manifestPath = Path.Combine(webRoot, "service-worker-assets.js");
             const string prefix = "self.assetsManifest = ";

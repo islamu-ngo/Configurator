@@ -64,6 +64,25 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="GenerateBrowserDiscovery" BeforeTargets="AssignTargetPaths"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_BrowserDiscoveryDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'discovery'))</_BrowserDiscoveryDirectory>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_BrowserDiscoveryDirectory)" />
+    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
+          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowserDiscovery.cs&quot; -- &quot;$(MSBuildProjectDirectory)/../..&quot; &quot;$(_BrowserDiscoveryDirectory)&quot;" />
+    <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
+      Project="$(MSBuildProjectFullPath)" Operation="browser-discovery"
+      Arguments="$(MSBuildProjectDirectory)/../..;$(_BrowserDiscoveryDirectory)" />
+    <ItemGroup>
+      <_BrowserDiscoveryAsset Include="$(_BrowserDiscoveryDirectory)**/*" />
+      <Content Include="@(_BrowserDiscoveryAsset)"
+               Link="wwwroot/%(_BrowserDiscoveryAsset.RecursiveDir)%(_BrowserDiscoveryAsset.Filename)%(_BrowserDiscoveryAsset.Extension)"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="VerifyBrowserEditorAssets" BeforeTargets="PrepareForPublish">
     <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
           Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowserEditor.cs&quot; -- --check &quot;$(MSBuildProjectDirectory)/../..&quot;" />

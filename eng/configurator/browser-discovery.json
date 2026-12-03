@@ -1,0 +1,18 @@
+{
+  "documents": [
+    { "path": "docs/public/agent-discovery.md", "label": "Offline discovery guide" }
+  ],
+  "skills": [
+    { "name": "configurator-cli", "files": ["SKILL.md"] },
+    {
+      "name": "configurator-integrate",
+      "files": [
+        "SKILL.md",
+        "resources/authoring.md",
+        "resources/schema-import.md",
+        "resources/secrets.md",
+        "resources/store-contribution.md"
+      ]
+    }
+  ]
+}

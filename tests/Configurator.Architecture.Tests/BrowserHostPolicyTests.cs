@@ -137,6 +137,44 @@ public sealed class BrowserHostPolicyTests
     }
 
     [Test]
+    public async Task DiscoveryServesActualPackagedBytesAndDoesNotFallBack()
+    {
+        using HttpClient client = CreateClient();
+        string webRoot = Path.Combine(ReleaseTestPaths.PackageRoot, "browser/wwwroot");
+        string[] paths = ["llms.txt", .. Directory.EnumerateFiles(Path.Combine(webRoot, ".well-known/agent-skills"),
+            "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(webRoot, path).Replace('\\', '/'))
+            .Where(path => Path.GetExtension(path) is ".json" or ".md" or ".zip")];
+        foreach (string path in paths)
+        {
+            string mime = Path.GetExtension(path) switch
+            {
+                ".json" => "application/json",
+                ".zip" => "application/zip",
+                _ => "text/plain"
+            };
+            byte[] packaged = File.ReadAllBytes(Path.Combine(webRoot, path));
+            using HttpResponseMessage get = await client.GetAsync("/" + path);
+            using HttpRequestMessage request = new(HttpMethod.Head, "/" + path);
+            using HttpResponseMessage head = await client.SendAsync(request);
+            await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
+            await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
+            await Assert.That(get.Content.Headers.ContentType?.MediaType).IsEqualTo(mime).Because(path);
+            await Assert.That(head.Content.Headers.ContentType?.MediaType).IsEqualTo(mime).Because(path);
+            await Assert.That((await get.Content.ReadAsByteArrayAsync()).SequenceEqual(packaged)).IsTrue().Because(path);
+            await Assert.That(await head.Content.ReadAsByteArrayAsync()).IsEmpty().Because(path);
+        }
+        foreach (string path in new[] { "/.well-known/agent-skills/missing", "/.well-known/agent-skills/missing.md",
+            "/.agents/skills/configurator-cli/SKILL.md", "/docs/internal/PACKAGING.md" })
+        {
+            using HttpResponseMessage get = await client.GetAsync(path);
+            using HttpRequestMessage request = new(HttpMethod.Head, path);
+            using HttpResponseMessage head = await client.SendAsync(request);
+            await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(path);
+            await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(path);
+        }
+    }
+
+    [Test]
     public async Task PublishedApplicationInventorySupportsWasmAndOmitsStaticStore()
     {
         using HttpClient client = CreateClient();

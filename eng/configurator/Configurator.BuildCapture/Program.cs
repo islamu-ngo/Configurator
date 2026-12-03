@@ -587,6 +587,7 @@ public sealed class CaptureSession
             "store" => ("eng/configurator/BuildDefinitionStore.cs", "Configurator.DefinitionStoreBuilder"),
             "editor" => ("eng/configurator/BuildBrowserEditor.cs", "Configurator.BrowserEditorBuilder"),
             "profile-worker" => ("eng/configurator/BuildBrowserProfileWorker.cs", "Configurator.BrowserProfileWorkerBuilder"),
+            "browser-discovery" => ("eng/configurator/BuildBrowserDiscovery.cs", "Configurator.BrowserDiscoveryBuilder"),
             "notices" => (".ci/scripts/write-dependency-notices.cs", "Configurator.DependencyNotices"),
             "evidence" => (".ci/scripts/prepare-test-evidence.cs", "Configurator.TestEvidence"),
             _ => throw new CaptureException("CAPTURE_GENERATOR_UNSUPPORTED")
@@ -594,6 +595,23 @@ public sealed class CaptureSession
         Require(operation != "editor" || arguments is ["--check", _], "CAPTURE_EDITOR_OPERATION_UNSUPPORTED");
         Require(operation != "profile-worker" || arguments is ["--check", _], "CAPTURE_PROFILE_WORKER_OPERATION_UNSUPPORTED");
         Require(operation != "ratchets" || arguments is ["--check"], "CAPTURE_RATCHET_OPERATION_UNSUPPORTED");
+        if (operation == "browser-discovery")
+        {
+            Require(arguments is [_, _] && Path.GetFullPath(arguments[0]) == Work
+                && Inside(Path.GetFullPath(arguments[1]), Work), "CAPTURE_DISCOVERY_ARGUMENTS_UNADMITTED");
+            string manifestPath = Path.Combine(Work, BrowserDiscoveryManifest);
+            Observe(manifestPath, "data");
+            using var manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+            foreach (string input in BrowserDiscoveryDocuments(manifest))
+                Observe(Path.Combine(Work, input), "data");
+            foreach (JsonElement skill in manifest.RootElement.GetProperty("skills").EnumerateArray())
+                foreach (JsonElement file in skill.GetProperty("files").EnumerateArray())
+                {
+                    string path = $"skills/{skill.GetProperty("name").GetString()}/{file.GetString()}";
+                    Require(Relative(path), "CAPTURE_DISCOVERY_INPUT_UNADMITTED");
+                    Observe(Path.Combine(Work, path), "data");
+                }
+        }
         string directory = Path.Combine(Work, "artifacts/capture-tools", operation);
         Directory.CreateDirectory(directory);
         string original = Path.Combine(Work, source);
@@ -1252,9 +1270,18 @@ public sealed class CaptureSession
         if (File.Exists(Path.Combine(source, "Configurator.slnx")))
         {
             Require(fixtureAdmission is null, "CAPTURE_SOURCE_ADMISSION_INVALID");
+            HashSet<string> discoveryDocuments = new(StringComparer.Ordinal);
+            string manifestPath = Path.Combine(source, BrowserDiscoveryManifest);
+            if (File.Exists(manifestPath))
+            {
+                Unlinked(manifestPath);
+                using var manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+                discoveryDocuments.UnionWith(BrowserDiscoveryDocuments(manifest));
+            }
+            bool Admitted(string path) => RepositoryInput(path) || discoveryDocuments.Contains(path);
             string[] tracked = GitFiles(source, others: false)
-                .Except(GitFiles(source, others: false, deleted: true), StringComparer.Ordinal).Where(RepositoryInput).ToArray();
-            string[] untracked = GitFiles(source, others: true).Where(RepositoryInput).ToArray();
+                .Except(GitFiles(source, others: false, deleted: true), StringComparer.Ordinal).Where(Admitted).ToArray();
+            string[] untracked = GitFiles(source, others: true).Where(Admitted).ToArray();
             Require(untracked.All(additions.Contains) && additions.All(path => untracked.Contains(path, StringComparer.Ordinal)
                 || tracked.Contains(path, StringComparer.Ordinal)),
                 "CAPTURE_UNTRACKED_SOURCE_UNADMITTED");
@@ -1288,6 +1315,21 @@ public sealed class CaptureSession
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(path, target);
             Require(FileHash(path) == FileHash(target), "CAPTURE_FREEZE_CHANGED");
+        }
+    }
+
+    private const string BrowserDiscoveryManifest = "eng/configurator/browser-discovery.json";
+
+    private static IEnumerable<string> BrowserDiscoveryDocuments(JsonDocument manifest)
+    {
+        foreach (JsonElement item in manifest.RootElement.GetProperty("documents").EnumerateArray())
+        {
+            string path = item.GetProperty("path").GetString()!;
+            Require(Relative(path) && path.StartsWith("docs/public/", StringComparison.Ordinal)
+                && path.EndsWith(".md", StringComparison.Ordinal)
+                && !path.Split('/').Any(part => part.StartsWith('.') || part is "private"),
+                "CAPTURE_DISCOVERY_INPUT_UNADMITTED");
+            yield return path;
         }
     }
 

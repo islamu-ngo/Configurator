@@ -15,6 +15,7 @@ decisions, strategy, proposals and historical evidence relate.
 | Understand the product | [Overview](public/overview.md) | [Glossary](public/glossary.md), [architecture](internal/ARCHITECTURE.md) |
 | Prepare your first files | [Runnable quickstart](public/getting-started.md) | [Native output and recovery](public/native-output.md) |
 | Automate local preparation | [CLI commands and results](public/cli.md) | [Machine contract](internal/CLI_CONTRACT.md) |
+| Read the packaged agent guides offline | [Agent discovery](public/agent-discovery.md) | [Adoption tutorial](public/integrating.md) |
 | Fill a form | [Terminal](public/terminal.md), [Desktop](public/desktop.md), [Browser](public/browser.md) | [Support and evidence](internal/STATUS.md) |
 | Understand presence, null and defaults | [Definition mental model](public/definitions.md) | [Exact reference](public/definition-reference.md), [cookbook](public/definition-cookbook.md) |
 | Declare and generate local secrets | [Secret policy and target format](public/definition-cookbook.md#secret-policy-and-target-format) | [Cryptographic contract and qualification](internal/SECRET_CRYPTOGRAPHY.md), [safe native output](public/native-output.md) |

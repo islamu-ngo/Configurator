@@ -17,6 +17,10 @@ the Definition Store, a Configurator account nor an Event service is required.
 Configurator prepares files offline; your application remains responsible for
 accepting and applying them.
 
+For the Browser package's local discovery index and distributed authoring skill,
+see [Agent discovery](agent-discovery.md). Discovery does not require the
+Browser app, the Definition Store, or a hosted service.
+
 Use the [definition reference](definition-reference.md) for exact grammar,
 the [cookbook](definition-cookbook.md) for supported patterns, and the
 [maintainer guide](integrate-your-tool.md) for detailed authoring and import

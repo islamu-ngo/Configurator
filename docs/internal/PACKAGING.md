@@ -112,6 +112,17 @@ before restoring/publishing `Configurator.Browser`. Distribute its complete
 capability as native protected-save support. Supported native packaging RIDs and
 operator paths are listed in the [public guide](../public/packaging.md).
 
+`eng/configurator/browser-discovery.json` is the Browser discovery input list.
+`BuildBrowserDiscovery.cs` stages `llms.txt`, `.well-known/agent-skills/index.json`,
+the offline guide and skill text, and a deterministic integration ZIP under the
+Browser intermediate directory. The Browser SDK includes the staged files in
+its regular static asset inventory; the Host grants no new directory-wide
+serving rule. The ZIP contains root `SKILL.md` and the declared relative
+resources, in ordinal order with fixed metadata. SHA-256 binds the actual
+Markdown or ZIP bytes, not a source path or a checkout identity. Update the
+manifest and links together when the public closure changes, then republish to
+refresh hashes from settled inputs; do not hand-edit discovery output.
+
 Publication replaces the generated `<ConfiguratorOutputRoot>/browser/` directory
 before publishing, preventing retired assets from surviving a repeated package
 build. SDK-generated Brotli/gzip sidecars are transport encodings of public assets;
