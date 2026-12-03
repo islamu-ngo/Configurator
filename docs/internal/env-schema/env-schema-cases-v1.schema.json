@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Configurator offline env-schema reference cases, edition v1",
+  "description": "Internal documentation fixture only. Reason labels are explanations, not product diagnostic codes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["referenceEdition", "cases"],
+  "properties": {
+    "referenceEdition": { "const": "v1" },
+    "cases": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "source", "dialect", "answers", "expect"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "source": { "enum": ["operator-fields-v1.env.schema", "refused-import-v1.env.schema"] },
+          "dialect": { "enum": ["docker-run", "compose"] },
+          "answers": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "BULLETIN_MODE": { "enum": ["digest", "notice"] },
+              "BULLETIN_LABEL": { "type": "string" }
+            }
+          },
+          "expect": {
+            "oneOf": [
+              {
+                "type": "object", "additionalProperties": false,
+                "required": ["outcome", "utf8"],
+                "properties": { "outcome": { "const": "prepared" }, "utf8": { "type": "string" } }
+              },
+              {
+                "type": "object", "additionalProperties": false,
+                "required": ["outcome", "reason"],
+                "properties": { "outcome": { "const": "not-prepared" }, "reason": { "const": "missing-required-answer" } }
+              },
+              {
+                "type": "object", "additionalProperties": false,
+                "required": ["outcome", "reason"],
+                "properties": { "outcome": { "const": "source-refused" }, "reason": { "const": "source-cannot-grant-file-access" } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

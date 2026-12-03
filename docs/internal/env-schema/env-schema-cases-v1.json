@@ -1,0 +1,47 @@
+{
+  "referenceEdition": "v1",
+  "cases": [
+    {
+      "id": "docker-literal",
+      "source": "operator-fields-v1.env.schema",
+      "dialect": "docker-run",
+      "answers": { "BULLETIN_MODE": "digest", "BULLETIN_LABEL": "$EDITION" },
+      "expect": { "outcome": "prepared", "utf8": "BULLETIN_LABEL=$EDITION\nBULLETIN_MODE=digest\n" }
+    },
+    {
+      "id": "compose-literal",
+      "source": "operator-fields-v1.env.schema",
+      "dialect": "compose",
+      "answers": { "BULLETIN_MODE": "digest", "BULLETIN_LABEL": "$EDITION" },
+      "expect": { "outcome": "prepared", "utf8": "BULLETIN_LABEL=\"$$EDITION\"\nBULLETIN_MODE=\"digest\"\n" }
+    },
+    {
+      "id": "absent-optional",
+      "source": "operator-fields-v1.env.schema",
+      "dialect": "docker-run",
+      "answers": { "BULLETIN_MODE": "notice" },
+      "expect": { "outcome": "prepared", "utf8": "BULLETIN_MODE=notice\n" }
+    },
+    {
+      "id": "supplied-empty",
+      "source": "operator-fields-v1.env.schema",
+      "dialect": "docker-run",
+      "answers": { "BULLETIN_LABEL": "", "BULLETIN_MODE": "notice" },
+      "expect": { "outcome": "prepared", "utf8": "BULLETIN_LABEL=\nBULLETIN_MODE=notice\n" }
+    },
+    {
+      "id": "required-answer-missing",
+      "source": "operator-fields-v1.env.schema",
+      "dialect": "compose",
+      "answers": {},
+      "expect": { "outcome": "not-prepared", "reason": "missing-required-answer" }
+    },
+    {
+      "id": "source-import-refused",
+      "source": "refused-import-v1.env.schema",
+      "dialect": "docker-run",
+      "answers": {},
+      "expect": { "outcome": "source-refused", "reason": "source-cannot-grant-file-access" }
+    }
+  ]
+}
