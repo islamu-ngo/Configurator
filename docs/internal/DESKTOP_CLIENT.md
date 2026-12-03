@@ -469,6 +469,12 @@ rendered for radio options.
 
 ## Metadata discovery and deliberate feedback
 
+Public `choice-cards` reuse the native radio template without its synthetic
+omission row. Public `checkbox-group` renders native checkboxes; each toggle
+replaces the typed enum array without inserting duplicates. Protected fields
+keep their existing editing controls. The view renders shared Presentation
+relationship notices, keeping blocking corrections and advisories separate.
+
 `DesktopNavigationViewModel` delegates queries to
 `DefinitionFormModel.SetDiscoverySelection` and pages its public
 `Projection.Matches` at 25. It retains no answer index. Query-boundary failures

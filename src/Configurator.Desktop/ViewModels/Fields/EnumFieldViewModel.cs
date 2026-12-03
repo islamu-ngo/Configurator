@@ -20,11 +20,16 @@ public sealed class EnumFieldViewModel : FieldViewModel
                         Display(choice) is { Length: > 0 } text ? text : Strings["EmptyString"],
                         select: SelectChoiceIndex)))
                 .ToArray());
+        ChoiceCardItems = Array.AsReadOnly(Choices.Skip(1).ToArray());
     }
 
     public IReadOnlyList<EnumChoice> Choices { get; }
+    public IReadOnlyList<EnumChoice> ChoiceCardItems { get; }
+    public IReadOnlyList<EnumChoice> RadioItems => IsChoiceCardsWidget ? ChoiceCardItems : Choices;
+    public bool IsChoiceCardsWidget => IsPublic && !RequiresMasking && Presentation?.Widget == DefinitionFieldWidget.ChoiceCards;
     public bool IsRadioWidget => IsPublic && !RequiresMasking && Presentation?.Widget == DefinitionFieldWidget.Radio;
-    public bool IsSelectWidget => IsPublic && !RequiresMasking && !IsRadioWidget;
+    public bool ShowsRadioItems => IsRadioWidget || IsChoiceCardsWidget;
+    public bool IsSelectWidget => IsPublic && !RequiresMasking && !ShowsRadioItems;
 
     public int SelectedIndex
     {
@@ -106,6 +111,9 @@ public sealed class EnumFieldViewModel : FieldViewModel
     {
         OnPropertyChanged(nameof(SelectedIndex));
         OnPropertyChanged(nameof(IsRadioWidget));
+        OnPropertyChanged(nameof(IsChoiceCardsWidget));
+        OnPropertyChanged(nameof(ShowsRadioItems));
+        OnPropertyChanged(nameof(RadioItems));
         OnPropertyChanged(nameof(IsSelectWidget));
         OnPropertyChanged(nameof(SelectedChoiceExplanation));
         OnPropertyChanged(nameof(SelectedChoiceDeprecation));

@@ -79,6 +79,10 @@
   <DataTemplate x:Key="FieldActions" x:DataType="fields:FieldViewModel">
     <StackPanel Spacing="4">
       <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Classes="error" IsVisible="{Binding ShowError}" />
+      <TextBlock Text="{Binding RelationshipErrors}" TextWrapping="Wrap" Classes="error"
+                 IsVisible="{Binding RelationshipErrors, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding RelationshipWarnings}" TextWrapping="Wrap" Classes="warning"
+                 IsVisible="{Binding RelationshipWarnings, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
       <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
         <Button Content="{Binding SupplyLabel}" Command="{Binding SupplyCommand}" IsVisible="{Binding IsContainer}"
                 AutomationProperties.Name="{Binding SupplyName}" AutomationProperties.HelpText="{Binding SupplyHelp}"
@@ -139,11 +143,12 @@
                  Classes="warning"
                  IsVisible="{Binding SelectedChoiceDeprecation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
                  TextWrapping="Wrap" />
-      <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding IsRadioWidget}">
+      <ItemsControl ItemsSource="{Binding RadioItems}" IsVisible="{Binding ShowsRadioItems}" IsEnabled="{Binding CanEdit}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="fields:EnumChoice">
             <StackPanel Spacing="2" Margin="0,2">
-              <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+              <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                           AutomationProperties.HelpText="{Binding Explanation}" MinHeight="24" />
               <TextBlock Text="{Binding Explanation}"
                          IsVisible="{Binding Explanation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
                          Margin="28,0,0,2"
@@ -234,10 +239,22 @@
     </StackPanel>
   </DataTemplate>
   <DataTemplate x:Key="ListFieldTemplate" DataType="fields:ListFieldViewModel" x:DataType="fields:ListFieldViewModel">
-    <StackPanel Spacing="5" IsVisible="{Binding IsVisible}">
+    <StackPanel Spacing="5" IsVisible="{Binding IsVisible}" local:FieldFeedbackBehavior.Enabled="True">
       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldHeader}" />
+      <ItemsControl ItemsSource="{Binding CheckboxChoices}" IsVisible="{Binding IsCheckboxGroup}" IsEnabled="{Binding CanEdit}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="fields:CheckboxChoice">
+            <StackPanel Spacing="2">
+              <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                        AutomationProperties.HelpText="{Binding Explanation}" MinHeight="24" />
+              <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap"
+                         IsVisible="{Binding Explanation, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <Expander Header="{Binding Strings[GroupMembers]}" AutomationProperties.Name="{Binding Title}"
-                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                IsExpanded="{Binding IsExpanded, Mode=TwoWay}" IsVisible="{Binding IsRowEditor}">
         <StackPanel Spacing="5">
           <TextBlock Text="{Binding DuplicateKeysWarning}" Classes="error" IsVisible="{Binding HasDuplicateKeys}" TextWrapping="Wrap" />
           <TextBlock Text="{Binding PageText}" TextWrapping="Wrap" />

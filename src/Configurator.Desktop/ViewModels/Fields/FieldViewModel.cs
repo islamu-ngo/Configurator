@@ -53,8 +53,9 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         ClearCommand = new RelayCommand(Clear, () => !IsDisposed && CanClear);
         BlurCommand = new RelayCommand(() =>
         {
-            if (!_wasEdited || IsDisposed) return;
+            if (IsDisposed || (!_wasEdited && !HasConditionalDisclosure())) return;
             _feedbackRequested = true;
+            Form.MarkFieldTouched(FullPath());
             OnPropertyChanged(nameof(ShowError));
         });
         SupplyCommand = new RelayCommand(Supply, () => !IsDisposed && CanEdit && IsContainer);
@@ -234,6 +235,12 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     public virtual string ErrorText => Validation is { Reasons.Count: > 0 } facts
         ? PresentationStrings.FieldCorrection(facts, Form.Locale)
         : Strings[HasError ? "InvalidValue" : IsRequired ? "Required" : "Optional"];
+    public string RelationshipErrors => RelationshipFeedback(DefinitionDiagnosticSeverity.Error);
+    public string RelationshipWarnings => RelationshipFeedback(DefinitionDiagnosticSeverity.Warning);
+
+    private string RelationshipFeedback(DefinitionDiagnosticSeverity severity) =>
+        string.Join(Environment.NewLine, (Validation?.Constraints ?? [])
+            .Where(notice => notice.Severity == severity).Select(notice => notice.Message ?? notice.Title));
     public int FocusRequestVersion => _focusRequestVersion;
     public int SupplyFocusRequestVersion => _supplyFocusRequestVersion;
     public IRelayCommand ClearCommand { get; }
@@ -297,6 +304,9 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
 
     protected virtual void NotifyValue() { }
     internal void MarkEdited() => _wasEdited = true;
+    private bool HasConditionalDisclosure() =>
+        Schema.Keywords.TryGetProperty("x-configurator", out JsonElement settings)
+        && (settings.TryGetProperty("applicableWhen", out _) || settings.TryGetProperty("requiredWhen", out _));
     internal void RequestValidationFeedback()
     {
         if (IsDisposed) return;
@@ -408,6 +418,8 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         }
         HasError |= active && Descendants.Any(child => child.IsVisible && child.HasError);
         OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(RelationshipErrors));
+        OnPropertyChanged(nameof(RelationshipWarnings));
         OnPropertyChanged(nameof(ShowError));
         OnPropertyChanged(nameof(ShowRequiredPill));
         OnPropertyChanged(nameof(IsModifiedStripe));

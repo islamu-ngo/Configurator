@@ -28,10 +28,16 @@ public sealed class ListFieldViewModel : FieldViewModel
             !IsDisposed && CanEdit && Items.Count > MinimumItems && item is not null && _items.Contains(item));
         PreviousPageCommand = new RelayCommand(PreviousPage, () => CanPreviousPage);
         NextPageCommand = new RelayCommand(NextPage, () => CanNextPage);
+        CheckboxChoices = !RequiresMasking && schema.PresentationMetadata.Widget == DefinitionFieldWidget.CheckboxGroup
+            ? Array.AsReadOnly(schema.Items!.OptionMetadata.Select(choice => new CheckboxChoice(choice, SetCheckbox)).ToArray())
+            : [];
     }
 
     public ReadOnlyObservableCollection<FieldViewModel> Items { get; }
     public ReadOnlyObservableCollection<FieldViewModel> VisibleItems { get; }
+    public IReadOnlyList<CheckboxChoice> CheckboxChoices { get; }
+    public bool IsCheckboxGroup => CheckboxChoices.Count > 0 && !HasProtectedDescendants;
+    public bool IsRowEditor => !IsCheckboxGroup;
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -60,6 +66,8 @@ public sealed class ListFieldViewModel : FieldViewModel
     public string DuplicateKeysWarning => _duplicateKeysWarning;
     protected override void OnRefreshed()
     {
+        OnPropertyChanged(nameof(IsCheckboxGroup));
+        OnPropertyChanged(nameof(IsRowEditor));
         OnPropertyChanged(nameof(AddItemName));
         OnPropertyChanged(nameof(PageText));
         OnPropertyChanged(nameof(DuplicateKeysWarning));
@@ -103,9 +111,26 @@ public sealed class ListFieldViewModel : FieldViewModel
 
         ApplyItemTitlesAndUniqueChecks(value as JsonElement?);
 
+        foreach (CheckboxChoice choice in CheckboxChoices)
+            choice.Sync(value is { ValueKind: JsonValueKind.Array } selected
+                && selected.EnumerateArray().Any(item => JsonElement.DeepEquals(item, choice.Value)));
         base.Load(value);
         RefreshPage();
         NotifyCommands();
+    }
+
+    private void SetCheckbox(CheckboxChoice choice, bool selected)
+    {
+        if (IsDisposed || !CanEdit || !IsCheckboxGroup) return;
+        DefinitionPath path = FullPath();
+        List<JsonElement> items = Form.Validate().TryGetEffectiveValue(path, out JsonElement current)
+            && current.ValueKind == JsonValueKind.Array ? current.EnumerateArray().ToList() : [];
+        bool exists = items.Any(item => JsonElement.DeepEquals(item, choice.Value));
+        if (selected == exists || selected && items.Count >= MaximumItems) return;
+        if (selected) items.Add(choice.Value);
+        else items.RemoveAll(item => JsonElement.DeepEquals(item, choice.Value));
+        MarkEdited();
+        Form.SetValue(path, JsonSerializer.SerializeToElement(items));
     }
 
     private void ApplyItemTitlesAndUniqueChecks(JsonElement? arrayValue)

@@ -457,7 +457,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         try
         {
             foreach (FieldViewModel field in Fields) field.RequestValidationFeedback();
-            DefinitionValidationResult result = Form.Validate();
+            DefinitionValidationResult result = Form.CheckConfiguration();
             bool ready = result.IsReady && !Form.HasInputErrors;
             NotifyFieldState();
             ValidationCompleted?.Invoke(ready);

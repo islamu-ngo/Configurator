@@ -1,0 +1,29 @@
+Change-Id: CHG-01MA2N3C008A4B9C2D3E5F6G7P
+Title: "Render choice cards and checkbox groups in Desktop"
+Type: feat
+Scope: desktop
+Summary: "Use native keyboard-operable choices and show related configuration feedback next to affected fields."
+Group: event-config-schema-desktop
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Protected settings retain masked controls."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Choice cards omit the synthetic option and checkboxes update distinct enum members."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Relationship corrections and advisories appear next to affected fields."

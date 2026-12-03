@@ -190,6 +190,12 @@ Preparation shortcuts never save files.
 
 ## Configuration & Form Editing
 
+Choice cards show one credential or configuration option at a time as a native
+radio group, with explanations alongside the choices. Checkbox groups add or
+remove distinct choices without exposing an array-row editor. Settings the
+definition marks as protected still use masked editors. Relationship feedback
+appears next to the affected controls; advisories do not prevent preparation.
+
 ### Deployment recipe and component scope
 
 Definitions that declare deployment choices show a **Deployment recipe and
