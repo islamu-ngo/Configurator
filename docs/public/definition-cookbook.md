@@ -357,6 +357,32 @@ See `ItemApplicabilityUsesOnlyItsRowAndInvalidControllersRemainUnknown` and
 [`DefinitionProfileConformanceTests`](../../tests/Configurator.Core.Tests/Definitions/DefinitionProfileConformanceTests.cs),
 and the maintained [Event tenant example](../../examples/islamu-event/README.md).
 
+Use an object constraint when two collected values must agree on their
+ordering. For example, with numeric `minimum` and `maximum` fields in a
+`pool` object, put the following inside that object's `x-configurator`:
+
+```yaml
+constraints:
+  - id: pool-bounds
+    title: Check the pool bounds
+    message: Set the maximum at or above the minimum.
+    when:
+      op: all
+      operands:
+        - op: exists
+          reference: {scope: root, path: /pool/minimum}
+        - op: exists
+          reference: {scope: root, path: /pool/maximum}
+    assert:
+      op: lteRef
+      reference: {scope: root, path: /pool/minimum}
+      otherReference: {scope: root, path: /pool/maximum}
+    targets: [/pool/minimum, /pool/maximum]
+```
+
+The guard lets operators fill optional bounds in either order. The assertion
+checks the relationship once both values are present.
+
 ## Bounded typed maps
 
 A property schema for named retry budgets:

@@ -87,8 +87,12 @@ public static class DefinitionSchema
                 {
                     ["oneOf"] = new JsonArray(
                         Describe(Pointer(), "Shorthand for a root-scoped copy of this configuration path."),
-                        Describe(Closed(new JsonObject { ["literal"] = new JsonObject() }, "literal"), "A constant output value."),
-                        Ref("reference"))
+                        Describe(Closed(new JsonObject { ["literal"] = new JsonObject(), ["when"] = Ref("predicate") }, "literal"),
+                            "A constant output value with an optional guard."),
+                        Closed(new JsonObject { ["from"] = Pointer(), ["when"] = Ref("predicate") }, "from"),
+                        Closed(new JsonObject { ["reference"] = Ref("reference"), ["when"] = Ref("predicate") }, "reference"),
+                        Closed(new JsonObject { ["scope"] = Choice("root", "item"), ["path"] = Pointer(),
+                            ["when"] = Ref("predicate") }, "scope", "path"))
                 }
             }, "Output targets (dotenv keys or JSON Pointers) mapped to configuration paths or literals.");
             output["properties"]!["includeBindings"] = Describe(Strings(64, 128),
@@ -361,6 +365,22 @@ public static class DefinitionSchema
             ["requiredWhen"] = Describe(Ref("predicate"),
                 "A collected object member must be supplied while this predicate holds. It may read any answer, "
                 + "and the member must not also be listed in `required`."),
+            ["constraints"] = Describe(new JsonObject
+            {
+                ["type"] = "array",
+                ["maxItems"] = 32,
+                ["items"] = Closed(new JsonObject
+                {
+                    ["id"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Za-z][A-Za-z0-9._-]{0,63}$" },
+                    ["when"] = Ref("predicate"),
+                    ["assert"] = Ref("predicate"),
+                    ["severity"] = Choice("error", "warning"),
+                    ["title"] = Text(256),
+                    ["message"] = Text(2048),
+                    ["targets"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = 16,
+                        ["uniqueItems"] = true, ["items"] = Pointer() }
+                }, "id", "assert")
+            }, "Data-only relationships checked after the active object has settled. Warning rules do not block preparation."),
             ["propertyOrder"] = Describe(Strings(1025, 65536),
                 "Display order of object members; `*` places every unlisted member. Never changes canonical identity."),
             ["order"] = Describe(new JsonObject { ["type"] = "integer", ["minimum"] = -1000000, ["maximum"] = 1000000 },
@@ -443,7 +463,8 @@ public static class DefinitionSchema
     private static JsonObject Predicate(bool source)
     {
         var alternatives = new JsonArray();
-        foreach (string operation in new[] { "exists", "equals", "notEquals", "in", "all", "any", "not" })
+        foreach (string operation in new[] { "exists", "equals", "notEquals", "in", "all", "any", "not",
+            "contains", "containsAny", "containsAll", "gt", "gte", "lt", "lte", "equalsRef", "notEqualsRef", "ltRef", "lteRef" })
         {
             var properties = new JsonObject { ["op"] = new JsonObject { ["const"] = operation } };
             var required = new List<string> { "op" };
@@ -462,14 +483,21 @@ public static class DefinitionSchema
             {
                 properties["reference"] = Ref("reference");
                 required.Add("reference");
-                if (operation == "in")
+                if (operation is "in" or "containsAny" or "containsAll")
                 {
-                    properties["values"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = 4096 };
+                    properties["values"] = new JsonObject { ["type"] = "array", ["minItems"] = 1,
+                        ["maxItems"] = operation == "in" ? 4096 : 256 };
                     required.Add("values");
+                }
+                else if (operation is "equalsRef" or "notEqualsRef" or "ltRef" or "lteRef")
+                {
+                    properties["otherReference"] = Ref("reference");
+                    required.Add("otherReference");
                 }
                 else if (operation != "exists")
                 {
-                    properties["value"] = new JsonObject();
+                    properties["value"] = operation is "gt" or "gte" or "lt" or "lte"
+                        ? new JsonObject { ["type"] = "number" } : new JsonObject();
                     required.Add("value");
                 }
             }

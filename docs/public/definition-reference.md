@@ -246,6 +246,12 @@ Comparisons use typed values;
 `in` uses nonempty `values`. Compounds use nonempty `operands`; `not` takes one.
 Unknown references and applicability cycles reject.
 
+`contains` tests a scalar `value` in an array. `containsAny` and `containsAll`
+test a nonempty `values` list of up to 256 literals against a scalar array.
+`gt`, `gte`, `lt`, and `lte` compare numeric values as decimals. `equalsRef`,
+`notEqualsRef`, `ltRef`, and `lteRef` take `reference` and `otherReference`
+of the same admitted type. The ordered forms require numbers.
+
 `x-configurator.requiredWhen` uses the same predicate grammar on a named object
 member: the member is required while the predicate holds and it is collected. It
 cannot be combined with listing the member in `required`, and it is rejected on
@@ -272,6 +278,18 @@ validate relationships, not visibility; mutual dependencies are permitted.
 They do not add activation edges. Arbitrary conditional subschemas remain outside
 this bounded subset. Recursive maps, discriminated variants, exact numeric
 assertions and unique items use the same validation owner.
+
+Use `x-configurator.constraints` to assert relationships after an active,
+present object has settled. Each rule has a unique `id` and an `assert`
+predicate. Optional `when` limits enforcement to the condition that makes the
+rule relevant. `targets` identifies up to 16 declared root pointers for
+correction; `title` and `message` provide public, localizable guidance.
+`severity` defaults to `error`; a `warning` is visible without blocking
+preparation or import. Constraints do not change which fields are collected.
+Inactive objects are skipped, and unresolved inputs do not produce guessed
+relationship failures. Each object supports up to 32 rules, and the admitted
+definition supports up to 256; rules at a local `$ref` site add to the
+referenced object's rules.
 
 Definition parsing also retains bounded public schema positions with numeric
 source spans. Errors identify a known enclosing schema position, not an unknown
@@ -386,6 +404,10 @@ target acceptance, apply permission or filesystem authority.
 
 In authoring sources, `bindings` values may be a JSON Pointer string, a
 `{ "literal": value }` constant or an explicit `{ "scope", "path" }` reference.
+Object bindings can add `when`; `{ "from": "/path", "when": ... }` guards a
+root copy. Draft preparation withholds an artifact when a binding guard
+depends on an undecided value. Strict import refuses a guarded mapping when it
+cannot establish the input context needed to reverse it.
 `includeBindings` reuses the bindings of other outputs (dotenv with dotenv, JSON
 with YAML) before your own, `bindObject` binds every member of a configuration
 object by key (with `only`, `except` and, for JSON or YAML, a `target` pointer),

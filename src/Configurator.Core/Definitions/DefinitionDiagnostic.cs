@@ -1,5 +1,7 @@
 namespace Configurator.Core.Definitions;
 
+public enum DefinitionDiagnosticSeverity { Error, Warning }
+
 public sealed record DefinitionDiagnostic(string Code, string FieldId)
 {
     public DefinitionDiagnostic(string code, string fieldId, DefinitionCorrectionLocation location)
@@ -21,9 +23,13 @@ public sealed record DefinitionDiagnostic(string Code, string FieldId)
 
     public IReadOnlyList<string> RelativePath { get; } = Array.Empty<string>();
     public DefinitionCorrectionLocation? Location { get; }
+    public DefinitionDiagnosticSeverity Severity { get; init; }
+    public string? ConstraintId { get; init; }
+    public IReadOnlyList<DefinitionCorrectionLocation> Targets { get; internal init; } = [];
     public bool Equals(DefinitionDiagnostic? other) => other is not null &&
         Code == other.Code && FieldId == other.FieldId && RelativePath.SequenceEqual(other.RelativePath)
-        && Equals(Location, other.Location);
+        && Equals(Location, other.Location) && Severity == other.Severity && ConstraintId == other.ConstraintId
+        && Targets.SequenceEqual(other.Targets);
     public override int GetHashCode()
     {
         var hash = new HashCode();
@@ -31,6 +37,9 @@ public sealed record DefinitionDiagnostic(string Code, string FieldId)
         hash.Add(FieldId, StringComparer.Ordinal);
         foreach (string segment in RelativePath) hash.Add(segment, StringComparer.Ordinal);
         hash.Add(Location);
+        hash.Add(Severity);
+        hash.Add(ConstraintId, StringComparer.Ordinal);
+        foreach (DefinitionCorrectionLocation target in Targets) hash.Add(target);
         return hash.ToHashCode();
     }
     public override string ToString() => $"{Code}:{FieldId}";

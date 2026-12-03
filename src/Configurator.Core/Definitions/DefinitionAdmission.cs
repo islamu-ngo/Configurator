@@ -30,12 +30,14 @@ internal static partial class DefinitionAdmission
         foreach (string name in new[] { "applicationVersions", "entryPoints", "locales" })
             Strings(document.GetProperty(name), 128, 128, nonempty: true);
         JsonElement configurationSource = document.GetProperty("configuration");
+        var budget = new CompositionBudget(CompositionLimits.Default);
         DefinitionNode configuration = DefinitionNodeReader.Read(configurationSource, capabilities, true, false,
-            configurationSource, new(StringComparer.Ordinal), new(CompositionLimits.Default), 1);
+            configurationSource, new(StringComparer.Ordinal), budget, 1);
         if (configuration.Type != DefinitionNodeType.Mapping || configuration.IsNullable)
             throw new DefinitionException("configuration-object-required");
         if (configuration.Properties.Count > 1024) throw new DefinitionException("document-limit");
         ValidateApplicability(configuration, capabilities);
+        ValidateConstraints(configuration, capabilities, budget);
         ValidateSuggestions(configuration, capabilities);
         if (document.TryGetProperty("annotations", out var annotations) && annotations.ValueKind != JsonValueKind.Object)
             throw new DefinitionException("annotations-invalid");
@@ -295,6 +297,55 @@ internal static partial class DefinitionAdmission
         }
     }
 
+    private static void ValidateConstraints(DefinitionNode configuration, SortedSet<string> capabilities, CompositionBudget budget)
+    {
+        int count = 0;
+        if (configuration.Variants.Count == 0) Visit(configuration, configuration, null);
+        else
+        {
+            Register(configuration);
+            foreach (DefinitionNode branch in configuration.Variants)
+            {
+                Validate(configuration, branch, null);
+                Visit(branch, branch, null);
+            }
+        }
+
+        void Visit(DefinitionNode node, DefinitionNode root, DefinitionNode? item)
+        {
+            Register(node);
+            if (node.Variants.Count == 0) Validate(node, root, item);
+            foreach (DefinitionNode branch in node.Variants)
+            {
+                DefinitionNode? scopedItem = ReferenceEquals(node, item) ? branch : item;
+                Validate(node, root, scopedItem);
+                Visit(branch, root, scopedItem);
+            }
+            foreach (DefinitionNode child in node.Properties.Values) Visit(child, root, item);
+            if (node.Items is { } rows) Visit(rows, root, rows);
+            if (node.AdditionalProperties is { } entries) Visit(entries, root, entries);
+        }
+
+        void Register(DefinitionNode node)
+        {
+            count += node.Constraints.Count;
+            if (count > DefinitionConstraintReader.MaximumPerDefinition) throw new DefinitionException("constraint-limit");
+        }
+
+        void Validate(DefinitionNode node, DefinitionNode root, DefinitionNode? item)
+        {
+            foreach (DefinitionConstraint constraint in node.Constraints)
+            {
+                DefinitionConstraintReader.Charge(constraint, budget);
+                ValidateCondition(constraint.Assertion, root, capabilities, item);
+                if (constraint.When is { } guard) ValidateCondition(guard, root, capabilities, item);
+                foreach (DefinitionPath target in constraint.Targets)
+                    _ = ResolveReferencePath(root, target);
+                capabilities.Add("relationship.constraints");
+            }
+        }
+    }
+
     private static void ValidateCondition(JsonElement condition, DefinitionNode root, SortedSet<string> capabilities,
         DefinitionNode? item = null)
     {
@@ -305,26 +356,67 @@ internal static partial class DefinitionAdmission
             JsonElement operands = condition.GetProperty("operands");
             if (operands.GetArrayLength() < 1 || operation == "not" && operands.GetArrayLength() != 1)
                 throw new DefinitionException("condition-operands");
-            foreach (JsonElement operand in operands.EnumerateArray()) ValidateCondition(operand, root, capabilities, item);
+            foreach (JsonElement child in operands.EnumerateArray()) ValidateCondition(child, root, capabilities, item);
             return;
         }
-        if (operation is not ("exists" or "equals" or "notEquals" or "in"))
+        bool membership = operation is "contains" or "containsAny" or "containsAll";
+        bool comparison = operation is "gt" or "gte" or "lt" or "lte";
+        bool binary = operation is "equalsRef" or "notEqualsRef" or "ltRef" or "lteRef";
+        bool multipleValues = operation is "in" or "containsAny" or "containsAll";
+        if (!(membership || comparison || binary || operation is "exists" or "equals" or "notEquals" or "in"))
             throw new DefinitionException("condition-operation");
         Only(condition, operation == "exists" ? ["op", "reference"]
-            : operation == "in" ? ["op", "reference", "values"] : ["op", "reference", "value"]);
-        JsonElement reference = condition.GetProperty("reference");
-        if (DefinitionPath.Parse(reference.GetProperty("path").GetString()!).Segments.Count == 0)
-            throw new DefinitionException("condition-context");
-        DefinitionNode controller = Reference(reference, root, item);
-        foreach (JsonElement expected in operation == "exists" ? Array.Empty<JsonElement>()
-            : operation == "in" ? condition.GetProperty("values").EnumerateArray().ToArray()
-            : new[] { condition.GetProperty("value") })
+            : binary ? ["op", "reference", "otherReference"]
+            : multipleValues ? ["op", "reference", "values"] : ["op", "reference", "value"]);
+        DefinitionNode controller = Controller(condition.GetProperty("reference"));
+        if (binary)
         {
-            bool compatible = expected.ValueKind == JsonValueKind.Null ? controller.IsNullable : controller.Type switch
+            DefinitionNode other = Controller(condition.GetProperty("otherReference"));
+            if (controller.Type != other.Type
+                || (operation is "ltRef" or "lteRef" ? !Numeric(controller) : !Scalar(controller)))
+                throw new DefinitionException("condition-type");
+            capabilities.Add("predicate.reference");
+            return;
+        }
+        if (operation == "exists") return;
+        if (comparison)
+        {
+            if (!Numeric(controller)) throw new DefinitionException("condition-type");
+            capabilities.Add("predicate.compare");
+        }
+        DefinitionNode operand = controller;
+        if (membership)
+        {
+            if (controller.Items is not { } items || !Scalar(items)) throw new DefinitionException("condition-type");
+            operand = items;
+            capabilities.Add("predicate.contains");
+        }
+        if (multipleValues)
+        {
+            JsonElement literals = condition.GetProperty("values");
+            int count = literals.GetArrayLength();
+            if (count < 1 || membership && count > 256) throw new DefinitionException("condition-operands");
+            foreach (JsonElement literal in literals.EnumerateArray()) RequireCompatible(literal);
+        }
+        else RequireCompatible(condition.GetProperty("value"));
+
+        DefinitionNode Controller(JsonElement reference)
+        {
+            if (DefinitionPath.Parse(reference.GetProperty("path").GetString()!).Segments.Count == 0)
+                throw new DefinitionException("condition-context");
+            DefinitionNode target = Reference(reference, root, item);
+            capabilities.Add(reference.GetProperty("scope").GetString() == "item" ? "predicate.item" : "predicate.root");
+            return target;
+        }
+
+        void RequireCompatible(JsonElement expected)
+        {
+            bool compatible = expected.ValueKind == JsonValueKind.Null ? !comparison && operand.IsNullable : operand.Type switch
             {
                 DefinitionNodeType.Text => expected.ValueKind == JsonValueKind.String,
                 DefinitionNodeType.Boolean => expected.ValueKind is JsonValueKind.True or JsonValueKind.False,
-                DefinitionNodeType.WholeNumber => expected.ValueKind == JsonValueKind.Number && expected.TryGetInt64(out _),
+                DefinitionNodeType.WholeNumber => expected.ValueKind == JsonValueKind.Number
+                    && (comparison ? expected.TryGetDecimal(out _) : expected.TryGetInt64(out _)),
                 DefinitionNodeType.Number => expected.ValueKind == JsonValueKind.Number && expected.TryGetDecimal(out _),
                 DefinitionNodeType.Mapping => expected.ValueKind == JsonValueKind.Object,
                 DefinitionNodeType.Sequence => expected.ValueKind == JsonValueKind.Array,
@@ -332,9 +424,9 @@ internal static partial class DefinitionAdmission
             };
             if (!compatible) throw new DefinitionException("condition-type");
         }
-        if (operation == "in" && condition.GetProperty("values").GetArrayLength() == 0)
-            throw new DefinitionException("condition-operands");
-        capabilities.Add(reference.GetProperty("scope").GetString() == "item" ? "predicate.item" : "predicate.root");
+
+        static bool Numeric(DefinitionNode node) => node.Type is DefinitionNodeType.WholeNumber or DefinitionNodeType.Number;
+        static bool Scalar(DefinitionNode node) => node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
     }
 
     private static void ValidateProjection(JsonElement projection, DefinitionNode root, DefinitionNode? item,
@@ -386,7 +478,12 @@ internal static partial class DefinitionAdmission
             "item" => item ?? throw new DefinitionException("reference-context"),
             _ => throw new DefinitionException("reference-scope")
         };
-        foreach (string segment in DefinitionPath.Parse(reference.GetProperty("path").GetString()!).Segments)
+        return ResolveReferencePath(node, DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
+    }
+
+    private static DefinitionNode ResolveReferencePath(DefinitionNode node, DefinitionPath path)
+    {
+        foreach (string segment in path.Segments)
         {
             if (node.Type == DefinitionNodeType.Mapping && node.Properties.TryGetValue(segment, out var property)) node = property;
             else if (node.Type == DefinitionNodeType.Sequence && int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
@@ -645,7 +742,8 @@ internal static partial class DefinitionAdmission
                     {
                         IReadOnlyList<string> segments = DefinitionPath.Parse(entry.Name).Segments;
                         if (segments.Count == 0 || segments[^1] is not ("title" or "description" or "instructions"
-                            or "label" or "explanation" or "units" or "placeholder" or "defaultText" or "deprecationMessage")
+                            or "label" or "explanation" or "units" or "placeholder" or "defaultText" or "deprecationMessage"
+                            or "message")
                             && !(segments[^1] is "true" or "false" && segments.Count > 1 && segments[^2] == "booleanLabels"))
                             throw new DefinitionException("localization-target");
                         JsonElement target = document;

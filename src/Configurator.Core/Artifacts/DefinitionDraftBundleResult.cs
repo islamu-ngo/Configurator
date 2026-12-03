@@ -15,7 +15,7 @@ public sealed class DefinitionDraftBundleResult : IDisposable
     public IReadOnlyList<DefinitionArtifact> Artifacts { get; }
     public IReadOnlyList<DefinitionDiagnostic> Diagnostics { get; }
     public IReadOnlyList<DefinitionDraftCompletion> Completions { get; }
-    public bool Succeeded => Artifacts.Count > 0 && Diagnostics.Count == 0;
+    public bool Succeeded => Artifacts.Count > 0 && Diagnostics.All(item => item.Severity != DefinitionDiagnosticSeverity.Error);
     public bool IsDraft => Completions.Count != 0;
     public void Dispose() { foreach (DefinitionArtifact artifact in Artifacts) artifact.Dispose(); GC.SuppressFinalize(this); }
     public override string ToString() => $"{nameof(DefinitionDraftBundleResult)}:Succeeded={Succeeded}:Deferred={Completions.Count}";

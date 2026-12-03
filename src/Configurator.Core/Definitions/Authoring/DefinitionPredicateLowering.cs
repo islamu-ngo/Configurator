@@ -40,6 +40,9 @@ internal sealed class DefinitionPredicateLowering
                 {
                     lowering.Replace(artifact, "when");
                     if (artifact["projection"] is JsonObject projection) lowering.Projection(projection);
+                    if (artifact["bindings"] is JsonObject bindings)
+                        foreach ((_, JsonNode? binding) in bindings)
+                            if (binding is JsonObject declaration) lowering.Replace(declaration, "when");
                 }
         if (root["presentation"] is JsonObject presentation)
         {
@@ -110,6 +113,14 @@ internal sealed class DefinitionPredicateLowering
         if (schema["x-configurator"] is JsonObject metadata)
         {
             Replace(metadata, "applicableWhen");
+            Replace(metadata, "requiredWhen");
+            if (metadata["constraints"] is JsonArray constraints)
+                foreach (JsonNode? item in constraints)
+                    if (item is JsonObject constraint)
+                    {
+                        Replace(constraint, "when");
+                        Replace(constraint, "assert");
+                    }
             if (metadata["suggestedFrom"] is JsonObject suggestedFrom) Replace(suggestedFrom, "when");
         }
         foreach (string container in new[] { "properties", "$defs" })

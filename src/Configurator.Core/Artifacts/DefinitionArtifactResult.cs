@@ -11,7 +11,7 @@ public sealed class DefinitionArtifactResult
     }
     public DefinitionArtifact? Artifact { get; }
     public IReadOnlyList<DefinitionDiagnostic> Diagnostics { get; }
-    public bool Succeeded => Artifact is not null && Diagnostics.Count == 0;
+    public bool Succeeded => Artifact is not null && Diagnostics.All(item => item.Severity != DefinitionDiagnosticSeverity.Error);
     public override string ToString() => $"{nameof(DefinitionArtifactResult)}:Succeeded={Succeeded}";
 }
 

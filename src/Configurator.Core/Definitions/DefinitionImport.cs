@@ -137,7 +137,8 @@ public static class DefinitionImport
         async ValueTask RecordDiagnostic(DefinitionImportEvidence observed, DefinitionDiagnostic diagnostic)
         {
             if (!reportedDiagnostics.Add(diagnostic)) return;
-            DefinitionImportFindingKind kind = diagnostic.Code switch
+            DefinitionImportFindingKind kind = diagnostic.Severity == DefinitionDiagnosticSeverity.Warning
+                ? DefinitionImportFindingKind.Advisory : diagnostic.Code switch
             {
                 "value-required" => DefinitionImportFindingKind.MissingRequired,
                 "value-unobserved" or "condition-unobserved" or "value-partially-observed" or "validation-limit" =>
@@ -274,7 +275,8 @@ public static class DefinitionImport
             DefinitionValidationResult validation = await DefinitionValidator.ValidateImportAsync(definition, candidate, work, cancellationToken);
             var rejected = validation.Fields.FirstOrDefault(field => imported.Contains(field.Definition.Name) && !field.IsActive);
             if (rejected is not null) return Failed("import-field-invalid", new("import-field-invalid", rejected.Id));
-            if (validation.Diagnostics.FirstOrDefault(item => item.Code != "value-required") is { } diagnostic)
+            if (validation.Diagnostics.FirstOrDefault(item => item.Severity == DefinitionDiagnosticSeverity.Error
+                && item.Code != "value-required") is { } diagnostic)
                 return Failed("import-field-invalid", definition.Fields.Any(field => field.Id == diagnostic.FieldId) ? diagnostic : null);
             foreach ((DefinitionPath path, JsonElement value) in assignments)
             {
@@ -288,7 +290,8 @@ public static class DefinitionImport
             return new(true, candidate, "import-ready")
             {
                 ProvidedFields = Array.AsReadOnly(definition.Fields.Where(field => imported.Contains(field.Name))
-                    .Select(field => field.Id).ToArray())
+                    .Select(field => field.Id).ToArray()),
+                Warnings = Array.AsReadOnly(validation.Diagnostics.Where(item => item.Severity == DefinitionDiagnosticSeverity.Warning).ToArray())
             };
         }
         catch (DefinitionImportLimitException) when (ownsWork)

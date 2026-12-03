@@ -313,8 +313,13 @@ expected values. Absent properties satisfy a property-only guard, so require the
 controller explicitly when presence is intended. `dependentRequired` triggers
 on effective presence. Mutual requirements are valid and distinct from cycles.
 
-`applicableWhen` is a closed predicate tree: leaf `exists`, `equals`,
-`notEquals`, `in`; composite `all`, `any`, `not`. References carry `scope` and
+`applicableWhen` uses the closed predicate tree shared with conditional
+requiredness, suggestions, constraints, and output guards. In addition to
+`exists`, `equals`, `notEquals`, and `in`, the profile admits bounded array
+membership (`contains`, `containsAny`, `containsAll`), exact numeric comparisons
+(`gt`, `gte`, `lt`, `lte`), and same-type reference comparisons (`equalsRef`,
+`notEqualsRef`, `ltRef`, `lteRef`). Composites are `all`, `any`, and `not`.
+References carry `scope` and
 nonempty pointer for predicates. Root applicability rejects. Root references can
 control nested nodes; item references require the current array-item context.
 Nested item scopes do not mean arbitrary ancestor/sibling-row access.
@@ -335,6 +340,16 @@ double-counting its container as another actionable obligation. Node correction
 locations bind to the answer revision. Definite missing work in one row remains
 visible even if a different row has invalid control; uncertainty must not hide
 independent errors.
+
+Object-scoped `x-configurator.constraints` are separate from requiredness.
+After answers and relationships settle, Core evaluates each rule's optional
+guard and assertion. A false assertion produces the declared severity and
+correction targets; an unresolved controller does not produce a premature
+violation. Errors block complete preparation; warnings do not. Targeted
+diagnostics identify the rule and declared locations without carrying answer
+values. A binding guard is lowered to a runtime projection guard; an
+undecided dependency must not guess whether to disclose output or accept a
+strict inverse import.
 
 ## Sensitivity and public metadata
 

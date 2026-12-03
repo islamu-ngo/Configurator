@@ -197,7 +197,9 @@ public static class DefinitionRevisionComparison
                 "modified"));
         }
 
-        if (HasConstraintDifference(baseline.Keywords, candidate.Keywords))
+        if (HasConstraintDifference(baseline.Keywords, candidate.Keywords)
+            || !OptionalElementEquals(ExtensionMember(baseline.Keywords, "constraints"),
+                ExtensionMember(candidate.Keywords, "constraints")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
                 DefinitionRevisionChangeCategory.ConstraintChanged,

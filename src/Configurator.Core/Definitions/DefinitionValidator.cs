@@ -291,10 +291,10 @@ public static class DefinitionValidator
     internal static bool? EvaluateCondition(JsonElement condition, IReadOnlyDictionary<string, JsonElement> values,
         IReadOnlySet<string>? unresolved, JsonElement? item = null, IReadOnlySet<string>? itemUnknown = null,
         IReadOnlySet<DefinitionPath>? deferredLocations = null, DefinitionPath? itemLocation = null,
-        IReadOnlySet<DefinitionPath>? unresolvedLocations = null) =>
+        IReadOnlySet<DefinitionPath>? unresolvedLocations = null, CompositionBudget? budget = null) =>
         DefinitionImportWork.CompleteSynchronously(
             EvaluateConditionAsync(condition, values, unresolved, item, itemUnknown, deferredLocations, itemLocation,
-                unresolvedLocations: unresolvedLocations));
+                unresolvedLocations: unresolvedLocations, budget: budget));
 
     /// <param name="unresolved">Top-level members whose whole value is undecided.</param>
     /// <param name="unresolvedLocations">
@@ -306,55 +306,113 @@ public static class DefinitionValidator
         IReadOnlySet<DefinitionPath>? deferredLocations = null, DefinitionPath? itemLocation = null,
         DefinitionImportEvidence? observations = null, DefinitionImportWork? work = null,
         DefinitionPath? observationBase = null, IReadOnlySet<DefinitionPath>? invalidLocations = null,
-        IReadOnlySet<DefinitionPath>? unresolvedLocations = null)
+        IReadOnlySet<DefinitionPath>? unresolvedLocations = null, CompositionBudget? budget = null)
     {
-        if (work is not null) await work.VisitAsync();
+        budget ??= new(CompositionLimits.Default);
+        await Charge();
         string operation = condition.GetProperty("op").GetString()!;
         if (operation is "all" or "any" or "not")
         {
-            var results = new List<bool?>();
+            bool? combined = operation == "all";
             foreach (JsonElement operand in condition.GetProperty("operands").EnumerateArray())
-                results.Add(await EvaluateConditionAsync(operand, values, unresolved, item, itemUnknown,
-                    deferredLocations, itemLocation, observations, work, observationBase, invalidLocations, unresolvedLocations));
-            if (operation == "not") return !results[0];
-            return operation == "all" ? results.Contains(false) ? false : results.Contains(null) ? null : true
-                : results.Contains(true) ? true : results.Contains(null) ? null : false;
+            {
+                bool? result = await EvaluateConditionAsync(operand, values, unresolved, item, itemUnknown,
+                    deferredLocations, itemLocation, observations, work, observationBase, invalidLocations, unresolvedLocations, budget);
+                if (operation == "not") return !result;
+                combined = operation == "all" ? combined & result : combined | result;
+                if (combined == (operation == "any")) break;
+            }
+            return combined;
         }
+
         JsonElement reference = condition.GetProperty("reference");
-        DefinitionPath path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
-        if (observations is not null)
+        bool? present = Read(reference, out JsonElement value);
+        if (operation == "exists" || present is null) return present;
+        if (condition.TryGetProperty("otherReference", out JsonElement otherReference))
         {
-            DefinitionPath? prefix = reference.GetProperty("scope").GetString() == "item" ? itemLocation : observationBase;
-            DefinitionPath concrete = prefix is null ? path : DefinitionPath.FromSegments(prefix.Segments.Concat(path.Segments));
-            if (observations.State(concrete) == DefinitionImportObservationState.Unobserved ||
-                invalidLocations?.Any(location => DefinitionImportProjection.IsPrefix(location, concrete)) == true)
-                return null;
-            if (operation != "exists" && !observations.Complete(concrete)) return null;
+            bool? otherPresent = Read(otherReference, out JsonElement other);
+            if (otherPresent is null) return null;
+            if (present != true || otherPresent != true) return false;
+            return operation switch
+            {
+                "equalsRef" => JsonElement.DeepEquals(value, other),
+                "notEqualsRef" => !JsonElement.DeepEquals(value, other),
+                "ltRef" or "lteRef" => Compare(value, other, operation),
+                _ => throw new DefinitionException("condition-operation")
+            };
         }
-        if (reference.GetProperty("scope").GetString() == "root" && unresolved is not null
-            && (path.Segments.Count == 0 ? unresolved.Count != 0 : unresolved.Contains(path.Segments[0]))) return null;
-        if (reference.GetProperty("scope").GetString() == "root" && unresolvedLocations is { Count: > 0 }
-            && unresolvedLocations.Any(location => DefinitionImportProjection.IsPrefix(location, path)
-                || DefinitionImportProjection.IsPrefix(path, location))) return null;
-        if (reference.GetProperty("scope").GetString() == "item" && itemUnknown is not null
-            && (path.Segments.Count == 0 ? itemUnknown.Count != 0 : itemUnknown.Contains(path.Segments[0]))) return null;
-        if (reference.GetProperty("scope").GetString() == "item" && deferredLocations is not null && itemLocation is not null)
-        {
-            DefinitionPath concrete = DefinitionPath.FromSegments(itemLocation.Segments.Concat(path.Segments));
-            if (deferredLocations.Any(location => location.Segments.Take(Math.Min(location.Segments.Count, concrete.Segments.Count))
-                .SequenceEqual(concrete.Segments.Take(Math.Min(location.Segments.Count, concrete.Segments.Count)), StringComparer.Ordinal)))
-                return null;
-        }
-        bool present = TryResolveReference(reference, values, item, out JsonElement value);
-        if (operation == "exists") return present;
-        if (!present) return false;
+        if (present != true) return false;
         return operation switch
         {
             "equals" => JsonElement.DeepEquals(value, condition.GetProperty("value")),
             "notEquals" => !JsonElement.DeepEquals(value, condition.GetProperty("value")),
-            "in" => condition.GetProperty("values").EnumerateArray().Any(candidate => JsonElement.DeepEquals(value, candidate)),
+            "in" => await Contains(condition.GetProperty("values"), value),
+            "gt" or "gte" or "lt" or "lte" => Compare(value, condition.GetProperty("value"), operation),
+            "contains" => await Contains(value, condition.GetProperty("value")),
+            "containsAny" or "containsAll" => await CompareMembership(),
             _ => throw new DefinitionException("condition-operation")
         };
+
+        bool? Read(JsonElement operand, out JsonElement resolved)
+        {
+            resolved = default;
+            DefinitionPath path = DefinitionPath.Parse(operand.GetProperty("path").GetString()!);
+            bool itemScoped = operand.GetProperty("scope").GetString() == "item";
+            IReadOnlySet<string>? unknown = itemScoped ? itemUnknown : unresolved;
+            if (unknown is not null && (path.Segments.Count == 0 ? unknown.Count != 0 : unknown.Contains(path.Segments[0])))
+                return null;
+            if (itemScoped && itemLocation is null)
+                return TryResolveReference(operand, values, item, out resolved);
+            DefinitionPath? prefix = itemScoped ? itemLocation : observationBase;
+            DefinitionPath concrete = prefix is null ? path : DefinitionPath.FromSegments(prefix.Segments.Concat(path.Segments));
+            if (Overlaps(invalidLocations, concrete) || Overlaps(unresolvedLocations, concrete)
+                || Overlaps(deferredLocations, concrete)) return null;
+            if (observations is not null && (observations.State(concrete) == DefinitionImportObservationState.Unobserved
+                || operation != "exists" && !observations.Complete(concrete))) return null;
+            return TryResolveReference(operand, values, item, out resolved);
+        }
+
+        static bool Overlaps(IReadOnlySet<DefinitionPath>? paths, DefinitionPath path) =>
+            paths?.Any(candidate => DefinitionImportProjection.IsPrefix(candidate, path)
+                || DefinitionImportProjection.IsPrefix(path, candidate)) == true;
+
+        async ValueTask Charge()
+        {
+            budget.Node(1);
+            if (work is not null) await work.VisitAsync();
+        }
+
+        async ValueTask<bool> Contains(JsonElement sequence, JsonElement literal)
+        {
+            if (sequence.ValueKind != JsonValueKind.Array) return false;
+            foreach (JsonElement candidate in sequence.EnumerateArray())
+            {
+                await Charge();
+                if (JsonElement.DeepEquals(candidate, literal)) return true;
+            }
+            return false;
+        }
+
+        async ValueTask<bool> CompareMembership()
+        {
+            if (value.ValueKind != JsonValueKind.Array) return false;
+            bool all = operation == "containsAll";
+            foreach (JsonElement literal in condition.GetProperty("values").EnumerateArray())
+            {
+                await Charge();
+                if (await Contains(value, literal) != all) return !all;
+            }
+            return all;
+        }
+
+        static bool Compare(JsonElement left, JsonElement right, string operation) =>
+            left.ValueKind == JsonValueKind.Number && right.ValueKind == JsonValueKind.Number
+            && left.TryGetDecimal(out decimal a) && right.TryGetDecimal(out decimal b)
+            && operation switch
+            {
+                "gt" => a > b, "gte" => a >= b, "lt" or "ltRef" => a < b, "lte" or "lteRef" => a <= b,
+                _ => throw new DefinitionException("condition-operation")
+            };
     }
 
     internal static bool TryResolveReference(JsonElement reference, IReadOnlyDictionary<string, JsonElement> values,
@@ -434,21 +492,24 @@ public static class DefinitionValidator
     }
 
     /// <summary>Full scoped reference paths of one condition tree, for ordering nested siblings.</summary>
-    internal static IReadOnlyList<DefinitionPath> ConditionReferencePaths(JsonElement condition, string scope)
+    internal static IReadOnlyList<DefinitionPath> ConditionReferencePaths(JsonElement condition, string scope) =>
+        EnumerateConditionReferences(condition)
+            .Where(reference => reference.GetProperty("scope").GetString() == scope)
+            .Select(reference => DefinitionPath.Parse(reference.GetProperty("path").GetString()!)).ToArray();
+
+    internal static IReadOnlyList<JsonElement> EnumerateConditionReferences(JsonElement condition)
     {
-        var paths = new List<DefinitionPath>();
+        var references = new List<JsonElement>();
         Collect(condition);
-        return paths;
+        return references;
 
         void Collect(JsonElement node)
         {
-            if (node.TryGetProperty("reference", out JsonElement reference))
-            {
-                if (reference.GetProperty("scope").GetString() == scope)
-                    paths.Add(DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
-                return;
-            }
-            foreach (JsonElement operand in node.GetProperty("operands").EnumerateArray()) Collect(operand);
+            if (node.TryGetProperty("reference", out JsonElement reference)) references.Add(reference);
+            if (node.TryGetProperty("otherReference", out JsonElement other)) references.Add(other);
+            if (node.TryGetProperty("operands", out JsonElement operands))
+                foreach (JsonElement operand in operands.EnumerateArray())
+                    Collect(operand);
         }
     }
 
@@ -492,17 +553,12 @@ public static class DefinitionValidator
     private static async ValueTask<IEnumerable<string>> ScopedReferencesAsync(JsonElement condition, string scope,
         DefinitionImportWork? work = null)
     {
-        if (work is not null) await work.VisitAsync();
-        if (condition.TryGetProperty("reference", out JsonElement reference))
-        {
-            DefinitionPath path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
-            if (reference.GetProperty("scope").GetString() == scope && path.Segments.Count != 0)
-                return [path.Segments[0]];
-            return [];
-        }
         var references = new List<string>();
-        foreach (JsonElement operand in condition.GetProperty("operands").EnumerateArray())
-            references.AddRange(await ScopedReferencesAsync(operand, scope, work));
+        foreach (DefinitionPath path in ConditionReferencePaths(condition, scope))
+        {
+            if (work is not null) await work.VisitAsync();
+            if (path.Segments.Count != 0) references.Add(path.Segments[0]);
+        }
         return references.ToArray();
     }
 

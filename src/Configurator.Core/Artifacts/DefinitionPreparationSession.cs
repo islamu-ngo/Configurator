@@ -26,9 +26,8 @@ public sealed class DefinitionPreparationResult : IDisposable
     public IReadOnlyList<DefinitionDraftCompletion> Completions { get; }
     public bool IsDraftMode { get; }
     public bool IsDraft => Completions.Count != 0;
-    public bool Succeeded => IsDraftMode
-        ? Artifacts.Count > 0 && Diagnostics.Count == 0
-        : Diagnostics.Count == 0;
+    public bool Succeeded => (!IsDraftMode || Artifacts.Count > 0)
+        && Diagnostics.All(item => item.Severity != DefinitionDiagnosticSeverity.Error);
 
     public void Dispose()
     {
@@ -133,12 +132,12 @@ public static class DefinitionPreparationSession
             await DefinitionArtifactComposer.ValidatedComposition.CreateAsync(
                 definition, answers, draft, yieldGate, cancellationToken);
         DefinitionValidationResult validation = composition.Validation;
-        if (composition.ValidationDiagnostics.Count != 0)
+        if (!validation.IsReady)
             return (validation, [], composition.ValidationDiagnostics, []);
 
         var composed = new List<DefinitionArtifact>(selected.Count);
         var completions = draft ? new List<DefinitionDraftCompletion>() : null;
-        var diagnostics = draft ? new List<DefinitionDiagnostic>() : null;
+        var diagnostics = new List<DefinitionDiagnostic>(composition.ValidationDiagnostics);
         long totalBytes = 0;
         bool transferred = false;
         try
@@ -160,7 +159,7 @@ public static class DefinitionPreparationSession
                     {
                         if (result.Diagnostics.All(item => item.Code is "draft-dependency-unresolved" or "artifact-omitted"))
                         {
-                            diagnostics!.AddRange(result.Diagnostics);
+                            diagnostics.AddRange(result.Diagnostics);
                             continue;
                         }
                         return (validation, [], result.Diagnostics, []);
@@ -184,7 +183,7 @@ public static class DefinitionPreparationSession
                 return (validation, [], [new("artifact-empty", "")], []);
 
             transferred = true;
-            return (validation, composed, diagnostics ?? (IReadOnlyList<DefinitionDiagnostic>)[],
+            return (validation, composed, diagnostics,
                 completions ?? (IReadOnlyList<DefinitionDraftCompletion>)[]);
         }
         finally

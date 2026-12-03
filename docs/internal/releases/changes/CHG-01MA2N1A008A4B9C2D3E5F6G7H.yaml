@@ -1,0 +1,29 @@
+Change-Id: CHG-01MA2N1A008A4B9C2D3E5F6G7H
+Title: "Add bounded cross-field rules to configuration definitions"
+Type: feat
+Scope: definitions
+Summary: "Validate active object relationships and guard individual output bindings without guessing at unresolved values."
+Group: event-configuration-and-schema-redesign
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Bound predicate work and keep answer values and private map keys out of relationship diagnostics."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Definition authors can add guarded constraints and conditional output bindings."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Warnings remain visible while only errors block preparation."

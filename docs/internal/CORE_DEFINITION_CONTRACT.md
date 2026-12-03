@@ -67,6 +67,14 @@ not serialized validation telemetry. Presentation owns disclosure, not validity.
 dependency resolution and composition budget. `DefinitionValidator` retains the
 shared value and condition rules; session state is never cached between answers.
 
+The session evaluates admitted object constraints after requirement settlement.
+Conditions use the settled active tree and shared predicate budget rather than
+the activation graph. False assertions yield a stable rule ID, severity and
+revision-bound correction coordinates. Unknown inputs do not become false
+assertions. Warnings are retained by validation, preparation and import; only
+errors block readiness. Inverse mapping resolves both operands of a binary
+predicate from admissible context before assigning input.
+
 `DefinitionSecretOperations.Resolve` consumes fields and node coordinates from
 that same validation, including the selected root variant and typed root-map
 entry ordinals. Static `Definition.Fields` is not a prerequisite for a root-map

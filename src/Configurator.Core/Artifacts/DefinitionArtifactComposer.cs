@@ -150,7 +150,7 @@ public static class DefinitionArtifactComposer
                 ObservePreparation("SerializationCompleted");
 #endif
                 ObservePreparation("ArtifactComposed", artifactId: artifact.Id);
-                return new(new(definition, artifact, inputRevision, buffer.WrittenSpan), []);
+                return new(new(definition, artifact, inputRevision, buffer.WrittenSpan), validation.Diagnostics);
             }
 
             using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
@@ -178,7 +178,7 @@ public static class DefinitionArtifactComposer
                 ObservePreparation("SerializationCompleted");
 #endif
                 ObservePreparation("ArtifactComposed", artifactId: artifact.Id);
-                return new(new(definition, artifact, inputRevision, bytes), []);
+                return new(new(definition, artifact, inputRevision, bytes), validation.Diagnostics);
             }
             finally
             {
@@ -239,7 +239,7 @@ public static class DefinitionArtifactComposer
                 bool? matches = DefinitionValidator.EvaluateCondition(condition, _validation.Values, _draft ? _unknown : null, item,
                     deferredLocations: _draft ? _validation.DeferredLocations : null,
                     unresolvedLocations: _draft ? _validation.UndecidedLocations : null,
-                    itemLocation: item is null ? null : DefinitionPath.Parse(itemPath));
+                    itemLocation: item is null ? null : DefinitionPath.Parse(itemPath), budget: _budget);
                 if (matches is null)
                 {
                     string? unresolved = DefinitionValidator.References(condition).FirstOrDefault(_unknown.Contains);

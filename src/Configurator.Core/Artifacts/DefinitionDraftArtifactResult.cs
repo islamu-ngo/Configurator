@@ -15,7 +15,7 @@ public sealed class DefinitionDraftArtifactResult : IDisposable
     public DefinitionArtifact? Artifact { get; }
     public IReadOnlyList<DefinitionDiagnostic> Diagnostics { get; }
     public IReadOnlyList<DefinitionDraftCompletion> Completions { get; }
-    public bool Succeeded => Artifact is not null && Diagnostics.Count == 0;
+    public bool Succeeded => Artifact is not null && Diagnostics.All(item => item.Severity != DefinitionDiagnosticSeverity.Error);
     public bool IsDraft => Completions.Count != 0;
     public void Dispose() { Artifact?.Dispose(); GC.SuppressFinalize(this); }
     public override string ToString() => $"{nameof(DefinitionDraftArtifactResult)}:Succeeded={Succeeded}:Deferred={Completions.Count}";

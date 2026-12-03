@@ -71,6 +71,8 @@ internal static class DefinitionValidationSession
         var diagnostics = new List<DefinitionDiagnostic>(Math.Min(rootFields.Count, 64));
         var states = new Dictionary<string, FieldState>(rootFields.Count, StringComparer.Ordinal);
         var nodes = new List<DefinitionNodeState>(rootFields.Count);
+        var constraints = new List<(DefinitionNode Schema, string FieldId, DefinitionPath Path,
+            DefinitionCorrectionLocation Correction)>();
         var emptyRootLocation = new DefinitionCorrectionLocation(answers.InputRevision, []);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         var deferredLocations = new HashSet<DefinitionPath>();
@@ -142,6 +144,9 @@ internal static class DefinitionValidationSession
                 }
             }
             await SettleRequirements();
+            TrackConstraints(definition.Configuration, "", [], []);
+            if (!ReferenceEquals(rootSchema, definition.Configuration)) TrackConstraints(rootSchema, "", [], []);
+            await CheckConstraints();
             bool rootComplete = observations is null || observations.Complete(DefinitionPath.Parse(""));
             if (!rootComplete && (rootSchema.Keywords.TryGetProperty("minProperties", out _) ||
                 rootSchema.Keywords.TryGetProperty("maxProperties", out _)))
@@ -169,6 +174,89 @@ internal static class DefinitionValidationSession
         {
             diagnostics.Add(diagnostic);
             if (diagnosticObserved is not null) await diagnosticObserved(diagnostic);
+        }
+
+        void TrackConstraints(DefinitionNode schema, string fieldId, string[] location, DefinitionLocationSegment[] correction)
+        {
+            if (schema.Constraints.Count != 0)
+                constraints.Add((schema, fieldId, DefinitionPath.FromSegments(location),
+                    new(answers.InputRevision, correction)));
+        }
+
+        async ValueTask CheckConstraints()
+        {
+            if (constraints.Count == 0) return;
+            IReadOnlySet<string> unknown = CreateUnknownSet();
+            IReadOnlySet<DefinitionPath> undecided = unresolvedLocations.Concat(nestedDeferred).Concat(uncertainLocations).ToHashSet();
+            foreach (var (schema, fieldId, path, correction) in constraints)
+            {
+                if (path.Segments.Count > 0 && (!TryRead(path, out JsonElement container)
+                    || container.ValueKind != JsonValueKind.Object)) continue;
+                int itemDepth = -1;
+                for (int i = 0; i < correction.Segments.Count; i++)
+                    if (correction.Segments[i].Kind is DefinitionLocationSegmentKind.ArrayRow or DefinitionLocationSegmentKind.MapEntry)
+                        itemDepth = i + 1;
+                DefinitionPath? itemPath = itemDepth < 0 ? null : DefinitionPath.FromSegments(path.Segments.Take(itemDepth));
+                JsonElement? item = itemPath is not null && TryRead(itemPath, out var itemValue) ? itemValue : null;
+                foreach (DefinitionConstraint constraint in schema.Constraints)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    budget.Node(1);
+                    if (work is not null) await work.ValidationAsync();
+                    if (yieldGate is not null) await yieldGate.StepAsync();
+                    if (constraint.When is { } guard && await EvaluateSettled(guard) != true) continue;
+                    if (await EvaluateSettled(constraint.Assertion) != false) continue;
+                    var targets = new List<DefinitionCorrectionLocation>(constraint.Targets.Count);
+                    foreach (DefinitionPath target in constraint.Targets)
+                    {
+                        DefinitionNode current = rootSchema;
+                        var segments = new List<DefinitionLocationSegment>(target.Segments.Count);
+                        foreach (string segment in target.Segments)
+                        {
+                            if (current.Properties.TryGetValue(segment, out DefinitionNode? child))
+                            {
+                                current = child;
+                                segments.Add(DefinitionLocationSegment.Property(segment));
+                            }
+                            else if (current.Items is { } row && int.TryParse(segment, NumberStyles.None,
+                                CultureInfo.InvariantCulture, out int index) && index < CompositionLimits.DefaultSequenceEntries)
+                            {
+                                current = row;
+                                segments.Add(DefinitionLocationSegment.ArrayRow(index));
+                            }
+                            else break;
+                        }
+                        if (segments.Count == target.Segments.Count) targets.Add(new(answers.InputRevision, segments));
+                    }
+                    await Emit(new DefinitionDiagnostic("constraint-failed", fieldId, correction)
+                    {
+                        ConstraintId = constraint.Id,
+                        Severity = constraint.Severity,
+                        Targets = targets.AsReadOnly()
+                    });
+                    if (constraint.Severity == DefinitionDiagnosticSeverity.Error && path.Segments.Count > 0
+                        && states.TryGetValue(path.Segments[0], out FieldState? state))
+                        states[path.Segments[0]] = new(state.Definition, state.IsActive, state.IsRequired, state.IsProvided, true);
+                }
+
+                ValueTask<bool?> EvaluateSettled(JsonElement predicate) =>
+                    EvaluateConditionAsync(predicate, effective, unknown, item, itemLocation: itemPath,
+                        observations: observations, work: work, invalidLocations: invalidLocations,
+                        unresolvedLocations: undecided, deferredLocations: deferredLocations, budget: budget);
+            }
+
+            bool TryRead(DefinitionPath path, out JsonElement value)
+            {
+                if (!effective.TryGetValue(path.Segments[0], out value)) return false;
+                for (int i = 1; i < path.Segments.Count; i++)
+                {
+                    if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty(path.Segments[i], out value)) continue;
+                    if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(i, out int index)
+                        && index < value.GetArrayLength()) { value = value[index]; continue; }
+                    return false;
+                }
+                return true;
+            }
         }
 
         async ValueTask Activate(FieldDefinition field)
@@ -305,6 +393,8 @@ internal static class DefinitionValidationSession
                 present = true;
                 modified = true;
             }
+            if (active && present && value is { ValueKind: JsonValueKind.Object })
+                TrackConstraints(schema, fieldId, location, correction);
             if (active && present && value is { ValueKind: not JsonValueKind.Null } variantCandidate && schema.Variants.Count > 0)
             {
                 DefinitionNode? branch = SelectVariant(schema, variantCandidate);
@@ -667,6 +757,7 @@ internal static class DefinitionValidationSession
                 value = JsonNode.Parse(initial.GetRawText());
                 present = true;
             }
+            if (active && present && value is JsonObject) TrackConstraints(schema, fieldId, location, correction);
             if (active && present && value is not null && schema.Variants.Count > 0)
             {
                 DefinitionNode? branch = SelectVariant(schema, await ElementAsync(value, work));
@@ -1166,7 +1257,7 @@ internal static class DefinitionValidationSession
             IReadOnlySet<DefinitionPath> undecided = nestedDeferred.Count == 0 ? unresolvedLocations
                 : unresolvedLocations.Concat(nestedDeferred).ToHashSet();
             return await EvaluateConditionAsync(condition, values, unknown, item, itemUnknown, itemLocation: itemLocation,
-                observations: observations, work: work, invalidLocations: invalidLocations, unresolvedLocations: undecided);
+                observations: observations, work: work, invalidLocations: invalidLocations, unresolvedLocations: undecided, budget: budget);
         }
     }
 

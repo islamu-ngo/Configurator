@@ -5,5 +5,5 @@ using Configurator.Core.Composition;
 
 public enum DefinitionImportFindingKind
 {
-    MissingRequired, InvalidSuppliedValue, UnrecognizedInput, StructuralOutputChange, Unassessed, ContextDerivedValue
+    MissingRequired, InvalidSuppliedValue, UnrecognizedInput, StructuralOutputChange, Unassessed, ContextDerivedValue, Advisory
 }

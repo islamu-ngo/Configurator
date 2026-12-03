@@ -13,6 +13,7 @@ public sealed record DefinitionImportResult(bool Succeeded, AnswerSnapshot? Answ
 {
     public IReadOnlyList<string> ProvidedFields { get; init; } = [];
     public DefinitionDiagnostic? Diagnostic { get; init; }
+    public IReadOnlyList<DefinitionDiagnostic> Warnings { get; internal init; } = [];
     public DefinitionImportSchemaLocation? Schema { get; init; }
     public override string ToString() => $"{nameof(DefinitionImportResult)}:{Code}";
 }

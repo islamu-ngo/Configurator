@@ -18,7 +18,7 @@ public sealed class DefinitionSourceMap
     {
         "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "detail", "guidance", "secret",
         "choices", "units", "uniqueBy", "applicableWhen", "requiredWhen", "propertyOrder", "order", "placeholder", "defaultText",
-        "deprecationMessage", "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey"
+        "deprecationMessage", "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints"
     }.ToFrozenSet(StringComparer.Ordinal);
     private readonly FrozenDictionary<string, DefinitionSourceSpan> _spans;
 

@@ -171,6 +171,12 @@ Missing is distinct from null; invalid/deferred operands propagate unknown.
 Applicability edges are acyclic; required/dependent/conditional assertions are
 validation relationships rather than activation edges.
 
+Cross-field constraints are checked after settlement, outside the activation
+graph. Admission caps them at 32 per object and 256 across the expanded
+definition, checks every scoped predicate operand, and computes the required
+relationship and predicate capabilities. Runtime predicate work is charged to
+the owning operation's budget. Only error diagnostics block readiness.
+
 Diagnostics expose stable codes, declared public schema positions, bounded
 document/entry/row ordinals and source coordinates. Dynamic keys, private values,
 arbitrary unknown source keys and filesystem paths never enter public messages or

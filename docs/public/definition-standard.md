@@ -99,6 +99,10 @@ section expansion and optional detail cannot insert answers or change validity.
 Unknown applicability from invalid or deferred controllers stays unknown rather
 than selecting a guessed branch. Local relationship assertions are distinct
 from applicability; mutually required fields do not create activation cycles.
+Object constraints check relationships after active values settle. They use the
+same bounded predicates as applicability but never create activation edges.
+Warnings remain visible while errors block preparation. A guarded output
+binding with an undecided controller cannot be silently omitted from a draft.
 
 ### Keep private data out of public metadata
 

@@ -456,6 +456,12 @@ nonempty, nonblank, non-null, deliberate user entry, secret classification,
 or target acceptance. Use string bounds or `x-configurator.notBlank` for those
 specific string checks.
 
+When values need to agree across fields, use
+[object constraints](definition-reference.md#conditions). They run after the
+active fields have settled, so a hidden provider's old answers cannot block
+the current configuration. Use a warning when the operator should review a
+combination but can still prepare or import it.
+
 ### Worked presence example
 
 This is a **partial source excerpt** from the maintained

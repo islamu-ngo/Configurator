@@ -1,6 +1,6 @@
 # Definition profile assertions beyond the selected v2 contract
 
-Last Updated: 2026-10-28 Europe/Brussels
+Last Updated: 2026-12-02 Europe/Brussels
 Status: Conditional extension; not implemented or authorized.
 Owners: Core definition admission/evaluation and maintainer authoring maintainers.
 Trigger: A named target demonstrates a constraint that cannot be represented by
@@ -14,6 +14,13 @@ the choice of one Core evaluator. Recursive arrays, fixed properties plus typed
 additional properties, nullable values, local acyclic references,
 dependentRequired, bounded if/then/else and discriminated oneOf are delivered
 v2 behavior, not work deferred to this backlog.
+
+The bounded profile also implements object-scoped cross-field constraints with
+warning/error severity, finite array membership, exact numeric comparisons,
+same-type reference comparisons, and guarded output bindings. The
+[conformance profile](../../docs/internal/DEFINITION_CONFORMANCE_PROFILE.md#requiredness-activation-scopes-and-uncertainty)
+defines their limits. This backlog covers extensions beyond those capabilities,
+not broader semantics for existing operators.
 
 Candidates are general combinators/unions, arbitrary regex, tuples and recursive,
 dynamic or remote references. Listing them is not support or an obligation to

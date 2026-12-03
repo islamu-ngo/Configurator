@@ -86,7 +86,9 @@ internal static class DefinitionNodeReader
                             throw new DefinitionException("secret-policy-conflict");
                         if (incoming.ContainsKey("secret")) newSensitivity = "secret";
                         foreach ((string name, JsonNode? value) in incoming)
-                            if (name != "sensitivity") previous[name] = value?.DeepClone();
+                            if (name != "sensitivity")
+                                previous[name] = name == "constraints" && previous.TryGetPropertyValue(name, out var inherited)
+                                    ? DefinitionConstraintReader.Merge(inherited, value) : value?.DeepClone();
                         previous["sensitivity"] = oldSensitivity == "secret" || newSensitivity == "secret" ? "secret"
                             : oldSensitivity == "sensitive" || newSensitivity == "sensitive" ? "sensitive" : "public";
                         merged["x-configurator"] = previous;
@@ -138,7 +140,7 @@ internal static class DefinitionNodeReader
         {
             Only(extension, "sensitivity", "initialValue", "suggestedValue", "suggestedFrom", "notBlank", "detail", "guidance", "secret", "choices", "units",
                 "uniqueBy", "applicableWhen", "requiredWhen", "propertyOrder", "order", "placeholder", "defaultText", "deprecationMessage",
-                "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey");
+                "widget", "rows", "syntax", "booleanLabels", "itemTitlePointer", "displayRawKey", "constraints");
             if (extension.TryGetProperty("suggestedFrom", out JsonElement suggestedFrom))
             {
                 if (extension.TryGetProperty("suggestedValue", out _))
@@ -510,6 +512,12 @@ internal static class DefinitionNodeReader
                 DefinitionFieldWidget.SingleLine or DefinitionFieldWidget.MultiLine or DefinitionFieldWidget.Markdown
                     or DefinitionFieldWidget.Code => nodeType == DefinitionNodeType.Text,
                 DefinitionFieldWidget.Select or DefinitionFieldWidget.Radio => schema.TryGetProperty("enum", out _),
+                DefinitionFieldWidget.ChoiceCards => scalar && schema.TryGetProperty("enum", out _),
+                DefinitionFieldWidget.CheckboxGroup =>
+                    nodeType == DefinitionNodeType.Sequence && items is not null &&
+                    items.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence) &&
+                    items.Keywords.TryGetProperty("enum", out _) &&
+                    schema.TryGetProperty("uniqueItems", out JsonElement unique) && unique.ValueKind == JsonValueKind.True,
                 DefinitionFieldWidget.Switch => nodeType == DefinitionNodeType.Boolean,
                 DefinitionFieldWidget.Slider => nodeType is DefinitionNodeType.Number or DefinitionNodeType.WholeNumber
                     && (schema.TryGetProperty("minimum", out _) || schema.TryGetProperty("exclusiveMinimum", out _))

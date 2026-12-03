@@ -18,8 +18,9 @@ public static class DefinitionProfile
     public static IReadOnlyList<string> Capabilities { get; } = Array.AsReadOnly(new[]
     {
         "deployment.scope", "environment.docker-run", "environment.compose",
-        "predicate.item", "predicate.root", "presentation.next-actions", "projection.copy", "projection.index", "projection.list", "projection.literal", "projection.object",
-        "projection.omit", "projection.repeat", "relationship.presence", "schema.array", "schema.boolean", "schema.bounds", "schema.const",
+        "predicate.compare", "predicate.contains", "predicate.item", "predicate.reference", "predicate.root",
+        "presentation.next-actions", "projection.copy", "projection.index", "projection.list", "projection.literal", "projection.object",
+        "projection.omit", "projection.repeat", "relationship.constraints", "relationship.presence", "schema.array", "schema.boolean", "schema.bounds", "schema.const",
         "schema.enum", "schema.integer", "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.secret",
         "schema.string", "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef",
         "schema.multipleOf", "schema.uniqueItems", "values.initial", "values.suggested", "values.suggested-from"

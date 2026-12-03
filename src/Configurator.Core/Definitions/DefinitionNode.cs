@@ -34,6 +34,7 @@ public sealed record DefinitionNode
         Secret = Keywords.TryGetProperty("x-configurator", out JsonElement extension)
             && extension.TryGetProperty("secret", out JsonElement secret)
             ? DefinitionSecretAdmission.Read(secret, Keywords) : null;
+        Constraints = extension.ValueKind == JsonValueKind.Object ? DefinitionConstraintReader.Read(extension, type) : [];
         _keywordIdentity = Encoding.UTF8.GetString(canonicalKeywords);
         var propertySnapshot = new SortedDictionary<string, DefinitionNode>(StringComparer.Ordinal);
         foreach ((string name, DefinitionNode child) in properties ?? [])
@@ -127,6 +128,8 @@ public sealed record DefinitionNode
         if (ScalarCharacters > CompositionLimits.DefaultAggregateScalarCharacters)
             throw new DefinitionException("schema-limit");
     }
+
+    internal IReadOnlyList<DefinitionConstraint> Constraints { get; }
 
     public DefinitionNodeType Type { get; }
     public string JsonType => Type switch

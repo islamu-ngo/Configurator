@@ -243,14 +243,8 @@ internal sealed class DefinitionImportProjection
         {
             await work.InverseAsync();
             if (!await ResolveContext()) return null;
-            if (condition.TryGetProperty("operands", out JsonElement operands))
+            foreach (JsonElement reference in DefinitionValidator.EnumerateConditionReferences(condition))
             {
-                foreach (JsonElement operand in operands.EnumerateArray())
-                    if (await Active(operand) is null) return null;
-            }
-            else
-            {
-                JsonElement reference = condition.GetProperty("reference");
                 if (reference.GetProperty("scope").GetString() != "root" ||
                     !await CaptureContext(DefinitionPath.Parse(reference.GetProperty("path").GetString()!))) return null;
             }

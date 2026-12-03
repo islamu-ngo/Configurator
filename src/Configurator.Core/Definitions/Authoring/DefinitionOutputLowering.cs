@@ -122,14 +122,28 @@ internal sealed class DefinitionOutputLowering
     /// <summary>Dotenv bindings target keys; JSON and YAML bindings share the JSON Pointer target space.</summary>
     private static bool SameTargets(string left, string right) => left == right || left is "json" or "yaml" && right is "json" or "yaml";
 
-    private static JsonObject Binding(JsonNode? value) => value switch
+    private static JsonObject Binding(JsonNode? value)
     {
-        JsonValue pointer when pointer.TryGetValue(out string? path) => Copy(new JsonObject { ["scope"] = "root", ["path"] = path }),
-        JsonObject literal when literal.Count == 1 && literal.ContainsKey("literal") =>
-            new JsonObject { ["op"] = "literal", ["value"] = literal["literal"]?.DeepClone() },
-        JsonObject reference => Copy(reference.DeepClone().AsObject()),
-        _ => throw new DefinitionException("authoring-mapping")
-    };
+        if (value is JsonValue pointer && pointer.TryGetValue(out string? path))
+            return Copy(new JsonObject { ["scope"] = "root", ["path"] = path });
+        if (value is not JsonObject declaration) throw new DefinitionException("authoring-mapping");
+
+        JsonObject members = declaration.DeepClone().AsObject();
+        bool guarded = members.TryGetPropertyValue("when", out JsonNode? guard);
+        members.Remove("when");
+        JsonObject projection = members switch
+        {
+            { Count: 1 } when members.ContainsKey("literal") =>
+                new() { ["op"] = "literal", ["value"] = members["literal"]?.DeepClone() },
+            { Count: 1 } when members["from"] is JsonValue source && source.TryGetValue(out string? from) =>
+                Copy(new JsonObject { ["scope"] = "root", ["path"] = from }),
+            { Count: 1 } when members["reference"] is JsonObject reference => Copy(reference.DeepClone().AsObject()),
+            { Count: 2 } when members.ContainsKey("scope") && members.ContainsKey("path") => Copy(members),
+            _ => throw new DefinitionException("authoring-mapping")
+        };
+        if (guarded) Guard(projection, guard ?? throw new DefinitionException("predicate-invalid"));
+        return projection;
+    }
 
     /// <summary>Binds each member of a configuration object, named by its key, optionally filtered and nested.</summary>
     private List<KeyValuePair<string, JsonNode>> ObjectBindings(string format, JsonNode entry)

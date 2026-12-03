@@ -354,6 +354,11 @@ internal static class SetupCoreAssemblyVerifier
                             ? property.Name is not "Code" and not "FieldId" and not "RelativePath"
                                 && !(property.Name == "Location"
                                     && property.PropertyType == typeof(Configurator.Core.Definitions.DefinitionCorrectionLocation))
+                                && !(property.Name == "ConstraintId" && property.PropertyType == typeof(string))
+                                && !(property.Name == "Severity"
+                                    && property.PropertyType == typeof(Configurator.Core.Definitions.DefinitionDiagnosticSeverity))
+                                && !(property.Name == "Targets" && property.PropertyType ==
+                                    typeof(IReadOnlyList<Configurator.Core.Definitions.DefinitionCorrectionLocation>))
                             : type == typeof(Configurator.Core.Definitions.Authoring.DefinitionAuthoringDiagnostic)
                                 ? !(property.Name == "Code" && property.PropertyType == typeof(string)
                                     || property.Name == "SchemaPath" && property.PropertyType == typeof(string)

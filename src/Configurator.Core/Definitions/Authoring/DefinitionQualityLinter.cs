@@ -22,7 +22,8 @@ public static class DefinitionQualityLinter
         "missing-deprecation-message", "missing-section-description", "required-secret-missing-guidance",
         "secret-missing-acquisition-guidance", "required-setting-missing-guidance", "choice-missing-guidance",
         "choice-duplicate-explanation", "description-missing-format-hint", "section-high-required-density",
-        "unreferenced-journey-section", "output-option-missing-description", "output-selector-missing-next-actions"
+        "unreferenced-journey-section", "output-option-missing-description", "output-selector-missing-next-actions",
+        "constraint-missing-message"
     });
 
     private static readonly string[] ExporterPhrases = ["Host validator:", "Host restart:", "startup-owned:"];
@@ -45,6 +46,18 @@ public static class DefinitionQualityLinter
         {
             cancellationToken.ThrowIfCancellationRequested();
             Node(current.Node, current.Name, current.Path, current.RequiresGuidance, current.Inherited, advisories);
+            if (current.Node.Keywords.TryGetProperty("x-configurator", out JsonElement metadata)
+                && metadata.TryGetProperty("constraints", out JsonElement constraints))
+            {
+                int index = 0;
+                foreach (JsonElement constraint in constraints.EnumerateArray())
+                {
+                    if (!constraint.TryGetProperty("message", out _))
+                        advisories.Add(new("constraint-missing-message", current.Path + "/x-configurator/constraints/"
+                            + index.ToString(CultureInfo.InvariantCulture)));
+                    index++;
+                }
+            }
             bool leaf = current.Node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
             if (leaf && current.StaticallyRequired && current.DataPointer.Length > 0)
                 requiredLeaves.Add(current.DataPointer);

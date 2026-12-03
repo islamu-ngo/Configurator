@@ -78,7 +78,7 @@ public sealed class DefinitionValidationResult
     }
     public IReadOnlyList<DefinitionNodeState> Nodes { get; }
     public DefinitionConfigurationContext? ConfigurationContext { get; }
-    public bool IsReady => Diagnostics.Count == 0;
+    public bool IsReady => !Diagnostics.Any(item => item.Severity == DefinitionDiagnosticSeverity.Error);
     internal IReadOnlyDictionary<string, JsonElement> Values { get; }
     /// <summary>Top-level members holding at least one deferred secret.</summary>
     internal IReadOnlySet<string> DeferredFields { get; }

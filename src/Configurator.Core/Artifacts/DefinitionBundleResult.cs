@@ -13,7 +13,7 @@ public sealed class DefinitionBundleResult : IDisposable
 
     public IReadOnlyList<DefinitionArtifact> Artifacts { get; }
     public IReadOnlyList<DefinitionDiagnostic> Diagnostics { get; }
-    public bool Succeeded => Diagnostics.Count == 0;
+    public bool Succeeded => Diagnostics.All(item => item.Severity != DefinitionDiagnosticSeverity.Error);
     public void Dispose()
     {
         foreach (DefinitionArtifact artifact in Artifacts) artifact.Dispose();
