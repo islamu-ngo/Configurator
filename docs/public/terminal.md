@@ -192,6 +192,12 @@ The TUI is designed for swift, keyboard-driven navigation:
 
 ## Workflow & Features
 
+Use the native choice dialog for choice cards and checkbox groups. Choose a row
+to set a single-choice field or toggle a checkbox option; `[x]` denotes a
+selected option. The dialog keeps authored choice explanations, and the field
+help shows guidance when a relationship rule fails. Advisory guidance does not
+block preparation.
+
 ### Deployment recipe and component scope
 
 Definitions that declare deployment choices show each compatible recipe and

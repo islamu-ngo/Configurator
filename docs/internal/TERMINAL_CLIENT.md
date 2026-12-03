@@ -47,6 +47,12 @@ the offline baseline and target acceptance/apply boundaries remain intact.
 
 ## Data and control flow
 
+For `choice-cards`, the native choice dialog uses the shared option metadata.
+For a public `checkbox-group`, it displays checked state and toggles one
+typed choice per confirmation, not one row of an array. A modal result is
+accepted only for its original field identity and input revision. Field help
+uses shared relationship notices without reading private answer values.
+
 ### Encrypted profile commands
 
 `TerminalWindow.Profiles` opens `TerminalProfileDialog` with Ctrl+P after

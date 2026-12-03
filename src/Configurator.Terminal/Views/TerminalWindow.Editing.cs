@@ -66,6 +66,7 @@ internal sealed partial class TerminalWindow
     private void MoveField(int delta, bool focusInput)
     {
         CommitField();
+        if (_slot is { } previous) previous.Form.MarkFieldTouched(previous.Location);
         var slots = VisibleSlots;
         if (slots.Length == 0) { ShowField(); return; }
         int current = _slot is null ? 0 : slots.ToList().FindIndex(slot =>
@@ -276,7 +277,7 @@ internal sealed partial class TerminalWindow
         if (_sectionsButton is not null) _sectionsButton.Visible = !_tooSmall && !_sidebarVisible;
 
         bool scalar = guided && _slot is { IsObject: false, IsObjectList: false }
-            && (!_slot.IsList || TerminalFieldEditor.MaximumItems(_slot) > 0);
+            && !_slot.IsCheckboxGroup && (!_slot.IsList || TerminalFieldEditor.MaximumItems(_slot) > 0);
         _experience.Visible = guided;
         _optionalEditors.Visible = guided;
         _locale.Visible = guided;
@@ -290,7 +291,7 @@ internal sealed partial class TerminalWindow
         _nextField.Visible = guided;
         _applyField.Visible = guided;
 
-        _addItem.Visible = guided && (_slot is { IsList: true } or { IsMap: true });
+        _addItem.Visible = guided && (_slot is { IsList: true, IsCheckboxGroup: false } or { IsMap: true });
         _addItem.Text = LocalizedText(_slot is { IsMap: true } ? "AddMapEntry" : "AddItem");
         _supplyContainer.Visible = guided && _slot is { IsContainer: true } && _slot.Schema.Variants.Count == 0;
         _clearContainer.Visible = guided && _slot is not null && _slot.Location.Segments.Count > 0;
@@ -301,7 +302,7 @@ internal sealed partial class TerminalWindow
         bool hasAnyChoices = hasVariants || choiceCount > 0 || (_slot is not null && TerminalFieldEditor.Choices(_slot).Count > 0);
         _choice.Visible = guided && hasAnyChoices;
         _choice.Text = LocalizedText(hasVariants ? "ChooseVariant" : "Choose");
-        _choiceList.Visible = guided && !hasVariants && choiceCount > 0;
+        _choiceList.Visible = guided && !hasVariants && choiceCount > 0 && _slot?.IsCheckboxGroup != true;
 
         DefinitionFieldValidation? facts = _slot is null ? null : _operation.Form.GetFieldValidation(_slot.Location);
         _value.ReadOnly = _masked.ReadOnly = facts?.CanEdit != true;
@@ -312,11 +313,11 @@ internal sealed partial class TerminalWindow
         _suggest.Visible = guided && facts?.CanApplySuggestion == true;
         _reuseValue.Visible = guided && _slot?.Schema.PresentationMetadata.SuggestedSource is not null;
         for (int index = 0; index < _itemActions.Length; index++)
-            _itemActions[index].Visible = guided && _slot is { IsList: true, IsObjectList: false } &&
+            _itemActions[index].Visible = guided && _slot is { IsList: true, IsObjectList: false, IsCheckboxGroup: false } &&
                 TerminalFieldEditor.HasItem(_slot, _itemIndex) &&
                 (index == 0 ? _operation.Form.GetFieldValidation(TerminalFieldEditor.EditLocation(_slot, _itemIndex)).CanSetNull
                     : _operation.Form.GetFieldValidation(TerminalFieldEditor.EditLocation(_slot, _itemIndex)).CanApplySuggestion);
-        foreach (var button in _listButtons) button.Visible = guided && _slot is { IsList: true };
+        foreach (var button in _listButtons) button.Visible = guided && _slot is { IsList: true, IsCheckboxGroup: false };
         bool secret = scalar && _slot is { RequiresMasking: true };
         _generateSecret.Visible = secret;
         _secretOptions.Visible = secret && _slot is not null && HasConfigurableSecretOptions(_slot);
@@ -353,7 +354,7 @@ internal sealed partial class TerminalWindow
     private void FocusInput()
     {
         if (_stage != TerminalWorkbenchStage.Configure) return;
-        if (_slot is not null && _slot.Schema.Variants.Count > 0) _choice.SetFocus();
+        if (_slot is not null && (_slot.Schema.Variants.Count > 0 || _slot.IsCheckboxGroup)) _choice.SetFocus();
         else if (_slot?.IsMap == true) _masked.SetFocus();
         else if (_slot?.IsObject == true) _supplyContainer.SetFocus();
         else if (_slot?.IsObjectList == true) _addItem.SetFocus();
@@ -386,6 +387,11 @@ internal sealed partial class TerminalWindow
     private void CycleChoice()
     {
         if (_slot is null) return;
+        if (_slot.IsCheckboxGroup)
+        {
+            OpenChoiceDialog();
+            return;
+        }
         if (_slot.Schema.Variants.Count > 0)
         {
             int currentVariant = _slot.Schema.Variants.ToList().FindIndex(variant => ReferenceEquals(variant, _slot.ObjectSchema));

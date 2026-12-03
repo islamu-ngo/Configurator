@@ -1,0 +1,29 @@
+Change-Id: CHG-01MA2N3D008A4B9C2D3E5F6G7Q
+Title: "Offer keyboard choice lists for Terminal widgets"
+Type: feat
+Scope: terminal
+Summary: "Use the native choice dialog for choice cards and checkbox groups, retaining authored guidance."
+Group: event-config-schema-terminal
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: mitigated
+    Detail: "Protected selections are excluded and modal results are checked against the original input revision."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: documented
+    Detail: "Checkbox selections are typed values and are toggled without duplicate entries."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "The choice dialog shows selected options and the field help shows failed relationship guidance."

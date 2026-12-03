@@ -18,7 +18,8 @@ internal sealed class TerminalChoiceDialog : Dialog
     private int _highlightedIndex;
 
     internal TerminalChoiceDialog(IReadOnlyList<DefinitionChoicePresentation> choices, string locale,
-        string? currentWireToken = null, IApplication? application = null)
+        string? currentWireToken = null, IApplication? application = null,
+        Func<DefinitionChoicePresentation, bool>? isChecked = null)
     {
         _choices = choices;
         _locale = locale;
@@ -36,7 +37,8 @@ internal sealed class TerminalChoiceDialog : Dialog
             Height = Dim.Fill(4),
             CanFocus = true
         };
-        string[] lines = choices.Select(choice => FormatOptionLine(choice, locale)).ToArray();
+        string[] lines = choices.Select(choice =>
+            (isChecked is null ? "" : isChecked(choice) ? "[x] " : "[ ] ") + FormatOptionLine(choice, locale)).ToArray();
         _list.SetSource(new ObservableCollection<string>(lines));
 
         _detail = new Label

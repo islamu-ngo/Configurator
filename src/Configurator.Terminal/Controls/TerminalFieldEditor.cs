@@ -34,7 +34,13 @@ internal sealed class TerminalFieldEditor
         internal string ScalarType => IsList ? Schema.Items!.JsonType : Type;
         internal bool RequiresMasking => Form.GetFieldValidation(Location).RequiresMasking;
         internal string[] FullPath => Field is null ? Path : [Field.Definition.Id, .. Path];
-        internal string Help => TerminalStrings.FormatHelp(Presentation, Metadata, Form.Locale);
+        internal bool IsCheckboxGroup => IsList && !RequiresMasking
+            && !Form.GetFieldValidation(Location).HasProtectedDescendants
+            && Presentation?.Widget == DefinitionFieldWidget.CheckboxGroup;
+        internal string Help => string.Join('\n',
+            new[] { TerminalStrings.FormatHelp(Presentation, Metadata, Form.Locale) }
+                .Concat(Form.GetFieldValidation(Location).Constraints.Select(notice => notice.Message ?? notice.Title))
+                .Where(text => !string.IsNullOrWhiteSpace(text)));
     }
 
     private readonly DefinitionFormModel _form;
@@ -144,6 +150,11 @@ internal sealed class TerminalFieldEditor
     internal static bool SelectChoice(Slot slot, int choice, int index = 0)
     {
         if (!slot.Form.GetFieldValidation(slot.Location).CanEdit) return false;
+        if (slot.IsCheckboxGroup)
+        {
+            IReadOnlyList<DefinitionChoicePresentation> choices = ChoicePresentations(slot);
+            return choice >= 0 && choice < choices.Count && ToggleChoice(slot, choices[choice].Value);
+        }
         if (slot.IsList && !HasItem(slot, index) && !AddItem(slot)) return false;
         DefinitionPath path = EditLocation(slot, index);
         JsonElement metadata = slot.IsList ? slot.Schema.Items!.Keywords : slot.Metadata;
@@ -158,9 +169,25 @@ internal sealed class TerminalFieldEditor
     internal static bool SelectChoicePresentation(Slot slot, DefinitionChoicePresentation choice, int listIndex = 0)
     {
         IReadOnlyList<DefinitionChoicePresentation> choices = ChoicePresentations(slot);
-        int index = choices.ToList().FindIndex(item => item.WireToken == choice.WireToken && item.Label == choice.Label);
-        if (index < 0) index = choices.ToList().FindIndex(item => item.WireToken == choice.WireToken);
+        int index = choices.ToList().FindIndex(item => JsonElement.DeepEquals(item.Value, choice.Value));
         return index >= 0 && SelectChoice(slot, index, listIndex);
+    }
+
+    internal static bool IsChoiceSelected(Slot slot, JsonElement choice) =>
+        Value(slot) is { ValueKind: JsonValueKind.Array } current
+        && current.EnumerateArray().Any(item => JsonElement.DeepEquals(choice, item));
+
+    private static bool ToggleChoice(Slot slot, JsonElement choice)
+    {
+        List<JsonElement> items = Value(slot) is { ValueKind: JsonValueKind.Array } current
+            ? current.EnumerateArray().ToList() : [];
+        bool removed = items.RemoveAll(item => JsonElement.DeepEquals(item, choice)) > 0;
+        if (!removed)
+        {
+            if (items.Count >= MaximumItems(slot)) return false;
+            items.Add(choice);
+        }
+        return slot.Form.SetValue(slot.Location, JsonSerializer.SerializeToElement(items));
     }
 
     internal static bool Write(Slot slot, string text, int listIndex = 0)

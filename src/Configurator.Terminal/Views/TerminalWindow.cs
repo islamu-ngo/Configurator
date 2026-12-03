@@ -503,19 +503,24 @@ internal sealed partial class TerminalWindow : Window
 
     private void OpenChoiceDialog()
     {
-        if (_tooSmall || _slot is null) return;
-        IReadOnlyList<DefinitionChoicePresentation> choices = TerminalFieldEditor.ChoicePresentations(_slot);
+        if (_tooSmall || _slot is not { } slot) return;
+        IReadOnlyList<DefinitionChoicePresentation> choices = TerminalFieldEditor.ChoicePresentations(slot);
         if (choices.Count == 0) return;
-        string? currentWire = TerminalFieldEditor.ChoiceIndex(_slot, _itemIndex) is int idx && idx >= 0 && idx < choices.Count
+        long revision = slot.Form.InputRevision;
+        string? currentWire = !slot.IsCheckboxGroup && TerminalFieldEditor.ChoiceIndex(slot, _itemIndex) is int idx && idx >= 0 && idx < choices.Count
             ? choices[idx].WireToken
             : null;
-        using var dialog = new TerminalChoiceDialog(choices, _operation.Form.Locale, currentWire, _application);
+        using var dialog = new TerminalChoiceDialog(choices, slot.Form.Locale, currentWire, _application,
+            slot.IsCheckboxGroup ? choice => TerminalFieldEditor.IsChoiceSelected(slot, choice.Value) : null);
         _application.Run(dialog);
         if (dialog.SelectedChoice is { } picked &&
-            TerminalFieldEditor.SelectChoicePresentation(_slot, picked, _itemIndex))
+            ReferenceEquals(slot.Form, _operation.Form) && slot.Form.InputRevision == revision &&
+            _slot?.Identity == slot.Identity && TerminalFieldEditor.SelectChoicePresentation(slot, picked, _itemIndex))
         {
             ShowField();
-            if (!_slot.RequiresMasking) _status.Text = Safe(picked.Label);
+            if (!slot.RequiresMasking) _status.Text = Safe(slot.IsCheckboxGroup
+                ? (TerminalFieldEditor.IsChoiceSelected(slot, picked.Value) ? "[x] " : "[ ] ") + picked.Label
+                : picked.Label);
             FocusInput();
         }
     }
@@ -905,7 +910,7 @@ internal sealed partial class TerminalWindow : Window
         if (!CommitField()) return;
         try
         {
-            var validation = _operation.Form.Validate();
+            var validation = _operation.Form.CheckConfiguration();
             Status(validation.IsReady && !_operation.Form.HasInputErrors ? "PreviewReady" : "DraftInvalid",
                 validation.Diagnostics);
         }
