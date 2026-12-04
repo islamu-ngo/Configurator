@@ -69,6 +69,9 @@ behavior, which is distinct from full-screen mode.
 Each Store card gives the application ID its own line and keeps the full ID
 in **Project details** alongside attribution, outputs, and digests. Choose
 **Configure** to use the definition or **Explore schema** to inspect it first.
+Each displayed field shows whether an applicable, supplied value never,
+conditionally, or always reaches declared output data. This describes the
+definition, not current answers or a prepared file.
 Workspace validation actions belong to **Configure**, not **Open**.
 Configure's bottom bar keeps its actions visible when the feedback below
 them needs to scroll. When status details overflow, use Tab to focus them

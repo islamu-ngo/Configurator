@@ -55,12 +55,14 @@
                     <DataTemplate x:DataType="vm:DefinitionExplorerViewModel+FieldItem">
                       <WrapPanel ItemSpacing="8" Margin="0,2">
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding WireKey}" Classes="code-font"
+                        <TextBlock Text="{Binding WireKey}" Classes="code-font" FlowDirection="LeftToRight"
                                    Foreground="{DynamicResource WorkspaceMutedBrush}" />
                         <TextBlock Text="{Binding TypeLabel}"
                                    Foreground="{DynamicResource WorkspaceMutedBrush}" />
                         <TextBlock Text="{Binding SensitivityLabel}"
                                    Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                        <TextBlock Text="{Binding OutputReachLabel}" FlowDirection="{Binding OutputReachFlowDirection}"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource WorkspaceMutedBrush}" />
                         <TextBlock Text="{Binding Units}"
                                    IsVisible="{Binding Units, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
                         <TextBlock Text="{Binding DeprecationGuidance}"

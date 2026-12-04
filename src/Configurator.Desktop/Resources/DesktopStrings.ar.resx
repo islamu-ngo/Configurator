@@ -347,6 +347,9 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="ExplorerOutputsHeading" xml:space="preserve"><value>مهام المخرجات المعلنة</value></data>
   <data name="ExplorerReadOnlyNote" xml:space="preserve"><value>معاينة للقراءة فقط — لا تُنشأ أي إجابات قبل اختيار التكوين.</value></data>
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>عام</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>خاص / سري</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>يتيح العرض المتصل تحرير جميع الأقسام مباشرةً في مساحة العمل النشطة.</value></data>
   <data name="SettingsPrivacyTitle" xml:space="preserve"><value>الخصوصية والنظام المضيف</value></data>

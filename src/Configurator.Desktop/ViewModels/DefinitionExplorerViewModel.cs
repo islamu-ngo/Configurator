@@ -1,6 +1,7 @@
 namespace Configurator.Desktop.ViewModels;
 
 using System.Text.Json;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
@@ -16,6 +17,8 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
         string TypeLabel,
         bool IsRequired,
         string SensitivityLabel,
+        string OutputReachLabel,
+        FlowDirection OutputReachFlowDirection,
         string? Units,
         string? IfOmittedDisplay,
         string? DeprecationGuidance);
@@ -76,7 +79,6 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
         Revision = definition.Revision;
         Digest = definition.Digest.ToString();
 
-        var fieldMap = definition.Fields.ToDictionary(field => field.Name, StringComparer.Ordinal);
         var sectionList = new List<SectionItem>();
         if (definition.Presentation is { Sections.Count: > 0 } presentation)
         {
@@ -86,14 +88,14 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
                     .Distinct(StringComparer.Ordinal)
                     .Select(id => definition.Fields.FirstOrDefault(field => string.Equals(field.Id, id, StringComparison.Ordinal)))
                     .Where(field => field is not null)
-                    .Select(field => CreateFieldItem(field!, strings))
+                    .Select(field => CreateFieldItem(field!, definition.OutputReach, strings))
                     .ToArray();
                 sectionList.Add(new SectionItem(section.Id, section.Title, section.Description, items));
             }
         }
         else
         {
-            var items = definition.Fields.Select(field => CreateFieldItem(field, strings)).ToArray();
+            var items = definition.Fields.Select(field => CreateFieldItem(field, definition.OutputReach, strings)).ToArray();
             sectionList.Add(new SectionItem("configuration", strings["Configure"], null, items));
         }
 
@@ -118,13 +120,20 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
         ConfigureCommand.NotifyCanExecuteChanged();
     }
 
-    private static FieldItem CreateFieldItem(FieldDefinition field, DesktopStrings strings)
+    private static FieldItem CreateFieldItem(FieldDefinition field, DefinitionOutputReachIndex outputReach, DesktopStrings strings)
     {
         bool isPrivate = DefinitionSensitivityPolicy.SensitivityOf(field.Node) != FieldSensitivity.Public;
         DefinitionFieldPresentationMetadata meta = field.Node.PresentationMetadata;
         string title = field.Node.Keywords.TryGetProperty("title", out JsonElement t) && t.ValueKind == JsonValueKind.String
             ? t.GetString()! : field.Title;
         string? defaultText = meta.DefaultText;
+        string reachLabel = outputReach.GetReach(DefinitionPath.FromSegments([field.Name])) switch
+        {
+            DefinitionOutputReach.Never => strings["OutputReachNever"],
+            DefinitionOutputReach.Conditional => strings["OutputReachConditional"],
+            DefinitionOutputReach.Always => strings["OutputReachAlways"],
+            _ => throw new InvalidOperationException("Unknown output reach.")
+        };
         return new FieldItem(
             field.Id,
             title,
@@ -132,6 +141,8 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
             field.Node.Type.ToString(),
             field.Required,
             strings[isPrivate ? "ExplorerSensitivityPrivate" : "ExplorerSensitivityPublic"],
+            reachLabel,
+            strings.Culture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             meta.Units,
             string.IsNullOrEmpty(defaultText) ? null : defaultText,
             meta.DeprecationGuidance);
