@@ -18,6 +18,18 @@ internal static class Program
         if (args is ["--self-test"])
             return RunSelfTest();
 
+        if (args is ["--standalone-env-schema", "--base-url", var standaloneUrl])
+        {
+            if (!Uri.TryCreate(standaloneUrl, UriKind.Absolute, out Uri? address)
+                || address.Scheme != Uri.UriSchemeHttp || address.Host != "127.0.0.1"
+                || address.UserInfo.Length != 0 || address.PathAndQuery != "/" || address.Fragment.Length != 0)
+            {
+                Console.Error.WriteLine("--standalone-env-schema requires a loopback HTTP origin (127.0.0.1).");
+                return 64;
+            }
+            return await QualificationChecks.RunStandaloneEnvSchemaAsync(address);
+        }
+
         if (!TryParseArguments(args, out CliOptions? options, out string? error))
         {
             Console.Error.WriteLine(error ?? "Invalid arguments.");
@@ -467,6 +479,7 @@ internal static class Program
     {
         Console.Error.WriteLine(
             "Usage: Configurator.BrowserQualification --self-test"
+            + " | --standalone-env-schema --base-url http://127.0.0.1:PORT"
             + " | --base-url URL [--engines chromium,firefox,webkit] [--minimum-expected-checks 16] [--output FILE] [--receipt-output FILE --source-digest SHA256 --build-digest SHA256 --payload-digest SHA256 --commit SHA1 --host-digest SHA256]"
             + " | --measure-interactive --base-url URL --fixture-digest SHA256 --payload-digest SHA256 --host-digest SHA256 [--fixtures-dir DIR] [--interaction-output FILE] [--qf01-output FILE]");
     }

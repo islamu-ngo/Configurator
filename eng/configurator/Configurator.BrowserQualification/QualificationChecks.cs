@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -39,6 +40,187 @@ internal static class QualificationChecks
     ];
 
     internal static readonly IReadOnlyList<string> DefaultEngines = ["chromium", "firefox", "webkit"];
+
+    internal static async Task<int> RunStandaloneEnvSchemaAsync(Uri address)
+    {
+        string origin = address.GetLeftPart(UriPartial.Authority);
+        using IPlaywright playwright = await Playwright.CreateAsync();
+        await using IBrowser browser = await playwright.Chromium.LaunchAsync(new()
+        {
+            Headless = true,
+            Args = ["--disable-background-networking", "--no-proxy-server",
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]
+        });
+        await using IAPIRequestContext api = await playwright.APIRequest.NewContextAsync();
+        IAPIResponse manifest = await api.GetAsync(origin + "/service-worker-assets.js", new() { MaxRedirects = 0 });
+        Require(manifest.Ok, "standalone-package-manifest-unavailable");
+        string hash = Convert.ToHexStringLower(SHA256.HashData(await manifest.BodyAsync()));
+        Console.WriteLine($"STANDALONE_PACKAGE manifestSha256={hash} chromium={browser.Version}");
+
+        var checks = new (string Name, Func<Task> Run)[]
+        {
+            ("StandaloneEnvSchemaLocalCustody.en", () => CheckStandaloneKeyboardAsync(browser, origin, "en")),
+            ("StandaloneEnvSchemaLocalCustody.ar", () => CheckStandaloneKeyboardAsync(browser, origin, "ar")),
+            ("StandaloneEnvSchemaNativeBuildRemedy", () => CheckStandaloneNativeRemedyAsync(browser, origin))
+        };
+        int failures = 0;
+        foreach (var (name, run) in checks)
+        {
+            try
+            {
+                await run();
+                Console.WriteLine($"STANDALONE_CHECK name={name} status=passed");
+            }
+            catch (Exception exception) when (exception is PlaywrightException or TimeoutException or QualificationFailureException or IOException)
+            {
+                failures++;
+                string code = exception is QualificationFailureException failure ? failure.DiagnosticCode : exception.GetType().Name;
+                Console.WriteLine($"STANDALONE_CHECK name={name} status=failed code={code}");
+            }
+        }
+        Console.WriteLine("STANDALONE_SCOPE osFileChooser=unexecuted assistiveTechnology=unexecuted");
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static async Task<IPage> OpenStandaloneQualificationPageAsync(IBrowserContext context, string origin)
+    {
+        await context.RouteAsync("**/*", route => Uri.TryCreate(route.Request.Url, UriKind.Absolute, out Uri? uri)
+            && uri.GetLeftPart(UriPartial.Authority) == origin ? route.ContinueAsync() : route.AbortAsync());
+        IPage page = await context.NewPageAsync();
+        await page.GotoAsync(origin + "/open");
+        await page.Locator("#choose-env-schema").WaitForAsync();
+        return page;
+    }
+
+    private static async Task CheckStandaloneKeyboardAsync(IBrowser browser, string origin, string locale)
+    {
+        const string schema = "# @public\nLABEL=\nTOKEN=randomHex(32)\nRESULT=upper($TOKEN)\n";
+        const string secret = "0123456789abcdef0123456789abcdef";
+        const string derived = "0123456789ABCDEF0123456789ABCDEF";
+        string? outsideOrigin = null;
+        await using IBrowserContext context = await CreateContextAsync(browser);
+        IPage page = await OpenStandaloneQualificationPageAsync(context, origin);
+        context.Request += (_, request) =>
+        {
+            if (request.Url.StartsWith("http", StringComparison.Ordinal) &&
+                (!Uri.TryCreate(request.Url, UriKind.Absolute, out Uri? uri)
+                    || uri.GetLeftPart(UriPartial.Authority) != origin))
+                outsideOrigin = "non-loopback-request";
+        };
+
+        if (locale == "ar")
+        {
+            await PressFromTabOrderAsync(page, "[data-action='toggle-language-picker']", "Enter");
+            await page.Locator("[data-locale='ar']").WaitForAsync();
+            await page.Locator("[data-locale='en']:focus").WaitForAsync();
+            await page.Keyboard.PressAsync("ArrowDown");
+            await page.Locator("[data-locale='ar']:focus").WaitForAsync();
+            await page.Keyboard.PressAsync("Enter");
+        }
+
+        await PressFromTabOrderAsync(page, "#choose-env-schema", "Enter");
+        await page.Locator("#env-schema-heading:focus").WaitForAsync();
+        Require(await page.Locator("#env-schema-help").IsVisibleAsync(), "open-disclosure-missing");
+        string dialect = locale == "ar" ? "compose" : "docker-run";
+        await SelectAndOpenAsync();
+        string language = await page.Locator("[data-env-workspace]").EvaluateAsync<string>("e => e.closest('[lang]').lang");
+        Require(await page.Locator("[data-env-workspace]").GetAttributeAsync("dir") == (locale == "ar" ? "rtl" : "ltr")
+            && language.Split('-')[0] == locale,
+            "workspace-locale-or-direction");
+        Require(!await page.Locator("#env-schema-consent").IsCheckedAsync()
+            && await page.Locator("[data-env-prepare]").IsDisabledAsync(), "initial-consent-not-locked");
+        await PressFromTabOrderAsync(page, "#env-schema-consent", "Space");
+        await TabToAsync(page, "[data-field='LABEL'] input");
+        await page.Keyboard.TypeAsync("keyboard-label");
+        await TabToAsync(page, "[data-field='TOKEN'] input");
+        await page.Keyboard.TypeAsync(secret);
+        Require(await page.Locator("[data-env-disclosure]:visible").CountAsync() == 2, "review-export-disclosure");
+        await PressFromTabOrderAsync(page, "[data-env-prepare]", "Enter");
+        await page.Locator("[data-env-download]").WaitForAsync();
+        await PressFromTabOrderAsync(page, "#env-schema-consent", "Space");
+        await page.Locator("[data-env-download]").WaitForAsync(new() { State = WaitForSelectorState.Detached });
+        Require(await page.Locator("[data-field='LABEL'] input").InputValueAsync() == "keyboard-label"
+            && await page.Locator("[data-field='TOKEN'] input").CountAsync() == 0, "revoke-did-not-retire-secret");
+
+        await PressFromTabOrderAsync(page, "#env-schema-consent", "Space");
+        await TabToAsync(page, "[data-field='TOKEN'] input");
+        await page.Keyboard.TypeAsync(secret);
+        await PressFromTabOrderAsync(page, "[data-env-prepare]", "Enter");
+        await page.Locator("[data-env-download]").WaitForAsync();
+        await TabToAsync(page, "[data-env-download]");
+        IDownload download = await page.RunAndWaitForDownloadAsync(() => page.Keyboard.PressAsync("Enter"));
+        string expected = dialect == "compose"
+            ? $"LABEL=\"keyboard-label\"\nRESULT=\"{derived}\"\nTOKEN=\"{secret}\"\n"
+            : $"LABEL=keyboard-label\nRESULT={derived}\nTOKEN={secret}\n";
+        Require((await File.ReadAllBytesAsync(await download.PathAsync())).AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(expected)),
+            "standalone-download-bytes");
+        await PressFromTabOrderAsync(page, "[data-env-replace]", "Enter");
+        await page.Locator("#env-schema-dialect:focus").WaitForAsync();
+        await SelectAndOpenAsync();
+        Require(!await page.Locator("#env-schema-consent").IsCheckedAsync()
+            && await page.Locator("[data-field='LABEL'] input").InputValueAsync() == ""
+            && await page.Locator("[data-env-download]").CountAsync() == 0
+            && await page.Locator("[data-field='TOKEN'] input").CountAsync() == 0, "reopen-inherited-authority");
+        Require(outsideOrigin is null && page.Url == origin + "/open", "standalone-url-or-remote-traffic");
+
+        async Task SelectAndOpenAsync()
+        {
+            await PressFromTabOrderAsync(page, "#env-schema-dialect", "Home");
+            await page.Keyboard.PressAsync("ArrowDown");
+            if (locale == "ar")
+                await page.Keyboard.PressAsync("ArrowDown");
+            Require(await page.Locator("#env-schema-dialect").InputValueAsync() == dialect, "keyboard-dialect-selection");
+            await TabToAsync(page, "#env-schema-file");
+            IFileChooser chooser = await page.RunAndWaitForFileChooserAsync(() => page.Keyboard.PressAsync("Enter"));
+            await chooser.SetFilesAsync(new FilePayload { Name = "synthetic.env.schema", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(schema) });
+            await page.Locator("#env-schema-review-heading:focus").WaitForAsync();
+        }
+    }
+
+    private static async Task CheckStandaloneNativeRemedyAsync(IBrowser browser, string origin)
+    {
+        const string project = """
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"d6788869-273c-4d44-b969-d8a54f6a9caf","revision":1},
+             "project":{"id":"example.project","name":"Project"},"applicationVersions":["1"],
+             "includes":[{"path":"./synthetic-fragment.yml"}],
+             "configuration":{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string"}}},
+             "outputs":{"config.json":{"format":"json"}}}
+            """;
+        await using IBrowserContext context = await CreateContextAsync(browser);
+        IPage page = await OpenStandaloneQualificationPageAsync(context, origin);
+        bool siblingRequested = false;
+        page.Request += (_, request) => siblingRequested |= request.Url.EndsWith("/synthetic-fragment.yml", StringComparison.Ordinal);
+        await page.Locator("#definition-file").SetInputFilesAsync(new FilePayload
+        {
+            Name = "configurator.json", MimeType = "application/json", Buffer = Encoding.UTF8.GetBytes(project)
+        });
+        try { await page.Locator("[data-admission-state='rejected']").WaitForAsync(); }
+        catch (TimeoutException) { throw new QualificationFailureException("project-root-refusal-not-observed"); }
+        Require(!siblingRequested && await page.Locator(".configuration-editor").CountAsync() == 0, "project-root-acquired-in-browser");
+        await PressFromTabOrderAsync(page, "#choose-env-schema", "Enter");
+        await page.Locator("#env-schema-heading:focus").WaitForAsync();
+        string guidance = await page.Locator("#env-schema-help + p").InnerTextAsync();
+        Require(guidance.Contains("native CLI", StringComparison.Ordinal)
+            && guidance.Contains("canonical JSON", StringComparison.Ordinal), "native-build-remedy-missing");
+    }
+
+    private static async Task TabToAsync(IPage page, string selector)
+    {
+        for (int step = 0; step < 100; step++)
+        {
+            if (await page.EvaluateAsync<bool>("selector => document.activeElement?.matches(selector) === true", selector))
+                return;
+            await page.Keyboard.PressAsync("Tab");
+        }
+        throw new QualificationFailureException("tab-unreachable:" + selector);
+    }
+
+    private static async Task PressFromTabOrderAsync(IPage page, string selector, string key)
+    {
+        await TabToAsync(page, selector);
+        await page.Keyboard.PressAsync(key);
+    }
 
     /// <summary>
     /// Launches each requested engine and runs <c>Q01–Q16</c> in isolated contexts without skipping failures.

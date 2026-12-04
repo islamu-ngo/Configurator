@@ -761,6 +761,8 @@ pure-Blazor zero-storage 4-step `WorkspaceQuickTour` (strictly user-initiated fr
 (`Ctrl+Z`/`Ctrl+Shift+Z` via `DefinitionFormUndoHistory` with synchronous secret purge on
 consent revocation), collapsible groups auto-expanding on validation errors, and the
 read-only `/explore/{FamilyId}` route (`Pages.Explore`) consuming
+the admitted definition's output-reach index at each displayed field's literal
+path for localized, non-interactive field badges, as well as
 `BrowserDefinitionRegistry` and `IDefinitionStoreProvider` with zero `DefinitionFormModel`
 or `Configurator.Artifacts` dependencies. Automated bUnit component suites and compiled `Configurator.Architecture.Tests` verify local contracts and custody boundaries; published Release/AOT browser execution (`Configurator.BrowserQualification`) and human assistive-technology (`NVDA`/`Orca`/`VoiceOver`) testing remain separate qualification gates.
 
@@ -786,6 +788,22 @@ the deliberate download bytes with independent fixture expectations and native
 CLI output. Check EN/AR and bidi-isolated identifiers; keyboard focus must move
 to the open heading, admitted review, and back to the dialect selector when
 discarding the workspace. Report assistive-technology review separately.
+
+Run the checkout's separate Chromium check against an existing AOT payload
+served on loopback. This command does not change the Q01–Q16 receipt gate:
+
+```shell
+dotnet run --project eng/configurator/Configurator.BrowserQualification -c Release -- \
+  --standalone-env-schema --base-url http://127.0.0.1:18767
+```
+
+It reports `StandaloneEnvSchemaLocalCustody.en`,
+`StandaloneEnvSchemaLocalCustody.ar`, and `StandaloneEnvSchemaNativeBuildRemedy`.
+Keyboard events reach and operate the app controls, including opening the file
+chooser and initiating download. Playwright supplies synthetic bytes to the
+chooser; OS chooser navigation and assistive technology remain unexecuted.
+The native-build check covers Browser refusal and recovery guidance, not the
+native CLI build. The steps below describe broader qualification separately.
 
 1. With the app shell ready, go offline. On bare `/open`, choose the local mode,
    select a dialect, and upload one synthetic `.env.schema`. Review the safe
