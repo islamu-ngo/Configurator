@@ -3,10 +3,6 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Kind:** Living contract
 > **Status:** Typed 3-stage offline `80×24` Master-Detail workbench with 5-key `StatusBar`, shortcut reference modal, shared secret-generator modal, Discovery, and bounded Document editing
-
-The discovery dialog displays the selected entry's shared output reach on a
-separate, non-focusable line. It clears the line when no match is selected and
-does not change Up/Down selection or Enter activation.
 > **Owner:** Terminal
 > **Last Verified:** 2026-11-16
 > **Source Anchors:** `src/Configurator.Terminal/`, `src/Configurator.Presentation/`
@@ -50,6 +46,19 @@ starting with one concrete pilot. No HTTP/native authority enters Core or Browse
 the offline baseline and target acceptance/apply boundaries remain intact.
 
 ## Data and control flow
+
+### Standalone environment schemas
+
+`TerminalDefinitionSelection` routes `--format env-schema --dialect …` to one
+bounded local `.env.schema` read. This branch does not enter registry selection
+or construct a distributable `Definition`. `TerminalProgram` owns the
+`EnvSchemaWorkspaceAdmission` slot for the interactive lifetime. The workbench
+edits the admitted form and never constructs a profile action for this branch.
+`TerminalArtifactOperation` uses the session's current typed preparation
+receipt and passes the restricted output only to the native create-only
+publisher. The physical publisher result is separate from the session's
+post-delivery currency; an input edit cannot retroactively undo a completed
+write or certify the edited answers.
 
 For `choice-cards`, the native choice dialog uses the shared option metadata.
 For a public `checkbox-group`, it displays checked state and toggles one

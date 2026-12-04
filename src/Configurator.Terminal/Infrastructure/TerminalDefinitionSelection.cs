@@ -1,13 +1,19 @@
 namespace Configurator.Terminal;
 
 using Configurator.Artifacts;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
+using Configurator.Core.Dotenv;
+using Configurator.Presentation;
 
 internal sealed record TerminalDefinitionSelection(
-    string Path, Guid? FamilyId = null, string? ApplicationVersion = null)
+    string Path, Guid? FamilyId = null, string? ApplicationVersion = null,
+    EnvironmentDestinationDialect? EnvSchemaDialect = null)
 {
     internal Definition Load()
     {
+        if (EnvSchemaDialect is not null)
+            throw new InvalidOperationException("definition-format");
         if (FamilyId is null)
             return ReadDefinition(Path);
         string[] paths = Directory.EnumerateFiles(Path)
@@ -31,9 +37,33 @@ internal sealed record TerminalDefinitionSelection(
         };
     }
 
+    internal EnvSchemaWorkspaceOutcome OpenSchema(EnvSchemaWorkspaceAdmission admission)
+    {
+        if (EnvSchemaDialect is not { } dialect || FamilyId is not null ||
+            !Path.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("definition-format");
+        using BoundedFileInput input = BoundedFileInput.ReadAsync(Path, CompositionLimits.DefaultAggregateSourceBytes)
+            .GetAwaiter().GetResult();
+        return admission.Open(input.Bytes, dialect, DefinitionSessionPrivacy.NativeComplete,
+            DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal));
+    }
+
     internal static bool TryParse(string[] arguments, out TerminalDefinitionSelection? selection)
     {
         selection = null;
+        if (arguments is ["--definition", var schemaPath, "--format", "env-schema", "--dialect", var dialect] &&
+            schemaPath.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
+        {
+            EnvironmentDestinationDialect? parsed = dialect switch
+            {
+                "compose" => EnvironmentDestinationDialect.Compose,
+                "docker-run" => EnvironmentDestinationDialect.DockerRun,
+                _ => null
+            };
+            if (parsed is null) return false;
+            selection = new(schemaPath, EnvSchemaDialect: parsed);
+            return true;
+        }
         if (arguments is ["--definition", var path] && !string.IsNullOrWhiteSpace(path))
         {
             selection = new(path);

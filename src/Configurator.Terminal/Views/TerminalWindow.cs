@@ -115,6 +115,7 @@ internal sealed partial class TerminalWindow : Window
     private readonly Shortcut _closeShortcut;
     private readonly (Shortcut Shortcut, string Key)[] _statusBarShortcuts;
     private readonly Label _smallNotice;
+    private readonly Label _localDisclosure = new() { Width = Dim.Fill(), HotKeySpecifier = (Rune)0xffff };
 
     private TerminalWorkbenchStage _stage = TerminalWorkbenchStage.Configure;
     private bool _sidebarVisible;
@@ -193,6 +194,8 @@ internal sealed partial class TerminalWindow : Window
         _stageReview = Button("StageReview", 16, 0, () => SetStage(TerminalWorkbenchStage.ReviewAndImport));
         _stageFiles = Button("StageFiles", 38, 0, () => SetStage(TerminalWorkbenchStage.FilesAndSave));
         _profilesButton = Button("ProfilesTask", 66, 0, OpenProfiles);
+        if (operation.LocalWorkspace is not null) _profilesButton.Enabled = false;
+        UpdateLocalDisclosure();
         _closeButton = Button("Close", 57, 0, CloseOrCancel);
 
         _sectionsButton = Button("Sections", 0, 1, OpenSectionsModal);
@@ -347,7 +350,7 @@ internal sealed partial class TerminalWindow : Window
             _importFileLabel, _importPath, _import, _fillImport, _nextFinding,
             _filesSummaryLabel, _validateButton, _prepare, _save, _clearPrivateButton,
             _nextOutcome, _nextAttempt, _receiptLabel, _nextActions,
-            _status, _statusBar, _smallNotice);
+            _status, _statusBar, _smallNotice, _localDisclosure);
 
         _value.ValueChanged += (_, _) => EditorChanged();
         _value.KeyDown += (_, key) =>
@@ -570,7 +573,7 @@ internal sealed partial class TerminalWindow : Window
         if (key == Key.F9) { JumpToNextUnvisited(); return true; }
         if (key == Key.F10) { CloseOrCancel(); return true; }
         if (key == Key.E.WithCtrl) { OpenDocumentDialog(); return true; }
-        if (key == Key.P.WithCtrl) { OpenProfiles(); return true; }
+        if (key == Key.P.WithCtrl) { if (_profiles is not null) OpenProfiles(); return true; }
 
         if (!FocusedIsTextInput())
         {
@@ -599,6 +602,7 @@ internal sealed partial class TerminalWindow : Window
         RefreshModeAndNamingLabels();
         _sectionNavigator.Refresh();
         _smallNotice.Text = LocalizedText("TerminalTooSmall");
+        UpdateLocalDisclosure();
         if (_receipt is not null) UpdatePublication();
         else if (refreshStatus) Status(_statusKey, _statusDiagnostics);
         ShowArtifact();
@@ -709,8 +713,15 @@ internal sealed partial class TerminalWindow : Window
         }
 
         // Row 0: stage switcher + Close (always visible)
-        _stageConfigure.Visible = _stageReview.Visible = _stageFiles.Visible = _profilesButton.Visible = _closeButton.Visible = true;
+        _stageConfigure.Visible = _stageReview.Visible = _stageFiles.Visible = _closeButton.Visible = true;
+        _profilesButton.Visible = _operation.LocalWorkspace is null;
         int utilityY = PlaceButtonRows(0, 0, totalWidth, _stageConfigure, _stageReview, _stageFiles, _profilesButton, _closeButton);
+        _localDisclosure.Visible = _operation.LocalWorkspace is not null;
+        if (_localDisclosure.Visible)
+        {
+            _localDisclosure.Y = utilityY;
+            utilityY += _localDisclosure.Text.Count(character => character == '\n') + 1;
+        }
 
         // Row 1: utility bar
         _namingButton.Visible = _findButton.Visible = _undoButton.Visible = true;
@@ -870,6 +881,17 @@ internal sealed partial class TerminalWindow : Window
 
         int desiredContentHeight = Math.Max(25, totalHeight);
         if (GetContentSize().Height != desiredContentHeight) SetContentHeight(desiredContentHeight);
+    }
+
+    private void UpdateLocalDisclosure()
+    {
+        if (_operation.LocalWorkspace is not { } local) return;
+        var origin = local.Origin;
+        string dialect = origin.Dialect == Configurator.Core.Dotenv.EnvironmentDestinationDialect.Compose ? "compose" : "docker-run";
+        string summary = string.Format(TerminalStrings.Culture(_operation.Form.Locale), LocalizedText("EnvSchemaOrigin"),
+            $"\u2066{dialect}\u2069", origin.UninitializedManualInputs, origin.Losses.Sum(loss => loss.Count));
+        _localDisclosure.Text = LocalizedText("EnvSchemaDisclosure") + "\n" + summary;
+        _localDisclosure.Height = 2;
     }
 
     private void CycleArtifact()

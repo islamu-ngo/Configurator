@@ -48,6 +48,27 @@ Run Configurator Terminal interactively in a standard terminal emulator. Standar
 
 ## Launching the Terminal
 
+### Open a standalone environment schema
+
+Use an explicit format and output dialect:
+
+```bash
+configurator-terminal --definition ./service.env.schema --format env-schema --dialect docker-run
+```
+
+Choose `docker-run` for Docker's `--env-file` or `compose` for Compose input.
+Do not pass a `.env` values file as the schema. For a schema project with
+includes, build it first with the native authoring tools. This open reads only
+the selected file; it does not search for definitions or contact a remote source.
+
+Enter answers in the workbench, review them, and use **Files & Save** to create
+the protected `.env` in the launch directory. An existing `.env` is never
+replaced. The session has no shareable identity or saved profiles; closing it
+retires its answers. A failed or cancelled preparation does not make an output
+ready to save.
+
+### Open a Configurator definition
+
 Start the terminal client by pointing to a local definition file or an admitted definition registry:
 
 ```bash
@@ -220,12 +241,6 @@ Completion describes local preparation for the selected components; the target
 application still owns acceptance and apply permission.
 
 ### Form Navigation and Field Editing
-
-In **Find…** (`F3`), the line below the results says whether an applicable,
-supplied value for the selected setting never, conditionally, or always reaches
-declared output data. Use the arrow keys to inspect another result and Enter
-to jump to the setting. The label describes the definition, not your answer or
-a prepared file.
 
 Move between fields using `Tab` and `Shift + Tab`, or use **Previous field** and **Next field** buttons. When modifying an input, press **Apply field** to commit your draft. 
 

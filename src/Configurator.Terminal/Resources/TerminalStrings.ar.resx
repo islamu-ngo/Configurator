@@ -215,9 +215,6 @@
   <data name="DocumentPreviewReady" xml:space="preserve"><value>المعاينة جاهزة</value></data>
   <data name="DiffSummaryFormat" xml:space="preserve"><value>{0} تغيير</value></data>
   <data name="DiscoveryTitle" xml:space="preserve"><value>البحث عن الإعدادات والإجراءات</value></data>
-  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
-  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
-  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ChoiceDialogTitle" xml:space="preserve"><value>اختر قيمة</value></data>
   <data name="DeprecatedBadge" xml:space="preserve"><value>مهمل</value></data>
   <data name="UnitsLabel" xml:space="preserve"><value>الوحدات</value></data>
@@ -237,4 +234,6 @@
   <data name="SecretEntropyLow" xml:space="preserve"><value>الإنتروبيا دون حد 128 بت</value></data>
   <data name="SecretInvalidBounds" xml:space="preserve"><value>حدود غير صالحة</value></data>
   <data name="SecretApplied" xml:space="preserve"><value>تم تطبيق السر المُنشأ على المسودة.</value></data>
- </root>
+  <data name="EnvSchemaDisclosure" xml:space="preserve"><value>جلسة محلية مؤقتة · حفظ ⁦.env⁩ محمي فقط · لا ملفات تعريف أو مشاركة</value></data>
+  <data name="EnvSchemaOrigin" xml:space="preserve"><value>الصيغة: {0} · المدخلات اليدوية: {1} · التحويلات: {2}</value></data>
+</root>

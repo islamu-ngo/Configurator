@@ -8,6 +8,7 @@ internal static class TerminalProgram
 {
     internal const string Usage = """
         configurator-terminal --definition <local.json|local.yaml>
+        configurator-terminal --definition <local.env.schema> --format env-schema --dialect <compose|docker-run>
         configurator-terminal --registry <local-directory> --family <guid> [--app-version <version>]
         No answer values are accepted on the command line. Output is protected and create-only.
         """;
@@ -26,8 +27,19 @@ internal static class TerminalProgram
             return Fail(4, "interactive-terminal-required");
         try
         {
-            Definition definition = selection!.Load();
             using var session = new PresentationSession(new StrongReferenceMessenger());
+            if (selection!.EnvSchemaDialect is not null)
+            {
+                using var admission = new EnvSchemaWorkspaceAdmission();
+                return selection.OpenSchema(admission) switch
+                {
+                    EnvSchemaWorkspaceOutcome.Opened opened => new TerminalApplication(session, null, opened.Workspace).Run(),
+                    EnvSchemaWorkspaceOutcome.Refused refused =>
+                        Fail(65, string.Join("\n", refused.DiagnosticCodes.DefaultIfEmpty("env-schema-refused"))),
+                    _ => Fail(65, "env-schema-refused")
+                };
+            }
+            Definition definition = selection.Load();
             return new TerminalApplication(session, definition).Run();
         }
         catch (DefinitionException exception) { return Fail(65, exception.Code); }

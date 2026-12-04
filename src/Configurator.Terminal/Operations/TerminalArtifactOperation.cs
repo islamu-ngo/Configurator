@@ -10,6 +10,7 @@ using Configurator.Presentation;
 internal sealed class TerminalArtifactOperation : IPresentationOperation, IDisposable
 {
     private readonly IProtectedArtifactWriter _writer;
+    private readonly LocalEnvWorkspace? _local;
     private readonly string _baseDirectory;
     private readonly Func<CancellationToken, Task>? _beforePublication;
     private readonly Func<CancellationToken, Task>? _beforePreparation;
@@ -38,9 +39,12 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         Action<ProtectedArtifactBundleOutcome>? outcomeObserver = null,
         Func<IReadOnlyList<DefinitionArtifact>, string, Action<ProtectedArtifactBundleOutcome>,
             CancellationToken, Task<TerminalArtifactResult>>? publishBundle = null,
-        Func<CancellationToken, Task>? beforePreparation = null)
+        Func<CancellationToken, Task>? beforePreparation = null, LocalEnvWorkspace? local = null)
     {
         Form = form;
+        if (local is not null && !ReferenceEquals(local.Form, form))
+            throw new ArgumentException("local-workspace-form-mismatch", nameof(local));
+        _local = local;
         _writer = writer;
         _baseDirectory = baseDirectory;
         _beforePublication = beforePublication;
@@ -59,6 +63,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
     }
 
     internal DefinitionFormModel Form { get; }
+    internal LocalEnvWorkspace? LocalWorkspace => _local;
     internal IReadOnlyList<ProtectedArtifactPublicationReceipt> PublicationHistory
     {
         get { lock (_receiptGate) return Array.AsReadOnly(_history.ToArray()); }
@@ -109,6 +114,26 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         if (cancellationToken.IsCancellationRequested) return new(TerminalPreparationCode.Cancelled);
         if (Form.HasInputErrors) return new(TerminalPreparationCode.Invalid);
         long generation = Volatile.Read(ref _preparationGeneration);
+        if (_local is { } local)
+        {
+            long revision = Form.InputRevision;
+            string[] ids = SelectedArtifactIds.ToArray();
+            try
+            {
+                var receipt = await Task.Run(async () =>
+                    await local.PrepareAsync(ids, draft: false, cancellationToken: cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
+                return receipt is { Succeeded: true, IsDraft: false }
+                    ? new(TerminalPreparationCode.Ready, revision, generation, receipt.ArtifactIds.Count,
+                        CancellationToken: cancellationToken, LocalReceipt: receipt)
+                    : new(cancellationToken.IsCancellationRequested ? TerminalPreparationCode.Cancelled :
+                        receipt is null ? TerminalPreparationCode.Retired : TerminalPreparationCode.Invalid);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new(TerminalPreparationCode.Cancelled);
+            }
+        }
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-start");
 #endif
@@ -137,7 +162,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
                 return bundle.Succeeded ? bundle.Artifacts.Count : 0;
             }, cancellationToken).ConfigureAwait(false);
             return new(count > 0 ? TerminalPreparationCode.Ready : TerminalPreparationCode.Invalid,
-                snapshot.InputRevision, generation, count, exportContext, cancellationToken);
+                snapshot.InputRevision, generation, count, exportContext, CancellationToken: cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -164,14 +189,15 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             if (_disposed || _publishing || outcome.Generation != _preparationGeneration
                 || outcome.InputRevision != Form.InputRevision) return TerminalPreparationCode.Retired;
             _preparationGeneration++;
-            Preparation = new(outcome.InputRevision, outcome.ArtifactCount, outcome.ExportContext!);
+            Preparation = new(outcome.InputRevision, outcome.ArtifactCount, outcome.ExportContext, outcome.LocalReceipt);
             return TerminalPreparationCode.Ready;
         }
     }
 
     public async Task<PresentationOutcome> ExecuteAsync(CancellationToken cancellationToken)
     {
-        string[] selected = SelectedArtifactIds.ToArray();
+        string[] selected = _local is null ? SelectedArtifactIds.ToArray() :
+            Preparation?.LocalReceipt?.ArtifactIds.ToArray() ?? [];
         Guid attemptId = Guid.CreateVersion7();
         lock (_receiptGate)
         {
@@ -217,6 +243,10 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             return Task.FromResult(Outcome(selected, ProtectedArtifactStatus.InvalidRequest));
         if (!_writer.IsAvailable)
             return Task.FromResult(Outcome(selected, ProtectedArtifactStatus.UnsupportedPlatform));
+        if (_local is { } local)
+            return prepared.LocalReceipt is { } receipt
+                ? PublishLocalAsync(local, receipt, selected, cancellationToken)
+                : Task.FromResult(Outcome(selected, ProtectedArtifactStatus.InvalidRequest));
 
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-start");
@@ -256,6 +286,19 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
 #endif
         }, cancellationToken);
     }
+
+    private Task<TerminalArtifactResult> PublishLocalAsync(LocalEnvWorkspace local, LocalPreparationReceipt receipt,
+        string[] selected, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        TerminalArtifactResult? result = null;
+        await local.ExportAsync(receipt, async (artifacts, token) =>
+        {
+            if (_beforePublication is not null) await _beforePublication(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            result = await _publishBundle(artifacts, _baseDirectory, RecordOutcome, token).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return result ?? Outcome(selected, ProtectedArtifactStatus.InvalidRequest);
+    }, cancellationToken);
 
     private static TerminalArtifactResult Outcome(IEnumerable<string> selected, ProtectedArtifactStatus status) =>
         new(selected.Select(id => new ProtectedArtifactBundleOutcome(id, ProtectedArtifactCommitResult.NotInstalled(status))));
@@ -367,7 +410,11 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             PublicationChanged = null;
         }
         Form.InputChanged -= InputChanged;
-        try { ClearPrivateState(); }
+        try
+        {
+            if (_local is { } local) local.Dispose();
+            else ClearPrivateState();
+        }
         finally { Invalidated = null; }
     }
 }
