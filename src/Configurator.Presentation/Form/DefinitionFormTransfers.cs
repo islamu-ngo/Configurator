@@ -35,20 +35,22 @@ public sealed partial class DefinitionFormModel
         AnswerSnapshot original = Snapshot();
         DefinitionValidationResult live = Validate();
         var candidates = new List<DefinitionTransferCandidate>();
+        var budget = new DefinitionExpressionBudget();
         var pending = new Stack<(DefinitionNode Node, DefinitionPath Path)>();
         pending.Push((Definition.Configuration, DefinitionPath.FromSegments([])));
         while (pending.TryPop(out var current))
         {
             if (current.Node.PresentationMetadata.SuggestedSource is { } suggestion
                 && (inlineTarget is null || inlineTarget == current.Path)
-                && TryTransferValue(current.Path, targetOption, original, live, out _, out bool masking))
+                && TryTransferValue(current.Path, targetOption, original, live, budget, out _, out bool masking))
             {
-                DefinitionPath source = suggestion.Location;
+                DefinitionPath? source = suggestion.RetainedLocation;
                 bool provided = DefinitionDocumentEditing.TryRead(original.Values, current.Path, out _)
                     || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(omission, current.Path))
                     || HasTransferDraft(current.Path);
                 candidates.Add(new(candidates.Count, source, current.Path,
-                    TransferTitle(source), TransferTitle(current.Path), masking, provided, !provided));
+                    source is null ? string.Join(", ", suggestion.Expression!.References.Select(TransferTitle)) : TransferTitle(source),
+                    TransferTitle(current.Path), masking, provided, !provided));
             }
             foreach (string name in current.Node.OrderedPropertyNames.Reverse())
                 pending.Push((current.Node.Properties[name], DefinitionPath.FromSegments([.. current.Path.Segments, name])));
@@ -66,7 +68,7 @@ public sealed partial class DefinitionFormModel
             if (!TransferReviewIsCurrent(review)) return null;
             DefinitionTransferCandidate? candidate = review.Candidates.FirstOrDefault(item => item.Id == candidateId);
             if (candidate is null || candidate.RequiresMasking) return null;
-            return TryTransferValue(candidate.Target, review.TargetOption, Snapshot(), Validate(),
+            return TryTransferValue(candidate.Target, review.TargetOption, Snapshot(), Validate(), new(),
                 out JsonElement value, out bool masking) && !masking ? value.Clone() : null;
         }
     }
@@ -101,10 +103,11 @@ public sealed partial class DefinitionFormModel
             var changed = new List<DefinitionPath>();
             if (review.TargetOption is not null) changed.Add(Definition.Presentation!.OutputSelector!.Location);
             var transfers = new List<(DefinitionTransferCandidate Candidate, JsonElement Value)>();
+            var budget = new DefinitionExpressionBudget();
             foreach (int id in selected)
             {
                 DefinitionTransferCandidate candidate = review.Candidates.Single(item => item.Id == id);
-                if (!TryTransferValue(candidate.Target, review.TargetOption, original, live, out JsonElement value, out _))
+                if (!TryTransferValue(candidate.Target, review.TargetOption, original, live, budget, out JsonElement value, out _))
                 {
                     RetireTransferReviews();
                     return new(false, "transfer-unavailable", InputRevision);
@@ -212,24 +215,37 @@ public sealed partial class DefinitionFormModel
         && review.DefinitionDigest == Definition.Digest;
 
     private bool TryTransferValue(DefinitionPath target, string? targetOption, AnswerSnapshot original,
-        DefinitionValidationResult live, out JsonElement value, out bool masking)
+        DefinitionValidationResult live, DefinitionExpressionBudget budget, out JsonElement value, out bool masking)
     {
         value = default;
         masking = true;
         if (!TryTransferMetadata(target, out DefinitionNode destination, out FieldSensitivity destinationSensitivity, out bool readOnly)
             || destination.PresentationMetadata.SuggestedSource is not { } suggestion || readOnly
-            || !TryTransferMetadata(suggestion.Location, out DefinitionNode source, out FieldSensitivity sourceSensitivity, out _)
-            || SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets
-                && (sourceSensitivity == FieldSensitivity.Secret || destinationSensitivity == FieldSensitivity.Secret))
+            || SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets && destinationSensitivity == FieldSensitivity.Secret)
             return false;
-        // Read custody is checked above, before touching the retained source answer.
-        if (suggestion.EvaluateEligibility(live, original) != true || HasTransferDraft(suggestion.Location)
-            || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(omission, suggestion.Location))
-            || !DefinitionDocumentEditing.TryRead(original.Values, suggestion.Location, out JsonElement supplied)
-            || supplied.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(supplied.GetString())
-            || !DefinitionValidator.ValueValid(source, supplied) || !DefinitionValidator.ValueValid(destination, supplied))
+        // Admission joins all guard, operand and ancestor floors into the target before any private read.
+        if (suggestion.EvaluateEligibility(live, original) != true) return false;
+        var inputs = new Dictionary<DefinitionPath, JsonElement>();
+        foreach (var path in suggestion.Expression?.References ?? [suggestion.Location])
+        {
+            if (!TryTransferMetadata(path, out DefinitionNode source, out _, out _) || HasTransferDraft(path)
+                || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(omission, path))
+                || !DefinitionDocumentEditing.TryRead(original.Values, path, out JsonElement operand)
+                || !DefinitionValidator.ValueValid(source, operand)) return false;
+            inputs.Add(path, operand);
+        }
+        JsonElement supplied;
+        try
+        {
+            supplied = suggestion.Expression is { } expr
+                ? JsonSerializer.SerializeToElement(expr.Evaluate(path => inputs[path], budget))
+                : inputs[suggestion.Location];
+        }
+        catch (DefinitionException) { return false; }
+        if (supplied.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(supplied.GetString())
+            || !DefinitionValidator.ValueValid(destination, supplied))
             return false;
-        masking = sourceSensitivity != FieldSensitivity.Public || destinationSensitivity != FieldSensitivity.Public;
+        masking = destinationSensitivity != FieldSensitivity.Public;
         try
         {
             JsonObject probe = JsonSerializer.SerializeToNode(original.Values)!.AsObject();

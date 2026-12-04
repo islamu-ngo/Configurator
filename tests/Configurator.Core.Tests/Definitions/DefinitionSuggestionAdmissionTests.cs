@@ -337,6 +337,38 @@ public sealed class DefinitionSuggestionAdmissionTests
         await Reject(() => Parse(runtime), "suggestion-sensitivity");
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PublicDestinationRequiresPublicGuard(bool direct)
+    {
+        JsonObject source = Source();
+        Properties(source)["gate"] = Properties(source)["source"]!.DeepClone();
+        Metadata(source, "target")["suggestedFrom"]!["when"] = JsonNode.Parse("""{"op":"exists","reference":{"scope":"root","path":"/gate"}}""");
+        var good = Compile(source);
+        JsonObject runtime = JsonNode.Parse(good.CanonicalBytes.Span)!.AsObject();
+        await Assert.That(Parse(runtime).Digest).IsEqualTo(good.Digest);
+        JsonObject doc = direct ? runtime : source;
+        Metadata(doc, "gate")["sensitivity"] = "secret";
+        string? refusal = null;
+        try { _ = direct ? Parse(doc) : Compile(doc); }
+        catch (DefinitionException ex) { refusal = ex.Code; }
+        await Assert.That(refusal).IsEqualTo("suggestion-sensitivity");
+    }
+
+    [Test]
+    public async Task ImplicitDestinationInheritsGuardFloorWithoutAnswers()
+    {
+        JsonObject source = Source();
+        Properties(source)["gate"] = Properties(source)["source"]!.DeepClone();
+        Metadata(source, "target")["suggestedFrom"]!["when"] = JsonNode.Parse("""{"op":"exists","reference":{"scope":"root","path":"/gate"}}""");
+        Metadata(source, "target").Remove("sensitivity");
+        Metadata(source, "gate")["sensitivity"] = "secret";
+        Definition definition = Compile(source);
+        await Assert.That(DefinitionSensitivityPolicy.SensitivityOf(definition.Configuration.Properties["target"]))
+            .IsEqualTo(FieldSensitivity.Secret);
+    }
+
     private static async Task Reject(Action action, string code)
     {
         try { action(); }

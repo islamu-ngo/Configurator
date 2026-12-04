@@ -91,13 +91,14 @@ public static class DefinitionArtifactComposer
         }
 
         internal DefinitionValidationResult Validation => _validation;
+        private readonly DefinitionExpressionBudget _expressions = new();
 
         internal DefinitionArtifactResult Compose(string artifactId, List<DefinitionDraftCompletion> completions)
             => DefinitionImportWork.CompleteSynchronously(
-                ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, null, _cancellationToken));
+                ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, null, _cancellationToken));
 
         internal ValueTask<DefinitionArtifactResult> ComposeAsync(string artifactId, List<DefinitionDraftCompletion> completions)
-            => ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, _yieldGate, _cancellationToken);
+            => ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, _yieldGate, _cancellationToken);
 
         internal bool IsEligible(string artifactId) => _validation.ConfigurationContext is not { } context
             || context.EligibleArtifactIds.Contains(artifactId, StringComparer.Ordinal);
@@ -107,7 +108,7 @@ public static class DefinitionArtifactComposer
 
     private static async ValueTask<DefinitionArtifactResult> ComposeValidatedAsync(Definition definition, string artifactId,
         long inputRevision, bool draft, List<DefinitionDraftCompletion> completions,
-        DefinitionValidationResult validation, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
+        DefinitionValidationResult validation, DefinitionExpressionBudget expressionBudget, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(artifactId);
         cancellationToken.ThrowIfCancellationRequested();
@@ -119,8 +120,13 @@ public static class DefinitionArtifactComposer
         Projection? projection = null;
         try
         {
+            // Restricted complete output uses supplied effective answers only. Refuse an
+            // undecided protected dependency before evaluating even an ancestor's when.
+            foreach (DefinitionPath path in artifact.SecretDependencies)
+                if (validation.IsPathUndecided(path) || !validation.TryGetEffectiveValue(path, out _))
+                    return new(null, [new(draft ? "draft-dependency-unresolved" : "expression-unavailable", "")]);
             projection = new Projection(definition, artifact, draft, completions, validation,
-                CompositionLimits.Default, yieldGate, cancellationToken);
+                CompositionLimits.Default, expressionBudget, yieldGate, cancellationToken);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
             ObservePreparation("ProjectionStarted");
 #endif
@@ -205,11 +211,13 @@ public static class DefinitionArtifactComposer
         private readonly IReadOnlySet<string> _unknown;
         private readonly HashSet<string> _activeRoots;
         private int _operations;
+        private readonly DefinitionExpressionBudget _expressions;
 
         internal Projection(Definition definition, ArtifactDefinition artifact, bool draft,
             List<DefinitionDraftCompletion> completions, DefinitionValidationResult validation,
-            CompositionLimits limits, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
+            CompositionLimits limits, DefinitionExpressionBudget expressionBudget, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
         {
+            _expressions = expressionBudget;
             _definition = definition;
             _artifact = artifact;
             _draft = draft;
@@ -256,6 +264,18 @@ public static class DefinitionArtifactComposer
 
             switch (projection.GetProperty("op").GetString())
             {
+                case "derive":
+                    var plan = _artifact.ExpressionAt(projection);
+                    foreach (DefinitionPath path in plan.References)
+                    {
+                        if (_validation.IsPathUndecided(path)) throw new DefinitionException("draft-dependency-unresolved");
+                        if (!_validation.TryGetEffectiveValue(path, out _)) return false;
+                    }
+                    string derived = plan.Evaluate(path => _validation.TryGetEffectiveValue(path, out var value)
+                        ? value : throw new DefinitionException("expression-unavailable"), _expressions);
+                    WritePendingPropertyName(writer, pendingPropertyName);
+                    writer.WriteStringValue(derived);
+                    return true;
                 case "omit":
                     return false;
                 case "literal":

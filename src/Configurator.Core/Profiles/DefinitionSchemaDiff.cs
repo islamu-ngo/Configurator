@@ -29,7 +29,7 @@ public static class DefinitionSchemaDiff
             Check(["if", "then", "else"], DefinitionSchemaChange.Activation);
             Check(["format", "uniqueItems"], DefinitionSchemaChange.OtherConstraint);
             Check(["dependentRequired", "readOnly", "writeOnly"], DefinitionSchemaChange.OtherConstraint);
-            foreach (string keyword in new[] { "notBlank", "readOnly", "acquisition", "initialValue" })
+            foreach (string keyword in new[] { "notBlank", "readOnly", "acquisition", "initialValue", "suggestedFrom" })
                 if (!Same(Extension(before), Extension(after), keyword)) Add(DefinitionSchemaChange.OtherConstraint);
             foreach (string keyword in new[] { "applicableWhen", "requiredWhen" })
                 if (!Same(Extension(before), Extension(after), keyword)) Add(DefinitionSchemaChange.Activation);

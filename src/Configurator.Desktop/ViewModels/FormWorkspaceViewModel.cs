@@ -140,7 +140,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
                             ?? PresentationStrings.Get("TransferUnavailable", form.Locale)
                     : string.Empty,
                 () => _transferReview == review && Form is { } form
-                    ? (form.GetEditorPresentation(candidate.Source)?.DisplayLabel ?? candidate.SourceTitle) + " → " +
+                    ? ((candidate.Source is { } source ? form.GetEditorPresentation(source)?.DisplayLabel : null) ?? candidate.SourceTitle) + " → " +
                         (form.GetEditorPresentation(candidate.Target)?.DisplayLabel ?? candidate.TargetTitle) +
                         (candidate.DestinationProvided ? " — " + PresentationStrings.Get("TransferOverwrite", form.Locale) : string.Empty)
                     : string.Empty))

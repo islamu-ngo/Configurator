@@ -38,6 +38,7 @@ internal sealed class DefinitionImportProjection
         ArtifactDefinition? artifact = definition.Artifacts.FirstOrDefault(item => item.Id == artifactId);
         if (artifact is null || artifact.Format is not (DefinitionArtifactFormat.Json or DefinitionArtifactFormat.Yaml or DefinitionArtifactFormat.Dotenv)) return (null, code);
         code = "inverse-unsupported";
+        if (artifact.HasExpressions) return (null, code);
         bool ambiguous = false;
         var contextValues = new Dictionary<DefinitionPath, JsonElement>();
         var assignments = new AssignmentScope();

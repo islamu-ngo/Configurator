@@ -168,6 +168,7 @@ public static class DefinitionSchema
                 }
             }, "scope", "path"),
             ["projection"] = Projection(),
+            ["expression"] = Expression(),
             ["predicate"] = Predicate(source)
         };
         schema["allOf"] = JsonNode.Parse("""
@@ -387,11 +388,11 @@ public static class DefinitionSchema
                 "Public value prepared when the answer is absent. It never supplies a protected member; an object may "
                 + "open with absent required members, which become operator obligations."),
             ["suggestedValue"] = Describe(new JsonObject(), "Public value offered to the operator but never applied automatically."),
-            ["suggestedFrom"] = Closed(new JsonObject
+            ["suggestedFrom"] = new JsonObject { ["oneOf"] = new JsonArray(Closed(new JsonObject
             {
                 ["pointer"] = Pointer(),
                 ["when"] = Ref("predicate")
-            }, "pointer"),
+            }, "pointer"), Closed(new JsonObject { ["expression"] = Ref("expression"), ["when"] = Ref("predicate") }, "expression")) },
             ["notBlank"] = Describe(new JsonObject { ["type"] = "boolean" }, "Rejects whitespace-only text."),
             ["startsWith"] = Describe(Affix(), "Requires this exact ordinal string prefix."),
             ["endsWith"] = Describe(Affix(), "Requires this exact ordinal string suffix."),
@@ -482,6 +483,25 @@ public static class DefinitionSchema
         return extension;
     }
 
+    private static JsonObject Expression()
+    {
+        var choices = new JsonArray();
+        foreach (string op in new[] { "literal", "ref", "concat", "lower", "upper", "slug", "url-host", "url-origin" })
+        {
+            var members = new JsonObject { ["op"] = new JsonObject { ["const"] = op } };
+            string key = op switch { "literal" => "value", "ref" => "reference", _ => "operands" };
+            members[key] = op switch
+            {
+                "literal" => new JsonObject { ["type"] = new JsonArray("string", "boolean", "number") },
+                "ref" => Closed(new JsonObject { ["scope"] = Choice("root"), ["path"] = Pointer() }, "path", "scope"),
+                _ => new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = op == "concat" ? 16 : 1,
+                    ["items"] = Ref("expression") }
+            };
+            choices.Add(Closed(members, "op", key));
+        }
+        return new JsonObject { ["oneOf"] = choices };
+    }
+
     private static JsonObject Projection()
     {
         var alternatives = new JsonArray();
@@ -490,6 +510,7 @@ public static class DefinitionSchema
             var properties = new JsonObject { ["op"] = new JsonObject { ["const"] = op } };
             var required = new List<string> { "op" };
             if (op == "literal") { properties["value"] = new JsonObject(); required.Add("value"); }
+            if (op == "derive") { properties["expression"] = Ref("expression"); required.Add("expression"); }
             if (op is "copy" or "repeat") { properties["reference"] = Ref("reference"); required.Add("reference"); }
             if (op == "repeat") { properties["item"] = Ref("projection"); required.Add("item"); }
             if (op == "object")

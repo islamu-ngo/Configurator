@@ -211,8 +211,8 @@ members, invalid UTF-8, unpaired surrogates and malformed pointer escapes reject
 
 ### Sensitivity and public metadata
 
-`x-configurator.suggestedFrom` declares an inert scalar link with required
-`pointer` and optional `when`. No other members are accepted, and it cannot
+`x-configurator.suggestedFrom` declares an inert suggestion with exactly one
+of `pointer` or `expression`, and optional `when`. No other members are accepted, and it cannot
 coexist with `suggestedValue`. Source predicates may be named or inline;
 runtime definitions contain lowered ASTs. Presence derives
 `values.suggested-from` exactly.
@@ -226,6 +226,19 @@ endpoints, overlapping paths, cycles and reduced effective sensitivity reject.
 Unknown formats remain runtime annotations; unsupported `pattern` still rejects.
 Use a single collected field with `copy` projections for truly shared facts.
 Suggestion links express independently editable facts and supply no answer.
+
+For example, `{"op":"derive","expression":{"op":"upper","operands":[{"op":"ref","reference":{"scope":"root","path":"/region"}}]}}`
+writes the uppercase region to an output, without changing its answer. The same
+`expression` on a suggestion supplies a candidate only for explicit adoption.
+Use `literal` with a scalar `value`, or `ref` with a statically named root
+reference. `concat` accepts up to 16 scalar operands; `lower`, `upper`, `slug`,
+`url-host` and `url-origin` take one text operand. The root result must be text.
+Slug uses ASCII letters and digits and collapses separators to hyphens; URL
+operations accept only absolute hierarchical URLs without credentials.
+Limit each expression to 32 nodes, depth 8, and each intermediate/result to
+8,192 UTF-8 bytes. Data and guard dependencies inherit their ancestors’ protection;
+an implicitly classified destination is raised, and a declared weaker sink rejects.
+An output containing a derivation is not an import mapping.
 
 Definitions, examples, titles and choices are public. Never embed private answers.
 Private ancestors prevent public descendants from admitting private literal

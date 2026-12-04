@@ -4,7 +4,7 @@ using Configurator.Core;
 using Configurator.Core.Definitions;
 
 /// <summary>Public schema coordinates and presence facts only; no retained answer or value reader.</summary>
-public sealed record DefinitionTransferCandidate(int Id, DefinitionPath Source, DefinitionPath Target,
+public sealed record DefinitionTransferCandidate(int Id, DefinitionPath? Source, DefinitionPath Target,
     string SourceTitle, string TargetTitle, bool RequiresMasking, bool DestinationProvided, bool SelectedByDefault);
 
 /// <summary>An immutable, value-free review bound to one form lifecycle and exact answer revision.</summary>

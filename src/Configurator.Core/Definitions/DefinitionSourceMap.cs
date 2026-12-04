@@ -134,7 +134,7 @@ public sealed class DefinitionSourceMap
                     FixedMembers(memberPath, metadata, MetadataMembers);
                     if (metadata.Entries.TryGetValue("suggestedFrom", out CompositionNode? suggestedFrom)
                         && suggestedFrom is CompositionMap suggestion)
-                        FixedMembers(memberPath + "/suggestedFrom", suggestion, ["pointer", "when"]);
+                        FixedMembers(memberPath + "/suggestedFrom", suggestion, ["pointer", "expression", "when"]);
                     if (metadata.Entries.TryGetValue("urlOptions", out CompositionNode? urlOptions) && urlOptions is CompositionMap url)
                         FixedMembers(memberPath + "/urlOptions", url, ["allowedSchemes", "noTrailingSlash", "allowNoHost"]);
                     if (metadata.Entries.TryGetValue("secret", out CompositionNode? secret) && secret is CompositionMap policy)

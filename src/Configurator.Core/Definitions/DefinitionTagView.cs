@@ -80,7 +80,8 @@ public static class DefinitionTagView
             foreach (JsonElement condition in DefinitionValidator.NodeConditions(node)) IncludeCondition(condition);
             if (node.PresentationMetadata.SuggestedSource is { } source)
             {
-                IncludePath(source.Location);
+                if (source.RetainedLocation is { } retained) IncludePath(retained);
+                else foreach (var path in source.Expression!.References) IncludePath(path);
                 if (source.When is { } when) IncludeCondition(when);
             }
             foreach (DefinitionConstraint constraint in node.Constraints)

@@ -95,12 +95,21 @@ public sealed class DefinitionEditableProjection
             DefinitionEditableCoverageKind Kind)>();
         JsonElement projection = artifact.Projection;
         CollectProjectionConditions(projection);
+        if (artifact.HasExpressions && !PublicGuard(projection)) return Result();
         bool? artifactActive = Active(projection);
         foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
         {
             cancellationToken.ThrowIfCancellationRequested();
             JsonElement operation = member.Value;
             string op = operation.GetProperty("op").GetString()!;
+            // A non-invertible string is not an edit route. Do not query its
+            // guard even to distinguish inactive from read-only coverage.
+            if (op == "derive" || artifact.HasExpressions && !PublicGuard(operation))
+            {
+                candidates.Add((member.Name, null, null, op == "derive"
+                    ? DefinitionEditableCoverageKind.ReadOnly : DefinitionEditableCoverageKind.Protected));
+                continue;
+            }
             DefinitionPath? path = null;
             DefinitionNode? schema = null;
             DefinitionEditableCoverageKind kind = op is "literal" or "omit"
@@ -174,6 +183,31 @@ public sealed class DefinitionEditableProjection
 
         DefinitionEditableProjection Result() => new(definition, artifactId, answers.InputRevision, coverage, schemas, controllers);
 
+        bool PublicGuard(JsonElement operation)
+        {
+            if (!operation.TryGetProperty("when", out var guard)) return true;
+            var pending = new Queue<JsonElement>();
+            var checkedPaths = new HashSet<DefinitionPath>();
+            pending.Enqueue(guard);
+            while (pending.TryDequeue(out var predicate))
+                foreach (var reference in DefinitionValidator.EnumerateConditionReferences(predicate))
+                {
+                    if (!reference.GetProperty("scope").ValueEquals("root")) return false;
+                    var path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
+                    if (!checkedPaths.Add(path)) continue;
+                    var node = DefinitionImportProjection.SourceNode(definition.Configuration, path, out _, out bool publicPath);
+                    if (!publicPath || node is null || node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
+                        return false;
+                    var ancestor = definition.Configuration;
+                    foreach (string segment in path.Segments)
+                    {
+                        if (!ancestor.Properties.TryGetValue(segment, out ancestor!)) return false;
+                        foreach (var condition in DefinitionValidator.NodeConditions(ancestor)) pending.Enqueue(condition);
+                    }
+                }
+            return true;
+        }
+
         bool? Active(JsonElement operation) => operation.TryGetProperty("when", out JsonElement condition)
             ? DefinitionValidator.EvaluateCondition(condition, validation.Values, unknown,
                 deferredLocations: validation.DeferredLocations, unresolvedLocations: validation.UndecidedLocations) : true;
@@ -204,14 +238,11 @@ public sealed class DefinitionEditableProjection
         void CollectReferences(JsonElement condition)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (condition.TryGetProperty("operands", out JsonElement operands))
+            foreach (var reference in DefinitionValidator.EnumerateConditionReferences(condition))
             {
-                foreach (JsonElement operand in operands.EnumerateArray()) CollectReferences(operand);
-            }
-            else if (condition.GetProperty("reference").GetProperty("scope").GetString() == "root")
-            {
-                DefinitionPath path = DefinitionPath.Parse(condition.GetProperty("reference").GetProperty("path").GetString()!);
-                if (!controllers.Add(path)) return;
+                if (!reference.GetProperty("scope").ValueEquals("root")) continue;
+                DefinitionPath path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
+                if (!controllers.Add(path)) continue;
                 // A controller's own applicability can change the captured scope too.
                 for (int count = 0; count <= path.Segments.Count; count++)
                 {

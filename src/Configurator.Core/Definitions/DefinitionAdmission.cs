@@ -107,50 +107,116 @@ internal static partial class DefinitionAdmission
                 pending.Push((current.Node.Variants[index], null,
                     current.SchemaPath + "/oneOf/" + index.ToString(CultureInfo.InvariantCulture), sensitivity));
         }
-        var edges = new Dictionary<string, string>(StringComparer.Ordinal);
+        var edges = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var paths = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var link in links)
         {
             try
             {
                 DefinitionSuggestedSource suggestion = link.Node.PresentationMetadata.SuggestedSource!;
-                string sourceLocation = suggestion.Location.ToPointer();
-                if (link.Location is not { Length: > 0 } destination || sourceLocation.Length == 0
-                    || !endpoints.TryGetValue(sourceLocation, out var source)
-                    || source.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
-                    || link.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
-                    || sourceLocation == destination
-                    || sourceLocation.StartsWith(destination + "/", StringComparison.Ordinal)
-                    || destination.StartsWith(sourceLocation + "/", StringComparison.Ordinal))
+                if (link.Location is not { Length: > 0 } destination
+                    || link.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
                     throw new DefinitionException("suggestion-endpoint");
-                if (source.Node.Secret?.Generation is not null || link.Node.Secret?.Generation is not null
-                    || source.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local
-                    || link.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
+                var inputs = new HashSet<string>(StringComparer.Ordinal);
+                foreach (DefinitionPath path in suggestion.Expression?.References ?? [suggestion.Location])
+                {
+                    string read = path.ToPointer();
+                    if (read.Length == 0 || !endpoints.TryGetValue(read, out var source)
+                        || source.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
+                        || read == destination || read.StartsWith(destination + "/", StringComparison.Ordinal)
+                        || destination.StartsWith(read + "/", StringComparison.Ordinal))
+                        throw new DefinitionException("suggestion-endpoint");
+                    if (source.Node.Secret?.Generation is not null || source.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
+                        throw new DefinitionException("suggestion-generated");
+                    if (link.Node.Secret?.Generation is not null || link.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
+                        throw new DefinitionException("suggestion-generated");
+                    if (suggestion.RetainedLocation is not null && !SuggestionCompatible(source.Node, link.Node))
+                        throw new DefinitionException("suggestion-incompatible");
+                    inputs.Add(read);
+                }
+                if (link.Node.Secret?.Generation is not null || link.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
                     throw new DefinitionException("suggestion-generated");
-                if (source.Sensitivity > endpoints[destination].Sensitivity)
-                    throw new DefinitionException("suggestion-sensitivity");
+                if (suggestion.Expression is { } expression)
+                {
+                    if (link.Node.Type != DefinitionNodeType.Text) throw new DefinitionException("suggestion-incompatible");
+                    expression.Bind(root);
+                }
                 if (suggestion.When is { } condition) ValidateCondition(condition, root, capabilities);
-                if (!SuggestionCompatible(source.Node, link.Node))
-                    throw new DefinitionException("suggestion-incompatible");
-                edges.Add(destination, sourceLocation);
+                if (suggestion.When is { } guard)
+                    foreach (DefinitionPath path in DefinitionValidator.ConditionReferencePaths(guard, "root"))
+                        inputs.Add(path.ToPointer());
+                edges.Add(destination, inputs);
                 paths.Add(destination, link.SchemaPath);
             }
             catch (DefinitionException exception) { throw exception.AtSchemaPath(link.SchemaPath); }
         }
-        // Each destination has at most one edge. Mark each chain once, including disconnected components.
-        var finished = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string start in edges.Keys)
+        if (edges.Count == 0) return;
+        var budget = new CompositionBudget(CompositionLimits.Default);
+        var uses = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ready = new Queue<string>();
+        foreach (var (target, inputs) in edges)
         {
-            var visiting = new HashSet<string>(StringComparer.Ordinal);
-            string current = start;
-            while (!finished.Contains(current) && edges.TryGetValue(current, out string? next))
+            try
             {
-                if (!visiting.Add(current))
-                    throw new DefinitionException("suggestion-cycle").AtSchemaPath(paths[current]);
-                current = next;
+                var pendingReads = new Queue<string>(inputs.Append(target));
+                var explored = new HashSet<string>(StringComparer.Ordinal);
+                while (pendingReads.TryDequeue(out string? path))
+                {
+                    if (!explored.Add(path)) continue;
+                    budget.ParserEvent();
+                    // A suggestion may not depend on dynamically addressed data whose complete
+                    // custody cannot be proved from the fixed schema coordinates.
+                    if (!endpoints.TryGetValue(path, out var read))
+                        throw new DefinitionException("suggestion-endpoint");
+                    if (read.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
+                        throw new DefinitionException("suggestion-endpoint");
+                    for (string ancestor = path; ancestor.Length != 0; ancestor = ancestor[..ancestor.LastIndexOf('/')])
+                    {
+                        budget.ParserEvent();
+                        foreach (JsonElement condition in DefinitionValidator.NodeConditions(endpoints[ancestor].Node))
+                            foreach (DefinitionPath control in DefinitionValidator.ConditionReferencePaths(condition, "root"))
+                            {
+                                budget.ParserEvent();
+                                inputs.Add(control.ToPointer());
+                                pendingReads.Enqueue(control.ToPointer());
+                            }
+                    }
+                    if (read.Node.Secret?.Generation is not null || read.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
+                        throw new DefinitionException("suggestion-generated");
+                }
+                int count = 0;
+                foreach (string read in inputs.Where(edges.ContainsKey))
+                {
+                    if (!uses.TryGetValue(read, out var consumers)) uses.Add(read, consumers = []);
+                    consumers.Add(target);
+                    count++;
+                }
+                counts.Add(target, count);
+                if (count == 0) ready.Enqueue(target);
             }
-            finished.UnionWith(visiting);
+            catch (DefinitionException exception) { throw exception.AtSchemaPath(paths[target]); }
         }
+        while (ready.TryDequeue(out string? target))
+        {
+            var destination = endpoints[target];
+            var floor = FieldSensitivity.Public;
+            foreach (string path in edges[target])
+            {
+                var input = endpoints[path];
+                floor = (FieldSensitivity)Math.Max((int)floor,
+                    Math.Max((int)input.Sensitivity, (int)DefinitionSensitivityPolicy.SensitivityOf(input.Node)));
+            }
+            if (floor > destination.Sensitivity &&
+                destination.Node.Keywords.GetProperty("x-configurator").TryGetProperty("sensitivity", out _))
+                throw new DefinitionException("suggestion-sensitivity").AtSchemaPath(paths[target]);
+            destination.Node.PresentationMetadata.SuggestedSource!.DependencyFloor = floor;
+            counts.Remove(target);
+            if (uses.TryGetValue(target, out var consumers))
+                foreach (string consumer in consumers)
+                    if (--counts[consumer] == 0) ready.Enqueue(consumer);
+        }
+        if (counts.Count != 0) throw new DefinitionException("suggestion-cycle").AtSchemaPath(paths[counts.Keys.First()]);
     }
 
     private static bool SuggestionCompatible(DefinitionNode source, DefinitionNode destination)
@@ -441,6 +507,7 @@ internal static partial class DefinitionAdmission
         string[] members = op switch
         {
             "literal" => ["op", "value"],
+            "derive" => ["op", "expression"],
             "copy" => ["op", "reference"],
             "omit" or "index" => ["op"],
             "object" => ["op", "members"],
@@ -453,6 +520,10 @@ internal static partial class DefinitionAdmission
         capabilities.Add("projection." + op);
         switch (op)
         {
+            case "derive":
+                DefinitionStringExpression.Read(projection.GetProperty("expression")).Bind(root);
+                capabilities.Add("values.expression");
+                break;
             case "literal": _ = projection.GetProperty("value"); break;
             case "copy": _ = Reference(projection.GetProperty("reference"), root, item); break;
             case "index": if (item is null) throw new DefinitionException("index-context"); break;
@@ -508,6 +579,7 @@ internal static partial class DefinitionAdmission
             JsonElement value = member.Value;
             switch (value.GetProperty("op").GetString())
             {
+                case "derive": break;
                 case "omit": break;
                 case "copy":
                     DefinitionNode source = Reference(value.GetProperty("reference"), root, null);
@@ -543,6 +615,7 @@ internal static partial class DefinitionAdmission
 
         bool TextResult(JsonElement value, DefinitionNode? item) => value.GetProperty("op").GetString() switch
         {
+            "derive" => true,
             "omit" => true,
             "literal" => value.GetProperty("value").ValueKind == JsonValueKind.String,
             "copy" => Reference(value.GetProperty("reference"), root, item)

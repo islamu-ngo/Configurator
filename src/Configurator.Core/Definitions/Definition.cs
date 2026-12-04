@@ -22,7 +22,7 @@ public sealed class Definition
         Fields = Array.AsReadOnly(configuration.OrderedPropertyNames.Select(name => new FieldDefinition(
             name, configuration.Properties[name], configuration.Required.Contains(name, StringComparer.Ordinal), inherited)).ToArray());
         Artifacts = Array.AsReadOnly(document.GetProperty("artifacts").EnumerateArray()
-            .Select(item => new ArtifactDefinition(item)).ToArray());
+            .Select(item => new ArtifactDefinition(item, configuration)).ToArray());
         _outputReach = new(() => new DefinitionOutputReachIndex(Artifacts));
         ScopeIndex = new DefinitionScopeIndex(Artifacts);
         ApplicationVersions = Strings("applicationVersions");

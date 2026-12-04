@@ -1461,7 +1461,12 @@
               "schema.urlOptions",
               "schema.isoDate",
               "schema.isoDateTime",
-              "schema.ianaTimezone"
+              "schema.ianaTimezone",
+              "values.initial",
+              "values.suggested",
+              "values.suggested-from",
+              "values.expression",
+              "projection.derive"
             ]
           }
         },
@@ -1692,7 +1697,12 @@
               "schema.urlOptions",
               "schema.isoDate",
               "schema.isoDateTime",
-              "schema.ianaTimezone"
+              "schema.ianaTimezone",
+              "values.initial",
+              "values.suggested",
+              "values.suggested-from",
+              "values.expression",
+              "projection.derive"
             ]
           }
         }
@@ -1882,7 +1892,12 @@
               "schema.urlOptions",
               "schema.isoDate",
               "schema.isoDateTime",
-              "schema.ianaTimezone"
+              "schema.ianaTimezone",
+              "values.initial",
+              "values.suggested",
+              "values.suggested-from",
+              "values.expression",
+              "projection.derive"
             ]
           }
         },

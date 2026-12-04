@@ -1185,20 +1185,39 @@
               "description": "Public value offered to the operator but never applied automatically."
             },
             "suggestedFrom": {
-              "type": "object",
-              "properties": {
-                "pointer": {
-                  "type": "string",
-                  "maxLength": 65536,
-                  "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "pointer": {
+                      "type": "string",
+                      "maxLength": 65536,
+                      "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+                    },
+                    "when": {
+                      "$ref": "#/$defs/predicate"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "pointer"
+                  ]
                 },
-                "when": {
-                  "$ref": "#/$defs/predicate"
+                {
+                  "type": "object",
+                  "properties": {
+                    "expression": {
+                      "$ref": "#/$defs/expression"
+                    },
+                    "when": {
+                      "$ref": "#/$defs/predicate"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "expression"
+                  ]
                 }
-              },
-              "additionalProperties": false,
-              "required": [
-                "pointer"
               ]
             },
             "notBlank": {
@@ -4596,6 +4615,209 @@
             "op",
             "reference",
             "item"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "derive"
+            },
+            "expression": {
+              "$ref": "#/$defs/expression"
+            },
+            "when": {
+              "$ref": "#/$defs/predicate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "expression"
+          ]
+        }
+      ]
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "boolean",
+                "number"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "ref"
+            },
+            "reference": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "root"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 65536,
+                  "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "scope"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "reference"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "concat"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "lower"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "upper"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "slug"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "url-host"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "url-origin"
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "operands"
           ]
         }
       ]

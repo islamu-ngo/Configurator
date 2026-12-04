@@ -80,18 +80,11 @@ public sealed class DefinitionOutputReachIndex
         switch (projection.GetProperty("op").GetString())
         {
             case "copy":
-                Builder target = root;
-                foreach (string? segment in Resolve(projection.GetProperty("reference"), itemPath))
-                {
-                    if (segment is null) target = target.AnyItem ??= new Builder();
-                    else
-                    {
-                        if (!target.Children.TryGetValue(segment, out Builder? child))
-                            target.Children.Add(segment, child = new Builder());
-                        target = child;
-                    }
-                }
-                target.Routes.Add(new(artifact, outputKeys, conditional ? DefinitionOutputReach.Conditional : DefinitionOutputReach.Always));
+                AddRoute(Resolve(projection.GetProperty("reference"), itemPath));
+                break;
+            case "derive":
+                foreach (var path in DefinitionStringExpression.Read(projection.GetProperty("expression")).References)
+                    AddRoute(path.Segments);
                 break;
             case "object":
                 foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
@@ -108,6 +101,22 @@ public sealed class DefinitionOutputReachIndex
                 break;
             case "omit" or "literal" or "index":
                 break;
+        }
+
+        void AddRoute(IEnumerable<string?> segments)
+        {
+            Builder target = root;
+            foreach (string? segment in segments)
+            {
+                if (segment is null) target = target.AnyItem ??= new Builder();
+                else
+                {
+                    if (!target.Children.TryGetValue(segment, out Builder? child))
+                        target.Children.Add(segment, child = new Builder());
+                    target = child;
+                }
+            }
+            target.Routes.Add(new(artifact, outputKeys, conditional ? DefinitionOutputReach.Conditional : DefinitionOutputReach.Always));
         }
     }
 

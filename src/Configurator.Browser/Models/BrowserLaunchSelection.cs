@@ -19,6 +19,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
         "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef", "schema.multipleOf",
         "schema.uniqueItems", "schema.secret", "schema.literalAffixes", "schema.urlOptions",
         "schema.isoDate", "schema.isoDateTime", "schema.ianaTimezone",
+        "values.initial", "values.suggested", "values.suggested-from", "values.expression", "projection.derive",
         "presentation.next-actions", "presentation.tags",
         "deployment.scope", "environment.docker-run", "environment.compose"
     }.ToFrozenSet(StringComparer.Ordinal);

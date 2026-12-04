@@ -1,0 +1,30 @@
+Change-Id: CHG-01M8Y200QA1HPMQNANZ3S42TE2
+Title: "Derive bounded strings without lowering secret protection"
+Type: feat
+Scope: output
+Summary: "Suggestions and projections can combine declared fields without dropping the protection of an input or a guard."
+Group: env-schema-output
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/CORE_DEFINITION_CONTRACT.md
+    Disposition: mitigated
+    Detail: "Both the operands and the condition of a derived suggestion contribute to its protection. A more public destination cannot disclose whether a protected condition matched."
+  Migration:
+    Reference: docs/internal/CORE_DEFINITION_CONTRACT.md
+    Disposition: documented
+    Detail: "If admission rejects a suggestion whose condition reads protected data, raise the destination's protection or remove that dependency. Do not mark the input public to bypass the check."
+  Configuration:
+    Reference: docs/public/definition-reference.md
+    Disposition: documented
+    Detail: "Declare a bounded string expression for a suggestion or output; a derived output is not an inverse mapping back to its inputs."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/definition-reference.md
+    Disposition: documented
+    Detail: "Previewing a suggestion does not apply it. Adoption is explicit, and a retired preparation cannot authorize an export."

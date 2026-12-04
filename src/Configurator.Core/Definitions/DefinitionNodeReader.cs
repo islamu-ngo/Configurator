@@ -159,8 +159,11 @@ internal static class DefinitionNodeReader
             {
                 if (extension.TryGetProperty("suggestedValue", out _))
                     throw new DefinitionException("suggestion-conflict");
-                Only(suggestedFrom, "pointer", "when");
-                _ = DefinitionPath.Parse(suggestedFrom.GetProperty("pointer").GetString()!);
+                Only(suggestedFrom, "pointer", "expression", "when");
+                if (suggestedFrom.TryGetProperty("pointer", out JsonElement p) == suggestedFrom.TryGetProperty("expression", out _))
+                    throw new DefinitionException("suggestion-endpoint");
+                if (p.ValueKind != JsonValueKind.Undefined) _ = DefinitionPath.Parse(p.GetString()!);
+                else capabilities.Add("values.expression");
                 capabilities.Add("values.suggested-from");
             }
             if (extension.TryGetProperty("sensitivity", out var declared))

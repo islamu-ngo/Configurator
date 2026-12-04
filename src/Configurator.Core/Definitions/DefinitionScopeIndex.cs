@@ -30,6 +30,10 @@ internal sealed class DefinitionScopeIndex
             if (node.TryGetProperty("when", out var condition)) Predicate(condition, item);
             switch (node.GetProperty("op").GetString())
             {
+                case "derive":
+                    foreach (var path in DefinitionStringExpression.Read(node.GetProperty("expression")).References)
+                        references.Add(new(Array.AsReadOnly(path.Segments.Select(key => new DefinitionScopeSegment(key)).ToArray()), true));
+                    break;
                 case "copy":
                     references.Add(new(Reference(node.GetProperty("reference"), item), true));
                     break;
@@ -51,7 +55,9 @@ internal sealed class DefinitionScopeIndex
         {
             if (condition.TryGetProperty("operands", out var operands))
                 foreach (JsonElement operand in operands.EnumerateArray()) Predicate(operand, item);
-            else references.Add(new(Reference(condition.GetProperty("reference"), item), true));
+            else
+                foreach (var reference in DefinitionValidator.EnumerateConditionReferences(condition))
+                    references.Add(new(Reference(reference, item), true));
         }
 
         static ReadOnlyCollection<DefinitionScopeSegment> Reference(JsonElement reference, IReadOnlyList<DefinitionScopeSegment> item)

@@ -243,9 +243,9 @@ pointer (or up to eight pointers forming a composite key) through required objec
 properties to a non-null string. Effective
 container sensitivity includes inherited floors and protected descendants.
 
-`suggestedFrom` is closed to required `pointer` and optional `when`, and conflicts
+`suggestedFrom` is closed to exactly one of `pointer` and `expression`, optional `when`, and conflicts
 with `suggestedValue`. `DefinitionFieldPresentationMetadata.SuggestedSource`
-publishes immutable `DefinitionSuggestedSource.Location` (`DefinitionPath`),
+publishes a retained location for pointer links, or a bounded string plan for expressions,
 cloned nullable `When` (`JsonElement`) and three-valued
 `EvaluateEligibility(DefinitionValidationResult, AnswerSnapshot)`. This evaluates
 the condition over supplied retained answers, including inactive branches,
@@ -254,6 +254,21 @@ It preserves unresolved/deferred validation guards and treats omitted
 locations as uncertain. The caller checks custody before evaluation.
 It does not adopt any answer. Named source predicates
 lower at `when`; runtime admission validates only the ordinary AST.
+
+Guard references (including comparisons' second operands), ancestor floors and
+intermediate suggestion targets participate in floor resolution before eligibility
+testing. The resolved floor feeds the existing field, answer-schema and retirement
+policy; it is not answer state and does not change canonical bytes. A derived
+projection and a form suggestion use the same string evaluator but different
+read authorities: validated effective values versus explicitly retained operands.
+Projection never assigns answers. Full inverse import refuses a derived artifact.
+The partial dotenv editor keeps safe, unambiguous scalar copy siblings; a derived
+member is never editable and its guard is not evaluated to expose its status.
+New plans currently bind statically named root leaves only;
+derivations nested in repeats refuse rather than infer an item floor. Bounded
+expression nodes consume per-operation work and cumulative UTF-8 byte allowance.
+`values.expression` marks expression semantics and `projection.derive` marks the
+projection operation. Legacy direct-copy draft placeholders are not derived inputs.
 
 Both endpoints resolve through static object properties to scalar leaves.
 Root/container, dynamic/map/sequence/variant endpoints and overlapping paths

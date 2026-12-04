@@ -8,12 +8,17 @@ public sealed record DefinitionSuggestedSource
 {
     internal DefinitionSuggestedSource(JsonElement data)
     {
-        Location = DefinitionPath.Parse(data.GetProperty("pointer").GetString()!);
+        if (data.TryGetProperty("pointer", out var pointer)) RetainedLocation = DefinitionPath.Parse(pointer.GetString()!);
+        else Expression = DefinitionStringExpression.Read(data.GetProperty("expression"));
         When = data.TryGetProperty("when", out JsonElement condition) ? condition.Clone() : null;
     }
 
-    public DefinitionPath Location { get; }
+    public DefinitionPath Location => RetainedLocation ?? throw new InvalidOperationException("suggestion-not-pointer");
+    public DefinitionPath? RetainedLocation { get; }
+    public DefinitionStringExpression? Expression { get; }
     public JsonElement? When { get; }
+    // Set only during admission, before the schema is published or FieldDefinition snapshots its floor.
+    internal FieldSensitivity DependencyFloor { get; set; }
 
     /// <summary>Evaluates eligibility over retained answers, including inactive branches, while preserving undecided-value guards.</summary>
     public bool? EvaluateEligibility(DefinitionValidationResult validation, AnswerSnapshot retainedAnswers)
