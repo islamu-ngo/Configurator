@@ -9,9 +9,9 @@
 
 ## Ownership and flow
 
-`BuildDefinitionStore.cs` is a native file-based .NET tool referencing Core only.
-It parses one root-confined JSON or YAML source through
-`DefinitionAuthoringCodec` and `DefinitionAuthoringCompiler`, admits historical
+`BuildDefinitionStore.cs` is a native file-based .NET tool. Core owns the
+single-document compiler; native Artifacts captures, compiles and rechecks the
+explicitly declared files of a multi-file authoring project. The tool admits historical
 current JSON releases through `DefinitionCodec`, verifies project application/family agreement and uses
 `DefinitionRegistry` for global same-revision conflicts. It then derives a
 deterministic index and canonical public snapshots. Core does not depend on
@@ -20,7 +20,12 @@ or replace canonical admission.
 
 The input root may be another checkout. Each immediate project folder contains
 exactly one `configurator.json`, `configurator.yaml` or `configurator.yml`,
-optional `curation.json`, and generated `releases/<revision>.json`. A root
+optional `curation.json`, and generated `releases/<revision>.json`. A multi-file
+project may additionally contain only files reached through declared `./…`
+includes relative to that project folder, and their parent directories.
+`curation.json` and `releases/` are reserved at the project root even when
+spelled with different case. Multi-file capture requires a supported Linux
+filesystem; a single authoring document does not use this capture path. A root
 `README.md` is allowed. Root and descendant symlinks,
 escaping/absolute paths, undeclared files, duplicate members, unknown members and
 duplicate IDs reject. Files are read with a bounded stream rather than trusted
@@ -101,6 +106,16 @@ defaults to `schemas/definition-store-curation.schema.json`; `--schema <path>`
 selects another schema destination. The schema is separate from published data.
 No timestamps, local paths, answers or publication receipts appear in output.
 
+For changed output, choose a **new path** under an unserved, operator-owned
+staging parent. An existing byte-current destination is a no-op; the builder
+never updates a stale destination in place. It writes the complete package to
+a private sibling and moves it into the new path only after the package and
+auxiliary outputs are ready. Deployment is separate: verify with `--check`
+and activate the complete package using the deployment owner's promotion
+mechanism, never a sequential copy over served files. An interruption can
+leave a staging sibling or completed auxiliary writes; it does not mutate the
+old served package. There is no cross-filesystem or multi-output transaction.
+
 Historical files must match the source's application/family identity. Reusing
 an admitted revision with changed canonical content rejects, as does assigning
 one family to several store projects. Revision advancement belongs to the
@@ -111,7 +126,9 @@ and its public canonical snapshots. It admits bounded, unlinked files, checks
 the closed index member vocabulary, positive revisions, exact snapshot paths,
 digests, canonical bytes, complete file inventory and family/application/project bindings, then requires
 every historical snapshot to survive unchanged in the candidate output. The
-baseline cannot overlap input, output or schema destinations. Baseline metadata
+optional conformance record follows the existing curation rules and must name
+an admitted snapshot digest in that baseline project. It grants no authority.
+The baseline cannot overlap input, output or schema destinations. Baseline metadata
 does not replace current source metadata. `--require-baseline` rejects omission;
 local packaging without it establishes admission/freshness, not trusted history.
 

@@ -5,13 +5,16 @@
 #:property AssemblyName=Configurator.DefinitionStoreBuilder
 #:property RootNamespace=Configurator.Engineering
 #:project ../../src/Configurator.Core/Configurator.Core.csproj
+#:project ../../src/Configurator.Artifacts/Configurator.Artifacts.csproj
 #:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
 
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Globalization;
+using Configurator.Artifacts.Composition;
 using Configurator.Core;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.BuildCapture;
@@ -27,6 +30,9 @@ internal static class DefinitionStoreBuilder
     private const int MaximumProjects = 1024;
     private const int MaximumEntries = 4096;
     private const int MaximumProjectRevisions = 64;
+    private const int MaximumProjectRootEntries = 66; // 64 declared files or directory prefixes, plus two Store-owned entries.
+    private static readonly IReadOnlySet<string> ReservedProjectNames =
+        new HashSet<string>(["curation.json", "releases"], StringComparer.OrdinalIgnoreCase);
     private const int MaximumIconDecodedBytes = 12 * 1024;
     private const int MaximumIconDataUriLength = 22 + ((MaximumIconDecodedBytes + 2) / 3 * 4);
     private const string PngDataUriPrefix = "data:image/png;base64,";
@@ -186,25 +192,65 @@ internal static class DefinitionStoreBuilder
 
     private static (JsonObject Metadata, Definition Definition) ReadProject(string directory)
     {
-        string[] children = Directory.EnumerateFileSystemEntries(directory).Take(5).ToArray();
+        string[] children = Directory.EnumerateFileSystemEntries(directory).Take(MaximumProjectRootEntries + 1).ToArray();
+        if (children.Length > MaximumProjectRootEntries) throw new StoreException("store-layout-invalid");
         foreach (string child in children) RequireUnlinked(child);
         string[] sources = children.Where(path => Path.GetFileName(path) is "configurator.json" or "configurator.yaml" or "configurator.yml").ToArray();
         if (sources.Length != 1) throw new StoreException("store-source-ambiguous");
-        if (children.Any(path => Path.GetFileName(path) is not ("configurator.json" or "configurator.yaml" or "configurator.yml" or "curation.json" or "releases")))
+        string entry = sources[0];
+        string curationPath = Path.Combine(directory, "curation.json");
+        string releasesPath = Path.Combine(directory, "releases");
+        if (!File.Exists(entry) || children.Contains(curationPath, StringComparer.Ordinal) && !File.Exists(curationPath)
+            || children.Contains(releasesPath, StringComparer.Ordinal) && !Directory.Exists(releasesPath))
             throw new StoreException("store-layout-invalid");
-        if (children.Any(path => Path.GetFileName(path) == "releases" ? !Directory.Exists(path) : !File.Exists(path)))
-            throw new StoreException("store-layout-invalid");
-        byte[] bytes = ReadBounded(sources[0], MaximumDefinitionBytes, "document-limit");
-        DefinitionAuthoringDocument source = Path.GetExtension(sources[0]) == ".json"
+        // An empty entry cannot contain authoring. Refuse before stream open (notably a Linux FIFO).
+        if (new FileInfo(entry).Length == 0) throw new StoreException("store-path-invalid");
+
+        byte[] bytes = ReadBounded(entry, MaximumDefinitionBytes, "document-limit");
+        DefinitionAuthoringDocument root = Path.GetExtension(entry) == ".json"
             ? DefinitionAuthoringCodec.ParseJson(bytes) : DefinitionAuthoringCodec.ParseYaml(bytes);
-        if (!source.Root.TryGetProperty("project", out JsonElement project) || project.ValueKind != JsonValueKind.Object)
+
+        Definition? definition = null;
+        JsonElement projectRoot = root.Root;
+        if (!projectRoot.TryGetProperty("includes", out _))
+        {
+            if (children.Any(path => path != entry && path != curationPath && path != releasesPath))
+                throw new StoreException("store-layout-invalid");
+        }
+        else
+        {
+            if (!OperatingSystem.IsLinux()) throw new StoreException("store-project-unsupported");
+            AuthoringProjectCapture captured;
+            try
+            {
+                captured = AuthoringProjectCompiler.CaptureDeclaredAsync(entry, ReservedProjectNames, CancellationToken.None)
+                    .AsTask().GetAwaiter().GetResult();
+            }
+            catch (AuthoringProjectCaptureException exception)
+            {
+                throw new StoreException(exception.Code switch
+                {
+                    CompositionFailureCode.UnsafePath or CompositionFailureCode.UnsafeEntry => "store-path-invalid",
+                    CompositionFailureCode.UnsupportedFilesystem => "store-project-unsupported",
+                    _ => "store-project-invalid"
+                });
+            }
+            RequireDeclaredInventory(directory, captured.DeclaredFiles);
+            foreach (string relative in captured.DeclaredFiles)
+                CaptureSession.Consume(Path.Combine(directory, relative));
+            definition = captured.Definition;
+            using JsonDocument canonical = JsonDocument.Parse(definition.CanonicalBytes);
+            projectRoot = canonical.RootElement.Clone();
+        }
+
+        if (!projectRoot.TryGetProperty("project", out JsonElement project) || project.ValueKind != JsonValueKind.Object)
             throw new StoreException("store-metadata-invalid");
         string ProjectText(string member, int limit) => project.TryGetProperty(member, out JsonElement value)
             ? ReadText(value, limit) : throw new StoreException("store-metadata-invalid");
         string id = ProjectText("id", 128);
         string slug = string.Join('-', id.ToLowerInvariant().Split(['.', '_', '-'], StringSplitOptions.RemoveEmptyEntries));
-        JsonObject curation = File.Exists(Path.Combine(directory, "curation.json")) ? ReadCuration(Path.Combine(directory, "curation.json")) : new();
-        if (curation["slug"] is JsonNode exception) slug = exception.GetValue<string>();
+        JsonObject curation = File.Exists(curationPath) ? ReadCuration(curationPath) : new();
+        if (curation["slug"] is JsonNode curatedSlug) slug = curatedSlug.GetValue<string>();
         if (!IsSlug(slug, 64)) throw new StoreException("store-slug-invalid");
         string repository = ProjectText("repository", 2048);
         if (!Uri.TryCreate(repository, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps
@@ -227,7 +273,7 @@ internal static class DefinitionStoreBuilder
             metadata["iconLicense"] = iconLicense.DeepClone();
             metadata["iconAttribution"] = iconAttribution.DeepClone();
         }
-        Definition definition = DefinitionAuthoringCompiler.Compile(source);
+        definition ??= DefinitionAuthoringCompiler.Compile(root);
         CheckPublicNode(definition.Configuration, FieldSensitivity.Public);
         if (curation["conformance"] is JsonObject conformanceObj)
         {
@@ -237,6 +283,31 @@ internal static class DefinitionStoreBuilder
             metadata["conformance"] = conformanceObj.DeepClone();
         }
         return (metadata, definition);
+    }
+
+    private static void RequireDeclaredInventory(string project, IReadOnlyList<string> declaredFiles)
+    {
+        var files = new HashSet<string>(declaredFiles, StringComparer.Ordinal);
+        var directories = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string path in declaredFiles)
+            for (int separator = path.LastIndexOf('/'); separator >= 0; separator = path.LastIndexOf('/', separator - 1))
+                directories.Add(path[..separator]);
+        var pending = new Stack<string>();
+        pending.Push("");
+        while (pending.TryPop(out string? parent))
+        {
+            foreach (string path in Directory.EnumerateFileSystemEntries(Path.Combine(project, parent)))
+            {
+                string name = Path.GetFileName(path);
+                if (parent.Length == 0 && name is "curation.json" or "releases") continue;
+                string relative = parent.Length == 0 ? name : parent + "/" + name;
+                RequireUnlinked(path);
+                if (directories.Remove(relative) && Directory.Exists(path)) pending.Push(relative);
+                else if (!files.Remove(relative) || !File.Exists(path) || Directory.Exists(path))
+                    throw new StoreException("store-layout-invalid");
+            }
+        }
+        if (files.Count != 0 || directories.Count != 0) throw new StoreException("store-layout-invalid");
     }
 
     private static JsonObject ReadCuration(string path)
@@ -399,7 +470,15 @@ internal static class DefinitionStoreBuilder
         foreach (JsonElement project in projects.EnumerateArray())
         {
             RequireMembers(project, ["projectId", "name", "description", "sourceRepository", "license", "tags", "applicationId", "familyId", "revisions"],
-                ["iconDataUri", "iconLicense", "iconAttribution"]);
+                ["iconDataUri", "iconLicense", "iconAttribution", "conformance"]);
+            string? conformanceDigest = null;
+            if (project.TryGetProperty("conformance", out JsonElement conformance))
+            {
+                try { ValidateConformance(conformance); }
+                catch (Exception exception) when (exception is StoreException or InvalidOperationException)
+                { throw new StoreException("store-baseline-invalid"); }
+                conformanceDigest = conformance.GetProperty("definitionDigest").GetString();
+            }
             bool hasIconUri = project.TryGetProperty("iconDataUri", out JsonElement baselineIconUri);
             bool hasIconLicense = project.TryGetProperty("iconLicense", out JsonElement baselineIconLicense);
             bool hasIconAttribution = project.TryGetProperty("iconAttribution", out JsonElement baselineIconAttribution);
@@ -425,6 +504,7 @@ internal static class DefinitionStoreBuilder
             JsonElement revisions = project.GetProperty("revisions");
             if (revisions.GetArrayLength() is < 1 or > MaximumProjectRevisions) throw new StoreException("store-baseline-invalid");
             var numbers = new HashSet<long>();
+            bool conformanceBound = conformanceDigest is null;
             foreach (JsonElement revision in revisions.EnumerateArray())
             {
                 RequireMembers(revision, ["revision", "digest", "publisher", "title", "applicationVersions", "entryPoints", "locales", "outputNames", "snapshotPath"]);
@@ -443,10 +523,12 @@ internal static class DefinitionStoreBuilder
                     || definition.Digest.Value != revision.GetProperty("digest").GetString()
                     || !bytes.AsSpan().SequenceEqual(definition.CanonicalBytes.Span))
                     throw new StoreException("store-baseline-invalid");
+                conformanceBound |= definition.Digest.Value == conformanceDigest;
                 definitions.Add(definition);
                 if (!outputs.TryGetValue(relative, out byte[]? candidate)) throw new StoreException("store-history-missing");
                 if (!candidate.AsSpan().SequenceEqual(bytes)) throw new StoreException("store-history-rewritten");
             }
+            if (!conformanceBound) throw new StoreException("store-baseline-invalid");
         }
         ValidateInventory(baseline, expected, "store-baseline-invalid");
         _ = new DefinitionRegistry(definitions);
@@ -541,7 +623,7 @@ internal static class DefinitionStoreBuilder
     private static int Generate(string source, string output, string schema, bool check, string? baseline = null)
     {
         source = Path.GetFullPath(source);
-        output = Path.GetFullPath(output);
+        output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
         schema = Path.GetFullPath(schema);
         if (Overlaps(source, output) || Overlaps(source, schema) || Overlaps(output, schema))
             throw new StoreException("store-output-overlap");
@@ -561,32 +643,58 @@ internal static class DefinitionStoreBuilder
             RequireUnlinked(release);
             if (!File.Exists(release)) missingReleases.Add((release, bytes));
         }
-        bool Matches(string path, byte[] expected) => File.Exists(path)
+        bool Matches(string path, byte[] expected) => File.Exists(path) && new FileInfo(path).Length == expected.Length
             && ReadBounded(path, expected.Length, "store-output-stale").AsSpan().SequenceEqual(expected);
         if (check)
         {
             if (missingReleases.Count != 0 || !Matches(schema, schemaBytes) || files.Any(file => !Matches(Path.Combine(output, file.Key), file.Value)))
                 throw new StoreException("store-output-stale");
         }
+        else if (Directory.Exists(output))
+        {
+            if (missingReleases.Count != 0 || !Matches(schema, schemaBytes)
+                || files.Any(file => !Matches(Path.Combine(output, file.Key), file.Value)))
+                throw new StoreException("store-output-requires-new-directory");
+        }
         else
         {
-            foreach ((string path, byte[] bytes) in missingReleases)
+            if (File.Exists(output)) throw new StoreException("store-output-requires-new-directory");
+            string parent = Path.GetDirectoryName(output)!;
+            Directory.CreateDirectory(parent);
+            string stage = Path.Combine(parent, ".store-stage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                using var release = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                release.Write(bytes);
+                WriteInventory(stage, files);
+                foreach ((string path, byte[] bytes) in missingReleases)
+                    WriteStoreFile(path, bytes, overwrite: false);
+                if (!Matches(schema, schemaBytes))
+                    WriteStoreFile(schema, schemaBytes, overwrite: true);
+                // Both paths share a parent. Never promote by copying files into a destination.
+                // This parent is operator-owned unserved staging, not a deployment root.
+                Directory.Move(stage, output);
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(schema)!);
-            File.WriteAllBytes(schema, schemaBytes);
-            foreach ((string relative, byte[] bytes) in files)
+            finally
             {
-                string path = Path.Combine(output, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllBytes(path, bytes);
+                if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
             }
         }
         Console.WriteLine(check ? $"Definition store is current ({files.Count - 1} revisions)." : $"Definition store generated ({files.Count - 1} revisions).");
         return 0;
+    }
+
+    private static void WriteStoreFile(string path, byte[] bytes, bool overwrite)
+    {
+        string parent = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(parent);
+        string temporary = Path.Combine(parent, ".store-file-" + Guid.NewGuid().ToString("N"));
+        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream) stream.Write(bytes);
+            File.Move(temporary, path, overwrite);
+        }
+        finally { File.Delete(temporary); }
     }
 
     private static bool Overlaps(string first, string second) => first == second
@@ -879,6 +987,83 @@ internal static class DefinitionStoreBuilder
                 if (!Build(source)["definitions/alpha/2.json"].AsSpan().SequenceEqual(definition.CanonicalBytes.Span))
                     throw new InvalidOperationException("Compiler bytes differ.");
             });
+            Check("invalid-write-keeps-prior-package", source =>
+            {
+                string output = source + "-output";
+                string schema = source + "-schema.json";
+                _ = Generate(source, output, schema, check: false);
+                var previous = Build(source);
+                Source(source, data => data["project"]!["name"] = "Conflict");
+                if (Run(["--source", source, "--output", output, "--schema", schema, "--write"]) != 1)
+                    throw new InvalidOperationException("Conflict admitted.");
+                AssertInventory(output, previous);
+                string rejected = source + "-rejected";
+                if (Run(["--source", source, "--output", rejected, "--schema", schema, "--write"]) != 1
+                    || Directory.Exists(rejected))
+                    throw new InvalidOperationException("Rejected package appeared.");
+            });
+            Check("changed-package-needs-fresh-destination", source =>
+            {
+                string output = source + "-output";
+                string schema = source + "-schema.json";
+                _ = Generate(source, output, schema, check: false);
+                var previous = Build(source);
+                Source(source, data => data["identity"]!["revision"] = 3);
+                try { _ = Generate(source, output, schema, check: false); }
+                catch (StoreException exception) when (exception.Code == "store-output-requires-new-directory")
+                {
+                    AssertInventory(output, previous);
+                    if (File.Exists(Path.Combine(source, "alpha/releases/3.json")))
+                        throw new InvalidOperationException("Stale destination caused an auxiliary write.");
+                    string blockedSchema = source + "-blocked-schema";
+                    Directory.CreateDirectory(blockedSchema);
+                    string candidate = source + "-candidate";
+                    if (Run(["--source", source, "--output", candidate, "--schema", blockedSchema, "--write"]) != 1
+                        || Directory.Exists(candidate))
+                        throw new InvalidOperationException("Incomplete package appeared.");
+                    AssertInventory(output, previous);
+                    _ = Generate(source, candidate, schema, check: false);
+                    _ = Generate(source, candidate, schema, check: true);
+                    return;
+                }
+                throw new InvalidOperationException("Changed output was replaced.");
+            });
+            if (OperatingSystem.IsLinux())
+            {
+                Check("declared-project-canonical-parity", source =>
+                {
+                    var previous = Build(source);
+                    _ = SplitSeed(source);
+                    var candidate = Build(source);
+                    if (!previous.Keys.SequenceEqual(candidate.Keys, StringComparer.Ordinal)
+                        || previous.Any(pair => !pair.Value.AsSpan().SequenceEqual(candidate[pair.Key])))
+                        throw new InvalidOperationException("Split source changed published bytes.");
+                });
+                Reject("undeclared-fragment-sibling", "store-layout-invalid", source =>
+                {
+                    string path = SplitSeed(source);
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, "extra.json"), "{}");
+                });
+                Reject("reserved-release-include", "store-path-invalid", source =>
+                {
+                    _ = SplitSeed(source);
+                    Source(source, data => data["includes"]![0]!["path"] = "./releases/2.json");
+                });
+                Reject("reserved-curation-include", "store-path-invalid", source =>
+                {
+                    _ = SplitSeed(source);
+                    Source(source, data => data["includes"]![0]!["path"] = "./Curation.json");
+                });
+                Reject("intervening-project-link", "store-path-invalid", source =>
+                {
+                    string directory = Path.GetDirectoryName(SplitSeed(source))!;
+                    string outside = source + "-fragments";
+                    Directory.Move(directory, outside);
+                    Directory.CreateSymbolicLink(directory, outside);
+                });
+                Reject("split-same-revision-conflict", "revision-conflict", source =>
+                    Change(SplitSeed(source), data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed mode"));
+            }
             Check("history-union-preserves-raw-release", source =>
             {
                 string release = Path.Combine(source, "alpha/releases/2.json");
@@ -1042,6 +1227,30 @@ internal static class DefinitionStoreBuilder
                     || conf.GetProperty("definitionDigest").GetString() != current.Digest.Value
                     || conf.GetProperty("fixtureDigest").GetString() != fixtureDigest)
                     throw new InvalidOperationException("conformance-missing-from-index");
+                string baseline = source + "-baseline";
+                string output = source + "-output";
+                string schema = source + "-schema.json";
+                WriteInventory(baseline, outputs);
+                string[] generate = ["--source", source, "--output", output, "--schema", schema,
+                    "--baseline", baseline, "--require-baseline", "--write"];
+                if (Run(generate) != 0) throw new InvalidOperationException("Emitted conformance was refused.");
+                AssertInventory(output, outputs);
+                string indexPath = Path.Combine(baseline, "index.json");
+                foreach (Action<JsonObject> tamper in new Action<JsonObject>[]
+                {
+                    item => item["engineVersion"] = 1,
+                    item => item["fixtureDigest"] = null,
+                    item => item["unknown"] = "unexpected",
+                    item => item["definitionDigest"] = new string('0', 64)
+                })
+                {
+                    File.WriteAllBytes(indexPath, outputs["index.json"]);
+                    Change(indexPath, data => tamper(data["projects"]![0]!["conformance"]!.AsObject()));
+                    try { _ = Build(source, baseline); }
+                    catch (StoreException exception) when (exception.Code == "store-baseline-invalid") { continue; }
+                    throw new InvalidOperationException("Malformed baseline conformance was admitted.");
+                }
+                AssertInventory(output, outputs);
             });
             Reject("conformance-invalid-kind", "store-metadata-invalid", source =>
             {
@@ -1123,6 +1332,29 @@ internal static class DefinitionStoreBuilder
     }
 
     private static void Seed(string source) => SeedProject(source, "alpha", "alpha");
+
+    private static string SplitSeed(string source)
+    {
+        string fragments = Path.Combine(source, "alpha", "fragments");
+        Directory.CreateDirectory(fragments);
+        string fragment = Path.Combine(fragments, "configuration.json");
+        Source(source, data =>
+        {
+            JsonObject configuration = data["configuration"]!.AsObject();
+            var split = new JsonObject { ["configuration"] = new JsonObject { ["properties"] = configuration["properties"]!.DeepClone() } };
+            configuration.Remove("properties");
+            File.WriteAllText(fragment, split.ToJsonString(JsonOptions));
+            data["includes"] = new JsonArray(new JsonObject { ["path"] = "./fragments/configuration.json" });
+        });
+        return fragment;
+    }
+
+    private static void AssertInventory(string path, SortedDictionary<string, byte[]> expected)
+    {
+        ValidateInventory(path, expected.Keys.ToHashSet(StringComparer.Ordinal), "store-output-stale");
+        if (expected.Any(pair => !File.ReadAllBytes(Path.Combine(path, pair.Key)).AsSpan().SequenceEqual(pair.Value)))
+            throw new InvalidOperationException("Published bytes changed.");
+    }
 
     private static void SeedProject(string source, string folder, string projectId)
     {

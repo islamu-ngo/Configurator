@@ -119,6 +119,13 @@ store/example-service/
     └── 1.json             # Generated canonical runtime definition
 ```
 
+You can keep one authoring document or, on a supported Linux host, declare
+additional regular source files through `includes`. Each `./…` path is
+relative to that application's directory. Keep only the declared sources and
+their parent directories there, apart from the optional `curation.json` and
+`releases/`. Those two names are reserved and cannot be included. The Store
+still distributes one canonical JSON per revision; clients never fetch fragments.
+
 ### 2. Curation Metadata (`curation.json`)
 
 To add search tags or specify a custom slug, include an optional `curation.json` adhering to the [curation schema](../../schemas/definition-store-curation.schema.json):
@@ -175,7 +182,11 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- \
   --check
 ```
 
-The `--write` command generates `store/<project-slug>/releases/1.json`. This compiled file must be committed along with your source YAML.
+Use a new unserved output path when rebuilding changed content. `--write`
+does not replace a stale output directory or edit existing release snapshots.
+Check the new candidate before packaging or deployment. For a new project,
+commit the generated `store/<project-slug>/releases/1.json` with the authoring
+entry and any declared fragments.
 
 ### Step 3: Run Pull Request Validation
 

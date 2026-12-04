@@ -11,6 +11,11 @@ Its project declares the name, description, public repository and the license
 applicable to distributing the definition. The shared authoring compiler derives
 runtime fields, outputs, identity and discovery metadata from that source.
 Independent maintainers use the same source without joining the store.
+On a supported Linux host, that entry can declare a multi-file project.
+Every include is project-root-relative and verified as a regular file. Only
+declared sources and their parent directories are allowed; Store-owned
+`curation.json` and `releases/` cannot be included. Single-document authoring
+does not require project capture.
 
 The ordinary folder slug is the project ID in lowercase with dots, underscores
 and hyphens separated by single hyphens. Optional store-owned `curation.json`
@@ -36,6 +41,9 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output .
 
 `--write` generates the curation schema, static index, canonical snapshots and
 missing current `releases/<revision>.json`. Do not hand-edit generated output.
+Choose a new, unserved `--output` path for changed content. The builder does
+not overwrite an existing stale output directory; finish and check the new
+package before making it available.
 `--check` verifies byte-for-byte freshness and the complete output inventory.
 Retain every historical release. Edit the source, revise against the previous
 canonical release, then build a new revision; existing family/revision content

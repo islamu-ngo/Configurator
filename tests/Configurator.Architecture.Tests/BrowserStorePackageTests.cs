@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Configurator.Presentation.Store;
 
 namespace Configurator.Architecture.Tests;
@@ -52,15 +53,17 @@ public sealed class BrowserStorePackageTests
         try
         {
             Directory.CreateDirectory(tempRoot);
+            string package = Path.Combine(tempRoot, "candidate");
             var build = await ReleaseTestPaths.Run("dotnet", "run", "--file",
                 "eng/configurator/BuildDefinitionStore.cs", "--",
                 "--source", Path.Combine(ReleaseTestPaths.Root, "store"),
-                "--output", tempRoot,
+                "--output", package,
+                "--schema", Path.Combine(tempRoot, "curation.schema.json"),
                 "--write");
             await Assert.That(build.ExitCode).IsEqualTo(0).Because(build.Output);
 
             IReadOnlyList<DefinitionStoreProject> expected =
-                DefinitionStoreIndexParser.ParseIndex(await File.ReadAllBytesAsync(Path.Combine(tempRoot, "index.json")));
+                DefinitionStoreIndexParser.ParseIndex(await File.ReadAllBytesAsync(Path.Combine(package, "index.json")));
 
             using var provider = new EmbeddedDefinitionStoreProvider();
             IReadOnlyList<DefinitionStoreProject> embedded = await provider.LoadAsync();
@@ -88,5 +91,67 @@ public sealed class BrowserStorePackageTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    [Test]
+    public async Task StorePublishesOnlyCanonicalBytesAndKeepsPreviousPackageOnRefusedProject()
+    {
+        if (!OperatingSystem.IsLinux()) return; // Declared-project capture is a Linux-native feature.
+        string temp = Directory.CreateTempSubdirectory("configurator-store-candidate-").FullName;
+        try
+        {
+            string source = Path.Combine(temp, "source");
+            string project = Directory.CreateDirectory(Path.Combine(source, "alpha")).FullName;
+            string previous = Path.Combine(temp, "previous");
+            string candidate = Path.Combine(temp, "candidate");
+            string schema = Path.Combine(temp, "curation.schema.json");
+            string entry = Path.Combine(project, "configurator.json");
+            async Task<(int ExitCode, string Output)> Write(string target) =>
+                await ReleaseTestPaths.Run("dotnet", "run", "--file", "eng/configurator/BuildDefinitionStore.cs", "--",
+                    "--source", source, "--output", target, "--schema", schema, "--write");
+            static Dictionary<string, string> Inventory(string root) => Directory
+                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .ToDictionary(path => Path.GetRelativePath(root, path).Replace('\\', '/'),
+                    path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparer.Ordinal);
+
+            var root = JsonNode.Parse("""
+                {
+                  "$schema":"urn:islamu:configurator:authoring:v0.0.1",
+                  "identity":{"familyId":"12345678-1234-4234-8234-1234567890ab","revision":2},
+                  "project":{"id":"alpha","name":"Example","description":"Example service.","repository":"https://example.invalid/repo","definitionLicense":"MIT"},
+                  "applicationVersions":["1.0"],
+                  "configuration":{"type":"object","additionalProperties":false,"properties":{"mode":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
+                  "outputs":{"service.json":{"id":"settings","format":"json"}}
+                }
+                """)!.AsObject();
+            await File.WriteAllTextAsync(entry, root.ToJsonString());
+            (int exit, string output) = await Write(previous);
+            await Assert.That(exit).IsEqualTo(0).Because(output);
+            Dictionary<string, string> frozen = Inventory(previous);
+            await Assert.That(frozen.Keys).IsEquivalentTo(["index.json", "definitions/alpha/2.json"]);
+
+            string fragments = Directory.CreateDirectory(Path.Combine(project, "fragments")).FullName;
+            string fragment = Path.Combine(fragments, "configuration.json");
+            var fields = root["configuration"]!.AsObject();
+            var split = new JsonObject { ["configuration"] = new JsonObject { ["properties"] = fields["properties"]!.DeepClone() } };
+            fields.Remove("properties");
+            root["includes"] = new JsonArray(new JsonObject { ["path"] = "./fragments/configuration.json" });
+            await File.WriteAllTextAsync(entry, root.ToJsonString());
+            await File.WriteAllTextAsync(fragment, split.ToJsonString());
+            (exit, output) = await Write(candidate);
+            await Assert.That(exit).IsEqualTo(0).Because(output);
+            await Assert.That(Inventory(candidate)).IsEquivalentTo(frozen);
+
+            await File.WriteAllTextAsync(Path.Combine(fragments, "undeclared.json"), "{}");
+            (exit, output) = await Write(previous);
+            await Assert.That(exit).IsEqualTo(1).Because(output);
+            await Assert.That(output).Contains("store-layout-invalid");
+            await Assert.That(Inventory(previous)).IsEquivalentTo(frozen);
+            string rejected = Path.Combine(temp, "rejected");
+            (exit, output) = await Write(rejected);
+            await Assert.That(exit).IsEqualTo(1).Because(output);
+            await Assert.That(Directory.Exists(rejected)).IsFalse();
+        }
+        finally { Directory.Delete(temp, recursive: true); }
     }
 }
