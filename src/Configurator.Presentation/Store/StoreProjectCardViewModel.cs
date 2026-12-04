@@ -34,6 +34,8 @@ public sealed class StoreProjectCardViewModel
     public string TagsDisplay { get; }
     public bool HasTags => Project.Tags.Count > 0;
     public long LatestRevision => LatestRevisionEntry?.Revision ?? 0;
+    public string SoftwareVersion => LatestRevisionEntry?.SoftwareVersion ?? string.Empty;
+    public bool Development => LatestRevisionEntry?.Development == true;
     public int OutputCount => LatestRevisionEntry?.OutputNames.Count ?? 0;
     public string LatestDigest => LatestRevisionEntry?.Digest ?? string.Empty;
     public string? IconDataUri => HasIcon ? Project.IconDataUri : null;

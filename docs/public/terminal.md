@@ -242,6 +242,12 @@ application still owns acceptance and apply permission.
 
 ### Form Navigation and Field Editing
 
+In **Find…** (`F3`), the line below the results says whether an applicable,
+supplied value for the selected setting never, conditionally, or always reaches
+declared output data. Use the arrow keys to inspect another result and Enter
+to jump to the setting. The label describes the definition, not your answer or
+a prepared file.
+
 Move between fields using `Tab` and `Shift + Tab`, or use **Previous field** and **Next field** buttons. When modifying an input, press **Apply field** to commit your draft. 
 
 Fields enforce strict typing based on the setup definition:

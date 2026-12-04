@@ -347,6 +347,9 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="ExplorerOutputsHeading" xml:space="preserve"><value>Declared output tasks</value></data>
   <data name="ExplorerReadOnlyNote" xml:space="preserve"><value>Read-only preview — no answers are created until you select Configure.</value></data>
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>Public</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>Never reaches outputs</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>Conditionally reaches outputs</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>Always reaches outputs</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>Private / Secret</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>All sections view edits the active workspace directly across sections.</value></data>
   <data name="SettingsPrivacyTitle" xml:space="preserve"><value>Privacy &amp; Host</value></data>
@@ -425,7 +428,9 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="StoreProjectDetailsButtonLabel" xml:space="preserve"><value>Project details</value></data>
   <data name="StoreDetailsTitle" xml:space="preserve"><value>Project metadata and icon license</value></data>
   <data name="StoreDetailsCloseLabel" xml:space="preserve"><value>Close details</value></data>
-  <data name="StoreDetailsRevisionsHeading" xml:space="preserve"><value>Published revisions</value></data>
+  <data name="StoreDetailsRevisionsHeading" xml:space="preserve"><value>Available software versions</value></data>
+  <data name="StoreDevelopmentVersion" xml:space="preserve"><value>Development</value></data>
+  <data name="StoreCompatibleVersions" xml:space="preserve"><value>Versions declared compatible (not runtime verification)</value></data>
   <data name="StoreDetailsLicenseLabel" xml:space="preserve"><value>Icon license</value></data>
   <data name="StoreDetailsAttributionLabel" xml:space="preserve"><value>Attribution</value></data>
   <data name="StoreCuratedSourceBadge" xml:space="preserve"><value>Curated package</value></data>

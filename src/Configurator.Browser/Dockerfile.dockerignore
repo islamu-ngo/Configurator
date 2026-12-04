@@ -257,22 +257,13 @@ examples/islamu-event/*
 !store/
 store/**
 !store/minimal-self-hosted/
-store/minimal-self-hosted/*
-!store/minimal-self-hosted/releases/
-store/minimal-self-hosted/releases/*
+!store/minimal-self-hosted/minimal-self-hosted-*.json
 !store/islamu-event/
-store/islamu-event/*
-!store/islamu-event/releases/
-store/islamu-event/releases/*
+!store/islamu-event/islamu-event-*.json
 !store/grafana-oss/
-store/grafana-oss/*
-!store/grafana-oss/releases/
-store/grafana-oss/releases/*
-!store/*/configurator.json
-!store/*/configurator.yaml
-!store/*/configurator.yml
-!store/*/curation.json
-!store/*/releases/*.json
+!store/grafana-oss/grafana-oss-*.yaml
+!store/curation/
+!store/curation/*.json
 
 # These exclusions win even inside an admitted source subtree.
 **/.git

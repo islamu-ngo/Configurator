@@ -79,23 +79,28 @@
         <ul>
             @foreach (DefinitionStoreRevision revision in _project.Revisions)
             {
-                <li>@T("Revision") <bdi dir="ltr">@revision.Revision</bdi> · @T("ApplicationVersions"): <bdi dir="ltr">@string.Join(", ", revision.ApplicationVersions)</bdi></li>
+                <li><bdi dir="ltr">@revision.SoftwareVersion</bdi>@(revision.Development ? $" · {T("DevelopmentVersion")}" : "")</li>
             }
         </ul>
         <label for="store-revision">@T("ChooseRevision")</label>
-        <select id="store-revision" @ref="_revisionInput" value="@_revision" @onchange="SelectRevision" disabled="@_busy"
+        <select id="store-revision" @ref="_revisionInput" value="@_version" @onchange="SelectVersion" disabled="@_busy"
                 aria-describedby="@(_error is null ? null : "store-revision-error")">
             <option value="">@T("SelectRevision")</option>
             @foreach (DefinitionStoreRevision revision in _project.Revisions)
             {
-                <option value="@revision.Revision">@T("Revision") @revision.Revision</option>
+                <option value="@revision.SoftwareVersion">@revision.SoftwareVersion@(revision.Development ? $" · {T("DevelopmentVersion")}" : "")</option>
             }
         </select>
         @if (Selected is { } selected)
         {
             <dl class="store-project__metadata">
+                @if (RequestedVersion is { } requested && requested != selected.SoftwareVersion
+                    && selected.CompatibleVersions.Contains(requested, StringComparer.Ordinal))
+                {
+                    <dt>@T("RequestedSoftwareVersion")</dt><dd><bdi dir="ltr">@requested</bdi></dd>
+                }
                 <dt>@T("Publisher")</dt><dd><bdi>@selected.Publisher</bdi></dd>
-                <dt>@T("ApplicationVersions")</dt><dd><bdi dir="ltr">@string.Join(", ", selected.ApplicationVersions)</bdi></dd>
+                <dt>@T("CompatibleVersions")</dt><dd><bdi dir="ltr">@string.Join(", ", selected.CompatibleVersions)</bdi></dd>
                 <dt>@T("EntryPoints")</dt><dd><bdi dir="ltr">@string.Join(", ", selected.EntryPoints)</bdi></dd>
                 <dt>@T("Locales")</dt><dd><bdi dir="ltr">@string.Join(", ", selected.Locales)</bdi></dd>
                 <dt>@T("OutputNames")</dt><dd><bdi dir="ltr">@string.Join(", ", selected.OutputNames)</bdi></dd>
@@ -113,7 +118,7 @@
 
 @code {
     [Parameter] public string ProjectId { get; set; } = string.Empty;
-    [Parameter, SupplyParameterFromQuery(Name = "revision")] public string? RequestedRevision { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "appVersion")] public string? RequestedVersion { get; set; }
     [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
     private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
     private static string EvidenceLabelKey(string evidenceKind) => evidenceKind switch
@@ -124,7 +129,7 @@
     };
     private CancellationTokenSource? _lifetime;
     private DefinitionStoreProject? _project;
-    private string _revision = string.Empty;
+    private string _version = string.Empty;
     private string? _error;
     private bool _loading;
     private bool _busy;
@@ -132,13 +137,13 @@
     private bool _focusRevision;
     private ElementReference _revisionInput;
     private ElementReference _recoveryLink;
-    private (string Project, string? Revision)? _request;
-    private DefinitionStoreRevision? Selected => _project?.Revisions.SingleOrDefault(item => item.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) == _revision);
+    private (string Project, string? Version)? _request;
+    private DefinitionStoreRevision? Selected => _project?.FindCompatibleVersion(_version);
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_request == (ProjectId, RequestedRevision)) return;
-        _request = (ProjectId, RequestedRevision);
+        if (_request == (ProjectId, RequestedVersion)) return;
+        _request = (ProjectId, RequestedVersion);
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         var lifetime = new CancellationTokenSource();
@@ -146,7 +151,7 @@
         _loading = true;
         _busy = false;
         _project = null;
-        _revision = string.Empty;
+        _version = string.Empty;
         _error = null;
         try
         {
@@ -154,9 +159,9 @@
             if (_disposed || !ReferenceEquals(_lifetime, lifetime)) return;
             _project = projects.SingleOrDefault(project => project.ProjectId == ProjectId);
             if (_project is null) _error = "store-project-unavailable";
-            else if (_project.Revisions.Any(revision => revision.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) == RequestedRevision))
-                _revision = RequestedRevision!;
-            else if (RequestedRevision is not null)
+            else if (RequestedVersion is not null && _project.FindCompatibleVersion(RequestedVersion) is { } selected)
+                _version = selected.SoftwareVersion;
+            else if (RequestedVersion is not null)
             {
                 _error = "store-revision-unavailable";
                 _focusRevision = true;
@@ -180,9 +185,9 @@
         await (_project is null ? _recoveryLink : _revisionInput).FocusAsync();
     }
 
-    private void SelectRevision(ChangeEventArgs args)
+    private void SelectVersion(ChangeEventArgs args)
     {
-        _revision = args.Value?.ToString() ?? string.Empty;
+        _version = args.Value?.ToString() ?? string.Empty;
         _error = null;
     }
 
@@ -194,8 +199,11 @@
         _error = null;
         try
         {
-            Definition definition = await Catalog.OpenAsync(ProjectId, selected.Revision, lifetime.Token);
-            if (!_disposed && ReferenceEquals(_lifetime, lifetime) && Selected == selected)
+            string requested = RequestedVersion is { } version && selected.CompatibleVersions.Contains(version, StringComparer.Ordinal)
+                ? version : selected.SoftwareVersion;
+            Definition definition = await Catalog.OpenAsync(ProjectId, requested, lifetime.Token);
+            if (!_disposed && ReferenceEquals(_lifetime, lifetime) && Selected == selected
+                && definition.Revision == selected.Revision && definition.Digest.Value == selected.Digest)
                 Navigation.NavigateTo($"launch/{definition.FamilyId:D}?digest={definition.Digest.Value}");
         }
         catch (BrowserLaunchException exception)

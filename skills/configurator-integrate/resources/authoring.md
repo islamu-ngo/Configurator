@@ -54,8 +54,9 @@ ID, name, and application version. Do not mix it with fork, `.env.example`,
 or JSON Schema routes. Review the complete `envSchemaReport` in the initial
 receipt, then check and build the editable source before preparing dotenv
 using a separate answers workspace. Default to `fail`; `manual-secret` is a
-bounded substitution, not permission to access a provider. Follow the
-[two-dialect worked example](../../../docs/public/cli.md#scaffold-a-definition-from-a-static-environment-schema).
+bounded substitution, not permission to access a provider. In a repository
+checkout, the public CLI guide (`docs/public/cli.md`) has a two-dialect worked
+example under “Scaffold a Definition from a Static Environment Schema.”
 
 Choose `bindings` or `projection`, never both. JSON/YAML without either copy the effective root. JSON/YAML binding keys are concrete target pointers; dotenv keys are literal variable names with compatible non-null scalar references. Projection operations are `literal`, `copy`, `omit`, `index`, `object`, `list`, `repeat`; item scope exists inside repeats. Markdown requires a bounded list of non-null strings. Explicit omission is not null. `targetUpdateMode` and `restartRequirement` default to `unspecified` and convey expectations, never apply or filesystem authority.
 

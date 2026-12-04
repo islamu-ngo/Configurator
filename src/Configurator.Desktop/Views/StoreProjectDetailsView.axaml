@@ -53,9 +53,13 @@
               <Border Classes="workspace-card" Margin="0,0,0,6">
                 <StackPanel Spacing="2">
                   <WrapPanel ItemSpacing="8">
-                    <TextBlock Text="{Binding Revision, StringFormat='Revision {0}'}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding SoftwareVersion}" FlowDirection="LeftToRight" FontWeight="SemiBold" />
+                    <TextBlock IsVisible="{Binding Development}" Text="{Binding $parent[UserControl].((local:StoreProjectDetailsContent)DataContext).Strings[StoreDevelopmentVersion]}" />
                     <TextBlock Text="{Binding Publisher}" Foreground="{DynamicResource WorkspaceMutedBrush}" />
                   </WrapPanel>
+                  <TextBlock Text="{Binding $parent[UserControl].((local:StoreProjectDetailsContent)DataContext).Strings[StoreCompatibleVersions]}"
+                             FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding CompatibleVersions}" />
                   <TextBlock Text="{Binding Digest}" Classes="code-font"
                              Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>

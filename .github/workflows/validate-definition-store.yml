@@ -6,6 +6,8 @@ on:
       - "store/**"
       - "eng/configurator/BuildDefinitionStore.cs"
       - "src/Configurator.Core/**"
+      - "src/Configurator.Artifacts/**"
+      - ".ci/scripts/transition-store-version-baseline.sh"
       - "schemas/definition-store-curation.schema.json"
       - "Directory.Build.*"
       - "Directory.Packages.props"
@@ -18,6 +20,8 @@ on:
       - "store/**"
       - "eng/configurator/BuildDefinitionStore.cs"
       - "src/Configurator.Core/**"
+      - "src/Configurator.Artifacts/**"
+      - ".ci/scripts/transition-store-version-baseline.sh"
       - "schemas/definition-store-curation.schema.json"
       - "Directory.Build.*"
       - "Directory.Packages.props"
@@ -69,17 +73,24 @@ jobs:
             )
           elif [[ ! -d .definition-store-base/store ]]; then
             mkdir -p artifacts/definition-store-baseline
-            printf '%s\n' '{"schemaVersion":1,"projects":[]}' > artifacts/definition-store-baseline/index.json
+            printf '%s\n' '{"schemaVersion":"0.0.1","projects":[]}' > artifacts/definition-store-baseline/index.json
           else
             echo "store-baseline-owner-unavailable" >&2
             exit 1
           fi
+          baseline=artifacts/definition-store-baseline
+          read -r hash _ < <(sha256sum "$baseline/index.json")
+          if [[ $hash == 65fa523a94197517935f80bdb4ebcdf663013dab14de95b8c05ea38687248400 ]]; then
+            bash .ci/scripts/transition-store-version-baseline.sh "$baseline" artifacts/software-version-baseline
+            baseline=artifacts/software-version-baseline
+          fi
+          echo "STORE_COMPARISON=$baseline" >> "$GITHUB_ENV"
       - name: Exercise source compilation and immutable-history rejection
         run: dotnet run eng/configurator/BuildDefinitionStore.cs -- --self-test
       - name: Validate inputs and generated schema freshness
         shell: bash
         run: |
           set -euo pipefail
-          dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output artifacts/definition-store --baseline artifacts/definition-store-baseline --require-baseline --write
+          dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output artifacts/definition-store --baseline "$STORE_COMPARISON" --require-baseline --write
           git diff --exit-code -- schemas/definition-store-curation.schema.json store
-          dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output artifacts/definition-store --baseline artifacts/definition-store-baseline --require-baseline --check
+          dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output artifacts/definition-store --baseline "$STORE_COMPARISON" --require-baseline --check

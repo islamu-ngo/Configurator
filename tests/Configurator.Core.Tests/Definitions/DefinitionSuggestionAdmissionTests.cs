@@ -230,23 +230,20 @@ public sealed class DefinitionSuggestionAdmissionTests
     }
 
     [Test]
-    public async Task RetainedPublicStoreReleasesRemainAdmissibleWithoutRewritingBytes()
+    public async Task EventStoreSourceLowersToAdmissibleCanonicalExampleBytes()
     {
-        DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "store", "islamu-event", "releases")))
-            root = root.Parent;
-        string directory = Path.Combine(root?.FullName ?? throw new InvalidOperationException("Public store missing."),
-            "store", "islamu-event", "releases");
-        string[] releases = Directory.GetFiles(directory, "*.json");
-        await Assert.That(releases.Length >= 4).IsTrue();
-        foreach (string release in releases)
-        {
-            byte[] bytes = await File.ReadAllBytesAsync(release);
-            Definition definition = DefinitionCodec.ParseJson(bytes);
-            await Assert.That(definition.Revision > 0).IsTrue();
-            byte[] retained = await File.ReadAllBytesAsync(release);
-            await Assert.That(bytes.AsSpan().SequenceEqual(retained)).IsTrue();
-        }
+        var assembly = typeof(DefinitionSuggestionAdmissionTests).Assembly;
+        using Stream source = assembly.GetManifestResourceStream("EventStoreSource")!;
+        using Stream example = assembly.GetManifestResourceStream("EventDefinition")!;
+        using var authored = new MemoryStream();
+        using var packed = new MemoryStream();
+        await source.CopyToAsync(authored);
+        await example.CopyToAsync(packed);
+        Definition compiled = DefinitionSourceCodec.ParseJson(authored.ToArray());
+        Definition admitted = DefinitionCodec.ParseJson(packed.ToArray());
+        await Assert.That(compiled.Revision).IsEqualTo(1);
+        await Assert.That(compiled.ApplicationVersions).IsEquivalentTo(["v0.1"]);
+        await Assert.That(compiled.CanonicalBytes.Span.SequenceEqual(admitted.CanonicalBytes.Span)).IsTrue();
     }
 
     [Test]

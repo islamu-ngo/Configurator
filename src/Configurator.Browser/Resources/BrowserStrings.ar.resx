@@ -127,16 +127,20 @@
   <data name="BackToCatalogue" xml:space="preserve"><value>جميع المشاريع</value></data>
   <data name="Project" xml:space="preserve"><value>المشروع</value></data>
   <data name="ProjectUnavailable" xml:space="preserve"><value>هذا المشروع غير متاح في الدليل.</value></data>
-  <data name="AvailableRevisions" xml:space="preserve"><value>مراجعات التعريف المتاحة</value></data>
-  <data name="ChooseRevision" xml:space="preserve"><value>اختر مراجعة التعريف</value></data>
-  <data name="SelectRevision" xml:space="preserve"><value>اختر مراجعة</value></data>
+  <data name="AvailableRevisions" xml:space="preserve"><value>إصدارات البرنامج المتاحة</value></data>
+  <data name="ChooseRevision" xml:space="preserve"><value>اختر إصدار البرنامج</value></data>
+  <data name="SelectRevision" xml:space="preserve"><value>اختر إصدارًا</value></data>
+  <data name="SoftwareVersion" xml:space="preserve"><value>إصدار البرنامج</value></data>
+  <data name="RequestedSoftwareVersion" xml:space="preserve"><value>إصدار البرنامج المطلوب</value></data>
+  <data name="DevelopmentVersion" xml:space="preserve"><value>قيد التطوير</value></data>
+  <data name="CompatibleVersions" xml:space="preserve"><value>الإصدارات المعلَن توافقها</value></data>
   <data name="CheckingSnapshot" xml:space="preserve"><value>جارٍ التحقق من النسخة العامة…</value></data>
   <data name="ReviewRevision" xml:space="preserve"><value>راجع هذه المراجعة</value></data>
-  <data name="RevisionRejected" xml:space="preserve"><value>تعذّر قبول هذه المراجعة.</value></data>
+  <data name="RevisionRejected" xml:space="preserve"><value>تعذّر قبول التعريف لهذا الإصدار.</value></data>
   <data name="ReadyToOpen" xml:space="preserve"><value>جاهز للفتح</value></data>
   <data name="FreshWorkspace" xml:space="preserve"><value>افتح مساحة عمل محلية جديدة مع تعطيل إدخال الأسرار. تحتفظ مساحة العمل بهذا التعريف بعينه.</value></data>
-  <data name="ConfigureRevision" xml:space="preserve"><value>استخدم هذه المراجعة للإعداد</value></data>
-  <data name="VersionClaims" xml:space="preserve"><value>إصدارات التطبيق هي تسميات توافق معلَنة، وهي منفصلة عن مراجعات التعريف. يبقى التحقق والقبول من مسؤولية التطبيق الهدف.</value></data>
+  <data name="ConfigureRevision" xml:space="preserve"><value>إعداد هذا الإصدار</value></data>
+  <data name="VersionClaims" xml:space="preserve"><value>هذه الإصدارات معلَن توافقها، وهذا لا يعني التحقق منها في بيئة التشغيل. يبقى التحقق والقبول من مسؤولية التطبيق الهدف.</value></data>
   <data name="OpenTitle" xml:space="preserve"><value>افتح تعريفك</value></data>
   <data name="OpenIntro" xml:space="preserve"><value>استخدم ملف JSON أو YAML محليًا أو رابط تعريف عامًا إذا لم يكن مشروعك في الفهرس.</value></data>
   <data name="FromDevice" xml:space="preserve"><value>من جهازك</value></data>
@@ -713,9 +717,12 @@
   <data name="ExploreDefinitionAction" xml:space="preserve"><value>استكشاف المخطط</value></data>
   <data name="ExploreTitle" xml:space="preserve"><value>مستكشف التعريف</value></data>
   <data name="ExploreReadOnlyNote" xml:space="preserve"><value>معاينة للقراءة فقط للتعريف — لا يتم هنا تحميل أي إجابات أو موافقة على الأسرار.</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ExploreSectionsHeading" xml:space="preserve"><value>الأقسام والإعدادات</value></data>
   <data name="ExploreArtifactsHeading" xml:space="preserve"><value>الملفات المصرّح بها</value></data>
-  <data name="ExploreOpenConfiguration" xml:space="preserve"><value>تكوين هذه المراجعة</value></data>
+  <data name="ExploreOpenConfiguration" xml:space="preserve"><value>إعداد هذا الإصدار</value></data>
   <data name="OutputTask" xml:space="preserve"><value>مهمة الإخراج</value></data>
   <data name="TransferAppliedStatus" xml:space="preserve"><value>طُبقت القيم المحددة. راجع إعدادات هذا المخرج قبل تحضير ملفاته.</value></data>
   <data name="TransferRejectedStatus" xml:space="preserve"><value>تعذر تطبيق القيم المحددة. راجعها مجددًا؛ لم تتغير إجاباتك.</value></data>

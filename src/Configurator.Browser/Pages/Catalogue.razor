@@ -82,7 +82,7 @@
                                 {
                                     <span class="catalogue__pill catalogue__pill--source"><bdi>@sourceName</bdi></span>
                                 }
-                                <span class="catalogue__pill" dir="ltr">r@(lead.Revision.ToString(CultureInfo.InvariantCulture))</span>
+                                <span class="catalogue__pill"><bdi dir="ltr">@lead.SoftwareVersion</bdi>@(lead.Development ? $" · {T("DevelopmentVersion")}" : "")</span>
                                 @if (fileCount > 0)
                                 {
                                     <span class="catalogue__pill">@fileLabel</span>
@@ -138,8 +138,8 @@
                                     {
                                         @foreach (DefinitionStoreProject source in choice.Sources)
                                         {
-                                            string href = $"store/{source.ProjectId}?revision={choice.Revision.ToString(CultureInfo.InvariantCulture)}";
-                                            <MudMenuItem Href="@href">@T("DirectorySource"): @source.Name (r@(choice.Revision.ToString(CultureInfo.InvariantCulture)))</MudMenuItem>
+                                            string href = $"store/{source.ProjectId}?appVersion={Uri.EscapeDataString(choice.SoftwareVersion)}";
+                                            <MudMenuItem Href="@href">@T("DirectorySource"): @source.Name (<bdi dir="ltr">@choice.SoftwareVersion</bdi>)</MudMenuItem>
                                         }
                                     }
                                 </ChildContent>
@@ -253,7 +253,7 @@
                         s.ProjectId,
                         s.Name,
                         s.Description,
-                        $"store/{s.ProjectId}?revision={choice.Revision.ToString(CultureInfo.InvariantCulture)}"))
+                        $"store/{s.ProjectId}?appVersion={Uri.EscapeDataString(choice.SoftwareVersion)}"))
                     .ToArray();
                 string? configureHref = choice != project.Primary && choice.Local is { } alt
                     ? $"launch/{alt.FamilyId:D}?digest={alt.Digest.Value}"
@@ -264,6 +264,8 @@
                     choice.Digest,
                     choice.Title,
                     publisher,
+                    choice.SoftwareVersion,
+                    choice.Development,
                     choice.Local is not null,
                     outputs,
                     links,
@@ -339,7 +341,7 @@
                 if (index < 0)
                     choices.Add(new CatalogueDefinition(project.FamilyId, revision.Revision, revision.Digest, revision.Title, null, revision, [project]));
                 else
-                    choices[index] = choices[index] with { Sources = [.. choices[index].Sources, project] };
+                    choices[index] = choices[index] with { Directory = choices[index].Directory ?? revision, Sources = [.. choices[index].Sources, project] };
             }
         }
         _choices = choices;
@@ -380,7 +382,7 @@
         _openError = null;
         try
         {
-            Definition definition = await Catalog.OpenAsync(choice.Sources[0].ProjectId, choice.Revision, _lifetime.Token);
+            Definition definition = await Catalog.OpenAsync(choice.Sources[0].ProjectId, choice.SoftwareVersion, _lifetime.Token);
             string modeSuffix = mode is "import" or "profile" ? $"&mode={mode}" : string.Empty;
             if (!_disposed) Navigation.NavigateTo($"launch/{definition.FamilyId:D}?digest={definition.Digest.Value}{modeSuffix}");
         }
@@ -422,6 +424,8 @@
         Definition? Local, DefinitionStoreRevision? Directory, IReadOnlyList<DefinitionStoreProject> Sources)
     {
         public string ApplicationId => Local?.ApplicationId ?? Sources[0].ApplicationId;
+        public string SoftwareVersion => Directory?.SoftwareVersion ?? Local!.ApplicationVersions[0];
+        public bool Development => Directory?.Development ?? false;
     }
 
     private sealed record CatalogueProject(string ApplicationId, string Title, string? Description,

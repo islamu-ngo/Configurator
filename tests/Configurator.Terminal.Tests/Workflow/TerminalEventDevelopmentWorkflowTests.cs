@@ -11,22 +11,22 @@ using Configurator.Presentation;
 using Configurator.Terminal;
 using global::Terminal.Gui.App;
 
-public sealed class TerminalEventRevision4WorkflowTests
+public sealed class TerminalEventDevelopmentWorkflowTests
 {
     [Test]
     [NotInParallel]
     [Arguments("en")]
     [Arguments("ar")]
-    public async Task EventRevision4BilingualWorkbenchExercisesGuidedCompactDocumentUndoAndFiles(string locale)
+    public async Task EventDevelopmentBilingualWorkbenchExercisesGuidedCompactDocumentUndoAndFiles(string locale)
     {
-        Definition definition = LoadRepositoryDefinition("store/islamu-event/releases/4.json");
-        await Assert.That(definition.Revision).IsEqualTo(4);
+        Definition definition = LoadRepositoryDefinition("examples/islamu-event/definition.json");
+        await Assert.That(definition.ApplicationVersions.Single()).IsEqualTo("v0.1");
 
         using var form = new DefinitionFormModel(definition.Preparation);
         form.SelectLocale(locale);
         await Assert.That(form.Locale).IsEqualTo(locale);
 
-        string tempDir = Directory.CreateTempSubdirectory("configurator-terminal-rev4-").FullName;
+        string tempDir = Directory.CreateTempSubdirectory("configurator-terminal-event-").FullName;
         try
         {
             using var application = Application.Create();
@@ -34,7 +34,7 @@ public sealed class TerminalEventRevision4WorkflowTests
             using var secret = new TerminalSecretBuffer(65536, urlSafeOnly: false);
             using var session = new PresentationSession(new StrongReferenceMessenger());
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), tempDir);
-            if (!WorkspaceId.TryCreate("event-rev4-" + locale, out WorkspaceId id))
+            if (!WorkspaceId.TryCreate("event-development-" + locale, out WorkspaceId id))
                 throw new InvalidOperationException("workspace-id-invalid");
             using var workspace = session.CreateWorkspace(id, operation);
             workspace.Activate();
@@ -93,7 +93,7 @@ public sealed class TerminalEventRevision4WorkflowTests
 
             // Switch to configuration-manifest, populate required fields, move to Review & Files, and prepare.
             await Assert.That(form.SelectOutput("configuration-manifest")).IsTrue();
-            form.EditValue(["configurationManifest", "metadata", "name"], "terminal-rev4-" + locale);
+            form.EditValue(["configurationManifest", "metadata", "name"], "terminal-development-" + locale);
             form.SupplyObject(["configurationManifest", "spec", "instance", "settings"]);
             form.EditValue(["configurationManifest", "spec", "instance", "settings", "modules.tech_enabled"], "true");
             form.SupplyList(["configurationManifest", "tenants"]);

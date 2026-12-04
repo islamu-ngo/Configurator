@@ -35,7 +35,8 @@
 
       <WrapPanel ItemSpacing="12">
         <TextBlock Text="{Binding Loader.Explorer.ApplicationId}" Classes="code-font" />
-        <TextBlock Text="{Binding Loader.Explorer.Revision}" />
+        <TextBlock Text="{Binding Loader.Explorer.SoftwareVersion}" FlowDirection="LeftToRight" />
+        <TextBlock IsVisible="{Binding Loader.Explorer.Development}" Text="{Binding Workspace.Strings[StoreDevelopmentVersion]}" />
         <TextBlock Text="{Binding Loader.Explorer.Digest}" Classes="code-font"
                    Foreground="{DynamicResource WorkspaceMutedBrush}" />
       </WrapPanel>

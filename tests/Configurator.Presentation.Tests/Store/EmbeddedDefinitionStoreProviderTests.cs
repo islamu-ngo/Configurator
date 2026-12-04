@@ -9,6 +9,48 @@ using Configurator.Presentation.Store;
 public sealed class EmbeddedDefinitionStoreProviderTests
 {
     [Test]
+    public async Task VersionNamedSnapshotAdmitsExactCanonicalBytesWithSeparateAlias()
+    {
+        Definition definition = Revision(Definition(), 7, "v0.1");
+        JsonObject project = Project("demo", "Demo", definition);
+        JsonObject revision = project["revisions"]![0]!.AsObject();
+        revision["softwareVersion"] = "v0.1";
+        revision["development"] = false;
+        revision["compatibleVersions"] = new JsonArray("v0.1", "v0.1-preview.1");
+        revision["snapshotPath"] = "definitions/demo/demo-v0.1.json";
+        var resources = Resources(Index(project));
+        resources.Add("Configurator.Store.definitions/demo/demo-v0.1.json", definition.CanonicalBytes.ToArray());
+        using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
+
+        DefinitionStoreResult opened = await provider.OpenAsync("demo", 7);
+
+        await Assert.That(opened).IsTypeOf<DefinitionStoreResult.Success>();
+        var success = (DefinitionStoreResult.Success)opened;
+        await Assert.That(success.Definition.Digest).IsEqualTo(definition.Digest);
+        await Assert.That(string.Join(',', success.Definition.ApplicationVersions)).IsEqualTo("v0.1");
+    }
+
+    [Test]
+    public async Task IndexRejectsMissingCanonicalVersionAndAmbiguousAliases()
+    {
+        Definition first = Revision(Definition(), 1, "1.2.3");
+        Definition second = Revision(first, 2, "2.0.0");
+        JsonObject missing = Project("demo", "Demo", first);
+        missing["revisions"]![0]!["compatibleVersions"] = new JsonArray("1.2.4");
+        JsonObject collision = Project("demo", "Demo", first, second);
+        collision["revisions"]![1]!["compatibleVersions"] = new JsonArray("2.0.0", "1.2.3");
+        JsonObject competing = Project("alternate", "Alternate", second);
+        competing["revisions"]![0]!["compatibleVersions"] = new JsonArray("2.0.0", "1.2.3");
+        JsonObject development = Project("demo", "Demo", first);
+        development["revisions"]![0]!["development"] = true;
+        development["revisions"]![0]!["compatibleVersions"] = new JsonArray("1.2.3", "1.2.4");
+
+        foreach (JsonObject index in new[] { Index(missing), Index(collision), Index(Project("demo", "Demo", first), competing), Index(development) })
+            await Assert.That(() => DefinitionStoreIndexParser.ParseIndex(Encoding.UTF8.GetBytes(index.ToJsonString())))
+                .Throws<DefinitionStoreException>();
+    }
+
+    [Test]
     public async Task PresentationAssemblyContainsTheCuratedStore()
     {
         using var provider = new EmbeddedDefinitionStoreProvider();
@@ -24,7 +66,7 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     public async Task ResourcesAreOrderedCachedAndOpenedWithoutFileOrNetworkInput()
     {
         Definition first = Definition();
-        Definition second = Revision(first, 2);
+        Definition second = Revision(first, 2, "2.0.0");
         JsonObject demo = Project("demo", "Zulu", first, second);
         JsonObject other = Project("other", "Alpha", first);
         var resources = Resources(Index(demo, other), (first, "demo"), (second, "demo"), (first, "other"));
@@ -68,16 +110,19 @@ public sealed class EmbeddedDefinitionStoreProviderTests
             if (member == "familyId") project[member] = "71cdd5fa-4adc-49fb-9f6a-349807670c31";
             else if (member == "applicationId") project[member] = "other.application";
             else if (member == "digest") revision[member] = new string('f', 64);
-            else if (member == "revision")
+            else if (member == "revision") revision[member] = definition.Revision + 1;
+            else if (member == "applicationVersions")
             {
-                revision[member] = definition.Revision + 1;
-                revision["snapshotPath"] = $"definitions/demo/{definition.Revision + 1}.json";
+                revision[member] = new JsonArray("2.0.0");
+                revision["compatibleVersions"] = new JsonArray("2.0.0");
+                revision["softwareVersion"] = "2.0.0";
+                revision["snapshotPath"] = "definitions/demo/demo-2.0.0.json";
             }
             else if (revision[member] is JsonArray array) array[0] = "different";
             else revision[member] = "Different metadata";
             long selectedRevision = member == "revision" ? definition.Revision + 1 : definition.Revision;
             var resources = Resources(Index(project));
-            resources.Add($"Configurator.Store.definitions/demo/{selectedRevision}.json", definition.CanonicalBytes.ToArray());
+            resources.Add($"Configurator.Store.{revision["snapshotPath"]!.GetValue<string>()}", definition.CanonicalBytes.ToArray());
             using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
             await provider.LoadAsync();
 
@@ -167,10 +212,12 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         return DefinitionSourceCodec.ParseJson(bytes.ToArray());
     }
 
-    internal static Definition Revision(Definition definition, long revision)
+    internal static Definition Revision(Definition definition, long revision, string? softwareVersion = null)
     {
         JsonNode node = JsonNode.Parse(definition.CanonicalBytes.Span)!;
         node["revision"] = revision;
+        if (softwareVersion is not null)
+            node["applicationVersions"] = new JsonArray(softwareVersion);
         return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(node.ToJsonString()));
     }
 
@@ -204,10 +251,13 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         ["publisher"] = definition.Publisher,
         ["title"] = definition.Title,
         ["applicationVersions"] = Strings(definition.ApplicationVersions),
+        ["softwareVersion"] = definition.ApplicationVersions[0],
+        ["development"] = false,
+        ["compatibleVersions"] = Strings(definition.ApplicationVersions),
         ["entryPoints"] = Strings(definition.EntryPoints),
         ["locales"] = Strings(definition.Preparation.Locales),
         ["outputNames"] = Strings(definition.Preparation.Artifacts.Select(artifact => artifact.FileName)),
-        ["snapshotPath"] = $"definitions/{id}/{definition.Revision}.json"
+        ["snapshotPath"] = $"definitions/{id}/{id}-{definition.ApplicationVersions[0]}.json"
     };
 
     private static JsonArray Strings(IEnumerable<string> values) =>
@@ -218,7 +268,7 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         var resources = new StoreResources();
         resources.Add("Configurator.Store.index.json", Encoding.UTF8.GetBytes(index.ToJsonString()));
         foreach ((Definition definition, string projectId) in snapshots)
-            resources.Add($"Configurator.Store.definitions/{projectId}/{definition.Revision}.json", definition.CanonicalBytes.ToArray());
+            resources.Add($"Configurator.Store.definitions/{projectId}/{projectId}-{definition.ApplicationVersions[0]}.json", definition.CanonicalBytes.ToArray());
         return resources;
     }
 

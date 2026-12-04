@@ -1,5 +1,6 @@
 #:property RestorePackagesWithLockFile=false
 #:property PublishAot=false
+#:property AllowUnsafeBlocks=true
 #:property NuGetLockFilePath=obj/Configurator.DefinitionStoreBuilder/packages.lock.json
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property AssemblyName=Configurator.DefinitionStoreBuilder
@@ -12,6 +13,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Configurator.Artifacts.Composition;
 using Configurator.Core;
 using Configurator.Core.Composition;
@@ -21,7 +23,7 @@ using Configurator.BuildCapture;
 
 return DefinitionStoreBuilder.Run(args);
 
-internal static class DefinitionStoreBuilder
+internal static partial class DefinitionStoreBuilder
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private const int MaximumMetadataBytes = 16 * 1024;
@@ -30,14 +32,14 @@ internal static class DefinitionStoreBuilder
     private const int MaximumProjects = 1024;
     private const int MaximumEntries = 4096;
     private const int MaximumProjectRevisions = 64;
-    private const int MaximumProjectRootEntries = 66; // 64 declared files or directory prefixes, plus two Store-owned entries.
+    private const int MaximumProjectRootEntries = 64; // Bound the union of all distinct entry and include files per project.
     private static readonly IReadOnlySet<string> ReservedProjectNames =
-        new HashSet<string>(["curation.json", "releases"], StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>(["curation", "curation.json", "releases", "configurator.json", "configurator.yaml", "configurator.yml"], StringComparer.OrdinalIgnoreCase);
     private const int MaximumIconDecodedBytes = 12 * 1024;
     private const int MaximumIconDataUriLength = 22 + ((MaximumIconDecodedBytes + 2) / 3 * 4);
     private const string PngDataUriPrefix = "data:image/png;base64,";
     private static ReadOnlySpan<byte> PngSignature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    private static readonly string[] CurationMembers = ["schemaVersion", "tags", "slug", "slugReason", "iconDataUri", "iconLicense", "iconAttribution", "conformance"];
+    private static readonly string[] CurationMembers = ["schemaVersion", "tags", "developmentVersion", "versionAliases", "iconDataUri", "iconLicense", "iconAttribution", "conformance"];
     private static readonly string[] ConformanceMembers = ["evidenceKind", "definitionDigest", "fixtureDigest", "engineVersion", "recordedAt", "claimBoundary"];
     private static readonly string[] ConformanceKinds = ["format-only", "fixture-verified", "target-runtime-verified"];
     private static readonly string[] ForgedAuthorityPhrases =
@@ -93,81 +95,66 @@ internal static class DefinitionStoreBuilder
         source = Path.GetFullPath(source);
         RequireUnlinked(source);
         if (!Directory.Exists(source)) throw new StoreException("store-source-unavailable");
-        string[] children = Directory.EnumerateFileSystemEntries(source).Take(MaximumProjects + 2).ToArray();
-        if (children.Length > MaximumProjects + 1) throw new StoreException("store-project-limit");
+        string[] children = Directory.EnumerateFileSystemEntries(source).Take(MaximumProjects + 3).ToArray();
+        if (children.Length > MaximumProjects + 2) throw new StoreException("store-project-limit");
         foreach (string child in children) RequireUnlinked(child);
-        string[] directories = children.Where(Directory.Exists).Order(StringComparer.Ordinal).ToArray();
+        string curationRoot = Path.Combine(source, "curation");
+        string[] directories = children.Where(path => path != curationRoot && Directory.Exists(path)).Order(StringComparer.Ordinal).ToArray();
         if (directories.Length > MaximumProjects) throw new StoreException("store-project-limit");
-        if (children.Any(child => !Directory.Exists(child) && Path.GetFileName(child) != "README.md"))
+        if (children.Any(path => !Directory.Exists(path) && Path.GetFileName(path) != "README.md"))
             throw new StoreException("store-layout-invalid");
-
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        var admitted = new List<(JsonObject Metadata, Definition[] Definitions)>();
+        if (children.Contains(Path.Combine(source, "README.md"), StringComparer.Ordinal)) RequireRegularFile(Path.Combine(source, "README.md"));
+        var slugs = directories.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.Ordinal);
+        foreach (string slug in slugs)
+        {
+            if (!IsProjectSlug(slug)) throw new StoreException("store-slug-invalid");
+            for (int i = slug.IndexOf('-'); i >= 0; i = slug.IndexOf('-', i + 1))
+                if (slugs.Contains(slug[..i])) throw new StoreException("store-slug-invalid");
+        }
+        if (Directory.Exists(curationRoot))
+            foreach (string path in Directory.EnumerateFileSystemEntries(curationRoot))
+            {
+                RequireUnlinked(path);
+                if (!File.Exists(path) || Path.GetExtension(path) != ".json" || !slugs.Contains(Path.GetFileNameWithoutExtension(path)))
+                    throw new StoreException("store-layout-invalid");
+            }
+        var admitted = new List<(JsonObject Metadata, Release[] Entries)>();
+        var targets = new Dictionary<(string Application, string Version), string>();
         int entryCount = 0;
         foreach (string directory in directories)
         {
-            (JsonObject metadata, Definition current) = ReadProject(directory);
-            string id = metadata["projectId"]!.GetValue<string>();
-            if (!ids.Add(id)) throw new StoreException("store-project-duplicate");
-            if (id != Path.GetFileName(directory)) throw new StoreException("store-folder-mismatch");
-            var definitions = new List<Definition>();
-            string releases = Path.Combine(directory, "releases");
-            RequireUnlinked(releases);
-            string[] files = Directory.Exists(releases) ? Directory.EnumerateFileSystemEntries(releases)
-                .Take(MaximumProjectRevisions + 1).ToArray() : [];
-            if (files.Length > MaximumProjectRevisions) throw new StoreException("store-revision-limit");
-            foreach (string path in files)
-            {
-                RequireUnlinked(path);
-                string name = Path.GetFileName(path);
-                if (!File.Exists(path) || !name.EndsWith(".json", StringComparison.Ordinal)
-                    || !long.TryParse(name.AsSpan(0, name.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out long revision)
-                    || revision < 1 || name != revision.ToString(CultureInfo.InvariantCulture) + ".json")
-                    throw new StoreException("store-path-invalid");
-                Definition definition = DefinitionCodec.ParseJson(ReadBounded(path, MaximumDefinitionBytes, "document-limit"));
-                CheckPublicNode(definition.Preparation.Configuration, FieldSensitivity.Public);
-                if (definition.Revision != revision || definition.FamilyId != current.FamilyId || definition.ApplicationId != current.ApplicationId)
-                    throw new StoreException("store-identity-mismatch");
-                definitions.Add(definition);
-            }
-            Definition? recorded = definitions.SingleOrDefault(definition => definition.Revision == current.Revision);
-            if (recorded is null) definitions.Add(current);
-            else if (recorded.Digest != current.Digest) throw new StoreException("revision-conflict");
-            if (definitions.Count > MaximumProjectRevisions) throw new StoreException("store-revision-limit");
-            entryCount += definitions.Count;
-            if (entryCount > MaximumEntries) throw new StoreException("store-entry-limit");
-            admitted.Add((metadata, definitions.OrderBy(definition => definition.Revision).ToArray()));
+            string slug = Path.GetFileName(directory);
+            string path = Path.Combine(curationRoot, slug + ".json");
+            JsonObject curation = File.Exists(path) ? ReadCuration(path) : new();
+            var project = ReadProject(directory, slug, curation, ref entryCount);
+            foreach (Release entry in project.Entries)
+                foreach (string version in entry.CompatibleVersions)
+                    if (!targets.TryAdd((entry.Definition.ApplicationId, version), entry.Definition.Digest.Value)
+                        && targets[(entry.Definition.ApplicationId, version)] != entry.Definition.Digest.Value)
+                        throw new StoreException("store-version-conflict");
+            admitted.Add(project);
         }
-        _ = new DefinitionRegistry(admitted.SelectMany(project => project.Definitions));
-        if (admitted.Any(project => project.Definitions.Select(definition => definition.Revision).Distinct().Count() != project.Definitions.Length))
-            throw new StoreException("store-revision-duplicate");
-        if (admitted.Select(project => project.Definitions[0].FamilyId).Distinct().Count() != admitted.Count)
+        _ = new DefinitionRegistry(admitted.SelectMany(project => project.Entries.Select(entry => entry.Definition)));
+        if (admitted.Select(project => project.Entries[0].Definition.FamilyId).Distinct().Count() != admitted.Count)
             throw new StoreException("store-project-rebinding");
 
         var outputs = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         var projects = new JsonArray();
-        foreach ((JsonObject metadata, Definition[] definitions) in admitted)
+        foreach ((JsonObject metadata, Release[] entries) in admitted)
         {
             var revisions = new JsonArray();
-            foreach (Definition definition in definitions)
+            foreach (Release entry in entries)
             {
-                string path = "definitions/" + metadata["projectId"]!.GetValue<string>() + "/" + definition.Revision.ToString(CultureInfo.InvariantCulture) + ".json";
-                outputs.Add(path, definition.CanonicalBytes.ToArray());
-                revisions.Add((JsonNode)new JsonObject
-                {
-                    ["revision"] = definition.Revision, ["digest"] = definition.Digest.Value,
-                    ["publisher"] = definition.Publisher, ["title"] = definition.Title,
-                    ["applicationVersions"] = Strings(definition.ApplicationVersions),
-                    ["entryPoints"] = Strings(definition.EntryPoints), ["locales"] = Strings(definition.Preparation.Locales),
-                    ["outputNames"] = Strings(definition.Preparation.Artifacts.Select(artifact => artifact.FileName)), ["snapshotPath"] = path
-                });
+                string path = SnapshotPath(metadata["projectId"]!.GetValue<string>(), entry.Version);
+                outputs.Add(path, entry.Definition.CanonicalBytes.ToArray());
+                revisions.Add((JsonNode)RevisionJson(entry, path));
             }
             var projectJson = new JsonObject
             {
                 ["projectId"] = metadata["projectId"]!.DeepClone(), ["name"] = metadata["name"]!.DeepClone(),
                 ["description"] = metadata["description"]!.DeepClone(), ["sourceRepository"] = metadata["sourceRepository"]!.DeepClone(),
                 ["license"] = metadata["license"]!.DeepClone(), ["tags"] = metadata["tags"]!.DeepClone(),
-                ["applicationId"] = definitions[0].ApplicationId, ["familyId"] = definitions[0].FamilyId.ToString("D"), ["revisions"] = revisions
+                ["applicationId"] = entries[0].Definition.ApplicationId, ["familyId"] = entries[0].Definition.FamilyId.ToString("D"), ["revisions"] = revisions
             };
             if (metadata["iconDataUri"] is JsonNode iconUri
                 && metadata["iconLicense"] is JsonNode iconLicense
@@ -190,40 +177,110 @@ internal static class DefinitionStoreBuilder
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
 
-    private static (JsonObject Metadata, Definition Definition) ReadProject(string directory)
+    private sealed record Release(Definition Definition, bool Development, List<string> CompatibleVersions)
+    {
+        public string Version => Definition.ApplicationVersions[0];
+    }
+
+    private static string SnapshotPath(string slug, string version) => $"definitions/{slug}/{slug}-{version}.json";
+
+    private static JsonObject RevisionJson(Release entry, string path)
+    {
+        Definition definition = entry.Definition;
+        return new JsonObject
+        {
+            ["softwareVersion"] = entry.Version, ["development"] = entry.Development, ["compatibleVersions"] = Strings(entry.CompatibleVersions),
+            ["revision"] = definition.Revision, ["digest"] = definition.Digest.Value,
+            ["publisher"] = definition.Publisher, ["title"] = definition.Title, ["applicationVersions"] = Strings(definition.ApplicationVersions),
+            ["entryPoints"] = Strings(definition.EntryPoints), ["locales"] = Strings(definition.Preparation.Locales),
+            ["outputNames"] = Strings(definition.Preparation.Artifacts.Select(artifact => artifact.FileName)), ["snapshotPath"] = path
+        };
+    }
+
+    private static (JsonObject Metadata, Release[] Entries) ReadProject(string directory, string slug, JsonObject curation, ref int entryCount)
     {
         string[] children = Directory.EnumerateFileSystemEntries(directory).Take(MaximumProjectRootEntries + 1).ToArray();
-        if (children.Length > MaximumProjectRootEntries) throw new StoreException("store-layout-invalid");
         foreach (string child in children) RequireUnlinked(child);
-        string[] sources = children.Where(path => Path.GetFileName(path) is "configurator.json" or "configurator.yaml" or "configurator.yml").ToArray();
-        if (sources.Length != 1) throw new StoreException("store-source-ambiguous");
-        string entry = sources[0];
-        string curationPath = Path.Combine(directory, "curation.json");
-        string releasesPath = Path.Combine(directory, "releases");
-        if (!File.Exists(entry) || children.Contains(curationPath, StringComparer.Ordinal) && !File.Exists(curationPath)
-            || children.Contains(releasesPath, StringComparer.Ordinal) && !Directory.Exists(releasesPath))
-            throw new StoreException("store-layout-invalid");
-        // An empty entry cannot contain authoring. Refuse before stream open (notably a Linux FIFO).
-        if (new FileInfo(entry).Length == 0) throw new StoreException("store-path-invalid");
+        string[] sources = children.Where(path => Path.GetFileName(path).StartsWith(slug + "-", StringComparison.Ordinal)
+            && Path.GetExtension(path) is ".json" or ".yaml" or ".yml").Order(StringComparer.Ordinal).ToArray();
+        if (sources.Length > MaximumProjectRevisions) throw new StoreException("store-revision-limit");
+        if (sources.Length == 0 || children.Length > MaximumProjectRootEntries) throw new StoreException("store-layout-invalid");
+        entryCount += sources.Length;
+        if (entryCount > MaximumEntries) throw new StoreException("store-entry-limit");
+        var reserved = new HashSet<string>(ReservedProjectNames, StringComparer.OrdinalIgnoreCase);
+        foreach (string entry in sources) reserved.Add(Path.GetFileName(entry));
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        var byVersion = new Dictionary<string, Release>(StringComparer.Ordinal);
+        var schemas = new HashSet<ArtifactDigest>();
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var revisions = new HashSet<long>();
+        string? development = curation["developmentVersion"]?.GetValue<string>();
+        JsonObject? latest = null;
+        long latestRevision = 0;
+        foreach (string entry in sources)
+        {
+            string version = Path.GetFileNameWithoutExtension(entry)[(slug.Length + 1)..];
+            if (!IsVersion(version)) throw new StoreException("store-version-invalid");
+            if (targets.Contains(version)) throw new StoreException("store-version-conflict");
+            (JsonObject metadata, Definition definition) = ReadEntry(entry, slug, curation, reserved, files);
+            if (files.Count > MaximumProjectRootEntries) throw new StoreException("store-layout-invalid");
+            if (version != definition.ApplicationVersions[0]) throw new StoreException("store-version-mismatch");
+            if (byVersion.Count > 0 && (byVersion.Values.First().Definition.FamilyId != definition.FamilyId
+                || byVersion.Values.First().Definition.ApplicationId != definition.ApplicationId)) throw new StoreException("store-identity-mismatch");
+            var release = new Release(definition, version == development, [.. definition.ApplicationVersions]);
+            foreach (string target in release.CompatibleVersions)
+                if (!IsVersion(target) || !targets.Add(target)) throw new StoreException("store-version-conflict");
+            if (!revisions.Add(definition.Revision)) throw new StoreException("revision-conflict");
+            if (!schemas.Add(SchemaIdentity(definition))) throw new StoreException("store-schema-duplicate");
+            byVersion.Add(version, release);
+            if (definition.Revision > latestRevision) { latestRevision = definition.Revision; latest = metadata; }
+        }
+        if (development is not null && !byVersion.ContainsKey(development)) throw new StoreException("store-version-invalid");
+        if (curation["versionAliases"] is JsonObject aliases)
+            foreach ((string alias, JsonNode? origin) in aliases.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                if (!byVersion.TryGetValue(origin!.GetValue<string>(), out Release? release) || !targets.Add(alias))
+                    throw new StoreException("store-version-conflict");
+                release.CompatibleVersions.Add(alias);
+            }
+        if (byVersion.Values.Any(entry => entry.CompatibleVersions.Count > 128 || entry.Development && entry.CompatibleVersions.Count != 1))
+            throw new StoreException("store-version-conflict");
+        RequireDeclaredInventory(directory, files);
+        Release[] ordered = byVersion.Values.OrderBy(entry => entry.Definition.Revision).ToArray();
+        if (curation["conformance"] is JsonObject conformance)
+        {
+            if (conformance["definitionDigest"]!.GetValue<string>() != ordered[^1].Definition.Digest.Value)
+                throw new StoreException("store-conformance-digest-mismatch");
+            latest!["conformance"] = conformance.DeepClone();
+        }
+        return (latest!, ordered);
+    }
 
+    private static ArtifactDigest SchemaIdentity(Definition definition)
+    {
+        JsonObject payload = JsonNode.Parse(definition.CanonicalBytes.Span)!.AsObject();
+        payload.Remove("revision");
+        payload.Remove("applicationVersions");
+        return ArtifactDigest.Compute(JsonSerializer.SerializeToUtf8Bytes(payload));
+    }
+
+    private static (JsonObject Metadata, Definition Definition) ReadEntry(string entry, string slug, JsonObject curation,
+        HashSet<string> reserved, HashSet<string> files)
+    {
+        files.Add(Path.GetFileName(entry));
         byte[] bytes = ReadBounded(entry, MaximumDefinitionBytes, "document-limit");
         DefinitionAuthoringDocument root = Path.GetExtension(entry) == ".json"
             ? DefinitionAuthoringCodec.ParseJson(bytes) : DefinitionAuthoringCodec.ParseYaml(bytes);
 
         Definition? definition = null;
         JsonElement projectRoot = root.Root;
-        if (!projectRoot.TryGetProperty("includes", out _))
-        {
-            if (children.Any(path => path != entry && path != curationPath && path != releasesPath))
-                throw new StoreException("store-layout-invalid");
-        }
-        else
+        if (projectRoot.TryGetProperty("includes", out _))
         {
             if (!OperatingSystem.IsLinux()) throw new StoreException("store-project-unsupported");
             AuthoringProjectCapture captured;
             try
             {
-                captured = AuthoringProjectCompiler.CaptureDeclaredAsync(entry, ReservedProjectNames, CancellationToken.None)
+                captured = AuthoringProjectCompiler.CaptureDeclaredAsync(entry, reserved, CancellationToken.None)
                     .AsTask().GetAwaiter().GetResult();
             }
             catch (AuthoringProjectCaptureException exception)
@@ -235,9 +292,11 @@ internal static class DefinitionStoreBuilder
                     _ => "store-project-invalid"
                 });
             }
-            RequireDeclaredInventory(directory, captured.DeclaredFiles);
             foreach (string relative in captured.DeclaredFiles)
-                CaptureSession.Consume(Path.Combine(directory, relative));
+            {
+                files.Add(relative);
+                CaptureSession.Consume(Path.Combine(Path.GetDirectoryName(entry)!, relative));
+            }
             definition = captured.Definition;
             using JsonDocument canonical = JsonDocument.Parse(definition.CanonicalBytes);
             projectRoot = canonical.RootElement.Clone();
@@ -247,11 +306,7 @@ internal static class DefinitionStoreBuilder
             throw new StoreException("store-metadata-invalid");
         string ProjectText(string member, int limit) => project.TryGetProperty(member, out JsonElement value)
             ? ReadText(value, limit) : throw new StoreException("store-metadata-invalid");
-        string id = ProjectText("id", 128);
-        string slug = string.Join('-', id.ToLowerInvariant().Split(['.', '_', '-'], StringSplitOptions.RemoveEmptyEntries));
-        JsonObject curation = File.Exists(curationPath) ? ReadCuration(curationPath) : new();
-        if (curation["slug"] is JsonNode curatedSlug) slug = curatedSlug.GetValue<string>();
-        if (!IsSlug(slug, 64)) throw new StoreException("store-slug-invalid");
+        _ = ProjectText("id", 128);
         string repository = ProjectText("repository", 2048);
         if (!Uri.TryCreate(repository, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.Host.Length == 0
@@ -275,23 +330,19 @@ internal static class DefinitionStoreBuilder
         }
         definition ??= DefinitionAuthoringCompiler.Compile(root);
         CheckPublicNode(definition.Preparation.Configuration, FieldSensitivity.Public);
-        if (curation["conformance"] is JsonObject conformanceObj)
-        {
-            string claimedDigest = conformanceObj["definitionDigest"]!.GetValue<string>();
-            if (!string.Equals(claimedDigest, definition.Digest.Value, StringComparison.Ordinal))
-                throw new StoreException("store-conformance-digest-mismatch");
-            metadata["conformance"] = conformanceObj.DeepClone();
-        }
         return (metadata, definition);
     }
 
-    private static void RequireDeclaredInventory(string project, IReadOnlyList<string> declaredFiles)
+    private static void RequireDeclaredInventory(string project, HashSet<string> declaredFiles)
     {
         var files = new HashSet<string>(declaredFiles, StringComparer.Ordinal);
         var directories = new HashSet<string>(StringComparer.Ordinal);
         foreach (string path in declaredFiles)
             for (int separator = path.LastIndexOf('/'); separator >= 0; separator = path.LastIndexOf('/', separator - 1))
                 directories.Add(path[..separator]);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (files.Concat(directories).Any(path => !names.Add(path.Normalize(NormalizationForm.FormC))))
+            throw new StoreException("store-layout-invalid");
         var pending = new Stack<string>();
         pending.Push("");
         while (pending.TryPop(out string? parent))
@@ -299,7 +350,6 @@ internal static class DefinitionStoreBuilder
             foreach (string path in Directory.EnumerateFileSystemEntries(Path.Combine(project, parent)))
             {
                 string name = Path.GetFileName(path);
-                if (parent.Length == 0 && name is "curation.json" or "releases") continue;
                 string relative = parent.Length == 0 ? name : parent + "/" + name;
                 RequireUnlinked(path);
                 if (directories.Remove(relative) && Directory.Exists(path)) pending.Push(relative);
@@ -325,11 +375,15 @@ internal static class DefinitionStoreBuilder
                     throw new StoreException("store-metadata-invalid");
             if (!names.Contains("schemaVersion") || root.GetProperty("schemaVersion").GetString() != ConfiguratorVersion.Current)
                 throw new StoreException("store-metadata-invalid");
-            if (names.Contains("slug") != names.Contains("slugReason")) throw new StoreException("store-metadata-invalid");
-            if (names.Contains("slug"))
+            if (root.TryGetProperty("developmentVersion", out JsonElement dev) && !IsVersion(ReadText(dev, 64)))
+                throw new StoreException("store-metadata-invalid");
+            if (root.TryGetProperty("versionAliases", out JsonElement aliases))
             {
-                if (!IsSlug(ReadText(root.GetProperty("slug"), 64), 64)
-                    || ReadText(root.GetProperty("slugReason"), 512).Length < 16) throw new StoreException("store-metadata-invalid");
+                if (aliases.ValueKind != JsonValueKind.Object) throw new StoreException("store-metadata-invalid");
+                var versions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JsonProperty alias in aliases.EnumerateObject())
+                    if (!IsVersion(alias.Name) || !IsVersion(ReadText(alias.Value, 64)) || !versions.Add(alias.Name) || versions.Count > 128)
+                        throw new StoreException("store-metadata-invalid");
             }
             if (root.TryGetProperty("tags", out JsonElement tags))
             {
@@ -425,8 +479,21 @@ internal static class DefinitionStoreBuilder
     private static bool IsSlug(string value, int maximum) => value.Length is > 0 && value.Length <= maximum
         && value[0] != '-' && value[^1] != '-' && value.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 
+    private static bool IsDeviceName(string value)
+    {
+        string stem = value.Split('.')[0].ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 && stem[..3] is ("COM" or "LPT") && stem[3] is >= '1' and <= '9';
+    }
+
+    private static bool IsProjectSlug(string value) => IsSlug(value, 64) && value is not ("curation" or "releases") && !IsDeviceName(value);
+
+    private static bool IsVersion(string value) => value.Length is >= 1 and <= 64 && char.IsAsciiLetterOrDigit(value[0])
+        && char.IsAsciiLetterOrDigit(value[^1]) && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')
+        && !value.Contains("..", StringComparison.Ordinal) && !IsDeviceName(value);
+
     private static byte[] ReadBounded(string path, int maximum, string limitCode)
     {
+        RequireRegularFile(path);
         CaptureSession.Consume(path);
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var output = new MemoryStream();
@@ -438,6 +505,29 @@ internal static class DefinitionStoreBuilder
             if (output.Length > maximum) throw new StoreException(limitCode);
         }
         return output.ToArray();
+    }
+
+    // Do not open a FIFO/device to find out what it is. A single-document authoring root
+    // uses the larger Store limit rather than the native include reader's per-file limit.
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    private struct LinuxFileKind
+    {
+        [FieldOffset(0)] internal uint Mask;
+        [FieldOffset(16)] internal uint Links;
+        [FieldOffset(28)] internal ushort Mode;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [LibraryImport("libc", EntryPoint = "statx", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int StatFile(int dir, string path, int flags, uint mask, out LinuxFileKind result);
+
+    private static void RequireRegularFile(string path)
+    {
+        if (OperatingSystem.IsLinux() && (StatFile(-100, path, 0x100, 7, out var file) != 0
+            || (file.Mask & 7) != 7 || (file.Mode & 0xf000) != 0x8000 || file.Links != 1))
+            throw new StoreException("store-path-invalid");
+        if (!File.Exists(path) || (!OperatingSystem.IsLinux() && new FileInfo(path).Length == 0) || (File.GetAttributes(path) & (FileAttributes.Device | FileAttributes.ReparsePoint)) != 0)
+            throw new StoreException("store-path-invalid");
     }
 
     private static void RequireUnlinked(string path)
@@ -491,7 +581,7 @@ internal static class DefinitionStoreBuilder
                     throw new StoreException("store-baseline-invalid");
             }
             string slug = ReadText(project.GetProperty("projectId"), 64);
-            if (!IsSlug(slug, 64) || !slugs.Add(slug)) throw new StoreException("store-baseline-invalid");
+            if (!IsProjectSlug(slug) || !slugs.Add(slug)) throw new StoreException("store-baseline-invalid");
             Guid family = project.GetProperty("familyId").GetGuid();
             if (!identities.Add(family)) throw new StoreException("store-baseline-invalid");
             string application = ReadText(project.GetProperty("applicationId"), 128);
@@ -504,13 +594,25 @@ internal static class DefinitionStoreBuilder
             JsonElement revisions = project.GetProperty("revisions");
             if (revisions.GetArrayLength() is < 1 or > MaximumProjectRevisions) throw new StoreException("store-baseline-invalid");
             var numbers = new HashSet<long>();
-            bool conformanceBound = conformanceDigest is null;
+            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var schemas = new HashSet<ArtifactDigest>();
+            bool seenDevelopment = false;
+            string? latestDigest = null;
+            long latestRevision = 0;
             foreach (JsonElement revision in revisions.EnumerateArray())
             {
-                RequireMembers(revision, ["revision", "digest", "publisher", "title", "applicationVersions", "entryPoints", "locales", "outputNames", "snapshotPath"]);
+                RequireMembers(revision, ["softwareVersion", "development", "compatibleVersions", "revision", "digest", "publisher", "title", "applicationVersions", "entryPoints", "locales", "outputNames", "snapshotPath"]);
                 if (definitions.Count >= MaximumEntries) throw new StoreException("store-entry-limit");
                 long number = revision.GetProperty("revision").GetInt64();
-                string relative = "definitions/" + slug + "/" + number.ToString(CultureInfo.InvariantCulture) + ".json";
+                string version = ReadText(revision.GetProperty("softwareVersion"), 64);
+                bool dev = revision.GetProperty("development").GetBoolean();
+                JsonElement compatible = revision.GetProperty("compatibleVersions");
+                if (!IsVersion(version) || dev && seenDevelopment || compatible.GetArrayLength() is < 1 or > 128
+                    || dev && compatible.GetArrayLength() != 1) throw new StoreException("store-baseline-invalid");
+                seenDevelopment |= dev;
+                string[] versions = compatible.EnumerateArray().Select(value => ReadText(value, 64)).ToArray();
+                if (versions.Any(target => !IsVersion(target) || !targets.Add(target))) throw new StoreException("store-baseline-invalid");
+                string relative = SnapshotPath(slug, version);
                 if (number < 1 || !numbers.Add(number) || revision.GetProperty("snapshotPath").GetString() != relative)
                     throw new StoreException("store-baseline-invalid");
                 string path = Path.Combine(baseline, relative);
@@ -523,12 +625,19 @@ internal static class DefinitionStoreBuilder
                     || definition.Digest.Value != revision.GetProperty("digest").GetString()
                     || !bytes.AsSpan().SequenceEqual(definition.CanonicalBytes.Span))
                     throw new StoreException("store-baseline-invalid");
-                conformanceBound |= definition.Digest.Value == conformanceDigest;
+                if (version != definition.ApplicationVersions[0] || !schemas.Add(SchemaIdentity(definition))
+                    || !versions.Take(definition.ApplicationVersions.Count).SequenceEqual(definition.ApplicationVersions, StringComparer.Ordinal)
+                    || !JsonNode.DeepEquals(JsonNode.Parse(revision.GetRawText()), RevisionJson(new(definition, dev, [.. versions]), relative)))
+                    throw new StoreException("store-baseline-invalid");
+                if (number > latestRevision) { latestRevision = number; latestDigest = definition.Digest.Value; }
                 definitions.Add(definition);
                 if (!outputs.TryGetValue(relative, out byte[]? candidate)) throw new StoreException("store-history-missing");
-                if (!candidate.AsSpan().SequenceEqual(bytes)) throw new StoreException("store-history-rewritten");
+                JsonElement next = retained.GetProperty("revisions").EnumerateArray().Single(item => item.GetProperty("softwareVersion").GetString() == version);
+                if (!dev && (next.GetProperty("development").GetBoolean() || !candidate.AsSpan().SequenceEqual(bytes))
+                    || versions.Except(next.GetProperty("compatibleVersions").EnumerateArray().Select(value => value.GetString()), StringComparer.Ordinal).Any())
+                    throw new StoreException("store-history-rewritten");
             }
-            if (!conformanceBound) throw new StoreException("store-baseline-invalid");
+            if (conformanceDigest is not null && latestDigest != conformanceDigest) throw new StoreException("store-baseline-invalid");
         }
         ValidateInventory(baseline, expected, "store-baseline-invalid");
         _ = new DefinitionRegistry(definitions);
@@ -635,24 +744,16 @@ internal static class DefinitionStoreBuilder
         foreach (string relative in files.Keys) RequireUnlinked(Path.Combine(output, relative));
         ValidateInventory(output, files.Keys.ToHashSet(StringComparer.Ordinal), "store-output-stale");
         byte[] schemaBytes = Encoding.UTF8.GetBytes(GenerateSchema().ToJsonString(JsonOptions) + "\n");
-        var missingReleases = new List<(string Path, byte[] Bytes)>();
-        foreach ((string relative, byte[] bytes) in files.Where(file => file.Key != "index.json"))
-        {
-            string[] parts = relative.Split('/');
-            string release = Path.Combine(source, parts[1], "releases", parts[2]);
-            RequireUnlinked(release);
-            if (!File.Exists(release)) missingReleases.Add((release, bytes));
-        }
         bool Matches(string path, byte[] expected) => File.Exists(path) && new FileInfo(path).Length == expected.Length
             && ReadBounded(path, expected.Length, "store-output-stale").AsSpan().SequenceEqual(expected);
         if (check)
         {
-            if (missingReleases.Count != 0 || !Matches(schema, schemaBytes) || files.Any(file => !Matches(Path.Combine(output, file.Key), file.Value)))
+            if (!Matches(schema, schemaBytes) || files.Any(file => !Matches(Path.Combine(output, file.Key), file.Value)))
                 throw new StoreException("store-output-stale");
         }
         else if (Directory.Exists(output))
         {
-            if (missingReleases.Count != 0 || !Matches(schema, schemaBytes)
+            if (!Matches(schema, schemaBytes)
                 || files.Any(file => !Matches(Path.Combine(output, file.Key), file.Value)))
                 throw new StoreException("store-output-requires-new-directory");
         }
@@ -666,8 +767,6 @@ internal static class DefinitionStoreBuilder
             try
             {
                 WriteInventory(stage, files);
-                foreach ((string path, byte[] bytes) in missingReleases)
-                    WriteStoreFile(path, bytes, overwrite: false);
                 if (!Matches(schema, schemaBytes))
                     WriteStoreFile(schema, schemaBytes, overwrite: true);
                 // Both paths share a parent. Never promote by copying files into a destination.
@@ -679,7 +778,7 @@ internal static class DefinitionStoreBuilder
                 if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
             }
         }
-        Console.WriteLine(check ? $"Definition store is current ({files.Count - 1} revisions)." : $"Definition store generated ({files.Count - 1} revisions).");
+        Console.WriteLine(check ? $"Definition store is current ({files.Count - 1} schemas)." : $"Definition store generated ({files.Count - 1} schemas).");
         return 0;
     }
 
@@ -707,8 +806,11 @@ internal static class DefinitionStoreBuilder
         JsonObject Slug(int maximum) => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = maximum, ["pattern"] = "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$" };
         JsonObject Array(JsonObject items, int minimum, int maximum) => new()
         { ["type"] = "array", ["minItems"] = minimum, ["maxItems"] = maximum, ["uniqueItems"] = true, ["items"] = items };
-        JsonObject reason = Text(512);
-        reason["minLength"] = 16;
+        JsonObject Version() => new()
+        {
+            ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 64,
+            ["pattern"] = "^(?!.*\\.\\.)(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.|$))[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+        };
         JsonObject claimBoundary = Text(512);
         claimBoundary["minLength"] = 16;
         return new JsonObject
@@ -719,8 +821,6 @@ internal static class DefinitionStoreBuilder
             ["type"] = "object", ["additionalProperties"] = false, ["required"] = Strings(["schemaVersion"]),
             ["dependentRequired"] = new JsonObject
             {
-                ["slug"] = Strings(["slugReason"]),
-                ["slugReason"] = Strings(["slug"]),
                 ["iconDataUri"] = Strings(["iconLicense", "iconAttribution"]),
                 ["iconLicense"] = Strings(["iconDataUri", "iconAttribution"]),
                 ["iconAttribution"] = Strings(["iconDataUri", "iconLicense"])
@@ -728,7 +828,10 @@ internal static class DefinitionStoreBuilder
             ["properties"] = new JsonObject
             {
                 ["schemaVersion"] = new JsonObject { ["type"] = "string", ["const"] = ConfiguratorVersion.Current },
-                ["slug"] = Slug(64), ["slugReason"] = reason, ["tags"] = Array(Slug(32), 0, 16),
+                ["developmentVersion"] = Version(),
+                ["versionAliases"] = new JsonObject { ["type"] = "object", ["maxProperties"] = 128,
+                    ["propertyNames"] = Version(), ["additionalProperties"] = Version() },
+                ["tags"] = Array(Slug(32), 0, 16),
                 ["iconDataUri"] = new JsonObject
                 {
                     ["type"] = "string",
@@ -797,35 +900,35 @@ internal static class DefinitionStoreBuilder
                 if (first.Count != 2 || first.Keys.Except(second.Keys).Any()
                     || first.Any(pair => !pair.Value.AsSpan().SequenceEqual(second[pair.Key])))
                     throw new InvalidOperationException("Output differs.");
-                Definition definition = DefinitionCodec.ParseJson(first["definitions/alpha/2.json"]);
+                Definition definition = DefinitionCodec.ParseJson(first["definitions/alpha/alpha-1.0.json"]);
                 using JsonDocument index = JsonDocument.Parse(first["index.json"]);
                 if (index.RootElement.GetProperty("schemaVersion").GetString() != "0.0.1"
                     || definition.Revision != 2 || definition.ApplicationVersions[0] != "1.0"
                     || index.RootElement.GetProperty("projects")[0].GetProperty("revisions")[0].GetProperty("digest").GetString() != definition.Digest.Value)
                     throw new InvalidOperationException("Identity differs.");
             });
-            Reject("escaping-path", "store-path-invalid", source => File.WriteAllText(Path.Combine(source, "alpha/releases/not-a-revision.json"), "{}"));
-            Reject("source-ambiguity", "store-source-ambiguous", source => File.WriteAllText(Path.Combine(source, "alpha/configurator.yaml"), "{}"));
+            Reject("legacy-root-forbidden", "store-layout-invalid", source => File.WriteAllText(Path.Combine(source, "alpha/configurator.json"), "{}"));
+            Reject("legacy-release-directory-forbidden", "store-layout-invalid", source => Directory.CreateDirectory(Path.Combine(source, "alpha/releases")));
+            Reject("legacy-curation-forbidden", "store-layout-invalid", source => File.Copy(Path.Combine(source, "curation/alpha.json"), Path.Combine(source, "alpha/curation.json")));
+            Reject("orphan-central-curation", "store-layout-invalid", source => File.Copy(Path.Combine(source, "curation/alpha.json"), Path.Combine(source, "curation/beta.json")));
+            Reject("path-tag-mismatch", "store-version-mismatch", source => File.Move(Path.Combine(source, "alpha/alpha-1.0.json"), Path.Combine(source, "alpha/alpha-v1.0.json")));
             Reject("source-symlink", "store-path-invalid", source =>
             {
-                string path = Path.Combine(source, "alpha/configurator.json");
-                string outside = source + "-source.json";
-                File.Move(path, outside);
-                File.CreateSymbolicLink(path, outside);
+                string path = Path.Combine(source, "alpha/alpha-1.0.json");
+                File.Move(path, source + "-outside.json");
+                File.CreateSymbolicLink(path, source + "-outside.json");
             });
-            Reject("definition-symlink", "store-path-invalid", source =>
+            Reject("central-curation-symlink", "store-path-invalid", source =>
             {
-                string path = Path.Combine(source, "alpha/releases/2.json");
-                string outside = source + "-outside.json";
-                File.Move(path, outside);
-                File.CreateSymbolicLink(path, outside);
+                string path = Path.Combine(source, "curation/alpha.json");
+                File.Move(path, source + "-outside.json");
+                File.CreateSymbolicLink(path, source + "-outside.json");
             });
             Reject("directory-symlink", "store-path-invalid", source =>
             {
-                string path = Path.Combine(source, "alpha/releases");
-                string outside = source + "-outside";
-                Directory.Move(path, outside);
-                Directory.CreateSymbolicLink(path, outside);
+                string path = Path.Combine(source, "alpha");
+                Directory.Move(path, source + "-outside");
+                Directory.CreateSymbolicLink(path, source + "-outside");
             });
             Reject("unknown-metadata", "store-metadata-invalid", source => Metadata(source, data => data["script"] = "ignored-hook"));
             Reject("contributor-cannot-select-baseline", "store-metadata-invalid", source => Metadata(source, data => data["baseline"] = "releases/2.json"));
@@ -833,11 +936,11 @@ internal static class DefinitionStoreBuilder
             Reject("non-string-curation-version", "store-metadata-invalid", source => Metadata(source, data => data["schemaVersion"] = 1));
             Reject("duplicate-metadata-member", "store-metadata-invalid", source =>
             {
-                string path = Path.Combine(source, "alpha/curation.json");
+                string path = Path.Combine(source, "curation/alpha.json");
                 File.WriteAllText(path, File.ReadAllText(path).Replace("\"schemaVersion\": \"0.0.1\",", "\"schemaVersion\": \"0.0.1\",\"schemaVersion\": \"0.0.1\",", StringComparison.Ordinal));
             });
-            Reject("oversized-metadata", "store-metadata-limit", source => File.WriteAllText(Path.Combine(source, "alpha/curation.json"), new string(' ', 16 * 1024 + 1)));
-            Reject("unjustified-slug-exception", "store-metadata-invalid", source => Metadata(source, data => data["slug"] = "alpha"));
+            Reject("oversized-metadata", "store-metadata-limit", source => File.WriteAllText(Path.Combine(source, "curation/alpha.json"), new string(' ', 16 * 1024 + 1)));
+            Reject("removed-slug-override", "store-metadata-invalid", source => Metadata(source, data => data["slug"] = "alpha"));
             Reject("unsafe-repository-url", "store-metadata-invalid", source => Source(source, data => data["project"]!["repository"] = "https://user:synthetic@example.invalid/repository"));
             Reject("missing-license", "store-metadata-invalid", source => Source(source, data => data["project"]!["definitionLicense"] = " "));
             Reject("omitted-license", "store-metadata-invalid", source => Source(source, data => data["project"]!.AsObject().Remove("definitionLicense")));
@@ -848,16 +951,16 @@ internal static class DefinitionStoreBuilder
                     new JsonObject { ["type"] = "string", ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" } });
                 data["configuration"]!["properties"] = fields;
             }));
-            Reject("duplicate-project-id", "store-project-duplicate", source => SeedProject(source, "beta", "alpha"));
-            Reject("family-mismatch", "store-identity-mismatch", source => AddDefinition(source, data => data["familyId"] = "ccdfc000-34f0-4d65-b07d-68d6b5f840ca"));
+            Reject("conflicting-application-target", "store-version-conflict", source => SeedProject(source, "beta", "alpha"));
+            Reject("family-mismatch", "store-identity-mismatch", source => AddDefinition(source, data => data["identity"]!["familyId"] = "ccdfc000-34f0-4d65-b07d-68d6b5f840ca"));
             Reject("application-mismatch", "store-identity-mismatch", source => AddDefinition(source, data => data["project"]!["id"] = "example.other"));
-            Reject("conflicting-revision", "revision-conflict", source => Definition(source, data => data["project"]!["name"] = "Changed content"));
-            Reject("secret-default", "public-value-protected", source => Definition(source, data =>
+            Reject("conflicting-revision", "revision-conflict", source => AddDefinition(source, data => data["identity"]!["revision"] = 2));
+            Reject("secret-default", "public-value-protected", source => Source(source, data =>
             {
                 data["configuration"]!["properties"]!["mode"]!["x-configurator"]!["sensitivity"] = "secret";
                 data["configuration"]!["properties"]!["mode"]!["default"] = "synthetic-public-canary";
             }));
-            Reject("nested-secret-default", "public-value-protected", source => Definition(source, data => data["configuration"]!["properties"] = JsonNode.Parse("""
+            Reject("nested-secret-default", "public-value-protected", source => Source(source, data => data["configuration"]!["properties"] = JsonNode.Parse("""
                 {"credentials":{"type":"object","additionalProperties":false,"title":"Credentials","x-configurator":{"sensitivity":"public","detail":"basic"},
                  "default":{"token":"synthetic-public-canary"},"properties":{"token":{"type":"string","title":"Token","x-configurator":{"sensitivity":"secret","detail":"basic"}}}}}
                 """)));
@@ -866,7 +969,6 @@ internal static class DefinitionStoreBuilder
                 Source(source, data => data["configuration"]!["properties"]!["mode"] = JsonNode.Parse("""
                     {"type":"string","title":"Mode","enum":["synthetic-public-canary"],"x-configurator":{"sensitivity":"secret","detail":"basic"}}
                     """));
-                File.Delete(Path.Combine(source, "alpha/releases/2.json"));
             });
             Reject("protected-array-choices", "store-public-data-invalid", source =>
             {
@@ -874,7 +976,6 @@ internal static class DefinitionStoreBuilder
                     {"type":"array","x-configurator":{"sensitivity":"public"},
                      "items":{"type":"string","enum":["synthetic-public-canary"],"x-configurator":{"sensitivity":"secret"}}}
                     """));
-                File.Delete(Path.Combine(source, "alpha/releases/2.json"));
             });
             Reject("protected-map-choices", "store-public-data-invalid", source =>
             {
@@ -882,12 +983,11 @@ internal static class DefinitionStoreBuilder
                     {"type":"object","x-configurator":{"sensitivity":"public"},
                      "additionalProperties":{"type":"string","enum":["synthetic-public-canary"],"x-configurator":{"sensitivity":"secret"}}}
                     """));
-                File.Delete(Path.Combine(source, "alpha/releases/2.json"));
             });
             Reject("unlisted-answer-file", "store-layout-invalid", source => File.WriteAllText(Path.Combine(source, "alpha/answers.json"), "{}"));
             Reject("revision-count-limit", "store-revision-limit", source =>
             {
-                for (int revision = 3; revision <= 67; revision++) File.WriteAllText(Path.Combine(source, "alpha/releases/" + revision.ToString(CultureInfo.InvariantCulture) + ".json"), "{}");
+                for (int revision = 3; revision <= 67; revision++) File.WriteAllText(Path.Combine(source, "alpha/alpha-" + revision.ToString(CultureInfo.InvariantCulture) + ".json"), "{}");
             });
             Reject("project-count-limit", "store-project-limit", source =>
             {
@@ -899,26 +999,28 @@ internal static class DefinitionStoreBuilder
                 {
                     string id = "project-" + number.ToString(CultureInfo.InvariantCulture);
                     SeedProject(source, id, id);
-                    string first = Path.Combine(source, id, "releases/2.json");
-                    for (int revision = 1; revision <= 64; revision++)
+                    string first = Path.Combine(source, id, id + "-1.0.json");
+                    for (int revision = 3; revision <= 65; revision++)
                     {
-                        if (revision == 2) continue;
-                        string path = Path.Combine(source, id, "releases/" + revision.ToString(CultureInfo.InvariantCulture) + ".json");
+                        string path = Path.Combine(source, id, id + "-" + revision.ToString(CultureInfo.InvariantCulture) + ".json");
                         File.Copy(first, path);
-                        Change(path, data => data["revision"] = revision);
+                        Change(path, data =>
+                        {
+                            data["identity"]!["revision"] = revision;
+                            data["applicationVersions"] = new JsonArray(revision.ToString(CultureInfo.InvariantCulture));
+                            data["configuration"]!["properties"]!["mode"]!["title"] = "Schema " + revision.ToString(CultureInfo.InvariantCulture);
+                        });
                     }
                 }
             });
-            Reject("definition-size-limit", "document-limit", source => File.WriteAllText(Path.Combine(source, "alpha/releases/2.json"), new string(' ', MaximumDefinitionBytes + 1)));
-            Reject("source-size-limit", "document-limit", source => File.WriteAllText(Path.Combine(source, "alpha/configurator.json"), new string(' ', MaximumDefinitionBytes + 1)));
+            Reject("source-size-limit", "document-limit", source => File.WriteAllText(Path.Combine(source, "alpha/alpha-1.0.json"), new string(' ', MaximumDefinitionBytes + 1)));
             Reject("index-size-limit", "store-index-limit", source =>
             {
                 for (int number = 0; number < 350; number++)
                 {
                     string id = "project-" + number.ToString(CultureInfo.InvariantCulture);
                     SeedProject(source, id, id);
-                    Change(Path.Combine(source, id, "configurator.json"), data => data["project"]!["description"] = new string('\u0627', 2048));
-                    File.Delete(Path.Combine(source, id, "releases/2.json"));
+                    Change(Path.Combine(source, id, id + "-1.0.json"), data => data["project"]!["description"] = new string('\u0627', 2048));
                 }
             });
             Check("freshness-check-and-no-source-output", source =>
@@ -963,6 +1065,7 @@ internal static class DefinitionStoreBuilder
             Check("empty-store", source =>
             {
                 Directory.Delete(Path.Combine(source, "alpha"), recursive: true);
+                File.Delete(Path.Combine(source, "curation/alpha.json"));
                 using JsonDocument index = JsonDocument.Parse(Build(source)["index.json"]);
                 if (index.RootElement.GetProperty("projects").GetArrayLength() != 0) throw new InvalidOperationException("Not empty.");
             });
@@ -976,15 +1079,16 @@ internal static class DefinitionStoreBuilder
                     File.WriteAllBytes(path, bytes);
                 }
                 Directory.Delete(Path.Combine(source, "alpha"), recursive: true);
+                File.Delete(Path.Combine(source, "curation/alpha.json"));
                 try { _ = Build(source, baseline); }
                 catch (StoreException exception) when (exception.Code == "store-history-missing") { return; }
                 throw new InvalidOperationException("Pinned history was removed.");
             });
             Check("same-source-and-store-canonical-bytes", source =>
             {
-                byte[] bytes = File.ReadAllBytes(Path.Combine(source, "alpha/configurator.json"));
+                byte[] bytes = File.ReadAllBytes(Path.Combine(source, "alpha/alpha-1.0.json"));
                 Definition definition = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(bytes));
-                if (!Build(source)["definitions/alpha/2.json"].AsSpan().SequenceEqual(definition.CanonicalBytes.Span))
+                if (!Build(source)["definitions/alpha/alpha-1.0.json"].AsSpan().SequenceEqual(definition.CanonicalBytes.Span))
                     throw new InvalidOperationException("Compiler bytes differ.");
             });
             Check("invalid-write-keeps-prior-package", source =>
@@ -993,7 +1097,7 @@ internal static class DefinitionStoreBuilder
                 string schema = source + "-schema.json";
                 _ = Generate(source, output, schema, check: false);
                 var previous = Build(source);
-                Source(source, data => data["project"]!["name"] = "Conflict");
+                Source(source, data => data["applicationVersions"] = new JsonArray("wrong"));
                 if (Run(["--source", source, "--output", output, "--schema", schema, "--write"]) != 1)
                     throw new InvalidOperationException("Conflict admitted.");
                 AssertInventory(output, previous);
@@ -1013,7 +1117,7 @@ internal static class DefinitionStoreBuilder
                 catch (StoreException exception) when (exception.Code == "store-output-requires-new-directory")
                 {
                     AssertInventory(output, previous);
-                    if (File.Exists(Path.Combine(source, "alpha/releases/3.json")))
+                    if (Directory.Exists(Path.Combine(source, "alpha/releases")))
                         throw new InvalidOperationException("Stale destination caused an auxiliary write.");
                     string blockedSchema = source + "-blocked-schema";
                     Directory.CreateDirectory(blockedSchema);
@@ -1039,6 +1143,14 @@ internal static class DefinitionStoreBuilder
                         || previous.Any(pair => !pair.Value.AsSpan().SequenceEqual(candidate[pair.Key])))
                         throw new InvalidOperationException("Split source changed published bytes.");
                 });
+                Check("versioned-projects-can-share-declared-fragments", source =>
+                {
+                    _ = SplitSeed(source);
+                    AddDefinition(source, data => data["outputs"]!["service.json"]!["id"] = "settings-new");
+                    var built = Build(source);
+                    if (built.Count != 3 || !built.ContainsKey("definitions/alpha/alpha-2.0.json"))
+                        throw new InvalidOperationException("Shared include lost a release.");
+                });
                 Reject("undeclared-fragment-sibling", "store-layout-invalid", source =>
                 {
                     string path = SplitSeed(source);
@@ -1061,29 +1173,92 @@ internal static class DefinitionStoreBuilder
                     Directory.Move(directory, outside);
                     Directory.CreateSymbolicLink(directory, outside);
                 });
-                Reject("split-same-revision-conflict", "revision-conflict", source =>
-                    Change(SplitSeed(source), data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed mode"));
+                Check("split-released-fragment-change-frozen", source =>
+                {
+                    string fragment = SplitSeed(source);
+                    string baseline = source + "-baseline";
+                    WriteInventory(baseline, Build(source));
+                    Change(fragment, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed mode");
+                    ExpectHistoryRewritten(source, baseline);
+                });
             }
-            Check("history-union-preserves-raw-release", source =>
+            Reject("unchanged-release-must-be-alias", "store-schema-duplicate", source => AddDefinition(source, data =>
+                data["applicationVersions"] = new JsonArray("2.0", "2.1")));
+            Reject("development-slot-must-exist", "store-version-invalid", source => Metadata(source, data => data["developmentVersion"] = "v0.1"));
+            Reject("alias-must-target-origin", "store-version-conflict", source => Metadata(source, data =>
+                data["versionAliases"] = new JsonObject { ["1.1"] = "1.0", ["1.2"] = "1.1" }));
+            Reject("alias-cannot-shadow-owner-declared-version", "store-version-conflict", source =>
             {
-                string release = Path.Combine(source, "alpha/releases/2.json");
-                byte[] original = File.ReadAllBytes(release);
-                Source(source, data => { data["identity"]!["revision"] = 3; data["project"]!["name"] = "Changed public title"; });
-                _ = Generate(source, source + "-output", source + "-schema.json", check: false);
-                if (!File.ReadAllBytes(release).AsSpan().SequenceEqual(original)
-                    || !File.Exists(Path.Combine(source, "alpha/releases/3.json")))
-                    throw new InvalidOperationException("Historical bytes changed.");
+                Source(source, data => data["applicationVersions"] = new JsonArray("1.0", "v1.1"));
+                Metadata(source, data => data["versionAliases"] = new JsonObject { ["V1.1"] = "1.0" });
             });
-            Check("pinned-baseline-retains-history-and-adds-current", source =>
+            Reject("mutable-development-cannot-promise-released-alias", "store-version-conflict", source => Metadata(source, data =>
+            {
+                data["developmentVersion"] = "1.0";
+                data["versionAliases"] = new JsonObject { ["1.1"] = "1.0" };
+            }));
+            Reject("old-numeric-source-refused", "store-layout-invalid", source => File.Move(Path.Combine(source, "alpha/alpha-1.0.json"), Path.Combine(source, "alpha/2.json")));
+            Reject("unsafe-version-token", "store-metadata-invalid", source => Metadata(source, data => data["versionAliases"] = new JsonObject { ["../1.0"] = "1.0" }));
+            Reject("reserved-device-token", "store-metadata-invalid", source => Metadata(source, data => data["developmentVersion"] = "Nul.txt"));
+            Reject("ambiguous-slug-prefix", "store-slug-invalid", source => SeedProject(source, "alpha-beta", "example.beta"));
+            Reject("two-files-same-tag", "store-version-conflict", source =>
+                File.Copy(Path.Combine(source, "alpha/alpha-1.0.json"), Path.Combine(source, "alpha/alpha-1.0.yaml")));
+            Reject("mutable-development-cannot-promise-owner-compatibility", "store-version-conflict", source =>
+            {
+                Metadata(source, data => data["developmentVersion"] = "1.0");
+                Source(source, data => data["applicationVersions"] = new JsonArray("1.0", "1.1"));
+            });
+            Check("development-can-change-then-freezes", source =>
+            {
+                Metadata(source, data => data["developmentVersion"] = "1.0");
+                var dev = Build(source);
+                string devBaseline = source + "-dev";
+                WriteInventory(devBaseline, dev);
+                Source(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Improved mode");
+                var updated = Build(source, devBaseline);
+                string path = "definitions/alpha/alpha-1.0.json";
+                if (updated[path].AsSpan().SequenceEqual(dev[path])) throw new InvalidOperationException("Development did not change.");
+                Metadata(source, data => { data.Remove("developmentVersion"); data["versionAliases"] = new JsonObject { ["v1.1-rc1"] = "1.0" }; });
+                var frozen = Build(source, devBaseline);
+                if (frozen.Count != updated.Count || !updated[path].AsSpan().SequenceEqual(frozen[path]))
+                    throw new InvalidOperationException("Freezing changed payload.");
+                string releasedBaseline = source + "-frozen";
+                WriteInventory(releasedBaseline, frozen);
+                Source(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed after freeze");
+                ExpectHistoryRewritten(source, releasedBaseline);
+            });
+            Check("aliases-extend-index-only-and-cannot-be-rebound", source =>
+            {
+                Source(source, data => data["applicationVersions"] = new JsonArray("1.0", "1.0-hotfix"));
+                var origin = Build(source);
+                string baseline = source + "-origin";
+                WriteInventory(baseline, origin);
+                Metadata(source, data => data["versionAliases"] = new JsonObject { ["1.1"] = "1.0" });
+                var aliases = Build(source, baseline);
+                const string path = "definitions/alpha/alpha-1.0.json";
+                using JsonDocument index = JsonDocument.Parse(aliases["index.json"]);
+                JsonElement release = index.RootElement.GetProperty("projects")[0].GetProperty("revisions")[0];
+                if (aliases.Count != origin.Count || !aliases[path].AsSpan().SequenceEqual(origin[path])
+                    || !release.GetProperty("compatibleVersions").EnumerateArray().Select(v => v.GetString()).SequenceEqual(["1.0", "1.0-hotfix", "1.1"])
+                    || release.GetProperty("development").GetBoolean() || release.GetProperty("softwareVersion").GetString() != "1.0"
+                    || release.GetProperty("digest").GetString() != ArtifactDigest.Compute(origin[path]).Value)
+                    throw new InvalidOperationException("Alias changed the schema or lost declared coverage.");
+                string pinned = source + "-aliases";
+                WriteInventory(pinned, aliases);
+                AddDefinition(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "New schema");
+                Metadata(source, data => data["versionAliases"]!["1.1"] = "2.0");
+                ExpectHistoryRewritten(source, pinned);
+            });
+            Check("future-changed-release-preserves-origin", source =>
             {
                 string baseline = source + "-baseline";
-                SortedDictionary<string, byte[]> prior = Build(source);
+                var prior = Build(source);
                 WriteInventory(baseline, prior);
-                Source(source, data => { data["identity"]!["revision"] = 3; data["project"]!["name"] = "Changed public title"; });
-                SortedDictionary<string, byte[]> current = Build(source, baseline);
-                if (current.Count != 3 || !current.ContainsKey("definitions/alpha/3.json")
-                    || !current["definitions/alpha/2.json"].AsSpan().SequenceEqual(prior["definitions/alpha/2.json"]))
-                    throw new InvalidOperationException("History union differs.");
+                AddDefinition(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed mode");
+                var next = Build(source, baseline);
+                if (next.Count != 3 || !next.ContainsKey("definitions/alpha/alpha-2.0.json")
+                    || !next["definitions/alpha/alpha-1.0.json"].AsSpan().SequenceEqual(prior["definitions/alpha/alpha-1.0.json"]))
+                    throw new InvalidOperationException("Frozen schema not retained.");
             });
             void HistoryReject(string name, string code, Action<string, string> mutate) => Check(name, source =>
             {
@@ -1095,22 +1270,24 @@ internal static class DefinitionStoreBuilder
                 catch (DefinitionException exception) when (exception.Code == code) { return; }
                 throw new InvalidOperationException("Expected history rejection.");
             });
-            HistoryReject("history-rewrite", "store-history-rewritten", (source, _) =>
+            HistoryReject("released-schema-rewrite", "store-history-rewritten", (source, _) =>
+                Source(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed history"));
+            HistoryReject("released-cannot-become-development", "store-history-rewritten", (source, _) =>
+                Metadata(source, data => data["developmentVersion"] = "1.0"));
+            HistoryReject("history-release-removed", "store-history-missing", (source, _) =>
             {
-                Definition(source, data => data["project"]!["name"] = "Changed history");
-                Source(source, data => { data["identity"]!["revision"] = 3; data["project"]!["name"] = "Changed public title"; });
-            });
-            HistoryReject("history-revision-removed", "store-history-missing", (source, _) =>
-            {
-                File.Delete(Path.Combine(source, "alpha/releases/2.json"));
-                Source(source, data => data["identity"]!["revision"] = 3);
+                AddDefinition(source, data => data["configuration"]!["properties"]!["mode"]!["title"] = "Changed schema");
+                File.Delete(Path.Combine(source, "alpha/alpha-1.0.json"));
             });
             HistoryReject("history-project-rebinding", "store-project-rebinding", (source, _) =>
-            {
-                string family = Guid.NewGuid().ToString("D");
-                Definition(source, data => data["familyId"] = family);
-                Source(source, data => data["identity"]!["familyId"] = family);
-            });
+                Source(source, data => data["identity"]!["familyId"] = Guid.NewGuid().ToString("D")));
+            HistoryReject("legacy-numeric-index-rejected", "store-baseline-invalid", (_, baseline) =>
+                Change(Path.Combine(baseline, "index.json"), data =>
+                {
+                    var old = data["projects"]![0]!["revisions"]![0]!.AsObject();
+                    old.Remove("softwareVersion"); old.Remove("development"); old.Remove("compatibleVersions");
+                    old["snapshotPath"] = "definitions/alpha/2.json";
+                }));
             HistoryReject("baseline-path-escape", "store-baseline-invalid", (_, baseline) =>
                 Change(Path.Combine(baseline, "index.json"), data => data["projects"]![0]!["revisions"]![0]!["snapshotPath"] = "../outside.json"));
             HistoryReject("baseline-digest-tamper", "store-baseline-invalid", (_, baseline) =>
@@ -1119,7 +1296,7 @@ internal static class DefinitionStoreBuilder
                 Change(Path.Combine(baseline, "index.json"), data => data["projects"] = new JsonArray()));
             HistoryReject("baseline-symlink", "store-path-invalid", (_, baseline) =>
             {
-                string path = Path.Combine(baseline, "definitions/alpha/2.json");
+                string path = Path.Combine(baseline, "definitions/alpha/alpha-1.0.json");
                 string outside = baseline + "-outside.json";
                 File.Move(path, outside);
                 File.CreateSymbolicLink(path, outside);
@@ -1209,7 +1386,7 @@ internal static class DefinitionStoreBuilder
             }));
             Check("conformance-accepted", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 string fixtureDigest = new string('a', 64);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
@@ -1254,7 +1431,7 @@ internal static class DefinitionStoreBuilder
             });
             Reject("conformance-invalid-kind", "store-metadata-invalid", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
                     ["evidenceKind"] = "signed-verified",
@@ -1277,7 +1454,7 @@ internal static class DefinitionStoreBuilder
             });
             Reject("conformance-fixture-digest-invalid", "store-metadata-invalid", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
                     ["evidenceKind"] = "fixture-verified",
@@ -1290,7 +1467,7 @@ internal static class DefinitionStoreBuilder
             });
             Reject("conformance-fixture-required", "store-metadata-invalid", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
                     ["evidenceKind"] = "fixture-verified",
@@ -1302,7 +1479,7 @@ internal static class DefinitionStoreBuilder
             });
             Reject("conformance-forged-authority-member", "store-metadata-invalid", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
                     ["evidenceKind"] = "format-only",
@@ -1315,7 +1492,7 @@ internal static class DefinitionStoreBuilder
             });
             Reject("conformance-forged-authority-claim", "store-conformance-authority-forged", source =>
             {
-                Definition current = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(source, "alpha/releases/2.json")));
+                Definition current = DefinitionCodec.ParseJson(Build(source)["definitions/alpha/alpha-1.0.json"]);
                 Metadata(source, data => data["conformance"] = new JsonObject
                 {
                     ["evidenceKind"] = "format-only",
@@ -1359,8 +1536,9 @@ internal static class DefinitionStoreBuilder
     private static void SeedProject(string source, string folder, string projectId)
     {
         string directory = Path.Combine(source, folder);
-        Directory.CreateDirectory(Path.Combine(directory, "releases"));
-        File.WriteAllText(Path.Combine(directory, "curation.json"), new JsonObject
+        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(source, "curation"));
+        File.WriteAllText(Path.Combine(source, "curation", folder + ".json"), new JsonObject
         {
             ["schemaVersion"] = ConfiguratorVersion.Current, ["tags"] = new JsonArray("example")
         }.ToJsonString(JsonOptions));
@@ -1387,13 +1565,11 @@ internal static class DefinitionStoreBuilder
             ["outputs"] = new JsonObject { ["service.json"] = new JsonObject { ["id"] = "settings", ["format"] = "json" } }
         };
         byte[] bytes = Encoding.UTF8.GetBytes(authoring.ToJsonString(JsonOptions));
-        File.WriteAllBytes(Path.Combine(directory, "configurator.json"), bytes);
-        File.WriteAllBytes(Path.Combine(directory, "releases/2.json"), DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(bytes)).CanonicalBytes.ToArray());
+        File.WriteAllBytes(Path.Combine(directory, folder + "-1.0.json"), bytes);
     }
 
-    private static void Metadata(string source, Action<JsonObject> change) => Change(Path.Combine(source, "alpha/curation.json"), change);
-    private static void Source(string source, Action<JsonObject> change) => Change(Path.Combine(source, "alpha/configurator.json"), change);
-    private static void Definition(string source, Action<JsonObject> change) => Change(Path.Combine(source, "alpha/releases/2.json"), change);
+    private static void Metadata(string source, Action<JsonObject> change) => Change(Path.Combine(source, "curation/alpha.json"), change);
+    private static void Source(string source, Action<JsonObject> change) => Change(Path.Combine(source, "alpha/alpha-1.0.json"), change);
     private static void Change(string path, Action<JsonObject> change)
     {
         JsonObject value = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
@@ -1403,10 +1579,17 @@ internal static class DefinitionStoreBuilder
 
     private static void AddDefinition(string source, Action<JsonObject> change)
     {
-        string first = Path.Combine(source, "alpha/releases/2.json");
-        string second = Path.Combine(source, "alpha/releases/3.json");
+        string first = Path.Combine(source, "alpha/alpha-1.0.json");
+        string second = Path.Combine(source, "alpha/alpha-2.0.json");
         File.Copy(first, second);
-        Change(second, data => { data["revision"] = 3; change(data); });
+        Change(second, data => { data["identity"]!["revision"] = 3; data["applicationVersions"] = new JsonArray("2.0"); change(data); });
+    }
+
+    private static void ExpectHistoryRewritten(string source, string baseline)
+    {
+        try { _ = Build(source, baseline); }
+        catch (StoreException exception) when (exception.Code == "store-history-rewritten") { return; }
+        throw new InvalidOperationException("Frozen history was rewritten.");
     }
 
     private static byte[] SyntheticPng(int width, int height)

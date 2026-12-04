@@ -127,16 +127,20 @@
   <data name="BackToCatalogue" xml:space="preserve"><value>All projects</value></data>
   <data name="Project" xml:space="preserve"><value>Project</value></data>
   <data name="ProjectUnavailable" xml:space="preserve"><value>This directory project is unavailable.</value></data>
-  <data name="AvailableRevisions" xml:space="preserve"><value>Available definition revisions</value></data>
-  <data name="ChooseRevision" xml:space="preserve"><value>Choose a definition revision</value></data>
-  <data name="SelectRevision" xml:space="preserve"><value>Select a revision</value></data>
+  <data name="AvailableRevisions" xml:space="preserve"><value>Available software versions</value></data>
+  <data name="ChooseRevision" xml:space="preserve"><value>Choose a software version</value></data>
+  <data name="SelectRevision" xml:space="preserve"><value>Select a version</value></data>
+  <data name="SoftwareVersion" xml:space="preserve"><value>Software version</value></data>
+  <data name="RequestedSoftwareVersion" xml:space="preserve"><value>Requested software version</value></data>
+  <data name="DevelopmentVersion" xml:space="preserve"><value>Development</value></data>
+  <data name="CompatibleVersions" xml:space="preserve"><value>Versions declared compatible</value></data>
   <data name="CheckingSnapshot" xml:space="preserve"><value>Checking public snapshot…</value></data>
   <data name="ReviewRevision" xml:space="preserve"><value>Review this revision</value></data>
-  <data name="RevisionRejected" xml:space="preserve"><value>This revision could not be admitted.</value></data>
+  <data name="RevisionRejected" xml:space="preserve"><value>The definition for this version could not be admitted.</value></data>
   <data name="ReadyToOpen" xml:space="preserve"><value>Ready to open</value></data>
   <data name="FreshWorkspace" xml:space="preserve"><value>Open a fresh local workspace with secret entry disabled. The workspace retains this exact definition.</value></data>
-  <data name="ConfigureRevision" xml:space="preserve"><value>Configure this revision</value></data>
-  <data name="VersionClaims" xml:space="preserve"><value>Application versions are declared compatibility labels, separate from definition revisions. The target application remains responsible for validation and acceptance.</value></data>
+  <data name="ConfigureRevision" xml:space="preserve"><value>Configure this version</value></data>
+  <data name="VersionClaims" xml:space="preserve"><value>These versions are declared compatible, not verified at runtime. The target application remains responsible for validation and acceptance.</value></data>
   <data name="OpenTitle" xml:space="preserve"><value>Open your definition</value></data>
   <data name="OpenIntro" xml:space="preserve"><value>Use a local JSON or YAML file or a public definition link when your project is not in the catalogue.</value></data>
   <data name="FromDevice" xml:space="preserve"><value>From your device</value></data>
@@ -713,9 +717,12 @@
   <data name="ExploreDefinitionAction" xml:space="preserve"><value>Explore schema</value></data>
   <data name="ExploreTitle" xml:space="preserve"><value>Definition explorer</value></data>
   <data name="ExploreReadOnlyNote" xml:space="preserve"><value>Read-only definition inspection — no workspace answers or secret consent are mounted on this route.</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>Never reaches outputs</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>Conditionally reaches outputs</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>Always reaches outputs</value></data>
   <data name="ExploreSectionsHeading" xml:space="preserve"><value>Sections and settings</value></data>
   <data name="ExploreArtifactsHeading" xml:space="preserve"><value>Declared artifacts</value></data>
-  <data name="ExploreOpenConfiguration" xml:space="preserve"><value>Configure this revision</value></data>
+  <data name="ExploreOpenConfiguration" xml:space="preserve"><value>Configure this version</value></data>
   <data name="OutputTask" xml:space="preserve"><value>Output task</value></data>
   <data name="TransferAppliedStatus" xml:space="preserve"><value>Selected values applied. Review this output's settings before preparing files.</value></data>
   <data name="TransferRejectedStatus" xml:space="preserve"><value>The selected values could not be applied. Review them again; your answers are unchanged.</value></data>

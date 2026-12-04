@@ -342,7 +342,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             if (!operation.IsCurrent) return false;
             if (result is DefinitionStoreResult.Success(var definition))
             {
-                Explorer.Show(definition, new DesktopStrings(_locale));
+                Explorer.Show(definition, new DesktopStrings(_locale), card.Development);
                 return true;
             }
             return ApplyStoreFailure(result, operation.Generation);

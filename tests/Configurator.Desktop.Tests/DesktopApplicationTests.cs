@@ -746,7 +746,7 @@ public sealed class DesktopApplicationTests
             await File.WriteAllBytesAsync(path, Definition(revision: 2));
             await shell.Publisher.PrepareAsync();
             await Assert.That(shell.Workspace.Profiles!.Target.Digest).IsEqualTo(pin);
-        await Assert.That(shell.Publisher.Preparation!.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
+            await Assert.That(shell.Publisher.Preparation!.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
             await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
             await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2L);
             await Assert.That(shell.Publisher.CanSave).IsFalse();

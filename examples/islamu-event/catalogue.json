@@ -1,7 +1,7 @@
 {
   "familyId": "f79259e8-af23-49b0-8d8d-6e371cc96080",
-  "revision": 9,
-  "definitionDigest": "c54ace167731030eddc9926a012cc7acf9ed6741b41cf948da098d40a72e310e",
+  "revision": 1,
+  "definitionDigest": "da100896a4773c3e96b07e62650cb4856817dd53eb9e93acf764f02c7be92b66",
   "scope": "Possible dotenv output keys by artifact, not a live input inventory or a guarantee of emission.",
   "dotenvKeysByArtifact": {
     "environment-api": [

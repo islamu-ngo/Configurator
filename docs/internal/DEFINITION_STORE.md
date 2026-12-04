@@ -5,26 +5,30 @@
 > **Contributing reviewers:** Native store tooling, Presentation Store provider, Desktop and Browser discovery
 > **Source Anchors:** `eng/configurator/BuildDefinitionStore.cs`, `src/Configurator.Presentation/Store/`, `store/`, `schemas/definition-store-curation.schema.json`
 > **Status:** Bundled offline Store discovery embedded in Presentation; no publisher authentication or host authority
-> **Last Verified:** 2026-11-24
+> **Last Verified:** 2026-12-03
 
 ## Ownership and flow
 
 `BuildDefinitionStore.cs` is a native file-based .NET tool. Core owns the
 single-document compiler; native Artifacts captures, compiles and rechecks the
-explicitly declared files of a multi-file authoring project. The tool admits historical
-current JSON releases through `DefinitionCodec`, verifies project application/family agreement and uses
+explicitly declared files of a multi-file authoring project. The tool compiles every
+release-keyed source, verifies project application/family agreement and uses
 `DefinitionRegistry` for global same-revision conflicts. It then derives a
 deterministic index and canonical public snapshots. Core does not depend on
 store curation, Browser or UI packages. Discovery does not evaluate definitions
 or replace canonical admission.
 
-The input root may be another checkout. Each immediate project folder contains
-exactly one `configurator.json`, `configurator.yaml` or `configurator.yml`,
-optional `curation.json`, and generated `releases/<revision>.json`. A multi-file
-project may additionally contain only files reached through declared `./…`
-includes relative to that project folder, and their parent directories.
-`curation.json` and `releases/` are reserved at the project root even when
-spelled with different case. Multi-file capture requires a supported Linux
+The input root may be another checkout. It contains project folders, an
+optional `curation/` folder holding only `<slug>.json` files for existing
+projects, and an optional `README.md`. Each project folder contains one or more
+authoring sources named `<slug>-<tag>.json`, `.yaml` or `.yml`. The tag must be
+a safe version token equal to that source's `applicationVersions[0]`
+(`store-version-mismatch` otherwise), and two files with one tag reject. A
+multi-file project may additionally contain only files reached through declared
+`./…` includes relative to that project folder, and their parent directories.
+`curation`, `curation.json`, `releases` and `configurator.json|yaml|yml` are
+reserved at the project root even when spelled with different case. A legacy
+numeric `releases/<N>.json` or `<N>.json` source rejects. Multi-file capture requires a supported Linux
 filesystem; a single authoring document does not use this capture path. A root
 `README.md` is allowed. Root and descendant symlinks,
 escaping/absolute paths, undeclared files, duplicate members, unknown members and
@@ -42,18 +46,52 @@ The source's project declares `id`, `name`, `description`, `repository` and
 runtime admission. Store redistribution requires the last three declarations
 even when an independently used local source does not need them. Slugs derive
 from the lowercase project ID by splitting dot/underscore/hyphen separators
-and joining with hyphens. Collisions reject rather than allocate hidden IDs.
+and joining with hyphens. Collisions reject rather than allocate hidden IDs, and so does a slug that is a
+hyphen prefix of another slug. No curation slug override exists.
 
-Optional store-owned curation has `schemaVersion: "0.0.1"`, optional `tags`, an
-optional paired `slug`/`slugReason` override, an optional paired
+### Release keys, development slot and aliases
+
+A project's entries share one family and application ID. Each entry's
+`compatibleVersions` starts as its own `applicationVersions`; curation can add
+more. No tag may appear twice within a project, and one application/tag pair
+may resolve to only one digest across the Store.
+
+- `developmentVersion` names an existing entry that is still unreleased. Its
+  canonical bytes may change between builds, and the baseline accepts that
+  change. It must cover exactly its own tag, so it can't carry aliases or
+  extra owner-declared versions.
+- Removing `developmentVersion` freezes the entry at the real release. A
+  frozen entry can't change bytes or return to development
+  (`store-history-rewritten`).
+- `versionAliases` maps a later released tag to an origin entry's tag. The
+  alias only extends the origin's `compatibleVersions` in the index; it adds no
+  snapshot. Aliases can't target another alias, shadow a declared version or
+  be rebound once a baseline has published them. At most 128 tags per entry.
+- Two sources whose canonical content matches after removing `revision` and
+  `applicationVersions` reject with `store-schema-duplicate`. An unchanged
+  release is therefore an alias, never a copied file.
+
+Worked example. Today `store/islamu-event/islamu-event-v0.1.json` is the only
+Event source, `applicationVersions[0]` is `v0.1`, and
+`store/curation/islamu-event.json` sets `developmentVersion: "v0.1"`.
+Maintainers edit that file in place. At the real Event v0.1 release the
+development slot is removed and the bytes freeze. If Event v0.2 ships with the
+same semantics, curation adds `"versionAliases": { "v0.2": "v0.1" }` and no file
+is created. If v0.2 changes declarative semantics, maintainers add
+`islamu-event-v0.2.json`, which publishes
+`definitions/islamu-event/islamu-event-v0.2.json` beside the unchanged v0.1
+snapshot.
+
+Optional store-owned `curation/<slug>.json` has `schemaVersion: "0.0.1"`,
+optional `tags`, optional `developmentVersion` and `versionAliases`, an
+optional paired
 `iconDataUri`/`iconLicense`/`iconAttribution` 3-tuple, and an optional bounded
 `conformance` evidence block (`evidenceKind`: `format-only | fixture-verified | target-runtime-verified`,
-`definitionDigest` matching the current compiled revision digest, optional
+`definitionDigest` matching the digest of the entry with the highest internal
+revision, optional
 `fixtureDigest` required for `fixture-verified`, `engineVersion`, ISO-8601
 `recordedAt`, and a 16–512 character `claimBoundary` that fails closed on forged
-signature or target-apply authority claims). An exception matches the
-folder and requires a trimmed, control-free reason of 16–512 characters.
-Curated icons require a strict `data:image/png;base64,` URI decoding to
+signature or target-apply authority claims). Curated icons require a strict `data:image/png;base64,` URI decoding to
 `<= 12 KiB` with an 8-byte PNG signature and square `IHDR` dimensions
 `16..256` paired with non-empty `iconLicense` and `iconAttribution` strings;
 external URLs and SVG payloads fail closed. Curation cannot provide
@@ -62,9 +100,9 @@ is generated by the builder. `DefinitionStoreIndexParser`, `DefinitionStoreProje
 `StoreProjectCardViewModel`, `StoreProject.razor`, and `StoreProjectDetailsDialog.razor`
 validate and surface the evidence category in English and Arabic alongside an
 explicit non-authority disclaimer. The bundled Store catalog ships three
-projects: `minimal-self-hosted`, `islamu-event` (`fixture-verified`, rev `9`),
-and clean-room MIT `grafana-oss` (`target-runtime-verified`, rev `2`, no
-`iconDataUri` / zero third-party logo).
+projects: `minimal-self-hosted` (`1.0`), `islamu-event` (`v0.1` development,
+`fixture-verified`), and clean-room MIT `grafana-oss` (`13.2.2`,
+`target-runtime-verified`, no `iconDataUri` / zero third-party logo).
 Runtime validation additionally enforces filesystem confinement, uniqueness,
 source admission, identities and public-data limits.
 
@@ -75,8 +113,9 @@ source admission, identities and public-data limits.
 | Name / description / license | 128 / 2048 / 128 characters; trimmed, nonempty, control-free |
 | Source repository | 2048 characters; absolute public HTTPS shape; no credentials, query or fragment |
 | Tags | 0–16 unique lowercase slugs, 1–32 characters each |
-| Historical files | Direct `releases/<positive-canonical-integer>.json` filenames only |
-| Projects / revision entries | 1024 / 4096 total; at most 64 per project |
+| Source files | Direct `<slug>-<safe version token>` filenames with `.json`, `.yaml` or `.yml` only |
+| Projects / entries | 1024 / 4096 total; at most 64 per project |
+| Compatible versions | At most 128 per entry; development entries exactly 1 |
 | Source / definition bytes | 4 MiB; Core's own nesting/vocabulary/field limits also apply |
 | Generated index | 4 MiB; explicit rejection, never truncation |
 
@@ -96,11 +135,10 @@ commands enter this format.
 ## Generated contract
 
 `--source <root> --output <directory> --write` generates `index.json` and
-`definitions/{projectId}/{revision}.json` from the union of current compiled
-source and admitted history. It creates missing current releases with create-only
-writes and leaves existing release bytes unchanged. The published snapshots
-are Core canonical bytes, with no appended newline. `--check` regenerates in
-memory and compares every expected byte, current-release presence and the
+`definitions/{projectId}/{projectId}-{softwareVersion}.json` for every source
+entry. It never writes into the source tree. The published snapshots are Core
+canonical bytes, with no appended newline. Aliases add index tags, not files.
+`--check` regenerates in memory and compares every expected byte and the
 complete output inventory. Unexpected output fails. Schema output
 defaults to `schemas/definition-store-curation.schema.json`; `--schema <path>`
 selects another schema destination. The schema is separate from published data.
@@ -116,16 +154,23 @@ mechanism, never a sequential copy over served files. An interruption can
 leave a staging sibling or completed auxiliary writes; it does not mutate the
 old served package. There is no cross-filesystem or multi-output transaction.
 
-Historical files must match the source's application/family identity. Reusing
-an admitted revision with changed canonical content rejects, as does assigning
-one family to several store projects. Revision advancement belongs to the
-shared maintainer source workflow, never an inferred store-specific identity.
+Entries in one project must share application/family identity, and their
+internal revisions must be distinct. Reusing an admitted revision with changed
+canonical content rejects, as does assigning one family to several store
+projects. Internal revision numbers rank entries and bind admission; they
+belong to the shared maintainer source workflow and are never a filename or
+operator-facing contract.
 
 `--baseline <inventory>` reads a separately supplied generated `index.json`
 and its public canonical snapshots. It admits bounded, unlinked files, checks
-the closed index member vocabulary, positive revisions, exact snapshot paths,
-digests, canonical bytes, complete file inventory and family/application/project bindings, then requires
-every historical snapshot to survive unchanged in the candidate output. The
+the closed index member vocabulary, positive distinct revisions, at most one
+development entry, exact `<slug>-<softwareVersion>` snapshot paths, digests,
+canonical bytes, complete file inventory and family/application/project
+bindings. Every baseline entry must still exist in the candidate. Released
+entries must keep their bytes and stay released, and every published
+compatible version must remain on the same entry. Only the development entry
+may change bytes. A legacy numeric index without `softwareVersion`,
+`development` and `compatibleVersions` rejects. The
 optional conformance record follows the existing curation rules and must name
 an admitted snapshot digest in that baseline project. It grants no authority.
 The baseline cannot overlap input, output or schema destinations. Baseline metadata
@@ -139,16 +184,19 @@ breaking changes. The builder supports only the current authoring, runtime,
 catalog and curation formats. Older local snapshots belong in ignored archives;
 there is no format-specific cutover command or runtime compatibility reader.
 
-Definition content identity remains independent. Use `definition init --fork-from`
-with a fresh output source for a deliberate new family, then `definition build`.
-Normal updates within a family require new immutable revisions. The baseline
-validator refuses missing, rewritten, rebound or unsupported history; the fixed
-development version never permits overwriting an admitted family/revision.
+Definition content identity remains independent, and catalog metadata isn't
+schema history. Use `definition init --fork-from` with a fresh output source for
+a deliberate new family, then `definition build`. Within a family, the Store
+follows real software releases as described above. The baseline validator
+refuses missing, rewritten, rebound or unsupported released history. Clients
+still pin admitted content: a changed development entry reaches only freshly
+admitted sessions, and an active session keeps its admitted revision and
+digest.
 Publication trust activation and remote release remain outside local generation.
 
 For an Event definition update, verify exact compiled bytes across Event's
-selected definition, the Configurator example, and the newly appended store
-revision. Compare each previously retained release against its recorded bytes.
+selected definition, the Configurator example, and the Store entry for that
+software tag. Compare each released entry against its recorded bytes.
 Bind curation evidence to the exact definition and fixture digests: parity of
 canonical bytes does not replace fixture execution, and neither grants target
 acceptance authority.
@@ -163,7 +211,7 @@ local conformance, not publisher authentication, legal review or target acceptan
 executed counts belong to the candidate's operations record.
 
 The index root has `schemaVersion: "0.0.1"` and `projects`. Projects use ordinal
-`projectId` order; revisions use ascending numeric order. Each project has:
+`projectId` order; entries in `revisions` use ascending internal revision order. Each project has:
 
 ```text
 projectId, name, description, sourceRepository, license, tags,
@@ -173,12 +221,20 @@ applicationId, familyId, revisions
 Projects that declare a curated PNG icon also include the optional 3-tuple
 `iconDataUri`, `iconLicense`, and `iconAttribution`.
 
-Each revision has:
+Each `revisions[]` entry has:
 
 ```text
-revision, digest, publisher, title, applicationVersions,
-entryPoints, locales, outputNames, snapshotPath
+softwareVersion, development, compatibleVersions, revision, digest,
+publisher, title, applicationVersions, entryPoints, locales, outputNames,
+snapshotPath
 ```
+
+`softwareVersion` is the file tag and `applicationVersions[0]`. `development`
+marks the curated development slot. `compatibleVersions` is the Store's
+selection claim: the definition's `applicationVersions` followed by reviewed
+aliases. It is distinct from the canonical definition's own
+`applicationVersions`. `revision` and `digest` exist for admission and
+ranking only.
 
 Family IDs use GUID `D` format; digest is lowercase 64-character SHA-256 from
 Core canonical bytes. Application/version/entry/locale/output metadata comes
@@ -204,10 +260,14 @@ remain in source details. Otherwise only a sole candidate has a primary action.
 Directory configuration awaits `OpenAsync` admission before navigating to a
 digest-pinned launch. Component disposal cancels pending reads; the catalog's
 workspace and read generations reject stale publication. Project details retain
-explicit revision choice, with no extra confirmation after successful admission.
-Invalid explicit revisions report unavailable and never select a fallback.
+explicit software-version choice, with no extra confirmation after successful
+admission. Inspector links use `/store/{projectId}?appVersion={exact version}`;
+`FindCompatibleVersion` resolves the tag through `compatibleVersions`, so a
+reviewed alias displays the requested version and opens the origin's exact
+canonical digest. Invalid explicit versions report unavailable and never select
+a fallback. `/launch` and remote URL selectors and custody are unchanged.
 The obsolete `/store` catalogue alias and its local-host fallback are removed;
-`/store/{projectId}` remains the project/revision inspector.
+`/store/{projectId}` remains the project inspector.
 
 Offline store discovery shares the WebAssembly application cache in `service-worker-assets.js`
 because `Configurator.Presentation` embeds `Configurator.Store.*` directly; no
@@ -227,8 +287,10 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- --source store --output .
 
 The self-test uses actual temporary files and real Core admission, including
 source ambiguity, file/directory symlinks, duplicate/unknown/oversized curation,
-unsafe links, duplicate slugs, mismatched identities, secret defaults, revision
-conflicts, source/compiler equality and historical deletion/rewrite/rebinding.
+unsafe links, duplicate or prefix-ambiguous slugs, mismatched identities,
+secret defaults, revision conflicts, tag/filename mismatch, duplicate schemas,
+alias and development-slot rules, the development-to-release freeze,
+source/compiler equality and released deletion/rewrite/rebinding.
 The read-only fork workflow checks out the explicit pull-request target commit
 separately, generates the baseline using that commit's builder, and passes its
 inventory with `--require-baseline`. Push validation uses the pre-push commit;
@@ -241,16 +303,22 @@ are never printed.
 
 ## Initial source provenance
 
-### Current Event workflow adoption
+> **Historical record.** This section describes the numbered snapshot layout
+> that preceded the release-keyed Store. Its `releases/<N>.json` paths no longer
+> exist in `store/`; the current Event source is
+> `store/islamu-event/islamu-event-v0.1.json`. The mechanisms and provenance
+> below remain accurate history.
 
-Revision 5 adds `nextActions` and scalar `suggestedFrom` metadata through the
-existing authoring compiler. The example and store sources are each revised
+### Event workflow adoption (historical)
+
+Revision 5 added `nextActions` and scalar `suggestedFrom` metadata through the
+existing authoring compiler. The example and store sources were each revised
 against their own canonical revision 4 anchor with `definition revise`; both
-anchors currently identify family `f79259e8-af23-49b0-8d8d-6e371cc96080`.
+anchors identified family `f79259e8-af23-49b0-8d8d-6e371cc96080`.
 Identity is preserved rather than assigned by the store builder. Native example
-generation compiles `examples/islamu-event/definition.json`; the builder creates
-only the missing `store/islamu-event/releases/5.json`. Releases 1–4 retain their
-original bytes.
+generation compiles `examples/islamu-event/definition.json`; the builder of that era created
+only the missing numbered snapshot for revision 5 and left revisions 1 to 4
+unchanged.
 
 Environment proposes configuration-manifest for
 `/hosting/configurationManifest/mode` Bootstrap or ValidateOnly, tenant-package
@@ -277,27 +345,27 @@ The [public recipe](../public/definition-cookbook.md#event-follow-up-tasks-and-i
 explains operator behavior. Local owner checks do not qualify Browser interaction,
 assistive technology, target acceptance, signing or package publication.
 
-`store/islamu-event/releases/1.json` through `3.json` are immutable history and
-stay byte-identical. `releases/4.json` is created by the store builder from the
-revision 4 source and is byte-identical to `examples/islamu-event/definition.json`;
-the example and the store now share one family. Revision 4 humanizes raw titles
+In that layout, numbered Event snapshots 1 to 3 were retained byte-identical,
+and snapshot 4 was built from the revision 4 source, byte-identical to the
+example definition of the time, so the example and the store shared one family.
+Revision 4 humanized raw titles
 and choice labels, removes exporter diagnostics from descriptions, adds the
 `recipient-authorities` section to the primary journey and expresses plain dotenv
 outputs as bindings. It also replaces the flat `env.*` keys and the nineteen
 `select.feature.*` toggles with nested objects: optional areas are included by
 being present, `platform` opens through `initialValue: {}`, shared conditions sit
 on their group once, and the setup secret uses `requiredWhen`. Answers therefore
-have a new nested shape. Golden comparison against `releases/3.json` (with the
+have a new nested shape. Golden comparison against the revision 3 snapshot (with the
 flat fixtures) shows identical artifacts for every answer fixture, and per-area
 readiness probes match the former toggles.
 
-The historical provenance record for `store/minimal-self-hosted/releases/2.json`
-and the former Event public snapshot describes byte-identical native copies of
+The historical provenance record for the former minimal-self-hosted revision 2
+snapshot and the former Event public snapshot describes byte-identical native copies of
 first-party public resources at their original paths:
 `examples/minimal-self-hosted/setup-definition.json` and
 `src/Configurator.Browser/Definitions/islamu-event.public.json`.
 Those historical paths are not current source owners. The former Event snapshot
-is not the current revision 5 workflow release described above. Both originals come from Configurator commit
+is not the revision 5 workflow release described above. Both originals come from Configurator commit
 `7a244ee1af60129d30f95e11522088851ccb9493`. The neutral source blob is
 `ba3a88b9d5d49fc87b9d7cf27c7c99f56b34c65e`; the Event source blob is
 `fd2e868f4bd7cbd2358ddd5d8a5ec6c3a10436ed`. Native `cmp` verifies the copies.

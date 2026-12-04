@@ -7,10 +7,14 @@ conformance evidence. The `.invalid` addresses deliberately cannot be used as
 live service destinations. Replace them with operator-controlled values and have
 your target Grafana instance validate the result before production use.
 
-`configurator.yaml` owns the current runtime `setup-definition.json` (and compiles
-byte-identically to `store/grafana-oss/releases/2.json`). Native identity
-allocation maintains family `c9091324-8fc2-42ed-a659-95b708d4c0a4`, revision `2`;
-canonical runtime digest:
+`configurator.yaml` owns the current runtime `setup-definition.json`. The Store
+source `store/grafana-oss/grafana-oss-13.2.2.yaml` is a byte-identical copy
+keyed to the real Grafana OSS `13.2.2` release, published as
+`definitions/grafana-oss/grafana-oss-13.2.2.json`. A later Grafana release with
+the same semantics becomes a `versionAliases` entry in
+`store/curation/grafana-oss.json`, not a new file. Native identity allocation
+maintains family `c9091324-8fc2-42ed-a659-95b708d4c0a4` (internal revision `2`,
+used only for admission); canonical runtime digest:
 `bb583ec230dbfd0f2a9f0488d6ea3beef9e5ec64d66d4f872c82c132bf34448d`.
 `answers.json` is a synthetic `0.0.1` private answer envelope with nested `server`
 and `datasource` objects; `fixtures.json` exercises ready composition and

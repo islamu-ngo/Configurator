@@ -459,11 +459,13 @@ public sealed class BrowserExperienceRecoveryTests
                     Digest = recoveryProject.Digest.Value,
                     Publisher = recoveryProject.Publisher,
                     Title = recoveryProject.Title,
+                    SoftwareVersion = recoveryProject.ApplicationVersions[0],
+                    CompatibleVersions = recoveryProject.ApplicationVersions,
                     ApplicationVersions = recoveryProject.ApplicationVersions,
                     EntryPoints = recoveryProject.EntryPoints,
                     Locales = recoveryProject.Preparation.Locales,
                     OutputNames = recoveryProject.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray(),
-                    SnapshotPath = $"definitions/{recoveryProject.ApplicationId}/{recoveryProject.Revision}.json"
+                    SnapshotPath = $"definitions/recovery.app/recovery.app-{recoveryProject.ApplicationVersions[0]}.json"
                 }
             ]
         };

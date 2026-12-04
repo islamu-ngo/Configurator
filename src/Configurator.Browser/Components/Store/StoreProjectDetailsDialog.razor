@@ -90,7 +90,7 @@
                                     </h4>
                                     <dl class="store-details__metadata">
                                         <dt>@T("Family")</dt><dd><bdi dir="ltr">@detail.FamilyId.ToString("D")</bdi></dd>
-                                        <dt>@T("Revision")</dt><dd><bdi dir="ltr">@detail.Revision.ToString(CultureInfo.InvariantCulture)</bdi></dd>
+                                        <dt>@T("SoftwareVersion")</dt><dd><bdi dir="ltr">@detail.SoftwareVersion</bdi>@(detail.Development ? $" · {T("DevelopmentVersion")}" : "")</dd>
                                         <dt>@T("Digest")</dt><dd><code dir="ltr">@detail.Digest</code></dd>
                                         <dt>@T("Publisher")</dt><dd><bdi>@detail.Publisher</bdi></dd>
                                         @if (detail.OutputNames.Count > 0)
@@ -162,6 +162,8 @@
         string Digest,
         string Title,
         string Publisher,
+        string SoftwareVersion,
+        bool Development,
         bool IsLocal,
         IReadOnlyList<string> OutputNames,
         IReadOnlyList<SourceLink> SourceLinks,

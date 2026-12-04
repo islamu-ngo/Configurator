@@ -24,7 +24,7 @@
     <EmbeddedResource Include="../Conformance/recursive-cases.json" LogicalName="Conformance.Cases" />
     <EmbeddedResource Include="../Conformance/synthetic-library.definition.json" LogicalName="Conformance.Library" />
     <EmbeddedResource Include="../../examples/islamu-event/definition.json" LogicalName="EventDefinition" />
-    <EmbeddedResource Include="../../store/islamu-event/configurator.json" LogicalName="EventStoreSource" />
+    <EmbeddedResource Include="../../store/islamu-event/islamu-event-v0.1.json" LogicalName="EventStoreSource" />
     <EmbeddedResource Include="../../examples/islamu-event/answers/*" LogicalName="EventAnswers.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../examples/islamu-event/expected/*" LogicalName="EventExpected.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../examples/grafana-13.2.2/setup-definition.json" LogicalName="GrafanaDefinition" />

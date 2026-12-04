@@ -5,6 +5,10 @@
 > **Owner:** Desktop
 > **Last Verified:** 2026-11-13
 > **Source Anchors:** `src/Configurator.Desktop/`, `src/Configurator.Presentation/`, `docs/internal/adr/ADR-desktop-ui-library-and-sukiui.md`
+
+The read-only Store Explorer uses the admitted definition's output-reach index
+at each displayed field's literal path. Its localized text describes declared
+routes, not current answer state, and adds no keyboard stop.
 > **Review basis:** Desktop source plus the current SukiUI development changes; published-package evidence is separate.
 
 Desktop uses centrally pinned Avalonia 12.1.6 with SukiUI in the development

@@ -275,7 +275,7 @@ public sealed class StandaloneArchitectureTests
     [Arguments("Core", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
     [Arguments("Artifacts", typeof(PresentationWorkspace), "Configurator.Presentation")]
     [Arguments("Presentation", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
-    [Arguments("Cli", typeof(PresentationWorkspace), "Configurator.Presentation")]
+    [Arguments("Cli", typeof(StandaloneArchitectureTests), "Configurator.Architecture.Tests")]
     [Arguments("Terminal", typeof(CliCommandSchemaMetadata), "Configurator.Cli")]
     [Arguments("Desktop", typeof(CliCommandSchemaMetadata), "Configurator.Cli")]
     [Arguments("Browser", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
@@ -324,7 +324,7 @@ public sealed class StandaloneArchitectureTests
         "Artifacts" => ["Configurator.Core"],
         "Presentation" => ["Configurator.Core"],
         "Browser.Worker" => ["Configurator.Core"],
-        "Cli" => ["Configurator.Core", "Configurator.Artifacts"],
+        "Cli" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
         "Terminal" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
         "Desktop" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
         "Browser" => ["Configurator.Core", "Configurator.Presentation"],

@@ -204,6 +204,29 @@ public sealed class BrowserDefinitionStoreTests
     }
 
     [Test]
+    public async Task StoreAliasReusesOnlyTheIndexedDigestWhenNewerDefinitionIsAdmitted()
+    {
+        Definition origin = BrowserFixture.Definition;
+        Definition newer = WithIdentity(origin, origin.FamilyId, origin.ApplicationId, origin.Revision + 1);
+        DefinitionStoreProject project = CreateProject("demo", "Demo", origin);
+        project = project with { Revisions = [project.Revisions[0] with { CompatibleVersions = [.. origin.ApplicationVersions, "1.1"] }] };
+        var provider = new TestDefinitionStoreProvider(
+            load: _ => Task.FromResult<IReadOnlyList<DefinitionStoreProject>>([project]),
+            open: (_, _, _) => Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.CorruptAsset()));
+        using var context = new BunitContext();
+        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var catalog = new DefinitionStoreCatalog(provider, new BrowserDefinitionRegistry([origin, newer]), policy);
+
+        Definition opened = await catalog.OpenAsync("demo", "1.1");
+
+        await Assert.That(opened.Digest).IsEqualTo(origin.Digest);
+        BrowserLaunchException? missing = null;
+        try { _ = await catalog.OpenAsync("demo", "1.1.1"); }
+        catch (BrowserLaunchException exception) { missing = exception; }
+        await Assert.That(missing?.Code).IsEqualTo("store-revision-unavailable");
+    }
+
+    [Test]
     public async Task EmbeddedStoreCatalogContainsPublishedProjectsAndOpensExactRevisions()
     {
         using var context = new BunitContext();
@@ -495,10 +518,13 @@ public sealed class BrowserDefinitionStoreTests
                 ["publisher"] = definition.Publisher,
                 ["title"] = definition.Title,
                 ["applicationVersions"] = new JsonArray(definition.ApplicationVersions.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
+                ["softwareVersion"] = definition.ApplicationVersions[0],
+                ["development"] = false,
+                ["compatibleVersions"] = new JsonArray(definition.ApplicationVersions.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
                 ["entryPoints"] = new JsonArray(definition.EntryPoints.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
                 ["locales"] = new JsonArray(definition.Preparation.Locales.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
                 ["outputNames"] = new JsonArray(definition.Preparation.Artifacts.Select(a => (JsonNode?)JsonValue.Create(a.FileName)).ToArray()),
-                ["snapshotPath"] = $"definitions/{projectId}/{definition.Revision}.json"
+                ["snapshotPath"] = $"definitions/{projectId}/{projectId}-{definition.ApplicationVersions[0]}.json"
             })
         };
         if (iconDataUri is not null) project["iconDataUri"] = iconDataUri;
@@ -521,7 +547,10 @@ public sealed class BrowserDefinitionStoreTests
             Tags = ["directory", "self-hosted"],
             ApplicationId = definitions[0].ApplicationId,
             FamilyId = definitions[0].FamilyId,
-            Revisions = definitions.Select(CreateRevision).ToArray()
+            Revisions = definitions.Select(definition => CreateRevision(definition) with
+            {
+                SnapshotPath = $"definitions/{projectId}/{projectId}-{definition.ApplicationVersions[0]}.json"
+            }).ToArray()
         };
 
     internal static DefinitionStoreRevision CreateRevision(Definition definition) =>
@@ -531,11 +560,12 @@ public sealed class BrowserDefinitionStoreTests
             Digest = definition.Digest.Value,
             Publisher = definition.Publisher,
             Title = definition.Title,
+            SoftwareVersion = definition.ApplicationVersions[0],
+            CompatibleVersions = definition.ApplicationVersions,
             ApplicationVersions = definition.ApplicationVersions,
             EntryPoints = definition.EntryPoints,
             Locales = definition.Preparation.Locales,
-            OutputNames = definition.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray(),
-            SnapshotPath = $"definitions/{definition.ApplicationId}/{definition.Revision}.json"
+            OutputNames = definition.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray()
         };
 
     internal static Definition WithTitle(Definition source, string title)

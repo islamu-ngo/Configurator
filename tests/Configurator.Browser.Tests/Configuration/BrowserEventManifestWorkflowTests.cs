@@ -93,10 +93,10 @@ public sealed class BrowserEventManifestWorkflowTests
     [Test]
     [Arguments("en")]
     [Arguments("ar")]
-    public async Task EventRevision4BilingualWorkbenchExercisesGuidedCompactUndoDocumentReviewAndFiles(string locale)
+    public async Task EventDevelopmentBilingualWorkbenchExercisesGuidedCompactUndoDocumentReviewAndFiles(string locale)
     {
-        Definition definition = LoadRepositoryDefinition("store/islamu-event/releases/4.json");
-        await Assert.That(definition.Revision).IsEqualTo(4);
+        Definition definition = LoadRepositoryDefinition("examples/islamu-event/definition.json");
+        await Assert.That(definition.ApplicationVersions.Single()).IsEqualTo("v0.1");
         await Assert.That(definition.FamilyId).IsEqualTo(EventFamilyId);
 
         await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([definition]));
@@ -163,7 +163,7 @@ public sealed class BrowserEventManifestWorkflowTests
         await layout.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "guided" });
         await BrowserFixture.SectionNavigation(context, layout).Find("[data-section='manifest']").ClickAsync(new MouseEventArgs());
         await layout.Find("[data-field='configurationManifest.metadata.name'] input")
-            .InputAsync(new ChangeEventArgs { Value = "qa-rev4-" + locale });
+            .InputAsync(new ChangeEventArgs { Value = "qa-development-" + locale });
         await layout.Find("[data-field='configurationManifest.spec.instance.settings'] > fieldset > button")
             .ClickAsync(new MouseEventArgs());
         await layout.Find("[data-field='configurationManifest.spec.instance.settings.modules.tech_enabled'] input")

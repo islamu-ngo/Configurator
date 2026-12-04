@@ -97,7 +97,7 @@ public sealed class BrowserStoreIndependenceTests
 
         var component = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "demo"));
         await Assert.That(component.FindAll("button")).IsEmpty();
-        await component.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = "1" });
+        await component.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = other.ApplicationVersions[0] });
         await component.Find("button").ClickAsync(new MouseEventArgs());
 
         await Assert.That(navigation.Uri).EndsWith($"launch/{other.FamilyId:D}?digest={other.Digest.Value}");
@@ -132,11 +132,42 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(2);
         await Assert.That(component.FindAll("article a[href^='launch/']")).Count().IsEqualTo(1);
         await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
-        await Assert.That(dialog.FindAll("a[href='store/demo?revision=1']")).Count().IsEqualTo(1);
+        await Assert.That(dialog.FindAll($"a[href='store/demo?appVersion={differentFamily.ApplicationVersions[0]}']")).Count().IsEqualTo(1);
     }
 
     [Test]
-    public async Task InvalidRequestedRevisionNeverFallsBackToAnotherCandidate()
+    [Arguments("en", "Requested software version")]
+    [Arguments("ar", "إصدار البرنامج المطلوب")]
+    public async Task StoreAliasReportsRequestedVersionAndLaunchesCanonicalDigest(string locale, string requestedLabel)
+    {
+        Definition definition = BrowserFixture.Definition;
+        DefinitionStoreProject project = BrowserDefinitionStoreTests.CreateProject("demo", "Demo", definition);
+        project = project with
+        {
+            Revisions = [project.Revisions[0] with
+            {
+                CompatibleVersions = [.. definition.ApplicationVersions, "1.0-preview"]
+            }]
+        };
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        context.Services.AddSingleton<IDefinitionStoreProvider>(
+            TestDefinitionStoreProvider.FromIndex([project], ("demo", definition.Revision, definition)));
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("store/demo?appVersion=1.0-preview");
+
+        var page = context.Render<Pages.StoreProject>(parameters => parameters
+            .Add(item => item.ProjectId, "demo")
+            .AddCascadingValue((locale, locale == "ar" ? "rtl" : "ltr")));
+        await Assert.That(page.Find("#store-revision").GetAttribute("value")).IsEqualTo(definition.ApplicationVersions[0]);
+        await Assert.That(page.FindAll("dt").Any(item => item.TextContent == requestedLabel)).IsTrue();
+        await Assert.That(page.FindAll("dd").Any(item => item.TextContent.Contains("1.0-preview", StringComparison.Ordinal))).IsTrue();
+        await page.Find("button").ClickAsync(new MouseEventArgs());
+
+        await Assert.That(navigation.Uri).EndsWith($"launch/{definition.FamilyId:D}?digest={definition.Digest.Value}");
+    }
+
+    [Test]
+    public async Task InvalidRequestedVersionNeverFallsBackToAnotherCandidate()
     {
         await using var context = BrowserFixture.Context();
         Definition second = Revision(BrowserFixture.Definition, 2);
@@ -147,7 +178,7 @@ public sealed class BrowserStoreIndependenceTests
                 ("demo", BrowserFixture.Definition.Revision, BrowserFixture.Definition),
                 ("demo", second.Revision, second)));
         var navigation = context.Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("store/demo?revision=99");
+        navigation.NavigateTo("store/demo?appVersion=99");
 
         var component = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "demo"));
         await Assert.That(component.FindAll("[data-code='store-revision-unavailable']")).Count().IsEqualTo(1);
@@ -171,9 +202,9 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
         await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
         await Assert.That(dialog.FindAll("[data-details-revision]")).Count().IsEqualTo(2);
-        await Assert.That(dialog.FindAll("a[href='store/demo?revision=1']")).Count().IsEqualTo(1);
+        await Assert.That(dialog.FindAll($"a[href='store/demo?appVersion={modified.ApplicationVersions[0]}']")).Count().IsEqualTo(1);
 
-        navigation.NavigateTo("store/demo?revision=1");
+        navigation.NavigateTo($"store/demo?appVersion={modified.ApplicationVersions[0]}");
         var projectPage = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "demo"));
         await projectPage.Find("button").ClickAsync(new MouseEventArgs());
         await Assert.That(projectPage.FindAll("[data-code='store-snapshot-mismatch']")).Count().IsEqualTo(1);
@@ -272,7 +303,7 @@ public sealed class BrowserStoreIndependenceTests
 
         navigation.NavigateTo("store/minimal-self-hosted");
         var projectPage = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "minimal-self-hosted"));
-        await projectPage.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = "1" });
+        await projectPage.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = "1.0" });
         await projectPage.Find("button").ClickAsync(new MouseEventArgs());
 
         await Assert.That(navigation.Uri).Contains("launch/");
@@ -299,6 +330,7 @@ public sealed class BrowserStoreIndependenceTests
     {
         JsonNode node = JsonNode.Parse(source.CanonicalBytes.Span)!;
         node["revision"] = revision;
+        node["applicationVersions"] = new JsonArray("2.0");
         return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(node.ToJsonString()));
     }
 }

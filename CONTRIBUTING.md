@@ -319,10 +319,12 @@ PR titles follow the identical conventional format:
 
 Anyone can propose an ordinary project folder in the optional
 [public definition store](store/README.md) through a pull request. No account,
-rating or install hook is required. Include bounded `project.json` metadata,
-the applicable definition license and versioned public JSON definitions. Keep
-the project slug equal to its folder name; the native builder derives family,
-revision, digest and application-version metadata from Core admission.
+rating or install hook is required. Add one authoring source per distinct schema, named
+`store/<slug>/<slug>-<exact software tag>.json` or `.yaml`, with the tag equal
+to its first `applicationVersions` entry, plus optional
+`store/curation/<slug>.json`. Keep the project slug equal to its folder name;
+the native builder derives family, revision, digest and compatible-version
+metadata from Core admission.
 
 Submit only public data you have permission to distribute. Do not include saved
 answers, real credentials, private defaults or private explanatory text. Review
@@ -334,8 +336,11 @@ to work without store membership or availability.
 Before submitting, run the builder self-test, generate into `.tmp/definition-store`
 and check freshness using the commands in the [store guide](docs/public/definition-store.md).
 The schema is generated; never hand-edit it or generated index/snapshot output.
-If you change admitted content, update its owning source and definition revision
-rather than relabeling existing family/revision content. Maintainers review
+Store entries follow real software releases. Edit an unreleased
+`developmentVersion` entry in place. A released entry is immutable: map a later
+release with unchanged semantics through `versionAliases`, and add a new
+`<slug>-<tag>` source only when declarative semantics change. Never relabel
+existing family/revision content. Maintainers review
 contributions under the same [licensing guidance](#contributor-legal-status--licensing)
 as other repository material.
 

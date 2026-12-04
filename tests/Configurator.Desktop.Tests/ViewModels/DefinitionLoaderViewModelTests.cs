@@ -43,7 +43,7 @@ public sealed class DefinitionLoaderViewModelTests
         await Assert.That(accepted).IsTrue();
         await Assert.That(remote.RequestedUrl).IsEqualTo("https://public.example/definition.json");
         await Assert.That(shell.Workspace.Form).IsNotNull();
-        await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition);
+        await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition.Preparation);
         await Assert.That(shell.Navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
         await Assert.That(shell.Status).IsEqualTo("definition-loaded");
     }
@@ -62,7 +62,7 @@ public sealed class DefinitionLoaderViewModelTests
         await Assert.That(accepted).IsTrue();
         await Assert.That(provider.OpenedProjectId).IsEqualTo("example");
         await Assert.That(provider.OpenedRevision).IsEqualTo(7);
-        await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition);
+        await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition.Preparation);
         await Assert.That(shell.Navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
     }
 

@@ -22,57 +22,6 @@ public sealed class DesktopRichWidgetsAndExplorerTests
 
     [Test]
     [NotInParallel]
-    public async Task ExplorerRendersReachOnTheCorrespondingFieldInArabic()
-    {
-        Definition definition = DefinitionSourceCodec.ParseJson("""
-            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
-             "identity":{"familyId":"5c11a8f3-8d95-4b23-b1dc-8e2f6308339d","revision":1},
-             "project":{"id":"desktop.reach","name":"Desktop reach"},"applicationVersions":["1"],
-             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
-               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
-               "service.name":{"type":"string","x-configurator":{"sensitivity":"public"}},
-               "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
-             "outputs":{"config.json":{"id":"config","format":"json","projection":{"op":"object","members":{
-               "enabled":{"op":"copy","reference":{"scope":"root","path":"/enabled"}},
-               "name":{"op":"copy","reference":{"scope":"root","path":"/service.name"},
-                 "when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}}}}}}
-            """u8.ToArray());
-
-        var fields = await DesktopHeadless.Session.Dispatch(() =>
-        {
-            using var shell = DesktopTestContext.Root();
-            shell.Loader.Explorer.Show(definition, new Configurator.Desktop.Resources.DesktopStrings("ar"));
-            var window = new MainWindow
-            {
-                DataContext = shell,
-                Width = 1280,
-                Height = 820,
-                FlowDirection = Avalonia.Media.FlowDirection.RightToLeft
-            };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                return window.GetVisualDescendants().OfType<TextBlock>()
-                    .Where(text => text.IsEffectivelyVisible && text.DataContext is DefinitionExplorerViewModel.FieldItem)
-                    .ToLookup(text => ((DefinitionExplorerViewModel.FieldItem)text.DataContext!).WireKey,
-                        text => (text.Text, text.FlowDirection, text.Focusable));
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(fields["enabled"].Select(item => item.Text)).Contains("يصل إلى المخرجات دائمًا");
-        await Assert.That(fields["service.name"].Select(item => item.Text)).Contains("يصل إلى المخرجات بشروط");
-        await Assert.That(fields["notes"].Select(item => item.Text)).Contains("لا يصل إلى المخرجات");
-        await Assert.That(fields["service.name"].Any(item => item is
-            ("يصل إلى المخرجات بشروط", Avalonia.Media.FlowDirection.RightToLeft, false))).IsTrue();
-        await Assert.That(fields["service.name"].Any(item => item is
-            ("service.name", Avalonia.Media.FlowDirection.LeftToRight, false))).IsTrue();
-    }
-
-    [Test]
-    [NotInParallel]
     public async Task InlineGuidanceAndRichWidgetsRenderDirectlyInVisualTreeWithoutTooltipHiding()
     {
         byte[] schema = Encoding.UTF8.GetBytes("""
@@ -301,11 +250,14 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                 Dispatcher.UIThread.RunJobs();
 
                 var explorer = window.FindNamedControl<DefinitionExplorerView>("DefinitionExplorer");
+                var developmentLabel = explorer?.GetVisualDescendants().OfType<TextBlock>()
+                    .SingleOrDefault(text => text.Text == "Development");
                 return (
                     explorerOpen: shell.Loader.Explorer.IsOpen,
                     explorerVisible: explorer?.IsVisible == true,
                     sectionCount: shell.Loader.Explorer.Sections.Count,
                     outputCount: shell.Loader.Explorer.Outputs.Count,
+                    developmentVisible: developmentLabel?.IsVisible == true,
                     formStillNull: shell.Workspace.Form is null,
                     stillOnOpenStage: shell.Navigation.Stage == DesktopWorkspaceStage.Open);
             }
@@ -316,8 +268,60 @@ public sealed class DesktopRichWidgetsAndExplorerTests
         await Assert.That(result.explorerVisible).IsTrue();
         await Assert.That(result.sectionCount).IsGreaterThanOrEqualTo(1);
         await Assert.That(result.outputCount).IsGreaterThanOrEqualTo(1);
+        await Assert.That(result.developmentVisible).IsTrue();
         await Assert.That(result.formStillNull).IsTrue();
         await Assert.That(result.stillOnOpenStage).IsTrue();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task ExplorerRendersReachOnTheCorrespondingFieldInArabic()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"5c11a8f3-8d95-4b23-b1dc-8e2f6308339d","revision":1},
+             "project":{"id":"desktop.reach","name":"Desktop reach"},"applicationVersions":["1"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
+               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
+               "service.name":{"type":"string","x-configurator":{"sensitivity":"public"}},
+               "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
+             "outputs":{"config.json":{"id":"config","format":"json","projection":{"op":"object","members":{
+               "enabled":{"op":"copy","reference":{"scope":"root","path":"/enabled"}},
+               "name":{"op":"copy","reference":{"scope":"root","path":"/service.name"},
+                 "when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}}}}}}
+            """u8.ToArray());
+
+        var fields = await DesktopHeadless.Session.Dispatch(() =>
+        {
+            using var shell = DesktopTestContext.Root();
+            shell.Loader.Explorer.Show(definition, new Configurator.Desktop.Resources.DesktopStrings("ar"));
+            var window = new MainWindow
+            {
+                DataContext = shell,
+                Width = 1280,
+                Height = 820,
+                FlowDirection = Avalonia.Media.FlowDirection.RightToLeft
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                return window.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(text => text.IsEffectivelyVisible && text.DataContext is DefinitionExplorerViewModel.FieldItem)
+                    .ToLookup(text => ((DefinitionExplorerViewModel.FieldItem)text.DataContext!).WireKey,
+                        text => (text.Text, text.FlowDirection, text.Focusable));
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(fields["enabled"].Select(item => item.Text)).Contains("يصل إلى المخرجات دائمًا");
+        await Assert.That(fields["service.name"].Select(item => item.Text)).Contains("يصل إلى المخرجات بشروط");
+        await Assert.That(fields["notes"].Select(item => item.Text)).Contains("لا يصل إلى المخرجات");
+        await Assert.That(fields["service.name"].Any(item => item is
+            ("يصل إلى المخرجات بشروط", Avalonia.Media.FlowDirection.RightToLeft, false))).IsTrue();
+        await Assert.That(fields["service.name"].Any(item => item is
+            ("service.name", Avalonia.Media.FlowDirection.LeftToRight, false))).IsTrue();
     }
 
     [Test]
@@ -402,6 +406,9 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                         new DefinitionStoreRevision
                         {
                             Revision = 1,
+                            SoftwareVersion = "1.0",
+                            Development = true,
+                            CompatibleVersions = ["1.0"],
                             Title = "Rev 1",
                             Digest = "synthetic-sha"
                         }

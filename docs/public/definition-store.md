@@ -16,7 +16,7 @@ Definitions contributed to the repository are validated, compiled, and embedded 
 
 ```mermaid
 flowchart LR
-    SRC["store/ folder<br/>• configurator.json / yaml<br/>• curation.json<br/>• releases/*.json"] --> BUILD["BuildDefinitionStore.cs<br/>(Validates constraints & schemas)"]
+    SRC["store/ folder<br/>• &lt;slug&gt;/&lt;slug&gt;-&lt;tag&gt;.json / yaml<br/>• curation/&lt;slug&gt;.json"] --> BUILD["BuildDefinitionStore.cs<br/>(Validates constraints & schemas)"]
     BUILD --> ASSETS["Configurator.Presentation.dll<br/>(Embedded Configurator.Store.* resources)"]
     ASSETS --> CLIENTS["Desktop & Browser Clients<br/>(Zero runtime HTTP or JS fetches)"]
 
@@ -27,8 +27,8 @@ flowchart LR
 ```
 
 1. **Repository Sources:** Maintainers store human-readable definitions in `store/<project-slug>/`.
-2. **Compilation:** `BuildDefinitionStore.cs` validates schema adherence, checks revision immutability, and generates search manifests into an intermediate build directory.
-3. **Assembly Embedding:** MSBuild embeds the generated `index.json` and canonical revision snapshots directly into `Configurator.Presentation` (`Configurator.Store.*` manifest resources), distributing them identically to Desktop and WebAssembly packages.
+2. **Compilation:** `BuildDefinitionStore.cs` validates schema adherence, checks that released entries stay byte-identical, and generates search manifests into an intermediate build directory.
+3. **Assembly Embedding:** MSBuild embeds the generated `index.json` and canonical snapshots directly into `Configurator.Presentation` (`Configurator.Store.*` manifest resources), distributing them identically to Desktop and WebAssembly packages.
 4. **Offline Browsing:** Both Desktop (`Open`) and Browser (`/`) query `EmbeddedDefinitionStoreProvider` from local memory, allowing full search and configuration even without network connectivity.
 
 ---
@@ -37,32 +37,62 @@ flowchart LR
 
 When you open the Configurator WebAssembly application:
 
-1. **Choose a project:** Open the home catalogue. On wide viewports (`>= 960 px` in Browser, `>= 700` units in Desktop), projects appear as compact 2-per-row landscape cards displaying a `76×76` offline PNG logo (or deterministic monogram), revision badge, concise summary, and `[Explore]` / `[Configure]` actions. Definitions are grouped by their exact application identifier; matching titles alone never combine projects.
+1. **Choose a project:** Open the home catalogue. On wide viewports (`>= 960 px` in Browser, `>= 700` units in Desktop), projects appear as compact 2-per-row landscape cards displaying a `76×76` offline PNG logo (or deterministic monogram), software version badge, concise summary, and `[Explore]` / `[Configure]` actions. Definitions are grouped by their exact application identifier; matching titles alone never combine projects.
 2. **Search and Filter:** When four or more catalog projects are present, filter applications by name, keywords, or curated category tags (e.g. `monitoring`, `database`, `proxy`); smaller catalogues omit the redundant search bar.
 3. **Start Configuration:** Use **Configure** for the explicitly identified available source, or jump directly to **Use an existing configuration**, **Open a saved profile**, or the read-only **Explore** view (`/explore/{FamilyId}`). A directory choice is checked against its exact indexed identity before the workspace opens in the same action.
-4. **Inspect Details, Conformance Evidence & Choose Alternatives:** Select the card's `ⓘ` **Project details** modal (or **Source details** disclosure / project page `/store/{projectId}`) to inspect curated icon copyright attribution (`iconLicense` / `iconAttribution`), family GUIDs, declared outputs, alternate revisions, publisher metadata, SHA-256 digests, and auditable **Conformance evidence** (`format-only`, `fixture-verified`, or `target-runtime-verified`, bound to the latest definition digest and an explicit claim boundary) without cluttering the catalog card. Store listings always disclose that verification scope grants neither cryptographic signatures, publisher authentication, nor target apply permission. Multiple ambiguous candidates require an explicit choice; no revision is silently selected as latest.
-5. **Inspect a directory revision:** Optional project details let you choose an exact revision and configure it directly. An unavailable requested revision reports an error instead of substituting another.
+4. **Inspect Details, Conformance Evidence & Choose Alternatives:** Select the card's `ⓘ` **Project details** modal (or **Source details** disclosure / project page `/store/{projectId}`) to inspect curated icon copyright attribution (`iconLicense` / `iconAttribution`), family GUIDs, declared outputs, other software versions, publisher metadata, SHA-256 digests, and auditable **Conformance evidence** (`format-only`, `fixture-verified`, or `target-runtime-verified`, bound to the latest definition digest and an explicit claim boundary) without cluttering the catalog card. Store listings always disclose that verification scope grants neither cryptographic signatures, publisher authentication, nor target apply permission. Multiple ambiguous candidates require an explicit choice; no entry is silently selected as latest.
+5. **Choose a software version:** Project details at `/store/{projectId}?appVersion={exact version}` let you pick the version your software runs and configure it directly. A reviewed alias shows the version you asked for and opens its origin's exact canonical digest. An unavailable requested version reports an error instead of substituting another.
 
 Application identifiers and publisher labels organize navigation, not trust.
 The catalogue lives at `/`; the former `/store` alias is removed. Exact
-directory details remain at `/store/{projectId}`.
+directory details remain at `/store/{projectId}`, optionally with
+`?appVersion=`.
 
 > [!NOTE]
 > Alongside the bundled Store catalog, **Open** remains fully operational in both Desktop and Browser for loading local files or explicit credential-free public HTTPS links.
 
 The Store catalog, curation and definition contracts use the fixed development
 version `0.0.1`. Only the current format is supported; older local copies belong
-in ignored archives. Content identity remains independent: a changed definition
-needs a new immutable revision or a deliberate fresh-family fork. Existing
-family/revision identities are never repinned, and the browser does not migrate
-private answers. Local compilation or
+in ignored archives. That fixed value is a format version, not schema history.
+
+Store entries follow the target software's releases:
+
+- **Unreleased development.** ISLAMU Event has one file,
+  `store/islamu-event/islamu-event-v0.1.json`, matching its
+  `applicationVersions[0]` of `v0.1`. Central `store/curation/islamu-event.json`
+  marks `developmentVersion: "v0.1"`, so maintainers edit that file in place.
+  A newer packaged build replaces its content only for freshly admitted
+  sessions; an open session keeps the digest it admitted.
+- **Released and unchanged later.** After the real release freezes `v0.1`, a
+  later release with the same semantics gets a `versionAliases` entry (for
+  example `"v0.2": "v0.1"`). No new file is added.
+- **Released with changes.** Changed declarative semantics get a new
+  `islamu-event-v0.2.json`, published at
+  `definitions/islamu-event/islamu-event-v0.2.json`. The released `v0.1` file
+  never changes.
+
+The browser doesn't migrate private answers between entries. Local compilation or
 catalog inclusion does not authenticate a publisher or prove target acceptance.
 
 ---
 
-## Event provider revision 5
+## ISLAMU Event v0.1 development entry
 
-Revision 5 adds conditional follow-up tasks and seven explicitly reviewed
+`store/islamu-event/islamu-event-v0.1.json` is the only Event file. It uses
+family `f79259e8-af23-49b0-8d8d-6e371cc96080` and `fixture-verified`
+conformance bound to its current digest. Its fixture evidence covers offline
+configuration preparation, not live sign-in, image compatibility or host
+startup. Because `v0.1` is still a development slot, compare the exact digest
+with an Event delivery before treating them as equal; a matching family alone
+proves nothing.
+
+### Historical note: earlier numbered snapshots
+
+Before the release-keyed layout, the Store kept numbered Event snapshots for
+revisions 1 through 9. Those files are no longer active Store inputs. The
+summary below records what the workflow revisions introduced.
+
+Revision 5 added conditional follow-up tasks and seven explicitly reviewed
 bootstrap-to-document identity suggestions. The
 [provider recipe](definition-cookbook.md#event-follow-up-tasks-and-independently-editable-identity-drafts)
 describes their conditions and same-entity meaning. These are proposed editable
@@ -70,29 +100,17 @@ drafts; they do not establish target acceptance, signing authority or legal
 approval. Missing operator IDs produce no identity suggestions, and legal
 drafts remain an optional editorial companion.
 
-Maintainers use `definition revise` against the existing canonical definition
-for each source, then compile the example and generate the store. Preserve each
-source's family; never infer identity from matching project names. Revision `8`
-unified the example, Store and upstream `ISLAMU/Event` definitions in family
-`f79259e8-af23-49b0-8d8d-6e371cc96080` (with `fixture-verified`
-conformance metadata, zero `G12` quality advisories in English and Arabic, and
+Revision 8 unified the example, Store and upstream `ISLAMU/Event` definitions
+in one family, with zero `G12` quality advisories in English and Arabic and
 first-party local CSPRNG secret profiles separated from third-party manual
-credentials). For a later revision, match the Event release's family, revision
-and compiled definition digest against the selected Store entry before using it.
-An older entry is not equivalent to a newer Event definition just because the
-family matches. All retained release files are immutable. Metadata adoption
-leaves manually supplied artifact values unchanged.
-
-The local revision `9` entry separates credential authority from AT Protocol
-enablement. Its fixture evidence covers offline configuration preparation,
-not live sign-in or image compatibility. Use the exact revision and digest
-when comparing it with an Event delivery.
+credentials. Revision 9 separated credential authority from AT Protocol
+enablement. Metadata adoption left manually supplied artifact values unchanged.
 
 ## Grafana OSS 13.2.2 clean-room entry
 
 `store/grafana-oss/` provides an independently authored MIT definition for
-Grafana OSS `13.2.2` (`familyId: c9091324-8fc2-42ed-a659-95b708d4c0a4`, revision
-`2`, monogram fallback with no copied Grafana logo or trademark). Its
+Grafana OSS `13.2.2` in `grafana-oss-13.2.2.yaml`
+(`familyId: c9091324-8fc2-42ed-a659-95b708d4c0a4`, monogram fallback with no copied Grafana logo or trademark). Its
 `target-runtime-verified` conformance metadata records a transient loopback
 Docker proof against
 `grafana/grafana@sha256:ac461fb352abc50da10a51c7d02462e9c05488f11f53f14b3ad79a8145f638a0`
@@ -112,40 +130,39 @@ Anyone may submit a pull request to add an open-source application to the offici
 Each application lives in a dedicated subdirectory named after the project slug:
 
 ```text
-store/example-service/
-├── configurator.yaml      # Maintainer authoring source
-├── curation.json          # Optional: tags and search metadata
-└── releases/
-    └── 1.json             # Generated canonical runtime definition
+store/
+├── curation/
+│   └── example-service.json          # Optional Store curation
+└── example-service/
+    └── example-service-2.4.0.yaml    # Authoring source for software tag 2.4.0
 ```
 
+The filename tag must equal the source's first `applicationVersions` entry.
 You can keep one authoring document or, on a supported Linux host, declare
 additional regular source files through `includes`. Each `./…` path is
 relative to that application's directory. Keep only the declared sources and
-their parent directories there, apart from the optional `curation.json` and
-`releases/`. Those two names are reserved and cannot be included. The Store
-still distributes one canonical JSON per revision; clients never fetch fragments.
+their parent directories there. The names `curation`, `curation.json`,
+`releases` and `configurator.*` are reserved inside a project folder. The
+builder publishes one canonical JSON per source file at
+`definitions/<slug>/<slug>-<tag>.json`; clients never fetch fragments.
 
-### 2. Curation Metadata (`curation.json`)
+### 2. Curation Metadata (`curation/<slug>.json`)
 
-To add search tags or specify a custom slug, include an optional `curation.json` adhering to the [curation schema](../../schemas/definition-store-curation.schema.json):
+To add search tags or version controls, add an optional `store/curation/<slug>.json` adhering to the [curation schema](../../schemas/definition-store-curation.schema.json):
 
 ```json
 {
   "schemaVersion": "0.0.1",
-  "tags": [
-    "monitoring",
-    "metrics",
-    "dashboard"
-  ],
-  "slug": "example-service",
-  "slugReason": "Matches standard upstream container image name"
+  "tags": ["monitoring", "metrics", "dashboard"],
+  "versionAliases": { "2.4.1": "2.4.0" }
 }
 ```
 
-- **`schemaVersion`**: Must be `"0.0.1"`.
+- **`schemaVersion`**: Must be `"0.0.1"`. It names the curation format, not schema history.
 - **`tags`**: Up to 16 unique lowercase alphanumeric tags (max 32 characters each).
-- **`slug` & `slugReason`**: If the directory name differs from the project ID in `configurator.yaml`, explain the reason in `slugReason` (16–512 characters).
+- **`developmentVersion`**: Optional tag of an unreleased entry that maintainers may edit in place. It must name an existing file and can't carry aliases.
+- **`versionAliases`**: Optional map from a later released tag to the existing origin tag whose semantics it reuses. An alias can't shadow a declared version or point at another alias, and published aliases can't be rebound.
+- The folder name is always the derived slug; there is no slug override.
 - **`iconDataUri`, `iconLicense`, & `iconAttribution`**: Optional strictly offline 3-tuple (`data:image/png;base64,...`, `<= 12 KiB` decoded PNG, square `IHDR` `16..256`) paired with non-empty SPDX/copyright license and attribution strings. External image URLs and SVG payloads are rejected fail-closed.
 
 ---
@@ -156,7 +173,7 @@ Follow these steps to contribute a new definition:
 
 ### Step 1: Author Your Source
 
-Create your `store/<project-slug>/configurator.yaml` following the authoring standards in [Integrate Your Tool](integrate-your-tool.md).
+Create `store/<project-slug>/<project-slug>-<exact software tag>.yaml` (or `.json`) following the authoring standards in [Integrate Your Tool](integrate-your-tool.md).
 
 > [!IMPORTANT]
 > Definitions must describe only public, non-sensitive configuration templates. Never commit real passwords, private API keys, or proprietary internal hostnames.
@@ -169,13 +186,13 @@ Run the definition store builder tool from the repository root:
 # Verify internal builder rules
 dotnet run eng/configurator/BuildDefinitionStore.cs -- --self-test
 
-# Compile missing releases and write catalog snapshots
+# Write the catalog index and canonical snapshots to a new output path
 dotnet run eng/configurator/BuildDefinitionStore.cs -- \
   --source store \
   --output .tmp/definition-store \
   --write
 
-# Verify that all releases are valid and committed
+# Verify the output is fresh and complete
 dotnet run eng/configurator/BuildDefinitionStore.cs -- \
   --source store \
   --output .tmp/definition-store \
@@ -183,17 +200,16 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- \
 ```
 
 Use a new unserved output path when rebuilding changed content. `--write`
-does not replace a stale output directory or edit existing release snapshots.
-Check the new candidate before packaging or deployment. For a new project,
-commit the generated `store/<project-slug>/releases/1.json` with the authoring
-entry and any declared fragments.
+doesn't replace a stale output directory and never writes into `store/`.
+Check the new candidate before packaging or deployment. Commit only the
+authoring source, any declared fragments and optional curation.
 
 ### Step 3: Run Pull Request Validation
 
 Push your changes to a branch and open a pull request on GitHub. CI automatically validates your PR against the baseline commit:
 - Verifies that all YAML and JSON files conform to their respective schemas.
-- Ensures existing historical releases have not been modified or deleted.
-- Verifies that new revisions correctly increment the revision integer.
+- Ensures released entries have not been modified, deleted or turned back into development slots.
+- Ensures published aliases still point at the same origin and that no two files share a schema.
 
 ---
 
@@ -202,10 +218,12 @@ Push your changes to a branch and open a pull request on GitHub. CI automaticall
 Before opening your pull request, verify that:
 
 - [ ] The directory name in `store/<slug>` contains only lowercase letters, numbers, and hyphens.
-- [ ] `configurator.yaml` specifies an open-source `project.definitionLicense` (e.g. `MIT`, `Apache-2.0`).
+- [ ] The source file is named `<slug>-<tag>` with the tag equal to its first `applicationVersions` entry.
+- [ ] The source specifies an open-source `project.definitionLicense` (e.g. `MIT`, `Apache-2.0`).
 - [ ] `project.repository` is an absolute HTTPS URL to the public upstream repository.
 - [ ] Every secret field is classified as `sensitivity: secret` and has no default value.
-- [ ] Generated `releases/<revision>.json` was created using `BuildDefinitionStore.cs --write` and passes `definition lint --quality --strict` with zero advisories (`exitCode: 0`) included in the git commit.
+- [ ] The source passes `definition lint --quality --strict` with zero advisories (`exitCode: 0`).
+- [ ] An unchanged later release uses `versionAliases`, not a copied file.
 - [ ] `BuildDefinitionStore.cs --check` succeeds locally with zero errors.
 
 ---

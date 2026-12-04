@@ -134,8 +134,10 @@
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <WrapPanel ItemSpacing="6" LineSpacing="4">
                         <Border Classes="workspace-pill" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding LatestRevision, StringFormat='r{0}'}" FontSize="{DynamicResource WorkspaceTextSize}" />
+                          <TextBlock Text="{Binding SoftwareVersion}" FlowDirection="LeftToRight" FontSize="{DynamicResource WorkspaceTextSize}" />
                         </Border>
+                        <TextBlock IsVisible="{Binding Development}"
+                                   Text="{Binding $parent[local:DefinitionLoaderView].((vm:DesktopShellViewModel)DataContext).Workspace.Strings[StoreDevelopmentVersion]}" />
                         <Button Name="StoreProjectDetailsButton"
                                 Content="ⓘ"
                                 Padding="8,2" MinHeight="28" MinWidth="32" Margin="0"

@@ -132,5 +132,5 @@ representation (`data:image/png;base64,...`) derived from
 `islamu-logo-text-only-v2-square.png`, licensed under **CC BY 4.0** by Amir
 Akrari (`Draft ISLAMU logo by Amir Akrari, licensed under CC BY 4.0.`). Both the
 machine-validated `iconLicense` / `iconAttribution` metadata in
-`store/islamu-event/curation.json` and `THIRD-PARTY-NOTICES.md` preserve that
+`store/curation/islamu-event.json` and `THIRD-PARTY-NOTICES.md` preserve that
 attribution without relicensing the asset or bundling external fonts.

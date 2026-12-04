@@ -28,5 +28,9 @@ public sealed record DefinitionStoreProject
     public string? IconLicense { get; init; }
     public string? IconAttribution { get; init; }
     public DefinitionStoreConformance? Conformance { get; init; }
+
+    public DefinitionStoreRevision? FindCompatibleVersion(string softwareVersion) =>
+        Revisions.SingleOrDefault(item => item.CompatibleVersions.Contains(softwareVersion, StringComparer.Ordinal));
+
     public override string ToString() => $"{nameof(DefinitionStoreProject)}:{ProjectId}";
 }

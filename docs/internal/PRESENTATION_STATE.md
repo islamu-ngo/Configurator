@@ -361,7 +361,7 @@ than introducing another preparation store.
 `DefinitionFormModel.OpenDocument` owns at most one disposable
 `DefinitionDocumentSession`. Opening a valid replacement retires the previous
 lease; an invalid artifact request does not destroy an existing lease. The
-session captures actual form ownership, definition digest, input revision,
+session captures actual form ownership, input revision,
 representation, privacy generation and value-free scope. It retains no visible
 text or history. Browser integration owns that private model and is qualified
 separately.
@@ -400,7 +400,7 @@ missing required values remain Review work. Invalid supplied values, malformed
 structure, protected/out-of-scope content or stale authority reject without
 changing accepted state.
 
-Apply rechecks form/session identity, digest, input revision, document/privacy
+Apply rechecks form/session identity, input revision, document/privacy
 generation, consent, scope and cancellation under the existing mutation gate.
 It reconciles row identities allocated by rendering since capture, transfers the
 accepted payload once, and emits one input revision/event. Unchanged field
@@ -419,6 +419,8 @@ ownership decision. This shared API is not evidence that the Browser editor,
 offline package, device or assistive-technology qualification is complete.
 
 ## Form state ownership and API migration
+
+`DefinitionFormModel.Definition` is the admitted `PreparationDefinition`, including for a packed selection. Form-local editor IDs, transfer reviews and export acknowledgements do not carry the family or release digest. Keep the actual `Definition` at the packed selection owner for history, profile operations and pinned disclosure. A repeated open is not continuity of consent.
 
 `DefinitionEditingState` holds stable root input facades, privacy mode and one
 accepted payload containing field data, explicit omissions, input revision and
@@ -865,7 +867,7 @@ instances and `WorkspaceOutputWorkflow` projections. The adapter captures the
 prepared input revision and complete eligible artifact set once, after
 successful preparation. It retains its existing operation-generation and
 workspace fences around I/O. `RecordOutputExport` then checks form identity,
-definition digest, preparation generation, selected option and input revision
+exact captured context, preparation generation, selected option and input revision
 under the form gate before accepting exact successful artifact IDs.
 
 Coverage accumulates only within the same input revision and eligible set.

@@ -1,0 +1,31 @@
+Change-Id: CHG-01M8YWMX8FVV1AS4ERSFVCBBAZ
+Title: "Publish Store schemas by software version instead of edit number"
+Type: feat
+Scope: definitions
+Summary: "Keep one editable schema for unreleased software. Reuse an existing released schema for unchanged versions and add a version-suffixed file only when the schema changes."
+Group: env-schema-definitions
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/public/definition-store.md
+    Disposition: documented
+    Detail: "Store paths and selectors identify software versions. Numbered Store snapshot files and the old inspector revision selector are removed."
+  Security:
+    Reference: docs/internal/DEFINITION_STORE.md
+    Disposition: mitigated
+    Detail: "Released definitions remain digest-pinned. A mutable development entry cannot rebind a published version, and a declared compatibility alias does not certify target acceptance."
+  Migration:
+    Reference: store/README.md
+    Disposition: documented
+    Detail: "Replace Event's unreleased checkpoints with islamu-event-v0.1.json. The transition retains the canonical bytes of genuine Grafana and minimal-example releases."
+  Configuration:
+    Reference: docs/public/definition-store.md
+    Disposition: documented
+    Detail: "Maintain the current development software version in place. Add an exact version alias for unchanged released schemas; name a changed schema after its originating software version."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/definition-store.md
+    Disposition: documented
+    Detail: "Choose an exact software version in the Store. Editing a development entry does not replace the bytes in an already opened workspace."

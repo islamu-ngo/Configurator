@@ -35,13 +35,36 @@ public sealed class DefinitionStoreCatalog(
         }
     }
 
-    public async Task<Definition> OpenAsync(string projectId, long revision, CancellationToken cancellationToken = default)
+    public Task<Definition> OpenAsync(string projectId, long revision, CancellationToken cancellationToken = default) =>
+        OpenAsync(projectId, revision, null, cancellationToken);
+
+    /// <summary>Resolves an exact directory-declared software version and admits only its canonical snapshot.</summary>
+    public Task<Definition> OpenAsync(string projectId, string softwareVersion, CancellationToken cancellationToken = default) =>
+        OpenAsync(projectId, null, softwareVersion, cancellationToken);
+
+    private async Task<Definition> OpenAsync(string projectId, long? revision, string? softwareVersion, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         (long generation, long workspaceGeneration) = BeginOperation(cancellationToken);
         try
         {
-            DefinitionStoreResult result = await storeProvider.OpenAsync(projectId, revision, cancellationToken);
+            DefinitionStoreProject? project = null;
+            DefinitionStoreRevision? selected = null;
+            if (softwareVersion is not null)
+            {
+                var projects = await storeProvider.LoadAsync(cancellationToken);
+                EnsureStillValid(generation, workspaceGeneration, cancellationToken);
+                project = projects.SingleOrDefault(item => item.ProjectId == projectId);
+                selected = project?.FindCompatibleVersion(softwareVersion);
+                if (selected is null) throw new BrowserLaunchException("store-revision-unavailable");
+                revision = selected.Revision;
+
+                Definition? admitted = registry.Current.Definitions.FirstOrDefault(definition =>
+                    DefinitionStoreIndexParser.MatchesDefinition(project!, selected, definition));
+                if (admitted is not null) return admitted;
+            }
+
+            DefinitionStoreResult result = await storeProvider.OpenAsync(projectId, revision!.Value, cancellationToken);
             EnsureStillValid(generation, workspaceGeneration, cancellationToken);
 
             Definition definition = result switch
@@ -54,6 +77,8 @@ public sealed class DefinitionStoreCatalog(
                 _ => throw new BrowserLaunchException("store-unavailable")
             };
 
+            if (selected is not null && !DefinitionStoreIndexParser.MatchesDefinition(project!, selected, definition))
+                throw new BrowserLaunchException("store-snapshot-mismatch");
             registry.Admit(definition);
             return definition;
         }

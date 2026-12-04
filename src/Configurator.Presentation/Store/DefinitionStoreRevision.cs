@@ -7,6 +7,10 @@ public sealed record DefinitionStoreRevision
     public string Digest { get; init; } = string.Empty;
     public string Publisher { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
+    public string SoftwareVersion { get; init; } = string.Empty;
+    public bool Development { get; init; }
+    /// <summary>Exact versions declared compatible by the directory, not evidence of runtime verification.</summary>
+    public IReadOnlyList<string> CompatibleVersions { get; init; } = [];
     public IReadOnlyList<string> ApplicationVersions { get; init; } = [];
     public IReadOnlyList<string> EntryPoints { get; init; } = [];
     public IReadOnlyList<string> Locales { get; init; } = [];

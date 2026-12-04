@@ -44,7 +44,9 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
     [ObservableProperty]
     private string _applicationId = string.Empty;
     [ObservableProperty]
-    private long _revision;
+    private string _softwareVersion = string.Empty;
+    [ObservableProperty]
+    private bool _development;
     [ObservableProperty]
     private string _digest = string.Empty;
     [ObservableProperty]
@@ -69,14 +71,15 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
     public IRelayCommand CloseCommand { get; }
     public IRelayCommand ConfigureCommand { get; }
 
-    public void Show(Definition definition, DesktopStrings strings)
+    public void Show(Definition definition, DesktopStrings strings, bool development = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(strings);
         _definition = definition;
         Title = definition.Title;
         ApplicationId = definition.ApplicationId;
-        Revision = definition.Revision;
+        SoftwareVersion = definition.ApplicationVersions[0];
+        Development = development;
         Digest = definition.Digest.ToString();
 
         var sectionList = new List<SectionItem>();
@@ -116,7 +119,8 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
         Title = string.Empty;
         ApplicationId = string.Empty;
         Digest = string.Empty;
-        Revision = 0;
+        SoftwareVersion = string.Empty;
+        Development = false;
         ConfigureCommand.NotifyCanExecuteChanged();
     }
 

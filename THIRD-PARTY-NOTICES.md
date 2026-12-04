@@ -90,7 +90,7 @@ are imported by the browser UI.
 ## Curated store project icons
 
 The curated `ISLAMU Event` store entry embeds a `128×128` downscaled PNG icon
-inside `store/islamu-event/curation.json` derived from
+inside `store/curation/islamu-event.json` derived from
 `islamu-logo-text-only-v2-square.png`. That draft logo remains licensed under
 the Creative Commons Attribution 4.0 International License (`CC BY 4.0`),
 Copyright © 2026 Amir Akrari: **Draft ISLAMU logo by Amir Akrari, licensed under

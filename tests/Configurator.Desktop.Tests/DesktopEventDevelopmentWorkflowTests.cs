@@ -15,7 +15,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopEventRevision4WorkflowTests
+public sealed class DesktopEventDevelopmentWorkflowTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -23,16 +23,16 @@ public sealed class DesktopEventRevision4WorkflowTests
     [NotInParallel]
     [Arguments("en")]
     [Arguments("ar")]
-    public async Task EventRevision4BilingualWorkbenchExercisesGuidedCompactDocumentUndoAndReview(string locale)
+    public async Task EventDevelopmentBilingualWorkbenchExercisesGuidedCompactDocumentUndoAndReview(string locale)
     {
-        byte[] revision4Bytes = ReadRepositoryFile("store/islamu-event/releases/4.json");
-        Definition parsed = DefinitionCodec.ParseJson(revision4Bytes);
-        await Assert.That(parsed.Revision).IsEqualTo(4);
+        byte[] developmentBytes = ReadRepositoryFile("examples/islamu-event/definition.json");
+        Definition parsed = DefinitionCodec.ParseJson(developmentBytes);
+        await Assert.That(parsed.ApplicationVersions.Single()).IsEqualTo("v0.1");
 
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            if (!shell.Loader.LoadDefinition(revision4Bytes))
+            if (!shell.Loader.LoadDefinition(developmentBytes))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
 
             var window = new MainWindow { DataContext = shell, Width = 1360, Height = 860 };
@@ -99,7 +99,7 @@ public sealed class DesktopEventRevision4WorkflowTests
                 sectionOwnershipClean &= shell.Navigation.Sections.Single(s => s.Id == "manifest").Fields.Any(f => f.Id == "configurationManifest");
                 var manifestObj = (ObjectFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "configurationManifest");
                 var metadataObj = (ObjectFieldViewModel)manifestObj.Children.Single(f => f.Id == "metadata");
-                metadataObj.Children.Single(f => f.Id == "name").Text = "desktop-rev4-" + locale;
+                metadataObj.Children.Single(f => f.Id == "name").Text = "desktop-development-" + locale;
                 var specObj = (ObjectFieldViewModel)manifestObj.Children.Single(f => f.Id == "spec");
                 var instanceObj = (ObjectFieldViewModel)specObj.Children.Single(f => f.Id == "instance");
                 var settingsObj = (ObjectFieldViewModel)instanceObj.Children.Single(f => f.Id == "settings");

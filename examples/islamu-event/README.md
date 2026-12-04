@@ -3,11 +3,13 @@
 These public fixtures derive from first-party
 [ISLAMU Event](https://github.com/ISLAMU/Event) configuration metadata, not
 compiled target code or authority to apply configuration. The current
-source uses unified family `f79259e8-af23-49b0-8d8d-6e371cc96080` at revision `9`.
+source uses unified family `f79259e8-af23-49b0-8d8d-6e371cc96080` and targets
+the unreleased Event `v0.1` (`applicationVersions: ["v0.1"]`).
 The example and Store use the reviewed JSON mirror of Event's canonical YAML;
-all three compile to identical runtime bytes. This is local parity, not a
-claim that the upstream URL already serves revision 9. The admitted runtime
-owns its current revision and canonical digest. Earlier historical families
+`store/islamu-event/islamu-event-v0.1.json` is a byte-identical copy of
+`configurator.json`, and all three compile to identical runtime bytes. This is
+local parity, not a claim that the upstream URL already serves this content.
+The admitted runtime owns its canonical digest. Earlier historical families
 and their publication facts are archived history, not authority for this family.
 
 `configurator.json` is the maintained neutral source with declared deployment
@@ -31,8 +33,9 @@ no separately maintained native/public copies.
 Use `/launch/f79259e8-af23-49b0-8d8d-6e371cc96080` on a Configurator origin
 built with this fixture. Obtain the current canonical digest by admitting
 `definition.json` rather than reusing a historical pin.
-Earlier store snapshots (`store/islamu-event/releases/1..8.json`) retain their
-immutable bytes and are not silently revised.
+Historically, the Store kept numbered Event snapshots for revisions 1 to 9.
+The release-keyed Store replaced them with the single `v0.1` development entry;
+they are no longer active Store inputs.
 The complete browser workspace accepts typed memory-only answers, with explicit
 consent for secret entry and draft output for deferred secrets.
 No supplied answers, private defaults or private literals are embedded.
@@ -134,8 +137,7 @@ and `localizations` arrays. Each language row owns its required fields. This bre
 the former literal dotted answer keys: recreate old private legal answers using
 the new document rows, or use supported target-artifact import after reviewing its
 capabilities. There is no legacy answer-shape adapter. Existing target artifact
-keys and independent expected bytes remain unchanged; old Store snapshots remain
-immutable and must be reopened explicitly if needed.
+keys and independent expected bytes remain unchanged.
 
 Sections keep inclusion choices beside their hosting, database, identity,
 storage, messaging, optional-service, security and operational settings.
@@ -146,35 +148,26 @@ English and Arabic public labels and guidance do not translate technical keys
 or answer values. AT Protocol enablement and the Listmonk preconfirmation and
 registration-sync settings accept native Boolean answers.
 
-The optional Store uses the same authored source and family. Its prior release snapshots
-remain immutable; an old pinned definition is not silently upgraded.
+The optional Store uses the same authored source and family. An open session
+keeps the digest it admitted; a newer packaged build reaches only freshly
+admitted sessions.
 
-## Revise and regenerate
+## Edit and regenerate
 
-Changed canonical content requires native revision advancement before runtime
-generation. From the repository root, with a current CLI build, create distinct
-next-revision source candidates:
+Event `v0.1` is unreleased, and `store/curation/islamu-event.json` marks it as
+the Store's `developmentVersion`. Edit `configurator.json` in place, copy it
+byte-for-byte over `store/islamu-event/islamu-event-v0.1.json`, and regenerate.
+Don't create a `v0.2` file or bump the tag to record an edit. Never
+hand-edit identity.
 
-```bash
-mkdir -p .tmp/deployment-aware-configuration
-dotnet run --project src/Configurator.Cli/Configurator.Cli.csproj --configuration Release -- \
-  definition revise --source examples/islamu-event/configurator.json \
-  --against examples/islamu-event/definition.json \
-  --output .tmp/deployment-aware-configuration/event-example-next.json
-dotnet run --project src/Configurator.Cli/Configurator.Cli.csproj --configuration Release -- \
-  definition revise --source store/islamu-event/configurator.json \
-  --against store/islamu-event/releases/9.json \
-  --output .tmp/deployment-aware-configuration/event-store-next.json
-```
+Once Event actually releases `v0.1`, maintainers remove `developmentVersion` and
+the entry freezes. A later release with unchanged semantics is mapped with
+`versionAliases`; one with changed semantics gets a new
+`islamu-event-<exact tag>.json` source. See the
+[Store README](../../store/README.md#development-release-and-aliases).
 
-These destinations are create-only. Review both native receipts and candidates,
-then adopt each candidate as its corresponding handwritten source. Never
-hand-increment identity or change historical snapshots. The store command above
-uses the current revision-9 anchor; use the matching immutable anchor when
-revising a later release.
-
-Regenerate the local current runtime and append the store release through their
-native owners:
+Regenerate the local runtime and the Store catalog through their native
+owners:
 
 ```bash
 dotnet run --project eng/configurator/Configurator.DefinitionSchemaGenerator/Configurator.DefinitionSchemaGenerator.csproj \
@@ -188,9 +181,9 @@ dotnet run eng/configurator/BuildDefinitionStore.cs -- \
 ```
 
 The example generator also visits the minimal, Grafana and secret-generation examples; their
-unchanged canonical bytes must remain unchanged. The store builder appends the
-new release and generates its catalog; it must not rewrite the prior releases
-(`1..8.json` stay immutable). The current revision passes
+unchanged canonical bytes must remain unchanged. The store builder writes the
+catalog and one snapshot per software tag to the new output path; it never
+writes into `store/`. The current source passes
 `definition lint --quality --strict` without advisories.
 The synthetic answer fixtures use the private 0.0.1 answer envelope and cover
 Standalone, API-only, Blazor-only and full Compose inputs. Their independent

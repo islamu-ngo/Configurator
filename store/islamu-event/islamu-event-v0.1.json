@@ -1,7 +1,7 @@
 {
   "$schema": "urn:islamu:configurator:authoring:v0.0.1",
   "applicationVersions": [
-    "0.0.0-development"
+    "v0.1"
   ],
   "configuration": {
     "$defs": {
@@ -9295,7 +9295,7 @@
   ],
   "identity": {
     "familyId": "f79259e8-af23-49b0-8d8d-6e371cc96080",
-    "revision": 9
+    "revision": 1
   },
   "localization": {
     "defaultLocale": "en",

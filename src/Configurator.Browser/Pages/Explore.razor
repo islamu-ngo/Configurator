@@ -38,7 +38,7 @@
                     @if (_storeProject is { } storeProject)
                     {
                         <a class="button button--secondary"
-                           href="@($"store/{storeProject.ProjectId}?revision={_definition.Revision.ToString(CultureInfo.InvariantCulture)}")">@T("DirectorySource"): <bdi>@storeProject.Name</bdi></a>
+                           href="@($"store/{storeProject.ProjectId}?appVersion={Uri.EscapeDataString(_definition.ApplicationVersions[0])}")">@T("DirectorySource"): <bdi>@storeProject.Name</bdi></a>
                     }
                 </div>
             </header>
@@ -49,7 +49,7 @@
                     <dt>@T("Publisher")</dt><dd><bdi>@_definition.Publisher</bdi></dd>
                     <dt>@T("ApplicationId")</dt><dd><bdi dir="ltr">@_definition.ApplicationId</bdi></dd>
                     <dt>@T("Family")</dt><dd><bdi dir="ltr">@_definition.FamilyId.ToString("D")</bdi></dd>
-                    <dt>@T("Revision")</dt><dd><bdi dir="ltr">@_definition.Revision</bdi></dd>
+                    <dt>@T("SoftwareVersion")</dt><dd><bdi dir="ltr">@_definition.ApplicationVersions[0]</bdi>@(_storeRevision?.Development == true ? $" · {T("DevelopmentVersion")}" : "")</dd>
                     <dt>@T("Digest")</dt><dd><code dir="ltr">@_definition.Digest.Value</code></dd>
                     <dt>@T("ApplicationVersions")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.ApplicationVersions)</bdi></dd>
                     <dt>@T("Locales")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.Preparation.Locales)</bdi></dd>
@@ -124,7 +124,7 @@
                                     <div class="explore-page__field-top">
                                         <strong>@field.DisplayTitle</strong>
                                         <bdi dir="ltr"><code dir="ltr">@field.Name</code></bdi>
-                                        <span class="explore-page__badge">@OutputReachLabel(_definition.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])))</span>
+                                        <span class="explore-page__badge">@OutputReachLabel(_definition.Preparation.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])))</span>
                                         @if (field.Required)
                                         {
                                             <span class="explore-page__badge explore-page__badge--required">@T("Required")</span>
@@ -199,6 +199,7 @@
 
     private Definition? _definition;
     private DefinitionStoreProject? _storeProject;
+    private DefinitionStoreRevision? _storeRevision;
     private bool _loading;
     private bool _disposed;
     private string _filterQuery = string.Empty;
@@ -221,6 +222,7 @@
 
         _definition = null;
         _storeProject = null;
+        _storeRevision = null;
         if (!Guid.TryParse(FamilyId, out Guid family)) return;
 
         _loading = true;
@@ -228,7 +230,11 @@
         {
             IReadOnlyList<DefinitionStoreProject> projects = await StoreProvider.LoadAsync(ct);
             if (_disposed || ct.IsCancellationRequested) return;
-            _storeProject = projects.FirstOrDefault(project => project.FamilyId == family);
+            var candidates = projects.Where(project => project.FamilyId == family)
+                .SelectMany(project => project.Revisions.Select(revision => (Project: project, Revision: revision)))
+                .Where(candidate => (RequestedDigest is null || candidate.Revision.Digest == RequestedDigest)
+                    && (RequestedRevision is null || candidate.Revision.Revision == RequestedRevision))
+                .OrderByDescending(candidate => candidate.Revision.Revision);
 
             Definition? local = Registry.Current.Definitions
                 .Where(item => item.FamilyId == family
@@ -240,20 +246,21 @@
             if (local is not null)
             {
                 _definition = local;
+                (_storeProject, _storeRevision) = candidates.FirstOrDefault(candidate =>
+                    DefinitionStoreIndexParser.MatchesDefinition(candidate.Project, candidate.Revision, local));
                 return;
             }
 
-            if (_storeProject is not null)
+            if (candidates.FirstOrDefault() is ({ } project, { } revision))
             {
-                DefinitionStoreRevision? targetRevision = RequestedRevision is { } rev
-                    ? _storeProject.Revisions.FirstOrDefault(item => item.Revision == rev)
-                    : _storeProject.Revisions.OrderByDescending(item => item.Revision).FirstOrDefault();
-                if (targetRevision is not null)
+                DefinitionStoreResult opened = await StoreProvider.OpenAsync(project.ProjectId, revision.Revision, ct);
+                if (_disposed || ct.IsCancellationRequested) return;
+                if (opened is DefinitionStoreResult.Success success
+                    && DefinitionStoreIndexParser.MatchesDefinition(project, revision, success.Definition))
                 {
-                    DefinitionStoreResult opened = await StoreProvider.OpenAsync(_storeProject.ProjectId, targetRevision.Revision, ct);
-                    if (_disposed || ct.IsCancellationRequested) return;
-                    if (opened is DefinitionStoreResult.Success success)
-                        _definition = success.Definition;
+                    _definition = success.Definition;
+                    _storeProject = project;
+                    _storeRevision = revision;
                 }
             }
         }

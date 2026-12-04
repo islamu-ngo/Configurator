@@ -105,7 +105,7 @@ public sealed class BrowserStorePackageTests
             string previous = Path.Combine(temp, "previous");
             string candidate = Path.Combine(temp, "candidate");
             string schema = Path.Combine(temp, "curation.schema.json");
-            string entry = Path.Combine(project, "configurator.json");
+            string entry = Path.Combine(project, "alpha-1.0.json");
             async Task<(int ExitCode, string Output)> Write(string target) =>
                 await ReleaseTestPaths.Run("dotnet", "run", "--file", "eng/configurator/BuildDefinitionStore.cs", "--",
                     "--source", source, "--output", target, "--schema", schema, "--write");
@@ -128,7 +128,7 @@ public sealed class BrowserStorePackageTests
             (int exit, string output) = await Write(previous);
             await Assert.That(exit).IsEqualTo(0).Because(output);
             Dictionary<string, string> frozen = Inventory(previous);
-            await Assert.That(frozen.Keys).IsEquivalentTo(["index.json", "definitions/alpha/2.json"]);
+            await Assert.That(frozen.Keys).IsEquivalentTo(["index.json", "definitions/alpha/alpha-1.0.json"]);
 
             string fragments = Directory.CreateDirectory(Path.Combine(project, "fragments")).FullName;
             string fragment = Path.Combine(fragments, "configuration.json");

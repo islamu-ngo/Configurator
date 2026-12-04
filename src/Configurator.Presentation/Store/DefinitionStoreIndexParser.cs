@@ -44,6 +44,7 @@ public static class DefinitionStoreIndexParser
             && definition.Digest.Value == revision.Digest
             && definition.Publisher == revision.Publisher
             && definition.Title == revision.Title
+            && definition.ApplicationVersions[0] == revision.SoftwareVersion
             && definition.ApplicationVersions.SequenceEqual(revision.ApplicationVersions, StringComparer.Ordinal)
             && definition.EntryPoints.SequenceEqual(revision.EntryPoints, StringComparer.Ordinal)
             && definition.Preparation.Locales.SequenceEqual(revision.Locales, StringComparer.Ordinal)
@@ -72,11 +73,23 @@ public static class DefinitionStoreIndexParser
             var result = new List<DefinitionStoreProject>();
             var projectIds = new HashSet<string>(StringComparer.Ordinal);
             var revisions = new Dictionary<(Guid, long), string>();
+            var targets = new Dictionary<(string Application, string Version), string>();
+            var familyTargets = new Dictionary<(Guid Family, string Version), string>();
             int totalRevisions = 0;
 
             foreach (JsonElement project in projects.EnumerateArray())
             {
-                result.Add(ParseProject(project, projectIds, revisions, ref totalRevisions));
+                DefinitionStoreProject entry = ParseProject(project, projectIds, revisions, ref totalRevisions);
+                foreach (DefinitionStoreRevision revision in entry.Revisions)
+                foreach (string version in revision.CompatibleVersions)
+                {
+                    if ((targets.TryGetValue((entry.ApplicationId, version), out string? digest) && digest != revision.Digest)
+                        || (familyTargets.TryGetValue((entry.FamilyId, version), out digest) && digest != revision.Digest))
+                        throw InvalidIndex();
+                    targets[(entry.ApplicationId, version)] = revision.Digest;
+                    familyTargets[(entry.FamilyId, version)] = revision.Digest;
+                }
+                result.Add(entry);
             }
 
             return Array.AsReadOnly(result
@@ -102,7 +115,10 @@ public static class DefinitionStoreIndexParser
             optionalNames: ["iconDataUri", "iconLicense", "iconAttribution", "conformance"]);
 
         string projectId = ReadStringProperty(project, "projectId", 64);
-        if (!IsSlug(projectId) || !projectIds.Add(projectId))
+        if (!IsSlug(projectId) || projectId is "curation" or "releases" || IsReservedPathStem(projectId)
+            || projectIds.Any(other => other.StartsWith(projectId + "-", StringComparison.Ordinal)
+                || projectId.StartsWith(other + "-", StringComparison.Ordinal))
+            || !projectIds.Add(projectId))
             throw InvalidIndex();
 
         Guid family = ParseCanonicalGuid(ReadStringProperty(project, "familyId", 36));
@@ -216,6 +232,8 @@ public static class DefinitionStoreIndexParser
     {
         var projectRevisions = new List<DefinitionStoreRevision>();
         var revisionIds = new HashSet<long>();
+        var targetVersions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool seenDevelopment = false;
         JsonElement revisionArray = ReadBoundedArray(project, "revisions", MaximumProjectRevisions);
         if (revisionArray.GetArrayLength() == 0)
             throw InvalidIndex();
@@ -227,7 +245,8 @@ public static class DefinitionStoreIndexParser
 
             RequireExactMembers(item,
                 "revision", "digest", "publisher", "title",
-                "applicationVersions", "entryPoints", "locales", "outputNames", "snapshotPath");
+                "applicationVersions", "softwareVersion", "development", "compatibleVersions",
+                "entryPoints", "locales", "outputNames", "snapshotPath");
 
             JsonElement revisionElement = item.GetProperty("revision");
             if (revisionElement.ValueKind != JsonValueKind.Number
@@ -243,8 +262,23 @@ public static class DefinitionStoreIndexParser
                 throw InvalidIndex();
             revisions[(family, revision)] = digest;
 
-            string path = ReadStringProperty(item, "snapshotPath", 128);
-            if (path != $"definitions/{projectId}/{revision.ToString(CultureInfo.InvariantCulture)}.json")
+            string softwareVersion = ReadStringProperty(item, "softwareVersion", 64);
+            JsonElement development = item.GetProperty("development");
+            ReadOnlyCollection<string> canonicalVersions = ReadStringArray(item, "applicationVersions", 128, 64, allowEmpty: false);
+            ReadOnlyCollection<string> compatibleVersions = ReadStringArray(item, "compatibleVersions", 128, 64, allowEmpty: false);
+            if (canonicalVersions[0] != softwareVersion
+                || development.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                || !canonicalVersions.All(version => compatibleVersions.Contains(version, StringComparer.Ordinal))
+                || compatibleVersions.Any(version => !IsVersionToken(version) || !targetVersions.Add(version)))
+                throw InvalidIndex();
+
+            bool isDevelopment = development.GetBoolean();
+            if (isDevelopment && (seenDevelopment || compatibleVersions.Count != 1))
+                throw InvalidIndex();
+            seenDevelopment |= isDevelopment;
+
+            string path = ReadStringProperty(item, "snapshotPath", 256);
+            if (path != $"definitions/{projectId}/{projectId}-{softwareVersion}.json")
                 throw InvalidIndex();
 
             projectRevisions.Add(new DefinitionStoreRevision
@@ -253,7 +287,10 @@ public static class DefinitionStoreIndexParser
                 Digest = digest,
                 Publisher = ReadStringProperty(item, "publisher", 256, trimmed: false),
                 Title = ReadStringProperty(item, "title", 256, trimmed: false),
-                ApplicationVersions = ReadStringArray(item, "applicationVersions", 128, 128, allowEmpty: false),
+                SoftwareVersion = softwareVersion,
+                Development = isDevelopment,
+                CompatibleVersions = compatibleVersions,
+                ApplicationVersions = canonicalVersions,
                 EntryPoints = ReadStringArray(item, "entryPoints", 128, 128, allowEmpty: false),
                 Locales = ReadStringArray(item, "locales", 128, 128, allowEmpty: false),
                 OutputNames = ReadStringArray(item, "outputNames", 64, 128, allowEmpty: false),
@@ -338,6 +375,19 @@ public static class DefinitionStoreIndexParser
         value[0] is >= 'a' and <= 'z' or >= '0' and <= '9'
         && value[^1] != '-'
         && value.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
+
+    private static bool IsVersionToken(string value) =>
+        char.IsAsciiLetterOrDigit(value[0]) && char.IsAsciiLetterOrDigit(value[^1])
+        && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-')
+        && !value.Contains("..", StringComparison.Ordinal)
+        && !IsReservedPathStem(value.Split('.', 2)[0]);
+
+    private static bool IsReservedPathStem(string value)
+    {
+        string stem = value.ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL"
+            || (stem.Length == 4 && stem[..3] is ("COM" or "LPT") && stem[3] is >= '1' and <= '9');
+    }
 
     private static ReadOnlyCollection<string> ReadStringArray(
         JsonElement element,

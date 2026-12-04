@@ -2,6 +2,7 @@ namespace Configurator.Browser.Tests;
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using Configurator.Browser.Models;
 using Configurator.Browser.Pages;
@@ -159,6 +160,20 @@ public sealed class LaunchRouteTests
             catch (BrowserLaunchException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo("query-invalid");
         }
+    }
+
+    [Test]
+    public async Task BrowserLaunchAcceptsAllAssertedCalendarAndZoneCapabilities()
+    {
+        Definition baseline = BrowserFixture.Definition;
+        JsonNode runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!;
+        BrowserFixture.WithField(runtime, "release-date", """{"type":"string","format":"iso-date"}""", "schema.isoDate");
+        BrowserFixture.WithField(runtime, "release-instant", """{"type":"string","format":"iso-datetime"}""", "schema.isoDateTime");
+        BrowserFixture.WithField(runtime, "release-zone", """{"type":"string","format":"iana-timezone"}""", "schema.ianaTimezone");
+        Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+        BrowserLaunchSelection selection = BrowserLaunchSelection.Resolve(new DefinitionRegistry([definition]), BrowserFixture.Family, "");
+
+        await Assert.That(selection.Definition.Digest).IsEqualTo(definition.Digest);
     }
 
     [Test]
