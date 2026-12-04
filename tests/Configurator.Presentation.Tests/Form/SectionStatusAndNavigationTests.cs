@@ -8,7 +8,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task MultiSegmentPointersSeparateNestedSectionOwnershipWithoutDoubleCounting()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
 
         await Assert.That(form.Projection.SectionStatuses["db-conn"].Progress.Required).IsEqualTo(1);
         await Assert.That(form.Projection.SectionStatuses["db-conn"].Progress.Missing).IsEqualTo(1);
@@ -32,7 +32,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task SectionStatusPrioritizesInvalidOptionalOverOptionalUnsetAndSeparatesCoverage()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition());
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation);
 
         SectionStatusProjection optStatus = form.Projection.SectionStatuses["optional-sec"];
         await Assert.That(optStatus.ConfigurationStatus).IsEqualTo(SectionConfigurationStatus.OptionalUnset);
@@ -80,7 +80,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task HiddenOptionalFieldsAndDualDenominatorsUpdateWithoutAdvancingInputRevision()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition());
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation);
         form.SetDisclosureOverride(FieldDisclosure.Essential);
 
         SectionStatusProjection optStatus = form.Projection.SectionStatuses["optional-sec"];
@@ -107,7 +107,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task WizardNavigationComputesStepOrderAndNextRequiredErrorUnvisitedJumps()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         await Assert.That(form.SelectExperience("guidedWizard")).IsTrue();
 
         WorkspaceNavigationProjection nav = form.Projection.Navigation;
@@ -132,7 +132,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task ContextSummaryAndNextActionableDiagnosticReflectAtomicScopeTransitionsAndRejectStaleRevision()
     {
-        using var form = new DefinitionFormModel(DeploymentScopeDefinition());
+        using var form = new DefinitionFormModel(DeploymentScopeDefinition().Preparation);
         var initialSummary = form.Projection.ContextSummary;
         await Assert.That(initialSummary).IsNotNull();
         await Assert.That(initialSummary!.RecipeId).IsEqualTo("standalone");
@@ -168,7 +168,7 @@ public sealed class SectionStatusAndNavigationTests
     {
         Definition definition = ContinuousExperienceDefinition();
         using var form = new DefinitionFormModel(
-            definition,
+            definition.Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets,
             editorVisibility: DefinitionEditorVisibilityPolicy.Authored);
         form.SetDisclosureOverride(FieldDisclosure.Essential);
@@ -217,7 +217,7 @@ public sealed class SectionStatusAndNavigationTests
     public async Task ContinuousVisibilityAlignsIsEditorExpandedWithVisibleOptionalChildren()
     {
         using var form = new DefinitionFormModel(
-            ContinuousNestedObjectDefinition(),
+            ContinuousNestedObjectDefinition().Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets,
             editorVisibility: DefinitionEditorVisibilityPolicy.Authored);
         form.SetDisclosureOverride(FieldDisclosure.Essential);
@@ -243,7 +243,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task OptionalValidationErrorsPreventIsReadyForExportAndCountDistinctly()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(DefinitionPath.FromSegments(["database", "host"]), "db.local");
         form.EditValue(DefinitionPath.FromSegments(["database", "password"]), "synthetic-valid-password-24chars");
 
@@ -280,7 +280,7 @@ public sealed class SectionStatusAndNavigationTests
     [Test]
     public async Task ResolveNextActionableTargetReturnsExactControlCoordinatesAndSetSectionReviewedClearsNewlyRelevant()
     {
-        using var form = new DefinitionFormModel(SplitPointerWizardDefinition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
 
         // Input error on optionalPort resolves exact (SectionId, DefinitionPath, FieldId).
         form.EditValue(["optionalPort"], "bad-port");

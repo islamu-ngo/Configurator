@@ -57,7 +57,12 @@ internal static class TerminalDefinitionFixture
     internal static Definition Definition() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(Json));
     internal static DefinitionFormModel Form(string token = "privateValue")
     {
-        var form = new DefinitionFormModel(Definition());
+        return Form(Definition(), token);
+    }
+
+    internal static DefinitionFormModel Form(Definition definition, string token = "privateValue")
+    {
+        var form = new DefinitionFormModel(definition.Preparation);
         form.Fields.Single(input => input.Definition.Id == "name").Text = "sample";
         form.Fields.Single(input => input.Definition.Id == "token").Text = token;
         return form;

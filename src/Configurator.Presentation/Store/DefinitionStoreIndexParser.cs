@@ -46,8 +46,8 @@ public static class DefinitionStoreIndexParser
             && definition.Title == revision.Title
             && definition.ApplicationVersions.SequenceEqual(revision.ApplicationVersions, StringComparer.Ordinal)
             && definition.EntryPoints.SequenceEqual(revision.EntryPoints, StringComparer.Ordinal)
-            && definition.Locales.SequenceEqual(revision.Locales, StringComparer.Ordinal)
-            && definition.Artifacts.Select(artifact => artifact.FileName)
+            && definition.Preparation.Locales.SequenceEqual(revision.Locales, StringComparer.Ordinal)
+            && definition.Preparation.Artifacts.Select(artifact => artifact.FileName)
                 .SequenceEqual(revision.OutputNames, StringComparer.Ordinal);
     }
 

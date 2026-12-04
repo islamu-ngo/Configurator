@@ -130,12 +130,12 @@ public sealed class SecretJwksKeyMaterialTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         // The default DockerRun dialect treats everything after '=' as the literal value.
         string line = "SIGNING_KEYS=" + jwks + "\n";
-        DefinitionImportResult imported = DefinitionImport.Assess(definition, "signing", Encoding.UTF8.GetBytes(line),
+        DefinitionImportResult imported = DefinitionImport.Assess(definition.Preparation, "signing", Encoding.UTF8.GetBytes(line),
             new AnswerSnapshot(0, new Dictionary<string, JsonElement>(StringComparer.Ordinal)));
         await Assert.That(imported.Succeeded).IsTrue().Because(imported.Code);
         string restored = imported.Answers!.Values["signingKeys"].GetString()!;
         await Assert.That(restored).IsEqualTo(jwks);
-        await Assert.That(SecretKeyMaterial.Validate(definition.Fields.Single(field => field.Id == "signingKeys").Node.Secret!, restored)).IsNull();
+        await Assert.That(SecretKeyMaterial.Validate(definition.Preparation.Fields.Single(field => field.Id == "signingKeys").Node.Secret!, restored)).IsNull();
     }
 
     [Test]

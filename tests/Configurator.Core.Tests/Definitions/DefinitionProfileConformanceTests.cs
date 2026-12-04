@@ -19,16 +19,16 @@ public sealed class DefinitionProfileConformanceTests
                 "op":"equals","reference":{"scope":"item","path":"/kind"},"value":"remote"}}}},
              "required":["endpoint"]}}
             """);
-        DefinitionValidationResult valid = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("""
+        DefinitionValidationResult valid = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""
             {"value":[{"kind":"local","endpoint":12},{"kind":"remote","endpoint":"offline"}]}
             """));
         await Assert.That(valid.IsReady).IsTrue();
         await Assert.That(valid.TryGetEffectiveValue(DefinitionPath.Parse("/value/0/endpoint"), out _)).IsFalse();
-        DefinitionValidationResult missing = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult missing = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{"kind":"local"},{"kind":"remote"}]}"""));
         await Assert.That(missing.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required" &&
             diagnostic.RelativePath.SequenceEqual(["1", "endpoint"]))).IsTrue();
-        DefinitionValidationResult invalid = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult invalid = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{"kind":42}]}"""));
         await Assert.That(invalid.IsReady).IsFalse();
         await Assert.That(invalid.Diagnostics.Any(diagnostic => diagnostic.RelativePath.Contains("endpoint"))).IsFalse();
@@ -46,9 +46,9 @@ public sealed class DefinitionProfileConformanceTests
             """);
         foreach (string rows in new[] { """[{"kind":"local"}]""",
             """[{"kind":"remote","username":"synthetic-user","password":"synthetic-secret"}]""" })
-            await Assert.That(DefinitionValidator.Validate(definition,
+            await Assert.That(DefinitionValidator.Validate(definition.Preparation,
                 DefinitionFixture.Answers("{\"value\":" + rows + "}")).IsReady).IsTrue();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{"kind":"local","username":"synthetic-user"}]}"""));
         await Assert.That(result.IsReady).IsFalse();
         await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required" &&
@@ -77,7 +77,7 @@ public sealed class DefinitionProfileConformanceTests
         AnswerSnapshot answers = DefinitionFixture.Answers("""
             {"value":{"synthetic-private-key":[{"0":"synthetic-private-answer"}]}}
             """);
-        DefinitionDiagnostic diagnostic = DefinitionValidator.Validate(definition, answers).Diagnostics.Single();
+        DefinitionDiagnostic diagnostic = DefinitionValidator.Validate(definition.Preparation, answers).Diagnostics.Single();
         await Assert.That(diagnostic.Location is not null).IsTrue();
         await Assert.That(diagnostic.Location!.InputRevision).IsEqualTo(answers.InputRevision);
         await Assert.That(diagnostic.Location.Segments.Select(segment => segment.Kind).SequenceEqual([
@@ -96,13 +96,13 @@ public sealed class DefinitionProfileConformanceTests
              "dependent":{"type":"string","x-configurator":{"applicableWhen":{
               "op":"exists","reference":{"scope":"item","path":"/controller"}}}}},"required":["dependent"]}}
             """);
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{}]}""")).IsReady).IsTrue();
-        DefinitionValidationResult explicitNull = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult explicitNull = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{"controller":null}]}"""));
         await Assert.That(explicitNull.Diagnostics.Any(diagnostic => diagnostic.RelativePath.SequenceEqual(["0", "dependent"])))
             .IsTrue();
-        DefinitionValidationResult draft = DefinitionValidator.ValidateDraft(definition,
+        DefinitionValidationResult draft = DefinitionValidator.ValidateDraft(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{}]}"""));
         await Assert.That(draft.Diagnostics.Count).IsEqualTo(0);
         await Assert.That(draft.Nodes.Any(node => node.RelativePath.SequenceEqual(["0", "dependent"]) && node.IsActive)).IsFalse();
@@ -117,7 +117,7 @@ public sealed class DefinitionProfileConformanceTests
              "x-configurator":{"applicableWhen":{"op":"equals",
              "reference":{"scope":"item","path":"/controller"},"value":true}}}}}}
             """);
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{"controller":true},{"controller":"synthetic-invalid"}]}"""));
         await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required" &&
             diagnostic.RelativePath.SequenceEqual(["0", "dependent"]))).IsTrue();
@@ -136,11 +136,11 @@ public sealed class DefinitionProfileConformanceTests
              "zcontroller":{"type":"boolean"}}
             """);
         Definition definition = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{}],"zcontroller":true}"""));
         await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required" &&
             diagnostic.RelativePath.SequenceEqual(["0", "endpoint"]))).IsTrue();
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[{}],"zcontroller":false}""")).IsReady).IsTrue();
     }
 
@@ -152,12 +152,12 @@ public sealed class DefinitionProfileConformanceTests
               "type":"string","enum":["one","two"],"x-configurator":{"sensitivity":"public"}},
               "x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}}
             """);
-        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id,
+        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id,
             DefinitionFixture.Answers("""{"value":{"A":["one"],"a":["two"]}}""")).Artifact;
         await Assert.That(artifact is not null).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span))
             .IsEqualTo("""{"value":{"A":["one"],"a":["two"]}}""");
-        DefinitionValidationResult invalid = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult invalid = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":{"synthetic-private-entry":["synthetic-private-answer"]}}"""));
         await Assert.That(invalid.IsReady).IsFalse();
         string diagnostic = JsonSerializer.Serialize(invalid.Diagnostics);
@@ -173,10 +173,10 @@ public sealed class DefinitionProfileConformanceTests
               "exclusiveMinimum":0,"exclusiveMaximum":3,"multipleOf":0.5,
               "x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}}
             """);
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":[null,0.5,2]}""")).IsReady).IsTrue();
         foreach (string values in new[] { "[0]", "[3]", "[0.1]", "[1,1]", "[null,null]" })
-            await Assert.That(DefinitionValidator.Validate(definition,
+            await Assert.That(DefinitionValidator.Validate(definition.Preparation,
                 DefinitionFixture.Answers("{\"value\":" + values + "}")).IsReady).IsFalse();
     }
 
@@ -197,7 +197,7 @@ public sealed class DefinitionProfileConformanceTests
         foreach (string value in new[] { "null", """{"kind":"remote","endpoint":"offline"}""", """{"kind":"local","path":"data"}""" })
         {
             string answers = "{\"value\":" + value + "}";
-            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id,
+            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id,
                 DefinitionFixture.Answers(answers)).Artifact;
             await Assert.That(artifact is not null).IsTrue();
             using JsonDocument actual = JsonDocument.Parse(artifact!.Bytes);
@@ -206,7 +206,7 @@ public sealed class DefinitionProfileConformanceTests
         }
         foreach (string value in new[] { """{"kind":"missing"}""", """{"kind":"remote"}""",
             """{"kind":"local","path":"data","endpoint":"extra"}""" })
-            await Assert.That(DefinitionValidator.Validate(definition,
+            await Assert.That(DefinitionValidator.Validate(definition.Preparation,
                 DefinitionFixture.Answers("{\"value\":" + value + "}")).IsReady).IsFalse();
     }
 
@@ -221,9 +221,9 @@ public sealed class DefinitionProfileConformanceTests
                "x-configurator":{"sensitivity":"public"}}}}
             """);
         Definition definition = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":["ok"]}""")).IsReady).IsTrue();
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"value":["x"]}""")).IsReady).IsFalse();
         source["configuration"]!["$defs"]!["text"] = JsonNode.Parse("""{"$ref":"#/$defs/text"}""");
         await Assert.That(() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())))
@@ -243,9 +243,9 @@ public sealed class DefinitionProfileConformanceTests
         {
             Definition asserted = WithValueSchema("{\"type\":\"string\",\"format\":\"" + format +
                 "\",\"x-configurator\":{\"sensitivity\":\"public\"}}");
-            await Assert.That(DefinitionValidator.Validate(asserted,
+            await Assert.That(DefinitionValidator.Validate(asserted.Preparation,
                 DefinitionFixture.Answers("{\"value\":" + JsonSerializer.Serialize(valid) + "}")).IsReady).IsTrue();
-            await Assert.That(DefinitionValidator.Validate(asserted,
+            await Assert.That(DefinitionValidator.Validate(asserted.Preparation,
                 DefinitionFixture.Answers("{\"value\":" + JsonSerializer.Serialize(invalid) + "}")).IsReady).IsFalse();
         }
         await Assert.That(() => WithValueSchema("""
@@ -269,13 +269,13 @@ public sealed class DefinitionProfileConformanceTests
              "additionalProperties":{"type":"integer","minimum":0,"x-configurator":{"sensitivity":"public"}}}
             """);
         Definition definition = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id,
+        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id,
             DefinitionFixture.Answers("""{"A":1,"a":2}""")).Artifact;
         await Assert.That(artifact is not null).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo("""{"A":1,"a":2}""");
         foreach (string answers in new[] { "{}", """{"A":1,"a":2,"b":3}""", """{"synthetic-private-entry":-1}""" })
         {
-            DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionFixture.Answers(answers));
+            DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers(answers));
             await Assert.That(result.IsReady).IsFalse();
             await Assert.That(JsonSerializer.Serialize(result.Diagnostics)).DoesNotContain("synthetic-private-entry");
         }
@@ -299,14 +299,14 @@ public sealed class DefinitionProfileConformanceTests
         Definition definition = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
         foreach (string answers in new[] { """{"amount":2,"kind":"count"}""", """{"kind":"name","name":"sample"}""" })
         {
-            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id,
+            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id,
                 DefinitionFixture.Answers(answers)).Artifact;
             await Assert.That(artifact is not null).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo(answers);
         }
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"kind":"count","amount":0}""")).IsReady).IsFalse();
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"kind":"unknown"}""")).IsReady).IsFalse();
     }
 
@@ -367,7 +367,7 @@ public sealed class DefinitionProfileConformanceTests
                 "label":{"type":"string","x-configurator":{"sensitivity":"public"}},
                 "credential":{"type":"string","x-configurator":{"sensitivity":"secret"}}}}}
             """);
-        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition, definition.Artifacts[0].Id,
+        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id,
             DefinitionFixture.Answers("""{"value":{"synthetic-private-key":{"label":"public"}}}"""));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Completions.Count).IsEqualTo(1);
@@ -389,7 +389,7 @@ public sealed class DefinitionProfileConformanceTests
             new Dictionary<string, Dictionary<string, string>> { ["value"] = new() { [key] = "synthetic-private-value" } }));
         var snapshot = new AnswerSnapshot(1, answers.RootElement.EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal));
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id, snapshot);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id, snapshot);
         await Assert.That(result.Artifact).IsNull();
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("validation-limit");
         await Assert.That(JsonSerializer.Serialize(result.Diagnostics)).DoesNotContain("synthetic-private");
@@ -437,8 +437,8 @@ public sealed class DefinitionProfileConformanceTests
         {
             AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(Encoding.UTF8.GetBytes(
                 """{"answerContractVersion":"0.0.1","values":""" + values + ""","omitted":[]}"""));
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition,
-                definition.Artifacts[0].Id, snapshot);
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation,
+                definition.Preparation.Artifacts[0].Id, snapshot);
             using DefinitionArtifact? artifact = result.Artifact;
             await Assert.That(artifact is not null).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo(expected);
@@ -457,8 +457,8 @@ public sealed class DefinitionProfileConformanceTests
         {
             AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(Encoding.UTF8.GetBytes(
                 """{"answerContractVersion":"0.0.1","values":{},"omitted":""" + omissions + "}"), inputRevision: 7);
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition,
-                definition.Artifacts[0].Id, snapshot);
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation,
+                definition.Preparation.Artifacts[0].Id, snapshot);
             using DefinitionArtifact? artifact = result.Artifact;
             await Assert.That(artifact is not null).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo(expected);

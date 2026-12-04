@@ -96,7 +96,7 @@ public sealed class DefinitionCorrectionFactsTests
         using Stream source = typeof(DefinitionCorrectionFactsTests).Assembly.GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
         source.CopyTo(bytes);
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()));
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
         using JsonDocument supplied = JsonDocument.Parse(values);
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), supplied.RootElement)).IsTrue();
         await Assert.That(form.Validate().IsReady).IsFalse();
@@ -134,7 +134,7 @@ public sealed class DefinitionCorrectionFactsTests
                  "first":{"type":"integer","maximum":9,"x-configurator":{"sensitivity":"public"}},
                  "second":{"type":"integer","maximum":9,"x-configurator":{"sensitivity":"public"}}}}}},
              "outputs":{"config.json":{"format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         using JsonDocument supplied = JsonDocument.Parse("""{"settings":{}}""");
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), supplied.RootElement)).IsTrue();
         DefinitionPath first = DefinitionPath.FromSegments(["settings", "first"]);
@@ -258,7 +258,7 @@ public sealed class DefinitionCorrectionFactsTests
                    "pubMode":{"type":"string","enum":["pub-a","pub-b"],
                      "x-configurator":{"sensitivity":"public","suggestedValue":"pub-a"}}}}]}
              }},"outputs":{"config.json":{"format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
 
         foreach (string[] path in new string[][] { ["declaredSensitive", "publicChild"], ["defaultedSensitive", "publicChild"] })
         {
@@ -386,7 +386,7 @@ public sealed class DefinitionCorrectionFactsTests
                "map":{"type":"object","x-configurator":{"sensitivity":"public"},"additionalProperties":{
                  "type":"integer","maximum":9,"x-configurator":{"sensitivity":"public"}}}
              }},"outputs":{"config.json":{"format":"json"}}}
-            """u8.ToArray()), privacy);
+            """u8.ToArray()).Preparation, privacy);
 
     private sealed class ValidationCounter : IDisposable
     {

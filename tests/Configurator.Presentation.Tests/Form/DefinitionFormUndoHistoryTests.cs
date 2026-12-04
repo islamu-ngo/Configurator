@@ -10,7 +10,7 @@ public sealed class DefinitionFormUndoHistoryTests
     [Test]
     public async Task UndoRedoRestoresValuesOmissionsAndListRowIdentityWithBoundedCapacity()
     {
-        using var form = new DefinitionFormModel(UndoDefinition());
+        using var form = new DefinitionFormModel(UndoDefinition().Preparation);
 
         await Assert.That(form.CanUndo).IsFalse();
         await Assert.That(form.CanRedo).IsFalse();
@@ -49,7 +49,7 @@ public sealed class DefinitionFormUndoHistoryTests
     [Test]
     public async Task FullSequenceRetainsItsRowIdentityAcrossBoundedUndo()
     {
-        using var form = new DefinitionFormModel(UndoDefinition());
+        using var form = new DefinitionFormModel(UndoDefinition().Preparation);
         const int count = CompositionLimits.DefaultSequenceEntries;
         JsonElement endpoints = JsonSerializer.SerializeToElement(Enumerable.Repeat("endpoint", count).ToArray());
         await Assert.That(form.SetValue(["endpoints"], endpoints)).IsTrue();
@@ -76,7 +76,7 @@ public sealed class DefinitionFormUndoHistoryTests
     [Test]
     public async Task DisableSecretEntrySynchronouslyPurgesSecretUndoAndRedoHistory()
     {
-        using var form = new DefinitionFormModel(UndoDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(UndoDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
 
         form.EditValue(["appName"], "Public One");
         form.EditValue(["apiKey"], "very-secret-token-value-12345678");
@@ -114,7 +114,7 @@ public sealed class DefinitionFormUndoHistoryTests
     [Test]
     public async Task ClearPrivateStateAndDisposePurgeSensitiveAndSecretHistory()
     {
-        using var form = new DefinitionFormModel(UndoDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(UndoDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["appName"], "Public Initial");
         form.EditValue(["apiKey"], "disposal-secret-token-1234567890");
         form.EditValue(["appName"], "Public Final");

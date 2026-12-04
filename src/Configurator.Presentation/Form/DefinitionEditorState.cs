@@ -196,7 +196,7 @@ public sealed partial class DefinitionFormModel
             if (!TryMetadata(path, out _, out _)) throw new ArgumentException("editor-path-invalid", nameof(path));
             static string Encode(string segment) => Convert.ToHexString(Encoding.UTF8.GetBytes(segment));
             bool root = IsRootLocation(path);
-            string identity = root ? "root-" + Definition.FamilyId.ToString("N") : _index!.RootIdentities[path[0]];
+            string identity = root ? "root-" + ViewIdentity : _index!.RootIdentities[path[0]];
             var prefix = root ? new List<string>() : new List<string> { path[0] };
             foreach (string segment in root ? path : path.Skip(1))
             {

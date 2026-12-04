@@ -28,7 +28,7 @@ public static class DefinitionAnswerSchemaGenerator
     {
         ArgumentNullException.ThrowIfNull(definition);
         IReadOnlySet<string>? included = tag is null ? null
-            : DefinitionTagView.CloseSchema(definition.Configuration, DefinitionTagView.Select(definition, tag));
+            : DefinitionTagView.CloseSchema(definition.Preparation.Configuration, DefinitionTagView.Select(definition.Preparation, tag));
         var root = new JsonObject
         {
             ["$schema"] = Draft,
@@ -48,7 +48,7 @@ public static class DefinitionAnswerSchemaGenerator
             ["properties"] = new JsonObject
             {
                 ["answerContractVersion"] = new JsonObject { ["const"] = AnswerSnapshotCodec.ContractVersion },
-                ["values"] = Node(definition.Configuration, null, FieldDefinition.SensitivityOf(definition.Configuration),
+                ["values"] = Node(definition.Preparation.Configuration, null, FieldDefinition.SensitivityOf(definition.Preparation.Configuration),
                     valueFree: tag is not null, included),
                 ["omitted"] = new JsonObject
                 {

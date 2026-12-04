@@ -23,17 +23,17 @@ public sealed class DefinitionSemanticTests
         });
         var omitted = new AnswerSnapshot(2, new Dictionary<string, JsonElement>(), [path]);
         await Assert.That(fresh.Values.Count).IsEqualTo(0);
-        await Assert.That(DefinitionValidator.Validate(definition, fresh).TryGetEffectiveValue(path, out JsonElement initial)).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, fresh).TryGetEffectiveValue(path, out JsonElement initial)).IsTrue();
         await Assert.That(initial.GetString()).IsEqualTo("settings");
-        await Assert.That(DefinitionValidator.Validate(definition, supplied).TryGetEffectiveValue(path, out JsonElement explicitValue)).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, supplied).TryGetEffectiveValue(path, out JsonElement explicitValue)).IsTrue();
         await Assert.That(explicitValue.GetString()).IsEqualTo("identity");
-        await Assert.That(DefinitionValidator.Validate(definition, omitted).TryGetEffectiveValue(path, out _)).IsFalse();
-        DefinitionArtifactResult initialOutput = DefinitionArtifactComposer.Compose(definition, "settings", fresh);
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, omitted).TryGetEffectiveValue(path, out _)).IsFalse();
+        DefinitionArtifactResult initialOutput = DefinitionArtifactComposer.Compose(definition.Preparation, "settings", fresh);
         await Assert.That(Encoding.UTF8.GetString(initialOutput.Artifact!.Bytes.Span)).IsEqualTo("""{"kind":"settings"}""");
-        DefinitionArtifactResult explicitOutput = DefinitionArtifactComposer.Compose(definition, "identity", supplied);
+        DefinitionArtifactResult explicitOutput = DefinitionArtifactComposer.Compose(definition.Preparation, "identity", supplied);
         await Assert.That(Encoding.UTF8.GetString(explicitOutput.Artifact!.Bytes.Span)).IsEqualTo("""{"kind":"identity"}""");
-        await Assert.That(DefinitionArtifactComposer.Compose(definition, "settings", supplied).Succeeded).IsFalse();
-        await Assert.That(DefinitionArtifactComposer.Compose(definition, "settings", omitted).Succeeded).IsFalse();
+        await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "settings", supplied).Succeeded).IsFalse();
+        await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "settings", omitted).Succeeded).IsFalse();
         await Assert.That(supplied.Values[fieldName].GetString()).IsEqualTo("identity");
         await Assert.That(omitted.Omitted.Single()).IsEqualTo(path);
     }
@@ -54,7 +54,7 @@ public sealed class DefinitionSemanticTests
             ("""{"service.name":{"name":"supplied"}}""", true)
         })
         {
-            DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionFixture.Answers(answers));
+            DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers(answers));
             await Assert.That(result.IsReady).IsEqualTo(ready);
             await Assert.That(result.Nodes.Count(node => node.IsObligation)).IsEqualTo(1);
             await Assert.That(result.Nodes.Count(node => node.IsObligation && node.IsObligationReady)).IsEqualTo(ready ? 1 : 0);
@@ -69,7 +69,7 @@ public sealed class DefinitionSemanticTests
             {"type":"object","title":"Options","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"advanced"},
               "properties":{"token":{"type":"string","title":"Token","x-configurator":{"sensitivity":"secret","detail":"advanced"}}}}
             """);
-        var validation = DefinitionValidator.Validate(DefinitionFixture.Parse(root.ToJsonString()),
+        var validation = DefinitionValidator.Validate(DefinitionFixture.Parse(root.ToJsonString()).Preparation,
             DefinitionFixture.Answers("{}"));
         await Assert.That(validation.Fields[0].IsActive).IsTrue();
         await Assert.That(validation.Fields[0].Definition.Sensitivity).IsEqualTo(FieldSensitivity.Secret);
@@ -86,15 +86,15 @@ public sealed class DefinitionSemanticTests
         root["configuration"]!["properties"]!["service.name"]!["x-configurator"]!["applicableWhen"] =
             JsonNode.Parse("""{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}""");
         Definition definition = DefinitionFixture.Parse(root.ToJsonString());
-        DefinitionValidationResult inactive = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult inactive = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":false,"service.name":"ignored"}"""));
         await Assert.That(inactive.IsReady).IsTrue();
         await Assert.That(inactive.Fields.Single(field => field.Id == "service.name").IsActive).IsFalse();
         await Assert.That(inactive.Fields.Single(field => field.Id == "service.name").IsRequired).IsFalse();
-        DefinitionArtifactResult omitted = DefinitionArtifactComposer.Compose(definition, "config",
+        DefinitionArtifactResult omitted = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
             DefinitionFixture.Answers("""{"enabled":false,"service.name":"ignored"}"""));
         await Assert.That(Encoding.UTF8.GetString(omitted.Artifact!.Bytes.Span)).IsEqualTo("{}");
-        DefinitionValidationResult required = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult required = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":true}"""));
         await Assert.That(required.IsReady).IsFalse();
         await Assert.That(required.Fields.Single(field => field.Id == "service.name").IsRequired).IsTrue();
@@ -109,7 +109,7 @@ public sealed class DefinitionSemanticTests
             Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json
                 .Replace("\"required\":[\"service.name\"]", "\"required\":[]", StringComparison.Ordinal)
                 .Replace("\"sensitivity\":\"public\"", $"\"sensitivity\":\"{sensitivity}\"", StringComparison.Ordinal));
-            var validation = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("{}"));
+            var validation = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("{}"));
             await Assert.That(validation.Fields[0].IsActive).IsTrue();
             await Assert.That(validation.Fields[0].IsRequired).IsFalse();
             await Assert.That(validation.IsReady).IsTrue();
@@ -124,7 +124,7 @@ public sealed class DefinitionSemanticTests
         var snapshot = new AnswerSnapshot(42, values);
         values.Clear();
         source.Dispose();
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(DefinitionFixture.Parse(), "config", snapshot);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(DefinitionFixture.Parse().Preparation, "config", snapshot);
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo("""{"name":"original"}""");
         await Assert.That(result.Artifact.InputRevision).IsEqualTo(42L);
     }
@@ -143,11 +143,11 @@ public sealed class DefinitionSemanticTests
               "index":{"op":"index"},"name":{"op":"copy","reference":{"scope":"item","path":""}}}}}
             """);
         var definition = DefinitionFixture.Parse(root.ToJsonString());
-        var result = DefinitionArtifactComposer.Compose(definition, "config",
+        var result = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
             DefinitionFixture.Answers("""{"names":["alpha","beta"]}"""));
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span))
             .IsEqualTo("""[{"index":0,"name":"alpha"},{"index":1,"name":"beta"}]""");
-        await Assert.That(DefinitionArtifactComposer.Compose(definition, "config",
+        await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "config",
             DefinitionFixture.Answers("""{"names":["a","b","c","d"]}""")).Succeeded).IsFalse();
     }
 
@@ -157,16 +157,16 @@ public sealed class DefinitionSemanticTests
         Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
             "\"maxLength\":80", "\"maxLength\":1000", StringComparison.Ordinal));
         var answers = DefinitionFixture.Answers("""{"service.name":"# Terms\n<script>x</script> [link](javascript:x)"}""");
-        var result = DefinitionArtifactComposer.Compose(definition, "config", answers);
+        var result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
         using JsonDocument output = JsonDocument.Parse(result.Artifact!.Bytes);
         await Assert.That(output.RootElement.GetProperty("name").GetString())
             .IsEqualTo("# Terms\n<script>x</script> [link](javascript:x)");
-        await Assert.That(result.Artifact.DefinitionRevision).IsEqualTo(1L);
+        await Assert.That(result.Artifact.InputRevision).IsEqualTo(answers.InputRevision);
         JsonNode root = JsonNode.Parse(DefinitionFixture.Json)!;
         root["outputs"]!["service.json"]!["format"] = "markdown";
         root["outputs"]!["service.json"]!["projection"] = JsonNode.Parse(
             """{"op":"list","items":[{"op":"copy","reference":{"scope":"root","path":"/service.name"}}]}""");
-        var markdown = DefinitionArtifactComposer.Compose(DefinitionFixture.Parse(root.ToJsonString()), "config", answers);
+        var markdown = DefinitionArtifactComposer.Compose(DefinitionFixture.Parse(root.ToJsonString()).Preparation, "config", answers);
         await Assert.That(Encoding.UTF8.GetString(markdown.Artifact!.Bytes.Span))
             .IsEqualTo("\\# Terms\n\\<script\\>x\\</script\\> \\[link\\]\\(javascript:x\\)");
     }

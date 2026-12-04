@@ -33,7 +33,7 @@ public sealed class DefinitionChoicesAndOrderingTests
               {"value":"zeta","label":"Last letter"},{"value":"alpha"},{"value":"MID_POINT","explanation":"Halfway."}]}}
             """));
 
-        FieldDefinition field = definition.Fields.Single();
+        FieldDefinition field = definition.Preparation.Fields.Single();
         await Assert.That(field.Choices.Select(choice => choice.GetString()!).ToArray())
             .IsEquivalentTo(SingleSourceTokens, CollectionOrdering.Matching);
         await Assert.That(field.OptionMetadata.Select(choice => choice.DisplayLabel).ToArray())
@@ -55,7 +55,7 @@ public sealed class DefinitionChoicesAndOrderingTests
                 "deprecated":true,"deprecationMessage":"Use S3 Compatible instead."}]}}
             """));
 
-        IReadOnlyList<DefinitionChoice> choices = definition.Fields.Single().OptionMetadata;
+        IReadOnlyList<DefinitionChoice> choices = definition.Preparation.Fields.Single().OptionMetadata;
         await Assert.That(choices.Select(choice => choice.DisplayLabel).ToArray())
             .IsEquivalentTo(PartialLabels, CollectionOrdering.Matching);
         await Assert.That(choices.Select(choice => choice.HasExplicitLabel).ToArray())
@@ -64,7 +64,7 @@ public sealed class DefinitionChoicesAndOrderingTests
         await Assert.That(choices[2].DeprecationGuidance).IsEqualTo("Use S3 Compatible instead.");
         await Assert.That(choices[2].MetadataIndex).IsEqualTo(0);
         await Assert.That(choices[0].MetadataIndex).IsNull();
-        await Assert.That(DefinitionValidator.ValueValid(definition.Fields.Single().Node,
+        await Assert.That(DefinitionValidator.ValueValid(definition.Preparation.Fields.Single().Node,
             JsonSerializer.SerializeToElement("CUSTOM"))).IsTrue();
     }
 
@@ -99,10 +99,10 @@ public sealed class DefinitionChoicesAndOrderingTests
 
         await Assert.That(first.Digest).IsEqualTo(second.Digest);
         await Assert.That(readmitted.Digest).IsEqualTo(first.Digest);
-        await Assert.That(first.Fields.Single().Node.OrderedPropertyNames.ToArray()).IsEquivalentTo(expected, CollectionOrdering.Matching);
-        await Assert.That(readmitted.Fields.Single().Properties.Select(property => property.Name).ToArray())
+        await Assert.That(first.Preparation.Fields.Single().Node.OrderedPropertyNames.ToArray()).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(readmitted.Preparation.Fields.Single().Properties.Select(property => property.Name).ToArray())
             .IsEquivalentTo(expected, CollectionOrdering.Matching);
-        await Assert.That(first.Fields.Single().Node.Properties.Keys.First()).IsEqualTo("database");
+        await Assert.That(first.Preparation.Fields.Single().Node.Properties.Keys.First()).IsEqualTo("database");
     }
 
     [Test]
@@ -117,7 +117,7 @@ public sealed class DefinitionChoicesAndOrderingTests
                "gamma":{"type":"string","x-configurator":{"sensitivity":"public"}}}}
             """));
 
-        await Assert.That(definition.Fields.Single().Properties.Select(property => property.Name).ToArray())
+        await Assert.That(definition.Preparation.Fields.Single().Properties.Select(property => property.Name).ToArray())
             .IsEquivalentTo(RankedOrder, CollectionOrdering.Matching);
     }
 
@@ -172,9 +172,9 @@ public sealed class DefinitionChoicesAndOrderingTests
         Definition definition = DefinitionAuthoringCompiler.Compile(
             DefinitionAuthoringCodec.ParseYaml(Encoding.UTF8.GetBytes(yaml)));
 
-        await Assert.That(definition.Fields.Select(field => field.Name).ToArray())
+        await Assert.That(definition.Preparation.Fields.Select(field => field.Name).ToArray())
             .IsEquivalentTo(AuthoredRootOrder, CollectionOrdering.Matching);
-        await Assert.That(definition.Fields[1].Properties.Select(field => field.Name).ToArray())
+        await Assert.That(definition.Preparation.Fields[1].Properties.Select(field => field.Name).ToArray())
             .IsEquivalentTo(AuthoredNestedOrder, CollectionOrdering.Matching);
     }
 

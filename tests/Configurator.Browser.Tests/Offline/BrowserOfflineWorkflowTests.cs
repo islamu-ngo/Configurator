@@ -28,7 +28,7 @@ public sealed class BrowserOfflineWorkflowTests
         Definition? retained = await policy.ReadRetainedDefinitionAsync(BrowserFixture.Definition.Digest.Value);
         await Assert.That(retained).IsNotNull();
         await Assert.That(retained!.Digest).IsEqualTo(BrowserFixture.Definition.Digest);
-        using var form = new DefinitionFormModel(retained, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(retained.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.Snapshot().Values).IsEmpty();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
     }
@@ -41,7 +41,7 @@ public sealed class BrowserOfflineWorkflowTests
         await Assert.That(component.FindAll("h1")).Count().IsEqualTo(1);
         await Assert.That(component.Find("a[href^='launch/']").GetAttribute("href"))
             .IsEqualTo($"launch/{BrowserFixture.Family}?digest={BrowserFixture.Definition.Digest.Value}");
-        await Assert.That(BrowserFixture.Definition.Fields.Any(field => field.Sensitivity == FieldSensitivity.Secret)).IsTrue();
+        await Assert.That(BrowserFixture.Definition.Preparation.Fields.Any(field => field.Sensitivity == FieldSensitivity.Secret)).IsTrue();
     }
 
     [Test]

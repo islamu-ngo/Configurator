@@ -65,7 +65,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
     [Test]
     public async Task FieldEditorAndChoiceDialogUseLocalizedChoicePresentationWithoutLeakingSecretChoices()
     {
-        using var form = new DefinitionFormModel(RichDefinition());
+        using var form = new DefinitionFormModel(RichDefinition().Preparation);
         var root = new TerminalRootEditor(form).Slots;
 
         var deliverySlot = root.Single(slot => slot.Path is ["delivery"]);
@@ -102,7 +102,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
     [Test]
     public async Task SectionNavigatorTracksOpenedAndReviewedCoverageWithoutExposingPrivateMapValues()
     {
-        using var form = new DefinitionFormModel(RichDefinition());
+        using var form = new DefinitionFormModel(RichDefinition().Preparation);
         form.SetValue(["serviceName"], JsonSerializer.SerializeToElement("orders-api"));
         form.SetValue(["apiKey"], JsonSerializer.SerializeToElement("super-secret-api-key"));
         form.SetValue(["privateHeaders"], JsonSerializer.SerializeToElement(
@@ -122,7 +122,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
     [Test]
     public async Task DocumentDialogEnforcesByteLimitDiffPreviewStaleRevisionAndBufferZeroing()
     {
-        using var form = new DefinitionFormModel(RichDefinition());
+        using var form = new DefinitionFormModel(RichDefinition().Preparation);
         form.SetValue(["serviceName"], JsonSerializer.SerializeToElement("initial-svc"));
         form.SetValue(["apiKey"], JsonSerializer.SerializeToElement("untouched-secret-value"));
 
@@ -161,7 +161,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
     [Test]
     public async Task DiscoveryReachFollowsKeyboardSelectionAndClearsWhenNoMatchesRemain()
     {
-        using var form = new DefinitionFormModel(RichDefinition(conditionalDelivery: true));
+        using var form = new DefinitionFormModel(RichDefinition(conditionalDelivery: true).Preparation);
         form.SelectLocale("ar");
         using var dialog = new TerminalDiscoveryDialog(form);
         var results = dialog.SubViews.OfType<ListView>().Single();
@@ -195,7 +195,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
     [Test]
     public async Task DiscoveryDialogFiltersFieldsAndJumpsToMatchingField()
     {
-        using var form = new DefinitionFormModel(RichDefinition());
+        using var form = new DefinitionFormModel(RichDefinition().Preparation);
         form.SetValue(["serviceName"], JsonSerializer.SerializeToElement("catalog-api"));
 
         using var dialog = new TerminalDiscoveryDialog(form);

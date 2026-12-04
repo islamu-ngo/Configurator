@@ -5,14 +5,14 @@ using System.Security.Cryptography;
 using Configurator.Core.Definitions;
 
 /// <summary>Detached operation facts never grant access to recovered private values.</summary>
-public sealed record DefinitionImportComparisonResult(bool Succeeded, string Code, DefinitionImportReport? Report = null);
+public sealed record DefinitionImportComparisonResult(bool Succeeded, string Code, DefinitionImportFacts? Report = null);
 
 public sealed record DefinitionImportSchemaExplanation(
     string FieldId, string Title, string? Help, IReadOnlyList<string> Path);
 
 public sealed partial class DefinitionFormModel
 {
-    private DefinitionImportAssessment? _importComparison;
+    private DefinitionImportAssessment<DefinitionImportFacts>? _importComparison;
 #if CONFIGURATOR_IMPORT_OWNERSHIP_PROBE
     internal long[] ReadImportOwnershipProbeState()
     {
@@ -26,7 +26,7 @@ public sealed partial class DefinitionFormModel
 
     public event EventHandler? ImportComparisonChanged;
 
-    public DefinitionImportReport? ImportComparison
+    public DefinitionImportFacts? ImportComparison
     {
         get { lock (_gate) return _importComparison?.Report; }
     }
@@ -65,7 +65,7 @@ public sealed partial class DefinitionFormModel
             generation = _importGeneration;
         }
         ReadOnlyMemory<byte> bytes = default;
-        DefinitionImportAssessment? assessment = null;
+        DefinitionImportAssessment<DefinitionImportFacts>? assessment = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -82,9 +82,8 @@ public sealed partial class DefinitionFormModel
                 snapshot = Snapshot();
                 defaults = ReplaceableImportDefaults();
             }
-            assessment = cooperativeYield is null
-                ? DefinitionImport.Inspect(Definition, artifactId, bytes, context: snapshot, cancellationToken: cancellationToken)
-                : await DefinitionImport.InspectAsync(Definition, artifactId, bytes, YieldCurrent, context: snapshot, cancellationToken: cancellationToken);
+            assessment = await DefinitionImport.ReviewAsync(Definition, artifactId, bytes, snapshot,
+                cooperativeYield is null ? null : YieldCurrent, cancellationToken);
             DefinitionImportResult? autofill = assessment.Report.ExecutionCompleted
                 ? cooperativeYield is null
                     ? assessment.AssessAutofill(snapshot, defaults, cancellationToken)
@@ -94,7 +93,7 @@ public sealed partial class DefinitionFormModel
             {
                 if (!ImportIsCurrent(generation, revision, cancellationToken))
                     return new(false, "import-stale");
-                DefinitionImportReport report = assessment.Report;
+                DefinitionImportFacts report = assessment.Report;
                 if (!report.ExecutionCompleted)
                     return new(false, report.Code, report);
                 DefinitionImportResult checkedAutofill = CheckAutofillStorage(autofill!);
@@ -161,7 +160,7 @@ public sealed partial class DefinitionFormModel
         Func<CancellationToken, ValueTask> cooperativeYield, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cooperativeYield);
-        DefinitionImportAssessment assessment;
+        DefinitionImportAssessment<DefinitionImportFacts> assessment;
         AnswerSnapshot snapshot;
         HashSet<string> defaults;
         long revision;
@@ -251,7 +250,7 @@ public sealed partial class DefinitionFormModel
         return new(field.Id, field.Title, field.Help, path.AsReadOnly());
     }
 
-    private DefinitionImportResult AssessCurrentAutofill(DefinitionImportAssessment assessment)
+    private DefinitionImportResult AssessCurrentAutofill(DefinitionImportAssessment<DefinitionImportFacts> assessment)
     {
         DefinitionImportResult result = assessment.AssessAutofill(Snapshot(), ReplaceableImportDefaults());
         return CheckAutofillStorage(result);
@@ -298,7 +297,7 @@ public sealed partial class DefinitionFormModel
     private void RetireImportComparison()
     {
         _importGeneration = checked(_importGeneration + 1);
-        DefinitionImportAssessment? previous = _importComparison;
+        DefinitionImportAssessment<DefinitionImportFacts>? previous = _importComparison;
         _importComparison = null;
         _importAutofillCode = null;
         _importAutofillSchema = null;

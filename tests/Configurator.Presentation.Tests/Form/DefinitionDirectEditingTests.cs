@@ -11,8 +11,8 @@ public sealed class DefinitionDirectEditingTests
     public async Task DirectVisibilityExposesOrdinaryAdvancedFieldsWithoutSupplyingAnswers()
     {
         Definition definition = Definition();
-        using var authored = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserNoSecrets);
-        using var direct = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserNoSecrets,
+        using var authored = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var direct = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets,
             editorVisibility: DefinitionEditorVisibilityPolicy.Direct);
         int notifications = 0;
         direct.InputChanged += (_, _) => notifications++;
@@ -35,7 +35,7 @@ public sealed class DefinitionDirectEditingTests
               {"id":"other","title":"Other","pointers":["/text","/token"]}],
              "journeys":[{"id":"simple","title":"Simple","sections":["basic"]}]}
             """);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets, editorVisibility: DefinitionEditorVisibilityPolicy.Direct);
 
         await Assert.That(form.IsEditorVisible(["flag"])).IsTrue();
@@ -47,7 +47,7 @@ public sealed class DefinitionDirectEditingTests
     [Test]
     public async Task DirectVisibilityNeverGrantsSecretEditingAuthority()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets,
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets,
             editorVisibility: DefinitionEditorVisibilityPolicy.Direct);
 
         await Assert.That(form.CanEdit(["token"])).IsFalse();
@@ -60,7 +60,7 @@ public sealed class DefinitionDirectEditingTests
     [Test]
     public async Task DirectEditsKeepEmptyFalseOmissionAndResetDistinct()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets,
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets,
             editorVisibility: DefinitionEditorVisibilityPolicy.Direct);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(form.SetValue(["text"], JsonSerializer.SerializeToElement(string.Empty))).IsTrue();

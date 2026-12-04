@@ -125,8 +125,8 @@ public sealed class BrowserShellTests
     [Test]
     public async Task RetiredSearchOwnerCannotClearOrRetargetTheCurrentWorkspace()
     {
-        using var previousForm = new DefinitionFormModel(BrowserFixture.Definition, DefinitionSessionPrivacy.BrowserNoSecrets);
-        using var currentForm = new DefinitionFormModel(BrowserFixture.Definition, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var previousForm = new DefinitionFormModel(BrowserFixture.Definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var currentForm = new DefinitionFormModel(BrowserFixture.Definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         currentForm.EditValue(["mode"], "single");
         var search = new WorkspaceSearchState();
         object previous = new();
@@ -156,7 +156,7 @@ public sealed class BrowserShellTests
     [Test]
     public async Task RetiredRegistrationCannotReleaseReplacementWithinTheSameEditor()
     {
-        using var form = new DefinitionFormModel(BrowserFixture.Definition);
+        using var form = new DefinitionFormModel(BrowserFixture.Definition.Preparation);
         var search = new WorkspaceSearchState();
         object editor = new();
         long previousLease = search.Register(editor, () => form.DiscoveryQuery,

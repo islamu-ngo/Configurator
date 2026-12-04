@@ -639,7 +639,7 @@ public sealed class CliProfileCommandTests
         Definition admitted = DefinitionSourceCodec.ParseJson(io.Files["definition.json"]);
         AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(io.Files["answers.json"], 0);
         // Admit the fixture independently so parser rejection cannot stand in for custody evidence.
-        await Assert.That(DefinitionValidator.Validate(admitted, answers).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(admitted.Preparation, answers).IsReady).IsTrue();
         byte[] payload = ProfilePayloadCodec.Serialize(admitted, answers, ProfileProtectionMode.ImportUpgradeOnly,
             Guid.NewGuid(), Guid.NewGuid(), "synthetic", "synthetic-environment");
         try

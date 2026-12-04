@@ -18,7 +18,7 @@ public partial class ConfigurationEditor
     private BrowserProfileVaultController CreateProfileVaultController(DefinitionFormModel form)
     {
         var controller = new BrowserProfileVaultController(
-            form,
+            Definition, form,
             Javascript,
             Registry,
             CaptureProfileAuthority,

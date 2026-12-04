@@ -21,7 +21,7 @@ public sealed class DefinitionExtendedPredicateTests
             """);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers($$"""{"service.name":"example","mode":{{controller}}}"""));
 
         await Assert.That(result.Fields.Single(field => field.Id == "endpoint").IsActive).IsEqualTo(active);
@@ -64,7 +64,7 @@ public sealed class DefinitionExtendedPredicateTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         AnswerSnapshot answers = DefinitionFixture.Answers($$"""{"service.name":"sample","amount":{{value}}}""");
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, answers);
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, answers);
 
         await Assert.That(result.IsReady).IsEqualTo(ready);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "value-required" && item.FieldId == "comment"))
@@ -86,7 +86,7 @@ public sealed class DefinitionExtendedPredicateTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         AnswerSnapshot answers = DefinitionFixture.Answers($$"""{"service.name":"sample","permissions":{{values}}}""");
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, answers);
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, answers);
 
         await Assert.That(result.IsReady).IsEqualTo(ready);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "value-required" && item.FieldId == "contact"))

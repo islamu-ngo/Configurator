@@ -163,7 +163,7 @@ internal static class CliDefinitionHandlers
     {
         var inventory = new List<CliMachineWorkflowItem>();
         int options = 0, actions = 0, suggestions = 0;
-        if (definition.Presentation?.OutputSelector is { } selector)
+        if (definition.Preparation.Presentation?.OutputSelector is { } selector)
         {
             for (int index = 0; index < selector.Options.Count; index++)
             {
@@ -192,7 +192,7 @@ internal static class CliDefinitionHandlers
             }
         }
         var pending = new Stack<(DefinitionNode Node, string Path)>();
-        pending.Push((definition.Configuration, "/configuration"));
+        pending.Push((definition.Preparation.Configuration, "/configuration"));
         while (pending.TryPop(out var current))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -256,21 +256,21 @@ internal static class CliDefinitionHandlers
     private static CliCommandResult Describe(Definition definition, CliCommand command, CliInvocation invocation,
         CancellationToken cancellationToken)
     {
-        IReadOnlySet<string>? selected = command.Tag is { } tag ? DefinitionTagView.Select(definition, tag) : null;
-        var fields = new List<CliMachineFieldDescription>(definition.Fields.Count);
-        DefinitionOutputReachIndex reach = definition.OutputReach;
-        foreach (FieldDefinition field in definition.Fields)
+        IReadOnlySet<string>? selected = command.Tag is { } tag ? DefinitionTagView.Select(definition.Preparation, tag) : null;
+        var fields = new List<CliMachineFieldDescription>(definition.Preparation.Fields.Count);
+        DefinitionOutputReachIndex reach = definition.Preparation.OutputReach;
+        foreach (FieldDefinition field in definition.Preparation.Fields)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is not null && !selected.Contains(field.Name)) continue;
-            DefinitionNode node = definition.Configuration.Properties[field.Name];
+            DefinitionNode node = definition.Preparation.Configuration.Properties[field.Name];
             string pointer = "/configuration/properties/" + field.Name.Replace("~", "~0", StringComparison.Ordinal)
                 .Replace("/", "~1", StringComparison.Ordinal);
             bool conditionalActivation = node.Keywords.TryGetProperty("x-configurator", out JsonElement ext)
                 && ext.ValueKind == JsonValueKind.Object && ext.TryGetProperty("applicableWhen", out _);
             bool conditionalRequirement = (ext.ValueKind == JsonValueKind.Object && ext.TryGetProperty("requiredWhen", out _))
-                || definition.Configuration.Keywords.TryGetProperty("if", out _)
-                || definition.Configuration.Keywords.TryGetProperty("dependentRequired", out _);
+                || definition.Preparation.Configuration.Keywords.TryGetProperty("if", out _)
+                || definition.Preparation.Configuration.Keywords.TryGetProperty("dependentRequired", out _);
             string? acquisition = node.Secret is { } secret
                 ? secret.Acquisition switch
                 {
@@ -307,16 +307,16 @@ internal static class CliDefinitionHandlers
             return CliResults.Failure(CliExitCode.Data, "describe-offset-invalid", "/source");
 
         int limit = Math.Clamp(command.Limit, 1, 16);
-        string[] artifactIds = definition.Artifacts.Select(static item => item.Id).ToArray();
+        string[] artifactIds = definition.Preparation.Artifacts.Select(static item => item.Id).ToArray();
         var page = new CliMachineDefinitionDescription(
             definition.FamilyId.ToString("D"),
             definition.Revision,
             definition.Digest.Value,
             definition.ApplicationId,
             DefinitionProfile.Id,
-            definition.RequiredCapabilities,
+            definition.Preparation.RequiredCapabilities,
             artifactIds,
-            definition.Locales,
+            definition.Preparation.Locales,
             definition.ApplicationVersions,
             definition.EntryPoints,
             command.Offset,
@@ -369,7 +369,7 @@ internal static class CliDefinitionHandlers
     {
         var diagnostics = new List<CliMachineDiagnostic>();
         var pending = new Stack<(DefinitionNode Node, string Path)>();
-        pending.Push((definition.Configuration, "/configuration"));
+        pending.Push((definition.Preparation.Configuration, "/configuration"));
         bool limited = false;
         while (pending.TryPop(out var current) && !limited)
         {
@@ -387,11 +387,11 @@ internal static class CliDefinitionHandlers
                 pending.Push((current.Node.Variants[index], current.Path + "/oneOf/" + index.ToString(CultureInfo.InvariantCulture)));
         }
         if (quality)
-            foreach (DefinitionQualityAdvisory advisory in DefinitionQualityLinter.Lint(definition, cancellationToken))
+            foreach (DefinitionQualityAdvisory advisory in DefinitionQualityLinter.Lint(definition.Preparation, cancellationToken))
                 Warn(advisory.Code, advisory.SchemaPath);
-        for (int index = 0; index < definition.Artifacts.Count && !limited; index++)
+        for (int index = 0; index < definition.Preparation.Artifacts.Count && !limited; index++)
         {
-            ArtifactDefinition artifact = definition.Artifacts[index];
+            ArtifactDefinition artifact = definition.Preparation.Artifacts[index];
             string path = "/artifacts/" + index.ToString(CultureInfo.InvariantCulture);
             if (artifact.ApplySemantics == DefinitionTargetUpdateMode.Unspecified) Warn("target-update-unspecified", path + "/targetUpdateMode");
             if (artifact.Restart == DefinitionRestartRequirement.Unspecified) Warn("restart-unspecified", path + "/restartRequirement");
@@ -417,13 +417,13 @@ internal static class CliDefinitionHandlers
                 limited = true;
                 return;
             }
-            while (!definition.SourceMap.TryGetSpan(path, out _))
+            while (!definition.Preparation.SourceMap.TryGetSpan(path, out _))
             {
                 int separator = path.LastIndexOf('/');
                 if (separator < 0) break;
                 path = path[..separator];
             }
-            CliMachineSourceLocation? source = definition.SourceMap.TryGetSpan(path, out var span)
+            CliMachineSourceLocation? source = definition.Preparation.SourceMap.TryGetSpan(path, out var span)
                 ? new(path, span.DocumentIndex, span.StartLine, span.StartColumn, span.EndLine, span.EndColumn) : null;
             diagnostics.Add(new(code, "/source", "warning") { Source = source });
         }
@@ -549,7 +549,7 @@ internal static class CliDefinitionHandlers
                 command.OnUnsupported == "manual-secret" ? EnvSchemaUnsupportedPolicy.ManualSecret : EnvSchemaUnsupportedPolicy.Fail,
                 EnvSchemaMetadata.Direct),
             cancellationToken);
-        if (imported.LocatedTransformations.Length > 4096
+        if (imported.LocatedTransformations.Count > 4096
             || imported.Diagnostics.Any(diagnostic => diagnostic.Code == "env-schema-limit"))
             return CliResults.Failure(CliExitCode.Data, "env-schema-limit", "/env-schema");
         var report = new CliMachineEnvSchemaReport(dialect, Array.AsReadOnly(imported.LocatedTransformations.Select(row =>
@@ -566,8 +566,8 @@ internal static class CliDefinitionHandlers
                     Preparation = "incomplete",
                     Diagnostics = imported.Diagnostics.Select(item => new CliMachineDiagnostic(item.Code, "/env-schema", "error")
                     {
-                        Line = item.Position.Line,
-                        Column = item.Position.Column
+                        Line = item.Path.Line,
+                        Column = item.Path.Column
                     }).ToArray()
                 };
             try { _ = CliMachineOutput.Serialize(command, refusal, invocation.Io.MaximumOutputBytes); }

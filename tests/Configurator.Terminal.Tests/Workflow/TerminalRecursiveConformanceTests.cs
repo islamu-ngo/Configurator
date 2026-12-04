@@ -45,7 +45,7 @@ public sealed class TerminalRecursiveConformanceTests
         using var bytes = new MemoryStream();
         definitionStream.CopyTo(bytes);
         Definition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         // Fixture setup retains malformed imported values too. The adapter must not silently drop them.
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), item.GetProperty("values"))).IsTrue();
         foreach (JsonElement omission in item.GetProperty("omitted").EnumerateArray())
@@ -96,7 +96,7 @@ public sealed class TerminalRecursiveConformanceTests
             var result = (TerminalArtifactResult)outcome.CoreResult;
             bool published = ready && OperatingSystem.IsLinux();
             await Assert.That(result.Succeeded).IsEqualTo(published).Because(identity);
-            string output = Path.Combine(directory, definition.Artifacts.Single().FileName);
+            string output = Path.Combine(directory, definition.Preparation.Artifacts.Single().FileName);
             await Assert.That(File.Exists(output)).IsEqualTo(published).Because(identity);
             if (published)
             {

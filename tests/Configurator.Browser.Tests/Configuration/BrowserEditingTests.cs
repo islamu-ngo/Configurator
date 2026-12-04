@@ -20,10 +20,11 @@ public sealed class BrowserEditingTests
     [Arguments("ar", "Localized enabled setting")]
     public async Task DeclaredObjectChildrenUseLocalizedPresentationLabels(string locale, string expected)
     {
-        using var form = Form();
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale(locale);
         long revision = form.InputRevision;
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         var fields = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
             .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
@@ -53,7 +54,7 @@ public sealed class BrowserEditingTests
     public async Task OptionalDisclosurePreservesOrdinalRequiredNamesBasicDetailAndNestedProperties(
         string shape, bool expected)
     {
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes($$$$"""
+        var packed = DefinitionSourceCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes($$$$"""
             {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
              "identity":{"familyId":"84267bf1-d9a7-4a34-a709-f75be02ecd89","revision":1},
              "project":{"id":"optional-disclosure","name":"Optional disclosure"},"applicationVersions":["1"],
@@ -61,8 +62,9 @@ public sealed class BrowserEditingTests
               "x-configurator":{"sensitivity":"public"},"properties":{"settings":{"type":"object",
                "additionalProperties":false,"x-configurator":{"sensitivity":"public"},{{{{shape}}}}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
-            """)), DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+            """));
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
             .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
@@ -81,8 +83,9 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task ConditionalRequiredLabelsFollowCoreFactsRatherThanStaticSchemaHints()
     {
-        using var form = Form();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
             .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
@@ -97,14 +100,14 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task LocalFilePickerUsesDeclaredDefaultLocaleBeforeAnswerCollection()
     {
-        using var seed = Form();
+        var seed = Packed();
         await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
         await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
         context.Services.AddSingleton(policy);
         var page = context.Render<Configurator.Browser.Pages.Open>();
         var input = page.FindComponent<InputFile>();
         await page.InvokeAsync(() => input.UploadFiles(
-            InputFileContent.CreateFromBinary(seed.Definition.CanonicalBytes.ToArray(), "synthetic-local.json")));
+            InputFileContent.CreateFromBinary(seed.CanonicalBytes.ToArray(), "synthetic-local.json")));
         await page.Find("[data-action='open-workspace']").ClickAsync(new MouseEventArgs());
         await Assert.That(page.Find(".configuration-editor").GetAttribute("lang")).IsEqualTo("en");
         await Assert.That(context.Services.GetRequiredService<BrowserNavigationState>().Culture.Locale).IsEqualTo("en");
@@ -113,15 +116,15 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task LaunchAndWorkspaceUseDeclaredDefaultLocaleWithoutEditingAnswers()
     {
-        using var seed = Form();
-        var registry = new BrowserDefinitionRegistry([seed.Definition]);
-        BrowserLaunchSelection selected = BrowserLaunchSelection.Resolve(registry.Current, seed.Definition.FamilyId.ToString("D"), "");
+        var seed = Packed();
+        var registry = new BrowserDefinitionRegistry([seed]);
+        BrowserLaunchSelection selected = BrowserLaunchSelection.Resolve(registry.Current, seed.FamilyId.ToString("D"), "");
         await Assert.That(selected.Locale).IsEqualTo("en");
         await using var context = BrowserFixture.Context(registry);
         var editor = context.Render<MainLayout>(parameters => parameters.Add(item => item.Body, builder =>
         {
             builder.OpenComponent<ConfigurationEditor>(0);
-            builder.AddAttribute(1, nameof(ConfigurationEditor.Definition), seed.Definition);
+            builder.AddAttribute(1, nameof(ConfigurationEditor.Definition), seed);
             builder.AddAttribute(2, nameof(ConfigurationEditor.InitialLocale), "ar");
             builder.CloseComponent();
         }));
@@ -139,8 +142,9 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task TypedChoicesRetainDistinctOrdinalsAndNullOmissionResetAreSeparateActions()
     {
-        using var form = Form();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
             .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "choice").ToArray()));
@@ -168,8 +172,9 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task RetiredVariantCallbackCannotEditAfterViewOnlyUnmountAndRemount()
     {
-        using var form = Form();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         form.SetEditorExpanded(["provider"], true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
@@ -188,8 +193,9 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task TypedMapEntriesRenderTheirDeclaredScalarEditors()
     {
-        using var form = Form();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         form.SetValue(["map"], JsonSerializer.SerializeToElement(new Dictionary<string, int> { ["literal/key"] = 4 }));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
@@ -201,10 +207,11 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task ArabicMapRejectsDuplicateAndMaximumPropertyEditsWithoutChangingAcceptedAnswers()
     {
-        using var form = Form();
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale("ar");
         form.SetValue(["map"], JsonSerializer.SerializeToElement(new Dictionary<string, int> { ["existing"] = 4 }));
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
             .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "map").ToArray()));
@@ -226,8 +233,9 @@ public sealed class BrowserEditingTests
     [Test]
     public async Task ProviderBranchSelectionRendersOnlyTheSelectedDeclaredChildren()
     {
-        using var form = Form();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([form.Definition]));
+        var packed = Packed();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
         form.SetValue(["provider"], JsonSerializer.SerializeToElement(new { kind = "first", count = 2 }));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
@@ -237,7 +245,7 @@ public sealed class BrowserEditingTests
         await Assert.That(field.FindAll("[data-field='provider.other']").Count).IsEqualTo(0);
     }
 
-    private static DefinitionFormModel Form() => new(DefinitionSourceCodec.ParseJson("""
+    private static Definition Packed() => DefinitionSourceCodec.ParseJson("""
         {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
          "identity":{"familyId":"104f9cb6-a3bd-498f-a0c0-10d57a7d4732","revision":1},
          "project":{"id":"browser-typed","name":"Browser typed"},"applicationVersions":["1"],
@@ -258,5 +266,5 @@ public sealed class BrowserEditingTests
            "/configuration/properties/choice/title":"Translated choice",
            "/configuration/properties/settings/properties/enabled/title":"Localized enabled setting"}}}},
          "outputs":{"config.json":{"id":"config","format":"json"}}}
-        """u8.ToArray()), DefinitionSessionPrivacy.BrowserNoSecrets);
+        """u8.ToArray());
 }

@@ -275,7 +275,7 @@ public sealed class TerminalSecretGenerationTests
                 """;
             JsonObject definition = JsonNode.Parse(source)!.AsObject();
             if (policy is not null) definition["configuration"]!["properties"]!["password"]!["x-configurator"]!["secret"] = policy;
-            Form = new(DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString())));
+            Form = new(DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString())).Preparation);
             _operation = new(Form, new ProtectedArtifactWriter(), Path.GetTempPath());
             WorkspaceId.TryCreate("definition", out var id);
             _workspace = _session.CreateWorkspace(id, _operation);

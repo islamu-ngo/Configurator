@@ -11,14 +11,12 @@ public sealed class DefinitionEditableProjection
 {
     private readonly IReadOnlyDictionary<string, (DefinitionNode Schema, JsonElement Binding)> _schemas;
 
-    private DefinitionEditableProjection(Definition definition, string artifactId, long inputRevision,
+    private DefinitionEditableProjection(PreparationDefinition definition, string artifactId, long inputRevision,
         IEnumerable<DefinitionEditableCoverage> coverage,
         IReadOnlyDictionary<string, (DefinitionNode Schema, JsonElement Binding)> schemas,
         IEnumerable<DefinitionPath> controllers)
     {
-        FamilyId = definition.FamilyId;
-        DefinitionRevision = definition.Revision;
-        DefinitionDigest = definition.Digest;
+        _preparation = definition;
         ArtifactId = artifactId;
         EnvironmentDialect = definition.Artifacts.FirstOrDefault(item => item.Id == artifactId)?.EnvironmentDialect;
         InputRevision = inputRevision;
@@ -29,9 +27,7 @@ public sealed class DefinitionEditableProjection
         Controllers = Array.AsReadOnly(controllers.OrderBy(path => path.ToPointer(), StringComparer.Ordinal).ToArray());
     }
 
-    public Guid FamilyId { get; }
-    public long DefinitionRevision { get; }
-    public ArtifactDigest DefinitionDigest { get; }
+    private readonly PreparationDefinition _preparation;
     public string ArtifactId { get; }
     public EnvironmentDestinationDialect? EnvironmentDialect { get; }
     public long InputRevision { get; }
@@ -41,14 +37,13 @@ public sealed class DefinitionEditableProjection
     public bool IsSupported => Mappings.Count != 0;
 
     /// <summary>Checks identity, revision and recomputed coverage. The workspace owner must also fence its own lifetime and consent.</summary>
-    public bool IsCurrent(Definition definition, AnswerSnapshot answers,
+    public bool IsCurrent(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(answers);
         cancellationToken.ThrowIfCancellationRequested();
-        return definition.FamilyId == FamilyId && definition.Revision == DefinitionRevision
-            && definition.Digest == DefinitionDigest && answers.InputRevision == InputRevision
+        return ReferenceEquals(definition, _preparation) && answers.InputRevision == InputRevision
             && Coverage.SequenceEqual(Capture(definition, ArtifactId, answers, cancellationToken).Coverage);
     }
 
@@ -57,27 +52,27 @@ public sealed class DefinitionEditableProjection
         TryConvertValue(key, text, new(CompositionLimits.Default), default, out value);
 
     /// <summary>Converts editable entries under one work limit; omitted results were invalid or outside the scope.</summary>
-    public IReadOnlyDictionary<string, JsonElement> ConvertValues(DotenvDocument document,
+    public IReadOnlyDictionary<string, JsonElement> ConvertValues(IEnumerable<KeyValuePair<string, string>> entries,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(entries);
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var budget = new CompositionBudget(CompositionLimits.Default);
-        foreach (DotenvEntry entry in document.Entries.Take(DotenvCodec.MaximumEntryCount))
+        foreach (var (key, text) in entries.Take(DotenvCodec.MaximumEntryCount))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (entry.Value is { } text && TryConvertValue(entry.Key, text, budget, cancellationToken, out JsonElement value))
-                values.TryAdd(entry.Key, value);
+            if (TryConvertValue(key, text, budget, cancellationToken, out JsonElement value))
+                values.TryAdd(key, value);
         }
         return new System.Collections.ObjectModel.ReadOnlyDictionary<string, JsonElement>(values);
     }
 
     /// <summary>Formats the already scoped values for initial editable document rendering.</summary>
-    public IReadOnlyList<DotenvEntry> FormatValues(AnswerSnapshot answers, CancellationToken cancellationToken = default)
+    public IReadOnlyDictionary<string, string> FormatValues(AnswerSnapshot answers, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(answers);
         if (answers.InputRevision != InputRevision) throw new InvalidOperationException("document-source-invalid");
-        var entries = new List<DotenvEntry>();
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
         var budget = new CompositionBudget(CompositionLimits.Default);
         try
         {
@@ -101,14 +96,14 @@ public sealed class DefinitionEditableProjection
                     finally { CryptographicOperations.ZeroMemory(canonical); }
                 }
                 else text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
-                entries.Add(new(mapping.Key, text, DotenvEntryKind.LocalHumanValue, false, DotenvProvenance.UserInput));
+                entries.Add(mapping.Key, text);
             }
         }
         catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException)
         {
             throw new InvalidOperationException("document-source-invalid");
         }
-        return entries.AsReadOnly();
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(entries);
     }
 
     private bool TryConvertValue(string key, string text, CompositionBudget budget,
@@ -135,7 +130,7 @@ public sealed class DefinitionEditableProjection
     public override string ToString() =>
         $"{nameof(DefinitionEditableProjection)}:Revision={InputRevision}:Mappings={Mappings.Count}:Coverage={Coverage.Count}";
 
-    internal static DefinitionEditableProjection Capture(Definition definition, string artifactId,
+    internal static DefinitionEditableProjection Capture(PreparationDefinition definition, string artifactId,
         AnswerSnapshot answers, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);

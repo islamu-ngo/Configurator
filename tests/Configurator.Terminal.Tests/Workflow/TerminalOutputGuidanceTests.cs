@@ -114,8 +114,8 @@ public sealed class TerminalOutputGuidanceTests
 
     private static DefinitionFormModel TaskChooserForm(string locale, int count)
     {
-        using var original = Form();
-        var runtime = JsonNode.Parse(original.Definition.CanonicalBytes.Span)!.AsObject();
+        var original = Packed();
+        var runtime = JsonNode.Parse(original.CanonicalBytes.Span)!.AsObject();
         runtime["locales"] = new JsonArray("ar", "en");
         runtime["localization"] = JsonNode.Parse("""
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
@@ -154,7 +154,7 @@ public sealed class TerminalOutputGuidanceTests
         runtime["presentation"]!["outputSelector"]!["options"] = options;
         runtime["artifacts"] = artifacts;
         var form = new DefinitionFormModel(Configurator.Core.Definitions.DefinitionCodec.ParseJson(
-            Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+            Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.SelectLocale(locale);
         return form;
     }
@@ -194,7 +194,7 @@ public sealed class TerminalOutputGuidanceTests
         DirectoryInfo? root = new(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Configurator.slnx"))) root = root.Parent;
         using var form = new DefinitionFormModel(Configurator.Core.Definitions.DefinitionSourceCodec.ParseJson(
-            await File.ReadAllBytesAsync(Path.Combine(root!.FullName, "examples", example, "setup-definition.json"))));
+            await File.ReadAllBytesAsync(Path.Combine(root!.FullName, "examples", example, "setup-definition.json"))).Preparation);
         string[] eligible = form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
         await Assert.That(eligible.Length).IsGreaterThan(0);
         var context = form.CaptureOutputExportContext(form.InputRevision, eligible);
@@ -207,15 +207,15 @@ public sealed class TerminalOutputGuidanceTests
     [Arguments(true)]
     public async Task PartialOrUnknownPublicationAcknowledgesOnlyVerifiedPrefix(bool unknown)
     {
-        using var original = Form();
-        var runtime = JsonNode.Parse(original.Definition.CanonicalBytes.Span)!.AsObject();
+        var original = Packed();
+        var runtime = JsonNode.Parse(original.CanonicalBytes.Span)!.AsObject();
         var artifact = runtime["artifacts"]!.AsArray().Single(item => item!["id"]!.GetValue<string>() == "settings")!.DeepClone();
         artifact["id"] = "companion";
         artifact["fileName"] = "companion.json";
         runtime["artifacts"]!.AsArray().Add(artifact);
         runtime["presentation"]!["outputSelector"]!["options"]![0]!["artifactIds"]!.AsArray().Add("companion");
         using var form = new DefinitionFormModel(Configurator.Core.Definitions.DefinitionCodec.ParseJson(
-            Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+            Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         using var operation = Operation(form, (_, _, observe, _) =>
         {
             var verified = new ProtectedArtifactBundleOutcome("settings", ProtectedArtifactCommitResult.Installed(true));
@@ -492,8 +492,8 @@ public sealed class TerminalOutputGuidanceTests
 
     private static DefinitionFormModel TransferForm(bool secret = false)
     {
-        using var original = Form();
-        var runtime = JsonNode.Parse(original.Definition.CanonicalBytes.Span)!.AsObject();
+        var original = Packed();
+        var runtime = JsonNode.Parse(original.CanonicalBytes.Span)!.AsObject();
         runtime["locales"] = new JsonArray("ar", "en");
         runtime["localization"] = JsonNode.Parse("""
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
@@ -515,10 +515,12 @@ public sealed class TerminalOutputGuidanceTests
         runtime["requiredCapabilities"] = new JsonArray(runtime["requiredCapabilities"]!.AsArray()
             .Select(item => item!.GetValue<string>()).Append("values.suggested-from")
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(item => JsonValue.Create(item)).ToArray());
-        return new(Configurator.Core.Definitions.DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        return new(Configurator.Core.Definitions.DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
     }
 
-    private static DefinitionFormModel Form() => new(DefinitionAuthoringCompiler.Compile(
+    private static DefinitionFormModel Form() => new(Packed().Preparation);
+
+    private static Configurator.Core.Definitions.Definition Packed() => DefinitionAuthoringCompiler.Compile(
         DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes("""
         {
           "$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -545,5 +547,5 @@ public sealed class TerminalOutputGuidanceTests
               "when":{"op":"equals","reference":{"scope":"root","path":"/task"},"value":"identity"}}}
           }
         }
-        """))));
+        """)));
 }

@@ -4,15 +4,15 @@ using System.Text.Json;
 using Configurator.Core.Composition;
 
 /// <summary>Owns private evidence; only the detached report participates in ordinary serialization.</summary>
-public sealed class DefinitionImportAssessment : IDisposable
+public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFacts : DefinitionImportFacts
 {
-    private Definition? _definition;
+    private PreparationDefinition? _definition;
     private DefinitionImportEvidence? _evidence;
     private readonly string? _refusal;
     private readonly long? _inputRevision;
     private bool _disposed;
 
-    internal DefinitionImportAssessment(DefinitionImportReport report, Definition? definition = null,
+    internal DefinitionImportAssessment(TFacts report, PreparationDefinition? definition = null,
         DefinitionImportEvidence? evidence = null, string? refusal = null, long? inputRevision = null)
     {
         Report = report;
@@ -24,7 +24,7 @@ public sealed class DefinitionImportAssessment : IDisposable
         Configurator.Engineering.ImportComparisonOwnershipProbe.ObserveProposal(this, evidence, evidence?.Answers, evidence?.Assignments);
 #endif
     }
-    public DefinitionImportReport Report { get; }
+    public TFacts Report { get; }
     public DefinitionImportResult AssessAutofill(AnswerSnapshot current,
         IReadOnlySet<string>? replaceableDefaults = null, CancellationToken cancellationToken = default) =>
         DefinitionImportWork.CompleteSynchronously(AssessAutofillCoreAsync(current, replaceableDefaults, null, cancellationToken));
@@ -46,7 +46,7 @@ public sealed class DefinitionImportAssessment : IDisposable
         ArgumentNullException.ThrowIfNull(current);
         cancellationToken.ThrowIfCancellationRequested();
         DefinitionImportEvidence? evidence = _evidence;
-        Definition? definition = _definition;
+        PreparationDefinition? definition = _definition;
         if (cooperativeYield is not null)
         {
             await cooperativeYield(cancellationToken);
@@ -69,5 +69,5 @@ public sealed class DefinitionImportAssessment : IDisposable
         _evidence = null;
         _definition = null;
     }
-    public override string ToString() => $"{nameof(DefinitionImportAssessment)}:{Report.Code}";
+    public override string ToString() => $"{nameof(DefinitionImportAssessment<TFacts>)}:{Report.Code}";
 }

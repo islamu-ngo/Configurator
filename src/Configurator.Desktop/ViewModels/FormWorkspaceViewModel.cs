@@ -314,7 +314,17 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         NotifyPresentationState();
     }
 
-    internal void Replace(DefinitionFormModel? form)
+    internal DefinitionFormModel.ProfileActions? Profiles { get; private set; }
+    internal void Replace(Definition release, DefinitionFormModel form)
+    {
+        var profiles = new DefinitionFormModel.ProfileActions(release, form);
+        ReplaceForm(form);
+        Profiles = profiles;
+    }
+
+    internal void Clear() => ReplaceForm(null);
+
+    private void ReplaceForm(DefinitionFormModel? form)
     {
         if (_form is not null)
         {
@@ -325,6 +335,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         ClearTransfer();
         _factory.Dispose();
         _form?.Dispose();
+        Profiles = null;
         _form = form;
         if (form is not null)
         {
@@ -492,7 +503,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     {
         if (_disposed) return;
         _disposed = true;
-        Replace(null);
+        ReplaceForm(null);
         _messenger.UnregisterAll(this);
     }
 

@@ -9,7 +9,7 @@ public sealed class SecretGeneratorSessionTests
     [Test]
     public async Task PreviewDoesNotMutateAnswersUntilExplicitApply()
     {
-        using var form = new DefinitionFormModel(PasswordAndNoteDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession? session = form.CreateSecretGeneratorSession(["password"]);
         await Assert.That(session).IsNotNull();
         await Assert.That(session!.CanGenerate).IsTrue();
@@ -38,7 +38,7 @@ public sealed class SecretGeneratorSessionTests
     [Test]
     public async Task RevokingConsentSynchronouslyClearsCandidateAndBlocksApply()
     {
-        using var form = new DefinitionFormModel(PasswordAndNoteDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
         DefinitionSecretOperationResult preview = await session.GeneratePreviewAsync();
@@ -60,7 +60,7 @@ public sealed class SecretGeneratorSessionTests
     [Test]
     public async Task UnrelatedEditFencesPendingPreviewAsStale()
     {
-        using var form = new DefinitionFormModel(PasswordAndNoteDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
         await Assert.That((await session.GeneratePreviewAsync()).Succeeded).IsTrue();
@@ -76,7 +76,7 @@ public sealed class SecretGeneratorSessionTests
     [Test]
     public async Task CancelAndDisposeClearCandidateWithoutPublishingAndExposeComplianceFlags()
     {
-        using var form = new DefinitionFormModel(PasswordAndNoteDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
         await Assert.That(session.Bounds.SupportsOptions).IsTrue();

@@ -11,7 +11,7 @@ public sealed class TerminalImportComparisonTests
     public async Task ComparisonDispatchDoesNotAdoptInputOrChangeCurrentRevision()
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         using var operation = new TerminalImportOperation(form, owner.Dispatch,
             (_, _) => Task.FromResult<ReadOnlyMemory<byte>>("""{"name":"imported-value"}"""u8.ToArray()));
         var settled = new TaskCompletionSource<TerminalImportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -36,7 +36,7 @@ public sealed class TerminalImportComparisonTests
     public async Task LatePhysicalInputCannotPublishAfterCancellationAndCurrentEdit()
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[] bytes = """{"name":"late-private-value"}"""u8.ToArray();
@@ -71,7 +71,7 @@ public sealed class TerminalImportComparisonTests
     public async Task CooperativeComparisonSuspendsWithoutMutationAndCancellationDrainsCleanup()
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -123,7 +123,7 @@ public sealed class TerminalImportComparisonTests
     public async Task RetainedAdoptionOwnsCompletionWithoutReadingOrReplacingReport(bool cancel)
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var exiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

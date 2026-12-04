@@ -31,7 +31,7 @@ public sealed class DefinitionFormUndoHistory
         string label,
         DefinitionAcceptedEditingState before,
         DefinitionAcceptedEditingState after,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isSecretOrdinaryOrLiteral)
     {
@@ -81,13 +81,13 @@ public sealed class DefinitionFormUndoHistory
     }
 
     internal void PurgeSecrets(
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isSecretOrdinaryOrLiteral) =>
         PurgePrivacy(_undo, _redo, definition, fields, secretsOnly: true, isSecretOrdinaryOrLiteral);
 
     internal void PurgeProtected(
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isProtectedOrdinaryOrLiteral) =>
         PurgePrivacy(_undo, _redo, definition, fields, secretsOnly: false, isProtectedOrdinaryOrLiteral);
@@ -103,7 +103,7 @@ public sealed class DefinitionFormUndoHistory
     private static void PurgePrivacy(
         List<UndoEntry> undo,
         List<UndoEntry> redo,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
         Func<IReadOnlyList<string>, bool> isPrivatePath)
@@ -114,7 +114,7 @@ public sealed class DefinitionFormUndoHistory
 
     private static void PurgeStack(
         List<UndoEntry> stack,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
         Func<IReadOnlyList<string>, bool> isPrivatePath)
@@ -138,7 +138,7 @@ public sealed class DefinitionFormUndoHistory
     private static bool EntryTouchesPrivacy(
         DefinitionAcceptedEditingState before,
         DefinitionAcceptedEditingState after,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
         Func<IReadOnlyList<string>, bool> isPrivatePath)
@@ -192,7 +192,7 @@ public sealed class DefinitionFormUndoHistory
 
     private static string? SnapshotContainsPrivateData(
         DefinitionAcceptedEditingState state,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
         Func<IReadOnlyList<string>, bool> isPrivatePath)
@@ -225,7 +225,7 @@ public sealed class DefinitionFormUndoHistory
 
     internal static void ScrubSnapshot(
         DefinitionAcceptedEditingState state,
-        Definition definition,
+        PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         bool secretsOnly,
         Func<IReadOnlyList<string>, bool> isPrivatePath,

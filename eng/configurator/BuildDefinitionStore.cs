@@ -125,7 +125,7 @@ internal static class DefinitionStoreBuilder
                     || revision < 1 || name != revision.ToString(CultureInfo.InvariantCulture) + ".json")
                     throw new StoreException("store-path-invalid");
                 Definition definition = DefinitionCodec.ParseJson(ReadBounded(path, MaximumDefinitionBytes, "document-limit"));
-                CheckPublicNode(definition.Configuration, FieldSensitivity.Public);
+                CheckPublicNode(definition.Preparation.Configuration, FieldSensitivity.Public);
                 if (definition.Revision != revision || definition.FamilyId != current.FamilyId || definition.ApplicationId != current.ApplicationId)
                     throw new StoreException("store-identity-mismatch");
                 definitions.Add(definition);
@@ -158,8 +158,8 @@ internal static class DefinitionStoreBuilder
                     ["revision"] = definition.Revision, ["digest"] = definition.Digest.Value,
                     ["publisher"] = definition.Publisher, ["title"] = definition.Title,
                     ["applicationVersions"] = Strings(definition.ApplicationVersions),
-                    ["entryPoints"] = Strings(definition.EntryPoints), ["locales"] = Strings(definition.Locales),
-                    ["outputNames"] = Strings(definition.Artifacts.Select(artifact => artifact.FileName)), ["snapshotPath"] = path
+                    ["entryPoints"] = Strings(definition.EntryPoints), ["locales"] = Strings(definition.Preparation.Locales),
+                    ["outputNames"] = Strings(definition.Preparation.Artifacts.Select(artifact => artifact.FileName)), ["snapshotPath"] = path
                 });
             }
             var projectJson = new JsonObject
@@ -274,7 +274,7 @@ internal static class DefinitionStoreBuilder
             metadata["iconAttribution"] = iconAttribution.DeepClone();
         }
         definition ??= DefinitionAuthoringCompiler.Compile(root);
-        CheckPublicNode(definition.Configuration, FieldSensitivity.Public);
+        CheckPublicNode(definition.Preparation.Configuration, FieldSensitivity.Public);
         if (curation["conformance"] is JsonObject conformanceObj)
         {
             string claimedDigest = conformanceObj["definitionDigest"]!.GetValue<string>();
@@ -518,7 +518,7 @@ internal static class DefinitionStoreBuilder
                 RequireUnlinked(path);
                 byte[] bytes = ReadBounded(path, MaximumDefinitionBytes, "document-limit");
                 Definition definition = DefinitionCodec.ParseJson(bytes);
-                CheckPublicNode(definition.Configuration, FieldSensitivity.Public);
+                CheckPublicNode(definition.Preparation.Configuration, FieldSensitivity.Public);
                 if (definition.FamilyId != family || definition.ApplicationId != application || definition.Revision != number
                     || definition.Digest.Value != revision.GetProperty("digest").GetString()
                     || !bytes.AsSpan().SequenceEqual(definition.CanonicalBytes.Span))

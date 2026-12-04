@@ -576,7 +576,7 @@ public sealed class DesktopApplicationTests
             shell.Publisher.ArtifactId = artifactId;
             await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
             await Assert.That(shell.Publisher.Preparation!.ArtifactId).IsEqualTo(artifactId);
-            await Assert.That(shell.Publisher.Preparation.DefinitionDigest).IsEqualTo(shell.Workspace.Form!.Definition.Digest);
+            await Assert.That(shell.Publisher.Preparation.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
             await Assert.That((await shell.Publisher.SaveAsync()).Succeeded).IsTrue();
             string output = Encoding.UTF8.GetString(written);
             await Assert.That(output).Contains("Example service");
@@ -615,7 +615,7 @@ public sealed class DesktopApplicationTests
         await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(Definition(revision: 2))).IsTrue();
         await Assert.That(shell.Publisher.CanSave).IsFalse();
         await Assert.That(shell.Loader.DefinitionPin == pin).IsFalse();
-        await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
+        await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2L);
         await Assert.That(shell.Workspace.Form.Fields.Single(item => item.Definition.Id == "name").Text).IsEqualTo("Example service");
         await shell.Publisher.PrepareAsync();
         var active = shell.Workspace.Form;
@@ -667,7 +667,7 @@ public sealed class DesktopApplicationTests
         await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Succeeded).IsTrue();
         await Assert.That(shell.Status).IsEqualTo("definition-loaded");
         await Assert.That(shell.Publisher.CanSave).IsFalse();
-        await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
+        await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2L);
     }
 
     [Test]
@@ -742,12 +742,13 @@ public sealed class DesktopApplicationTests
             await File.WriteAllBytesAsync(path, Definition());
             shell.Loader.DefinitionPath = path;
             await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-            var pin = shell.Workspace.Form!.Definition.Digest;
+            var pin = shell.Workspace.Profiles!.Target.Digest;
             await File.WriteAllBytesAsync(path, Definition(revision: 2));
             await shell.Publisher.PrepareAsync();
-            await Assert.That(shell.Publisher.Preparation!.DefinitionDigest).IsEqualTo(pin);
+            await Assert.That(shell.Workspace.Profiles!.Target.Digest).IsEqualTo(pin);
+        await Assert.That(shell.Publisher.Preparation!.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
             await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-            await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
+            await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2L);
             await Assert.That(shell.Publisher.CanSave).IsFalse();
         }
         finally { File.Delete(path); }

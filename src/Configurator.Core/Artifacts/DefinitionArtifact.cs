@@ -8,19 +8,14 @@ public sealed class DefinitionArtifact : IDisposable
     private readonly byte[] _bytes;
     private readonly object _sync = new();
     private bool _disposed;
-    internal DefinitionArtifact(Definition definition, ArtifactDefinition artifact,
-        long inputRevision, byte[] bytes)
-        : this(definition, artifact, inputRevision, bytes.AsSpan())
-    {
-    }
+    private readonly object _batch;
 
-    internal DefinitionArtifact(Definition definition, ArtifactDefinition artifact,
+    internal DefinitionArtifact(object batch, ArtifactDefinition artifact,
         long inputRevision, ReadOnlySpan<byte> bytes)
     {
         _bytes = bytes.ToArray();
         Digest = ArtifactDigest.Compute(bytes);
-        DefinitionDigest = definition.Digest;
-        DefinitionRevision = definition.Revision;
+        _batch = batch;
         InputRevision = inputRevision;
         ArtifactId = artifact.Id;
         FileName = artifact.FileName;
@@ -58,8 +53,7 @@ public sealed class DefinitionArtifact : IDisposable
         GC.SuppressFinalize(this);
     }
     public ArtifactDigest Digest { get; }
-    public ArtifactDigest DefinitionDigest { get; }
-    public long DefinitionRevision { get; }
+    public bool IsFromSamePreparation(DefinitionArtifact other) => other is not null && ReferenceEquals(_batch, other._batch);
     public long InputRevision { get; }
     public string ArtifactId { get; }
     public string FileName { get; }

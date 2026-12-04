@@ -11,7 +11,7 @@ public sealed class EventDefinitionFormTests
     [Test]
     public async Task FreshEnvironmentInitializesOnlyBenignSelectionAndPreservesDeliberateChoices()
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         DefinitionPath output = DefinitionPath.Parse("/operation");
         DefinitionPath platform = DefinitionPath.Parse("/platform");
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -41,7 +41,7 @@ public sealed class EventDefinitionFormTests
     [Test]
     public async Task PlatformInclusionDoesNotSupplyTargetSettingsAndOmissionSurvivesOutputChanges()
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         DefinitionPath platform = DefinitionPath.Parse("/platform");
         DefinitionValidationResult initial = form.Validate();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -84,7 +84,7 @@ public sealed class EventDefinitionFormTests
     [Arguments("legal-drafts", "legal-drafts.json")]
     public async Task EveryOutputChoicePreservesItsArtifactIdentityAndExplicitAnswer(string choice, string fileName)
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         DefinitionOutputSelector selector = form.Definition.Presentation!.OutputSelector!;
         await Assert.That(selector.Location.ToPointer()).IsEqualTo("/operation");
         await Assert.That(selector.Options.Count).IsEqualTo(5);
@@ -111,7 +111,7 @@ public sealed class EventDefinitionFormTests
     [Arguments("omitted", false)]
     public async Task ManifestImportReplacesOnlyAnUnansweredOutputChoice(string state, bool succeeds)
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         DefinitionPath operation = DefinitionPath.Parse("/operation");
         if (state == "explicit")
             await Assert.That(form.SetValue(["operation"], JsonSerializer.SerializeToElement("environment"))).IsTrue();
@@ -139,7 +139,7 @@ public sealed class EventDefinitionFormTests
     [Test]
     public async Task EventTenantCanPrepareFromRequiredIdentifiersAndExplicitSettings()
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetValue(["operation"], JsonSerializer.SerializeToElement("configuration-manifest"));
         form.SetValue(["configurationManifest", "metadata", "name"], JsonSerializer.SerializeToElement("qa-config"));
         form.SetValue(["configurationManifest", "spec", "instance", "settings", "modules.tech_enabled"], JsonSerializer.SerializeToElement(true));
@@ -165,7 +165,7 @@ public sealed class EventDefinitionFormTests
     [Arguments(true)]
     public async Task EventManifestImportRecoversCheckedManifestWithoutChangingItsPublicValues(bool consent)
     {
-        using var form = new DefinitionFormModel(await Definition(), consent
+        using var form = new DefinitionFormModel((await Definition()).Preparation, consent
             ? DefinitionSessionPrivacy.BrowserSecretsEnabled : DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetValue(["operation"], JsonSerializer.SerializeToElement("configuration-manifest"));
         AnswerSnapshot original = form.Snapshot();
@@ -192,7 +192,7 @@ public sealed class EventDefinitionFormTests
     [Test]
     public async Task ExplicitObjectSupplyRepresentsRequiredEmptySettingsWithoutInventingIdentifiers()
     {
-        using var form = new DefinitionFormModel(await Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel((await Definition()).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetValue(["operation"], JsonSerializer.SerializeToElement("configuration-manifest"));
         await Assert.That(form.SupplyObject(["configurationManifest", "spec", "instance", "settings"])).IsTrue();
         await Assert.That(form.Snapshot().Values["configurationManifest"].GetProperty("spec").GetProperty("instance").GetProperty("settings").EnumerateObject().Count()).IsEqualTo(0);

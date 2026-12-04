@@ -11,13 +11,13 @@ public sealed class DefinitionDiagnosticPathTests
     public async Task AuthoringCompilePreservesOriginalJsonSchemaSpansWithoutChangingDigest()
     {
         Definition definition = DefinitionFixture.Parse(SourceMapSource);
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
         await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(0, 7, 13, 7, 21));
         using JsonDocument parsed = JsonDocument.Parse(SourceMapSource);
         Definition compact = DefinitionFixture.Parse(JsonSerializer.Serialize(parsed.RootElement));
         await Assert.That(compact.Digest).IsEqualTo(definition.Digest);
         await Assert.That(compact.CanonicalBytes.ToArray().SequenceEqual(definition.CanonicalBytes.ToArray())).IsTrue();
-        await Assert.That(compact.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan compactSpan)).IsTrue();
+        await Assert.That(compact.Preparation.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan compactSpan)).IsTrue();
         await Assert.That(compactSpan.StartLine).IsEqualTo(1);
     }
 
@@ -38,9 +38,9 @@ public sealed class DefinitionDiagnosticPathTests
             outputs:
               service.json: {format: json}
             """)));
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
         await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(0, 6, 9, 6, 15));
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/properties/0/type", out _)).IsTrue();
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/properties/0/type", out _)).IsTrue();
     }
 
     [Test]
@@ -88,8 +88,8 @@ public sealed class DefinitionDiagnosticPathTests
         // The descriptive default is public and schema-valid; its value tree is not source-map structure.
         await Assert.That(failure).IsNull();
         Definition definition = DefinitionAuthoringCompiler.Compile(document);
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/properties/0/default", out _)).IsTrue();
-        await Assert.That(JsonSerializer.Serialize(definition.SourceMap)).DoesNotContain("synthetic-private");
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/properties/0/default", out _)).IsTrue();
+        await Assert.That(JsonSerializer.Serialize(definition.Preparation.SourceMap)).DoesNotContain("synthetic-private");
     }
 
     [Test]
@@ -146,7 +146,7 @@ public sealed class DefinitionDiagnosticPathTests
     {
         System.Text.Json.Nodes.JsonObject source = System.Text.Json.Nodes.JsonNode.Parse(Source)!.AsObject();
         source["configuration"]!["properties"]!["options"]!["properties"]!["dotted.name"]!["x-configurator"]!["sensitivity"] = "secret";
-        DefinitionValidationResult result = DefinitionValidator.Validate(DefinitionFixture.Parse(source.ToJsonString()),
+        DefinitionValidationResult result = DefinitionValidator.Validate(DefinitionFixture.Parse(source.ToJsonString()).Preparation,
             DefinitionFixture.Answers("""{"rows":[],"options":{"dotted.name":1}}"""));
 
         await Assert.That(result.Nodes.Single(node => node.FieldId == "options" && node.RelativePath.Count == 0).Sensitivity)
@@ -167,7 +167,7 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task DuplicateRowKeepsRootIdentityAndIdentifiesItsDeclaredKey()
     {
-        DefinitionValidationResult result = DefinitionValidator.Validate(Definition(),
+        DefinitionValidationResult result = DefinitionValidator.Validate(Definition().Preparation,
             DefinitionFixture.Answers("""
             {"rows":[{"name":"synthetic-private-row"},{"name":"synthetic-private-row"}],"options":{"dotted.name":1}}
             """));
@@ -182,7 +182,7 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task LiteralDottedPropertyIsOneCorrectionSegment()
     {
-        DefinitionValidationResult result = DefinitionValidator.Validate(Definition(),
+        DefinitionValidationResult result = DefinitionValidator.Validate(Definition().Preparation,
             DefinitionFixture.Answers("""
             {"rows":[],"options":{"dotted.name":"synthetic-private-value"}}
             """));
@@ -196,7 +196,7 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task UnknownAnswerPropertiesNeverBecomeDiagnosticPathSegments()
     {
-        DefinitionValidationResult result = DefinitionValidator.Validate(Definition(),
+        DefinitionValidationResult result = DefinitionValidator.Validate(Definition().Preparation,
             DefinitionFixture.Answers("""
             {"rows":[],"options":{"dotted.name":1,"synthetic-private-key":"synthetic-private-value"}}
             """));
@@ -210,7 +210,7 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task RequiredNestedEmptyStringCannotClaimReadiness()
     {
-        DefinitionValidationResult result = DefinitionValidator.Validate(Definition(),
+        DefinitionValidationResult result = DefinitionValidator.Validate(Definition().Preparation,
             DefinitionFixture.Answers("""
             {"rows":[{"name":""}],"options":{"dotted.name":1}}
             """));

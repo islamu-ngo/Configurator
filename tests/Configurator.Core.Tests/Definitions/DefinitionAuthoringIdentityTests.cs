@@ -46,7 +46,7 @@ public sealed class DefinitionAuthoringIdentityTests
         await Assert.That(yaml.Digest).IsEqualTo(json.Digest);
         using JsonDocument values = JsonDocument.Parse("""{"SERVICE_PORT":8080,"SERVICE_TOKEN":"synthetic-token"}""");
         var answers = new AnswerSnapshot(1, values.RootElement.EnumerateObject().ToDictionary(value => value.Name, value => value.Value));
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(json, "out-.env", answers);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(json.Preparation, "out-.env", answers);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo("SERVICE_PORT=8080\nSERVICE_TOKEN=synthetic-token\n");
         result.Artifact.Dispose();
@@ -58,8 +58,8 @@ public sealed class DefinitionAuthoringIdentityTests
         Definition original = DefinitionAuthoringTests.Compile();
         string inserted = DefinitionAuthoringTests.Source.Replace("\"properties\":{", "\"properties\":{\"ANOTHER\":{\"type\":\"boolean\"},", StringComparison.Ordinal);
         Definition changed = DefinitionAuthoringTests.Compile(inserted);
-        await Assert.That(changed.Fields.Single(field => field.Id == "SERVICE_PORT").Id).IsEqualTo(original.Fields[0].Id);
-        await Assert.That(changed.Artifacts.Single().Id).IsEqualTo("out-.env");
+        await Assert.That(changed.Preparation.Fields.Single(field => field.Id == "SERVICE_PORT").Id).IsEqualTo(original.Preparation.Fields[0].Id);
+        await Assert.That(changed.Preparation.Artifacts.Single().Id).IsEqualTo("out-.env");
         await Assert.That(DefinitionProfile.FieldId("service.port")).IsEqualTo("service.port");
         await Assert.That(DefinitionProfile.FieldId("/service/port").Length).IsEqualTo(66);
     }
@@ -121,7 +121,7 @@ public sealed class DefinitionAuthoringIdentityTests
                     - {op: literal, value: "0.5"}
             """;
         Definition definition = DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(source));
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "out-notes.md", new AnswerSnapshot(1, new Dictionary<string, JsonElement>()));
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "out-notes.md", new AnswerSnapshot(1, new Dictionary<string, JsonElement>()));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo("First line\nSecond line\n0\\.5");
         result.Artifact.Dispose();

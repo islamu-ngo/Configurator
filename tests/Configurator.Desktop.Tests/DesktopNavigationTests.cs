@@ -37,7 +37,7 @@ public sealed class DesktopNavigationTests
                 if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The Open card fixture did not load.");
                 var form = shell.Workspace.Form!;
-                string expected = form.Definition.Digest.Value;
+                string expected = shell.Workspace.Profiles!.Target.Digest.Value;
                 shell.Navigation.OpenCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

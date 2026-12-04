@@ -12,7 +12,7 @@ public sealed class EventDeploymentContractTests
     [Test]
     public async Task FreshEnvironmentStartsWithStandaloneAndAllComponents()
     {
-        DefinitionValidationResult validation = DefinitionValidator.Validate(Definition(), new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
+        DefinitionValidationResult validation = DefinitionValidator.Validate(Definition().Preparation, new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
         await Assert.That(validation.TryGetEffectiveValue(DefinitionPath.Parse("/deployment/recipe"), out JsonElement recipe)).IsTrue();
         await Assert.That(recipe.GetString()).IsEqualTo("standalone");
         await Assert.That(validation.TryGetEffectiveValue(DefinitionPath.Parse("/deployment/scope"), out JsonElement scope)).IsTrue();
@@ -23,7 +23,7 @@ public sealed class EventDeploymentContractTests
     public async Task BlazorScopeExcludesApiAdministratorAndRequiresItsExternalApiConnection()
     {
         Definition definition = Definition();
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, DefinitionPathLookup.Answers(0,
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, DefinitionPathLookup.Answers(0,
             ("/deployment/recipe", "separate-images"), ("/deployment/scope", "blazor"),
             ("/platform/setupSecret", "synthetic-api-administrator-sentinel"), ("/apiEndpoint", "https://api.example.test/")));
         await Assert.That(validation.Node(definition, "/platform/setupSecret").IsActive).IsFalse();
@@ -35,7 +35,7 @@ public sealed class EventDeploymentContractTests
     public async Task SecretAuthoritySelectionIsRequiredWithoutAnOptionalSecurityToggle()
     {
         Definition definition = Definition();
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
         DefinitionNodeState authority = validation.Node(definition, "/secrets/provider");
         await Assert.That(authority.IsActive).IsTrue();
         await Assert.That(authority.IsRequired).IsTrue();
@@ -47,7 +47,7 @@ public sealed class EventDeploymentContractTests
         AnswerSnapshot source = AnswerSnapshotCodec.ParseJson(Resource("EventAnswers.environment-standalone.json"), 6);
         var values = source.Values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         values.Set("/instanceAdminPublicOrigin", "https://admin.example.test/");
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(Definition(), "environment-standalone", new AnswerSnapshot(7, values));
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(Definition().Preparation, "environment-standalone", new AnswerSnapshot(7, values));
         await Assert.That(result.Succeeded).IsTrue();
         using DefinitionArtifact artifact = result.Artifact!;
         string text = Encoding.UTF8.GetString(artifact.Bytes.Span);
@@ -67,29 +67,29 @@ public sealed class EventDeploymentContractTests
         values.Set("/hosting/replicaCount", 2);
         var answers = new AnswerSnapshot(5, values);
         Definition definition = Definition();
-        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, "environment-blazor", answers);
+        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition.Preparation, "environment-blazor", answers);
         await Assert.That(complete.Succeeded).IsTrue();
         using DefinitionArtifact artifact = complete.Artifact!;
         string completeText = Encoding.UTF8.GetString(artifact.Bytes.Span);
         await Assert.That(completeText).DoesNotContain("synthetic-api-");
         await Assert.That(completeText).DoesNotContain("synthetic-migration-");
-        DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition, "environment-blazor", answers);
+        DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "environment-blazor", answers);
         await Assert.That(draft.Succeeded).IsTrue();
         using DefinitionArtifact draftArtifact = draft.Artifact!;
         string draftText = Encoding.UTF8.GetString(draftArtifact.Bytes.Span);
         await Assert.That(draftText).DoesNotContain("synthetic-api-");
         await Assert.That(draftText).DoesNotContain("synthetic-migration-");
-        await Assert.That(DefinitionArtifactComposer.Compose(definition, "environment-api", answers).Succeeded).IsFalse();
+        await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "environment-api", answers).Succeeded).IsFalse();
     }
 
     [Test]
     public async Task EventDefinitionPassesExpandedQualityLintWithArabicGuidance()
     {
         Definition definition = Definition();
-        IReadOnlyList<DefinitionQualityAdvisory> advisories = DefinitionQualityLinter.Lint(definition);
+        IReadOnlyList<DefinitionQualityAdvisory> advisories = DefinitionQualityLinter.Lint(definition.Preparation);
         await Assert.That(advisories).IsEmpty();
 
-        var localization = new DefinitionLocalization(definition);
+        var localization = definition.Preparation.Localization;
         await Assert.That(localization.Locales).Contains("en");
         await Assert.That(localization.Locales).Contains("ar");
 

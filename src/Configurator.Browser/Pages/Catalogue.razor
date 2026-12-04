@@ -246,7 +246,7 @@
             .Select(choice =>
             {
                 string publisher = choice.Local?.Publisher ?? choice.Directory?.Publisher ?? string.Empty;
-                IReadOnlyList<string> outputs = choice.Local?.Artifacts.Select(artifact => artifact.FileName).ToArray()
+                IReadOnlyList<string> outputs = choice.Local?.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray()
                     ?? choice.Directory?.OutputNames ?? [];
                 StoreProjectDetailsDialog.SourceLink[] links = choice.Sources
                     .Select(s => new StoreProjectDetailsDialog.SourceLink(
@@ -353,7 +353,7 @@
                 CatalogueDefinition? primary = local.Length == 1 ? local[0] : candidates.Length == 1 ? candidates[0] : null;
                 CatalogueDefinition lead = primary ?? candidates[0];
                 string? description = lead.Sources.FirstOrDefault()?.Description;
-                IReadOnlyList<string> outputNames = lead.Local?.Artifacts.Select(artifact => artifact.FileName).ToArray()
+                IReadOnlyList<string> outputNames = lead.Local?.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray()
                     ?? lead.Directory?.OutputNames ?? [];
                 return new CatalogueProject(group.Key, lead.Title, description, outputNames, primary, candidates);
             }).ToArray();

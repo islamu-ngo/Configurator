@@ -100,7 +100,7 @@ public sealed class DefinitionDocumentSession : IDisposable
         _form = form;
         Representation = representation;
         InputRevision = form.InputRevision;
-        DefinitionDigest = form.Definition.Digest;
+        ViewIdentity = form.ViewIdentity;
         PrivacyGeneration = privacyGeneration;
         Privacy = form.SessionPrivacy;
         if (representation == DefinitionDocumentRepresentation.Environment)
@@ -120,7 +120,7 @@ public sealed class DefinitionDocumentSession : IDisposable
         && _form.DocumentIsCurrent(this);
     public DefinitionDocumentRepresentation Representation { get; }
     public long InputRevision { get; }
-    public Configurator.Core.ArtifactDigest DefinitionDigest { get; }
+    internal string ViewIdentity { get; }
     public IReadOnlyList<DefinitionDocumentCoverage> Coverage { get; }
     public DefinitionEditableProjection? EnvironmentScope { get; }
 

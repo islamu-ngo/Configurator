@@ -52,7 +52,7 @@
                     <dt>@T("Revision")</dt><dd><bdi dir="ltr">@_definition.Revision</bdi></dd>
                     <dt>@T("Digest")</dt><dd><code dir="ltr">@_definition.Digest.Value</code></dd>
                     <dt>@T("ApplicationVersions")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.ApplicationVersions)</bdi></dd>
-                    <dt>@T("Locales")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.Locales)</bdi></dd>
+                    <dt>@T("Locales")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.Preparation.Locales)</bdi></dd>
                     @if (_storeProject is not null)
                     {
                         <dt>@T("License")</dt><dd><bdi dir="ltr">@_storeProject.License</bdi></dd>
@@ -173,7 +173,7 @@
             <section class="explore-page__artifacts" aria-labelledby="explore-artifacts-heading">
                 <h2 id="explore-artifacts-heading">@T("ExploreArtifactsHeading")</h2>
                 <ul>
-                    @foreach (ArtifactDefinition artifact in _definition.Artifacts)
+                    @foreach (ArtifactDefinition artifact in _definition.Preparation.Artifacts)
                     {
                         <li data-explore-artifact="@artifact.Id">
                             <strong><bdi dir="ltr">@artifact.FileName</bdi></strong> · <bdi dir="ltr">@artifact.Format.ToToken()</bdi> · <bdi dir="ltr">@artifact.ApplySemantics.ToToken()</bdi>
@@ -267,10 +267,10 @@
 
     private static IReadOnlyList<ExploreSectionGroup> BuildSections(Definition definition)
     {
-        if (definition.Presentation is not { Sections.Count: > 0 } presentation)
-            return [new ExploreSectionGroup("settings", definition.Title, null, definition.Fields)];
+        if (definition.Preparation.Presentation is not { Sections.Count: > 0 } presentation)
+            return [new ExploreSectionGroup("settings", definition.Title, null, definition.Preparation.Fields)];
 
-        var fieldsByPointer = definition.Fields.ToDictionary(f => "/" + f.Name, StringComparer.Ordinal);
+        var fieldsByPointer = definition.Preparation.Fields.ToDictionary(f => "/" + f.Name, StringComparer.Ordinal);
         var covered = new HashSet<string>(StringComparer.Ordinal);
         var groups = new List<ExploreSectionGroup>(presentation.Sections.Count);
 
@@ -286,7 +286,7 @@
                 groups.Add(new ExploreSectionGroup(section.Id, section.Title, section.Description, fields));
         }
 
-        FieldDefinition[] remaining = definition.Fields.Where(f => !covered.Contains(f.Id)).ToArray();
+        FieldDefinition[] remaining = definition.Preparation.Fields.Where(f => !covered.Contains(f.Id)).ToArray();
         if (remaining.Length > 0)
             groups.Add(new ExploreSectionGroup("other", definition.Title, null, remaining));
 

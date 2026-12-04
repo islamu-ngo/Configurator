@@ -112,7 +112,7 @@ public static class ProfilePayloadCodec
             using JsonDocument document = JsonDocument.Parse(payload, DocumentOptions);
             JsonElement answers = document.RootElement.GetProperty("answers");
             JsonElement values = answers.GetProperty("values");
-            if (roots.Any(root => !profile.Definition.Configuration.Properties.ContainsKey(root) &&
+            if (roots.Any(root => !profile.Definition.Preparation.Configuration.Properties.ContainsKey(root) &&
                 !values.TryGetProperty(root, out _)))
                 throw new ProfileException(ProfileFailureCode.InvalidPayload);
             var omissions = new HashSet<DefinitionPath>();
@@ -121,7 +121,7 @@ public static class ProfilePayloadCodec
                     omissions.Add(DefinitionPath.Parse(item.GetString()!));
             if (retireAll)
             {
-                roots.UnionWith(profile.Definition.Configuration.Properties.Keys);
+                roots.UnionWith(profile.Definition.Preparation.Configuration.Properties.Keys);
                 roots.UnionWith(values.EnumerateObject().Select(property => property.Name));
                 roots.UnionWith(omissions.Where(path => path.Segments.Count != 0).Select(path => path.Segments[0]));
             }

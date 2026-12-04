@@ -232,8 +232,8 @@ public sealed class DesktopLocalSelectionTests
         using var shell = DesktopTestContext.Root();
         shell.Loader.DefinitionPath = path;
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-        await Assert.That(shell.Workspace.Form!.Definition.ApplicationId).IsEqualTo("local.service");
-        var digest = shell.Workspace.Form.Definition.Digest;
+        await Assert.That(shell.Workspace.Profiles!.Target.ApplicationId).IsEqualTo("local.service");
+        var digest = shell.Workspace.Profiles!.Target.Digest;
         string yamlPath = Path.Combine(directory.Path, "source.yaml");
         await File.WriteAllTextAsync(yamlPath, """
             $schema: urn:islamu:configurator:authoring:v0.0.1
@@ -261,7 +261,7 @@ public sealed class DesktopLocalSelectionTests
             """);
         shell.Loader.DefinitionPath = yamlPath;
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-        await Assert.That(shell.Workspace.Form!.Definition.Digest).IsEqualTo(digest);
+        await Assert.That(shell.Workspace.Profiles!.Target.Digest).IsEqualTo(digest);
         await shell.Publisher.PrepareAsync();
         var form = shell.Workspace.Form;
         var preparation = shell.Publisher.Preparation;
@@ -297,11 +297,11 @@ public sealed class DesktopLocalSelectionTests
         shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
         Task<bool> pending = shell.Loader.SelectDefinitionAsync();
         shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2));
-        var replacement = shell.Workspace.Form!.Definition.Digest;
+        var replacement = shell.Workspace.Profiles!.Target.Digest;
         string status = shell.Status;
         selected.SetResult(new Uri(path));
         await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
-        await Assert.That(shell.Workspace.Form!.Definition.Digest).IsEqualTo(replacement);
+        await Assert.That(shell.Workspace.Profiles!.Target.Digest).IsEqualTo(replacement);
         await Assert.That(shell.Status).IsEqualTo(status);
     }
 

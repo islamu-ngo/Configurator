@@ -12,7 +12,7 @@ public sealed class DefinitionContextImportTests
     {
         Definition definition = DefinitionFixture.Parse();
         var captured = new AnswerSnapshot(9, new Dictionary<string, JsonElement>());
-        using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, "config",
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, "config",
             """{"name":"hello"}"""u8.ToArray(), context: captured);
         DefinitionImportResult result = assessment.AssessAutofill(new(10, new Dictionary<string, JsonElement>()));
         await Assert.That(result.Succeeded).IsFalse();
@@ -25,7 +25,7 @@ public sealed class DefinitionContextImportTests
     {
         Definition definition = DefinitionFixture.Parse(Source);
         AnswerSnapshot current = Answers("worker");
-        DefinitionImportResult result = DefinitionImport.Assess(definition, "environment",
+        DefinitionImportResult result = DefinitionImport.Assess(definition.Preparation, "environment",
             "WORKER=hello\n"u8.ToArray(), current);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Answers!.Values["worker"].GetString()).IsEqualTo("hello");
@@ -37,7 +37,7 @@ public sealed class DefinitionContextImportTests
     public async Task AnInactiveMemberCannotBeRevivedByImportedEnvironmentContent()
     {
         Definition definition = DefinitionFixture.Parse(Source);
-        DefinitionImportResult result = DefinitionImport.Assess(definition, "environment",
+        DefinitionImportResult result = DefinitionImport.Assess(definition.Preparation, "environment",
             "WORKER=hello\nDASHBOARD=synthetic-other-recipient\n"u8.ToArray(), Answers("worker"));
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Answers).IsNull();
@@ -63,13 +63,13 @@ public sealed class DefinitionContextImportTests
             source["outputs"]!["service.env"]!["environmentDialect"] = dialect;
             Definition definition = DefinitionFixture.Parse(source.ToJsonString());
             var current = new AnswerSnapshot(9, new Dictionary<string, JsonElement>());
-            DefinitionImportResult literal = DefinitionImport.Assess(definition, "environment", Encoding.UTF8.GetBytes(text), current);
+            DefinitionImportResult literal = DefinitionImport.Assess(definition.Preparation, "environment", Encoding.UTF8.GetBytes(text), current);
             await Assert.That(literal.Succeeded).IsTrue();
             await Assert.That(literal.Answers!.Values["service.name"].GetString()).IsEqualTo(expected);
-            DefinitionImportResult empty = DefinitionImport.Assess(definition, "environment", "VALUE=\n"u8.ToArray(), current);
+            DefinitionImportResult empty = DefinitionImport.Assess(definition.Preparation, "environment", "VALUE=\n"u8.ToArray(), current);
             await Assert.That(empty.Succeeded).IsTrue();
             await Assert.That(empty.Answers!.Values["service.name"].GetString()).IsEqualTo("");
-            DefinitionImportResult absent = DefinitionImport.Assess(definition, "environment", "\n"u8.ToArray(), current);
+            DefinitionImportResult absent = DefinitionImport.Assess(definition.Preparation, "environment", "\n"u8.ToArray(), current);
             await Assert.That(absent.Succeeded).IsTrue();
             await Assert.That(absent.Answers!.Values.ContainsKey("service.name")).IsFalse();
         }
@@ -118,18 +118,18 @@ public sealed class DefinitionContextImportTests
             ["scope"] = JsonSerializer.SerializeToElement("worker"),
             ["task"] = JsonSerializer.SerializeToElement("environment")
         });
-        await Assert.That(DefinitionImport.GetCapability(definition, "worker").Code).IsEqualTo("context-required");
-        DefinitionImportResult accepted = DefinitionImport.Assess(definition, "worker", "VALUE=hello\n"u8.ToArray(), context);
+        await Assert.That(DefinitionImport.GetCapability(definition.Preparation, "worker").Code).IsEqualTo("context-required");
+        DefinitionImportResult accepted = DefinitionImport.Assess(definition.Preparation, "worker", "VALUE=hello\n"u8.ToArray(), context);
         await Assert.That(accepted.Succeeded).IsTrue();
         await Assert.That(accepted.Answers!.Values["scope"].GetString()).IsEqualTo("worker");
-        DefinitionImportResult refused = DefinitionImport.Assess(definition, "dashboard", "VALUE=hello\n"u8.ToArray(), context);
+        DefinitionImportResult refused = DefinitionImport.Assess(definition.Preparation, "dashboard", "VALUE=hello\n"u8.ToArray(), context);
         await Assert.That(refused.Succeeded).IsFalse();
         await Assert.That(refused.Code).IsEqualTo("context-artifact-ineligible");
-        await Assert.That(DefinitionImport.CaptureEditableScope(definition, "dashboard", context).IsSupported).IsFalse();
-        DefinitionImportResult manifestConflict = DefinitionImport.Assess(definition, "manifest",
+        await Assert.That(DefinitionImport.CaptureEditableScope(definition.Preparation, "dashboard", context).IsSupported).IsFalse();
+        DefinitionImportResult manifestConflict = DefinitionImport.Assess(definition.Preparation, "manifest",
             """{"name":"hello"}"""u8.ToArray(), context);
         await Assert.That(manifestConflict.Code).IsEqualTo("answer-conflict");
-        DefinitionImportResult manifest = DefinitionImport.Assess(definition, "manifest",
+        DefinitionImportResult manifest = DefinitionImport.Assess(definition.Preparation, "manifest",
             """{"name":"hello"}"""u8.ToArray(), context, new HashSet<string>(StringComparer.Ordinal) { "task" });
         await Assert.That(manifest.Succeeded).IsTrue();
         await Assert.That(manifest.Answers!.Values["task"].GetString()).IsEqualTo("manifest");

@@ -741,7 +741,7 @@ public sealed class PresentationModelTests
     [Test]
     public async Task FormInputNotificationObservesAcceptedRevision()
     {
-        using var form = new DefinitionFormModel(PublicDefinition());
+        using var form = new DefinitionFormModel(PublicDefinition().Preparation);
         var changed = new TaskCompletionSource<long>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         form.InputChanged += (_, _) => changed.TrySetResult(form.Snapshot().InputRevision);
@@ -839,7 +839,7 @@ public sealed class PresentationModelTests
     [Test]
     public async Task DynamicCanaryAppearsOnlyAsExplicitlyAcceptedPublicEditValue()
     {
-        using var form = new DefinitionFormModel(PublicDefinition());
+        using var form = new DefinitionFormModel(PublicDefinition().Preparation);
         string canary = $"{Guid.CreateVersion7():N}-{Guid.NewGuid():N}";
         await Assert.That(form.EditValue(["title"], canary)).IsTrue();
         await Assert.That(form.Snapshot().Values["title"].GetString()).IsEqualTo(canary);

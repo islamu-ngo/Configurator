@@ -35,8 +35,8 @@ public sealed class PresentationLocalizationTests
     {
         CultureInfo hostCulture = CultureInfo.CurrentCulture;
         CultureInfo hostUiCulture = CultureInfo.CurrentUICulture;
-        using var english = new DefinitionFormModel(DefinitionSecretOperationTests.Definition());
-        using var arabic = new DefinitionFormModel(DefinitionSecretOperationTests.Definition());
+        using var english = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation);
+        using var arabic = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation);
         string[] path = [english.Fields.Single().Definition.Id];
         english.SelectLocale("en");
         arabic.SelectLocale("ar");

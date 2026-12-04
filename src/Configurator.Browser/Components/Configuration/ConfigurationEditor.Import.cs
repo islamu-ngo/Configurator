@@ -56,7 +56,7 @@ public partial class ConfigurationEditor
         _statusCode = "import-cleared";
         RequestFocus(FocusTarget.Import);
     }
-    private void ClearComparison(DefinitionImportReport report)
+    private void ClearComparison(DefinitionImportFacts report)
     {
         if (ReferenceEquals(_form?.ImportComparison, report)) ClearComparison();
     }
@@ -64,7 +64,7 @@ public partial class ConfigurationEditor
     {
         if (generation == _generation) ClearComparison();
     }
-    private async Task AdoptComparison(DefinitionImportReport report)
+    private async Task AdoptComparison(DefinitionImportFacts report)
     {
         if (_importPending) return;
         var cancellation = new CancellationTokenSource();
@@ -86,7 +86,7 @@ public partial class ConfigurationEditor
             if (!_disposed) StateHasChanged();
         }
     }
-    private async Task AdoptComparisonAsync(DefinitionImportReport report, CancellationToken cancellationToken)
+    private async Task AdoptComparisonAsync(DefinitionImportFacts report, CancellationToken cancellationToken)
     {
         if (_disposed || !_ready || !ReferenceEquals(_form!.ImportComparison, report)) return;
         DefinitionFormModel form = _form!;

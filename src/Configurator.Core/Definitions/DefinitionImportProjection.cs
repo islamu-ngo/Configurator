@@ -34,7 +34,7 @@ internal sealed class DefinitionImportProjection
     }
 
     internal static async ValueTask<(DefinitionImportProjection? Projection, string Code)> CompileAsync(
-        Definition definition, string artifactId, DefinitionImportWork work, AnswerSnapshot? context = null)
+        PreparationDefinition definition, string artifactId, DefinitionImportWork work, AnswerSnapshot? context = null)
     {
         string code = "import-unsupported";
         ArtifactDefinition? artifact = definition.Artifacts.FirstOrDefault(item => item.Id == artifactId);
@@ -271,7 +271,7 @@ internal sealed class DefinitionImportProjection
         }
     }
 
-    internal async ValueTask<DefinitionImportEvidence> RecoverAsync(Definition definition, JsonElement input,
+    internal async ValueTask<DefinitionImportEvidence> RecoverAsync(PreparationDefinition definition, JsonElement input,
         DefinitionImportWork work, Func<DefinitionImportFinding, ValueTask> finding)
     {
         var assignments = new Dictionary<DefinitionPath, JsonElement>();
@@ -467,7 +467,7 @@ internal sealed class DefinitionImportProjection
         return JsonSerializer.SerializeToElement(root);
     }
 
-    internal static DefinitionImportSchemaLocation? SchemaLocation(Definition definition, DefinitionPath path)
+    internal static DefinitionImportSchemaLocation? SchemaLocation(PreparationDefinition definition, DefinitionPath path)
     {
         if (path.Segments.Count == 0) return null;
         FieldDefinition? field = definition.Fields.FirstOrDefault(candidate => candidate.Name == path.Segments[0]);

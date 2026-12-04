@@ -11,9 +11,9 @@ public sealed class BlindSecretCustodyTests
     public async Task BlindOpenKeepsRetainedValuesOutsideObservableAnswersAndOrdinaryOutput()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await Assert.That(await form.OpenProfileAsync(_ => Task.FromResult(profile))).IsTrue();
+        await Assert.That(await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile))).IsTrue();
 
         string observable = JsonSerializer.Serialize(new
         {
@@ -37,10 +37,10 @@ public sealed class BlindSecretCustodyTests
     public async Task DeliberateRestrictedOutputContainsRetainedSecretAndClearsCallbackCopy()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
-        await Assert.That((await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id)).Count).IsEqualTo(0);
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
+        await Assert.That((await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id)).Count).IsEqualTo(0);
         ReadOnlyMemory<byte> delivered = default;
         bool containedSecret = false;
 
@@ -63,10 +63,10 @@ public sealed class BlindSecretCustodyTests
     public async Task ExplicitOutputRetirementRejectsSaveAndAllowsFreshPreparation()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await Assert.That(await form.OpenProfileAsync(_ => Task.FromResult(profile))).IsTrue();
-        string artifactId = definition.Artifacts[0].Id;
+        await Assert.That(await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile))).IsTrue();
+        string artifactId = definition.Preparation.Artifacts[0].Id;
 
         var preparing = form.PrepareProfileOutputAsync(artifactId);
         form.DiscardPreparedProfileOutput();
@@ -83,10 +83,10 @@ public sealed class BlindSecretCustodyTests
     public async Task PublicEditRetiresPreparedOutputButKeepsRetainedSecretAvailableForNewPreparation()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
-        await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id);
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
+        await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id);
         form.EditValue(["name"], "edited-public");
         bool invoked = false;
         await Assert.That(await form.WriteProfileOutputToNativeSaveAsync((_, _) =>
@@ -95,7 +95,7 @@ public sealed class BlindSecretCustodyTests
             return ValueTask.CompletedTask;
         })).IsFalse();
         await Assert.That(invoked).IsFalse();
-        await Assert.That((await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id)).Count).IsEqualTo(0);
+        await Assert.That((await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id)).Count).IsEqualTo(0);
         await Assert.That(await form.WriteProfileOutputToNativeSaveAsync((bytes, _) =>
         {
             using JsonDocument document = JsonDocument.Parse(bytes);
@@ -110,9 +110,9 @@ public sealed class BlindSecretCustodyTests
     public async Task ConfirmedReplacementAndUndoCannotRestoreRetainedSlot()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
         await Assert.That(form.ReplaceRetainedProfileValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement("synthetic-replacement"), confirmed: false)).IsFalse();
         await Assert.That(form.ReplaceRetainedProfileValue(DefinitionPath.Parse("/password"),
@@ -122,17 +122,17 @@ public sealed class BlindSecretCustodyTests
         form.Undo();
         await Assert.That(form.Profile!.Slots.Single(slot => slot.Path == "/password").IsRetained).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
-        await Assert.That((await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id)).Count).IsGreaterThan(0);
+        await Assert.That((await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id)).Count).IsGreaterThan(0);
     }
 
     [Test]
     public async Task RetirementAfterSinkEntryDoesNotClaimToUndoItsPhysicalAction()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
-        await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id);
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
+        await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id);
         bool sinkEntered = false;
         ReadOnlyMemory<byte> delivered = default;
         bool current = await form.WriteProfileOutputToNativeSaveAsync((bytes, _) =>
@@ -153,9 +153,9 @@ public sealed class BlindSecretCustodyTests
     public async Task EditOrDisposeWhileUnlockIsPendingRejectsAndDisposesLateOwner(bool dispose)
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         var completion = new TaskCompletionSource<UnlockedProfile>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<bool> opening = form.OpenProfileAsync(_ => completion.Task);
+        Task<bool> opening = new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => completion.Task);
         if (dispose) form.Dispose();
         else form.EditValue(["name"], "newer-edit");
         UnlockedProfile late = Profile(definition);
@@ -169,9 +169,10 @@ public sealed class BlindSecretCustodyTests
     [Arguments(DefinitionSessionPrivacy.BrowserSecretsEnabled)]
     public async Task BrowserPresentationNeverObtainsNativeRetainedOwner(DefinitionSessionPrivacy privacy)
     {
-        using var form = new DefinitionFormModel(Definition(), privacy);
+        Definition definition = Definition();
+        using var form = new DefinitionFormModel(definition.Preparation, privacy);
         bool invoked = false;
-        await Assert.That(await form.OpenProfileAsync(_ =>
+        await Assert.That(await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ =>
         {
             invoked = true;
             throw new InvalidOperationException("native-owner-must-not-enter-browser-presentation");
@@ -183,10 +184,10 @@ public sealed class BlindSecretCustodyTests
     public async Task ClearingPrivateStateRetiresBlindOwnerAndPendingOutput()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
-        await form.PrepareProfileOutputAsync(definition.Artifacts[0].Id);
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
+        await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id);
         form.ClearPrivateState();
         await Assert.That(form.Profile).IsNull();
         await Assert.That(() => ProfileUpgradePlanner.Plan(profile, definition)).Throws<ObjectDisposedException>();
@@ -198,11 +199,11 @@ public sealed class BlindSecretCustodyTests
     public async Task OrdinaryImportCannotReplaceRetainedSecretWithoutConfirmation()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
         byte[] input = """{"name":"public-name","password":"synthetic-unconfirmed-import"}"""u8.ToArray();
-        DefinitionImportResult result = await form.ImportAsync(definition.Artifacts[0].Id,
+        DefinitionImportResult result = await form.ImportAsync(definition.Preparation.Artifacts[0].Id,
             _ => Task.FromResult<ReadOnlyMemory<byte>>(input));
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
@@ -214,9 +215,9 @@ public sealed class BlindSecretCustodyTests
     public async Task OrdinaryDocumentCannotReplaceRetainedSecretWithoutConfirmation()
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
         using DefinitionDocumentSession document = form.OpenDocument();
         byte[] input = AnswerSnapshotCodec.Serialize(new(0, new Dictionary<string, JsonElement>
         {
@@ -238,9 +239,9 @@ public sealed class BlindSecretCustodyTests
     public async Task InvalidationDuringSealingDiscardsAndClearsTheLateCiphertext(string action)
     {
         Definition definition = Definition();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
-        await form.OpenProfileAsync(_ => Task.FromResult(profile));
+        await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
         var codec = new GatedCodec();
         using var cancellation = new CancellationTokenSource();
         Task<ProfileSealedSnapshot?> sealing = form.SealProfileAsync(codec,

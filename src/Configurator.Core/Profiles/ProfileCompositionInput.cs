@@ -145,7 +145,7 @@ public sealed class ProfileCompositionInput : IDisposable
     internal byte[] CreateSealingPayload(Guid newSnapshotId, CancellationToken cancellationToken)
     {
         using Evaluation evaluation = Evaluate(cancellationToken);
-        DefinitionValidationResult validation = DefinitionValidator.Validate(Target, evaluation.Answers, cancellationToken);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(Target.Preparation, evaluation.Answers, cancellationToken);
         if (!validation.IsReady) throw new DefinitionException("profile-not-ready");
         var buffer = new ArrayBufferWriter<byte>();
         try
@@ -237,8 +237,8 @@ public sealed class ProfileCompositionInput : IDisposable
                     cancellationToken.ThrowIfCancellationRequested();
                     JsonElement? supplied = _answers.Values.TryGetValue(name, out JsonElement current) ? current : null;
                     JsonElement? old = (eligible is null || eligible.Contains(name)) &&
-                        _profile.Definition.Configuration.Properties.TryGetValue(name, out DefinitionNode? source) &&
-                        Target.Configuration.Properties.TryGetValue(name, out DefinitionNode? target) &&
+                        _profile.Definition.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? source) &&
+                        Target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? target) &&
                         Fixed(source) && Fixed(target) && retained.TryGetProperty(name, out JsonElement value) ? value : null;
                     combinedWriter.Write(name, old, supplied, DefinitionPath.FromSegments([name]));
                 }
@@ -283,7 +283,7 @@ public sealed class ProfileCompositionInput : IDisposable
 
     private bool IsFixedTargetPath(DefinitionPath path)
     {
-        DefinitionNode node = Target.Configuration;
+        DefinitionNode node = Target.Preparation.Configuration;
         foreach (string segment in path.Segments)
         {
             if (node.Variants.Count != 0 || !node.Properties.TryGetValue(segment, out DefinitionNode? child)) return false;

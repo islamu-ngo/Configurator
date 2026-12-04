@@ -78,18 +78,18 @@ public sealed class DefinitionDisplayTextTests
              "outputs":{"settings.json":{"format":"json"}}}
             """);
 
-        FieldDefinition untitled = definition.Fields.Single(field => field.Name == "SCREAMING_SNAKE_CASE");
+        FieldDefinition untitled = definition.Preparation.Fields.Single(field => field.Name == "SCREAMING_SNAKE_CASE");
         await Assert.That(untitled.Title).IsEqualTo("Screaming Snake Case");
         await Assert.That(untitled.DisplayTitle).IsEqualTo("Screaming Snake Case");
         await Assert.That(untitled.TechnicalName).IsEqualTo("SCREAMING_SNAKE_CASE");
         await Assert.That(untitled.HasExplicitTitle).IsFalse();
 
-        FieldDefinition titled = definition.Fields.Single(field => field.Name == "EXPLICIT_KEY");
+        FieldDefinition titled = definition.Preparation.Fields.Single(field => field.Name == "EXPLICIT_KEY");
         await Assert.That(titled.Title).IsEqualTo("Hand written");
         await Assert.That(titled.TechnicalName).IsEqualTo("EXPLICIT_KEY");
         await Assert.That(titled.HasExplicitTitle).IsTrue();
 
-        FieldDefinition nested = definition.Fields.Single(field => field.Name == "connection").Properties.Single();
+        FieldDefinition nested = definition.Preparation.Fields.Single(field => field.Name == "connection").Properties.Single();
         await Assert.That(nested.Title).IsEqualTo("Max Connections Per Host");
         await Assert.That(nested.TechnicalName).IsEqualTo("maxConnectionsPerHost");
     }
@@ -107,7 +107,7 @@ public sealed class DefinitionDisplayTextTests
              "outputs":{"settings.json":{"format":"json"}}}
             """);
 
-        IReadOnlyList<DefinitionChoice> choices = definition.Fields.Single().OptionMetadata;
+        IReadOnlyList<DefinitionChoice> choices = definition.Preparation.Fields.Single().OptionMetadata;
         await Assert.That(choices.Select(choice => choice.DisplayLabel).ToArray())
             .IsEquivalentTo(ChoiceLabels, CollectionOrdering.Matching);
         await Assert.That(choices.Select(choice => choice.WireToken).ToArray())

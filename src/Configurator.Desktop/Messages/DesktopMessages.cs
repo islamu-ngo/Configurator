@@ -19,7 +19,7 @@ public sealed record OperationRequestedMessage(string Kind, Action<DesktopOperat
 
 internal sealed record AdmissionRequestedMessage(Action<DesktopOperation?> Reply, CancellationToken CancellationToken);
 internal sealed record WorkspaceReplacementRequestedMessage(
-    DesktopOperation Operation, DefinitionFormModel Candidate, DefinitionFormModel? ExpectedForm,
+    DesktopOperation Operation, Configurator.Core.Definitions.Definition Release, DefinitionFormModel Candidate, DefinitionFormModel? ExpectedForm,
     long ExpectedRevision, bool Interactive, Action<Task<bool>> Reply, Func<bool>? IsSourceCurrent = null);
 
 /// <summary>Owns physical settlement independently of owner-context adoption and UI release.</summary>

@@ -171,7 +171,7 @@ public sealed class MainWindowBindingTests
                 Dispatcher.UIThread.RunJobs();
                 return (initialCount, filteredCount,
                     stage: shell.Navigation.Stage,
-                    familyId: shell.Workspace.Form?.Definition.FamilyId);
+                    familyId: shell.Workspace.Profiles?.Target.FamilyId);
             }
             finally { window.Close(); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));

@@ -195,7 +195,8 @@ public sealed class DefinitionFormatValidatorTests
         string[] expected =
         [
             "bcp47-language-tag", "byte-size", "cidr", "cron-5", "duration", "email-address", "env-key",
-            "hostname", "http-url", "https-url", "ip-address", "ipv4", "ipv6", "iso3166-alpha2", "oci-image",
+            "hostname", "http-url", "https-url", "iana-timezone", "ip-address", "ipv4", "ipv6",
+            "iso-date", "iso-datetime", "iso3166-alpha2", "oci-image",
             "origin", "relative-path", "semver", "sha256-hex", "slug", "unix-path", "uri", "uuid"
         ];
         await Assert.That(DefinitionFormatValidator.Formats.Order(StringComparer.Ordinal).ToArray())
@@ -225,15 +226,14 @@ public sealed class DefinitionFormatValidatorTests
     {
         Definition definition = Compile(Field("""{"type":"string","format":"https-url","x-configurator":{"sensitivity":"public"}}"""));
         const string invalid = "http://plain.example";
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, Answers("""{"endpoint":"http://plain.example"}"""));
-        DefinitionValidationResult valid = DefinitionValidator.Validate(definition, Answers("""{"endpoint":"https://plain.example"}"""));
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, Answers("""{"endpoint":"http://plain.example"}"""));
+        DefinitionValidationResult valid = DefinitionValidator.Validate(definition.Preparation, Answers("""{"endpoint":"https://plain.example"}"""));
 
         await Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code)).Contains("format-invalid");
         await Assert.That(string.Join("|", result.Diagnostics.Select(diagnostic => diagnostic.ToString()))).DoesNotContain(invalid);
         await Assert.That(valid.Diagnostics.Any(diagnostic => diagnostic.Code == "format-invalid")).IsFalse();
     }
 
-    [Test]
     [Test]
     [Arguments("iso-date", "schema.isoDate", "2024-02-29", "2023-02-29")]
     [Arguments("iso-datetime", "schema.isoDateTime", "2024-02-29T00:00:00Z", "2024-02-29T00:00:00z")]
@@ -245,7 +245,7 @@ public sealed class DefinitionFormatValidatorTests
         Definition direct = DefinitionCodec.ParseJson(compiled.CanonicalBytes);
         foreach (Definition definition in new[] { compiled, direct })
         {
-            await Assert.That(definition.RequiredCapabilities).Contains(capability);
+            await Assert.That(definition.Preparation.RequiredCapabilities).Contains(capability);
             await Assert.That(Validate(definition, valid).IsReady).IsTrue();
             await Assert.That(Validate(definition, invalid).Diagnostics.Select(item => item.Code)).Contains("format-invalid");
         }
@@ -263,9 +263,10 @@ public sealed class DefinitionFormatValidatorTests
             .IsEqualTo("format-unsupported");
 
         static DefinitionValidationResult Validate(Definition definition, string value) =>
-            DefinitionValidator.Validate(definition, Answers(new JsonObject { ["endpoint"] = value }.ToJsonString()));
+            DefinitionValidator.Validate(definition.Preparation, Answers(new JsonObject { ["endpoint"] = value }.ToJsonString()));
     }
 
+    [Test]
     [Arguments("uri", """{"allowedSchemes":["Ftp","file"],"noTrailingSlash":true}""", "FTP://ftp.example:21/a%2F?q=/#/", true)]
     [Arguments("uri", """{"allowedSchemes":["ftp"],"noTrailingSlash":true}""", "ftp://[::1]:65535?x=/", true)]
     [Arguments("uri", """{"allowedSchemes":["ftp"]}""", "ftp://[::1]:65536/x", false)]
@@ -297,7 +298,7 @@ public sealed class DefinitionFormatValidatorTests
         Definition direct = DefinitionCodec.ParseJson(compiled.CanonicalBytes);
         foreach (Definition definition in new[] { compiled, direct })
         {
-            DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+            DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
                 Answers(new JsonObject { ["endpoint"] = value }.ToJsonString()));
             await Assert.That(result.IsReady).IsEqualTo(expected);
             await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "format-invalid")).IsEqualTo(!expected);
@@ -318,14 +319,14 @@ public sealed class DefinitionFormatValidatorTests
                 {"type":"string","format":"uri","x-configurator":{"startsWith":"ID:X.","endsWith":"-01","urlOptions":{"allowedSchemes":["ID"],"allowNoHost":true}}}
                 """));
             foreach ((string value, bool expected) in new[] { ("ID:X.item-01", true), ("id:X.item-01", false), ("ID:X.item-02", false) })
-                await Assert.That(DefinitionValidator.Validate(definition,
+                await Assert.That(DefinitionValidator.Validate(definition.Preparation,
                     Answers(new JsonObject { ["endpoint"] = value }.ToJsonString())).IsReady).IsEqualTo(expected);
 
             Definition unicode = Compile(Field("""
                 {"type":"string","x-configurator":{"startsWith":"é","endsWith":"🙂"}}
                 """));
-            await Assert.That(DefinitionValidator.Validate(unicode, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsTrue();
-            await Assert.That(DefinitionValidator.Validate(unicode, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsFalse();
+            await Assert.That(DefinitionValidator.Validate(unicode.Preparation, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsTrue();
+            await Assert.That(DefinitionValidator.Validate(unicode.Preparation, Answers("""{"endpoint":"é-text🙂"}""")).IsReady).IsFalse();
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }
@@ -357,7 +358,7 @@ public sealed class DefinitionFormatValidatorTests
         await Assert.That(Failure(() => Compile(Field(affixField)))).IsEqualTo(affixCount == 65 ? "constraint-invalid" : null);
         await Assert.That(Failure(() => Compile(Field(urlField)))).IsEqualTo(schemeCount == 17 ? "constraint-invalid" : null);
         if (admitted)
-            await Assert.That(DefinitionValidator.Validate(Compile(Field(affixField)),
+            await Assert.That(DefinitionValidator.Validate(Compile(Field(affixField)).Preparation,
                 Answers(new JsonObject { ["endpoint"] = affix }.ToJsonString())).IsReady).IsTrue();
     }
 
@@ -405,14 +406,14 @@ public sealed class DefinitionFormatValidatorTests
             {"type":"integer","minimum":1,"x-configurator":{"sensitivity":"public","placeholder":"30",
               "defaultText":"Target uses 30 seconds when omitted","units":"seconds"}}
             """));
-        FieldDefinition field = definition.Fields.Single();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, Answers("{}"));
+        FieldDefinition field = definition.Preparation.Fields.Single();
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, Answers("{}"));
 
         await Assert.That(field.PresentationMetadata.Placeholder).IsEqualTo("30");
         await Assert.That(field.PresentationMetadata.DefaultText).IsEqualTo("Target uses 30 seconds when omitted");
         await Assert.That(field.Default).IsNull();
         await Assert.That(field.InitialValue).IsNull();
-        DefinitionArtifactResult artifact = DefinitionArtifactComposer.Compose(definition, definition.Artifacts.Single().Id, Answers("{}"));
+        DefinitionArtifactResult artifact = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts.Single().Id, Answers("{}"));
         await Assert.That(result.IsReady).IsTrue();
         await Assert.That(artifact.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(artifact.Artifact!.Bytes.Span)).IsEqualTo("{}");

@@ -22,7 +22,7 @@ public sealed class TerminalOfflineWorkflowTests
                "additionalProperties":{"type":["integer","null"],"x-configurator":{"sensitivity":"public"}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """));
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
         var root = editor.Slots.Single(slot => slot.FullPath.Length == 0);
         foreach ((string key, string text) in new[] { ("a/b", "7"), ("a~b", "30"), ("0", "0") })
@@ -56,7 +56,7 @@ public sealed class TerminalOfflineWorkflowTests
                 "properties":{"options":{"type":"object","maxProperties":2,"additionalProperties":{"type":"integer"}}}}}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
         var root = editor.Slots.Single(slot => slot.FullPath.Length == 0);
         await Assert.That(TerminalFieldEditor.AddMapEntry(root, "0")).IsTrue();
@@ -94,7 +94,7 @@ public sealed class TerminalOfflineWorkflowTests
                "additionalProperties":false}]},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
         await Assert.That(form.SelectVariant(DefinitionPath.FromSegments([]), 0)).IsTrue();
         var map = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["entries"]));
@@ -122,7 +122,7 @@ public sealed class TerminalOfflineWorkflowTests
              "project":{"id":"root-admission","name":"Root admission"},"applicationVersions":["1"],
              "configuration":{{{{schema}}}},"outputs":{"config.json":{"id":"config","format":"json"}}}
             """));
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
         await Assert.That(editor.Slots[0].FullPath).IsEmpty();
         await Assert.That(form.Fields).IsEmpty();
@@ -133,7 +133,7 @@ public sealed class TerminalOfflineWorkflowTests
     [Test]
     public async Task DocumentAdoptionUpdatesExistingOrdinaryTerminalSlots()
     {
-        using var form = new DefinitionFormModel(TypedDefinition());
+        using var form = new DefinitionFormModel(TypedDefinition().Preparation);
         var editor = new TerminalFieldEditor(form);
         TerminalFieldEditor.Slot slot = editor.Slots.Single(item => item.FullPath.SequenceEqual(["choice"]));
         using var document = form.OpenDocument();
@@ -149,7 +149,7 @@ public sealed class TerminalOfflineWorkflowTests
     [NotInParallel]
     public async Task NativeButtonsEditTypedMapNullAndBranchesWithoutLocaleAnswerChanges()
     {
-        using var form = new DefinitionFormModel(TypedDefinition());
+        using var form = new DefinitionFormModel(TypedDefinition().Preparation);
         form.SetAllSectionsExpanded(true);
         using var harness = new ExperienceHarness(form, initialize: true);
         void Click(string key) => harness.Window.SubViews.OfType<global::Terminal.Gui.Views.Button>()
@@ -189,7 +189,7 @@ public sealed class TerminalOfflineWorkflowTests
     [Test]
     public async Task TypedMapAndEqualLabelChoicesKeepLiteralKeysAndExactValues()
     {
-        using var form = new DefinitionFormModel(TypedDefinition());
+        using var form = new DefinitionFormModel(TypedDefinition().Preparation);
         form.SetAllSectionsExpanded(true);
         var editor = new TerminalFieldEditor(form);
         var choice = editor.Slots.Single(slot => slot.Input.Definition.Id == "choice");
@@ -220,7 +220,7 @@ public sealed class TerminalOfflineWorkflowTests
     [Test]
     public async Task BranchNavigationUsesOnlySelectedChildrenAndNullRemainsPresent()
     {
-        using var form = new DefinitionFormModel(TypedDefinition());
+        using var form = new DefinitionFormModel(TypedDefinition().Preparation);
         form.SetAllSectionsExpanded(true);
         var editor = new TerminalFieldEditor(form);
         form.SelectVariant(["provider"], 0);
@@ -442,7 +442,7 @@ public sealed class TerminalOfflineWorkflowTests
         JsonObject source = JsonNode.Parse(TerminalDefinitionFixture.Json)!.AsObject();
         source.Remove("presentation");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(
-            Encoding.UTF8.GetBytes(source.ToJsonString())));
+            Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["name"], "sample");
         form.EditValue(["token"], "privateValue");
         using var harness = new ExperienceHarness(form);
@@ -469,7 +469,7 @@ public sealed class TerminalOfflineWorkflowTests
              "properties":{"child.with.dot":{"title":"Child","type":"string",
                "x-configurator":{"sensitivity":"public","detail":"basic"}}}}
             """);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["name"], "sample");
         form.EditValue(["token"], "privateValue");
         form.SupplyObject(["literal.root.field"]);
@@ -536,7 +536,7 @@ public sealed class TerminalOfflineWorkflowTests
             var definition = new TerminalDefinitionSelection(path).Load();
             await Assert.That(definition.ApplicationId).IsEqualTo("local.service");
             await Assert.That(definition.EntryPoints[0]).IsEqualTo("setup");
-            await Assert.That(definition.Locales[0]).IsEqualTo("en");
+            await Assert.That(definition.Preparation.Locales[0]).IsEqualTo("en");
             var selected = new TerminalDefinitionSelection(directory, definition.FamilyId, "1.0").Load();
             await Assert.That(selected.Digest).IsEqualTo(definition.Digest);
             string yamlPath = Path.Combine(directory, "source.yaml");
@@ -565,9 +565,9 @@ public sealed class TerminalOfflineWorkflowTests
                     format: json
                 """);
             await Assert.That(new TerminalDefinitionSelection(yamlPath).Load().Digest).IsEqualTo(definition.Digest);
-            using var form = new DefinitionFormModel(definition);
+            using var form = new DefinitionFormModel(definition.Preparation);
             using var artifact = Configurator.Core.Artifacts.DefinitionArtifactComposer.Compose(
-                definition, definition.Artifacts[0].Id, form.Snapshot()).Artifact;
+                definition.Preparation, definition.Preparation.Artifacts[0].Id, form.Snapshot()).Artifact;
             await Assert.That(artifact).IsNotNull();
             await Assert.That(System.Text.Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo("""{"HOST":"example.test"}""");
             await Assert.That(artifact!.Sensitivity).IsEqualTo(Configurator.Core.ArtifactSensitivity.Restricted);
@@ -593,7 +593,7 @@ public sealed class TerminalOfflineWorkflowTests
                {"id":"guided","title":"Get started","sections":["settings"]},
                {"id":"complete","title":"All settings","sections":["settings"]}]}
             """);
-        var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["name"], "sample");
         form.EditValue(["token"], "privateValue");
         form.SupplyObject(["profile"]);

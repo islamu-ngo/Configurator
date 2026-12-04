@@ -26,7 +26,7 @@ internal static class DefinitionValidationSession
 {
     private static readonly IReadOnlySet<string> EmptyUnknownSet = new HashSet<string>(0, StringComparer.Ordinal);
 
-    internal static ValueTask<DefinitionValidationResult> RunAsync(Definition definition, AnswerSnapshot answers,
+    internal static ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, AnswerSnapshot answers,
         bool draft, CancellationToken cancellationToken, DefinitionImportEvidence? observations = null,
         DefinitionImportWork? work = null, Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null,
         DefinitionConfigurationContext? scopeObservation = null, CompositionBudget? sharedBudget = null,
@@ -37,7 +37,7 @@ internal static class DefinitionValidationSession
             observations, work, diagnosticObserved, scopeObservation, sharedBudget, yieldGate);
     }
 
-    internal static async ValueTask<DefinitionValidationResult> RunAsync(Definition definition, DefinitionEvaluationInput answers,
+    internal static async ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, DefinitionEvaluationInput answers,
         bool draft, CancellationToken cancellationToken, DefinitionImportEvidence? observations = null,
         DefinitionImportWork? work = null, Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null,
         DefinitionConfigurationContext? scopeObservation = null, CompositionBudget? sharedBudget = null,

@@ -119,7 +119,7 @@ internal sealed class DefinitionFormIndex
         }
     }
 
-    internal DefinitionFormIndex(Definition definition, IReadOnlyList<DefinitionFormSection> sections,
+    internal DefinitionFormIndex(string viewIdentity, PreparationDefinition definition, IReadOnlyList<DefinitionFormSection> sections,
         IReadOnlyList<DefinitionFormExperience> experiences)
     {
         Root = new Node(definition.Configuration, schemaPath: "/configuration");
@@ -132,7 +132,7 @@ internal sealed class DefinitionFormIndex
         FieldNames = definition.Fields.ToDictionary(field => field.Id, field => field.Name, StringComparer.Ordinal);
         FieldIdsByName = definition.Fields.ToDictionary(field => field.Name, field => field.Id, StringComparer.Ordinal);
         RootIdentities = definition.Fields.ToDictionary(field => field.Id,
-            field => "field-" + definition.FamilyId.ToString("N") + "-" +
+            field => "field-" + viewIdentity + "-" +
                 Convert.ToHexString(Encoding.UTF8.GetBytes(field.Id)), StringComparer.Ordinal);
         RootPathKeys = definition.Fields.ToDictionary(field => field.Id,
             field => DefinitionPath.FromSegments([field.Id]), StringComparer.Ordinal);

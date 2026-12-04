@@ -98,11 +98,11 @@
 
 @code {
     [Parameter, EditorRequired] public DefinitionFormModel Form { get; set; } = null!;
-    [Parameter] public EventCallback<DefinitionImportReport> FillFields { get; set; }
-    [Parameter] public EventCallback<DefinitionImportReport> Clear { get; set; }
+    [Parameter] public EventCallback<DefinitionImportFacts> FillFields { get; set; }
+    [Parameter] public EventCallback<DefinitionImportFacts> Clear { get; set; }
     private const int PageSize = 50;
     private DefinitionFormModel? _observedForm;
-    private DefinitionImportReport? _observedReport;
+    private DefinitionImportFacts? _observedReport;
     private DefinitionImportFinding? _explainedFinding;
     private DefinitionImportSchemaExplanation? _explanation;
     private int _page;
@@ -146,7 +146,7 @@
         _explainedFinding = null;
         _explanation = null;
     }
-    private static int PageCount(DefinitionImportReport report) => Math.Max(1, (report.Findings.Count + PageSize - 1) / PageSize);
+    private static int PageCount(DefinitionImportFacts report) => Math.Max(1, (report.Findings.Count + PageSize - 1) / PageSize);
     private string FindingTitle(DefinitionImportFinding finding) => finding.Schema is { } schema
         ? Form.GetEditorPresentation([schema.FieldId])?.Title ?? Text("ImportDeclaredSetting") : Text("ImportFileStructure");
     private static bool Blocking(DefinitionImportFindingKind kind) => kind is

@@ -442,7 +442,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-start");
 #endif
-        Definition definition = form.Definition;
+        PreparationDefinition definition = form.Definition;
         AnswerSnapshot answers = form.Snapshot();
         string[] selection = selected ?? (bundle ? SelectedArtifactIds.ToArray() : [ArtifactId!]);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -659,7 +659,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         _preparedExportContext = null;
         long inputRevision = _preparedBundleInputRevision;
         string directory = OutputDirectory;
-        Definition definition = _form.Definition;
+        PreparationDefinition definition = _form.Definition;
         AnswerSnapshot answers = _form.Snapshot();
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-end");

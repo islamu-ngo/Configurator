@@ -14,6 +14,7 @@ internal sealed partial class TerminalWindow
 {
     internal IApplication ProbeApplication => _application;
     internal DefinitionFormModel ProbeForm => _operation.Form;
+    internal Definition ProbeRelease => _profiles?.Target ?? throw new InvalidOperationException("probe-release-required");
 
     internal void SelectProbeArtifact(string artifact) => _operation.ArtifactId = artifact;
 
@@ -108,8 +109,8 @@ internal sealed class TerminalPartialSaveProbe
         string? output = Environment.GetEnvironmentVariable("CONFIGURATOR_NATIVE_PROBE_OUTPUT");
         Definition expected = DefinitionCodec.ParseJson(NativePreparationFixture.CreatePartialSave());
         if (definition.Digest != expected.Digest
-            || !definition.Artifacts.Select(artifact => artifact.Id).SequenceEqual(ArtifactIds)
-            || !definition.Artifacts.Select(artifact => artifact.FileName).SequenceEqual(FileNames)
+            || !definition.Preparation.Artifacts.Select(artifact => artifact.Id).SequenceEqual(ArtifactIds)
+            || !definition.Preparation.Artifacts.Select(artifact => artifact.FileName).SequenceEqual(FileNames)
             || Directory.EnumerateFileSystemEntries(directory).Any()
             || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0
             || string.IsNullOrWhiteSpace(output) || !Path.IsPathFullyQualified(output))
@@ -174,7 +175,7 @@ internal sealed class TerminalPartialSaveProbe
             Task preparationReadyCycle = Task.CompletedTask;
             await UiAsync(window, () =>
             {
-                if (window.ProbeForm.Definition.Digest != _digest)
+                if (window.ProbeRelease.Digest != _digest)
                     throw new InvalidOperationException("partial-save-definition-changed");
                 if (locale is not ("en" or "ar") || !window.ProbeForm.SelectLocale(locale))
                     throw new InvalidOperationException("partial-save-locale-refused");

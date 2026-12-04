@@ -25,7 +25,7 @@ public sealed class DefinitionImportAssessmentTests
             source.Add(row);
         }
         byte[] input = Encoding.UTF8.GetBytes(new JsonObject { ["items"] = source }.ToJsonString());
-        using DefinitionImportAssessment synchronous = DefinitionImport.Inspect(definition, "config", input);
+        using DefinitionImportAssessment<DefinitionImportReport> synchronous = DefinitionImport.Inspect(definition, "config", input);
         // Three existing normalizations visit 8,402 JSON nodes; charged traversal has its own quantum.
         int previousYieldCount = 1 + 3 * (8402 / 1024) + synchronous.Report.WorkUnits / 1024
             + synchronous.Report.ValidationNodes / 256;
@@ -33,7 +33,7 @@ public sealed class DefinitionImportAssessmentTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int callbacks = 0;
-        Task<DefinitionImportAssessment> pending = DefinitionImport.InspectAsync(definition, "config", input, _ =>
+        Task<DefinitionImportAssessment<DefinitionImportReport>> pending = DefinitionImport.InspectAsync(definition, "config", input, _ =>
         {
             if (++callbacks != previousYieldCount + 1) return ValueTask.CompletedTask;
             entered.TrySetResult();
@@ -50,7 +50,7 @@ public sealed class DefinitionImportAssessmentTests
                     .Throws<OperationCanceledException>();
             else
             {
-                DefinitionImportAssessment assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+                DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
                 await Assert.That(JsonSerializer.Serialize(assessment.Report))
                     .IsEqualTo(JsonSerializer.Serialize(synchronous.Report));
                 DefinitionImportResult adopted = assessment.AssessAutofill(Empty());
@@ -85,11 +85,11 @@ public sealed class DefinitionImportAssessmentTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int callbacks = 0;
-        Task<DefinitionImportAssessment> pending = DefinitionImport.InspectAsync(definition, "config", input, Yield).AsTask();
+        Task<DefinitionImportAssessment<DefinitionImportReport>> pending = DefinitionImport.InspectAsync(definition, "config", input, Yield).AsTask();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         release.SetResult();
-        using DefinitionImportAssessment assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
-        using DefinitionImportAssessment synchronous = DefinitionImport.Inspect(definition, "config", input);
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        using DefinitionImportAssessment<DefinitionImportReport> synchronous = DefinitionImport.Inspect(definition, "config", input);
         await Assert.That(JsonSerializer.Serialize(assessment.Report)).IsEqualTo(JsonSerializer.Serialize(synchronous.Report));
         DefinitionImportResult result = await assessment.AssessAutofillAsync(Empty(), null, _ => ValueTask.CompletedTask);
         await Assert.That(result.Succeeded).IsTrue();
@@ -140,7 +140,7 @@ public sealed class DefinitionImportAssessmentTests
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int yields = 0;
         using var cancellation = new CancellationTokenSource();
-        Task<DefinitionImportAssessment> pending = DefinitionImport.InspectAsync(definition, "config", input,
+        Task<DefinitionImportAssessment<DefinitionImportReport>> pending = DefinitionImport.InspectAsync(definition, "config", input,
             Yield, cancellationToken: cancellation.Token).AsTask();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.That(pending.IsCompleted).IsFalse();
@@ -202,7 +202,7 @@ public sealed class DefinitionImportAssessmentTests
         Definition definition = Definition("""{"x":{"type":"integer"}}""",
             """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
         int yields = 0;
-        ValueTask<DefinitionImportAssessment> operation = DefinitionImport.InspectAsync(definition, "config",
+        ValueTask<DefinitionImportAssessment<DefinitionImportReport>> operation = DefinitionImport.InspectAsync(definition, "config",
             """{"x":7}"""u8.ToArray(), Yield);
         await Assert.That(operation.IsCompletedSuccessfully).IsTrue();
         using var assessment = await operation;
@@ -427,7 +427,7 @@ public sealed class DefinitionImportAssessmentTests
         await source.CopyToAsync(bytes);
         Definition definition = DefinitionCodec.ParseJson(bytes.ToArray());
         AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"separate-images","scope":"blazor"},"authentication":{"credentialAuthority":"local","atproto":{"enabled":false}},"secrets":{"provider":"Environment"}}""");
-        DefinitionImportCapability capability = DefinitionImport.GetCapability(definition, "environment-blazor", context);
+        DefinitionImportCapability capability = DefinitionImport.GetCapability(definition.Preparation, "environment-blazor", context);
         Console.WriteLine($"COMPARISON_PROJECTION family={definition.FamilyId:D} digest={definition.Digest.Value} code={capability.Code}");
         await Assert.That(capability.StrictAutofillSupported).IsTrue().Because(capability.Code);
         using var assessment = DefinitionImport.Inspect(definition, "environment-blazor",
@@ -688,7 +688,7 @@ public sealed class DefinitionImportAssessmentTests
         using var assessment = DefinitionImport.Inspect(definition, "config",
             "VERSION=2\nENABLED=true\nVALUE=sample\n"u8.ToArray());
 
-        await Assert.That(DefinitionImport.GetCapability(definition, "config").InspectionSupported).IsTrue();
+        await Assert.That(DefinitionImport.GetCapability(definition.Preparation, "config").InspectionSupported).IsTrue();
         await Assert.That(assessment.Report.Compatibility).IsEqualTo(DefinitionImportCompatibility.Compatible);
         DefinitionImportResult result = assessment.AssessAutofill(Empty());
         await Assert.That(result.Succeeded).IsTrue();
@@ -746,7 +746,7 @@ public sealed class DefinitionImportAssessmentTests
         {
             source["outputs"]!["config.json"]!["projection"] = JsonNode.Parse(projection);
             Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-            await Assert.That(DefinitionImport.GetCapability(definition, "config").InspectionSupported).IsFalse();
+            await Assert.That(DefinitionImport.GetCapability(definition.Preparation, "config").InspectionSupported).IsFalse();
             using var assessment = Inspect(definition, "{}");
             await Assert.That(assessment.Report.Compatibility).IsEqualTo(DefinitionImportCompatibility.Unsupported);
         }
@@ -770,7 +770,7 @@ public sealed class DefinitionImportAssessmentTests
         await Assert.That(assessment.Report.Findings.Any(f => f.Kind == DefinitionImportFindingKind.MissingRequired)).IsFalse();
     }
 
-    private static DefinitionImportAssessment Inspect(Definition definition, string input) =>
+    private static DefinitionImportAssessment<DefinitionImportReport> Inspect(Definition definition, string input) =>
         DefinitionImport.Inspect(definition, "config", Encoding.UTF8.GetBytes(input));
 
     private static AnswerSnapshot Empty() => new(0, new Dictionary<string, JsonElement>());

@@ -11,8 +11,8 @@ internal static class CliCatalogueEnvironmentHandlers
     {
         Definition definition = await CliIoOperations.DefinitionAsync(invocation, command.Definition!, cancellationToken);
         FieldDefinition[] fields = command.Operation == "list"
-            ? definition.Fields.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray()
-            : definition.Fields.Where(item => item.Id == command.Key).ToArray();
+            ? definition.Preparation.Fields.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray()
+            : definition.Preparation.Fields.Where(item => item.Id == command.Key).ToArray();
         if (command.Operation != "list" && fields.Length == 0)
             return CliResults.Failure(CliExitCode.Validation, "catalogue-key-unknown", "/key");
 
@@ -34,8 +34,8 @@ internal static class CliCatalogueEnvironmentHandlers
                     using JsonDocument constraints = JsonDocument.Parse(field.Constraints.GetRawText());
                     writer.WriteBoolean("conditionalActivation", constraints.RootElement.TryGetProperty("x-configurator", out var extension)
                         && extension.TryGetProperty("applicableWhen", out _));
-                    writer.WriteBoolean("conditionalRequirement", definition.Configuration.Keywords.TryGetProperty("if", out _)
-                        || definition.Configuration.Keywords.TryGetProperty("dependentRequired", out _));
+                    writer.WriteBoolean("conditionalRequirement", definition.Preparation.Configuration.Keywords.TryGetProperty("if", out _)
+                        || definition.Preparation.Configuration.Keywords.TryGetProperty("dependentRequired", out _));
                     writer.WriteBoolean("hasDefault", field.Default.HasValue);
                     writer.WriteBoolean("hasRecommendation", field.SuggestedValue.HasValue);
                 }

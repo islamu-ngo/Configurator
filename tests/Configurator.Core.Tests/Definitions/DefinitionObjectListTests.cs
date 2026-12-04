@@ -35,8 +35,8 @@ public sealed class DefinitionObjectListTests
     public async Task ObjectRowsValidateUniquenessStructureBoundsAndRecursiveSensitivity()
     {
         Definition definition = Definition();
-        await Assert.That(definition.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
-        await Assert.That(DefinitionValidator.Validate(definition, DefinitionFixture.Answers(
+        await Assert.That(definition.Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers(
             """{"service.name":[{"metadata":{"name":"one"},"credential":"synthetic"},{"metadata":{"name":"One"},"credential":"synthetic"}]}""")).IsReady).IsTrue();
         foreach (string rows in new[]
         {
@@ -46,7 +46,7 @@ public sealed class DefinitionObjectListTests
             """[{"metadata":{"name":"one"},"credential":"synthetic"},{"metadata":{"name":"two"},"credential":"synthetic"},{"metadata":{"name":"three"},"credential":"synthetic"}]"""
         })
         {
-            DefinitionValidationResult invalid = DefinitionValidator.Validate(definition,
+            DefinitionValidationResult invalid = DefinitionValidator.Validate(definition.Preparation,
                 DefinitionFixture.Answers("{\"service.name\":" + rows + "}"));
             await Assert.That(invalid.IsReady).IsFalse();
             await Assert.That(string.Join(",", invalid.Diagnostics)).DoesNotContain("synthetic");
@@ -79,14 +79,14 @@ public sealed class DefinitionObjectListTests
     [Test]
     public async Task DraftRowsPreservePublicSiblingsAndIdentifyExactSecretLocations()
     {
-        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(Definition(), "config",
+        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(Definition().Preparation, "config",
             DefinitionFixture.Answers("""{"service.name":[{"metadata":{"name":"one"}}]}"""));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo(
             """{"name":[{"credential":"","metadata":{"name":"one"}}]}""");
         await Assert.That(result.Completions.Single()).IsEqualTo(
             new DefinitionDraftCompletion("config", "/service.name/0/credential", "/name/0/credential"));
-        using DefinitionDraftArtifactResult duplicate = DefinitionDraftArtifactComposer.Compose(Definition(), "config",
+        using DefinitionDraftArtifactResult duplicate = DefinitionDraftArtifactComposer.Compose(Definition().Preparation, "config",
             DefinitionFixture.Answers("""{"service.name":[{"metadata":{"name":"one"}},{"metadata":{"name":"one"}}]}"""));
         await Assert.That(duplicate.Artifact).IsNull();
         await Assert.That(duplicate.Diagnostics.Single().Code).IsEqualTo("value-duplicate");
@@ -101,7 +101,7 @@ public sealed class DefinitionObjectListTests
         document["outputs"]!["service.json"]!["projection"] = JsonNode.Parse(
             """{"op":"repeat","reference":{"scope":"root","path":"/service.name"},"item":{"op":"copy","reference":{"scope":"item","path":""}}}""");
         using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(document.ToJsonString()), "config",
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, "config",
             DefinitionFixture.Answers("""{"service.name":[{"metadata":{"name":"one"}},{"metadata":{"name":"two"}}]}"""));
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(draft.Artifact!.Bytes.Span)).IsEqualTo(

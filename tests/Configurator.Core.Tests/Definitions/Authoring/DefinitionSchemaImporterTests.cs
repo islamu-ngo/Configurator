@@ -168,7 +168,7 @@ public sealed class DefinitionSchemaImporterTests
             ["outputs"] = new JsonObject { ["config.json"] = new JsonObject { ["format"] = "json" } }
         };
         var definition = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
-        await Assert.That(definition.Fields[0].Help).IsEqualTo("Server address");
+        await Assert.That(definition.Preparation.Fields[0].Help).IsEqualTo("Server address");
         await Assert.That(imported.Configuration.GetProperty("properties").GetProperty("address").GetProperty("format").GetString()).IsEqualTo("uri");
         await Assert.That(imported.Configuration.GetProperty("properties").GetProperty("address").TryGetProperty("x-configurator", out var extension)
             && extension.TryGetProperty("assertFormat", out _)).IsFalse();

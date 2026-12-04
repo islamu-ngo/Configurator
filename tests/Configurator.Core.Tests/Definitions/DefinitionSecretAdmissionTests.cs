@@ -19,7 +19,7 @@ public sealed class DefinitionSecretAdmissionTests
         source["configuration"]!["properties"]!["service.name"]!["x-configurator"] = new JsonObject { ["secret"] = policy };
         Definition json = DefinitionFixture.Parse(source.ToJsonString());
         Definition yaml = DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        DefinitionSecretSpecification secret = json.Fields.Single().Node.Secret!;
+        DefinitionSecretSpecification secret = json.Preparation.Fields.Single().Node.Secret!;
         await Assert.That(secret.Algorithm).IsEqualTo(expectedAlgorithm);
         await Assert.That(secret.Encoding).IsEqualTo(expectedEncoding);
         await Assert.That(yaml.Digest).IsEqualTo(json.Digest);
@@ -54,7 +54,7 @@ public sealed class DefinitionSecretAdmissionTests
         string json = DefinitionFixture.Json.Replace("\"sensitivity\":\"public\",\"detail\":\"advanced\"",
             "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\"}", StringComparison.Ordinal);
         Definition definition = DefinitionFixture.Parse(json);
-        await Assert.That(definition.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(definition.Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
     }
 
     [Test]
@@ -87,7 +87,7 @@ public sealed class DefinitionSecretAdmissionTests
         JsonObject configuration = source["configuration"]!.AsObject();
         configuration["$defs"] = JsonNode.Parse("""{"password":{"type":"string","x-configurator":{"secret":{"kind":"password","acquisition":"existing"}}}}""");
         configuration["properties"]!["service.name"] = new JsonObject { ["$ref"] = "#/$defs/password" };
-        await Assert.That(DefinitionFixture.Parse(source.ToJsonString()).Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(DefinitionFixture.Parse(source.ToJsonString()).Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
     }
 
     [Test]
@@ -98,8 +98,8 @@ public sealed class DefinitionSecretAdmissionTests
         JsonObject source = JsonNode.Parse(DefinitionFixture.Json)!.AsObject();
         source["configuration"]!["properties"]!["service.name"] = JsonNode.Parse(schema);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-        await Assert.That(definition.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
-        await Assert.That(DefinitionSensitivityPolicy.ContainsSecret(definition.Configuration)).IsTrue();
+        await Assert.That(definition.Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(DefinitionSensitivityPolicy.ContainsSecret(definition.Preparation.Configuration)).IsTrue();
     }
 
     [Test]
@@ -126,6 +126,6 @@ public sealed class DefinitionSecretAdmissionTests
         JsonObject field = source["configuration"]!["properties"]!["service.name"]!.AsObject();
         field["x-configurator"] = JsonNode.Parse("""{"secret":{"kind":"digest","acquisition":"local","algorithm":"SHA256","encoding":"hex","generation":{"input":"generated","password":{"kind":"password","acquisition":"local","generation":{"length":32}}}}}""");
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-        await Assert.That(definition.Fields.Single().Node.Secret!.Generation!.Password!.Generation!.Length).IsEqualTo(32);
+        await Assert.That(definition.Preparation.Fields.Single().Node.Secret!.Generation!.Password!.Generation!.Length).IsEqualTo(32);
     }
 }

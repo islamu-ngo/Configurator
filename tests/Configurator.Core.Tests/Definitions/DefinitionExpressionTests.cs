@@ -29,7 +29,7 @@ public sealed class DefinitionExpressionTests
     {
         JsonObject source = Source();
         var answers = new AnswerSnapshot(1, new Dictionary<string, JsonElement> { ["label"] = JsonSerializer.SerializeToElement("sample") });
-        using var direct = DefinitionArtifactComposer.Compose(Compile(source), "card", answers).Artifact;
+        using var direct = DefinitionArtifactComposer.Compose(Compile(source).Preparation, "card", answers).Artifact;
         await Assert.That(direct is not null && direct.Bytes.Span.SequenceEqual("\"sample\""u8)).IsTrue();
         source["outputs"]!["card.json"]!["projection"] = JsonNode.Parse("""
             {"op":"derive","expression":{"op":"concat","operands":[{"op":"literal","value":"copy-"},
@@ -39,7 +39,7 @@ public sealed class DefinitionExpressionTests
         try { definition = Compile(source); }
         catch (DefinitionException ex) when (ex.Code == "projection-operation") { }
         await Assert.That(definition is not null).IsTrue();
-        using var artifact = DefinitionArtifactComposer.Compose(definition!, "card", answers).Artifact;
+        using var artifact = DefinitionArtifactComposer.Compose(definition!.Preparation, "card", answers).Artifact;
         await Assert.That(artifact is not null && artifact.Bytes.Span.SequenceEqual("\"copy-SAMPLE\""u8)).IsTrue();
         await Assert.That(answers.Values.Count).IsEqualTo(1);
     }
@@ -55,7 +55,7 @@ public sealed class DefinitionExpressionTests
              "members":{"name":{"op":"derive","expression":{"op":"literal","value":"sample"}}}}
             """);
         var def = Compile(source);
-        using var draft = DefinitionDraftArtifactComposer.Compose(def, "card", new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
+        using var draft = DefinitionDraftArtifactComposer.Compose(def.Preparation, "card", new AnswerSnapshot(0, new Dictionary<string, JsonElement>()));
         await Assert.That(draft.Artifact is null && draft.Completions.Count == 0).IsTrue();
         await Assert.That(draft.Diagnostics.Single().Code).IsEqualTo("draft-dependency-unresolved");
     }
@@ -70,7 +70,7 @@ public sealed class DefinitionExpressionTests
             {"op":"derive","expression":{"op":"ref","reference":{"scope":"root","path":"/label"}}}
             """);
         var def = Compile(source);
-        var result = DefinitionArtifactComposer.Compose(def, "card", new AnswerSnapshot(0,
+        var result = DefinitionArtifactComposer.Compose(def.Preparation, "card", new AnswerSnapshot(0,
             new Dictionary<string, JsonElement> { ["label"] = JsonSerializer.SerializeToElement(new string('é', length)) }));
         using var artifact = result.Artifact;
         await Assert.That(artifact is not null).IsEqualTo(fits);
@@ -88,7 +88,7 @@ public sealed class DefinitionExpressionTests
             {"op":"repeat","reference":{"scope":"root","path":"/rows"},"item":{"op":"literal","value":"row"}}
             """)!.AsObject();
         source["outputs"]!["card.json"]!["projection"] = repeat;
-        await Assert.That(Compile(source).Artifacts.Count).IsEqualTo(1);
+        await Assert.That(Compile(source).Preparation.Artifacts.Count).IsEqualTo(1);
         repeat["item"] = JsonNode.Parse("""{"op":"derive","expression":{"op":"literal","value":"row"}}""");
         string? refusal = null;
         try { _ = Compile(source); } catch (DefinitionException ex) { refusal = ex.Code; }
@@ -114,7 +114,7 @@ public sealed class DefinitionExpressionTests
         {
             var values = new Dictionary<string, JsonElement>();
             if (supplied) values.Add("gate", JsonSerializer.SerializeToElement("sample"));
-            var scope = DefinitionImport.CaptureEditableScope(def, "card", new AnswerSnapshot(0, values));
+            var scope = DefinitionImport.CaptureEditableScope(def.Preparation, "card", new AnswerSnapshot(0, values));
             await Assert.That(scope.Mappings.Single().Key).IsEqualTo("PLAIN");
             await Assert.That(scope.TryConvertValue("PLAIN", "edit", out _)).IsTrue();
             await Assert.That(scope.TryConvertValue("CALCULATED", "edit", out _)).IsFalse();
@@ -148,12 +148,12 @@ public sealed class DefinitionExpressionTests
         await Assert.That(keys.SetEquals(["target", "label", "other", "gate"])).IsTrue();
         foreach (string input in new[] { "/label", "/other" })
         {
-            var binding = definition.OutputReach.GetBindings(DefinitionPath.Parse(input));
+            var binding = definition.Preparation.OutputReach.GetBindings(DefinitionPath.Parse(input));
             await Assert.That(binding.Reach).IsEqualTo(guarded ? DefinitionOutputReach.Conditional : DefinitionOutputReach.Always);
             await Assert.That(binding.ArtifactIds.Single()).IsEqualTo("card");
             await Assert.That(binding.BindingKeys.Single()).IsEqualTo("result");
         }
-        var guard = definition.OutputReach.GetBindings(DefinitionPath.Parse("/gate"));
+        var guard = definition.Preparation.OutputReach.GetBindings(DefinitionPath.Parse("/gate"));
         await Assert.That(guard.Reach == DefinitionOutputReach.Never && guard.ArtifactIds.Count == 0 && guard.BindingKeys.Count == 0).IsTrue();
     }
 }

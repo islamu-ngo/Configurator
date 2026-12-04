@@ -9,34 +9,34 @@ using Configurator.Core.Secrets;
 
 public static class DefinitionValidator
 {
-    public static DefinitionValidationResult Validate(Definition definition, AnswerSnapshot answers,
+    public static DefinitionValidationResult Validate(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default) =>
         DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken));
 
-    internal static DefinitionValidationResult Validate(Definition definition, DefinitionEvaluationInput answers,
+    internal static DefinitionValidationResult Validate(PreparationDefinition definition, DefinitionEvaluationInput answers,
         CancellationToken cancellationToken = default) =>
         DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken));
 
     /// <summary>Defers missing secret leaves only. Supplied invalid values remain blocking.</summary>
-    public static DefinitionValidationResult ValidateDraft(Definition definition, AnswerSnapshot answers,
+    public static DefinitionValidationResult ValidateDraft(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default) =>
         DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, true, cancellationToken));
 
-    internal static ValueTask<DefinitionValidationResult> ValidateSuppliedAsync(Definition definition,
+    internal static ValueTask<DefinitionValidationResult> ValidateSuppliedAsync(PreparationDefinition definition,
         DefinitionImportEvidence evidence, DefinitionImportWork work, Func<DefinitionDiagnostic, ValueTask> diagnosticObserved,
         CancellationToken cancellationToken) =>
         DefinitionValidationSession.RunAsync(definition, evidence.Answers, false, cancellationToken, evidence, work, diagnosticObserved);
 
-    internal static ValueTask<DefinitionValidationResult> ValidateImportAsync(Definition definition, AnswerSnapshot answers,
+    internal static ValueTask<DefinitionValidationResult> ValidateImportAsync(PreparationDefinition definition, AnswerSnapshot answers,
         DefinitionImportWork work, CancellationToken cancellationToken) =>
         DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken, work: work);
 
-    internal static ValueTask<DefinitionValidationResult> ValidateCooperativeAsync(Definition definition, AnswerSnapshot answers,
+    internal static ValueTask<DefinitionValidationResult> ValidateCooperativeAsync(PreparationDefinition definition, AnswerSnapshot answers,
         bool draft, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken) =>
         DefinitionValidationSession.RunAsync(definition, answers, draft, cancellationToken, yieldGate: yieldGate);
 
     /// <summary>Resolves only scope-control observations through the ordinary effective-value kernel and shared operation budget.</summary>
-    internal static DefinitionValidationResult ObserveScope(Definition definition, DefinitionEvaluationInput answers,
+    internal static DefinitionValidationResult ObserveScope(PreparationDefinition definition, DefinitionEvaluationInput answers,
         IEnumerable<DefinitionPath> locations, CompositionBudget budget, CancellationToken cancellationToken)
     {
         var observation = new DefinitionConfigurationContext(null, null, true, [], locations);

@@ -26,7 +26,7 @@ public sealed class DefinitionOutputNextActionTests
     public async Task UnknownTargetRejectsAfterValidFeatureAdmission()
     {
         Definition admitted = Compile(Source());
-        await Assert.That(admitted.Presentation!.OutputSelector!.Options[0].NextActions.Single().TargetOption).IsEqualTo("identity");
+        await Assert.That(admitted.Preparation.Presentation!.OutputSelector!.Options[0].NextActions.Single().TargetOption).IsEqualTo("identity");
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         Options(runtime)[0]!["nextActions"]![0]!["targetOption"] = "missing";
         await Reject(() => Parse(runtime), "next-action-target");
@@ -40,9 +40,9 @@ public sealed class DefinitionOutputNextActionTests
         {
             if (empty) Options(source)[0]!["nextActions"] = new JsonArray();
             Definition definition = Compile(source);
-            await Assert.That(definition.Presentation!.OutputSelector!.Options[0].NextActions.Count).IsEqualTo(0);
-            await Assert.That(definition.RequiredCapabilities.Contains("presentation.next-actions")).IsFalse();
-            await Assert.That(definition.Presentation.OutputSelector.Options[0].Description is null).IsTrue();
+            await Assert.That(definition.Preparation.Presentation!.OutputSelector!.Options[0].NextActions.Count).IsEqualTo(0);
+            await Assert.That(definition.Preparation.RequiredCapabilities.Contains("presentation.next-actions")).IsFalse();
+            await Assert.That(definition.Preparation.Presentation.OutputSelector.Options[0].Description is null).IsTrue();
         }
     }
 
@@ -59,12 +59,12 @@ public sealed class DefinitionOutputNextActionTests
             ["priority"] = "optional"
         });
         Definition definition = Compile(source);
-        DefinitionOutputOption option = definition.Presentation!.OutputSelector!.Options[0];
+        DefinitionOutputOption option = definition.Preparation.Presentation!.OutputSelector!.Options[0];
         await Assert.That(option.Description).IsEqualTo("Settings to prepare.");
         await Assert.That(option.NextActions[0].Priority).IsEqualTo("available");
         await Assert.That(option.NextActions[0].Description).IsEqualTo("Prepare this separately.");
-        await Assert.That(definition.Presentation.OutputSelector.Options[1].NextActions[0].TargetOption).IsEqualTo("settings");
-        await Assert.That(definition.Presentation.OutputSelector.Options[1].NextActions[0].Priority).IsEqualTo("optional");
+        await Assert.That(definition.Preparation.Presentation.OutputSelector.Options[1].NextActions[0].TargetOption).IsEqualTo("settings");
+        await Assert.That(definition.Preparation.Presentation.OutputSelector.Options[1].NextActions[0].Priority).IsEqualTo("optional");
         Options(source)[0]!["nextActions"]!.AsArray().Clear();
         await Assert.That(option.NextActions.Count).IsEqualTo(1);
         await Assert.That(() => ((IList<DefinitionOutputNextAction>)option.NextActions).Clear()).Throws<NotSupportedException>();
@@ -106,7 +106,7 @@ public sealed class DefinitionOutputNextActionTests
         action["priority"] = priority;
         action["title"] = new string('t', 128);
         action["description"] = new string('d', 2048);
-        await Assert.That(Compile(source).Presentation!.OutputSelector!.Options[0].NextActions[0].Priority).IsEqualTo(priority);
+        await Assert.That(Compile(source).Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0].Priority).IsEqualTo(priority);
     }
 
     [Test]
@@ -150,7 +150,7 @@ public sealed class DefinitionOutputNextActionTests
     public async Task ExactCapabilitiesRejectMissingExtraAndUnsortedDeclarations()
     {
         Definition admitted = Compile(Source());
-        await Assert.That(admitted.RequiredCapabilities.Contains("presentation.next-actions")).IsTrue();
+        await Assert.That(admitted.Preparation.RequiredCapabilities.Contains("presentation.next-actions")).IsTrue();
         foreach (Action<JsonArray> mutate in new Action<JsonArray>[]
         {
             capabilities => capabilities.RemoveAt(capabilities.Select(value => value!.GetValue<string>()).ToList().IndexOf("presentation.next-actions")),
@@ -178,17 +178,17 @@ public sealed class DefinitionOutputNextActionTests
         Options(named)[0]!["nextActions"]![0]!["proposedWhen"] = JsonNode.Parse("""{"op":"predicate","name":"ready"}""");
         Definition definition = Compile(named);
         await Assert.That(definition.Digest).IsEqualTo(Compile(inline).Digest);
-        DefinitionOutputNextAction action = definition.Presentation!.OutputSelector!.Options[0].NextActions[0];
+        DefinitionOutputNextAction action = definition.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0];
         await Assert.That(action.ProposedWhen!.Value.GetProperty("op").GetString()).IsEqualTo("equals");
-        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition, DefinitionFixture.Answers("""{"task":"settings"}""")))).IsEqualTo(true);
-        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition, DefinitionFixture.Answers("""{"task":"identity"}""")))).IsEqualTo(false);
+        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"settings"}""")))).IsEqualTo(true);
+        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"identity"}""")))).IsEqualTo(false);
         named["configuration"]!["properties"]!["task"]!["x-configurator"]!.AsObject().Remove("initialValue");
         Definition undecided = Compile(named);
-        await Assert.That(undecided.Presentation!.OutputSelector!.Options[0].NextActions[0]
-            .EvaluateProposal(DefinitionValidator.Validate(undecided, DefinitionFixture.Answers("{}")))).IsEqualTo((bool?)null);
+        await Assert.That(undecided.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0]
+            .EvaluateProposal(DefinitionValidator.Validate(undecided.Preparation, DefinitionFixture.Answers("{}")))).IsEqualTo((bool?)null);
         Definition unconditional = Compile(Source());
-        await Assert.That(unconditional.Presentation!.OutputSelector!.Options[0].NextActions[0]
-            .EvaluateProposal(DefinitionValidator.Validate(unconditional, DefinitionFixture.Answers("{}")))).IsEqualTo(true);
+        await Assert.That(unconditional.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0]
+            .EvaluateProposal(DefinitionValidator.Validate(unconditional.Preparation, DefinitionFixture.Answers("{}")))).IsEqualTo(true);
     }
 
     [Test]
@@ -229,8 +229,8 @@ public sealed class DefinitionOutputNextActionTests
             }
         };
         Definition definition = Compile(source);
-        await Assert.That(new DefinitionLocalization(definition).Text("ar", actionPath + "/title", "Base")).IsEqualTo("Translated action");
-        await Assert.That(definition.SourceMap.TryGetSpan(actionPath + "/title", out DefinitionSourceSpan span)).IsTrue();
+        await Assert.That(definition.Preparation.Localization.Text("ar", actionPath + "/title", "Base")).IsEqualTo("Translated action");
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan(actionPath + "/title", out DefinitionSourceSpan span)).IsTrue();
         await Assert.That(span.StartLine).IsEqualTo(1);
         source["localization"]!["translations"]!["ar"]!["overrides"]![actionPath.Replace("/0/nextActions", "/settings/nextActions", StringComparison.Ordinal) + "/title"] = "Invalid";
         await Reject(() => Compile(source), "localization-target");
@@ -283,8 +283,8 @@ public sealed class DefinitionOutputNextActionTests
         source["presentation"]!["outputSelector"]!["options"] = options;
         source["outputs"] = outputs;
         Definition admitted = Compile(source);
-        await Assert.That(admitted.Presentation!.OutputSelector!.Options.Count).IsEqualTo(64);
-        await Assert.That(admitted.Presentation.OutputSelector.Options.Sum(option => option.NextActions.Count)).IsEqualTo(4032);
+        await Assert.That(admitted.Preparation.Presentation!.OutputSelector!.Options.Count).IsEqualTo(64);
+        await Assert.That(admitted.Preparation.Presentation.OutputSelector.Options.Sum(option => option.NextActions.Count)).IsEqualTo(4032);
         Options(source)[0]!["nextActions"]!.AsArray().Add(new JsonObject { ["targetOption"] = "option1", ["title"] = "Overflow" });
         await Reject(() => Compile(source), "next-action-limit");
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();

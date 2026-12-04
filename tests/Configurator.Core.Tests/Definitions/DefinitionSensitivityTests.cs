@@ -9,7 +9,7 @@ public sealed class DefinitionSensitivityTests
     public async Task PublicLabelsNeverDemoteAnswerDerivedArtifacts()
     {
         DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(
-            DefinitionFixture.Parse(), "config", DefinitionFixture.Answers());
+            DefinitionFixture.Parse().Preparation, "config", DefinitionFixture.Answers());
         await Assert.That(result.Artifact!.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
         await Assert.That(ArtifactPolicy.TryProjectPublic(ArtifactKind.Configuration,
             result.Artifact.Bytes, out var bytes)).IsFalse();
@@ -23,7 +23,7 @@ public sealed class DefinitionSensitivityTests
         Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
             "\"maxLength\":80", "\"maxLength\":2", StringComparison.Ordinal));
         var answers = DefinitionFixture.Answers($$"""{"service.name":"{{marker}}"}""");
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config", answers);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Diagnostics.Count).IsGreaterThan(0);
         await Assert.That(string.Join("", result.Diagnostics).Contains(marker, StringComparison.Ordinal)).IsFalse();

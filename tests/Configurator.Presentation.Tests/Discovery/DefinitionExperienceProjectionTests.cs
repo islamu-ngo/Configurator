@@ -11,7 +11,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task CorrectionCanPreserveDiscoveryWithoutChangingAnswersOrConsent()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetDiscoverySelection(new("token", facets:
             new Dictionary<DefinitionDiscoveryFacet, IReadOnlyList<string>>
             { [DefinitionDiscoveryFacet.Sensitivity] = ["secret"] }));
@@ -39,7 +39,7 @@ public sealed class DefinitionExperienceProjectionTests
           {"id":"complete","title":"All settings","sections":["connection"]}]}
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
         form.EditValue(["enabled"], "false");
         using var session = new PresentationSession(new WeakReferenceMessenger());
@@ -99,7 +99,7 @@ public sealed class DefinitionExperienceProjectionTests
         ["predicate.root","projection.literal","schema.boolean","schema.object","schema.string","values.initial"]
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["required"], "false");
         form.EditValue(["parent", "literal.name"], "ordinary");
         form.EditValue(["inactive"], "retained");
@@ -131,7 +131,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object"]""");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         await Assert.That(form.EditValue(["options", "limit"], "-")).IsFalse();
         if (renderInvalid)
             await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
@@ -150,7 +150,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task UnreadDiscoveryRetainsItsSnapshotAfterEditsQueryReplacementAndDisposal()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetDiscovery("enabled");
         DefinitionFormProjection original = form.Projection;
 
@@ -168,7 +168,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task ViewChangesPreservePreparedBytesButSameValueAndInvalidEditsFenceThem()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.EditValue(["enabled"], "false");
         using var session = new PresentationSession(new WeakReferenceMessenger());
         WorkspaceId.TryCreate("prepared", out WorkspaceId workspaceId);
@@ -212,7 +212,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["requiredCapabilities"] = JsonNode.Parse("""
         ["predicate.root","projection.literal","schema.boolean","schema.integer","schema.object","values.initial"]
         """);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         long revision = form.InputRevision;
         var port = form.Projection.Entries.Single(entry => entry.FieldId == "port");
         await Assert.That(port.IsActive).IsFalse();
@@ -235,7 +235,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object"]""");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["private_number"], "synthetic-malformed-number");
 
@@ -260,7 +260,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object","schema.string"]""");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         long revision = form.InputRevision;
         await Assert.That(form.SetEditorExpanded(["options"], true)).IsTrue();
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
@@ -292,7 +292,7 @@ public sealed class DefinitionExperienceProjectionTests
         ["projection.literal","schema.array","schema.bounds","schema.object","schema.string"]
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
 
         await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
@@ -314,7 +314,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.boolean","schema.object","schema.string"]""");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
 
         await Assert.That(form.IsEditorVisible(["options"])).IsTrue();
         await Assert.That(form.IsEditorVisible(["options", "enabled"])).IsTrue();
@@ -332,7 +332,7 @@ public sealed class DefinitionExperienceProjectionTests
          "journeys":[{"id":"configure","title":"Configure","sections":["network"]}]}
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SetDiscovery("network");
 
         await Assert.That(form.Experiences.Count).IsEqualTo(1);
@@ -346,7 +346,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task DisposalRetiresCachedProjectionAndPotentiallyPrivateDiscovery()
     {
-        var form = new DefinitionFormModel(Definition());
+        var form = new DefinitionFormModel(Definition().Preparation);
         form.EditValue(["enabled"], "false");
         form.SetDiscovery("synthetic-private-query");
         _ = form.Projection;
@@ -374,7 +374,7 @@ public sealed class DefinitionExperienceProjectionTests
         ["projection.literal","schema.array","schema.boolean","schema.bounds","schema.object"]
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
         await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
         form.AddListItem(["rows"]);
@@ -418,7 +418,7 @@ public sealed class DefinitionExperienceProjectionTests
              "schema.array","schema.boolean","schema.object","schema.string"]
             """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.AddListItem(["rows"]);
         var entries = form.Projection.Entries;
         string endpointId = form.Definition.Fields.Single(field => field.Name == "endpoint/url").Id;
@@ -446,7 +446,7 @@ public sealed class DefinitionExperienceProjectionTests
         {"op":"object","members":{"ENABLE_INTEGRATION":{"op":"copy","reference":{"scope":"root","path":"/enabled"}}}}
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["enabled"], "false");
         form.SetDiscovery("ENABLE_INTEGRATION");
         await Assert.That(form.Projection.Matches.Single().Entry.FieldId).IsEqualTo("enabled");
@@ -475,7 +475,7 @@ public sealed class DefinitionExperienceProjectionTests
           {"id":"complete","title":"All settings","sections":["connection"]}]}
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["enabled"], "false");
         long revision = form.InputRevision;
         int viewChanges = 0;
@@ -507,7 +507,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task OptionalAdvancedSecretsDoNotForceEditorsOpen()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
 
         await Assert.That(form.VisibleFields.Count).IsEqualTo(1);
         await Assert.That(form.VisibleFields.Single().Definition.Id).IsEqualTo("enabled");
@@ -527,7 +527,7 @@ public sealed class DefinitionExperienceProjectionTests
         ["predicate.root","projection.copy","projection.object","schema.boolean","schema.integer","schema.object"]
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["enabled"], "true");
         form.EditValue(["token"], "invalid-number");
         await Assert.That(form.HasInputErrors).IsTrue();
@@ -541,7 +541,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task ProgressCountsRequiredAnswersAndAcceptsExplicitFalse()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
         await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
         await Assert.That(form.Projection.Progress.Missing).IsEqualTo(1);
@@ -568,7 +568,7 @@ public sealed class DefinitionExperienceProjectionTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object","schema.string"]""");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SetValue(["settings"], JsonSerializer.SerializeToElement(new { name = "configured" }));
 
         await Assert.That(form.Projection.Progress.Required).IsEqualTo(2);
@@ -579,7 +579,7 @@ public sealed class DefinitionExperienceProjectionTests
     [Test]
     public async Task DiscoveryMatchesPublicMetadataButNeverAnswerContents()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["token"], "synthetic-private-search-canary");
         form.SetDiscovery("synthetic-private-search-canary");
         await Assert.That(form.Projection.Matches.Count).IsEqualTo(0);
@@ -602,7 +602,7 @@ public sealed class DefinitionExperienceProjectionTests
         ["projection.copy","projection.object","schema.integer","schema.object","schema.string"]
         """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["enabled"], "invalid-number");
 
         await Assert.That(form.Projection.Progress.Required).IsEqualTo(0);

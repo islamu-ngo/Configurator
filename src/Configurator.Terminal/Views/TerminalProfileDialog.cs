@@ -16,6 +16,7 @@ using global::Terminal.Gui.Views;
 internal sealed class TerminalProfileDialog : Dialog
 {
     private readonly DefinitionFormModel _form;
+    private readonly DefinitionFormModel.ProfileActions _profiles;
     private readonly Action<Action> _dispatch;
     private readonly Func<string, IProfileVaultStore> _stores;
     private readonly IOsKeyringProvider _keyring;
@@ -31,11 +32,12 @@ internal sealed class TerminalProfileDialog : Dialog
     private bool _acknowledged;
     private bool _closed;
 
-    internal TerminalProfileDialog(DefinitionFormModel form, IApplication? application = null,
+    internal TerminalProfileDialog(Configurator.Core.Definitions.Definition release, DefinitionFormModel form, IApplication? application = null,
         Func<string, IProfileVaultStore>? stores = null, IOsKeyringProvider? keyring = null,
         Action<Action>? dispatch = null)
     {
         _form = form;
+        _profiles = new(release, form);
         _dispatch = dispatch ?? (application is null ? action => action() : application.Invoke);
         _stores = stores ?? (root => new LocalProfileVaultStore(root));
         _keyring = keyring ?? new OsKeyringProvider();
@@ -241,7 +243,7 @@ internal sealed class TerminalProfileDialog : Dialog
         try
         {
             using var codec = new NativeProfileContainerCodec();
-            bool opened = await _form.OpenProfileAsync(async cancellation => device
+            bool opened = await _profiles.OpenAsync(async cancellation => device
                 ? await codec.OpenNativeAsync(store, revision, recipient, _keyring, cancellation).ConfigureAwait(false)
                 : await codec.OpenStoredAsync(store, revision, recipient, material, cancellation).ConfigureAwait(false), token).ConfigureAwait(false);
             return opened ? "Unlocked" : "Stale";
@@ -260,7 +262,7 @@ internal sealed class TerminalProfileDialog : Dialog
             byte[] bytes = await store.ReadAsync(revision, token).ConfigureAwait(false);
             try
             {
-                ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(CompareBaselineCodec.ParseJson(bytes), _form.Definition);
+                ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(CompareBaselineCodec.ParseJson(bytes), _profiles.Target);
                 return PlanSummary(plan);
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -324,7 +326,7 @@ internal sealed class TerminalProfileDialog : Dialog
         ProfileProtectionMode mode, Guid profileId, Guid snapshotId,
         IReadOnlyList<ReadOnlyMemory<byte>> recipients, CancellationToken token)
     {
-        byte[] payload = ProfilePayloadCodec.Serialize(_form.Definition, _form.Snapshot(), mode,
+        byte[] payload = ProfilePayloadCodec.Serialize(_profiles.Target, _form.Snapshot(), mode,
             profileId, snapshotId, "local", "local");
         try
         {
@@ -339,7 +341,7 @@ internal sealed class TerminalProfileDialog : Dialog
     {
         if (_form.Profile is not null) return "UseUpgradeSnapshot";
         Guid profileId = Guid.NewGuid(), snapshotId = Guid.NewGuid();
-        byte[] bytes = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(_form.Definition,
+        byte[] bytes = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(_profiles.Target,
             _form.Snapshot(), profileId, snapshotId, "local"));
         try { return Receipt(await Store().SaveAsync(profileId, snapshotId, ProfileFileKind.Comparison, bytes, token).ConfigureAwait(false)); }
         finally { CryptographicOperations.ZeroMemory(bytes); }

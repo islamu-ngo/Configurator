@@ -13,7 +13,7 @@ public static class DefinitionSchemaDiff
         if (source.FamilyId != target.FamilyId) throw new DefinitionException("family-mismatch");
         _ = new DefinitionRegistry([source, target]);
         var changes = new List<DefinitionSchemaDelta>();
-        Visit(source.Configuration, target.Configuration, "/configuration");
+        Visit(source.Preparation.Configuration, target.Preparation.Configuration, "/configuration");
         return Array.AsReadOnly(changes.OrderBy(change => change.SchemaPath, StringComparer.Ordinal)
             .ThenBy(change => change.Kind).ToArray());
 

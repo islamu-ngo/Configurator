@@ -23,7 +23,7 @@ public sealed class DefinitionSecretReferenceTests
     public async Task AnnotationOnlyReferencePreservesTheTargetsPublicClassification()
     {
         Definition definition = DefinitionFixture.Parse(Source(new JsonObject { ["detail"] = "advanced" }).ToJsonString());
-        await Assert.That(definition.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Public);
+        await Assert.That(definition.Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Public);
     }
 
     private static JsonObject Source(JsonObject metadata)

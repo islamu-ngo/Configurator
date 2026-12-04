@@ -85,7 +85,7 @@ public sealed class BrowserDefinitionSourceTests
         await Assert.That(definition.Revision).IsEqualTo(1);
         await Assert.That(definition.ApplicationVersions).IsEquivalentTo(["1.0"]);
         await Assert.That(definition.EntryPoints[0]).IsEqualTo("setup");
-        await Assert.That(definition.Locales[0]).IsEqualTo("en");
+        await Assert.That(definition.Preparation.Locales[0]).IsEqualTo("en");
         using var yaml = new MemoryStream(Encoding.UTF8.GetBytes(AuthoringYaml));
         Definition paired = await source.ReadLocalAsync(yaml, yaml: true);
         await Assert.That(paired.Digest).IsEqualTo(definition.Digest);

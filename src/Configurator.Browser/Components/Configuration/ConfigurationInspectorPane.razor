@@ -34,7 +34,7 @@
             <h4 id="inspector-workspace-overview-heading">@T("WorkspaceOverviewHeading", locale)</h4>
             <dl class="configuration-inspector-pane__facts">
                 <dt>@T("WorkspaceOverviewDefinition", locale)</dt>
-                <dd><bdi>@Form.Definition.Title</bdi></dd>
+                <dd><bdi>@Title</bdi></dd>
                 @if (selectedExperience is not null)
                 {
                     <dt>@T("WorkspaceOverviewExperience", locale)</dt>
@@ -74,6 +74,7 @@
 </aside>
 
 @code {
+    [Parameter] public string? Title { get; set; }
     [Parameter, EditorRequired] public DefinitionFormModel Form { get; set; } = null!;
     [Parameter] public DefinitionPath? InspectedPath { get; set; }
     [Parameter] public long ProjectionRevision { get; set; }

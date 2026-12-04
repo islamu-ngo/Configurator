@@ -12,7 +12,7 @@ public sealed class DefinitionSecretOperationTests
     [Test]
     public async Task ReentrantConsentRevocationCannotPublishAGeneratedSecret()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         string[] path = [form.Fields.Single().Definition.Id];
         bool revoked = false;
         form.ViewChanged += (_, _) =>
@@ -34,7 +34,7 @@ public sealed class DefinitionSecretOperationTests
     [Test]
     public async Task RenewedConsentAllowsExplicitGenerationWithoutRestoringClearedSecrets()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         string[] path = [form.Fields.Single().Definition.Id];
         await Assert.That((await form.GenerateSecretAsync(path)).Succeeded).IsTrue();
         form.SetSecretEntryEnabled(false);
@@ -51,7 +51,7 @@ public sealed class DefinitionSecretOperationTests
     [Arguments(true)]
     public async Task ObserverFailureCannotStrandWorkOrMisreportACommittedAnswer(bool afterCommit)
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         form.ViewChanged += (_, _) =>
         {
@@ -73,7 +73,7 @@ public sealed class DefinitionSecretOperationTests
         // Registered formats are asserted automatically.
         field["format"] = "email-address";
         field["x-configurator"]!["secret"]!["constraints"]!["allowedSymbols"] = "";
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         form.EditValue(path, "synthetic@example.invalid");
         DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
@@ -87,7 +87,7 @@ public sealed class DefinitionSecretOperationTests
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
         source["configuration"]!["readOnly"] = true;
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         await Assert.That(form.CanGenerateSecret(path)).IsFalse();
         await Assert.That((await form.GenerateSecretAsync(path)).Code).IsEqualTo("secret-operation-unavailable");
@@ -97,7 +97,7 @@ public sealed class DefinitionSecretOperationTests
     [Test]
     public async Task SecondRequestIsRejectedAndCancellationPreservesThePreviousValue()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         form.EditValue(path, "synthetic-previous-password");
         using var cancellation = new CancellationTokenSource();
@@ -129,7 +129,7 @@ public sealed class DefinitionSecretOperationTests
               "generation":{"length":24}}}}}}
           """);
         source["requiredCapabilities"]!.AsArray().RemoveAt(2);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
         await Assert.That(result.Succeeded).IsTrue();
@@ -159,7 +159,7 @@ public sealed class DefinitionSecretOperationTests
             ["maxItems"] = 4
         };
         source["requiredCapabilities"]!.AsArray().Insert(2, "schema.array");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] root = [form.Fields.Single().Definition.Id];
         form.SetValue(root, JsonSerializer.SerializeToElement(OriginalRows));
         string[] path = [root[0], "0"];
@@ -213,7 +213,7 @@ public sealed class DefinitionSecretOperationTests
             : new JsonObject { ["type"] = "object", ["additionalProperties"] = secret };
         source["requiredCapabilities"]!.AsArray().Insert(variant ? 6 : 3, variant ? "schema.variant" : "schema.map");
         if (variant) source["requiredCapabilities"]!.AsArray().Insert(3, "schema.const");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] root = [form.Fields.Single().Definition.Id];
         form.SetValue(root, JsonSerializer.SerializeToElement(variant
             ? new Dictionary<string, string> { ["kind"] = "first", ["value"] = "synthetic-old-password" }
@@ -241,7 +241,7 @@ public sealed class DefinitionSecretOperationTests
     [Test]
     public async Task ConsentRevocationRejectsPendingGeneration()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         string[] path = [form.Fields.Single().Definition.Id];
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -266,7 +266,7 @@ public sealed class DefinitionSecretOperationTests
     {
         foreach (bool dispose in new[] { false, true })
         {
-            using var form = new DefinitionFormModel(Definition());
+            using var form = new DefinitionFormModel(Definition().Preparation);
             string[] path = [form.Fields.Single().Definition.Id];
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -278,7 +278,7 @@ public sealed class DefinitionSecretOperationTests
             await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
             if (dispose) form.Dispose();
             else form.EditValue(path, "synthetic-explicit-value");
-            using var replacement = new DefinitionFormModel(Definition());
+            using var replacement = new DefinitionFormModel(Definition().Preparation);
             release.SetResult();
             await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Code).IsEqualTo("secret-stale");
             if (!dispose) await Assert.That(form.ReadValue(path)!.Value.GetString()).IsEqualTo("synthetic-explicit-value");
@@ -290,7 +290,7 @@ public sealed class DefinitionSecretOperationTests
     [Test]
     public async Task GenerationAppliesValidatedValueAndRecordsGeneratedOrigin()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         string[] path = [form.Fields.Single().Definition.Id];
         DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
         await Assert.That(result.Succeeded).IsTrue();

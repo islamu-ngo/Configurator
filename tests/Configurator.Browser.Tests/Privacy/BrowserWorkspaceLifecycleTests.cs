@@ -443,7 +443,7 @@ public sealed class BrowserWorkspaceLifecycleTests
         using var stream = new HeldReadStream("""{"mode":"single","hostname":"late.test","credential":"synthetic-retired-comparison"}"""u8.ToArray());
         await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
         await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
-        await component.Find("#import-artifact").ChangeAsync(new ChangeEventArgs { Value = definition.Artifacts[0].Id });
+        await component.Find("#import-artifact").ChangeAsync(new ChangeEventArgs { Value = definition.Preparation.Artifacts[0].Id });
         Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
         await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
@@ -506,7 +506,7 @@ public sealed class BrowserWorkspaceLifecycleTests
         using var older = new HeldReadStream("""{"mode":"single","hostname":"older.test","credential":"synthetic-older-secret"}"""u8.ToArray());
         Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(older));
         await older.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        DefinitionImportReport? newest = null;
+        DefinitionImportFacts? newest = null;
         try
         {
             using var current = new MemoryStream("""{"mode":"single","hostname":"newest.test","credential":"synthetic-newest-secret"}"""u8.ToArray());

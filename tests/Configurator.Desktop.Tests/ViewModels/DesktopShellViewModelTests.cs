@@ -387,7 +387,7 @@ public sealed class DesktopShellViewModelTests
         shell.Publisher.ArtifactId = artifact;
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(shell.Publisher.Preparation!.ArtifactId).IsEqualTo(artifact);
-        await Assert.That(shell.Publisher.Preparation.DefinitionDigest).IsEqualTo(shell.Workspace.Form!.Definition.Digest);
+        await Assert.That(shell.Publisher.Preparation.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
         await Assert.That(shell.Publisher.SaveSelectionCommand.CanExecute(null)).IsTrue();
         await Assert.That((await shell.Publisher.SaveAsync()).Succeeded).IsTrue();
         await Assert.That(output).Contains("Example service");
@@ -578,12 +578,13 @@ public sealed class DesktopShellViewModelTests
         await File.WriteAllBytesAsync(path, DesktopApplicationTests.Definition());
         shell.Loader.DefinitionPath = path;
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-        var digest = shell.Workspace.Form!.Definition.Digest;
+        var digest = shell.Workspace.Profiles!.Target.Digest;
         await File.WriteAllBytesAsync(path, DesktopApplicationTests.Definition(2));
         await shell.Publisher.PrepareAsync();
-        await Assert.That(shell.Publisher.Preparation!.DefinitionDigest).IsEqualTo(digest);
+        await Assert.That(shell.Workspace.Profiles!.Target.Digest).IsEqualTo(digest);
+        await Assert.That(shell.Publisher.Preparation!.InputRevision).IsEqualTo(shell.Workspace.Form!.InputRevision);
         await Assert.That(await shell.Loader.LoadDefinitionAsync()).IsTrue();
-        await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2L);
+        await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2L);
         var active = shell.Workspace.Form;
         var artifacts = shell.Publisher.Artifacts;
         await File.WriteAllTextAsync(path, "synthetic-private-invalid");

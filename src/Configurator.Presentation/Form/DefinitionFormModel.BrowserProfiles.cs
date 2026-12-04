@@ -38,7 +38,7 @@ public sealed partial class DefinitionFormModel
         get { lock (_gate) return !_disposed && _requiresBrowserProfileComposition; }
     }
 
-    public bool AdoptBrowserProfile(long expectedRevision, Guid reference, ProfileProtectionMode mode,
+    private bool AdoptBrowserProfile(long expectedRevision, Guid reference, ProfileProtectionMode mode,
         JsonElement publicValues, IReadOnlyList<DefinitionPath> retainedPaths,
         Action retire, Action discardOutput)
     {

@@ -68,7 +68,7 @@ public sealed class BrowserRootEditingTests
             ["declared/name"] = source["configuration"]!["additionalProperties"]!.DeepClone()
         };
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        string key = definition.Fields.Single().Id;
+        string key = definition.Preparation.Fields.Single().Id;
         await using var context = BrowserFixture.Context();
         var root = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         var form = Field(root).Instance.Form;

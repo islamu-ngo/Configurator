@@ -57,7 +57,7 @@ public sealed class BrowserConfigurationNavigationTests
         await component.Find("[data-action='show-section-options']").ClickAsync(new MouseEventArgs());
         await Assert.That(component.FindAll("[data-field='tuning'] input")).Count().IsEqualTo(1);
         await Assert.That(form.InputRevision).IsEqualTo(0);
-        await Assert.That(form.Definition.Digest).IsEqualTo(definition.Digest);
+        await Assert.That(form.Definition).IsSameReferenceAs(definition.Preparation);
     }
 
     [Test]
@@ -96,7 +96,7 @@ public sealed class BrowserConfigurationNavigationTests
         await Assert.That(component.FindAll("[data-section-panel='credentials']")).IsEmpty();
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["credential"].GetString()).IsEqualTo("synthetic-navigation-secret");
-        await Assert.That(form.Definition.Digest).IsEqualTo(definition.Digest);
+        await Assert.That(form.Definition).IsSameReferenceAs(definition.Preparation);
     }
 
     [Test]
@@ -156,7 +156,7 @@ public sealed class BrowserConfigurationNavigationTests
         await Assert.That(component.Find("[data-field='optional_note'] input").HasAttribute("disabled")).IsFalse();
         await component.InvokeAsync(() => form.SetAllSectionsExpanded(false));
         await Assert.That(component.Find("[data-field='optional_note'] input").HasAttribute("disabled")).IsFalse();
-        await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form.Definition.Digest).IsEqualTo(definition.Digest);
+        await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form.Definition).IsSameReferenceAs(definition.Preparation);
     }
 
     [Test]

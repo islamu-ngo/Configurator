@@ -177,7 +177,7 @@ public sealed partial class DefinitionFormModel
     {
         if (TryOrdinaryRootPath(path, out string[] ordinary)) return GetEditorIdentity(ordinary);
         if (!TryRootMetadata(path, out _, out _)) throw new ArgumentException("editor-path-invalid", nameof(path));
-        string identity = "root-" + Definition.FamilyId.ToString("N");
+        string identity = "root-" + ViewIdentity;
         var prefix = new List<string>();
         foreach (string segment in path)
         {

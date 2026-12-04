@@ -31,10 +31,11 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
-        await OpenThroughUiAsync(panel, Container(form.Definition, mode));
+        await OpenThroughUiAsync(panel, Container(packed, mode));
 
         await Assert.That(form.BrowserProfile!.Mode).IsEqualTo(mode);
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsFalse();
@@ -54,10 +55,11 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
-        await OpenThroughUiAsync(panel, Container(form.Definition, ProfileProtectionMode.InspectableEncrypted));
+        await OpenThroughUiAsync(panel, Container(packed, ProfileProtectionMode.InspectableEncrypted));
         await Assert.That(panel.Find("[data-action='profile-inspect']").HasAttribute("disabled")).IsTrue();
 
         await panel.Find("#profile-inspect-consent").ChangeAsync(new ChangeEventArgs { Value = true });
@@ -75,10 +77,11 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
-        await OpenThroughUiAsync(panel, Container(form.Definition, ProfileProtectionMode.ImportUpgradeOnly));
+        await OpenThroughUiAsync(panel, Container(packed, ProfileProtectionMode.ImportUpgradeOnly));
         WorkerModule module = runtime.Modules.Single();
         module.Hold = "retire-field";
         await panel.Find("[data-profile-replace='/token']").ClickAsync(new MouseEventArgs());
@@ -106,10 +109,11 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime { Hold = "unlock" };
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
-        await SelectVaultAsync(panel, Container(form.Definition, ProfileProtectionMode.ImportUpgradeOnly));
+        await SelectVaultAsync(panel, Container(packed, ProfileProtectionMode.ImportUpgradeOnly));
         Task opening = panel.Find("[data-action='profile-open']").ClickAsync(new MouseEventArgs());
         WorkerModule module = runtime.Modules.Single();
         await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -133,10 +137,11 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("current-endpoint"));
         form.SetValue(DefinitionPath.Parse("/token"), JsonSerializer.SerializeToElement("synthetic-current-token"));
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
         await panel.Find("#profile-new-passphrase").InputAsync(new ChangeEventArgs { Value = PortablePassphrase });
         await panel.Find("#profile-confirm-passphrase").InputAsync(new ChangeEventArgs { Value = PortablePassphrase });
@@ -165,8 +170,9 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
         var panel = RenderProfile(context, controller);
 
         await Assert.That(panel.FindAll("[data-profile-task='compare']").Count).IsEqualTo(1);
@@ -174,7 +180,7 @@ public sealed partial class BrowserProfileVaultTests
         await Assert.That(panel.FindAll("[data-profile-task='save']").Count).IsEqualTo(1);
         await Assert.That(panel.Find("[data-profile-recovery-state]").GetAttribute("data-profile-recovery-state")).IsEqualTo("unverified");
 
-        await OpenThroughUiAsync(panel, Container(form.Definition, mode));
+        await OpenThroughUiAsync(panel, Container(packed, mode));
         var activeTask = panel.Find("[data-profile-task='active-profile']");
         string expectedModeToken = mode == ProfileProtectionMode.InspectableEncrypted ? "inspectable-encrypted" : "upgrade-only";
         await Assert.That(activeTask.QuerySelector("[data-profile-mode-disclosure]")?.GetAttribute("data-profile-mode-disclosure")).IsEqualTo(expectedModeToken);
@@ -199,12 +205,13 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime();
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
 
         IRenderedComponent<ConfigurationVaultPanel> firstPanel = context.Render<ConfigurationVaultPanel>(
             parameters => parameters.Add(item => item.Controller, controller));
-        await OpenThroughUiAsync(firstPanel, Container(form.Definition, ProfileProtectionMode.ImportUpgradeOnly));
+        await OpenThroughUiAsync(firstPanel, Container(packed, ProfileProtectionMode.ImportUpgradeOnly));
         await Assert.That(form.BrowserProfile).IsNotNull();
         await Assert.That(controller.Fields.Count > 0).IsTrue();
         await Assert.That(firstPanel.FindAll("details[data-profile-panel]")).IsEmpty();
@@ -254,12 +261,13 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime { Hold = "unlock" };
         context.Services.AddSingleton<IJSRuntime>(runtime);
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        await using BrowserProfileVaultController controller = CreateController(context, form);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        await using BrowserProfileVaultController controller = CreateController(context, packed, form);
 
         IRenderedComponent<ConfigurationVaultPanel> panel = context.Render<ConfigurationVaultPanel>(
             parameters => parameters.Add(item => item.Controller, controller));
-        await SelectVaultAsync(panel, Container(form.Definition, ProfileProtectionMode.ImportUpgradeOnly));
+        await SelectVaultAsync(panel, Container(packed, ProfileProtectionMode.ImportUpgradeOnly));
         await panel.Find("[data-passphrase-toggle='profile-open-passphrase']").ClickAsync(new MouseEventArgs());
         await Assert.That(panel.Find("#profile-open-passphrase").GetAttribute("type")).IsEqualTo("text");
 
@@ -323,13 +331,14 @@ public sealed partial class BrowserProfileVaultTests
         await using var context = BrowserFixture.Context();
         using var runtime = new ProfileRuntime(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(runtime);
+        var packed = Definition();
         IRenderedComponent<ConfigurationEditor> editor = context.Render<ConfigurationEditor>(
-            parameters => parameters.Add(item => item.Definition, Definition()));
+            parameters => parameters.Add(item => item.Definition, packed));
         await BrowserFixture.SetSecretConsentAsync(editor, true);
         await BrowserFixture.OpenWorkspaceUtilityAsync(editor, "profiles");
         IRenderedComponent<ConfigurationVaultPanel> panel = editor.FindComponent<ConfigurationVaultPanel>();
         DefinitionFormModel form = panel.Instance.Controller.Form;
-        await OpenThroughUiAsync(panel, Container(form.Definition, ProfileProtectionMode.ImportUpgradeOnly));
+        await OpenThroughUiAsync(panel, Container(packed, ProfileProtectionMode.ImportUpgradeOnly));
         WorkerModule worker = runtime.Modules.Single();
         await Assert.That(worker.Retired).IsFalse();
 
@@ -338,13 +347,13 @@ public sealed partial class BrowserProfileVaultTests
         await Assert.That(worker.Retired).IsTrue();
     }
 
-    private static BrowserProfileVaultController CreateController(BunitContext context, DefinitionFormModel form)
+    private static BrowserProfileVaultController CreateController(BunitContext context, Definition packed, DefinitionFormModel form)
     {
         Guid workspace = Guid.NewGuid();
         ProfileWorkerAuthority Authority() => new(workspace, 1, form.InputRevision, 1,
             form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled);
         return new BrowserProfileVaultController(
-            form,
+            packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);

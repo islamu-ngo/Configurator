@@ -378,7 +378,7 @@ public sealed class StandaloneArchitectureTests
         {
             ["mode"] = JsonSerializer.SerializeToElement("local")
         });
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config", answers);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Artifact!.Bytes.Span.SequenceEqual("""{"mode":"local"}"""u8)).IsTrue();
         await Assert.That(result.Artifact!.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);

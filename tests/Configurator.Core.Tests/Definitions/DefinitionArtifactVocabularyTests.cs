@@ -18,7 +18,7 @@ public sealed class DefinitionArtifactVocabularyTests
         artifact["format"] = token;
         if (token == "markdown") artifact["projection"] = JsonNode.Parse("""{"op":"literal","value":["# Title"]}""");
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-        await Assert.That(definition.Artifacts.Single().Format).IsEqualTo(expected);
+        await Assert.That(definition.Preparation.Artifacts.Single().Format).IsEqualTo(expected);
         await Assert.That(expected.ToToken()).IsEqualTo(token);
         await Assert.That(DefinitionCodec.ParseYaml(definition.CanonicalBytes).Digest).IsEqualTo(definition.Digest);
     }

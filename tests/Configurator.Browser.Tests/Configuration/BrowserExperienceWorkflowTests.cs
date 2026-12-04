@@ -60,7 +60,7 @@ public sealed class BrowserExperienceWorkflowTests
     public async Task IdenticalParametersPreserveFocusUntilANewFocusGenerationArrives()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(BrowserFixture.Definition);
+        using var form = new DefinitionFormModel(BrowserFixture.Definition.Preparation);
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form)
             .Add(item => item.Fields, form.Validate().Fields.Where(field => field.Id == "hostname").ToArray())
@@ -188,17 +188,17 @@ public sealed class BrowserExperienceWorkflowTests
             builder.CloseComponent();
         }));
         string descriptionId = component.Find("[data-section-panel='decisions']").GetAttribute("aria-describedby")!;
-        await Assert.That(component.Find("#" + descriptionId).TextContent).IsEqualTo(definition.Presentation!.Sections[0].Description);
+        await Assert.That(component.Find("#" + descriptionId).TextContent).IsEqualTo(definition.Preparation.Presentation!.Sections[0].Description);
         await BrowserFixture.OpenWorkspaceUtilityAsync(component, "inspector");
-        await Assert.That(component.Find("[data-workspace-overview] [data-experience-description]").TextContent).IsEqualTo(definition.Presentation!.Experiences[0].Description);
-        await Assert.That(component.Find("[data-workspace-overview] [data-section-description]").TextContent).IsEqualTo(definition.Presentation!.Sections[0].Description);
+        await Assert.That(component.Find("[data-workspace-overview] [data-experience-description]").TextContent).IsEqualTo(definition.Preparation.Presentation!.Experiences[0].Description);
+        await Assert.That(component.Find("[data-workspace-overview] [data-section-description]").TextContent).IsEqualTo(definition.Preparation.Presentation!.Sections[0].Description);
     }
 
     [Test]
     public async Task CallbackFromUnmountedControlCannotEditItsRemountedField()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetDisclosureOverride(FieldDisclosure.Advanced);
         context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
@@ -229,7 +229,7 @@ public sealed class BrowserExperienceWorkflowTests
     public async Task QueuedInputFromOneRenderedEditorRetainsEveryAcceptedCharacter()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form)

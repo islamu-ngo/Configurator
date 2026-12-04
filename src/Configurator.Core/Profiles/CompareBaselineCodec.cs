@@ -48,7 +48,7 @@ public static class CompareBaselineCodec
                 throw new ProfileException(ProfileFailureCode.LimitExceeded);
             var projection = new Projection(profileId, definition.FamilyId, environmentContext, commitment);
             using JsonDocument document = JsonDocument.Parse(boundedAnswers, ProfilePayloadCodec.DocumentOptions);
-            _ = projection.Project(definition.Configuration, document.RootElement.GetProperty("values"),
+            _ = projection.Project(definition.Preparation.Configuration, document.RootElement.GetProperty("values"),
                 DefinitionPath.Parse(""), out JsonNode? projected);
             JsonObject values = projected as JsonObject ?? new JsonObject();
             var root = new JsonObject
@@ -60,7 +60,7 @@ public static class CompareBaselineCodec
                 ["familyId"] = definition.FamilyId,
                 ["definitionRevision"] = definition.Revision,
                 ["definitionDigest"] = definition.Digest.Value,
-                ["structure"] = Structure(definition.Configuration),
+                ["structure"] = Structure(definition.Preparation.Configuration),
                 ["values"] = values,
                 ["keyId"] = commitment is null ? null : JsonValue.Create(commitment.KeyId),
                 ["contextTag"] = commitment?.Compute(profileId, definition.FamilyId, environmentContext, null),

@@ -55,7 +55,7 @@ public sealed partial class DefinitionFormModel
             foreach (string name in current.Node.OrderedPropertyNames.Reverse())
                 pending.Push((current.Node.Properties[name], DefinitionPath.FromSegments([.. current.Path.Segments, name])));
         }
-        return _transferReview = new(_transferReviewOwner, _transferReviewGeneration, Definition.Digest,
+        return _transferReview = new(_transferReviewOwner, _transferReviewGeneration,
             InputRevision, targetOption, candidates);
     }
 
@@ -211,8 +211,7 @@ public sealed partial class DefinitionFormModel
     private bool TransferReviewIsCurrent(DefinitionTransitionTransferPlan review) =>
         !_disposed && ReferenceEquals(review, _transferReview)
         && ReferenceEquals(review.Owner, _transferReviewOwner)
-        && review.Generation == _transferReviewGeneration && review.InputRevision == InputRevision
-        && review.DefinitionDigest == Definition.Digest;
+        && review.Generation == _transferReviewGeneration && review.InputRevision == InputRevision;
 
     private bool TryTransferValue(DefinitionPath target, string? targetOption, AnswerSnapshot original,
         DefinitionValidationResult live, DefinitionExpressionBudget budget, out JsonElement value, out bool masking)

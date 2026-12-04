@@ -18,7 +18,7 @@ public sealed class ProfileUpgradePlannerTests
         Definition source = Definition("""{"token":{"type":"string","minLength":2,"x-configurator":{"sensitivity":"secret"}}}""");
         Definition target = Definition("""{"token":{"type":"string","minLength":3,"x-configurator":{"sensitivity":"secret"}}}""", 2);
         await Assert.That(source.Revision).IsEqualTo(1L);
-        await Assert.That(DefinitionValidator.Validate(target, Answers("""{"token":"synthetic-hidden-sentinel"}""")).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(target.Preparation, Answers("""{"token":"synthetic-hidden-sentinel"}""")).IsReady).IsTrue();
     }
 
     [Test]

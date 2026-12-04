@@ -70,7 +70,7 @@ public partial class ConfigurationEditor
             return;
         }
         _importCapabilities = ImportArtifacts.ToDictionary(artifact => artifact.Id,
-            artifact => DefinitionImport.GetCapability(Definition, artifact.Id, snapshot), StringComparer.Ordinal);
+            artifact => DefinitionImport.GetCapability(Definition.Preparation, artifact.Id, snapshot), StringComparer.Ordinal);
     }
 
     private ArtifactDefinition[] DeveloperArtifacts =>

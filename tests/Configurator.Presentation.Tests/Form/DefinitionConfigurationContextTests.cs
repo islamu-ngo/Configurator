@@ -13,7 +13,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task CompatiblePairCommitsOneRevisionAndInvalidPairLeavesAnswersUntouched()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         int changes = 0;
         form.InputChanged += (_, _) => changes++;
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
@@ -35,7 +35,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task SwitchingDeploymentContextIsDirtyUntilUndone()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.HasWorkspaceChanges).IsFalse();
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
         await Assert.That(form.Projection.HasChanges).IsTrue();
@@ -50,7 +50,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task ScopedRequiredWorkDoesNotIncludeAnotherRecipientsMissingSecret()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
         await Assert.That(form.Validate().IsReady).IsTrue();
@@ -63,7 +63,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task ContextSwitchRejectsAnImportReadThatCompletesLater()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("combined", _ => pending.Task);
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
@@ -76,7 +76,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task CanonicalReplacementPreservesPublicAnswersOwnedByAnotherScope()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["workerNote"], JsonSerializer.SerializeToElement("retained-worker-note"));
         form.SetValue(["dashboardNote"], JsonSerializer.SerializeToElement("replace-dashboard-note"));
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
@@ -96,7 +96,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task CanonicalReplacementSplitsMixedRecipientObjectsAtSelectedLeafLocations()
     {
-        using var form = new DefinitionFormModel(DefinitionWithSharedNotes());
+        using var form = new DefinitionFormModel(DefinitionWithSharedNotes().Preparation);
         form.SetValue(["shared"], JsonSerializer.SerializeToElement(new { workerNote = "retained-worker-note", dashboardNote = "dashboard-note" }));
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
         using DefinitionDocumentSession document = form.OpenDocument();
@@ -115,7 +115,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task InactiveNestedDraftErrorsAreRetainedWithoutBlockingTheSelectedScope()
     {
-        using var form = new DefinitionFormModel(DefinitionWithSharedNotes(numericWorker: true));
+        using var form = new DefinitionFormModel(DefinitionWithSharedNotes(numericWorker: true).Preparation);
         form.SetValue(["shared"], JsonSerializer.SerializeToElement(new { workerNote = 7, dashboardNote = "dashboard-note" }));
         form.EditValue(["shared", "workerNote"], "invalid-number");
         await Assert.That(form.HasInputErrors).IsTrue();
@@ -129,7 +129,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task ContextSwitchRetiresHeldDocumentParsingAndItsCandidate()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using DefinitionDocumentSession document = form.OpenDocument();
         byte[] source = document.ReadSource();
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,7 +145,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task NarrowingRetainsInactiveAnswersWithoutIncludingTheirSecretsInCompleteOrDraftBytes()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
@@ -166,8 +166,8 @@ public sealed class DefinitionConfigurationContextTests
     public async Task SharedDefinitionKeepsContextAndDisclosureIndependentAcrossWorkspaces()
     {
         Definition definition = Definition();
-        using var first = new DefinitionFormModel(definition);
-        using var second = new DefinitionFormModel(definition);
+        using var first = new DefinitionFormModel(definition.Preparation);
+        using var second = new DefinitionFormModel(definition.Preparation);
         await Assert.That(first.SelectConfigurationContext("split", "dashboard")).IsTrue();
         await Assert.That(second.ConfigurationContext!.RecipeId).IsEqualTo("combined");
         long revision = first.InputRevision;
@@ -181,7 +181,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task RevocationClearsSecretsRetainedOutsideTheCurrentScope()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
         await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
@@ -193,7 +193,7 @@ public sealed class DefinitionConfigurationContextTests
     [Test]
     public async Task ContextSwitchInvalidatesHeldPreparationBeforeItCanBecomeCurrent()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
         var operation = new DefinitionPresentationOperation(form.Definition, "combined", form.Snapshot());

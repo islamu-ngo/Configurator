@@ -13,7 +13,7 @@ public sealed class DefinitionWidgetAdmissionTests
     public async Task ChoiceCardsIsAdmittedOnScalarEnumerations(string node)
     {
         Definition definition = Admit("plan", node, "choice-cards");
-        await Assert.That(definition.Fields.Single(field => field.Id == "plan").PresentationMetadata.Widget.ToString())
+        await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "plan").PresentationMetadata.Widget.ToString())
             .IsEqualTo("ChoiceCards");
         await AssertCanonicalRoundTrip(definition, "plan", "choice-cards");
     }
@@ -25,7 +25,7 @@ public sealed class DefinitionWidgetAdmissionTests
     {
         string node = """{"type":"array","uniqueItems":true,"items":""" + items + "}";
         Definition definition = Admit("channels", node, "checkbox-group");
-        await Assert.That(definition.Fields.Single(field => field.Id == "channels").PresentationMetadata.Widget.ToString())
+        await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "channels").PresentationMetadata.Widget.ToString())
             .IsEqualTo("CheckboxGroup");
         await AssertCanonicalRoundTrip(definition, "channels", "checkbox-group");
     }
@@ -66,9 +66,9 @@ public sealed class DefinitionWidgetAdmissionTests
     {
         Definition definition = Admit("channels",
             """{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["email","sms"]}}""", "checkbox-group");
-        DefinitionValidationResult duplicate = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult duplicate = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":"sample","channels":["email","email"]}"""));
-        DefinitionValidationResult unique = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult unique = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":"sample","channels":["email","sms"]}"""));
         await Assert.That(duplicate.IsReady).IsFalse();
         await Assert.That(unique.IsReady).IsTrue();

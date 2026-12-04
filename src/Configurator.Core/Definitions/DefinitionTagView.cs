@@ -6,7 +6,7 @@ using System.Text.Json;
 public static class DefinitionTagView
 {
     /// <summary>A tag on a nested node selects its containing named top-level field.</summary>
-    public static IReadOnlySet<string> Select(Definition definition, string tag)
+    public static IReadOnlySet<string> Select(PreparationDefinition definition, string tag)
     {
         ArgumentNullException.ThrowIfNull(definition);
         if (!DefinitionTags.IsSlug(tag)) throw new DefinitionException("tag-invalid");
@@ -37,16 +37,19 @@ public static class DefinitionTagView
                 IncludeNames(alternative.GetProperty("required"));
         }
 
+        var descendants = new Stack<DefinitionNode>();
         while (pending.TryDequeue(out string? name))
         {
             if (keywords.TryGetProperty("dependentRequired", out JsonElement dependencies)
                 && dependencies.TryGetProperty(name, out JsonElement required))
                 IncludeNames(required);
-            foreach (DefinitionNode node in Walk(root.Properties[name]))
+            descendants.Push(root.Properties[name]);
+            while (descendants.TryPop(out DefinitionNode? node))
             {
                 if (node.Variants.Count != 0)
                     throw new DefinitionException("tag-view-incoherent"); // Variant identity requires discriminator literals.
                 IncludeRootReferences(node);
+                PushChildren(node, descendants);
             }
         }
 
@@ -93,20 +96,23 @@ public static class DefinitionTagView
         }
     }
 
-    private static bool ContainsTag(DefinitionNode node, string tag) =>
-        Walk(node).Any(candidate => candidate.PresentationMetadata.Tags.Contains(tag, StringComparer.Ordinal));
-
-    private static IEnumerable<DefinitionNode> Walk(DefinitionNode root)
+    private static bool ContainsTag(DefinitionNode root, string tag)
     {
         var pending = new Stack<DefinitionNode>();
         pending.Push(root);
         while (pending.TryPop(out DefinitionNode? node))
         {
-            yield return node;
-            foreach (DefinitionNode child in node.Properties.Values) pending.Push(child);
-            foreach (DefinitionNode branch in node.Variants) pending.Push(branch);
-            if (node.Items is { } items) pending.Push(items);
-            if (node.AdditionalProperties is { } map) pending.Push(map);
+            if (node.PresentationMetadata.Tags.Contains(tag, StringComparer.Ordinal)) return true;
+            PushChildren(node, pending);
         }
+        return false;
+    }
+
+    private static void PushChildren(DefinitionNode node, Stack<DefinitionNode> pending)
+    {
+        foreach (DefinitionNode child in node.Properties.Values) pending.Push(child);
+        foreach (DefinitionNode branch in node.Variants) pending.Push(branch);
+        if (node.Items is { } items) pending.Push(items);
+        if (node.AdditionalProperties is { } map) pending.Push(map);
     }
 }

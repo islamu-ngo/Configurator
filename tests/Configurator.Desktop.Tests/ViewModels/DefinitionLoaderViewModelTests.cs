@@ -111,8 +111,8 @@ public sealed class DefinitionLoaderViewModelTests
             DefinitionSourceCodec.ParseJson(DesktopApplicationTests.Definition(3))));
 
         await Assert.That(await fetching).IsFalse();
-        await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(2);
-        await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(0);
+        await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2);
+        await Assert.That(shell.Workspace.Form!.InputRevision).IsEqualTo(0);
     }
 
     [Test]

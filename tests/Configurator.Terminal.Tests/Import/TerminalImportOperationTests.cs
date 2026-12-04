@@ -84,7 +84,7 @@ public sealed class TerminalImportOperationTests
     public async Task ChangedOrOversizedNativeImportRejectsBeforeOwnerAdmission(int lengthOffset)
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         using var stream = new ChangedInputStream(lengthOffset);
         using var operation = new TerminalImportOperation(form, owner.Dispatch, openRead: _ => stream);
         var settled = new TaskCompletionSource<TerminalImportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -146,7 +146,7 @@ public sealed class TerminalImportOperationTests
     {
         using var owner = new ControlledTerminalSynchronizationContext();
         using var stream = new NativeInputStream(boundary);
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         using var operation = new TerminalImportOperation(form, owner.Dispatch, openRead: _ =>
         {
             if (boundary == "open") stream.Hold();
@@ -189,7 +189,7 @@ public sealed class TerminalImportOperationTests
     public async Task NativeImportUsesSharedAcquisitionAndAdmitsOnlyOnOwner()
     {
         using var owner = new ControlledTerminalSynchronizationContext();
-        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
         using var stream = new MemoryStream("""{"name":"native-answer","token":"synthetic-private"}"""u8.ToArray());
         using var operation = new TerminalImportOperation(form, owner.Dispatch, openRead: _ => stream);
         int changedOn = 0;
@@ -536,7 +536,7 @@ public sealed class TerminalImportOperationTests
         {
             _application = Application.Create();
             _application.Init("dotnet");
-            Form = new DefinitionFormModel(TerminalDefinitionFixture.Definition());
+            Form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
             Secret = new TerminalSecretBuffer(262144, urlSafeOnly: false);
             Operation = new TerminalArtifactOperation(Form, new ProtectedArtifactWriter(), outputDirectory ?? Path.GetTempPath(),
                 beforePublication, outcomeObserver);

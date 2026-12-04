@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 public static class DefinitionSecretOperations
 {
     /// <summary>Resolves a local generation target using validation and omissions from the same immutable answer state.</summary>
-    public static DefinitionNode? Resolve(Definition definition, IEnumerable<DefinitionPath> omissions,
+    public static DefinitionNode? Resolve(PreparationDefinition definition, IEnumerable<DefinitionPath> omissions,
         DefinitionValidationResult validation, DefinitionPath path, out DefinitionLocationSegment[] location)
     {
         ArgumentNullException.ThrowIfNull(definition);

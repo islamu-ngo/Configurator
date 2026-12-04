@@ -35,7 +35,7 @@ public sealed class DefinitionDraftArtifactTests
             {"rows":[{"provider":"local","credential":"synthetic-inactive-secret"},{"provider":"external"}]}
             """);
         using DefinitionDraftBundleResult draft = DefinitionDraftArtifactComposer.ComposeBundle(
-            definition, ["rows", "credentials"], answers);
+            definition.Preparation, ["rows", "credentials"], answers);
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(draft.Artifacts.Single(item => item.ArtifactId == "rows").Bytes.Span))
             .IsEqualTo("""[{"provider":"local"},{"credential":"","provider":"external"}]""");
@@ -66,7 +66,7 @@ public sealed class DefinitionDraftArtifactTests
               "item":{"op":"copy","reference":{"scope":"item","path":"/name"}}}}}
             """);
         using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(
-            DefinitionFixture.Parse(source.ToJsonString()), ["selected", "names"],
+            DefinitionFixture.Parse(source.ToJsonString()).Preparation, ["selected", "names"],
             DefinitionFixture.Answers("""{"rows":[{"name":"safe"}]}"""));
         await Assert.That(result.Artifacts.Count).IsEqualTo(1);
         await Assert.That(result.Artifacts.Single().ArtifactId).IsEqualTo("names");
@@ -96,7 +96,7 @@ public sealed class DefinitionDraftArtifactTests
         activity.Start();
         using var measurement = new DefinitionBundleTests.PreparationMeasurement(activity);
         using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(
-            definition, ["omitted", "withheld", "independent", "config"], DefinitionFixture.Answers("{}"));
+            definition.Preparation, ["omitted", "withheld", "independent", "config"], DefinitionFixture.Answers("{}"));
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.IsDraft).IsTrue();
@@ -124,8 +124,8 @@ public sealed class DefinitionDraftArtifactTests
         {
             Definition definition = SecretDefinition(format);
             AnswerSnapshot answers = DefinitionFixture.Answers("{}");
-            await Assert.That(DefinitionArtifactComposer.Compose(definition, "config", answers).Succeeded).IsFalse();
-            using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition, "config", answers);
+            await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers).Succeeded).IsFalse();
+            using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "config", answers);
             await Assert.That(result.Succeeded).IsTrue();
             await Assert.That(result.IsDraft).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo(expected);
@@ -140,7 +140,7 @@ public sealed class DefinitionDraftArtifactTests
         foreach (string answers in new[] { "{}", """{"service.name":false}""" })
         {
             using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-                DefinitionFixture.Parse(), "config", DefinitionFixture.Answers(answers));
+                DefinitionFixture.Parse().Preparation, "config", DefinitionFixture.Answers(answers));
             await Assert.That(result.Artifact).IsNull();
         }
     }
@@ -151,7 +151,7 @@ public sealed class DefinitionDraftArtifactTests
         foreach (string answers in new[] { """{"service.name":""}""", """{"service.name":"   "}""", """{"service.name":false}""" })
         {
             using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-                SecretDefinition(), "config", DefinitionFixture.Answers(answers));
+                SecretDefinition().Preparation, "config", DefinitionFixture.Answers(answers));
             await Assert.That(result.Artifact).IsNull();
             await Assert.That(result.Completions).IsEmpty();
             await Assert.That(result.Diagnostics.Any(item => item.Code == "value-invalid")).IsTrue();
@@ -165,7 +165,7 @@ public sealed class DefinitionDraftArtifactTests
         source["outputs"]!["service.json"]!["projection"]!["when"] = JsonNode.Parse(
             """{"op":"not","operands":[{"op":"exists","reference":{"scope":"root","path":"/service.name"}}]}""");
         using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(source.ToJsonString()), "config", DefinitionFixture.Answers("{}"));
+            DefinitionFixture.Parse(source.ToJsonString()).Preparation, "config", DefinitionFixture.Answers("{}"));
         await Assert.That(result.Artifact).IsNull();
         await Assert.That(result.Diagnostics.Any(item => item.Code == "draft-dependency-unresolved")).IsTrue();
     }
@@ -174,7 +174,7 @@ public sealed class DefinitionDraftArtifactTests
     public async Task DisposedOutputRejectsReadsAndCallerCloneRemainsIndependent()
     {
         using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-            SecretDefinition(), "config", DefinitionFixture.Answers("{}"));
+            SecretDefinition().Preparation, "config", DefinitionFixture.Answers("{}"));
         byte[] clone = result.Artifact!.Bytes.ToArray();
         result.Dispose();
         await Assert.That(() => result.Artifact.Bytes).Throws<ObjectDisposedException>();
@@ -191,7 +191,7 @@ public sealed class DefinitionDraftArtifactTests
         field.AsObject().Remove("minLength");
         field.AsObject().Remove("maxLength");
         using DefinitionDraftArtifactResult numeric = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(document.ToJsonString()), "config", DefinitionFixture.Answers("{}"));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, "config", DefinitionFixture.Answers("{}"));
         await Assert.That(Encoding.UTF8.GetString(numeric.Artifact!.Bytes.Span)).IsEqualTo("""{"name":null}""");
 
         field["type"] = "string";
@@ -199,7 +199,7 @@ public sealed class DefinitionDraftArtifactTests
         document["outputs"]!["service.json"]!["projection"] = JsonNode.Parse(
             """{"op":"list","items":[{"op":"literal","value":"Credential: "},{"op":"copy","reference":{"scope":"root","path":"/service.name"}}]}""");
         using DefinitionDraftArtifactResult markdown = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(document.ToJsonString()), "config", DefinitionFixture.Answers("{}"));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, "config", DefinitionFixture.Answers("{}"));
         await Assert.That(Encoding.UTF8.GetString(markdown.Artifact!.Bytes.Span)).IsEqualTo("Credential: ");
         await Assert.That(markdown.Completions.Single().OutputPath).IsEqualTo("/1");
     }
@@ -220,7 +220,7 @@ public sealed class DefinitionDraftArtifactTests
              "projection":{"op":"literal","value":{"enabled":true}}}
             """);
         using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(
-            DefinitionFixture.Parse(document.ToJsonString()), ["config", "independent"], DefinitionFixture.Answers("{}"));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, ["config", "independent"], DefinitionFixture.Answers("{}"));
         await Assert.That(result.Artifacts.Count).IsEqualTo(1);
         await Assert.That(result.Artifacts.Single().ArtifactId).IsEqualTo("independent");
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("draft-dependency-unresolved");
@@ -253,7 +253,7 @@ public sealed class DefinitionDraftArtifactTests
             document["configuration"]!["properties"] = reversed;
         }
         using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(document.ToJsonString()), "config", DefinitionFixture.Answers("""{"dependent":"public"}"""));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, "config", DefinitionFixture.Answers("""{"dependent":"public"}"""));
         await Assert.That(result.Artifact).IsNull();
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("draft-dependency-unresolved");
     }
@@ -275,7 +275,7 @@ public sealed class DefinitionDraftArtifactTests
         document["outputs"]!["service.json"]!["projection"] = JsonNode.Parse(
             """{"op":"copy","reference":{"scope":"root","path":"/dependent"}}""");
         using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(
-            DefinitionFixture.Parse(document.ToJsonString()), "config", DefinitionFixture.Answers("""{"conditional":"provided","dependent":"public"}"""));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, "config", DefinitionFixture.Answers("""{"conditional":"provided","dependent":"public"}"""));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.IsDraft).IsFalse();
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo("\"public\"");
@@ -291,8 +291,8 @@ public sealed class DefinitionDraftArtifactTests
         document["configuration"]!["dependentRequired"] = JsonNode.Parse(
             """{"service.name":["other"],"other":["service.name"]}""");
         Definition definition = DefinitionFixture.Parse(document.ToJsonString());
-        await Assert.That(DefinitionValidator.Validate(definition, DefinitionFixture.Answers("{}")).IsReady).IsTrue();
-        DefinitionValidationResult missing = DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("{}")).IsReady).IsTrue();
+        DefinitionValidationResult missing = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"other":"provided"}"""));
         await Assert.That(missing.IsReady).IsFalse();
         await Assert.That(missing.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required" &&
@@ -310,7 +310,7 @@ public sealed class DefinitionDraftArtifactTests
             """);
         document["configuration"]!["dependentRequired"] = JsonNode.Parse("""{"other":["service.name"]}""");
         DefinitionValidationResult validation = DefinitionValidator.Validate(
-            DefinitionFixture.Parse(document.ToJsonString()), DefinitionFixture.Answers("""{"other":"provided"}"""));
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, DefinitionFixture.Answers("""{"other":"provided"}"""));
         await Assert.That(validation.IsReady).IsFalse();
         await Assert.That(validation.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required")).IsTrue();
     }
@@ -333,7 +333,7 @@ public sealed class DefinitionDraftArtifactTests
             ["projection"] = new JsonObject { ["op"] = "object", ["members"] = members }
         };
         using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(
-            DefinitionFixture.Parse(document.ToJsonString()), ["config", "invalid"], DefinitionFixture.Answers(
+            DefinitionFixture.Parse(document.ToJsonString()).Preparation, ["config", "invalid"], DefinitionFixture.Answers(
                 JsonSerializer.Serialize(new Dictionary<string, string> { ["blob"] = new('x', 65_536) })));
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Completions.Count).IsEqualTo(0);
@@ -359,8 +359,8 @@ public sealed class DefinitionDraftArtifactTests
         }
         Definition definition = DefinitionFixture.Parse(document.ToJsonString());
         string answers = "{\"service.name\":\"" + new string('x', CompositionLimits.DefaultScalarCharacters) + "\"}";
-        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(definition,
-            definition.Artifacts.Select(item => item.Id), DefinitionFixture.Answers(answers));
+        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation,
+            definition.Preparation.Artifacts.Select(item => item.Id), DefinitionFixture.Answers(answers));
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Completions.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("bundle-limit");

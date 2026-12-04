@@ -46,7 +46,7 @@ public static class DefinitionPreparationSession
 
     /// <summary>Prepares the explicitly selected artifacts in one validation pass.</summary>
     public static ValueTask<DefinitionPreparationResult> PrepareAsync(
-        Definition definition,
+        PreparationDefinition definition,
         IEnumerable<string> artifactIds,
         AnswerSnapshot answers,
         bool draft = false,
@@ -56,7 +56,7 @@ public static class DefinitionPreparationSession
 
     /// <summary>Prepares all active, eligible complete artifacts in one validation pass.</summary>
     public static ValueTask<DefinitionPreparationResult> PrepareActiveAsync(
-        Definition definition,
+        PreparationDefinition definition,
         AnswerSnapshot answers,
         Func<CancellationToken, ValueTask>? cooperativeYield = null,
         CancellationToken cancellationToken = default)
@@ -68,7 +68,7 @@ public static class DefinitionPreparationSession
 
     /// <summary>Prepares all active, eligible draft artifacts (explicitly deferring missing secrets) in one validation pass.</summary>
     public static ValueTask<DefinitionPreparationResult> PrepareActiveDraftAsync(
-        Definition definition,
+        PreparationDefinition definition,
         AnswerSnapshot answers,
         Func<CancellationToken, ValueTask>? cooperativeYield = null,
         CancellationToken cancellationToken = default)
@@ -79,7 +79,7 @@ public static class DefinitionPreparationSession
     }
 
     internal static async ValueTask<DefinitionPreparationResult> PrepareCoreAsync(
-        Definition definition,
+        PreparationDefinition definition,
         IEnumerable<string> artifactIds,
         AnswerSnapshot answers,
         bool draft,
@@ -97,7 +97,7 @@ public static class DefinitionPreparationSession
         IReadOnlyList<DefinitionArtifact> Artifacts,
         IReadOnlyList<DefinitionDiagnostic> Diagnostics,
         IReadOnlyList<DefinitionDraftCompletion> Completions)> PreparePartsAsync(
-        Definition definition,
+        PreparationDefinition definition,
         IEnumerable<string> artifactIds,
         AnswerSnapshot answers,
         bool draft,

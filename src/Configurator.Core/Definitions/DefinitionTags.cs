@@ -38,7 +38,8 @@ public static class DefinitionTags
     internal static bool Normalize(JsonObject schema)
     {
         bool changed = false;
-        if (schema["x-configurator"] is JsonObject metadata && metadata["tags"] is JsonArray tags)
+        if (schema["x-configurator"] is JsonObject metadata && metadata["tags"] is JsonArray tags
+            && tags.Count <= MaximumCount && tags.All(item => item is JsonValue value && value.TryGetValue<string>(out _)))
         {
             string[] declared = tags.Select(item => item!.GetValue<string>()).ToArray();
             string[] sorted = declared.Order(StringComparer.Ordinal).ToArray();

@@ -23,7 +23,7 @@ public sealed class DefinitionPreparationSessionTests
         using var cancellation = new CancellationTokenSource();
 
         Task<DefinitionPreparationResult> pending = DefinitionPreparationSession.PrepareActiveAsync(
-            definition, answers, Yield, cancellation.Token).AsTask();
+            definition.Preparation, answers, Yield, cancellation.Token).AsTask();
 
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.That(pending.IsCompleted).IsFalse();
@@ -55,7 +55,7 @@ public sealed class DefinitionPreparationSessionTests
         await Assert.That(async () =>
         {
             using DefinitionPreparationResult result = await DefinitionPreparationSession.PrepareActiveAsync(
-                definition, answers, Yield, cancellation.Token);
+                definition.Preparation, answers, Yield, cancellation.Token);
         }).Throws<OperationCanceledException>();
 
         await Assert.That(yields).IsEqualTo(0);
@@ -80,8 +80,8 @@ public sealed class DefinitionPreparationSessionTests
 
         int yields = 0;
         using DefinitionPreparationResult result = draft
-            ? await DefinitionPreparationSession.PrepareActiveDraftAsync(definition, answers, Yield)
-            : await DefinitionPreparationSession.PrepareActiveAsync(definition, answers, Yield);
+            ? await DefinitionPreparationSession.PrepareActiveDraftAsync(definition.Preparation, answers, Yield)
+            : await DefinitionPreparationSession.PrepareActiveAsync(definition.Preparation, answers, Yield);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Validation).IsNotNull();
@@ -112,10 +112,10 @@ public sealed class DefinitionPreparationSessionTests
 
         foreach ((string _, Definition definition, AnswerSnapshot answers) in fixtures)
         {
-            using DefinitionBundleResult synchronous = DefinitionBundleComposer.ComposeActive(definition, answers);
+            using DefinitionBundleResult synchronous = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
             int yields = 0;
             using DefinitionPreparationResult cooperative = await DefinitionPreparationSession.PrepareActiveAsync(
-                definition, answers, Yield);
+                definition.Preparation, answers, Yield);
 
             await Assert.That(synchronous.Succeeded).IsTrue();
             await Assert.That(cooperative.Succeeded).IsTrue();
@@ -146,9 +146,9 @@ public sealed class DefinitionPreparationSessionTests
     public async Task CooperativeDraftPreparationMatchesSynchronousBytesCompletionsAndDiagnostics()
     {
         (Definition definition, AnswerSnapshot answers) = BuildDraftWithNestedSecretFixture();
-        using DefinitionDraftBundleResult synchronous = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, answers);
+        using DefinitionDraftBundleResult synchronous = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, answers);
         using DefinitionPreparationResult cooperative = await DefinitionPreparationSession.PrepareActiveDraftAsync(
-            definition, answers, token =>
+            definition.Preparation, answers, token =>
             {
                 token.ThrowIfCancellationRequested();
                 return ValueTask.CompletedTask;
@@ -203,7 +203,7 @@ public sealed class DefinitionPreparationSessionTests
             """;
 
         Definition definition = DefinitionFixture.Parse(schemaJson);
-        DefinitionNode root = definition.Configuration;
+        DefinitionNode root = definition.Preparation.Configuration;
 
         await Assert.That(root.RequiredSet.Contains("allRequired")).IsTrue();
         await Assert.That(root.RequiredSet.Contains("nestedOptional")).IsTrue();

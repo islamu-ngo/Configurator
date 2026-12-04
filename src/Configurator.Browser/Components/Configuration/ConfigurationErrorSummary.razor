@@ -153,6 +153,6 @@
         if (!string.IsNullOrEmpty(target.FieldId) &&
             Form.Definition.Fields.FirstOrDefault(field => string.Equals(field.Id, target.FieldId, StringComparison.Ordinal)) is { } field)
             return DefinitionDisplayText.Resolve(field.Title, field.Id);
-        return target.DefinitionPath.Segments.Count > 0 ? target.DefinitionPath.Segments[^1] : Form.Definition.Title;
+        return target.DefinitionPath.Segments.Count > 0 ? target.DefinitionPath.Segments[^1] : PresentationStrings.Get("Configure", Form.Locale);
     }
 }

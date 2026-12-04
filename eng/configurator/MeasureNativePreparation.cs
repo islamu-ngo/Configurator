@@ -221,7 +221,7 @@ namespace Configurator.Engineering;
                     if (!Shell.Loader.LoadDefinition(fixture)) throw new InvalidOperationException();
                     Shell.Publisher.ArtifactId = "config";
 #else
-                    if (Form.Definition.Digest != definition.Digest) throw new InvalidOperationException();
+                    if (Window.ProbeRelease.Digest != definition.Digest) throw new InvalidOperationException();
                     Window.SelectProbeArtifact("config");
 #endif
                     if (!Form.SelectLocale(locale)) throw new InvalidOperationException();

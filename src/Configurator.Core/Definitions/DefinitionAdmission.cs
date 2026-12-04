@@ -10,7 +10,7 @@ using Configurator.Core.Dotenv;
 
 internal static partial class DefinitionAdmission
 {
-    internal static DefinitionNode Admit(JsonElement document, SortedSet<string> capabilities)
+    internal static void ValidateEnvelope(JsonElement document)
     {
         Only(document, "schemaVersion", "profile", "familyId", "revision", "project", "applicationVersions",
             "entryPoints", "locales", "configuration", "artifacts", "requiredCapabilities", "presentation", "localization", "annotations", "deployment");
@@ -27,8 +27,14 @@ internal static partial class DefinitionAdmission
         foreach (string name in new[] { "description", "definitionLicense" })
             if (project.TryGetProperty(name, out var text)) Text(text, name == "description" ? 4096 : 256);
         if (project.TryGetProperty("repository", out var repository)) PublicUrl(repository, fragment: false);
-        foreach (string name in new[] { "applicationVersions", "entryPoints", "locales" })
+        foreach (string name in new[] { "applicationVersions", "entryPoints" })
             Strings(document.GetProperty(name), 128, 128, nonempty: true);
+    }
+
+    internal static PreparationDefinition AdmitSemantics(JsonElement document, DefinitionSourceMap sourceMap)
+    {
+        var capabilities = new SortedSet<string>(StringComparer.Ordinal);
+        Strings(document.GetProperty("locales"), 128, 128, nonempty: true);
         JsonElement configurationSource = document.GetProperty("configuration");
         var budget = new CompositionBudget(CompositionLimits.Default);
         DefinitionNode configuration = DefinitionNodeReader.Read(configurationSource, capabilities, true, false,
@@ -77,8 +83,10 @@ internal static partial class DefinitionAdmission
             ValidateDeployment(deployment, configuration, artifacts, capabilities);
         if (document.TryGetProperty("presentation", out var presentation))
             ValidatePresentation(presentation, configuration, artifacts, capabilities);
-        return configuration;
+        return new(configuration, artifacts, sourceMap, document.GetProperty("locales"), capabilities,
+            Optional("presentation"), Optional("deployment"), Optional("localization"));
 
+        JsonElement? Optional(string name) => document.TryGetProperty(name, out var item) ? item : null;
     }
 
     /// <summary>Proves static scalar links without reading answers or recursively evaluating suggestions.</summary>

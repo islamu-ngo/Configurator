@@ -160,6 +160,9 @@ public sealed class SecretFieldViewModelTests
     }
 
     internal static DefinitionFormModel CreateForm(bool generatedInput = false, JsonObject? specification = null)
+        => new(CreateDefinition(generatedInput, specification).Preparation);
+
+    internal static Definition CreateDefinition(bool generatedInput = false, JsonObject? specification = null)
     {
         var source = JsonNode.Parse(DesktopApplicationTests.Definition())!.AsObject();
         source.Remove("presentation");
@@ -195,6 +198,6 @@ public sealed class SecretFieldViewModelTests
             [{"id":"config","format":"json","fileName":"config.json","targetUpdateMode":"create","restartRequirement":"process",
               "projection":{"op":"literal","value":{}}}]
             """);
-        return new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
     }
 }

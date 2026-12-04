@@ -226,7 +226,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
                 token.ThrowIfCancellationRequested();
                 if (!IsSelectionCurrent()) return;
                 candidate = new DefinitionFormModel(form.Definition);
-                bool opened = await candidate.OpenProfileAsync(_ =>
+                bool opened = await new DefinitionFormModel.ProfileActions(_workspace.Profiles!.Target, candidate).OpenAsync(_ =>
                 {
                     transferred = true;
                     return Task.FromResult(unlocked);
@@ -234,7 +234,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
                 if (opened)
                 {
                     Task<bool>? replacement = null;
-                    _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, candidate, form,
+                    _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, _workspace.Profiles!.Target, candidate, form,
                         operation.ExpectedRevision, true, value => replacement = value, IsSelectionCurrent));
                     if (replacement is null || !await replacement) return;
                     candidate = null;
@@ -269,7 +269,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             // An ordinary snapshot is incomplete after blind open; never silently turn it into a baseline.
             if (form.Profile is not null) throw new ProfileException(ProfileFailureCode.InvalidPayload);
             Guid profileId = Guid.NewGuid();
-            byte[] baseline = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(form.Definition,
+            byte[] baseline = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(_workspace.Profiles!.Target,
                 form.Snapshot(), profileId, snapshotId, EnvironmentContext));
             try { Report(await store.SaveAsync(profileId, snapshotId, ProfileFileKind.Comparison, baseline, token)); }
             finally { CryptographicOperations.ZeroMemory(baseline); }
@@ -295,7 +295,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             else
             {
                 Guid profileId = Guid.NewGuid();
-                payload = ProfilePayloadCodec.Serialize(form.Definition, form.Snapshot(),
+                payload = ProfilePayloadCodec.Serialize(_workspace.Profiles!.Target, form.Snapshot(),
                     ModeIndex == 1 ? ProfileProtectionMode.ImportUpgradeOnly : ProfileProtectionMode.InspectableEncrypted,
                     profileId, snapshotId, "local", EnvironmentContext);
                 using UnlockedProfile fresh = ProfilePayloadCodec.Admit(payload);
@@ -359,7 +359,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             try
             {
                 CompareBaselineSnapshot baseline = CompareBaselineCodec.ParseJson(bytes);
-                CompareBaselineSnapshot current = CompareBaselineCodec.Create(form.Definition, form.Snapshot(),
+                CompareBaselineSnapshot current = CompareBaselineCodec.Create(_workspace.Profiles!.Target, form.Snapshot(),
                     baseline.ProfileId, Guid.NewGuid(), EnvironmentContext);
                 Status = baseline.DefinitionDigest != current.DefinitionDigest ? "profile-schema-unavailable" :
                     JsonElement.DeepEquals(baseline.PublicValues, current.PublicValues)

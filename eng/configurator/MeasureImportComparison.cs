@@ -164,7 +164,7 @@ internal static class Qualification
         byte[] bytes = File.ReadAllBytes(inputPath);
         meter.Sample();
         long inspectStarted = Stopwatch.GetTimestamp();
-        using DefinitionImportAssessment assessment = await DefinitionImport.InspectAsync(
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = await DefinitionImport.InspectAsync(
             definition, artifactId, bytes, meter.Checkpoint);
         double reportMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         double inspectMs = Stopwatch.GetElapsedTime(inspectStarted).TotalMilliseconds;

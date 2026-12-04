@@ -10,6 +10,8 @@ using Configurator.Core.Dotenv;
 
 public sealed class EnvSchemaImportTests
 {
+    private static readonly bool[] InferredRequiredness = [true, true, false, false, true];
+
     [Test]
     [Arguments(EnvSchemaMetadata.Direct)]
     [Arguments(EnvSchemaMetadata.Reviewed)]
@@ -32,7 +34,7 @@ public sealed class EnvSchemaImportTests
             """;
         var result = Read(input, new(EnvironmentDestinationDialect.Compose,
             EnvSchemaUnsupportedPolicy.ManualSecret, metadata));
-        await Assert.That(result.Diagnostics.Length).IsEqualTo(0);
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
         var candidate = result.Candidate!;
         var fields = candidate.Fields.ToDictionary(x => x.Key, StringComparer.Ordinal);
         bool reviewed = metadata == EnvSchemaMetadata.Reviewed;
@@ -74,14 +76,14 @@ public sealed class EnvSchemaImportTests
         var result = Read(input, new(dialect));
         await Assert.That(string.Join(",", result.Diagnostics.Select(x => x.Code))).IsEqualTo("");
         Definition admitted = Admit(result.Candidate!);
-        using var pass = DefinitionBundleComposer.ComposeActive(admitted,
+        using var pass = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"FLAGS":[true,false],"LABELS":["elm","ash"],"MAP":{"lamp":true}}"""));
         await Assert.That(string.Join(",", pass.Diagnostics.Select(x => x.Code))).IsEqualTo("");
         await Assert.That(pass.Artifacts.Single().Bytes.Span.SequenceEqual(Encoding.UTF8.GetBytes(expected))).IsTrue();
-        using var collision = DefinitionBundleComposer.ComposeActive(admitted,
+        using var collision = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"FLAGS":[true,false],"LABELS":["elm|ash"],"MAP":{"lamp":true}}"""));
         await Assert.That(collision.Succeeded).IsFalse();
-        var inverse = DefinitionImport.CaptureEditableScope(admitted, admitted.Artifacts.Single().Id, Answers("{}"));
+        var inverse = DefinitionImport.CaptureEditableScope(admitted, admitted.Preparation.Artifacts.Single().Id, Answers("{}"));
         await Assert.That(inverse.TryConvertValue("LABELS", "elm|ash", out var labels)).IsTrue();
         await Assert.That(labels[1].GetString()).IsEqualTo("ash");
         await Assert.That(inverse.TryConvertValue("MAP", """{"a":true,"\u0061":false}""", out _)).IsFalse();
@@ -104,11 +106,11 @@ public sealed class EnvSchemaImportTests
         await Assert.That(string.Join(",", result.Diagnostics.Select(x => x.Code))).IsEqualTo("");
         var admitted = Admit(result.Candidate!);
         await Assert.That(!result.Candidate!.Configuration.GetProperty("properties").TryGetProperty("RESULT", out _)).IsTrue();
-        using var active = DefinitionBundleComposer.ComposeActive(admitted,
+        using var active = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"APP_ENV":"trial","TRAINING":true,"LABEL":""}"""));
         await Assert.That(active.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(active.Artifacts.Single().Bytes.Span)).IsEqualTo("RESULT=TRIAL-0false\n");
-        using var inactive = DefinitionBundleComposer.ComposeActive(admitted,
+        using var inactive = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"APP_ENV":"trial","TRAINING":false,"LABEL":""}"""));
         await Assert.That(inactive.Artifacts.All(x => x.ByteLength == 0)).IsTrue();
     }
@@ -134,10 +136,10 @@ public sealed class EnvSchemaImportTests
         await Assert.That(candidate.Fields.All(x => x.Sensitive)).IsTrue();
         await Assert.That(candidate.Configuration.GetRawText().Contains("SYNTH_FLOOR_CANARY", StringComparison.Ordinal)).IsFalse();
         Definition admitted = Admit(candidate);
-        using var allowed = DefinitionBundleComposer.ComposeActive(admitted, Answers("""{"GUARD":true,"PUBLIC_LABEL":"night"}"""));
+        using var allowed = DefinitionBundleComposer.ComposeActive(admitted.Preparation, Answers("""{"GUARD":true,"PUBLIC_LABEL":"night"}"""));
         await Assert.That(allowed.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(allowed.Artifacts.Single().Bytes.Span)).IsEqualTo("PUBLIC_RESULT=NIGHT\n");
-        using var unavailable = DefinitionBundleComposer.ComposeActive(admitted, Answers("""{"PUBLIC_LABEL":"night"}"""));
+        using var unavailable = DefinitionBundleComposer.ComposeActive(admitted.Preparation, Answers("""{"PUBLIC_LABEL":"night"}"""));
         await Assert.That(unavailable.Artifacts.Count).IsEqualTo(0);
     }
 
@@ -174,12 +176,12 @@ public sealed class EnvSchemaImportTests
         EnvSchemaImportResult result = Read(
             "# @defaultRequired=false\r\n# ---\r\n# @public\r\nZ_NOTE=\r\n# @public\r\nA_EMPTY=\"\"\r\nABSENT=\r\n",
             new(dialect, Metadata: EnvSchemaMetadata.Reviewed));
-        await Assert.That(result.Diagnostics.Length).IsEqualTo(0);
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
         EnvSchemaCandidate candidate = result.Candidate!;
         await Assert.That(candidate.Fields[0].Position).IsEqualTo(new EnvSchemaPosition(4, 1, 1, 7));
         await Assert.That(candidate.Fields[1].Literal).IsEqualTo(EnvSchemaLiteralState.Empty);
         Definition admitted = Admit(candidate);
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(admitted,
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"A_EMPTY":"","Z_NOTE":"$MOON"}"""));
         await Assert.That(bundle.Succeeded).IsTrue();
         await Assert.That(bundle.Artifacts.Single().Bytes.Span.SequenceEqual(Encoding.UTF8.GetBytes(expected))).IsTrue();
@@ -199,9 +201,9 @@ public sealed class EnvSchemaImportTests
         await Assert.That(failed.Candidate).IsNull();
         await Assert.That(failed.Diagnostics.Single().Code).IsEqualTo("env-schema-resolver");
         EnvSchemaImportResult manual = Read(source, options with { Unsupported = EnvSchemaUnsupportedPolicy.ManualSecret });
-        await Assert.That(manual.Diagnostics.Length).IsEqualTo(0);
+        await Assert.That(manual.Diagnostics.Count).IsEqualTo(0);
         EnvSchemaCandidate candidate = manual.Candidate!;
-        await Assert.That(candidate.Fields.Single().ManualSecret).IsTrue();
+        await Assert.That(candidate.Fields.Single().RequiresManualInput).IsTrue();
         await Assert.That(candidate.Fields.Single().Sensitive).IsTrue();
         Definition admitted = Admit(candidate);
         var surfaces = new[]
@@ -211,9 +213,9 @@ public sealed class EnvSchemaImportTests
             JsonSerializer.Serialize(failed.Diagnostics), JsonSerializer.Serialize(failed.Transformations)
         };
         await Assert.That(surfaces.Any(s => s.Contains("PRIVATE_", StringComparison.Ordinal))).IsFalse();
-        using DefinitionBundleResult empty = DefinitionBundleComposer.ComposeActive(admitted, Answers("{}"));
+        using DefinitionBundleResult empty = DefinitionBundleComposer.ComposeActive(admitted.Preparation, Answers("{}"));
         await Assert.That(empty.Succeeded).IsFalse();
-        using DefinitionBundleResult supplied = DefinitionBundleComposer.ComposeActive(admitted, Answers("""{"TOKEN":"entered"}"""));
+        using DefinitionBundleResult supplied = DefinitionBundleComposer.ComposeActive(admitted.Preparation, Answers("""{"TOKEN":"entered"}"""));
         await Assert.That(supplied.Succeeded).IsTrue();
     }
 
@@ -232,14 +234,14 @@ public sealed class EnvSchemaImportTests
             Bind: filter == "unbound" ? ["KEEP"] : default);
         string internalFlag = filter == "internal" ? "# @internal\n" : "";
         var control = Read("KEEP=\n" + internalFlag + "# Ordinary prose @plugin.\nHIDDEN=\n", options);
-        await Assert.That(Admit(control.Candidate!).Artifacts.Count).IsEqualTo(1);
+        await Assert.That(Admit(control.Candidate!).Preparation.Artifacts.Count).IsEqualTo(1);
         var result = Read("KEEP=\n" + internalFlag + $"# # {directive}\nHIDDEN=\n", options);
         await Assert.That(result.Candidate).IsNull();
         var failure = result.Diagnostics.Single();
         await Assert.That(failure.Code).IsEqualTo(code);
-        await Assert.That(failure.Position.ItemOrdinal).IsEqualTo(2);
-        await Assert.That(failure.Position.Line).IsEqualTo(filter == "internal" ? 3 : 2);
-        await Assert.That(failure.Position.Column > 4).IsTrue();
+        await Assert.That(failure.Path.ItemOrdinal).IsEqualTo(2);
+        await Assert.That(failure.Path.Line).IsEqualTo(filter == "internal" ? 3 : 2);
+        await Assert.That(failure.Path.Column > 4).IsTrue();
         await Assert.That(JsonSerializer.Serialize(result.Transformations).Contains("MARKER_Q7", StringComparison.Ordinal)).IsFalse();
     }
 
@@ -259,9 +261,9 @@ public sealed class EnvSchemaImportTests
             """;
         var options = new EnvSchemaImportOptions(EnvironmentDestinationDialect.Compose, Metadata: EnvSchemaMetadata.Reviewed);
         var reviewed = Read(source, options);
-        await Assert.That(reviewed.Diagnostics.Length).IsEqualTo(0);
+        await Assert.That(reviewed.Diagnostics.Count).IsEqualTo(0);
         var facts = reviewed.Candidate!.Fields;
-        await Assert.That(facts.Select(f => f.Required).ToArray()).IsEquivalentTo(new[] { true, true, false, false, true });
+        await Assert.That(facts.Select(f => f.Required).SequenceEqual(InferredRequiredness)).IsTrue();
         await Assert.That(facts[^1].Sensitive).IsTrue();
         Definition definition = Admit(reviewed.Candidate);
         string authored = Encoding.UTF8.GetString(definition.CanonicalBytes.Span);
@@ -299,8 +301,8 @@ public sealed class EnvSchemaImportTests
             Metadata: EnvSchemaMetadata.Reviewed));
         await Assert.That(string.Join(",", result.Diagnostics.Select(d => d.Code))).IsEqualTo("");
         Definition definition = Admit(result.Candidate!);
-        using var pass = DefinitionBundleComposer.ComposeActive(definition, Answers("{\"INPUT\":" + accepted + "}"));
-        using var fail = DefinitionBundleComposer.ComposeActive(definition, Answers("{\"INPUT\":" + rejected + "}"));
+        using var pass = DefinitionBundleComposer.ComposeActive(definition.Preparation, Answers("{\"INPUT\":" + accepted + "}"));
+        using var fail = DefinitionBundleComposer.ComposeActive(definition.Preparation, Answers("{\"INPUT\":" + rejected + "}"));
         await Assert.That(pass.Succeeded).IsTrue();
         await Assert.That(fail.Succeeded).IsFalse();
     }
@@ -313,9 +315,9 @@ public sealed class EnvSchemaImportTests
         string source = string.Concat(Enumerable.Range(1, count).Select(i => $"# @quartzUnknown\nTEST_{i}=\n"));
         var result = Read(source, new(EnvironmentDestinationDialect.Compose));
         await Assert.That(result.Candidate).IsNull();
-        await Assert.That(result.Diagnostics.Length).IsEqualTo(visible);
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(visible);
         await Assert.That(result.Diagnostics.All(d => d.Code == code)).IsTrue();
-        if (count > 100) await Assert.That(result.Transformations.IsEmpty).IsTrue();
+        if (count > 100) await Assert.That(result.Transformations).IsEmpty();
     }
 
     [Test]
@@ -343,12 +345,12 @@ public sealed class EnvSchemaImportTests
         {
             await Assert.That(result.Candidate).IsNull();
             await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("env-schema-limit");
-            await Assert.That(result.Transformations.Length).IsEqualTo(0);
+            await Assert.That(result.Transformations).IsEmpty();
         }
         else
         {
             await Assert.That(result.Candidate is not null).IsTrue();
-            await Assert.That(result.Transformations.Length).IsEqualTo(4096);
+            await Assert.That(result.Transformations.Count).IsEqualTo(4096);
         }
     }
 
@@ -364,7 +366,7 @@ public sealed class EnvSchemaImportTests
         await Assert.That(string.Join(",", at.Diagnostics.Select(d => d.Code))).IsEqualTo("");
         await Assert.That(at.Candidate is not null).IsTrue();
         await Assert.That(over.Diagnostics.Single().Code).IsEqualTo("env-schema-limit");
-        await Assert.That(over.Candidate is null && over.Transformations.IsEmpty).IsTrue();
+        await Assert.That(over.Candidate is null && over.Transformations.Count == 0).IsTrue();
 
         EnvSchemaImportResult Import(int n) => Read(counter switch
         {
@@ -394,7 +396,7 @@ public sealed class EnvSchemaImportTests
         }
         Definition admitted = Admit(result.Candidate!);
         await Assert.That(result.Candidate!.Fields.Single().Sensitive).IsTrue();
-        using var preparation = DefinitionBundleComposer.ComposeActive(admitted, Answers("{}"));
+        using var preparation = DefinitionBundleComposer.ComposeActive(admitted.Preparation, Answers("{}"));
         await Assert.That(preparation.Succeeded).IsFalse();
     }
 
@@ -403,7 +405,7 @@ public sealed class EnvSchemaImportTests
     {
         var result = Read("KEEP=\n# @import('x')\nHIDDEN=\n",
             new(EnvironmentDestinationDialect.Compose, Pick: ["KEEP"], DocumentOrdinal: 5));
-        EnvSchemaPosition at = result.Diagnostics.Single().Position;
+        EnvSchemaPosition at = result.Diagnostics.Single().Path;
         await Assert.That(at.ItemOrdinal).IsEqualTo(2);
         await Assert.That(at.DocumentOrdinal).IsEqualTo(5);
         await Assert.That(at.Line).IsEqualTo(2);
@@ -427,7 +429,7 @@ public sealed class EnvSchemaImportTests
             Bind: route == "unbound" ? ["KEEP"] : default);
         string prefix = "KEEP=\n" + (route == "internal" ? "# @internal\n" : "");
         var control = Read(prefix + "# Contact prose @plugin.\nTARGET=\n", options);
-        await Assert.That(Admit(control.Candidate!).Artifacts.Single().EnvironmentDialect)
+        await Assert.That(Admit(control.Candidate!).Preparation.Artifacts.Single().EnvironmentDialect)
             .IsEqualTo(EnvironmentDestinationDialect.Compose);
         foreach (var (bad, expected) in new (string, string)[]
         {
@@ -492,17 +494,17 @@ public sealed class EnvSchemaImportTests
                     "unknown-directive" => "env-schema-directive",
                     _ => throw new InvalidOperationException("Unmapped expected diagnostic kind.")
                 });
-                await Assert.That(failure.Position.Line).IsEqualTo(diagnostic.GetProperty("line").GetInt32());
-                await Assert.That(failure.Position.Column).IsEqualTo(diagnostic.GetProperty("column").GetInt32());
+                await Assert.That(failure.Path.Line).IsEqualTo(diagnostic.GetProperty("line").GetInt32());
+                await Assert.That(failure.Path.Column).IsEqualTo(diagnostic.GetProperty("column").GetInt32());
                 if (diagnostic.TryGetProperty("ordinal", out var ordinal))
-                    await Assert.That(failure.Position.ItemOrdinal).IsEqualTo(ordinal.GetInt32());
+                    await Assert.That(failure.Path.ItemOrdinal).IsEqualTo(ordinal.GetInt32());
             }
             else
             {
-                await Assert.That(result.Diagnostics.Length).IsEqualTo(0);
+                await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
                 var candidate = result.Candidate!;
                 var fields = expect.GetProperty("fields");
-                await Assert.That(candidate.Fields.Length).IsEqualTo(fields.GetArrayLength());
+                await Assert.That(candidate.Fields.Count).IsEqualTo(fields.GetArrayLength());
                 for (int i = 0; i < fields.GetArrayLength(); i++)
                 {
                     var xml = fields[i];
@@ -522,7 +524,7 @@ public sealed class EnvSchemaImportTests
                 Definition admitted = Admit(candidate);
                 if (row.TryGetProperty("output", out var output))
                 {
-                    using var bundle = DefinitionBundleComposer.ComposeActive(admitted,
+                    using var bundle = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
                         Answers(row.GetProperty("answers").GetRawText()));
                     await Assert.That(bundle.Succeeded).IsTrue();
                     await Assert.That(bundle.Artifacts.Single().Bytes.Span.SequenceEqual(

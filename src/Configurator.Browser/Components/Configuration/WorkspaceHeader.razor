@@ -7,7 +7,7 @@
 
 <header class="workspace-header" role="region" aria-label="@T("WorkspaceTitle")">
     <div class="workspace-header__identity">
-        <span class="workspace-header__title" data-workspace-title><bdi>@Form.Definition.Title</bdi></span>
+        <span class="workspace-header__title" data-workspace-title><bdi>@Title</bdi></span>
         @if (StatusContent is not null)
         {
             @StatusContent
@@ -129,6 +129,7 @@
 </header>
 
 @code {
+    [Parameter] public string? Title { get; set; }
     private ElementReference _advancedToggle;
     private bool _toolsMenuRequested;
     private bool _toolsOpen;

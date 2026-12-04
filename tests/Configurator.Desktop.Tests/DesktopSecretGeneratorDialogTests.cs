@@ -50,7 +50,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     [Test]
     public async Task SecretGeneratorDialogViewModelEnforcesPasswordPolicyAndOnlyWritesSnapshotOnApply()
     {
-        using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
         DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
         using DefinitionSecretGeneratorSession? session = form.CreateSecretGeneratorSession(passwordPath);
         await Assert.That(session).IsNotNull();
@@ -110,7 +110,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     [Test]
     public async Task SecretGeneratorDialogViewModelSupportsVariableByteTokensAndClearsPreviewOnCancel()
     {
-        using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
         DefinitionPath tokenPath = DefinitionPath.FromSegments(["token"]);
         using DefinitionSecretGeneratorSession? session = form.CreateSecretGeneratorSession(tokenPath);
         await Assert.That(session).IsNotNull();
@@ -141,7 +141,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     [Test]
     public async Task SecretGeneratorDialogViewModelCancelsAndClearsWhenWorkspaceBecomesStale()
     {
-        using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
         DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(passwordPath)!;
 
@@ -165,7 +165,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     [Test]
     public async Task RevokingConsentRetiresTheVisibleGeneratorPreviewAndBlocksCopyAndApply()
     {
-        using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var session = form.CreateSecretGeneratorSession(["password"])!;
         var clipboard = new RecordingClipboard();
         using var dialog = new SecretGeneratorDialogViewModel(form, session, new DesktopStrings("en"), clipboard);
@@ -213,7 +213,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
             using var source = new CancellationTokenSource();
             await source.CancelAsync();
             int ownerRequests = 0;
@@ -243,7 +243,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
             using var source = new CancellationTokenSource();
             var owner = new Window();
             owner.Show();
@@ -288,7 +288,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
             using var source = new CancellationTokenSource();
             var owner = new Window();
             owner.Show();
@@ -330,7 +330,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
-            using var form = new DefinitionFormModel(SecretOptionsDefinition(), DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
             DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
             using DefinitionSecretGeneratorSession generatorSession = form.CreateSecretGeneratorSession(passwordPath)!;
 

@@ -41,7 +41,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     private bool _privacyClearingActive;
     private bool _disposed;
 
-    public DefinitionFormModel(Definition definition,
+    public DefinitionFormModel(PreparationDefinition definition,
         DefinitionSessionPrivacy sessionPrivacy = DefinitionSessionPrivacy.NativeComplete,
         IReadOnlySet<string>? supportedCapabilities = null,
         DefinitionEditorVisibilityPolicy editorVisibility = DefinitionEditorVisibilityPolicy.Authored)
@@ -52,7 +52,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         if (supportedCapabilities is not null && definition.RequiredCapabilities.Any(capability => !supportedCapabilities.Contains(capability)))
             throw new ArgumentException("consumer-capability-unsupported", nameof(supportedCapabilities));
         Definition = definition;
-        _localization = new(definition);
+        _localization = definition.Localization;
         _editing = new(definition.Fields, sessionPrivacy, (field, readState) =>
             new DefinitionFieldInput(field, _gate, readState, Edit, (text, value) => AllowsValue(field, text, value),
                 () => _disposed ? null : ReadValue([field.Id]), RecordOverride, Notify));
@@ -110,7 +110,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             InitialEditorVisibility = editorVisibility,
             EditorVisibility = editorVisibility
         };
-        _index = new DefinitionFormIndex(definition, Sections, Experiences);
+        _index = new DefinitionFormIndex(ViewIdentity, definition, Sections, Experiences);
         _workspaceBaseline = _editing.Capture();
     }
 
@@ -121,7 +121,9 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-    public Definition Definition { get; }
+    internal string ViewIdentity { get; } = Guid.NewGuid().ToString("N");
+
+    public PreparationDefinition Definition { get; }
     public IReadOnlyList<DefinitionFormExperience> Experiences { get; }
     public IReadOnlyList<DefinitionFormSection> Sections { get; }
     public IReadOnlyList<DefinitionFormSection> DisplaySections
@@ -958,13 +960,13 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             bool isDynamicMapEntry = node.SchemaPath.EndsWith("/additionalProperties", StringComparison.Ordinal);
             bool hasCopyableWireToken = path.Segments.Count > 0 && !(isDynamicMapEntry && requiresMasking);
             string wireToken = path.Segments.Count == 0
-                ? Definition.ApplicationId
+                ? string.Empty
                 : (isDynamicMapEntry && requiresMasking ? string.Empty : path.Segments[^1]);
 
             string? explicitTitle = Text("title", node.Title);
             bool hasExplicitTitle = node.Title is not null;
             string inferred = path.Segments.Count == 0
-                ? Definition.Title
+                ? PresentationStrings.Get("Configure", Locale)
                 : schemaMeta.DisplayRawKey
                     ? wireToken
                     : DefinitionDisplayText.Humanize(wireToken.Length > 0 ? wireToken : "entry");

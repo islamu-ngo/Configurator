@@ -24,10 +24,11 @@ public sealed partial class BrowserProfileVaultTests
     [Test]
     public async Task OpeningMetadataRequiresConsentAndPreservesExistingAnswersOnRefusal()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("current"));
 
-        bool adopted = form.AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
+        bool adopted = new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
             ProfileProtectionMode.ImportUpgradeOnly, PublicValues(), [DefinitionPath.Parse("/token")], () => { }, () => { });
 
         await Assert.That(adopted).IsFalse();
@@ -151,8 +152,9 @@ public sealed partial class BrowserProfileVaultTests
     public async Task InputMutationClosesPrivateOutputBeforeReturning()
     {
         bool outputOpen = false;
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        form.AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), ProfileProtectionMode.ImportUpgradeOnly,
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), ProfileProtectionMode.ImportUpgradeOnly,
             PublicValues(), [DefinitionPath.Parse("/token")], () => { }, () => outputOpen = false);
         outputOpen = true;
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("new-endpoint"));
@@ -165,16 +167,17 @@ public sealed partial class BrowserProfileVaultTests
     public async Task ComparisonFileWorksWithoutSecretConsentOrWorkerTransfer(string locale)
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale(locale);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("new-endpoint"));
-        CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(form.Definition,
+        CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(packed,
             new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["endpoint"] = JsonSerializer.SerializeToElement("old-endpoint") }),
             Guid.NewGuid(), Guid.NewGuid(), "browser-workspace");
         byte[] bytes = CompareBaselineCodec.Serialize(baseline);
         ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, false);
         await using var controller = new BrowserProfileVaultController(
-            form,
+            packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
@@ -198,11 +201,12 @@ public sealed partial class BrowserProfileVaultTests
     public async Task ProfilePanelExposesOnlyModePermittedActions(string locale, ProfileProtectionMode mode, bool inspect)
     {
         await using var context = BrowserFixture.Context();
-        using var form = Opened(mode);
+        var packed = Definition();
+        using var form = Opened(packed, mode);
         form.SelectLocale(locale);
         ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, true);
         await using var controller = new BrowserProfileVaultController(
-            form,
+            packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
@@ -223,11 +227,12 @@ public sealed partial class BrowserProfileVaultTests
     public async Task VaultDisplaysSequentialStepsCollapsedCryptoDetailsAndPassphraseToggle(string locale)
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        var packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SelectLocale(locale);
         ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, true);
         await using var controller = new BrowserProfileVaultController(
-            form,
+            packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
@@ -268,8 +273,9 @@ public sealed partial class BrowserProfileVaultTests
     public async Task RetainedFieldExplainsProfileCustodyInsteadOfRequestingAlreadyGrantedConsent(string locale)
     {
         await using var context = BrowserFixture.Context();
+        var packed = Definition();
         var editor = context.Render<ConfigurationEditor>(parameters => parameters
-            .Add(item => item.Definition, Definition()));
+            .Add(item => item.Definition, packed));
         await BrowserFixture.SetSecretConsentAsync(editor, true);
         var form = editor.FindComponents<ConfigurationField>()
             .Single(field => field.Instance.Path.SequenceEqual(["token"])).Instance.Form;
@@ -277,7 +283,7 @@ public sealed partial class BrowserProfileVaultTests
         await editor.InvokeAsync(() =>
         {
             form.SelectLocale(locale);
-            admitted = form.AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
+            admitted = new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
                 ProfileProtectionMode.ImportUpgradeOnly, PublicValues(),
                 [DefinitionPath.Parse("/token")], () => { }, () => { });
         });
@@ -349,10 +355,12 @@ public sealed partial class BrowserProfileVaultTests
         await Assert.That(component.Find("[data-session-loss-guard]").GetAttribute("data-session-loss-guard")).IsEqualTo("active");
     }
 
-    private static DefinitionFormModel Opened(ProfileProtectionMode mode, Action? retire = null)
+    private static DefinitionFormModel Opened(ProfileProtectionMode mode, Action? retire = null) => Opened(Definition(), mode, retire);
+
+    private static DefinitionFormModel Opened(Definition packed, ProfileProtectionMode mode, Action? retire = null)
     {
-        var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        form.AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), mode, PublicValues(),
+        var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), mode, PublicValues(),
             [DefinitionPath.Parse("/token")], retire ?? (() => { }), () => { });
         return form;
     }

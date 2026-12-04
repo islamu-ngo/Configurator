@@ -21,12 +21,11 @@ public enum DefinitionOutputExportStatus
 /// <summary>Value-free authority captured from a prepared workspace.</summary>
 public sealed class DefinitionOutputExportContext
 {
-    internal DefinitionOutputExportContext(object owner, long generation, ArtifactDigest definitionDigest,
+    internal DefinitionOutputExportContext(object owner, long generation,
         string? option, long inputRevision, IEnumerable<string> artifactIds)
     {
         Owner = owner;
         Generation = generation;
-        DefinitionDigest = definitionDigest;
         Option = option;
         InputRevision = inputRevision;
         ArtifactIds = Array.AsReadOnly(artifactIds.ToArray());
@@ -34,7 +33,6 @@ public sealed class DefinitionOutputExportContext
 
     internal object Owner { get; }
     internal long Generation { get; }
-    public ArtifactDigest DefinitionDigest { get; }
     public string? Option { get; }
     public long InputRevision { get; }
     public IReadOnlyList<string> ArtifactIds { get; }

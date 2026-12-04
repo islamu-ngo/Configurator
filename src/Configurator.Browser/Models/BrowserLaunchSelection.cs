@@ -75,14 +75,14 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
         {
             throw new BrowserLaunchException(exception.Code);
         }
-        if (definition.RequiredCapabilities.Any(capability => !EditingCapabilities.Contains(capability)))
+        if (definition.Preparation.RequiredCapabilities.Any(capability => !EditingCapabilities.Contains(capability)))
             throw new BrowserLaunchException("capability-unsupported");
         string entry = selectors.GetValueOrDefault("entry") ?? definition.EntryPoints[0];
-        string locale = selectors.GetValueOrDefault("locale") ?? new DefinitionLocalization(definition).DefaultLocale;
+        string locale = selectors.GetValueOrDefault("locale") ?? definition.Preparation.Localization.DefaultLocale;
         string mode = selectors.GetValueOrDefault("mode") ?? "fresh";
         if (!definition.EntryPoints.Contains(entry, StringComparer.Ordinal))
             throw new BrowserLaunchException("entry-unknown");
-        if (!definition.Locales.Contains(locale, StringComparer.Ordinal))
+        if (!definition.Preparation.Locales.Contains(locale, StringComparer.Ordinal))
             throw new BrowserLaunchException("locale-unsupported");
         return new BrowserLaunchSelection(definition, entry, locale, selectors.ContainsKey("entry"), mode);
     }

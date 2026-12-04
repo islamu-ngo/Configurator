@@ -28,25 +28,16 @@ public static class DefinitionCodec
             byte[] canonical = yaml ? DefinitionProfile.CanonicalizeYaml(bytes, out sourceMap)
                 : DefinitionProfile.CanonicalizeJson(bytes, out sourceMap);
             using JsonDocument parsed = JsonDocument.Parse(canonical);
-            var capabilities = new SortedSet<string>(StringComparer.Ordinal);
-            DefinitionNode configuration = DefinitionAdmission.Admit(parsed.RootElement, capabilities);
-            JsonElement declared = parsed.RootElement.GetProperty("requiredCapabilities");
-            if (declared.ValueKind != JsonValueKind.Array
-                || !declared.EnumerateArray().Select(item => item.GetString()).SequenceEqual(capabilities, StringComparer.Ordinal))
+            DefinitionAdmission.ValidateEnvelope(parsed.RootElement);
+            canonical = NormalizeConfiguration(canonical);
+            using JsonDocument normalized = JsonDocument.Parse(canonical);
+            JsonElement root = normalized.RootElement;
+            PreparationDefinition preparation = DefinitionAdmission.AdmitSemantics(root, sourceMap);
+            JsonElement declared = root.GetProperty("requiredCapabilities");
+            if (declared.ValueKind != JsonValueKind.Array || !declared.EnumerateArray().Select(item => item.GetString())
+                .SequenceEqual(preparation.RequiredCapabilities, StringComparer.Ordinal))
                 throw new DefinitionException("capabilities-invalid");
-            if (capabilities.Contains(DefinitionTags.Capability))
-            {
-                JsonObject runtime = JsonNode.Parse(canonical)!.AsObject();
-                if (DefinitionTags.Normalize(runtime["configuration"]!.AsObject()))
-                {
-                    canonical = DefinitionJson.Canonicalize(JsonSerializer.SerializeToElement(runtime, CoreJsonContext.Default.JsonObject),
-                        keyPolicy: CompositionKeyPolicy.Exact);
-                    using JsonDocument normalized = JsonDocument.Parse(canonical);
-                    configuration = DefinitionAdmission.Admit(normalized.RootElement, new(StringComparer.Ordinal));
-                    return new Definition(normalized.RootElement, canonical, configuration, sourceMap);
-                }
-            }
-            return new Definition(parsed.RootElement, canonical, configuration, sourceMap);
+            return new Definition(root, canonical, preparation);
         }
         catch (DefinitionException exception) { throw exception.WithLocation(sourceMap, ""); }
         catch (CompositionException) { throw new DefinitionException("definition-limit"); }
@@ -57,17 +48,42 @@ public static class DefinitionCodec
         }
     }
 
-    /// <summary>Fills computed profile/capabilities only, then uses public runtime admission.</summary>
-    internal static Definition AdmitCompiled(JsonObject runtime)
+    // Internal lowering boundary, not a public alternate release format. Never accept envelope metadata here.
+    internal static PreparationDefinition AdmitLoweredJson(ReadOnlyMemory<byte> bytes)
+    {
+        DefinitionSourceMap map = DefinitionSourceMap.Empty;
+        try
+        {
+            byte[] canonical = DefinitionProfile.CanonicalizeJson(bytes, out map);
+            using JsonDocument doc = JsonDocument.Parse(NormalizeConfiguration(canonical));
+            DefinitionAdmission.Only(doc.RootElement, "locales", "configuration", "artifacts", "presentation", "deployment", "localization");
+            return DefinitionAdmission.AdmitSemantics(doc.RootElement, map);
+        }
+        catch (DefinitionException exception) { throw exception.WithLocation(map, ""); }
+        catch (CompositionException) { throw new DefinitionException("definition-limit"); }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
+            or FormatException or ArgumentException or OverflowException) { throw new DefinitionException("definition-invalid"); }
+    }
+
+    private static byte[] NormalizeConfiguration(byte[] canonical)
+    {
+        JsonObject runtime = JsonNode.Parse(canonical)!.AsObject();
+        return runtime["configuration"] is JsonObject schema && DefinitionTags.Normalize(schema)
+            ? DefinitionProfile.CanonicalizeJson(JsonSerializer.SerializeToUtf8Bytes(runtime, CoreJsonContext.Default.JsonObject)) : canonical;
+    }
+
+    internal static Definition AdmitCompiled(JsonObject runtime, DefinitionSourceMap sourceMap)
     {
         runtime["profile"] = DefinitionProfile.Id;
         runtime["requiredCapabilities"] = new JsonArray();
-        byte[] bytes = DefinitionProfile.CanonicalizeJson(JsonSerializer.SerializeToUtf8Bytes(runtime));
+        byte[] bytes = NormalizeConfiguration(DefinitionProfile.CanonicalizeJson(JsonSerializer.SerializeToUtf8Bytes(runtime, CoreJsonContext.Default.JsonObject)));
         using JsonDocument document = JsonDocument.Parse(bytes);
-        var capabilities = new SortedSet<string>(StringComparer.Ordinal);
-        _ = DefinitionAdmission.Admit(document.RootElement, capabilities);
-        runtime["requiredCapabilities"] = new JsonArray(capabilities.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-        return ParseJson(JsonSerializer.SerializeToUtf8Bytes(runtime));
+        DefinitionAdmission.ValidateEnvelope(document.RootElement);
+        PreparationDefinition preparation = DefinitionAdmission.AdmitSemantics(document.RootElement, sourceMap);
+        JsonObject final = JsonNode.Parse(bytes)!.AsObject();
+        final["requiredCapabilities"] = new JsonArray(preparation.RequiredCapabilities.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+        byte[] canonical = DefinitionProfile.CanonicalizeJson(JsonSerializer.SerializeToUtf8Bytes(final, CoreJsonContext.Default.JsonObject));
+        using JsonDocument packed = JsonDocument.Parse(canonical);
+        return new Definition(packed.RootElement, canonical, preparation);
     }
-
 }

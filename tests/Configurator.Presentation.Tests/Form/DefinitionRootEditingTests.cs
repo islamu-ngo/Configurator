@@ -13,7 +13,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task EmptyRootRemainsVisibleAndFocusableWithoutOrdinaryFields()
     {
-        using var form = new DefinitionFormModel(Variant());
+        using var form = new DefinitionFormModel(Variant().Preparation);
         await Assert.That(form.IsEditorVisible(Array.Empty<string>())).IsTrue();
         await Assert.That(form.FocusEditor(Array.Empty<string>())).IsTrue();
     }
@@ -21,7 +21,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task TypedRootVariantSupportsDisclosureCorrectionAndRetiredBranchIdentity()
     {
-        using var form = new DefinitionFormModel(Variant());
+        using var form = new DefinitionFormModel(Variant().Preparation);
         DefinitionPath root = DefinitionPath.FromSegments([]);
         DefinitionPath value = DefinitionPath.Parse("/value");
         await Assert.That(form.GetEditorPresentation(root)!.Schema.Variants.Count).IsEqualTo(2);
@@ -67,7 +67,7 @@ public sealed class DefinitionRootEditingTests
                        "x-configurator":{"sensitivity":"public"}}}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         string key = form.Fields.Single().Definition.Id;
         DefinitionPath root = DefinitionPath.FromSegments([]);
         DefinitionPath rows = DefinitionPath.FromSegments([key]);
@@ -121,7 +121,7 @@ public sealed class DefinitionRootEditingTests
                "additionalProperties":{"type":["integer","null"],"enum":[1,4,null],
                  "x-configurator":{"sensitivity":"public","suggestedValue":4}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         string key = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id;
         DefinitionPath path = DefinitionPath.FromSegments([key]);
         form.EditValue(DefinitionPath.Parse("/literal~1key"), "untouched");
@@ -140,7 +140,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RootMapEditsRetainDeclaredAndAdditionalValues()
     {
-        using var form = new DefinitionFormModel(Map());
+        using var form = new DefinitionFormModel(Map().Preparation);
         form.EditValue(["anchor"], "kept");
         await Assert.That(form.AddMapEntry([], "entry")).IsTrue();
         await Assert.That(form.EditValue(["entry"], "7")).IsTrue();
@@ -151,7 +151,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RootVariantSelectionAllowsTypedChildCorrection()
     {
-        using var form = new DefinitionFormModel(Variant());
+        using var form = new DefinitionFormModel(Variant().Preparation);
         await Assert.That(form.SelectVariant([], 0)).IsTrue();
         await Assert.That(form.EditValue(["value"], "3")).IsTrue();
         await Assert.That(form.Snapshot().Values["kind"].GetString()).IsEqualTo("first");
@@ -161,7 +161,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RootMapImportAndDocumentAdoptionShareAcceptedOwnership()
     {
-        using var form = new DefinitionFormModel(Map());
+        using var form = new DefinitionFormModel(Map().Preparation);
         DefinitionFieldInput anchor = form.Fields.Single();
         await Assert.That((await form.ImportAsync("config", _ =>
             Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"kept","entry":7}"""u8.ToArray()))).Succeeded).IsTrue();
@@ -184,7 +184,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RootVariantDocumentCanSelectAnotherBranchWithoutRetainingOldPayload()
     {
-        using var form = new DefinitionFormModel(Variant());
+        using var form = new DefinitionFormModel(Variant().Preparation);
         form.SelectVariant([], 0);
         form.EditValue(["value"], "7");
         string original = form.GetEditorIdentity(["kind"]);
@@ -203,7 +203,7 @@ public sealed class DefinitionRootEditingTests
     {
         JsonObject source = JsonNode.Parse(NestedVariant().CanonicalBytes.Span)!.AsObject();
         source["configuration"] = source["configuration"]!["properties"]!["provider"]!.DeepClone();
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
         using var document = form.OpenDocument();
         using var parsed = document.Parse(
             """{"answerContractVersion":"0.0.1","values":{"kind":"first","password":"synthetic-private-value"},"omitted":[]}"""u8.ToArray());
@@ -216,7 +216,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RootMapInvalidDraftReportsOnlyTypedCoordinatesAndRetainsAcceptedValue()
     {
-        using var form = new DefinitionFormModel(Map());
+        using var form = new DefinitionFormModel(Map().Preparation);
         form.SetValue(["synthetic-private-key"], JsonSerializer.SerializeToElement(7));
         await Assert.That(form.EditValue(["synthetic-private-key"], "invalid")).IsFalse();
         await Assert.That(form.HasInputErrors).IsTrue();
@@ -237,7 +237,7 @@ public sealed class DefinitionRootEditingTests
                "additionalProperties":{"type":"array","x-configurator":{"sensitivity":"public"},
                  "items":{"type":"integer","x-configurator":{"sensitivity":"public"}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         form.SetValue(["entry"], JsonSerializer.SerializeToElement(RootRows));
         string survivor = form.GetEditorIdentity(["entry", "1"]);
         form.EditValue(["entry", "1"], "invalid");
@@ -250,7 +250,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task OrdinaryFacadeReplacementRetiresReusedBranchCoordinates()
     {
-        using var form = new DefinitionFormModel(NestedVariant());
+        using var form = new DefinitionFormModel(NestedVariant().Preparation);
         DefinitionFieldInput provider = form.Fields.Single();
         provider.Text = """{"kind":"first","value":7}""";
         string original = form.GetEditorIdentity(["provider", "value"]);
@@ -270,7 +270,7 @@ public sealed class DefinitionRootEditingTests
         source["configuration"]!["maxProperties"] = 2;
         source["requiredCapabilities"] = JsonSerializer.SerializeToNode(source["requiredCapabilities"]!.AsArray()
             .Select(value => value!.GetValue<string>()).Append("schema.bounds").Order(StringComparer.Ordinal));
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
         form.EditValue(["anchor"], "kept");
         await Assert.That(form.AddMapEntry([], key)).IsTrue();
         long revision = form.InputRevision;
@@ -290,7 +290,7 @@ public sealed class DefinitionRootEditingTests
         JsonObject source = JsonNode.Parse(Map().CanonicalBytes.Span)!.AsObject();
         source["configuration"]!["properties"]!["password"] = JsonNode.Parse(
             """{"type":"string","writeOnly":true}""");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
         form.EditValue(["anchor"], "before");
         form.EditValue(["password"], "synthetic-retained-secret");
         form.EditValue(["entry"], "7");
@@ -310,7 +310,7 @@ public sealed class DefinitionRootEditingTests
         JsonObject source = JsonNode.Parse(Map().CanonicalBytes.Span)!.AsObject();
         source["configuration"]!["properties"]!["literal/key"] = JsonNode.Parse(
             """{"type":"integer","x-configurator":{"sensitivity":"public"}}""");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
         string generated = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id;
         DefinitionPath entry = DefinitionPath.FromSegments([generated]);
         DefinitionPath property = DefinitionPath.Parse("/literal~1key");
@@ -334,7 +334,7 @@ public sealed class DefinitionRootEditingTests
             {"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
               "properties":{"count":{"type":"integer","x-configurator":{"sensitivity":"public"}}}}
             """);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
         DefinitionPath entry = DefinitionPath.Parse("/entry");
         DefinitionPath count = DefinitionPath.Parse("/entry/count");
         form.EditValue(count, "7");
@@ -355,7 +355,7 @@ public sealed class DefinitionRootEditingTests
         JsonArray capabilities = source["requiredCapabilities"]!.AsArray();
         capabilities.RemoveAt(capabilities.Select((value, index) => (value, index))
             .Single(item => item.value!.GetValue<string>() == "schema.integer").index);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)),
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["anchor"], "safe");
         await Assert.That(form.EditValue(["private-entry"], "synthetic-secret")).IsTrue();
@@ -379,7 +379,7 @@ public sealed class DefinitionRootEditingTests
                  "kind":"password","acquisition":"local","generation":{"length":24}}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         string key = form.Fields.Single().Definition.Id;
         DefinitionPath path = DefinitionPath.FromSegments([key]);
         form.EditValue(DefinitionPath.Parse("/literal~1key"), "untouched");
@@ -399,7 +399,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task ReusedCoordinatesCannotAuthorizeRetiredRootCompletion()
     {
-        using var form = new DefinitionFormModel(NestedVariant());
+        using var form = new DefinitionFormModel(NestedVariant().Preparation);
         form.SelectVariant(["provider"], 0);
         string original = form.GetEditorIdentity(["provider", "value"]);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -415,7 +415,7 @@ public sealed class DefinitionRootEditingTests
     [Test]
     public async Task RetiredBranchCompletionCannotRestoreSecretsOrPreparedOutput()
     {
-        using var form = new DefinitionFormModel(NestedVariant(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(NestedVariant().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SelectVariant(["provider"], 0);
         JsonObject supplied = JsonNode.Parse(form.Snapshot().Values["provider"].GetRawText())!.AsObject();
         supplied["password"] = "synthetic-retired-secret";

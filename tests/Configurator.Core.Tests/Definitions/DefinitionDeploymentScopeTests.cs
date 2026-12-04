@@ -13,14 +13,14 @@ public sealed class DefinitionDeploymentScopeTests
     {
         Definition definition = Create();
         var answers = Answers("dashboard", worker: "synthetic-worker-admin-sentinel");
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, answers);
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Artifacts.Count).IsEqualTo(1);
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts[0].Bytes.Span)).IsEqualTo("{\"endpoint\":\"synthetic-endpoint\"}");
-        DefinitionArtifactResult forged = DefinitionArtifactComposer.Compose(definition, "worker", answers);
+        DefinitionArtifactResult forged = DefinitionArtifactComposer.Compose(definition.Preparation, "worker", answers);
         await Assert.That(forged.Succeeded).IsFalse();
         await Assert.That(forged.Diagnostics.Any(item => item.Code == "artifact-context")).IsTrue();
-        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition, "dashboard", answers);
+        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "dashboard", answers);
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(draft.Artifact!.Bytes.Span).Contains("synthetic-worker-admin-sentinel", StringComparison.Ordinal)).IsFalse();
     }
@@ -31,9 +31,9 @@ public sealed class DefinitionDeploymentScopeTests
         Definition definition = Create();
         var all = Answers("all", "synthetic-worker-admin-sentinel");
         var dashboard = Answers("dashboard");
-        using DefinitionBundleResult first = DefinitionBundleComposer.ComposeActive(definition, all);
-        using DefinitionBundleResult second = DefinitionBundleComposer.ComposeActive(definition, dashboard);
-        using DefinitionBundleResult again = DefinitionBundleComposer.ComposeActive(definition, all);
+        using DefinitionBundleResult first = DefinitionBundleComposer.ComposeActive(definition.Preparation, all);
+        using DefinitionBundleResult second = DefinitionBundleComposer.ComposeActive(definition.Preparation, dashboard);
+        using DefinitionBundleResult again = DefinitionBundleComposer.ComposeActive(definition.Preparation, all);
         await Assert.That(first.Succeeded && second.Succeeded && again.Succeeded).IsTrue();
         await Assert.That(first.Artifacts.Count).IsEqualTo(2);
         await Assert.That(second.Artifacts.Count).IsEqualTo(1);
@@ -50,13 +50,13 @@ public sealed class DefinitionDeploymentScopeTests
         var supplied = Answers("all").Values.Where(pair => pair.Key != "scope")
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var answers = new AnswerSnapshot(1, supplied);
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, answers);
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, answers);
         await Assert.That(result.ConfigurationContext!.RecipeId).IsEqualTo("separate");
         await Assert.That(result.ConfigurationContext.ScopeId).IsEqualTo("all");
         await Assert.That(result.IsReady).IsFalse();
-        DefinitionArtifactResult subset = DefinitionArtifactComposer.Compose(definition, "dashboard", answers);
+        DefinitionArtifactResult subset = DefinitionArtifactComposer.Compose(definition.Preparation, "dashboard", answers);
         await Assert.That(subset.Succeeded).IsFalse();
-        using DefinitionDraftBundleResult draft = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, answers);
+        using DefinitionDraftBundleResult draft = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, answers);
         await Assert.That(draft.Artifacts.Count).IsEqualTo(2);
         await Assert.That(draft.Completions.Count).IsEqualTo(1);
     }
@@ -71,8 +71,8 @@ public sealed class DefinitionDeploymentScopeTests
             new AnswerSnapshot(1, Answers("dashboard").Values, [DefinitionPath.Parse("/recipe")])
         })
         {
-            using DefinitionBundleResult complete = DefinitionBundleComposer.ComposeActive(definition, answers);
-            using DefinitionDraftBundleResult draft = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, answers);
+            using DefinitionBundleResult complete = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
+            using DefinitionDraftBundleResult draft = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, answers);
             await Assert.That(complete.Succeeded).IsFalse();
             await Assert.That(complete.Artifacts.Count).IsEqualTo(0);
             await Assert.That(draft.Artifacts.Count).IsEqualTo(0);
@@ -93,8 +93,8 @@ public sealed class DefinitionDeploymentScopeTests
             source["deployment"]!["recipes"]![0]!["scopes"]![2]!["prerequisitePointers"] = new JsonArray("/routing");
         });
         AnswerSnapshot answers = Answers("dashboard");
-        await Assert.That(DefinitionScopeResolver.Resolve(definition, answers)!.IsReady).IsTrue();
-        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, answers);
+        await Assert.That(DefinitionScopeResolver.Resolve(definition.Preparation, answers)!.IsReady).IsTrue();
+        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, answers);
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "scope-dependency-unresolved")).IsTrue();
     }
@@ -110,7 +110,7 @@ public sealed class DefinitionDeploymentScopeTests
             source["configuration"]!["dependentRequired"] = JsonNode.Parse("""{"routing":["peer"]}""");
             source["outputs"]!["dashboard.json"]!["bindings"]!["/routing"] = JsonNode.Parse("""{"scope":"root","path":"/routing"}""");
         });
-        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, Answers("dashboard"));
+        using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, Answers("dashboard"));
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "scope-dependency-unresolved")).IsTrue();
     }
@@ -126,7 +126,7 @@ public sealed class DefinitionDeploymentScopeTests
         var values = Answers("dashboard").Values.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
         values.Add("payload", JsonSerializer.SerializeToElement(new Dictionary<string, string>(StringComparer.Ordinal)
         { ["kind"] = "invalid", ["synthetic-private-unknown-key"] = "synthetic-private-value" }));
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, new AnswerSnapshot(1, values));
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, new AnswerSnapshot(1, values));
         await Assert.That(result.IsReady).IsFalse();
         await Assert.That(result.Diagnostics.Any(item => item.Code == "value-variant")).IsTrue();
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain("synthetic-private-unknown-key");
@@ -147,11 +147,11 @@ public sealed class DefinitionDeploymentScopeTests
         });
         var answers = new AnswerSnapshot(1, new Dictionary<string, JsonElement>(StringComparer.Ordinal)
         { ["scope"] = JsonSerializer.SerializeToElement("synthetic-inactive-selection") }, [DefinitionPath.Parse("/recipe")]);
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "manifest", answers);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "manifest", answers);
         using DefinitionArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo("{\"manifest\":true}");
-        await Assert.That(DefinitionValidator.Validate(definition, answers).ConfigurationContext).IsNull();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, answers).ConfigurationContext).IsNull();
     }
 
     [Test]
@@ -175,13 +175,13 @@ public sealed class DefinitionDeploymentScopeTests
             };
             source["outputs"]!["dashboard.json"]!["bindings"]!["/endpoint"]!["path"] = "/large";
         });
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, Answers("dashboard"));
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, Answers("dashboard"));
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "validation-limit")).IsTrue();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.That(() => DefinitionScopeResolver.Resolve(definition, Answers("dashboard"), cancellation.Token))
+        await Assert.That(() => DefinitionScopeResolver.Resolve(definition.Preparation, Answers("dashboard"), cancellation.Token))
             .Throws<OperationCanceledException>();
     }
 

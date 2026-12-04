@@ -203,11 +203,11 @@ public sealed class DefinitionSuggestionAdmissionTests
         Metadata(source, "target")["suggestedFrom"]!["when"] = JsonNode.Parse("""{"op":"predicate","name":"ready"}""");
         Definition named = Compile(source);
         await Assert.That(named.Digest).IsEqualTo(inline.Digest);
-        DefinitionSuggestedSource suggestion = named.Configuration.Properties["target"].PresentationMetadata.SuggestedSource!;
+        DefinitionSuggestedSource suggestion = named.Preparation.Configuration.Properties["target"].PresentationMetadata.SuggestedSource!;
         foreach ((string json, bool? expected) in new (string, bool?)[] { ("""{"source":"ready"}""", true), ("""{"source":"other"}""", false), ("{}", null) })
         {
             AnswerSnapshot answers = DefinitionFixture.Answers(json);
-            await Assert.That(suggestion.EvaluateEligibility(DefinitionValidator.Validate(named, answers), answers)).IsEqualTo(expected);
+            await Assert.That(suggestion.EvaluateEligibility(DefinitionValidator.Validate(named.Preparation, answers), answers)).IsEqualTo(expected);
         }
         Metadata(source, "target")["suggestedFrom"]!["when"]!["name"] = "missing";
         await Reject(() => Compile(source), "predicate-unknown");
@@ -218,14 +218,14 @@ public sealed class DefinitionSuggestionAdmissionTests
     {
         JsonObject source = Source();
         Definition definition = Compile(source);
-        var findings = DefinitionQualityLinter.Lint(definition);
+        var findings = DefinitionQualityLinter.Lint(definition.Preparation);
         await Assert.That(findings.Any(finding => finding.Code == "output-selector-missing-next-actions"
             && finding.SchemaPath == "/presentation/outputSelector")).IsTrue();
         await Assert.That(findings.Count(finding => finding.Code == "output-option-missing-description")).IsEqualTo(2);
         JsonArray options = source["presentation"]!["outputSelector"]!["options"]!.AsArray();
         foreach (JsonNode? option in options) option!["description"] = "A separate editable task.";
         options[0]!["nextActions"] = JsonNode.Parse("""[{"targetOption":"identity","title":"Continue"}]""");
-        findings = DefinitionQualityLinter.Lint(Compile(source));
+        findings = DefinitionQualityLinter.Lint(Compile(source).Preparation);
         await Assert.That(findings.Any(finding => finding.Code.StartsWith("output-", StringComparison.Ordinal))).IsFalse();
     }
 
@@ -330,8 +330,8 @@ public sealed class DefinitionSuggestionAdmissionTests
     public async Task SensitivityLaunderingRejectsAfterValidLinkAdmission()
     {
         Definition admitted = Compile(Source());
-        await Assert.That(admitted.Configuration.Properties["target"].PresentationMetadata.SuggestedSource!.Location.ToPointer()).IsEqualTo("/source");
-        await Assert.That(admitted.RequiredCapabilities.Contains("values.suggested-from")).IsTrue();
+        await Assert.That(admitted.Preparation.Configuration.Properties["target"].PresentationMetadata.SuggestedSource!.Location.ToPointer()).IsEqualTo("/source");
+        await Assert.That(admitted.Preparation.RequiredCapabilities.Contains("values.suggested-from")).IsTrue();
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         runtime["configuration"]!["properties"]!["source"]!["x-configurator"]!["sensitivity"] = "secret";
         await Reject(() => Parse(runtime), "suggestion-sensitivity");
@@ -365,7 +365,7 @@ public sealed class DefinitionSuggestionAdmissionTests
         Metadata(source, "target").Remove("sensitivity");
         Metadata(source, "gate")["sensitivity"] = "secret";
         Definition definition = Compile(source);
-        await Assert.That(DefinitionSensitivityPolicy.SensitivityOf(definition.Configuration.Properties["target"]))
+        await Assert.That(DefinitionSensitivityPolicy.SensitivityOf(definition.Preparation.Configuration.Properties["target"]))
             .IsEqualTo(FieldSensitivity.Secret);
     }
 

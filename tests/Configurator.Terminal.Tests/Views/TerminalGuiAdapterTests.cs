@@ -75,7 +75,7 @@ public sealed class TerminalGuiAdapterTests
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SelectLocale(locale);
         using var harness = new Harness(initialize: true, manualDispatch: true, form: form);
         await Assert.That(harness.Window.MaskedInput.TryReplaceSensitiveInput("literal/key")).IsTrue();
@@ -116,7 +116,7 @@ public sealed class TerminalGuiAdapterTests
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SelectLocale(locale);
         form.SetAllSectionsExpanded(true);
         using var harness = new Harness(initialize: true, form: form);
@@ -155,7 +155,7 @@ public sealed class TerminalGuiAdapterTests
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SelectLocale(locale);
         form.SetAllSectionsExpanded(true);
         using var harness = new Harness(initialize: true, form: form);
@@ -198,7 +198,7 @@ public sealed class TerminalGuiAdapterTests
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SelectLocale(locale);
         form.SetAllSectionsExpanded(true);
         using var harness = new Harness(initialize: true, form: form);
@@ -253,7 +253,7 @@ public sealed class TerminalGuiAdapterTests
         using var harness = new Harness(initialize: true, form: new DefinitionFormModel(EditingDefinition("""
             "value":{"title":"Fixed","type":["integer","null"],"readOnly":true,
               "x-configurator":{"sensitivity":"public","detail":"basic","initialValue":4,"suggestedValue":7}}
-            """)));
+            """).Preparation));
         foreach (string key in new[] { "SetNull", "ResetValue", "ApplySuggestion" })
             await Assert.That(harness.Window.SubViews.OfType<Button>()
                 .Single(button => button.Text == TerminalStrings.Get(key)).Visible).IsFalse();
@@ -277,7 +277,7 @@ public sealed class TerminalGuiAdapterTests
     [NotInParallel]
     public async Task EarlyScopeActionChangesOneRevisionAndRestrictsDestinationNavigation()
     {
-        using var form = new DefinitionFormModel(DeploymentDefinition());
+        using var form = new DefinitionFormModel(DeploymentDefinition().Preparation);
         form.SetValue(["dashboardName"], System.Text.Json.JsonSerializer.SerializeToElement("dashboard"));
         using var harness = new Harness(initialize: true, manualDispatch: true,
             form: form);
@@ -307,7 +307,7 @@ public sealed class TerminalGuiAdapterTests
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var form = new DefinitionFormModel(DeploymentDefinition());
+        using var form = new DefinitionFormModel(DeploymentDefinition().Preparation);
         form.SetValue(["workerPassword"], System.Text.Json.JsonSerializer.SerializeToElement("synthetic-worker-sentinel"));
         form.SetValue(["dashboardName"], System.Text.Json.JsonSerializer.SerializeToElement("dashboard"));
         using var harness = new Harness(manualDispatch: true, form: form, beforePreparation: async token =>
@@ -367,7 +367,7 @@ public sealed class TerminalGuiAdapterTests
         string directory = Directory.CreateTempSubdirectory("configurator-scoped-terminal-").FullName;
         try
         {
-            using var form = new DefinitionFormModel(DeploymentDefinition());
+            using var form = new DefinitionFormModel(DeploymentDefinition().Preparation);
             form.SetValue(["workerPassword"], System.Text.Json.JsonSerializer.SerializeToElement("synthetic-worker-sentinel"));
             form.SetValue(["dashboardName"], System.Text.Json.JsonSerializer.SerializeToElement("dashboard"));
             using var harness = new Harness(initialize: true, directory: directory, manualDispatch: true, form: form);
@@ -418,7 +418,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var harness = new Harness(initialize: true, form: new DefinitionFormModel(EditingDefinition("""
             "value":{"title":"Value","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """)));
+            """).Preparation));
         Label label = harness.Window.SubViews.OfType<Label>()
             .Single(item => item.Text.StartsWith("1/1 Value ", StringComparison.Ordinal));
         var editor = harness.Window.PublicInput;
@@ -434,7 +434,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var form = new DefinitionFormModel(EditingDefinition("""
             "choice":{"title":"Choice","type":"string","enum":["","other"],"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """));
+            """).Preparation);
         var slot = new TerminalFieldEditor(form).Slots.Single();
         await Assert.That(TerminalFieldEditor.Write(slot, "")).IsTrue();
         await Assert.That(form.Snapshot().Values["choice"].GetRawText()).IsEqualTo("\"\"");
@@ -449,7 +449,7 @@ public sealed class TerminalGuiAdapterTests
         using var harness = new Harness(initialize: true, form: new DefinitionFormModel(EditingDefinition("""
             "items":{"title":"Items","type":"array","items":{"type":"string","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public","detail":"basic"}},
             "after":{"title":"After","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """)));
+            """).Preparation));
         Button add = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("AddItem"));
         add.InvokeCommand(Command.Accept);
         await Assert.That(harness.Form.Snapshot().Values["items"].GetRawText()).IsEqualTo("""[""]""");
@@ -471,7 +471,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var form = new DefinitionFormModel(EditingDefinition($$$$"""
             "items":{"title":"Items","type":"array","items":{"type":"{{{{type}}}}","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """));
+            """).Preparation);
         var slot = new TerminalFieldEditor(form).Slots.Single();
         await Assert.That(TerminalFieldEditor.Write(slot, string.Empty)).IsTrue();
         await Assert.That(form.Snapshot().Values.ContainsKey("items")).IsFalse();
@@ -484,7 +484,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var harness = new Harness(initialize: true, form: new DefinitionFormModel(EditingDefinition("""
             "choice":{"title":"Choice","type":"string","enum":["one","two","three"],"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """)));
+            """).Preparation));
         Button choice = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("Choose"));
         harness.Window.PublicInput.Text = "two";
         choice.InvokeCommand(Command.Accept);
@@ -514,7 +514,7 @@ public sealed class TerminalGuiAdapterTests
             "list" => "[7,9]",
             _ => "7"
         };
-        using var form = new DefinitionFormModel(CorrectionDefinition(shape, masked));
+        using var form = new DefinitionFormModel(CorrectionDefinition(shape, masked).Preparation);
         if (masked)
         {
             using var value = System.Text.Json.JsonDocument.Parse(accepted);
@@ -601,7 +601,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var form = new DefinitionFormModel(EditingDefinition("""
             "items":{"title":"Items","type":"array","items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """));
+            """).Preparation);
         if (existingItem)
         {
             using var items = System.Text.Json.JsonDocument.Parse("[7]");
@@ -628,7 +628,7 @@ public sealed class TerminalGuiAdapterTests
     [NotInParallel]
     public async Task DisclosureChangesCannotRestoreSecretListDraftAfterCustodyRevocation()
     {
-        using var form = new DefinitionFormModel(CorrectionDefinition("list", true),
+        using var form = new DefinitionFormModel(CorrectionDefinition("list", true).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var items = System.Text.Json.JsonDocument.Parse("[7,9]");
         form.SetValue(["value"], items.RootElement);
@@ -693,7 +693,7 @@ public sealed class TerminalGuiAdapterTests
         using var form = new DefinitionFormModel(EditingDefinition($$$$"""
             "items":{"title":"Items","type":"array","items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"maxItems":{{{{maximum}}}},"x-configurator":{"sensitivity":"public","detail":"basic"}},
             "after":{"title":"After","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """));
+            """).Preparation);
         using var items = System.Text.Json.JsonDocument.Parse(maximum == 0 ? "[]" : "[7]");
         form.SetValue(["items"], items.RootElement);
         using var harness = new Harness(initialize: true, form: form);
@@ -738,7 +738,7 @@ public sealed class TerminalGuiAdapterTests
         using var harness = new Harness(initialize: true, form: new DefinitionFormModel(EditingDefinition("""
             "object":{"title":"Object","type":"object","additionalProperties":false,"properties":{},"x-configurator":{"sensitivity":"public","detail":"basic"}},
             "list":{"title":"List","type":"array","items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"maxItems":0,"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """, """["object","list"]""")));
+            """, """["object","list"]""").Preparation));
         Button supply = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("SupplyContainer"));
         Button clear = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("OmitValue"));
         await Assert.That(harness.Window.PublicInput.Visible).IsFalse();
@@ -763,7 +763,7 @@ public sealed class TerminalGuiAdapterTests
               "x-configurator":{"sensitivity":"public","detail":"basic"},"properties":{
                 "child":{"title":"Child","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}}},
             "after":{"title":"After","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """)));
+            """).Preparation));
         harness.Window.MoveField(1);
         harness.Window.MoveField(1);
         await Assert.That(harness.Form.Snapshot().Values.ContainsKey("object")).IsFalse();
@@ -776,7 +776,7 @@ public sealed class TerminalGuiAdapterTests
     {
         using var form = new DefinitionFormModel(EditingDefinition("""
             "items":{"title":"Items","type":"array","items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public","detail":"basic"}}
-            """));
+            """).Preparation);
         using var items = System.Text.Json.JsonDocument.Parse("[7]");
         form.SetValue(["items"], items.RootElement);
         using var harness = new Harness(initialize: true, form: form);
@@ -884,7 +884,7 @@ public sealed class TerminalGuiAdapterTests
                   "d":{"op":"copy","reference":{"scope":"root","path":"/payload"}}}}
                 """);
             using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-                System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+                System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
             using var harness = new Harness(initialize: true, form: form, manualDispatch: true);
             var window = harness.Window;
             var laidOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1157,7 +1157,7 @@ public sealed class TerminalGuiAdapterTests
                 {"op":"object","members":{"count":{"op":"copy","reference":{"scope":"root","path":"/count"}}}}
                 """);
             using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-                System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+                System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
             form.SetValue(["count"], System.Text.Json.JsonSerializer.SerializeToElement(1));
             using var harness = new Harness(initialize: true, form: form, directory: directory, manualDispatch: true);
             harness.Window.PublicInput.Text = text;
@@ -1435,7 +1435,7 @@ public sealed class TerminalGuiAdapterTests
     [Test]
     public async Task ObjectListAdapterExpandsTypedLeavesAndRemovesWholeRows()
     {
-        using var form = new DefinitionFormModel(ObjectListDefinition());
+        using var form = new DefinitionFormModel(ObjectListDefinition().Preparation);
         var editor = new TerminalFieldEditor(form);
         var collection = editor.Slots.Single(slot => slot.IsObjectList);
         await Assert.That(TerminalFieldEditor.AddItem(collection)).IsTrue();
@@ -1477,7 +1477,7 @@ public sealed class TerminalGuiAdapterTests
     [NotInParallel]
     public async Task NativeObjectRowButtonsAddFocusEditAndRemoveUsingTheSharedForm()
     {
-        using var harness = new Harness(initialize: true, form: new DefinitionFormModel(ObjectListDefinition()));
+        using var harness = new Harness(initialize: true, form: new DefinitionFormModel(ObjectListDefinition().Preparation));
         var add = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("AddItem"));
         var remove = harness.Window.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get("RemoveItem"));
         await Assert.That(add.Visible).IsTrue();
@@ -1541,7 +1541,7 @@ public sealed class TerminalGuiAdapterTests
             "secretKey":{"title":"Signing key","type":"string","x-configurator":{"sensitivity":"secret","detail":"basic"}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         using var harness = new Harness(initialize: true, form: form);
 
         string metadata = harness.Window.HelpText;
@@ -1583,7 +1583,7 @@ public sealed class TerminalGuiAdapterTests
               "x-configurator":{"sensitivity":"secret","detail":"basic"}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SetValue(["publicMap"], System.Text.Json.JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["  region  "] = "eu-central" }));
         form.SetValue(["routes"], System.Text.Json.JsonSerializer.SerializeToElement(
@@ -1614,7 +1614,7 @@ public sealed class TerminalGuiAdapterTests
             "smtp_host":{"type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         using var harness = new Harness(initialize: true, form: form);
 
         await Assert.That(harness.Window.FieldText).Contains("SMTP Host");
@@ -1635,7 +1635,7 @@ public sealed class TerminalGuiAdapterTests
             "port":{"title":"Port","type":"integer","x-configurator":{"sensitivity":"public","detail":"basic"}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         using var harness = new Harness(initialize: true, form: form);
 
         await Assert.That(typeof(TerminalWindow).Assembly.GetTypes().Any(t => t.Name == "TerminalShortcutsDialog")).IsTrue();
@@ -1676,7 +1676,7 @@ public sealed class TerminalGuiAdapterTests
             "host":{"title":"Host","type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         using var harness = new Harness(initialize: true, form: form);
 
         harness.Window.Frame = new Rectangle(0, 0, 76, 24);
@@ -1720,7 +1720,7 @@ public sealed class TerminalGuiAdapterTests
              "journeys":[{"id":"guided","title":"Guided","sections":["one","two"]}]}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         using var harness = new Harness(initialize: true, form: form);
 
         harness.Window.PublicInput.SetFocus();
@@ -1771,7 +1771,7 @@ public sealed class TerminalGuiAdapterTests
              "journeys":[{"id":"guided","title":"Guided","sections":["one","two","three"]}]}
             """);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.EditValue(["alpha"], "bad");
         using var harness = new Harness(initialize: true, form: form);
 
@@ -1799,7 +1799,7 @@ public sealed class TerminalGuiAdapterTests
         {
             _application = Application.Create();
             if (initialize) _application.Init("dotnet");
-            Form = form ?? (empty ? new DefinitionFormModel(TerminalDefinitionFixture.Definition()) : TerminalDefinitionFixture.Form());
+            Form = form ?? (empty ? new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation) : TerminalDefinitionFixture.Form());
             Secret = new TerminalSecretBuffer(262144, urlSafeOnly: false);
             Operation = new TerminalArtifactOperation(Form, new ProtectedArtifactWriter(), directory ?? Path.GetTempPath(), beforePublication,
                 beforePreparation: beforePreparation);

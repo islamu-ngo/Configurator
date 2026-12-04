@@ -119,8 +119,8 @@ public static class DefinitionRevisionComparison
         var changes = new List<DefinitionRevisionChange>();
 
         CompareNodes(
-            baseline.Configuration,
-            candidate.Configuration,
+            baseline.Preparation.Configuration,
+            candidate.Preparation.Configuration,
             "/configuration",
             FieldSensitivity.Public,
             FieldSensitivity.Public,
@@ -328,10 +328,10 @@ public static class DefinitionRevisionComparison
         CancellationToken cancellationToken)
     {
         var baseMap = new Dictionary<string, ArtifactDefinition>(StringComparer.Ordinal);
-        foreach (ArtifactDefinition item in baseline.Artifacts) baseMap[item.Id] = item;
+        foreach (ArtifactDefinition item in baseline.Preparation.Artifacts) baseMap[item.Id] = item;
 
         var candMap = new Dictionary<string, ArtifactDefinition>(StringComparer.Ordinal);
-        foreach (ArtifactDefinition item in candidate.Artifacts) candMap[item.Id] = item;
+        foreach (ArtifactDefinition item in candidate.Preparation.Artifacts) candMap[item.Id] = item;
 
         var ids = new SortedSet<string>(baseMap.Keys, StringComparer.Ordinal);
         foreach (string id in candMap.Keys) ids.Add(id);

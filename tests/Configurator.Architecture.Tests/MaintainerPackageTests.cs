@@ -208,7 +208,7 @@ public sealed class MaintainerPackageTests
             byte[] compiled = await File.ReadAllBytesAsync(output);
             Definition admitted = DefinitionCodec.ParseJson(compiled);
             await Assert.That(admitted.ApplicationId).IsEqualTo("example.service");
-            await Assert.That(admitted.Fields.Single().Id).IsEqualTo("SERVICE_PORT");
+            await Assert.That(admitted.Preparation.Fields.Single().Id).IsEqualTo("SERVICE_PORT");
             await Assert.That(admitted.ApplicationVersions).IsEquivalentTo(["1.0.0"]);
             await Assert.That(compiled.SequenceEqual(admitted.CanonicalBytes.ToArray())).IsTrue();
             using (JsonDocument receipt = JsonDocument.Parse(build.Output))

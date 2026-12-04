@@ -8,7 +8,7 @@ using Configurator.Core.Composition;
 /// <summary>Resolves admitted deployment metadata against one immutable answer snapshot.</summary>
 public static class DefinitionScopeResolver
 {
-    public static DefinitionConfigurationContext? Resolve(Definition definition, AnswerSnapshot answers,
+    public static DefinitionConfigurationContext? Resolve(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -21,13 +21,13 @@ public static class DefinitionScopeResolver
         { throw new DefinitionException("validation-limit"); }
     }
 
-    internal static DefinitionConfigurationContext? Resolve(Definition definition, DefinitionEvaluationInput answers,
+    internal static DefinitionConfigurationContext? Resolve(PreparationDefinition definition, DefinitionEvaluationInput answers,
         CompositionBudget budget, CancellationToken cancellationToken)
     {
         return definition.Deployment is { } deployment ? new Evaluation(definition, answers, budget, cancellationToken).Resolve(deployment) : null;
     }
 
-    private sealed class Evaluation(Definition definition, DefinitionEvaluationInput answers, CompositionBudget budget, CancellationToken cancellationToken)
+    private sealed class Evaluation(PreparationDefinition definition, DefinitionEvaluationInput answers, CompositionBudget budget, CancellationToken cancellationToken)
     {
         private readonly Dictionary<DefinitionPath, DefinitionNode> _schemas = [];
         private readonly Dictionary<DefinitionPath, JsonElement> _values = [];

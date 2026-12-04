@@ -127,5 +127,5 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
                  "requiredWhen":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}},
                "label":{"type":"string"}
              }},"outputs":{"config.json":{"format":"json"}}}
-            """ )));
+            """ )).Preparation);
 }

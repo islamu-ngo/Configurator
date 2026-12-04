@@ -70,7 +70,7 @@ public sealed class DefinitionWorkflowInspectionTests
         // Establish admission independently so parser rejection cannot masquerade as paging assurance.
         Definition definition = DefinitionAuthoringCompiler.Compile(
             DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source)));
-        await Assert.That(definition.Presentation!.OutputSelector!.Options.Count).IsEqualTo(2);
+        await Assert.That(definition.Preparation.Presentation!.OutputSelector!.Options.Count).IsEqualTo(2);
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(source) };
         var ids = new List<string>();
         string? digest = null;
@@ -119,7 +119,7 @@ public sealed class DefinitionWorkflowInspectionTests
         string source = Graph(40);
         Definition definition = DefinitionAuthoringCompiler.Compile(
             DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source)));
-        await Assert.That(definition.Presentation!.OutputSelector!.Options.Count).IsEqualTo(40);
+        await Assert.That(definition.Preparation.Presentation!.OutputSelector!.Options.Count).IsEqualTo(40);
         var files = new InspectionFiles(source);
         var io = new CliFixture();
         int offset = 0;
@@ -180,7 +180,7 @@ public sealed class DefinitionWorkflowInspectionTests
             """);
         Definition definition = DefinitionAuthoringCompiler.Compile(
             DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
-        await Assert.That(definition.Configuration.Properties["target"].PresentationMetadata.SuggestedSource is not null).IsTrue();
+        await Assert.That(definition.Preparation.Configuration.Properties["target"].PresentationMetadata.SuggestedSource is not null).IsTrue();
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(source.ToJsonString()) };
         await Assert.That(await io.RunAsync("definition", "inspect", "--machine")).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();

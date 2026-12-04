@@ -151,17 +151,17 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     public ArtifactPublisherViewModel Publisher { get; }
     public DesktopImportReviewViewModel ImportReview { get; }
     public ProfileManagerViewModel Profiles { get; }
-    public string WorkspaceIdentity => Workspace.Form is { } form
-        ? Workspace.Strings.Format("WorkspaceIdentityFormat", form.Definition.Title, form.Definition.Revision)
+    public string WorkspaceIdentity => Workspace.Profiles is { } profiles
+        ? Workspace.Strings.Format("WorkspaceIdentityFormat", profiles.Target.Title, profiles.Target.Revision)
         : string.Empty;
-    public string WorkspaceDigestPreview => Workspace.Form is { } form
-        ? form.Definition.Digest.Value[..12] : string.Empty;
+    public string WorkspaceDigestPreview => Workspace.Profiles is { } profiles
+        ? profiles.Target.Digest.Value[..12] : string.Empty;
 
     [RelayCommand]
     private async Task CopyWorkspaceDigestAsync()
     {
-        if (!_disposed && _clipboard is not null && Workspace.Form is { } form)
-            await _clipboard.CopyAsync(form.Definition.Digest.Value);
+        if (!_disposed && _clipboard is not null && Workspace.Profiles is { } profiles)
+            await _clipboard.CopyAsync(profiles.Target.Digest.Value);
     }
     public string WorkspaceContext => Workspace.Form is { } form
         ? form.Projection.ContextSummary?.Summary ?? Workspace.Strings.Read(form.Profile is null
@@ -370,7 +370,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         if (!request.Operation.IsCurrent || !IsReplacementCurrent())
             return false;
 
-        var definition = request.Candidate.Definition;
+        var definition = request.Release;
+        if (!ReferenceEquals(definition.Preparation, request.Candidate.Definition)) return false;
         var key = (definition.FamilyId, definition.Revision);
         bool CheckIdentity()
         {
@@ -413,7 +414,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             Invalidate();
             FocusTarget = null;
             FocusRequestGeneration = checked(FocusRequestGeneration + 1);
-            Workspace.Replace(request.Candidate);
+            Workspace.Replace(definition, request.Candidate);
             Loader.ObserveAdmittedDefinition(definition);
             SetStatus("definition-loaded", DesktopStatusGuidance.General);
             _messenger.Send(new FormFocusRequestedMessage());

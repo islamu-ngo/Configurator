@@ -17,7 +17,7 @@ public sealed class DefinitionSecretValidationTests
           {"op":"equals","reference":{"scope":"root","path":"/provider"},"value":"active"}
           """);
         source["requiredCapabilities"]!.AsArray().Insert(0, "predicate.root");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         string[] path = [form.Fields.Single(field => field.Definition.Name == "password").Definition.Id];
         string[] provider = [form.Fields.Single(field => field.Definition.Name == "provider").Definition.Id];
         form.EditValue(provider, "active");
@@ -33,7 +33,7 @@ public sealed class DefinitionSecretValidationTests
     [Test]
     public async Task UntouchedDeferredAndCorrectedFieldsHaveDistinctFeedback()
     {
-        using var form = new DefinitionFormModel(DefinitionSecretOperationTests.Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         string[] path = [form.Fields.Single().Definition.Id];
         DefinitionSecretValidation untouched = form.GetSecretValidation(path);
         await Assert.That(untouched.IsDeferred).IsTrue();

@@ -10,13 +10,13 @@ public sealed class DefinitionEditableProjectionTests
     public async Task ActiveConditionalCopyCapturesLiteralDottedPointerWithoutBroadeningWholeInverse()
     {
         Definition definition = Definition();
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"enabled":true,"service.name":"synthetic"}""", 9));
         await Assert.That(scope.InputRevision).IsEqualTo(9);
         await Assert.That(scope.Mappings.Count).IsEqualTo(1);
         await Assert.That(scope.Mappings[0].Key).IsEqualTo("NAME");
         await Assert.That(scope.Mappings[0].Path.ToPointer()).IsEqualTo("/service.name");
-        await Assert.That(DefinitionImport.CanImport(definition, "environment")).IsFalse();
+        await Assert.That(DefinitionImport.CanImport(definition.Preparation, "environment")).IsFalse();
         await Assert.That(scope.Coverage.Single(item => item.Key == "ENABLED").Kind)
             .IsEqualTo(DefinitionEditableCoverageKind.Controller);
         await Assert.That(scope.Coverage.Single(item => item.Key == "FIXED").Kind)
@@ -28,15 +28,15 @@ public sealed class DefinitionEditableProjectionTests
     {
         Definition definition = Definition();
         AnswerSnapshot original = DefinitionFixture.Answers("""{"enabled":true,"service.name":"synthetic"}""", 9);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment", original);
-        await Assert.That(scope.IsCurrent(definition, original)).IsTrue();
-        await Assert.That(scope.IsCurrent(definition,
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment", original);
+        await Assert.That(scope.IsCurrent(definition.Preparation, original)).IsTrue();
+        await Assert.That(scope.IsCurrent(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":true,"service.name":"synthetic"}""", 10))).IsFalse();
-        await Assert.That(scope.IsCurrent(definition,
+        await Assert.That(scope.IsCurrent(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":false,"service.name":"synthetic"}""", 9))).IsFalse();
         Definition changed = Build("""{"service.name":{"type":"string"}}""",
             """{"OTHER":{"op":"copy","reference":{"scope":"root","path":"/service.name"}}}""");
-        await Assert.That(scope.IsCurrent(changed, original)).IsFalse();
+        await Assert.That(scope.IsCurrent(changed.Preparation, original)).IsFalse();
         await Assert.That(scope.Mappings.Single().Key).IsEqualTo("NAME");
         await Assert.That(original.Values["enabled"].GetBoolean()).IsTrue();
     }
@@ -48,7 +48,7 @@ public sealed class DefinitionEditableProjectionTests
     public async Task InactiveAndUnresolvedConditionsCannotAcquireEditableKeys(string answers,
         DefinitionEditableCoverageKind expected)
     {
-        var scope = DefinitionImport.CaptureEditableScope(Definition(), "environment", DefinitionFixture.Answers(answers));
+        var scope = DefinitionImport.CaptureEditableScope(Definition().Preparation, "environment", DefinitionFixture.Answers(answers));
         await Assert.That(scope.Mappings.Count).IsEqualTo(0);
         await Assert.That(scope.Coverage.Single(item => item.Key == "NAME").Kind).IsEqualTo(expected);
         await Assert.That(scope.TryConvertValue("NAME", "pasted", out _)).IsFalse();
@@ -66,7 +66,7 @@ public sealed class DefinitionEditableProjectionTests
              "PRIVATE":{"op":"copy","reference":{"scope":"root","path":"/private"}},
              "FIXED":{"op":"literal","value":"definition-value"}}
             """);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"plain":"ordinary-sentinel","private":"protected-sentinel"}"""));
         await Assert.That(scope.Mappings.Count).IsEqualTo(0);
         await Assert.That(scope.Coverage.Single(item => item.Key == "ONE").Kind)
@@ -95,12 +95,12 @@ public sealed class DefinitionEditableProjectionTests
             {"ENABLE":{"op":"copy","reference":{"scope":"root","path":"/switches/enabled"}},
              "VALUE":{"op":"copy","reference":{"scope":"root","path":"/options/value"}}}
             """);
-        var active = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var active = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"switches":{"enabled":true},"options":{"value":"synthetic"}}"""));
         await Assert.That(active.Mappings.Select(item => item.Key).SequenceEqual(["VALUE"])).IsTrue();
         await Assert.That(active.Coverage.Single(item => item.Key == "ENABLE").Kind)
             .IsEqualTo(DefinitionEditableCoverageKind.Controller);
-        var inactive = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var inactive = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"switches":{"enabled":false},"options":{"value":"synthetic"}}"""));
         await Assert.That(inactive.Mappings.Count).IsEqualTo(0);
         await Assert.That(inactive.Coverage.Single(item => item.Key == "VALUE").Kind)
@@ -120,7 +120,7 @@ public sealed class DefinitionEditableProjectionTests
              "NESTED":{"op":"copy","reference":{"scope":"root","path":"/a/b"}},
              "ESCAPED":{"op":"copy","reference":{"scope":"root","path":"/slash~1~0"}}}
             """);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"a.b":"literal","a":{"b":"nested"},"slash/~":2}"""));
         await Assert.That(scope.Mappings.Single(item => item.Key == "LITERAL").Path.ToPointer()).IsEqualTo("/a.b");
         await Assert.That(scope.Mappings.Single(item => item.Key == "NESTED").Path.ToPointer()).IsEqualTo("/a/b");
@@ -141,7 +141,7 @@ public sealed class DefinitionEditableProjectionTests
              "INTEGER":{"op":"copy","reference":{"scope":"root","path":"/integer"}},
              "NUMBER":{"op":"copy","reference":{"scope":"root","path":"/number"}}}
             """);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment", DefinitionFixture.Answers("{}"));
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment", DefinitionFixture.Answers("{}"));
         await Assert.That(scope.TryConvertValue("TEXT", "", out JsonElement text)).IsTrue();
         await Assert.That(text.GetString()).IsEqualTo("");
         await Assert.That(scope.TryConvertValue("BOOLEAN", "false", out JsonElement boolean)).IsTrue();
@@ -160,12 +160,12 @@ public sealed class DefinitionEditableProjectionTests
     {
         Definition definition = Definition();
         var answers = DefinitionFixture.Answers("""{"enabled":true}""");
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment", answers);
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment", answers);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.That(() => DefinitionImport.CaptureEditableScope(definition, "environment", answers,
+        await Assert.That(() => DefinitionImport.CaptureEditableScope(definition.Preparation, "environment", answers,
             cancellation.Token)).Throws<OperationCanceledException>();
-        await Assert.That(() => scope.IsCurrent(definition, answers, cancellation.Token)).Throws<OperationCanceledException>();
+        await Assert.That(() => scope.IsCurrent(definition.Preparation, answers, cancellation.Token)).Throws<OperationCanceledException>();
     }
 
     [Test]
@@ -181,7 +181,7 @@ public sealed class DefinitionEditableProjectionTests
              "name":{"op":"copy","reference":{"scope":"root","path":"/second"}},
              "ITEM":{"op":"copy","reference":{"scope":"root","path":"/items/0"}}}
             """);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"first":"one","second":"two","items":["three"]}"""));
         await Assert.That(scope.Mappings.Count).IsEqualTo(0);
         await Assert.That(scope.Coverage.Single(item => item.Key == "NAME").Kind)
@@ -200,13 +200,13 @@ public sealed class DefinitionEditableProjectionTests
         source.CopyTo(buffer);
         Definition definition = DefinitionCodec.ParseJson(buffer.ToArray());
         AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"standalone","scope":"all"},"hosting":{},"authentication":{"credentialAuthority":"local","atproto":{"enabled":false}},"secrets":{"provider":"Environment"}}""");
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment-standalone", context);
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment-standalone", context);
         await Assert.That(scope.IsSupported).IsTrue();
         await Assert.That(scope.Mappings.Single(item => item.Key == "ASPNETCORE_ENVIRONMENT").Path.ToPointer())
             .IsEqualTo("/hosting/aspnetcoreEnvironment");
         await Assert.That(scope.Coverage.Any(item => item.Kind == DefinitionEditableCoverageKind.Protected)).IsTrue();
         await Assert.That(scope.Mappings.Any(item => item.Path.ToPointer() == "/operation")).IsFalse();
-        DefinitionImportCapability capability = DefinitionImport.GetCapability(definition, "environment-standalone", context);
+        DefinitionImportCapability capability = DefinitionImport.GetCapability(definition.Preparation, "environment-standalone", context);
         await Assert.That(capability.StrictAutofillSupported).IsTrue().Because(capability.Code);
     }
 
@@ -224,7 +224,7 @@ public sealed class DefinitionEditableProjectionTests
              "TEXT":{"op":"copy","reference":{"scope":"root","path":"/text"},
                "when":{"op":"equals","reference":{"scope":"root","path":"/mode"},"value":true}}}
             """);
-        var scope = DefinitionImport.CaptureEditableScope(definition, "environment",
+        var scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "environment",
             DefinitionFixture.Answers("""{"enabled":true,"mode":true,"text":"synthetic"}"""));
         await Assert.That(scope.Mappings.Select(item => item.Key).SequenceEqual(["TEXT"])).IsTrue();
         await Assert.That(scope.Controllers.Select(path => path.ToPointer()).SequenceEqual(["/enabled", "/mode"])).IsTrue();

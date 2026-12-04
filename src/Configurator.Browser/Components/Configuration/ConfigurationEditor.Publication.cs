@@ -52,7 +52,7 @@ public partial class ConfigurationEditor
         }
         if (form.HasInputErrors)
         {
-            _validation = draft ? DefinitionValidator.ValidateDraft(Definition, answers) : form.Validate();
+            _validation = draft ? DefinitionValidator.ValidateDraft(Definition.Preparation, answers) : form.Validate();
             RevealCorrections();
             _diagnostics.Add("input-type-invalid");
             SetStatus("InputTypeInvalidStatus");
@@ -76,9 +76,9 @@ public partial class ConfigurationEditor
 
             prepared = draft
                 ? await DefinitionPreparationSession.PrepareActiveDraftAsync(
-                    Definition, answers, YieldPreparationAsync, cancellationToken)
+                    Definition.Preparation, answers, YieldPreparationAsync, cancellationToken)
                 : await DefinitionPreparationSession.PrepareActiveAsync(
-                    Definition, answers, YieldPreparationAsync, cancellationToken);
+                    Definition.Preparation, answers, YieldPreparationAsync, cancellationToken);
             if (!IsCurrentPreparation(form, generation, inputRevision, privacy)) return;
 
             _validation = prepared.Validation;

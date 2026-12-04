@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8Y5T161ST33Z486KD80EQ0M
+Title: "Separate preparation semantics from distributable definitions"
+Type: feat
+Scope: definitions
+Summary: "Local preparation uses a model without a release identity. Durable operations still require a distributable definition."
+Group: env-schema-definitions
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/internal/CORE_DEFINITION_CONTRACT.md
+    Disposition: documented
+    Detail: "Definition no longer exposes preparation members directly. Forms, validation and output consume PreparationDefinition."
+  Security:
+    Reference: docs/internal/CORE_DEFINITION_CONTRACT.md
+    Disposition: mitigated
+    Detail: "A local preparation carries no release identity, canonical release bytes or publication authority."
+  Migration:
+    Reference: docs/internal/PRESENTATION_STATE.md
+    Disposition: documented
+    Detail: "Pass definition.Preparation to semantic callers. Keep the original Definition for history, Store, signature and retained-profile operations."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: not-applicable

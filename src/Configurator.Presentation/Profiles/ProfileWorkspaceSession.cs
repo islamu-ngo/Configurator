@@ -26,8 +26,8 @@ internal sealed class ProfileWorkspaceSession : IDisposable
             ? _upgrade.Fields.Where(field => field.Eligibility is not
                     (ProfileCarryEligibility.Missing or ProfileCarryEligibility.Removed))
                 .Where(field => DefinitionPath.Parse(field.FieldPath).Segments is { Count: 1 } segments &&
-                    target.Configuration.Properties.TryGetValue(segments[0], out DefinitionNode? schema) &&
-                    (DefinitionSecretPolicy.DeclaresProtected(target.Configuration) || DefinitionSecretPolicy.IsProtected(schema)))
+                    target.Preparation.Configuration.Properties.TryGetValue(segments[0], out DefinitionNode? schema) &&
+                    (DefinitionSecretPolicy.DeclaresProtected(target.Preparation.Configuration) || DefinitionSecretPolicy.IsProtected(schema)))
                 .Select(field => field.FieldPath).ToArray()
             : [];
     }
@@ -58,7 +58,7 @@ internal sealed class ProfileWorkspaceSession : IDisposable
         if (_profile.Mode == ProfileProtectionMode.InspectableEncrypted)
             return ProfilePayloadCodec.InspectAnswers(_profile).Values;
         JsonNode? publicValues = JsonNode.Parse(CompareBaselineCodec.Create(_profile).PublicValues.GetRawText());
-        if (DefinitionSecretPolicy.RemoveProtected(_target.Configuration, publicValues) || publicValues is not JsonObject mapping)
+        if (DefinitionSecretPolicy.RemoveProtected(_target.Preparation.Configuration, publicValues) || publicValues is not JsonObject mapping)
             return new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         return mapping.ToDictionary(property => property.Key,
             property => JsonSerializer.SerializeToElement(property.Value), StringComparer.Ordinal);

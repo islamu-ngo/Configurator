@@ -9,7 +9,7 @@ public sealed class DefinitionPresentationOperationTests
     [Test]
     public async Task ImportCommitsOneRevisionOnlyWhileOriginalFormIsCurrent()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task);
         form.Fields.Single().Text = "later-edit";
@@ -32,7 +32,7 @@ public sealed class DefinitionPresentationOperationTests
     [Test]
     public async Task CancelledOrDisposedFormNeverAppliesPendingImport()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var cancellation = new CancellationTokenSource();
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task, cancellation.Token);
@@ -58,7 +58,7 @@ public sealed class DefinitionPresentationOperationTests
             ["service.name"] = initial.RootElement
         };
         var operation = new DefinitionPresentationOperation(
-            definition, "config", new AnswerSnapshot(7, values));
+            definition.Preparation, "config", new AnswerSnapshot(7, values));
         values["service.name"] = changed.RootElement;
 
         using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None);
@@ -66,7 +66,7 @@ public sealed class DefinitionPresentationOperationTests
 
         await Assert.That(metadata.Succeeded).IsTrue();
         await Assert.That(metadata.InputRevision).IsEqualTo(7);
-        await Assert.That(metadata.DefinitionDigest).IsEqualTo(definition.Digest);
+        await Assert.That(metadata.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(outcome.Output.Span));
         await Assert.That(Encoding.UTF8.GetString(outcome.Output.Span))
             .IsEqualTo("{\"name\":\"local-service\"}");
         await Assert.That(metadata.ToString().Contains("local-service", StringComparison.Ordinal))
@@ -77,7 +77,7 @@ public sealed class DefinitionPresentationOperationTests
     public async Task InvalidAnswersProduceDiagnosticsWithoutPreparedOutput()
     {
         var operation = new DefinitionPresentationOperation(
-            Definition(), "config",
+            Definition().Preparation, "config",
             new AnswerSnapshot(1, new Dictionary<string, JsonElement>()));
 
         using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None);
@@ -95,7 +95,7 @@ public sealed class DefinitionPresentationOperationTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        var operation = new DefinitionPresentationOperation(Definition(), "config",
+        var operation = new DefinitionPresentationOperation(Definition().Preparation, "config",
             new AnswerSnapshot(1, new Dictionary<string, JsonElement>()), prepareDraft: draft);
 
         await Assert.That(async () => { await operation.ExecuteAsync(cancellation.Token); })

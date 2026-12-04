@@ -27,7 +27,7 @@ public sealed class DefinitionPrivateClearTests
         source["artifacts"]![0]!["projection"]!["members"]!["rows"] =
             JsonNode.Parse("""{"op":"copy","reference":{"scope":"root","path":"/rows"}}""");
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["title"], "initial-public");
         form.EditValue(["password"], "synthetic-private-root");
         form.SetValue(["rows"], JsonSerializer.SerializeToElement(new[]
@@ -40,7 +40,7 @@ public sealed class DefinitionPrivateClearTests
         using var session = new PresentationSession(new WeakReferenceMessenger());
         WorkspaceId.TryCreate("old-output", out WorkspaceId oldId);
         using var workspace = session.CreateWorkspace(oldId,
-            new DefinitionPresentationOperation(definition, "config", form.Snapshot()));
+            new DefinitionPresentationOperation(definition.Preparation, "config", form.Snapshot()));
         await workspace.ExecuteAsync(Guid.NewGuid());
         ReadOnlyMemory<byte> oldOutput = workspace.Output;
         await Assert.That(oldOutput.IsEmpty).IsFalse();
@@ -73,13 +73,13 @@ public sealed class DefinitionPrivateClearTests
         await Assert.That(form.Projection.Entries.Single(entry => entry.FieldId == "password").IsProvided).IsFalse();
         form.SetSecretEntryEnabled(true);
         form.EditValue(["title"], "current-public");
-        using var replacement = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var replacement = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         if (replaceForm) form.Dispose();
         DefinitionFormModel current = replaceForm ? replacement : form;
         if (replaceForm) current.EditValue(["title"], "replacement-public");
         WorkspaceId.TryCreate("current-output", out WorkspaceId currentId);
         using var currentWorkspace = session.CreateWorkspace(currentId,
-            new DefinitionPresentationOperation(definition, "config", current.Snapshot()));
+            new DefinitionPresentationOperation(definition.Preparation, "config", current.Snapshot()));
         await currentWorkspace.ExecuteAsync(Guid.NewGuid());
         ReadOnlyMemory<byte> currentOutput = currentWorkspace.Output;
         byte[] late = """{"settings":{"password":"synthetic-late-secret"}}"""u8.ToArray();
@@ -109,7 +109,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ClearPreservesPublicRootsAndClearsProtectedRootsInOneRevision()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.Fields.Single(field => field.Definition.Id == "title").Text = "public-title";
         form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
         form.Fields.Single(field => field.Definition.Id == "password").Text = "synthetic-password";
@@ -136,7 +136,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task NestedMutationNotifiesAfterRevisionAndOutsideFormGate()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         long observedRevision = -1;
         System.ComponentModel.PropertyChangedEventHandler subscriber = (_, args) =>
         {
@@ -152,7 +152,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ClearEmptyProtectedRootsStillFencesPendingImport()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => read.Task);
         form.ClearPrivateState();
@@ -165,7 +165,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ImportNotificationCannotRestoreSecretsAfterReentrantClear()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         bool cleared = false;
         form.Fields.Single(field => field.Definition.Id == "token").PropertyChanged += (_, args) =>
         {
@@ -187,7 +187,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ClearFencesPendingImportAndStillCompletesWhenSubscriberThrows()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
         form.Fields.Single(field => field.Definition.Id == "password").Text = "synthetic-password";
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -213,7 +213,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task FailingInputSubscriberCannotSkipRemainingInvalidationObservers()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
         EventHandler failing = (_, _) => throw new InvalidOperationException("synthetic-subscriber");
         int invalidations = 0;
@@ -231,7 +231,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ClearPrunesNestedProtectedDraftsDiagnosticsAndOriginsWhileKeepingPublicDrafts()
     {
-        using var form = new DefinitionFormModel(MixedSourceDefinition());
+        using var form = new DefinitionFormModel(MixedSourceDefinition().Preparation);
         DefinitionFieldInput owner = form.Fields.Single(field => field.Definition.Id == "owner");
         form.EditValue(["owner", "count"], "not-an-integer");
         form.EditValue(["owner", "secretCount"], "not-a-secret-integer");
@@ -262,7 +262,7 @@ public sealed class DefinitionPrivateClearTests
     [Test]
     public async Task ClearPreservesNullableJsonNullAndPrunesMapsArraysVariantsAndLiteralRoots()
     {
-        using var form = new DefinitionFormModel(MixedSourceDefinition());
+        using var form = new DefinitionFormModel(MixedSourceDefinition().Preparation);
         await Assert.That(form.SetNull(["nullableOwner"])).IsTrue();
         DefinitionFieldInput nullableOwner = form.Fields.Single(field => field.Definition.Id == "nullableOwner");
         nullableOwner.Text = "not-json-{";
@@ -319,7 +319,7 @@ public sealed class DefinitionPrivateClearTests
                  "name":{"type":"string","x-configurator":{"sensitivity":"public"}},
                  "token":{"type":"string","writeOnly":true}}}},
              "outputs":{"config.json":{"format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         await Assert.That(rootMapForm.SetValue(["pub-entry"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["name"] = "public-root-entry", ["token"] = "root-secret" }))).IsTrue();
         rootMapForm.ClearPrivateState();

@@ -16,7 +16,7 @@ public sealed class DefinitionTransitionTransferTests
         string[] capabilities = runtime["requiredCapabilities"]!.AsArray().Select(item => item!.GetValue<string>())
             .Append("schema.integer").Order(StringComparer.Ordinal).ToArray();
         runtime["requiredCapabilities"] = new JsonArray(capabilities.Select(item => JsonValue.Create(item)).ToArray());
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.SetValue(["source"], JsonSerializer.SerializeToElement(5));
         form.SelectOutput("identity");
         form.EditValue(["target"], "not-a-number");
@@ -40,7 +40,7 @@ public sealed class DefinitionTransitionTransferTests
         string[] capabilities = runtime["requiredCapabilities"]!.AsArray().Select(item => item!.GetValue<string>())
             .Append("schema.nullable").Order(StringComparer.Ordinal).ToArray();
         runtime["requiredCapabilities"] = new JsonArray(capabilities.Select(item => JsonValue.Create(item)).ToArray());
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.EditValue(["source"], "Value");
         form.SelectOutput("identity");
         form.SetValue(["target"], JsonSerializer.SerializeToElement<object?>(null));
@@ -53,7 +53,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task InlineActionUsesTheSameCapturedEligibilityAndSingleRevisionAdoption()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Inline");
         form.SelectOutput("identity");
         DefinitionPath target = DefinitionPath.Parse("/target");
@@ -74,7 +74,7 @@ public sealed class DefinitionTransitionTransferTests
         string[] capabilities = runtime["requiredCapabilities"]!.AsArray().Select(item => item!.GetValue<string>())
             .Append("schema.bounds").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         runtime["requiredCapabilities"] = new JsonArray(capabilities.Select(item => JsonValue.Create(item)).ToArray());
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         await Assert.That(form.ReviewOutputTransition("identity").Candidates.Count).IsEqualTo(0);
         foreach (string invalid in new[] { "   ", "x" })
         {
@@ -101,7 +101,7 @@ public sealed class DefinitionTransitionTransferTests
                 .Append("schema.integer").Order(StringComparer.Ordinal).ToArray();
             runtime["requiredCapabilities"] = new JsonArray(capabilities.Select(item => JsonValue.Create(item)).ToArray());
         }
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         using JsonDocument value = JsonDocument.Parse(literal);
         form.SetValue(["source"], value.RootElement);
         var review = form.ReviewOutputTransition("identity");
@@ -113,7 +113,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task SuppliedValuesAndOmissionsRequireAnExplicitSelection()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Suggested");
         form.SelectOutput("identity");
         form.EditValue(["target"], "Manual");
@@ -147,7 +147,7 @@ public sealed class DefinitionTransitionTransferTests
                 {"op":"equals","reference":{"scope":"root","path":"/target"},"value":true}
               ]}}}
             """);
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.SetValue(["source"], JsonSerializer.SerializeToElement(false));
         form.EditValue(["sourceTwo"], "Second");
         var review = form.ReviewOutputTransition("identity");
@@ -170,7 +170,7 @@ public sealed class DefinitionTransitionTransferTests
         var properties = runtime["configuration"]!["properties"]!.AsObject();
         for (int index = 1; index < 17; index++)
             properties["copy" + index] = properties["target"]!.DeepClone();
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.EditValue(["source"], new string('x', 60_000));
         var review = form.ReviewOutputTransition("identity");
         await Assert.That(review.Candidates.Count).IsEqualTo(17);
@@ -187,7 +187,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task ReentrantObserverEditsAndFailuresCannotRollBackAnAcceptedTransfer()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Reviewed");
         var review = form.ReviewOutputTransition("identity");
         long revision = form.InputRevision;
@@ -230,7 +230,7 @@ public sealed class DefinitionTransitionTransferTests
         runtime["presentation"]!["sections"]![0]!["pointers"]![0] = "/group/task";
         foreach (JsonNode? artifact in runtime["artifacts"]!.AsArray())
             artifact!["projection"]!["when"]!["reference"]!["path"] = "/group/task";
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         await Assert.That(form.SelectOutput("identity")).IsTrue();
         await Assert.That(form.Snapshot().Values["group"].GetProperty("task").GetString()).IsEqualTo("identity");
     }
@@ -238,7 +238,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task StaleReviewCannotOverwriteAnEditOrSwitchTasks()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "First");
         var review = form.ReviewOutputTransition("identity");
         await Assert.That(review.Candidates.Count).IsEqualTo(1);
@@ -256,7 +256,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task TransferAndTaskSwitchPublishOneAcceptedRevisionAndUndoEntry()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Independent");
         var review = form.ReviewOutputTransition("identity");
         await Assert.That(form.ReadValue(["target"])).IsNull();
@@ -282,7 +282,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task DuplicateAndUnknownSelectionsLeaveEveryAnswerAndSelectorUnchanged()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Reviewed");
         foreach (bool duplicate in new[] { true, false })
         {
@@ -300,7 +300,7 @@ public sealed class DefinitionTransitionTransferTests
     [Test]
     public async Task RetainedInactiveSourceSupportsExplicitInlineAdoptionWithoutAutomaticCopy()
     {
-        using var form = new DefinitionFormModel(TransferDefinition());
+        using var form = new DefinitionFormModel(TransferDefinition().Preparation);
         form.EditValue(["source"], "Retained");
         form.SelectOutput("identity");
         await Assert.That(form.ReadValue(["target"])).IsNull();

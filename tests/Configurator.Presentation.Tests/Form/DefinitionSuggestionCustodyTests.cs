@@ -10,8 +10,8 @@ public sealed class DefinitionSuggestionCustodyTests
     [Test]
     public async Task ReviewCannotCrossFormsOrSurviveDisposal()
     {
-        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition());
-        using var replacement = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition());
+        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition().Preparation);
+        using var replacement = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition().Preparation);
         form.EditValue(["source"], "Retained");
         var review = form.ReviewOutputTransition("identity");
         int candidate = review.Candidates.Single().Id;
@@ -38,7 +38,7 @@ public sealed class DefinitionSuggestionCustodyTests
         };
         properties["target"]!["x-configurator"]!["sensitivity"] = "sensitive";
         properties["target"]!["x-configurator"]!["suggestedFrom"]!["pointer"] = "/group/source";
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
         form.SetValue(["group", "source"], JsonSerializer.SerializeToElement("synthetic-inherited-sentinel"));
         var review = form.ReviewOutputTransition("identity");
         await Assert.That(review.Candidates.Single().RequiresMasking).IsTrue();
@@ -51,7 +51,7 @@ public sealed class DefinitionSuggestionCustodyTests
     [Test]
     public async Task SecretReviewStaysMaskedAndRevocationRetiresHeldAuthority()
     {
-        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition(secret: true),
+        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition(secret: true).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["source"], "synthetic-transfer-sentinel");
         var review = form.ReviewOutputTransition("identity");
@@ -70,7 +70,7 @@ public sealed class DefinitionSuggestionCustodyTests
     [Test]
     public async Task PrivateClearRetiresReviewsEvenWithoutAnyProtectedAnswer()
     {
-        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition());
+        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition().Preparation);
         form.EditValue(["source"], "Public");
         var review = form.ReviewOutputTransition("identity");
         long revision = form.InputRevision;
@@ -83,7 +83,7 @@ public sealed class DefinitionSuggestionCustodyTests
     [Test]
     public async Task BrowserWithoutSecretConsentNeverOffersSecretCandidates()
     {
-        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition(secret: true),
+        using var form = new DefinitionFormModel(DefinitionTransitionTransferTests.TransferDefinition(secret: true).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.ReviewOutputTransition("identity").Candidates.Count).IsEqualTo(0);
     }

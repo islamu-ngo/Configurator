@@ -55,9 +55,7 @@ public static class DefinitionAuthoringCompiler
             DefinitionLocalizationLowering.Lower(runtime);
             runtime["artifacts"] = DefinitionOutputLowering.Lower(root["outputs"]!.AsObject(), runtime["configuration"]!.AsObject(),
                 budget, projectTargets);
-            Definition admitted = DefinitionCodec.AdmitCompiled(runtime);
-            return new Definition(admitted.Document, admitted.CanonicalBytes.ToArray(),
-                admitted.Configuration, document.SourceMap);
+            return DefinitionCodec.AdmitCompiled(runtime, document.SourceMap);
         }
         catch (DefinitionException exception)
         {

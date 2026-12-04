@@ -175,7 +175,7 @@ public sealed class BrowserDeveloperEditingTests
     {
         var definition = BrowserDefinitionRegistry.LoadBundled().Current.Resolve(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         await using var engine = Boundary(context);
         var component = Render(context, form);
         await engine.Mounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -204,7 +204,7 @@ public sealed class BrowserDeveloperEditingTests
     public async Task StayingWithPendingTextRestoresTheVisibleRepresentationChoice()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(EnvironmentDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(EnvironmentDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         await using var engine = Boundary(context);
         var component = Render(context, form, "environment");
         await engine.Mounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -398,7 +398,7 @@ public sealed class BrowserDeveloperEditingTests
     {
         await using var context = BrowserFixture.Context();
         using var form = Form();
-        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await using var engine = Boundary(context);
         engine.FrameRelease = new();
         var component = Render(context, form);
@@ -574,7 +574,7 @@ public sealed class BrowserDeveloperEditingTests
     {
         await using var context = BrowserFixture.Context();
         using var form = Form();
-        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await using var engine = Boundary(context);
         var component = Render(context, form);
         await component.InvokeAsync(() => engine.ChangeAsync(Pending));
@@ -614,7 +614,7 @@ public sealed class BrowserDeveloperEditingTests
         await using var context = BrowserFixture.Context();
         using var form = Form();
         await using var engine = Boundary(context);
-        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var replacement = new DefinitionFormModel(BrowserFixture.Revision(2).Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         if (boundary == "import") engine.ImportRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
         else engine.BridgeRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var component = Render(context, form);
@@ -767,7 +767,7 @@ public sealed class BrowserDeveloperEditingTests
             {"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}
             """);
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString())),
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SelectLocale("en");
         await using var engine = Boundary(context);
@@ -866,7 +866,7 @@ public sealed class BrowserDeveloperEditingTests
     public async Task EnvironmentMissingKeysHaveExactMergeOrOmissionMeaning(string mode)
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(EnvironmentDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(EnvironmentDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["mode"], "cluster");
         form.EditValue(["replicas"], "true");
         form.EditValue(["hostname"], "retained.test");
@@ -888,7 +888,7 @@ public sealed class BrowserDeveloperEditingTests
     public async Task EnvironmentFormatNormalizesWithoutChangingEmptyAndBooleanValues()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(EnvironmentDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(EnvironmentDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["mode"], "cluster");
         await using var engine = Boundary(context);
         var component = Render(context, form, "environment");
@@ -911,7 +911,7 @@ public sealed class BrowserDeveloperEditingTests
     public async Task DiagnosticsRemainBoundedAndValueFree()
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(EnvironmentDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(EnvironmentDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["mode"], "single");
         await using var engine = Boundary(context);
         var component = Render(context, form, "environment");
@@ -932,7 +932,7 @@ public sealed class BrowserDeveloperEditingTests
         await Assert.That(ConfigurationDeveloper.ModeLabel(true, "en")).IsNotEqualTo(ConfigurationDeveloper.ModeLabel(true, "ar"));
     }
 
-    private static DefinitionFormModel Form(bool consent = true) => new(BrowserFixture.Definition,
+    private static DefinitionFormModel Form(bool consent = true) => new(BrowserFixture.Definition.Preparation,
         consent ? DefinitionSessionPrivacy.BrowserSecretsEnabled : DefinitionSessionPrivacy.BrowserNoSecrets);
     private static EditorBoundary Boundary(BunitContext context)
     {

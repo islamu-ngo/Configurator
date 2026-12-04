@@ -10,7 +10,7 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task GuidanceRequiresAcknowledgementAndUsesLiveConditionsWithoutNavigation()
     {
-        using var form = new DefinitionFormModel(WorkflowDefinition());
+        using var form = new DefinitionFormModel(WorkflowDefinition().Preparation);
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
         var prepared = form.CaptureOutputExportContext(form.InputRevision, ["settings"]);
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
@@ -37,7 +37,7 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task CapturingCannotNarrowOrForgePreparedArtifactCoverage()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(() => form.CaptureOutputExportContext(form.InputRevision, ["one"])).Throws<ArgumentException>();
         await Assert.That(() => form.CaptureOutputExportContext(form.InputRevision, ["one", "one"])).Throws<ArgumentException>();
         var captured = form.CaptureOutputExportContext(form.InputRevision, ["one", "two"]);
@@ -54,7 +54,7 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task LateAcknowledgementCannotCertifyEditedAnswers()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var captured = form.CaptureOutputExportContext(form.InputRevision, ["one", "two"]);
         form.EditValue(["name"], "Changed");
         await Assert.That(form.RecordOutputExport(captured, ["one"], DefinitionOutputDeliveryKind.DownloadRequested)).IsFalse();
@@ -64,7 +64,7 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task PartialCoverageRetainsDeliveryKindsAndStalesAfterEdit()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         string[] eligible = ["one", "two"];
         var captured = form.CaptureOutputExportContext(form.InputRevision, eligible);
         eligible[0] = "forged";
@@ -81,7 +81,7 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task CancellationReplacementAndPrivateClearRetireHeldContexts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var cancelled = form.CaptureOutputExportContext(form.InputRevision, ["one", "two"]);
         form.InvalidateOutputExports();
         await Assert.That(form.RecordOutputExport(cancelled, ["one"], DefinitionOutputDeliveryKind.NativeSaveVerified)).IsFalse();
@@ -98,8 +98,8 @@ public sealed class DefinitionOutputGuidanceTests
     [Test]
     public async Task ContextCannotCrossFormsOrSurviveDisposal()
     {
-        using var form = new DefinitionFormModel(Definition());
-        using var other = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
+        using var other = new DefinitionFormModel(Definition().Preparation);
         var captured = form.CaptureOutputExportContext(form.InputRevision, ["one", "two"]);
         await Assert.That(other.RecordOutputExport(captured, ["one"], DefinitionOutputDeliveryKind.NativeSaveVerified)).IsFalse();
         form.Dispose();

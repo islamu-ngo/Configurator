@@ -616,7 +616,7 @@ public sealed class BrowserIncrementalMountTests
         for (int index = 11; index >= 0; index--)
             branch = Group(new JsonObject { ["level" + index] = branch });
         Definition definition = WithConfiguration(Group(new JsonObject { ["settings"] = branch, ["others"] = StringGroup(36) }));
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         string[] focusPath = ["settings", .. Enumerable.Range(0, 12).Select(index => "level" + index), "target"];
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form).Add(item => item.Fields, form.Validate().Fields)

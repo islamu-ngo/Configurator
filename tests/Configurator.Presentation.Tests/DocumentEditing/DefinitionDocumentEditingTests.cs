@@ -9,7 +9,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task CanonicalPreservesFalseNullEmptyAndDistinguishesResetFromOmit()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["reset"], JsonSerializer.SerializeToElement("old"));
         form.SetValue(["omit"], JsonSerializer.SerializeToElement("old"));
         DefinitionFieldInput facade = form.Fields.Single(field => field.Definition.Id == "text");
@@ -41,7 +41,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task SourceExcludesDefaultsProtectedLeavesAndMixedCollections()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["secret"], JsonSerializer.SerializeToElement("synthetic-private"));
         form.SetValue(["mixed"], JsonSerializer.SerializeToElement(new { open = "shown", hidden = "synthetic-hidden" }));
         form.SetValue(["mixedRows"], JsonSerializer.SerializeToElement(new[] { new { open = "row", hidden = "synthetic-row" } }));
@@ -78,7 +78,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments("depth")]
     public async Task RejectedCandidatePreservesIndependentWorkspaceState(string scenario)
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement("retained"));
         form.SetValue(["rows"], JsonSerializer.Deserialize<JsonElement>("""["first","second"]"""));
         form.SetValue(["secret"], JsonSerializer.SerializeToElement("synthetic-private"));
@@ -122,7 +122,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task PublicDraftBlocksSourceWhileUnrepresentedDraftSurvivesApply()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.EditValue(["count"], "invalid");
         using var blocked = form.OpenDocument();
         await Assert.That(() => blocked.ReadSource()).Throws<InvalidOperationException>();
@@ -138,7 +138,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task PartialRequiredObjectAppliesWithoutClaimingReadiness()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         using var parsed = session.Parse(Envelope("""{"requiredObject":{"optional":"ok"}}"""));
         await Assert.That(parsed.Succeeded).IsTrue();
@@ -151,7 +151,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task ChangedContainerRetiresOnlyAffectedRowsAndPreservesSiblingOrigin()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["pair"], JsonSerializer.Deserialize<JsonElement>("""{"left":["a"],"right":["b"]}"""));
         string left = form.GetEditorIdentity(["pair", "left", "0"]);
         using var session = form.OpenDocument();
@@ -168,7 +168,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task ChangedImportedContainerBecomesExplicitWithoutRelabelingUntouchedSibling()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportResult imported = await form.ImportAsync("json", _ =>
             Task.FromResult<ReadOnlyMemory<byte>>("""{"pair":{"left":["a"],"right":["b"]}}"""u8.ToArray()));
         await Assert.That(imported.Succeeded).IsTrue();
@@ -218,7 +218,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task EnvironmentMergeAndReplaceUseExactActivePublicMappings()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement("old"));
         form.SetValue(["count"], JsonSerializer.SerializeToElement(7));
         using (var session = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env"))
@@ -250,7 +250,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments("COUNT=01\n")]
     public async Task EnvironmentRejectsInvalidKeysWithoutPartialMutation(string source)
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement("old"));
         long revision = form.InputRevision;
         using var session = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
@@ -265,7 +265,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task UnknownKeyDiagnosticsHaveBoundedCoordinatesWithoutPrivateNames()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
         byte[] source = Encoding.UTF8.GetBytes(string.Join('\n', Enumerable.Range(0, 120).Select(i => $"PRIVATE_{i}=value")));
         using var parsed = session.Parse(source);
@@ -281,7 +281,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments(DefinitionSessionPrivacy.NativeComplete, true)]
     public async Task AcquisitionRequiresRealWorkspacePolicy(DefinitionSessionPrivacy privacy, bool allowed)
     {
-        using var form = new DefinitionFormModel(Definition(), privacy);
+        using var form = new DefinitionFormModel(Definition().Preparation, privacy);
         using var session = form.OpenDocument();
         bool read = false;
         using var parsed = await session.ParseAsync(_ =>
@@ -305,7 +305,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments("cancel")]
     public async Task PendingAcquisitionCannotPublishAfterRetirement(string action)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var session = form.OpenDocument();
         using var cancellation = new CancellationTokenSource();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -344,7 +344,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments("cancel")]
     public async Task RetiredCandidateCannotApplyOrRebase(string action)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var session = form.OpenDocument();
         using var result = session.Parse(Envelope("""{"text":"candidate"}"""));
         using var cancellation = new CancellationTokenSource();
@@ -379,7 +379,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task ObserverFailureDoesNotRejectCommitOrUndoReentrantEdit()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         using var parsed = session.Parse(Envelope("""{"text":"candidate"}"""));
         bool edited = false;
@@ -403,7 +403,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task OriginalParseCancellationRetiresCandidateEvenWithoutApplyToken()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         using var cancellation = new CancellationTokenSource();
         using var parsed = session.Parse(Envelope("""{"text":"candidate"}"""), cancellationToken: cancellation.Token);
@@ -416,7 +416,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task NewParseRetiresPriorCandidateAndCopiesCallerMemory()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         byte[] source = Envelope("""{"text":"first"}""");
         using var first = session.Parse(source);
@@ -432,7 +432,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task CandidateHasNoCallerMutableAnswerStorage()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         byte[] bytes = Envelope("""{"text":"captured"}""");
         using var parsed = session.Parse(bytes);
@@ -444,7 +444,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task CanonicalRoundtripRetainsDormantSuppliedAnswersWithoutActivatingThem()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["controller"], JsonSerializer.SerializeToElement(true));
         form.SetValue(["active"], JsonSerializer.SerializeToElement("retained"));
         form.SetValue(["controller"], JsonSerializer.SerializeToElement(false));
@@ -459,8 +459,8 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task ForeignFormCannotAcquireCandidateAuthority()
     {
-        using var firstForm = new DefinitionFormModel(Definition());
-        using var secondForm = new DefinitionFormModel(Definition());
+        using var firstForm = new DefinitionFormModel(Definition().Preparation);
+        using var secondForm = new DefinitionFormModel(Definition().Preparation);
         using var first = firstForm.OpenDocument();
         using var second = secondForm.OpenDocument();
         using var parsed = first.Parse(Envelope("""{"text":"first"}"""));
@@ -472,7 +472,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task EnvironmentSessionRequiresAnAdmittedArtifactBeforeReplacingExistingLease()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         using var parsed = session.Parse(Envelope("""{"text":"retained"}"""));
         await Assert.That(() => form.OpenDocument(DefinitionDocumentRepresentation.Environment, "synthetic-private-id"))
@@ -483,7 +483,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task ControllerEditRetiresEnvironmentScopeAndReopenIncludesNewMapping()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var environment = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
         using var parsed = environment.Parse("TEXT=old\n"u8.ToArray());
         await Assert.That(environment.EnvironmentScope!.Mappings.Any(item => item.Key == "ACTIVE")).IsFalse();
@@ -501,7 +501,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task PendingOlderReadCannotReplaceNewerParsedCandidate()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -527,7 +527,7 @@ public sealed class DefinitionDocumentEditingTests
     [Arguments("dispose")]
     public async Task CompletedParseCannotPublishAfterAQueuedLifecycleChange(string action)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var session = form.OpenDocument();
         var parsed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -560,7 +560,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task FailedReadReturnsOnlySafeDiagnostic()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
         using var result = await session.ParseAsync(_ => throw new IOException("synthetic-private-path"));
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("document-read-failed");
@@ -571,7 +571,7 @@ public sealed class DefinitionDocumentEditingTests
     [Test]
     public async Task SourceCannotSilentlyReplaceAnInvalidSuppliedValue()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["count"], JsonSerializer.SerializeToElement("invalid"));
         using var session = form.OpenDocument();
         await Assert.That(() => session.ReadSource()).Throws<InvalidOperationException>();

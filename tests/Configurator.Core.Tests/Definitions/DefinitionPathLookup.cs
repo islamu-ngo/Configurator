@@ -10,7 +10,7 @@ internal static class DefinitionPathLookup
     internal static FieldDefinition Field(this Definition definition, string location)
     {
         IReadOnlyList<string> segments = DefinitionPath.Parse(location).Segments;
-        FieldDefinition field = definition.Fields.Single(candidate => candidate.Name == segments[0]);
+        FieldDefinition field = definition.Preparation.Fields.Single(candidate => candidate.Name == segments[0]);
         foreach (string segment in segments.Skip(1))
             field = field.Properties.Single(candidate => candidate.Name == segment);
         return field;
@@ -19,7 +19,7 @@ internal static class DefinitionPathLookup
     internal static DefinitionNodeState Node(this DefinitionValidationResult result, Definition definition, string location)
     {
         IReadOnlyList<string> segments = DefinitionPath.Parse(location).Segments;
-        string fieldId = definition.Fields.Single(candidate => candidate.Name == segments[0]).Id;
+        string fieldId = definition.Preparation.Fields.Single(candidate => candidate.Name == segments[0]).Id;
         return result.Nodes.Single(node => node.FieldId == fieldId && node.RelativePath.SequenceEqual(segments.Skip(1), StringComparer.Ordinal));
     }
 

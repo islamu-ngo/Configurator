@@ -183,7 +183,7 @@ public sealed class DesktopEventRevision4WorkflowTests
 
             // 2. Modal Secret Generator on real example schema using headless dialog lifecycle.
             using var secretForm = new DefinitionFormModel(
-                DefinitionCodec.ParseJson(secretGenBytes),
+                DefinitionCodec.ParseJson(secretGenBytes).Preparation,
                 DefinitionSessionPrivacy.NativeComplete);
             using DefinitionSecretGeneratorSession generatorSession = secretForm
                 .CreateSecretGeneratorSession(DefinitionPath.FromSegments(["password"]))!;

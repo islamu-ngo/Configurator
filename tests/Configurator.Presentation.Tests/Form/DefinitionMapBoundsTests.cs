@@ -14,7 +14,7 @@ public sealed class DefinitionMapBoundsTests
             {"type":"object","additionalProperties":false,"properties":{"value":{"type":"integer"}}}
             """);
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(
-            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())));
+            System.Text.Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         await Assert.That(form.SetValue(["map", "first", "value"], JsonSerializer.SerializeToElement(1))).IsTrue();
         long revision = form.InputRevision;
 
@@ -27,7 +27,7 @@ public sealed class DefinitionMapBoundsTests
     [Test]
     public async Task MapAddPreservesLiteralKeysAndRejectsDuplicatesBoundsAndInvalidKeys()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.AddMapEntry(["map"], "\ud800")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
         await Assert.That(form.AddMapEntry(["map"], "literal/~key")).IsTrue();
@@ -41,7 +41,7 @@ public sealed class DefinitionMapBoundsTests
     [Test]
     public async Task AddingPastTheDeclaredMapBoundPreservesAcceptedState()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["map"], JsonSerializer.SerializeToElement(new { first = 1 }));
         long revision = form.InputRevision;
 

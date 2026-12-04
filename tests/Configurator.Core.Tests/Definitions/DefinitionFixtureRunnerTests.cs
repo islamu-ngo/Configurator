@@ -87,7 +87,7 @@ public sealed class DefinitionFixtureRunnerTests
     public async Task ValidSuiteBindsDigestEngineAndScopeAndSeparatesExpectedRefusalFromFailure()
     {
         Definition definition = DefinitionAuthoringTests.Compile();
-        string artifactId = definition.Artifacts.Single().Id;
+        string artifactId = definition.Preparation.Artifacts.Single().Id;
         const string expectedEnv = "SERVICE_PORT=8080\nSERVICE_TOKEN=synthetic-fixture-token\n";
         string expectedSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(expectedEnv)));
 
@@ -162,7 +162,7 @@ public sealed class DefinitionFixtureRunnerTests
     public async Task MismatchedExpectedBytesFailsCaseWithoutLeakingAnswerValues()
     {
         Definition definition = DefinitionAuthoringTests.Compile();
-        string artifactId = definition.Artifacts.Single().Id;
+        string artifactId = definition.Preparation.Artifacts.Single().Id;
         string suiteJson = $$"""
             {
               "fixtureContractVersion": "0.0.1",

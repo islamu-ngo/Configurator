@@ -11,7 +11,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task ViewNotificationsPreserveCurrentEditingIdentityAndDrafts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["rows"]);
         form.EditValue(["rows", "0", "metadata", "name"], "ordinary");
         form.EditValue(["rows", "0", "settings", "enabled"], "invalid");
@@ -46,7 +46,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task ListItemMetadataContainsDeclaredShapeButNeverRowAnswers()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         long revision = form.InputRevision;
         DefinitionNode metadata = form.GetListItemMetadata(["rows"]);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -66,7 +66,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task InvalidRootDeniesDescendantReadsInsteadOfReusingLastValidRows()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["rows"]);
         form.EditValue(["rows", "0", "metadata", "name"], "ordinary");
         _ = form.Projection;
@@ -91,7 +91,7 @@ public sealed class DefinitionCollectionEditingTests
         properties["literal.name"] = name;
         metadata["required"] = new JsonArray("literal.name");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.AddListItem(["rows"]);
         form.AddListItem(["rows"]);
         form.EditValue(["rows", "1", "metadata", "literal.name"], "ordinary");
@@ -112,7 +112,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task MaterializedDefaultsAndImportedRowsKeepOriginsAcrossCollectionMutations()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["rows"]);
         form.SupplyObject(["rows", "0", "settings"]);
         await Assert.That(form.AnswerOrigin(["rows", "0", "settings", "enabled"]))
@@ -139,7 +139,7 @@ public sealed class DefinitionCollectionEditingTests
         metadata["required"] = new JsonArray();
         metadata["properties"]!["name"]!["x-configurator"]!["detail"] = "advanced";
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.AddListItem(["rows"]);
         form.AddListItem(["rows"]);
         await Assert.That(form.IsEditorVisible(["rows", "1", "metadata", "name"])).IsFalse();
@@ -161,7 +161,7 @@ public sealed class DefinitionCollectionEditingTests
             "projection.copy", "projection.object", "schema.array", "schema.boolean", "schema.bounds",
             "schema.integer", "schema.object", "schema.string", "values.initial");
         using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.AddListItem(["rows"]);
         form.EditValue(["rows", "0", "password"], "synthetic-secret-draft");
@@ -181,7 +181,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task NonexistentRowsCannotRetainDraftsAndNestedInvalidDraftsBlockPreparation()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["rows"]);
         await Assert.That(form.EditValue(["rows", "40", "settings", "enabled"], "invalid")).IsFalse();
         await Assert.That(form.HasInputError(["rows", "40", "settings", "enabled"])).IsFalse();
@@ -192,7 +192,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task ViewChangesAndSiblingRemovalPreserveDraftAndSemanticRowIdentity()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["rows"]);
         form.AddListItem(["rows"]);
         string identity = form.GetEditorIdentity(["rows", "1", "settings", "enabled"]);
@@ -215,7 +215,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task TypedRowsMaterializeOnlyDeclaredContainersAndEveryEditAdvancesRevision()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.AddListItem(["rows"])).IsTrue();
         await Assert.That(form.Snapshot().Values["rows"][0].EnumerateObject().Count()).IsEqualTo(0);
         form.SupplyObject(["rows", "0", "metadata"]);
@@ -232,7 +232,7 @@ public sealed class DefinitionCollectionEditingTests
         await Assert.That(form.SupplyObject(["rows", "1", "settings"])).IsTrue();
         await Assert.That(form.RemoveListItem(["rows"], 0)).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(8);
-        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(Definition(), "config", form.Snapshot()).Artifact;
+        using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(Definition().Preparation, "config", form.Snapshot()).Artifact;
         await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span))
             .IsEqualTo("""{"rows":[{"metadata":{"name":"second"},"settings":{"enabled":true}}]}""");
     }
@@ -240,7 +240,7 @@ public sealed class DefinitionCollectionEditingTests
     [Test]
     public async Task PerLeafConsentRetainsSafeRowsAndClearsSecretsWithoutRestoringRemovedRows()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.AddListItem(["rows"]);
         await Assert.That(form.CanEdit(["rows", "0", "metadata", "name"])).IsTrue();
         await Assert.That(form.CanEdit(["rows", "0", "password"])).IsFalse();

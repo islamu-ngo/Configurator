@@ -29,7 +29,7 @@ public sealed class RecursiveConformanceTests
             });
             using var bytes = new MemoryStream();
             definitionStream.CopyTo(bytes);
-            using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()));
+            using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
             using var session = form.OpenDocument();
             byte[] envelope = Encoding.UTF8.GetBytes(
                 "{\"answerContractVersion\":\"0.0.1\",\"values\":" + values.GetRawText() +

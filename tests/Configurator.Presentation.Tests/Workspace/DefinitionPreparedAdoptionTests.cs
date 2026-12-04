@@ -170,7 +170,7 @@ public sealed class DefinitionPreparedAdoptionTests
     public async Task DraftAdoptionSnapshotsOnlyItsOwnCompletionLocations()
     {
         Definition definition = Definition(secret: true);
-        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition, "config",
+        using DefinitionDraftArtifactResult result = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "config",
             new AnswerSnapshot(9, new Dictionary<string, JsonElement>()));
         var completions = new List<DefinitionDraftCompletion>(result.Completions)
         {
@@ -202,7 +202,7 @@ public sealed class DefinitionPreparedAdoptionTests
         {
             ["name"] = JsonSerializer.SerializeToElement("sample")
         });
-        return DefinitionArtifactComposer.Compose(definition, "config", answers).Artifact!;
+        return DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers).Artifact!;
     }
 
     private static Definition Definition(bool secret = false) => DefinitionCodec.ParseJson(

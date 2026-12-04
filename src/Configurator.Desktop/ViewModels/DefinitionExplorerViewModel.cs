@@ -80,27 +80,27 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
         Digest = definition.Digest.ToString();
 
         var sectionList = new List<SectionItem>();
-        if (definition.Presentation is { Sections.Count: > 0 } presentation)
+        if (definition.Preparation.Presentation is { Sections.Count: > 0 } presentation)
         {
             foreach (DefinitionSection section in presentation.Sections)
             {
                 var items = section.Fields
                     .Distinct(StringComparer.Ordinal)
-                    .Select(id => definition.Fields.FirstOrDefault(field => string.Equals(field.Id, id, StringComparison.Ordinal)))
+                    .Select(id => definition.Preparation.Fields.FirstOrDefault(field => string.Equals(field.Id, id, StringComparison.Ordinal)))
                     .Where(field => field is not null)
-                    .Select(field => CreateFieldItem(field!, definition.OutputReach, strings))
+                    .Select(field => CreateFieldItem(field!, definition.Preparation.OutputReach, strings))
                     .ToArray();
                 sectionList.Add(new SectionItem(section.Id, section.Title, section.Description, items));
             }
         }
         else
         {
-            var items = definition.Fields.Select(field => CreateFieldItem(field, definition.OutputReach, strings)).ToArray();
+            var items = definition.Preparation.Fields.Select(field => CreateFieldItem(field, definition.Preparation.OutputReach, strings)).ToArray();
             sectionList.Add(new SectionItem("configuration", strings["Configure"], null, items));
         }
 
         Sections = Array.AsReadOnly(sectionList.ToArray());
-        Outputs = Array.AsReadOnly(definition.Artifacts
+        Outputs = Array.AsReadOnly(definition.Preparation.Artifacts
             .Select(artifact => new OutputItem(artifact.Id, artifact.FileName, artifact.Format.ToString()))
             .ToArray());
         IsOpen = true;

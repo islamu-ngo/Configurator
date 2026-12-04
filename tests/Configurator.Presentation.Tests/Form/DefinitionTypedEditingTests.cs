@@ -9,7 +9,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task LiteralMapPathsKeepIndependentEditorFacts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         string[] keys = ["", "/", "~", "~1", "0", "00", "a/b"];
         await Assert.That(form.SetValue(["map"], JsonSerializer.SerializeToElement(
             keys.ToDictionary(key => key, _ => 4)))).IsTrue();
@@ -38,7 +38,7 @@ public sealed class DefinitionTypedEditingTests
                "map":{"type":"object","additionalProperties":{"type":"string","writeOnly":true}}}},
              "outputs":{"config.json":{"format":"json"}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.SetValue(["map"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["synthetic-private-key"] = "synthetic-private-value" }))).IsFalse();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -52,7 +52,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task EqualChoiceLabelsNeverDetermineTypedIdentityAndSuggestionsRequireAnAction()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.Snapshot().Values.ContainsKey("choice")).IsFalse();
         DefinitionEditorPresentation display = form.GetEditorPresentation(["choice"])!;
         await Assert.That(display.Choices[0].Label).IsEqualTo(display.Choices[1].Label);
@@ -69,7 +69,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task SafeMapCorrectionResolvesOnlyAtItsOriginalRevision()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["map"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["synthetic-private-key"] = "invalid-integer" }));
         DefinitionDiagnostic diagnostic = form.Validate().Diagnostics.Single(item => item.Code == "value-invalid");
@@ -82,7 +82,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task LocaleSelectionChangesOnlyPublicTextAndDirection()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.EditValue(["nullable"], "9");
         long revision = form.InputRevision;
         int inputEvents = 0;
@@ -111,7 +111,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task UnsupportedConsumerCapabilitiesRefuseBeforeAFormCanCollectAnswers()
     {
-        await Assert.That(() => new DefinitionFormModel(Definition(),
+        await Assert.That(() => new DefinitionFormModel(Definition().Preparation,
             supportedCapabilities: new HashSet<string>(StringComparer.Ordinal)))
             .Throws<ArgumentException>();
     }
@@ -119,7 +119,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task TypedMapEntryEditsPreserveLiteralKeysAndInvalidDrafts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.SetValue(["map"], JsonSerializer.SerializeToElement(
             new Dictionary<string, int> { ["literal/key"] = 4 }))).IsTrue();
         await Assert.That(form.EditValue(["map", "literal/key"], "-")).IsFalse();
@@ -133,7 +133,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task SelectedVariantExposesItsDeclaredChildrenWithoutGuessingAnotherBranch()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.SetValue(["provider"],
             JsonSerializer.SerializeToElement(new { kind = "first", count = 2 }))).IsTrue();
         await Assert.That(form.EditValue(["provider", "count"], "3")).IsTrue();
@@ -154,7 +154,7 @@ public sealed class DefinitionTypedEditingTests
     [Test]
     public async Task NullOmissionAndResetRemainDistinctAndDoNotSeedAbsentContainers()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.SetValue(["nullable"], JsonSerializer.SerializeToElement<object?>(null))).IsTrue();
         await Assert.That(form.Snapshot().Values["nullable"].ValueKind).IsEqualTo(JsonValueKind.Null);
         await Assert.That(form.EditValue(["nullable"], null)).IsTrue();

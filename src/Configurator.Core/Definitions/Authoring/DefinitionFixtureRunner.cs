@@ -106,8 +106,8 @@ public static class DefinitionFixtureRunner
         try
         {
             using DefinitionBundleResult bundle = fixtureCase.ArtifactId is { } selectedId
-                ? DefinitionBundleComposer.Compose(definition, [selectedId], fixtureCase.Answers!, cancellationToken)
-                : DefinitionBundleComposer.ComposeActive(definition, fixtureCase.Answers!, cancellationToken);
+                ? DefinitionBundleComposer.Compose(definition.Preparation, [selectedId], fixtureCase.Answers!, cancellationToken)
+                : DefinitionBundleComposer.ComposeActive(definition.Preparation, fixtureCase.Answers!, cancellationToken);
 
             IReadOnlyList<string> observedCodes = DistinctCodes(bundle.Diagnostics);
             IReadOnlyList<string> observedIds = bundle.Artifacts.Select(static item => item.ArtifactId).ToArray();
@@ -174,8 +174,8 @@ public static class DefinitionFixtureRunner
         try
         {
             using DefinitionDraftBundleResult draft = fixtureCase.ArtifactId is { } selectedId
-                ? DefinitionDraftArtifactComposer.ComposeBundle(definition, [selectedId], fixtureCase.Answers!, cancellationToken)
-                : DefinitionDraftArtifactComposer.ComposeActiveBundle(definition, fixtureCase.Answers!, cancellationToken);
+                ? DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation, [selectedId], fixtureCase.Answers!, cancellationToken)
+                : DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, fixtureCase.Answers!, cancellationToken);
 
             IReadOnlyList<string> observedCodes = DistinctCodes(draft.Diagnostics);
             IReadOnlyList<string> observedIds = draft.Artifacts.Select(static item => item.ArtifactId).ToArray();
@@ -233,7 +233,7 @@ public static class DefinitionFixtureRunner
         DefinitionFixtureExpectation expect = fixtureCase.Expect;
         bool expectsRefusal = expect.Refusal is not null;
 
-        using DefinitionImportAssessment assessment = DefinitionImport.Inspect(
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(
             definition,
             fixtureCase.ArtifactId!,
             fixtureCase.ImportBytes!.Value,

@@ -241,7 +241,7 @@ public partial class ConfigurationDeveloper : ComponentBase
         !_disposed && !_retired && !token.IsCancellationRequested && generation == _generation
         && ReferenceEquals(_observedForm, Form) && ReferenceEquals(_session, session) && Permitted
         && _observedWorkspaceLifetime == WorkspaceLifetime
-        && Form.InputRevision == session.InputRevision && Form.Definition.Digest == session.DefinitionDigest;
+        && Form.InputRevision == session.InputRevision;
     private bool ModelCurrent(long generation, DefinitionDocumentSession session, long version, CancellationToken token) =>
         _modelReady && version == _version && LeaseCurrent(generation, session, token);
 

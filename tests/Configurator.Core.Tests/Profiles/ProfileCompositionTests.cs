@@ -24,8 +24,8 @@ public sealed class ProfileCompositionTests
     {
         Definition definition = Definition(Properties, required: ["token", "endpoint"]);
         AnswerSnapshot answers = Answers($$"""{"token":"{{Hidden}}","endpoint":"old"}""");
-        await Assert.That(DefinitionValidator.Validate(definition, answers).IsReady).IsTrue();
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, definition.Artifacts[0].Id, answers);
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, answers).IsReady).IsTrue();
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, definition.Preparation.Artifacts[0].Id, answers);
         using DefinitionArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span))
@@ -39,7 +39,7 @@ public sealed class ProfileCompositionTests
         using UnlockedProfile profile = Profile(definition, $$"""{"token":"{{Hidden}}","endpoint":"old"}""");
         AnswerSnapshot replacements = Answers("""{"endpoint":"new"}""", 17);
         using var input = new ProfileCompositionInput(profile, definition, replacements);
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(artifact!.InputRevision).IsEqualTo(17L);
@@ -72,7 +72,7 @@ public sealed class ProfileCompositionTests
             """, required: ["connection"]);
         using UnlockedProfile profile = Profile(definition, $$$"""{"connection":{"token":"{{{Hidden}}}","endpoint":"old"}}""");
         using var input = new ProfileCompositionInput(profile, definition, Answers("""{"connection":{"endpoint":"new"}}"""));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(await Download(artifact!))
@@ -90,7 +90,7 @@ public sealed class ProfileCompositionTests
             """, 2, ["token", "endpoint", "region"]);
         using UnlockedProfile profile = Profile(source, $$"""{"token":"{{Hidden}}","endpoint":"old"}""");
         using var input = new ProfileCompositionInput(profile, target, Answers("""{"region":"west"}"""));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(await Download(artifact!))
@@ -105,17 +105,17 @@ public sealed class ProfileCompositionTests
             {"token":{"type":"string","minLength":5,"x-configurator":{"sensitivity":"secret"}},
              "endpoint":{"type":"string","x-configurator":{"sensitivity":"public"}}}
             """, 2, ["token"]);
-        await Assert.That(DefinitionValidator.Validate(target, Answers($$"""{"token":"{{Hidden}}"}""")).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(target.Preparation, Answers($$"""{"token":"{{Hidden}}"}""")).IsReady).IsTrue();
         using UnlockedProfile profile = Profile(source, $$"""{"token":"{{Hidden}}"}""");
         using var input = new ProfileCompositionInput(profile, target, Answers("{}"));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Diagnostics.Any(item => item.Code == "value-required")).IsTrue();
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain(Hidden);
 
         using var replacement = new ProfileCompositionInput(profile, target, Answers("""{"token":"synthetic-replacement"}"""));
-        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, target.Artifacts[0].Id);
+        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacedArtifact = replaced.Artifact;
         await Assert.That(replaced.Succeeded).IsTrue();
         await Assert.That(await Download(replacedArtifact!)).IsEqualTo("""{"token":"synthetic-replacement"}""");
@@ -137,11 +137,11 @@ public sealed class ProfileCompositionTests
               "endpoint":{"type":"string","x-configurator":{"sensitivity":"public"}}}}}
             """, 2, ["connection"]);
         string retained = $$$"""{"connection":{"token":"{{{Hidden}}}","endpoint":"old"}}""";
-        await Assert.That(DefinitionValidator.Validate(source, Answers(retained)).IsReady).IsTrue();
-        await Assert.That(DefinitionValidator.Validate(target, Answers(retained)).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(source.Preparation, Answers(retained)).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(target.Preparation, Answers(retained)).IsReady).IsTrue();
         using UnlockedProfile profile = Profile(source, retained);
         using var input = new ProfileCompositionInput(profile, target, Answers("""{"connection":{"endpoint":"new"}}"""));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Diagnostics.Any(item => item.Code == "value-required")).IsTrue();
@@ -160,7 +160,7 @@ public sealed class ProfileCompositionTests
         var exclusions = new HashSet<DefinitionPath> { DefinitionPath.Parse("/token") };
         using var input = new ProfileCompositionInput(profile, definition, Answers("{}"), exclusions);
         exclusions.Clear();
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsEqualTo(!required);
         if (required)
@@ -170,7 +170,7 @@ public sealed class ProfileCompositionTests
 
         using var replacement = new ProfileCompositionInput(profile, definition,
             Answers("""{"token":"replacement"}"""), new HashSet<DefinitionPath> { DefinitionPath.Parse("/token") });
-        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Artifacts[0].Id);
+        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacedArtifact = replaced.Artifact;
         await Assert.That(await Download(replacedArtifact!)).IsEqualTo("""{"endpoint":"old","token":"replacement"}""");
     }
@@ -182,7 +182,7 @@ public sealed class ProfileCompositionTests
         using UnlockedProfile profile = Profile(definition, $$"""{"token":"{{Hidden}}","endpoint":"old"}""");
         using var input = new ProfileCompositionInput(profile, definition,
             Answers("{}", omitted: [DefinitionPath.Parse("/token")]));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(await Download(artifact!)).IsEqualTo("""{"endpoint":"old"}""");
     }
@@ -195,13 +195,13 @@ public sealed class ProfileCompositionTests
             """);
         using UnlockedProfile profile = Profile(definition, "{}", [DefinitionPath.Parse("/endpoint")]);
         using var input = new ProfileCompositionInput(profile, definition, Answers("{}"));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(await Download(artifact!)).IsEqualTo("{}");
 
         using var replacement = new ProfileCompositionInput(profile, definition, Answers("""{"endpoint":"replacement"}"""));
-        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Artifacts[0].Id);
+        ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacementArtifact = replaced.Artifact;
         await Assert.That(replaced.Succeeded).IsTrue();
         await Assert.That(await Download(replacementArtifact!)).IsEqualTo("""{"endpoint":"replacement"}""");
@@ -218,7 +218,7 @@ public sealed class ProfileCompositionTests
             """, required: ["rows"]);
         using UnlockedProfile profile = Profile(definition, $$"""{"rows":[{"name":"first","token":"{{Hidden}}"}]}""");
         using var input = new ProfileCompositionInput(profile, definition, Answers("""{"rows":[{"name":"different"}]}"""));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain(Hidden);
@@ -249,7 +249,7 @@ public sealed class ProfileCompositionTests
         Definition definition = Definition(Properties);
         using UnlockedProfile profile = Profile(definition, $$"""{"token":"{{Hidden}}"}""");
         using var input = new ProfileCompositionInput(profile, definition, Answers("{}"));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         if (retireProfile) profile.Dispose();
@@ -280,10 +280,10 @@ public sealed class ProfileCompositionTests
             else input.Dispose();
         });
         if (cancel)
-            await Assert.That(() => ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id, cancellation.Token))
+            await Assert.That(() => ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id, cancellation.Token))
                 .Throws<OperationCanceledException>();
         else
-            await Assert.That(() => ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id))
+            await Assert.That(() => ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id))
                 .Throws<ObjectDisposedException>();
     }
 
@@ -293,7 +293,7 @@ public sealed class ProfileCompositionTests
         Definition definition = Definition(Properties);
         using UnlockedProfile profile = Profile(definition, $$"""{"token":"{{Hidden}}"}""");
         using var input = new ProfileCompositionInput(profile, definition, Answers("{}"));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         ReadOnlyMemory<byte> borrowed = default;
         await Assert.That(async () => await artifact!.WriteToBrowserDownloadAsync((bytes, _) =>
@@ -327,7 +327,7 @@ public sealed class ProfileCompositionTests
         await Assert.That(codec.BorrowedPayload.Length > 0 && codec.BorrowedPayload.Span.IndexOfAnyExcept((byte)0) == -1).IsTrue();
 
         using var reopened = new ProfileCompositionInput(codec.Admitted, target, Answers("{}"));
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(reopened, target.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(reopened, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(await Download(artifact!)).IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");

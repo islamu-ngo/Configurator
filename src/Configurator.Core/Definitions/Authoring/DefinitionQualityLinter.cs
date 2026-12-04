@@ -36,15 +36,27 @@ public static class DefinitionQualityLinter
         "pattern", "format", "مثال", "صيغة", "تنسيق"
     ];
 
-    public static IReadOnlyList<DefinitionQualityAdvisory> Lint(Definition definition, CancellationToken cancellationToken = default)
+    public static IReadOnlyList<DefinitionQualityAdvisory> Lint(PreparationDefinition definition, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
         var advisories = new List<DefinitionQualityAdvisory>();
         var requiredLeaves = new HashSet<string>(StringComparer.Ordinal);
+        var deploymentControls = new HashSet<string>(StringComparer.Ordinal);
+        if (definition.Deployment is { } deployment)
+        {
+            deploymentControls.Add(deployment.RecipePointer);
+            deploymentControls.Add(deployment.ScopePointer);
+            if (deployment.When is { } when)
+                foreach (DefinitionPath path in DefinitionValidator.ConditionReferencePaths(when, "root"))
+                    deploymentControls.Add(path.ToPointer());
+        }
         foreach (FieldDefinition field in definition.Fields)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (field.Required && definition.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])) == DefinitionOutputReach.Never)
+            if (!field.Required) continue;
+            DefinitionPath path = DefinitionPath.FromSegments([field.Name]);
+            if (definition.OutputReach.GetReach(path) == DefinitionOutputReach.Never
+                && !(deploymentControls.Count > 0 && Leaves(definition.Configuration, path).All(deploymentControls.Contains)))
                 advisories.Add(new("field-not-written", "/configuration/properties/" + Escape(field.Name)));
         }
         var pending = new Stack<(DefinitionNode Node, string? Name, string Path, string DataPointer, bool StaticallyRequired, bool RequiresGuidance, FieldSensitivity Inherited)>();
@@ -262,23 +274,23 @@ public static class DefinitionQualityLinter
         || leafPointer.StartsWith(scopePointer + "/", StringComparison.Ordinal);
 
     /// <summary>True when every value a section reaches is a deployment recipe or scope selector.</summary>
-    private static bool SelectorsOnly(Definition definition, DefinitionSection section)
+    private static bool SelectorsOnly(PreparationDefinition definition, DefinitionSection section)
     {
         if (definition.Deployment is not { } deployment || section.Pointers.Count == 0) return false;
         var selectors = new HashSet<string>(StringComparer.Ordinal) { deployment.RecipePointer, deployment.ScopePointer };
         return section.Pointers.All(pointer => Leaves(definition.Configuration, DefinitionPath.Parse(pointer)).All(selectors.Contains));
+    }
 
-        static IEnumerable<string> Leaves(DefinitionNode root, DefinitionPath location)
-        {
-            DefinitionNode node = root;
-            foreach (string segment in location.Segments)
-                if (!node.Properties.TryGetValue(segment, out node!)) return [location.ToPointer()];
-            if (node.Type != DefinitionNodeType.Mapping || node.Properties.Count == 0) return [location.ToPointer()];
-            var leaves = new List<string>();
-            foreach (string name in node.Properties.Keys)
-                leaves.AddRange(Leaves(root, DefinitionPath.FromSegments([.. location.Segments, name])));
-            return leaves;
-        }
+    private static List<string> Leaves(DefinitionNode root, DefinitionPath location)
+    {
+        DefinitionNode node = root;
+        foreach (string segment in location.Segments)
+            if (!node.Properties.TryGetValue(segment, out node!)) return [location.ToPointer()];
+        if (node.Type != DefinitionNodeType.Mapping || node.Properties.Count == 0) return [location.ToPointer()];
+        var leaves = new List<string>();
+        foreach (string name in node.Properties.Keys)
+            leaves.AddRange(Leaves(root, DefinitionPath.FromSegments([.. location.Segments, name])));
+        return leaves;
     }
 
     /// <summary>Single-token text that humanization would rewrite, such as <c>PUBLIC_BASE_URL</c> or <c>events.require_approval</c>.</summary>

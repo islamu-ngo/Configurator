@@ -22,7 +22,7 @@ public sealed class TerminalEventRevision4WorkflowTests
         Definition definition = LoadRepositoryDefinition("store/islamu-event/releases/4.json");
         await Assert.That(definition.Revision).IsEqualTo(4);
 
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         form.SelectLocale(locale);
         await Assert.That(form.Locale).IsEqualTo(locale);
 
@@ -123,7 +123,7 @@ public sealed class TerminalEventRevision4WorkflowTests
         string tempDir = Directory.CreateTempSubdirectory("configurator-terminal-grafana-").FullName;
         try
         {
-            using var grafanaForm = new DefinitionFormModel(grafana);
+            using var grafanaForm = new DefinitionFormModel(grafana.Preparation);
             using var application = Application.Create();
             application.Init("dotnet");
             using var secret = new TerminalSecretBuffer(32768, urlSafeOnly: false);
@@ -166,7 +166,7 @@ public sealed class TerminalEventRevision4WorkflowTests
 
             // Modal secret generator works cleanly for generic secret-generation definition in EN & AR.
             Definition secretGen = LoadRepositoryDefinition("examples/secret-generation/setup-definition.json");
-            using var secretForm = new DefinitionFormModel(secretGen, DefinitionSessionPrivacy.NativeComplete);
+            using var secretForm = new DefinitionFormModel(secretGen.Preparation, DefinitionSessionPrivacy.NativeComplete);
             secretForm.SelectLocale(locale);
             DefinitionPath passwordPath = DefinitionPath.FromSegments(["password"]);
             using DefinitionSecretGeneratorSession generatorSession = secretForm.CreateSecretGeneratorSession(passwordPath)!;

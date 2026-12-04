@@ -202,6 +202,6 @@ public sealed class DesktopCollectionPagingTests
                 }
             }
         };
-        return new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        return new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
     }
 }

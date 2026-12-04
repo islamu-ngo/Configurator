@@ -250,7 +250,7 @@ internal static partial class Program
             await LoadAsync(window, shell, definitionPath, true);
             await CheckOpenWorkspaceCardAsync(window, shell);
             await CaptureAsync(window, "loaded");
-            Require(shell.Loader.DefinitionPin.Contains(workspace.Form!.Definition.Digest.Value, StringComparison.Ordinal), "pin-missing");
+            Require(shell.Loader.DefinitionPin.Contains(workspace.Profiles!.Target.Digest.Value, StringComparison.Ordinal), "pin-missing");
             window.GetNamedControl<TextBox>("OutputDirectory").Text = directory;
             Require(window.GetNamedControl<ComboBox>("Artifact").SelectedIndex >= 0 &&
                 window.GetNamedControl<ComboBox>("Artifact").SelectionBoxItem is not null, "artifact-label-missing");
@@ -369,7 +369,7 @@ internal static partial class Program
             Select(window, shell, "config");
             _currentStep = "prepare-current-selection";
             await PrepareAsync(window, shell);
-            Require(publisher.Preparation!.DefinitionDigest == workspace.Form!.Definition.Digest, "preparation-pin");
+            Require(publisher.Preparation!.InputRevision == workspace.Form!.InputRevision && publisher.Preparation.Succeeded, "preparation-current");
             Pass();
 
             _currentCheck = "D06-protected-single-conflict";

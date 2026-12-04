@@ -11,7 +11,7 @@ using Configurator.Core.Definitions;
 /// workspace. Published metadata never retains the composed artifact bytes.
 /// </summary>
 public sealed class DefinitionPresentationOperation(
-    Definition definition,
+    PreparationDefinition definition,
     string artifactId,
     AnswerSnapshot answers,
     bool prepareDraft = false) : IPresentationOperation
@@ -35,7 +35,6 @@ public sealed class DefinitionPresentationOperation(
             artifact?.FileName,
             artifact?.MediaType,
             artifact?.Digest,
-            definition.Digest,
             answers.InputRevision,
             Array.AsReadOnly((draft?.Diagnostics ?? complete!.Diagnostics).Select(diagnostic => diagnostic.Code).ToArray()))
         {
@@ -65,7 +64,7 @@ public sealed class DefinitionPreparedAdoption : IPresentationOperation, IDispos
         ArgumentNullException.ThrowIfNull(artifact);
         DefinitionDraftCompletion[] locations = completions?.Where(item => item.ArtifactId == artifact.ArtifactId).ToArray() ?? [];
         var metadata = new DefinitionPreparationMetadata(true, artifact.ArtifactId, artifact.FileName,
-            artifact.MediaType, artifact.Digest, artifact.DefinitionDigest, artifact.InputRevision, [])
+            artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
         {
             IsDraft = locations.Length > 0,
             Completions = Array.AsReadOnly(locations)
@@ -107,7 +106,6 @@ public sealed record DefinitionPreparationMetadata(
     string? FileName,
     string? MediaType,
     ArtifactDigest? Digest,
-    ArtifactDigest DefinitionDigest,
     long InputRevision,
     IReadOnlyList<string> DiagnosticCodes)
 {

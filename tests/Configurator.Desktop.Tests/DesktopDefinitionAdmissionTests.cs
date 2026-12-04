@@ -42,7 +42,7 @@ public sealed class DesktopDefinitionAdmissionTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 return (focusedBeforeDelivery, focusedAfterDelivery: window.GetNamedControl<Button>("SelectOutput").IsFocused,
-                    revision: shell.Workspace.Form!.Definition.Revision);
+                    revision: shell.Workspace.Profiles!.Target.Revision);
             }
             finally { window.Close(); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
@@ -179,7 +179,7 @@ public sealed class DesktopDefinitionAdmissionTests
         await Assert.That(retainedPrivateEditWhileHeld).IsTrue();
         await Assert.That(confirmed).IsEqualTo(1);
         await Assert.That(winner).IsTrue();
-        await Assert.That(shell.Workspace.Form?.Definition.Revision).IsEqualTo(3);
+        await Assert.That(shell.Workspace.Profiles?.Target.Revision).IsEqualTo(3);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Publisher.CanSaveSelection).IsFalse();
         var receipt = shell.Publisher.PublicationHistory.Single();
@@ -235,7 +235,7 @@ public sealed class DesktopDefinitionAdmissionTests
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
 
         // Retire the form without replacing the shell's admission lifetime.
-        shell.Workspace.Replace(null);
+        shell.Workspace.Clear();
         await Assert.That(shell.Workspace.Form).IsNull();
         await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences())).IsFalse();
         await Assert.That(shell.Workspace.Form).IsNull();
@@ -275,7 +275,7 @@ public sealed class DesktopDefinitionAdmissionTests
         shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
         await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(
             DesktopApplicationTests.DefinitionWithExperiences(revision: 3))).IsTrue();
-        await Assert.That(shell.Workspace.Form!.Definition.Revision).IsEqualTo(3);
+        await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(3);
         await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(
             DesktopApplicationTests.Definition(3))).IsFalse();
     }

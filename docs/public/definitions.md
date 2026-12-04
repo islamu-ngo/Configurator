@@ -952,3 +952,7 @@ examples or format cues, and `section-high-required-density` for sections with
 more than 12 ungrouped statically required leaves. Pass `--strict` to
 `definition lint` to return `CliExitCode.Data` when any warning is present;
 all findings carry schema paths and leave admission unchanged.
+
+### Preparing from an admitted definition
+
+When using the .NET API, pass `definition.Preparation` to form, validation and output operations. Keep `definition` for registry lookup, release comparison and saved-profile operations. Preparing a file does not establish a release identity or authorize installation.

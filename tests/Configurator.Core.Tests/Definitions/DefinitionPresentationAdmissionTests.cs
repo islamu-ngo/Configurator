@@ -167,7 +167,7 @@ public sealed class DefinitionPresentationAdmissionTests
             .IsEqualTo(DefinitionPath.FromSegments([fieldName]).ToPointer());
         await Assert.That(selector["options"]![0]!["value"]!.GetValue<string>()).IsEqualTo("settings");
         await Assert.That(Parse(runtime).Digest).IsEqualTo(definition.Digest);
-        DefinitionOutputSelector admitted = definition.Presentation!.OutputSelector!;
+        DefinitionOutputSelector admitted = definition.Preparation.Presentation!.OutputSelector!;
         await Assert.That(admitted.Location).IsEqualTo(DefinitionPath.FromSegments([fieldName]));
         await Assert.That(admitted.Options[0].Title).IsEqualTo("Settings file");
         await Assert.That(admitted.Options[0].ArtifactIds.Single()).IsEqualTo("settings");
@@ -237,7 +237,7 @@ public sealed class DefinitionPresentationAdmissionTests
         await Assert.That(runtime["presentation"]!["journeys"]![0]!["sections"]!.ToJsonString())
             .IsEqualTo("""["network","access"]""");
         await Assert.That(DefinitionCodec.ParseYaml(json.CanonicalBytes).Digest).IsEqualTo(json.Digest);
-        await Assert.That(json.Fields.Single(field => field.Id == "TOKEN").Help).IsEqualTo("Credential for the service.");
+        await Assert.That(json.Preparation.Fields.Single(field => field.Id == "TOKEN").Help).IsEqualTo("Credential for the service.");
     }
 
     [Test]
@@ -249,7 +249,7 @@ public sealed class DefinitionPresentationAdmissionTests
         JsonNode metadata = runtime["configuration"]!["properties"]!["SERVICE_TOKEN"]!["x-configurator"]!;
         await Assert.That(metadata["guidance"] is null).IsTrue();
         await Assert.That(metadata["secret"] is null).IsTrue();
-        await Assert.That(definition.Presentation is null).IsTrue();
+        await Assert.That(definition.Preparation.Presentation is null).IsTrue();
     }
 
     [Test]
@@ -257,7 +257,7 @@ public sealed class DefinitionPresentationAdmissionTests
     {
         JsonObject source = Authoring();
         Definition definition = Compile(source);
-        DefinitionPresentation presentation = definition.Presentation!;
+        DefinitionPresentation presentation = definition.Preparation.Presentation!;
         source["presentation"]!["sections"]![0]!["pointers"]!.AsArray().Clear();
         byte[] bytes = definition.CanonicalBytes.ToArray();
         bytes.AsSpan().Clear();
@@ -269,7 +269,7 @@ public sealed class DefinitionPresentationAdmissionTests
         await Assert.That(() => ((IList<string>)presentation.Sections[0].Fields).Clear()).Throws<NotSupportedException>();
         await Assert.That(() => ((IList<DefinitionSection>)presentation.Sections).Clear()).Throws<NotSupportedException>();
         await Assert.That(() => ((IList<DefinitionExperience>)presentation.Experiences).Clear()).Throws<NotSupportedException>();
-        FieldDefinition field = definition.Fields.Single(field => field.Id == "TOKEN");
+        FieldDefinition field = definition.Preparation.Fields.Single(field => field.Id == "TOKEN");
         await Assert.That(field.Disclosure).IsEqualTo(FieldDisclosure.Essential);
         await Assert.That(field.Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
         await Assert.That(field.Node.Secret.Acquisition).IsEqualTo(DefinitionSecretAcquisition.Issuer);
@@ -280,8 +280,8 @@ public sealed class DefinitionPresentationAdmissionTests
         source["presentation"]!.AsObject().Remove("navigation");
         Metadata(source).Remove("detail");
         Definition defaults = Compile(source);
-        await Assert.That(defaults.Presentation!.Experiences[0].Navigation).IsEqualTo("sections");
-        await Assert.That(defaults.Fields.Single(value => value.Id == "TOKEN").Disclosure).IsEqualTo(FieldDisclosure.Guided);
+        await Assert.That(defaults.Preparation.Presentation!.Experiences[0].Navigation).IsEqualTo("sections");
+        await Assert.That(defaults.Preparation.Fields.Single(value => value.Id == "TOKEN").Disclosure).IsEqualTo(FieldDisclosure.Guided);
     }
 
     [Test]
@@ -345,7 +345,7 @@ public sealed class DefinitionPresentationAdmissionTests
         await Assert.That(roots[1]!.GetValue<string>()).IsEqualTo("/Service port");
         source["presentation"]!["sections"]![0]!["pointers"] = new JsonArray();
         source["presentation"]!["journeys"]![0]!["sections"] = new JsonArray("network");
-        DefinitionValidationResult validation = DefinitionValidator.Validate(Compile(source), DefinitionFixture.Answers("{}"));
+        DefinitionValidationResult validation = DefinitionValidator.Validate(Compile(source).Preparation, DefinitionFixture.Answers("{}"));
         await Assert.That(validation.IsReady).IsFalse();
         await Assert.That(validation.Fields.Single(field => field.Id == "TOKEN").IsRequired).IsTrue();
         await Assert.That(validation.Fields.Single(field => field.Id == "TOKEN").HasError).IsTrue();
@@ -415,8 +415,8 @@ public sealed class DefinitionPresentationAdmissionTests
             ["journeys"] = journeys
         };
         Definition admitted = Compile(runtime);
-        await Assert.That(admitted.Presentation!.Sections.Count).IsEqualTo(64);
-        await Assert.That(admitted.Presentation.Experiences.Count).IsEqualTo(16);
+        await Assert.That(admitted.Preparation.Presentation!.Sections.Count).IsEqualTo(64);
+        await Assert.That(admitted.Preparation.Presentation.Experiences.Count).IsEqualTo(16);
         journeys.Add(new JsonObject
         {
             ["id"] = "overflow",
@@ -468,11 +468,11 @@ public sealed class DefinitionPresentationAdmissionTests
         {
             JsonObject source = Authoring();
             Metadata(source)["guidance"]!["instructions"] = inert;
-            await Assert.That(Compile(source).Fields.Single(field => field.Id == "TOKEN").Guidance!.Instructions).IsEqualTo(inert);
+            await Assert.That(Compile(source).Preparation.Fields.Single(field => field.Id == "TOKEN").Guidance!.Instructions).IsEqualTo(inert);
         }
         JsonObject fragment = Authoring();
         Metadata(fragment)["guidance"]!["links"]![0]!["url"] = "https://example.org/docs#credential";
-        await Assert.That(Compile(fragment).Fields.Single(field => field.Id == "TOKEN").Guidance!.Links[0].Url)
+        await Assert.That(Compile(fragment).Preparation.Fields.Single(field => field.Id == "TOKEN").Guidance!.Links[0].Url)
             .IsEqualTo("https://example.org/docs#credential");
     }
 
@@ -489,7 +489,7 @@ public sealed class DefinitionPresentationAdmissionTests
         _ = Compile(source);
         Metadata(source)["guidance"] = new JsonObject();
         _ = Compile(source);
-        await Assert.That(Parse(Runtime()).Fields.Count).IsEqualTo(2);
+        await Assert.That(Parse(Runtime()).Preparation.Fields.Count).IsEqualTo(2);
     }
 
     [Test]
@@ -549,7 +549,7 @@ public sealed class DefinitionPresentationAdmissionTests
         await Reject(() => Compile(contradictory));
         JsonObject sensitive = Authoring();
         Metadata(sensitive)["sensitivity"] = "sensitive";
-        await Assert.That(Compile(sensitive).Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(Compile(sensitive).Preparation.Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
         foreach (string type in new[] { "integer", "boolean", "object", "array" })
         {
             JsonObject source = Authoring();
@@ -580,14 +580,14 @@ public sealed class DefinitionPresentationAdmissionTests
                 }
                 : container;
             Definition definition = Compile(source);
-            await Assert.That(definition.Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+            await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
             JsonNode child = array ? Token(source)["items"]!["properties"]!["child"]! : Token(source)["properties"]!["child"]!;
             child["x-configurator"]!["sensitivity"] = "public";
             await Reject(() => Compile(source));
         }
         JsonObject enumeration = Authoring();
         Token(enumeration)["enum"] = new JsonArray("c3ludGhldGlj");
-        await Assert.That(Compile(enumeration).Fields.Single(field => field.Id == "TOKEN").Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
+        await Assert.That(Compile(enumeration).Preparation.Fields.Single(field => field.Id == "TOKEN").Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
     }
 
     [Test]

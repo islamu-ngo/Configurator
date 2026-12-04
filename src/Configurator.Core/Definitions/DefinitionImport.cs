@@ -11,12 +11,12 @@ using Configurator.Core.Environment;
 
 public static class DefinitionImport
 {
-    public static DefinitionEditableProjection CaptureEditableScope(Definition definition, string artifactId,
+    public static DefinitionEditableProjection CaptureEditableScope(PreparationDefinition definition, string artifactId,
         AnswerSnapshot answers, CancellationToken cancellationToken = default) =>
         DefinitionEditableProjection.Capture(definition, artifactId, answers, cancellationToken);
 
     /// <summary>Resolves strict inverse support under the captured answers; deployment destinations require explicit context.</summary>
-    public static DefinitionImportCapability GetCapability(Definition definition, string artifactId,
+    public static DefinitionImportCapability GetCapability(PreparationDefinition definition, string artifactId,
         AnswerSnapshot? context = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -29,24 +29,54 @@ public static class DefinitionImport
         catch (DefinitionImportLimitException) { return new(false, "inverse-limit"); }
     }
 
-    public static bool CanImport(Definition definition, string artifactId, AnswerSnapshot? context = null) =>
+    public static bool CanImport(PreparationDefinition definition, string artifactId, AnswerSnapshot? context = null) =>
         GetCapability(definition, artifactId, context).StrictAutofillSupported;
 
     /// <summary>Inspects one ordinary artifact under captured context without initializing imported values or mutating the workspace.</summary>
-    public static DefinitionImportAssessment Inspect(Definition definition, string artifactId,
+    public static DefinitionImportAssessment<DefinitionImportReport> Inspect(Definition definition, string artifactId,
         ReadOnlyMemory<byte> bytes, AnswerSnapshot? context = null, CancellationToken cancellationToken = default) =>
-        DefinitionImportWork.CompleteSynchronously(InspectCoreAsync(definition, artifactId, bytes, context, null, cancellationToken));
+        DefinitionImportWork.CompleteSynchronously(InspectPackedAsync(definition, artifactId, bytes, context, null, cancellationToken));
 
     /// <summary>Yields before inspection and in bounded traversal, normalization and materialization slices; completed callbacks keep execution synchronous.</summary>
-    public static ValueTask<DefinitionImportAssessment> InspectAsync(Definition definition, string artifactId,
+    public static ValueTask<DefinitionImportAssessment<DefinitionImportReport>> InspectAsync(Definition definition, string artifactId,
         ReadOnlyMemory<byte> bytes, Func<CancellationToken, ValueTask> cooperativeYield,
         AnswerSnapshot? context = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cooperativeYield);
-        return InspectCoreAsync(definition, artifactId, bytes, context, cooperativeYield, cancellationToken);
+        return InspectPackedAsync(definition, artifactId, bytes, context, cooperativeYield, cancellationToken);
     }
 
-    private static async ValueTask<DefinitionImportAssessment> InspectCoreAsync(Definition definition, string artifactId,
+    private static async ValueTask<DefinitionImportAssessment<DefinitionImportReport>> InspectPackedAsync(Definition packed, string artifactId,
+        ReadOnlyMemory<byte> bytes, AnswerSnapshot? context, Func<CancellationToken, ValueTask>? cooperativeYield,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(packed);
+        var scan = await InspectCoreAsync(packed.Preparation, artifactId, bytes, context, cooperativeYield, cancellationToken);
+        var report = new DefinitionImportReport(packed, scan.Facts());
+        return new(report, packed.Preparation, scan.Evidence, scan.Refusal, context?.InputRevision);
+    }
+
+    /// <summary>Reviews recoverable input without issuing a release-bound report.</summary>
+    public static async ValueTask<DefinitionImportAssessment<DefinitionImportFacts>> ReviewAsync(PreparationDefinition definition, string artifactId,
+        ReadOnlyMemory<byte> bytes, AnswerSnapshot? context, Func<CancellationToken, ValueTask>? cooperativeYield,
+        CancellationToken cancellationToken)
+    {
+        var scan = await InspectCoreAsync(definition, artifactId, bytes, context, cooperativeYield, cancellationToken);
+        return new(scan.Facts(), definition, scan.Evidence, scan.Refusal, context?.InputRevision);
+    }
+
+    private sealed class Inspection(string artifactId, string code, DefinitionImportCompatibility compatibility,
+        bool completed, bool coverage, bool inventory, bool autofill, List<DefinitionImportFinding> findings,
+        DefinitionImportWork work, DefinitionImportEvidence? evidence, string? refusal)
+    {
+        internal DefinitionImportFacts Facts() => new(artifactId, code, compatibility, completed, coverage, inventory,
+            autofill, findings, work.Units, work.InverseNodes, work.ValidationNodes);
+        internal string Code => code;
+        internal DefinitionImportEvidence? Evidence => evidence;
+        internal string? Refusal => refusal;
+    }
+
+    private static async ValueTask<Inspection> InspectCoreAsync(PreparationDefinition definition, string artifactId,
         ReadOnlyMemory<byte> bytes, AnswerSnapshot? context,
         Func<CancellationToken, ValueTask>? cooperativeYield, CancellationToken cancellationToken)
     {
@@ -124,9 +154,8 @@ public static class DefinitionImport
             DefinitionImportCompatibility.Incomplete => "assessment-incomplete",
             _ => "compatible"
         };
-        return new(new(definition.Digest.ToString(), publicArtifact, resultCode, compatibility, true,
-            coverage && inventory, inventory, autofill && inventory, findings, work.Units, work.InverseNodes,
-            work.ValidationNodes), definition, evidence, refusal, context?.InputRevision);
+        return new(publicArtifact, resultCode, compatibility, true, coverage && inventory, inventory,
+            autofill && inventory, findings, work, evidence, refusal);
 
         async ValueTask Add(DefinitionImportFinding finding)
         {
@@ -162,19 +191,19 @@ public static class DefinitionImport
         string? StructuralRefusal() => findings.Any(item => item.Code == "alias-conflict") ? "alias-conflict"
             : findings.Any(item => item.Kind == DefinitionImportFindingKind.StructuralOutputChange ||
                 item.Code == "input-unrecognized") ? "inverse-unsupported" : null;
-        DefinitionImportAssessment Terminal(string code, DefinitionImportCompatibility compatibility) =>
-            new(new(definition.Digest.ToString(), publicArtifact, code, compatibility, false, false, true,
-                false, [], work.Units, work.InverseNodes, work.ValidationNodes), refusal: code);
+        Inspection Terminal(string code, DefinitionImportCompatibility compatibility) =>
+            new(publicArtifact, code, compatibility, false, false, true, false, [], work, null, code);
     }
 
-    public static DefinitionImportResult Assess(Definition definition, string artifactId,
+    public static DefinitionImportResult Assess(PreparationDefinition definition, string artifactId,
         ReadOnlyMemory<byte> bytes, AnswerSnapshot current, IReadOnlySet<string>? replaceableDefaults = null)
     {
-        using DefinitionImportAssessment assessment = Inspect(definition, artifactId, bytes, context: current);
-        return assessment.AssessAutofill(current, replaceableDefaults);
+        var scan = DefinitionImportWork.CompleteSynchronously(InspectCoreAsync(definition, artifactId, bytes, current, null, default));
+        if (scan.Evidence is null || scan.Refusal is not null) return new(false, null, scan.Refusal ?? scan.Code);
+        return DefinitionImportWork.CompleteSynchronously(MergeAsync(definition, scan.Evidence, current, replaceableDefaults, default));
     }
 
-    internal static async ValueTask<DefinitionImportResult> MergeAsync(Definition definition, DefinitionImportEvidence evidence,
+    internal static async ValueTask<DefinitionImportResult> MergeAsync(PreparationDefinition definition, DefinitionImportEvidence evidence,
         AnswerSnapshot current, IReadOnlySet<string>? replaceableDefaults, CancellationToken cancellationToken,
         DefinitionImportWork? work = null, Func<CancellationToken, ValueTask>? cooperativeYield = null)
     {
@@ -414,7 +443,7 @@ public static class DefinitionImport
     }
 
     /// <summary>Creates a schema-safe answer-conflict result bounded strictly to declared schema properties.</summary>
-    public static DefinitionImportResult Conflict(Definition definition, DefinitionPath path, long inputRevision = 0)
+    public static DefinitionImportResult Conflict(PreparationDefinition definition, DefinitionPath path, long inputRevision = 0)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(path);
@@ -428,7 +457,7 @@ public static class DefinitionImport
     }
 
     private static DefinitionDiagnostic? ConflictDiagnostic(
-        Definition definition,
+        PreparationDefinition definition,
         string code,
         FieldDefinition? descriptor,
         DefinitionPath path,

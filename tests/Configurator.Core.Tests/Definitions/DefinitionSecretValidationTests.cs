@@ -16,8 +16,8 @@ public sealed class DefinitionSecretValidationTests
         AnswerSnapshot answers = DefinitionFixture.Answers("""{"service.name":"SyntheticPassword123"}""");
         foreach (DefinitionValidationResult result in new[]
         {
-            DefinitionValidator.Validate(definition, answers),
-            DefinitionValidator.ValidateDraft(definition, answers)
+            DefinitionValidator.Validate(definition.Preparation, answers),
+            DefinitionValidator.ValidateDraft(definition.Preparation, answers)
         })
         {
             await Assert.That(result.Diagnostics.Any(item => item.Code == "secret-symbol-required")).IsTrue();
@@ -25,7 +25,7 @@ public sealed class DefinitionSecretValidationTests
                 .IsEqualTo(answers.InputRevision);
             await Assert.That(string.Join("", result.Diagnostics).Contains("SyntheticPassword123", StringComparison.Ordinal)).IsFalse();
         }
-        using DefinitionImportAssessment imported = DefinitionImport.Inspect(definition, "config",
+        using DefinitionImportAssessment<DefinitionImportReport> imported = DefinitionImport.Inspect(definition, "config",
             Encoding.UTF8.GetBytes("""{"name":"SyntheticPassword123"}"""));
         await Assert.That(imported.Report.Findings.Any(item => item.Code == "secret-symbol-required"
             && item.Kind == DefinitionImportFindingKind.InvalidSuppliedValue)).IsTrue();
@@ -39,8 +39,8 @@ public sealed class DefinitionSecretValidationTests
             "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\",\"constraints\":{\"minSymbols\":1}}",
             StringComparison.Ordinal);
         Definition definition = DefinitionFixture.Parse(source);
-        DefinitionValidationResult missing = DefinitionValidator.ValidateDraft(definition, DefinitionFixture.Answers("{}"));
-        DefinitionValidationResult suppliedNull = DefinitionValidator.ValidateDraft(definition,
+        DefinitionValidationResult missing = DefinitionValidator.ValidateDraft(definition.Preparation, DefinitionFixture.Answers("{}"));
+        DefinitionValidationResult suppliedNull = DefinitionValidator.ValidateDraft(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":null}"""));
         await Assert.That(missing.Diagnostics.Any(item => item.Code.StartsWith("secret-", StringComparison.Ordinal))).IsFalse();
         await Assert.That(missing.Nodes.Single().IsMissing).IsTrue();

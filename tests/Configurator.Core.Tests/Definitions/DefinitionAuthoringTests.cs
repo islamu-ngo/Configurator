@@ -30,10 +30,10 @@ public sealed class DefinitionAuthoringTests
     {
         Definition definition = Compile();
         await Assert.That(definition.ApplicationId).IsEqualTo("example.service");
-        await Assert.That(definition.Fields.Select(field => field.Id).ToArray()).IsEquivalentTo(ExpectedFieldIds);
-        await Assert.That(definition.Artifacts.Single().FileName).IsEqualTo(".env");
-        await Assert.That(definition.Artifacts.Single().Restart).IsEqualTo(DefinitionRestartRequirement.Unspecified);
-        await Assert.That(definition.Artifacts.Single().ApplySemantics).IsEqualTo(DefinitionTargetUpdateMode.Unspecified);
+        await Assert.That(definition.Preparation.Fields.Select(field => field.Id).ToArray()).IsEquivalentTo(ExpectedFieldIds);
+        await Assert.That(definition.Preparation.Artifacts.Single().FileName).IsEqualTo(".env");
+        await Assert.That(definition.Preparation.Artifacts.Single().Restart).IsEqualTo(DefinitionRestartRequirement.Unspecified);
+        await Assert.That(definition.Preparation.Artifacts.Single().ApplySemantics).IsEqualTo(DefinitionTargetUpdateMode.Unspecified);
     }
 
     [Test]
@@ -73,9 +73,9 @@ public sealed class DefinitionAuthoringTests
             .IsEqualTo("/recipe");
         await Assert.That(document.RootElement.GetProperty("artifacts")[0].GetProperty("consumerIds")[0].GetString())
             .IsEqualTo("worker");
-        await Assert.That(runtime.RequiredCapabilities.Contains("deployment.scope", StringComparer.Ordinal)).IsTrue();
-        await Assert.That(runtime.RequiredCapabilities.Contains("environment.docker-run", StringComparer.Ordinal)).IsTrue();
-        await Assert.That(runtime.RequiredCapabilities.Contains("environment.compose", StringComparer.Ordinal)).IsFalse();
+        await Assert.That(runtime.Preparation.RequiredCapabilities.Contains("deployment.scope", StringComparer.Ordinal)).IsTrue();
+        await Assert.That(runtime.Preparation.RequiredCapabilities.Contains("environment.docker-run", StringComparer.Ordinal)).IsTrue();
+        await Assert.That(runtime.Preparation.RequiredCapabilities.Contains("environment.compose", StringComparer.Ordinal)).IsFalse();
         await Assert.That(runtime.Digest).IsEqualTo(compiled.Digest);
     }
 

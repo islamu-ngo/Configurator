@@ -20,9 +20,10 @@ public sealed class TerminalProfileWorkflowTests
     public async Task KeyboardCommandsSaveUnlockCompareUpgradeAndCheckPortableRecovery(string locale)
     {
         using var directory = new PrivateDirectory();
-        using var form = TerminalDefinitionFixture.Form("synthetic-held-secret");
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed, "synthetic-held-secret");
         form.SelectLocale(locale);
-        using var dialog = new TerminalProfileDialog(form, keyring: new MissingKeyring());
+        using var dialog = new TerminalProfileDialog(packed, form, keyring: new MissingKeyring());
         dialog.StoreRoot.Text = directory.Path;
         SupplyPassphrase(dialog);
         await Accept(dialog, "ProfileSaveBlind", locale);
@@ -72,8 +73,9 @@ public sealed class TerminalProfileWorkflowTests
     public async Task DeviceOnlyRequiresAcknowledgementAndAbsentSshKeyringNeverFallsBack()
     {
         using var directory = new PrivateDirectory();
-        using var form = TerminalDefinitionFixture.Form();
-        using var dialog = new TerminalProfileDialog(form, keyring: new MissingKeyring());
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
+        using var dialog = new TerminalProfileDialog(packed, form, keyring: new MissingKeyring());
         dialog.StoreRoot.Text = directory.Path;
         await Accept(dialog, "ProfileSaveBlind");
         await Assert.That(dialog.StatusText.Contains("DeviceBoundAcknowledgementRequired", StringComparison.Ordinal)).IsTrue();
@@ -89,8 +91,9 @@ public sealed class TerminalProfileWorkflowTests
     public async Task MismatchedConfirmationAndUnsupportedAlgorithmsCannotOpenOrSave()
     {
         using var directory = new PrivateDirectory();
-        using var form = TerminalDefinitionFixture.Form();
-        using var dialog = new TerminalProfileDialog(form);
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
+        using var dialog = new TerminalProfileDialog(packed, form);
         dialog.StoreRoot.Text = directory.Path;
         dialog.Passphrase.TryReplaceSensitiveInput(Passphrase);
         dialog.Confirmation.TryReplaceSensitiveInput("different synthetic passphrase");
@@ -122,9 +125,10 @@ public sealed class TerminalProfileWorkflowTests
     public async Task ComparisonHasNoRestoreAuthorityAndCancellationClearsSeparateCredentials(string locale)
     {
         using var directory = new PrivateDirectory();
-        using var form = TerminalDefinitionFixture.Form();
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
         form.SelectLocale(locale);
-        using var dialog = new TerminalProfileDialog(form);
+        using var dialog = new TerminalProfileDialog(packed, form);
         dialog.StoreRoot.Text = directory.Path;
         await Accept(dialog, "ProfileSaveComparison", locale);
         await Accept(dialog, "ProfileList", locale);
@@ -153,9 +157,10 @@ public sealed class TerminalProfileWorkflowTests
     {
         using var application = global::Terminal.Gui.App.Application.Create();
         application.Init("dotnet");
-        using var form = TerminalDefinitionFixture.Form();
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
         form.SelectLocale(locale);
-        using var dialog = new TerminalProfileDialog(form);
+        using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
         dialog.Frame = new System.Drawing.Rectangle(0, 0, 78, 22);
@@ -190,8 +195,9 @@ public sealed class TerminalProfileWorkflowTests
     {
         using var application = global::Terminal.Gui.App.Application.Create();
         application.Init("dotnet");
-        using var form = TerminalDefinitionFixture.Form();
-        using var dialog = new TerminalProfileDialog(form);
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
+        using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
         dialog.Frame = new System.Drawing.Rectangle(0, 0, 78, 22);
@@ -219,9 +225,10 @@ public sealed class TerminalProfileWorkflowTests
     {
         using var application = global::Terminal.Gui.App.Application.Create();
         application.Init("dotnet");
-        using var form = TerminalDefinitionFixture.Form();
+        var packed = TerminalDefinitionFixture.Definition();
+        using var form = TerminalDefinitionFixture.Form(packed);
         form.SelectLocale(locale);
-        using var dialog = new TerminalProfileDialog(form);
+        using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
         dialog.Frame = new System.Drawing.Rectangle(0, 0, 118, 38);

@@ -15,7 +15,7 @@ public sealed class DefinitionSessionPrivacyTests
         source["configuration"]!["properties"]!["settings"]!["properties"]!["password"]!["x-configurator"] =
             JsonNode.Parse("""{"secret":{"kind":"password","acquisition":"local"}}""");
         source["requiredCapabilities"]!.AsArray().Insert(3, "schema.secret");
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
         string[] path = [form.Fields.Single().Definition.Id, "password"];
         await Assert.That(form.CanEdit(path)).IsFalse();
@@ -37,7 +37,7 @@ public sealed class DefinitionSessionPrivacyTests
             """);
         source["requiredCapabilities"]!.AsArray().Insert(0, "predicate.root");
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         DefinitionFieldInput provider = form.Fields.Single(field => field.Definition.Name == "provider");
         provider.Text = "external";
         form.Fields.Single(field => field.Definition.Name == "settings").Text =
@@ -49,9 +49,9 @@ public sealed class DefinitionSessionPrivacyTests
         await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5))).Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("password").GetString())
             .IsEqualTo("synthetic-switch-back-secret");
-        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, "config", form.Snapshot());
+        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition.Preparation, "config", form.Snapshot());
         using DefinitionArtifact? completeArtifact = complete.Artifact;
-        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition, "config", form.Snapshot());
+        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "config", form.Snapshot());
         await Assert.That(complete.Succeeded).IsTrue();
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(complete.Artifact!.Bytes.Span)).IsEqualTo("""{"settings":{"name":"safe"}}""");
@@ -69,7 +69,7 @@ public sealed class DefinitionSessionPrivacyTests
     [Test]
     public async Task BrowserRejectsNestedSecretButKeepsNonsecretSiblingEditable()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.Fields.Single().Text = """{"name":"safe","password":"synthetic-secret"}""";
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         form.Fields.Single().Text = """{"name":"safe"}""";
@@ -79,7 +79,7 @@ public sealed class DefinitionSessionPrivacyTests
     [Test]
     public async Task RevocationClearsOnlySecretLeavesAndFencesPendingImport()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.Fields.Single().Text = """{"name":"safe","password":"synthetic-secret"}""";
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task);
@@ -101,7 +101,7 @@ public sealed class DefinitionSessionPrivacyTests
         """);
         source["requiredCapabilities"] = new JsonArray("projection.copy", "projection.object", "schema.integer", "schema.object");
         source["artifacts"]![0]!["projection"]!["members"]!["settings"]!["reference"]!["path"] = "/f0";
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.SetAllSectionsExpanded(true);
         form.Fields.Single().Text = "not-an-integer";
         form.SetAllSectionsExpanded(false);
@@ -127,7 +127,7 @@ public sealed class DefinitionSessionPrivacyTests
             }
             """))));
         source["artifacts"]![0]!["projection"]!["members"]!["settings"]!["reference"]!["path"] = "/f0";
-        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())),
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
         // Sixteen values plus their configuration-tree keys fit the aggregate bound; seventeen do not.
         foreach (DefinitionFieldInput field in form.Fields) field.Text = new string('a', 65_520);
@@ -147,12 +147,12 @@ public sealed class DefinitionSessionPrivacyTests
     [Test]
     public async Task DraftPreparationDefersSecretLeavesWhileDefaultCompletePreparationStaysStrict()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.Fields.Single().Text = """{"name":"safe"}""";
-        using PresentationOutcome strict = await new DefinitionPresentationOperation(Definition(), "config", form.Snapshot())
+        using PresentationOutcome strict = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot())
             .ExecuteAsync(CancellationToken.None);
         await Assert.That(((DefinitionPreparationMetadata)strict.CoreResult).Succeeded).IsFalse();
-        using PresentationOutcome draft = await new DefinitionPresentationOperation(Definition(), "config", form.Snapshot(), prepareDraft: true)
+        using PresentationOutcome draft = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot(), prepareDraft: true)
             .ExecuteAsync(CancellationToken.None);
         var metadata = (DefinitionPreparationMetadata)draft.CoreResult;
         await Assert.That(metadata.Succeeded).IsTrue();
@@ -164,9 +164,9 @@ public sealed class DefinitionSessionPrivacyTests
     [Test]
     public async Task SecretConsentDoesNotExposePrivateValuesInPreparationMetadata()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.Fields.Single().Text = """{"name":"safe","password":"synthetic-vault-marker-729"}""";
-        using PresentationOutcome outcome = await new DefinitionPresentationOperation(Definition(), "config", form.Snapshot())
+        using PresentationOutcome outcome = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot())
             .ExecuteAsync(CancellationToken.None);
         await Assert.That(JsonSerializer.Serialize(outcome.CoreResult)).DoesNotContain("synthetic-vault-marker-729");
     }
@@ -175,7 +175,7 @@ public sealed class DefinitionSessionPrivacyTests
     public async Task NoSecretImportRejectsSecretMaterialWithoutEchoAndNativeDefaultRemainsComplete()
     {
         byte[] bytes = """{"settings":{"name":"safe","password":"synthetic-vault-marker-729"}}"""u8.ToArray();
-        using var browser = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var browser = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         bool consumed = false;
         DefinitionImportResult result = await browser.ImportAsync("config", _ =>
         {
@@ -189,7 +189,7 @@ public sealed class DefinitionSessionPrivacyTests
         await Assert.That(bytes.AsSpan().SequenceEqual(
             """{"settings":{"name":"safe","password":"synthetic-vault-marker-729"}}"""u8)).IsTrue();
         await Assert.That(browser.InputRevision).IsEqualTo(0);
-        using var native = new DefinitionFormModel(Definition());
+        using var native = new DefinitionFormModel(Definition().Preparation);
         native.Fields.Single().Text = """{"name":"safe","password":"native-secret"}""";
         await Assert.That(native.Validate().IsReady).IsTrue();
     }
@@ -198,7 +198,7 @@ public sealed class DefinitionSessionPrivacyTests
     public async Task ConsentedImportClearsConsumedPrivateBytesAfterRejection()
     {
         byte[] bytes = """{"settings":{"synthetic-obsolete-key":"synthetic-private-value"}}"""u8.ToArray();
-        using var browser = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var browser = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         DefinitionImportResult result = await browser.ImportAsync("config",
             _ => Task.FromResult<ReadOnlyMemory<byte>>(bytes));
         await Assert.That(result.Succeeded).IsFalse();

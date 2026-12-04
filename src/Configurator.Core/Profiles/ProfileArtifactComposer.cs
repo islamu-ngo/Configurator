@@ -13,7 +13,7 @@ public static class ProfileArtifactComposer
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(artifactId);
         using ProfileCompositionInput.Evaluation evaluation = input.Evaluate(cancellationToken);
-        var composition = new DefinitionArtifactComposer.ValidatedComposition(input.Target, evaluation.Answers, cancellationToken);
+        var composition = new DefinitionArtifactComposer.ValidatedComposition(input.Target.Preparation, evaluation.Answers, cancellationToken);
         DefinitionArtifactResult result = composition.Compose(artifactId, []);
         ProfileArtifact? output = null;
         try
@@ -135,8 +135,8 @@ public sealed class ProfileArtifact : IDisposable
         FileName = artifact.FileName;
         MediaType = artifact.MediaType;
         ByteLength = artifact.ByteLength;
-        DefinitionDigest = artifact.DefinitionDigest;
-        DefinitionRevision = artifact.DefinitionRevision;
+        DefinitionDigest = input.Target.Digest;
+        DefinitionRevision = input.Target.Revision;
         InputRevision = artifact.InputRevision;
         ApplySemantics = artifact.ApplySemantics;
         Restart = artifact.Restart;

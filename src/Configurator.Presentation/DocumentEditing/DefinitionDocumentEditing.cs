@@ -39,7 +39,7 @@ public sealed partial class DefinitionFormModel
 
     internal bool DocumentIsCurrent(DefinitionDocumentSession session) => !_disposed
         && ReferenceEquals(_documentSession, session)
-        && session.DefinitionDigest == Definition.Digest && session.InputRevision == InputRevision
+        && session.InputRevision == InputRevision
         && session.PrivacyGeneration == _documentPrivacyGeneration && session.Privacy == SessionPrivacy;
 
     internal DefinitionAcceptedEditingState CaptureDocumentState(DefinitionDocumentSession session)
@@ -63,7 +63,8 @@ public sealed partial class DefinitionFormModel
             throw new InvalidOperationException("document-value-invalid");
         if (session.EnvironmentScope is { } environment)
         {
-            IReadOnlyList<DotenvEntry> entries = environment.FormatValues(supplied, cancellationToken);
+            var entries = environment.FormatValues(supplied, cancellationToken).Select(entry =>
+                new DotenvEntry(entry.Key, entry.Value, DotenvEntryKind.LocalHumanValue, false, DotenvProvenance.UserInput));
             cancellationToken.ThrowIfCancellationRequested();
             DotenvRenderResult rendered = environment.EnvironmentDialect is { } dialect
                 ? DotenvCodec.Render(new(entries), true, dialect, DotenvPurpose.EditableValues)
@@ -207,7 +208,7 @@ internal static class DefinitionDocumentEditing
                 .All(EntirelyPublic);
     }
 
-    internal static DefinitionDocumentParseResult Parse(Definition definition, DefinitionDocumentSession session,
+    internal static DefinitionDocumentParseResult Parse(PreparationDefinition definition, DefinitionDocumentSession session,
         long generation, DefinitionAcceptedEditingState state, ReadOnlyMemory<byte> source,
         DefinitionDocumentApplyMode mode, CancellationToken cancellationToken)
     {
@@ -252,8 +253,8 @@ internal static class DefinitionDocumentEditing
             var diagnostics = new List<DefinitionDocumentDiagnostic>();
             var mappings = session.EnvironmentScope!.Mappings.ToDictionary(item => item.Key, StringComparer.Ordinal);
             IReadOnlyList<DotenvEntry> entries = parsed.Document!.Entries;
-            IReadOnlyDictionary<string, JsonElement> converted = session.EnvironmentScope.ConvertValues(parsed.Document,
-                cancellationToken);
+            IReadOnlyDictionary<string, JsonElement> converted = session.EnvironmentScope.ConvertValues(
+                entries.Select(entry => KeyValuePair.Create(entry.Key, entry.Value!)), cancellationToken);
             for (int index = 0; index < entries.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -305,10 +306,10 @@ internal static class DefinitionDocumentEditing
             if (path.Segments.Count == 0)
             {
                 foreach (int index in Enumerable.Range(0, definition.Fields.Count)) changedFields.Add(index);
-                retiredRows.Add("root-" + definition.FamilyId.ToString("N"));
+                retiredRows.Add("root-" + session.ViewIdentity);
                 foreach (FieldDefinition field in definition.Fields)
                     RetireChangedRows(Member(hadValue ? before : null, field.Name), Member(value, field.Name),
-                        "field-" + definition.FamilyId.ToString("N") + "-" +
+                        "field-" + session.ViewIdentity + "-" +
                             Convert.ToHexString(Encoding.UTF8.GetBytes(field.Id)), []);
             }
             else
@@ -318,7 +319,7 @@ internal static class DefinitionDocumentEditing
                 {
                     changedFields.Add(fieldIndex);
                     RetireChangedRows(hadValue ? before : null, value,
-                        "field-" + definition.FamilyId.ToString("N") + "-" +
+                        "field-" + session.ViewIdentity + "-" +
                             Convert.ToHexString(Encoding.UTF8.GetBytes(definition.Fields[fieldIndex].Id)),
                         path.Segments.Skip(1).ToArray());
                 }
@@ -374,7 +375,7 @@ internal static class DefinitionDocumentEditing
         }
     }
 
-    internal static bool HasInvalidRepresentedValues(Definition definition,
+    internal static bool HasInvalidRepresentedValues(PreparationDefinition definition,
         IReadOnlyList<DefinitionPath> scope, DefinitionValidationResult validation) =>
         validation.Diagnostics.Any(diagnostic => diagnostic.Code != "value-required"
             && (diagnostic.FieldId.Length == 0 || scope.Any(path =>

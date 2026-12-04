@@ -44,7 +44,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
              "journeys":[{"id":"setup","title":"Setup","detail":"advanced","sections":["server","ai"]}]}
             """));
 
-        DefinitionPresentation presentation = definition.Presentation!;
+        DefinitionPresentation presentation = definition.Preparation.Presentation!;
         await Assert.That(presentation.Sections[0].Pointers.ToArray()).IsEquivalentTo(ServerPointers, CollectionOrdering.Matching);
         await Assert.That(presentation.Sections[0].Disclosure).IsEqualTo(FieldDisclosure.Essential);
         DefinitionSectionGroup group = presentation.Sections[1].Groups.Single();
@@ -118,7 +118,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
             .IsEqualTo("نقطة متوافقة مع OpenAI");
         await Assert.That(Translation(shifted, "/configuration/properties/ai/properties/provider/x-configurator/choices/1/label"))
             .IsEqualTo("نقطة متوافقة مع OpenAI");
-        DefinitionChoice anthropic = shifted.Fields.Single(field => field.Name == "ai").Properties
+        DefinitionChoice anthropic = shifted.Preparation.Fields.Single(field => field.Name == "ai").Properties
             .Single(field => field.Name == "provider").OptionMetadata.Single(choice => choice.WireToken == "ANTHROPIC");
         await Assert.That(anthropic.DisplayLabel).IsEqualTo("Anthropic");
         await Assert.That(Translation(shifted, "/configuration/properties/ai/properties/provider/x-configurator/choices/"
@@ -151,7 +151,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
             .IsEqualTo("SERVER_DOMAIN=api.example.org\nSTATIC_MODE=assisted\nprovider=ANTHROPIC\n");
         await Assert.That(Render(definition, "base.env", enabled)).IsEqualTo("SERVER_DOMAIN=api.example.org\nSTATIC_MODE=offline\n");
         await Assert.That(Render(definition, "server.json", enabled)).IsEqualTo("""{"listener":{"domain":"api.example.org","port":8443}}""");
-        await Assert.That(DefinitionBundleComposer.ComposeActive(definition, disabled).Artifacts
+        await Assert.That(DefinitionBundleComposer.ComposeActive(definition.Preparation, disabled).Artifacts
             .Any(artifact => artifact.FileName == "assistant.env")).IsFalse();
     }
 
@@ -184,7 +184,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
             """);
         root["configuration"]!["required"] = new JsonArray("delivery");
         Definition definition = Compile(root.ToJsonString());
-        await Assert.That(definition.Presentation!.OutputSelector!.Location.ToPointer()).IsEqualTo("/delivery/target");
+        await Assert.That(definition.Preparation.Presentation!.OutputSelector!.Location.ToPointer()).IsEqualTo("/delivery/target");
     }
 
     private static string Document(string? presentation = null, string? localization = null, string? outputs = null,
@@ -217,8 +217,8 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
 
     private static string Render(Definition definition, string fileName, AnswerSnapshot answers)
     {
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition,
-            definition.Artifacts.Single(artifact => artifact.FileName == fileName).Id, answers);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation,
+            definition.Preparation.Artifacts.Single(artifact => artifact.FileName == fileName).Id, answers);
         return result.Succeeded ? Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)
             : "failed:" + string.Join(",", result.Diagnostics.Select(diagnostic => diagnostic.Code));
     }

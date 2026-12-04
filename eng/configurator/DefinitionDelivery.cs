@@ -151,7 +151,7 @@ internal static class DefinitionDeliveryTool
 
         if (!compiled.ApplicationVersions.Contains(request.ApplicationVersion, StringComparer.Ordinal)
             || !compiled.EntryPoints.Contains(request.Entry, StringComparer.Ordinal)
-            || !compiled.Locales.Contains(request.Locale, StringComparer.Ordinal))
+            || !compiled.Preparation.Locales.Contains(request.Locale, StringComparer.Ordinal))
             throw new DeliveryException("delivery-selector-undeclared");
 
         byte[] expectedReceipt = BuildReceipt(compiled, sourceBytes, isYaml ? "yaml" : "json", request);
@@ -179,7 +179,7 @@ internal static class DefinitionDeliveryTool
             $"&locale={Uri.EscapeDataString(request.Locale)}";
 
         var artifactIds = new JsonArray();
-        foreach (string id in definition.Artifacts.Select(static artifact => artifact.Id).Order(StringComparer.Ordinal))
+        foreach (string id in definition.Preparation.Artifacts.Select(static artifact => artifact.Id).Order(StringComparer.Ordinal))
             artifactIds.Add(id);
 
         var receipt = new JsonObject

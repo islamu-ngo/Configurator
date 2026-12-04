@@ -11,7 +11,7 @@ internal sealed class TerminalApplication(PresentationSession session, Definitio
     {
         if (!WorkspaceId.TryCreate("definition", out WorkspaceId id))
             throw new InvalidOperationException("terminal-workspace-id-invalid");
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using var secret = new TerminalSecretBuffer(262144, urlSafeOnly: false);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         TerminalPartialSaveProbe? partialSave = TerminalPartialSaveProbe.Bind(definition);
@@ -30,7 +30,7 @@ internal sealed class TerminalApplication(PresentationSession session, Definitio
         Application.MaximumIterationsPerSecond = 120;
         using IApplication app = Application.Create();
         app.Init();
-        using var window = new TerminalWindow(app, workspace, operation, secret);
+        using var window = new TerminalWindow(app, workspace, operation, secret, profiles: new(definition, form));
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         partialSave?.Attach(window);
 #endif

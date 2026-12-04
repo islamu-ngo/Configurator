@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,9 +14,9 @@ public sealed class DefinitionAdmissionTests
         Definition first = DefinitionCodec.ParseJson(RuntimeWithTags("""["z-last","a-first"]"""));
         Definition second = DefinitionCodec.ParseJson(RuntimeWithTags("""["a-first","z-last"]"""));
         await Assert.That(first.Digest).IsEqualTo(second.Digest);
-        await Assert.That(string.Join(",", first.Configuration.Properties["service.name"].PresentationMetadata.Tags))
+        await Assert.That(string.Join(",", first.Preparation.Configuration.Properties["service.name"].PresentationMetadata.Tags))
             .IsEqualTo("a-first,z-last");
-        await Assert.That(DefinitionValidator.Validate(first, DefinitionFixture.Answers()).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(first.Preparation, DefinitionFixture.Answers()).IsReady).IsTrue();
     }
 
     [Test]
@@ -38,9 +39,40 @@ public sealed class DefinitionAdmissionTests
         Definition baseline = DefinitionFixture.Parse();
         JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
         runtime["configuration"]!["properties"]!["service.name"]!["x-configurator"]!["tags"] = JsonNode.Parse(tags);
-        runtime["requiredCapabilities"] = new JsonArray(baseline.RequiredCapabilities.Append("presentation.tags")
+        runtime["requiredCapabilities"] = new JsonArray(baseline.Preparation.RequiredCapabilities.Append("presentation.tags")
             .Order(StringComparer.Ordinal).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
         return Encoding.UTF8.GetBytes(runtime.ToJsonString());
+    }
+
+    [Test]
+    [Arguments("iso-date", "schema.isoDate", "2000-02-29", "1900-02-29")]
+    [Arguments("iso-datetime", "schema.isoDateTime", "2000-02-29T23:59:59.123456789-03:30", "2000-02-29T23:59:59")]
+    [Arguments("iana-timezone", "schema.ianaTimezone", "US/Eastern", "us/eastern")]
+    public async Task AdmittedCalendarAndZoneFormatsRejectInvalidAnswers(string format, string capability, string valid, string invalid)
+    {
+        Definition baseline = DefinitionFixture.Parse();
+        JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
+        runtime["configuration"]!["properties"]!["service.name"]!["format"] = format;
+        runtime["requiredCapabilities"] = new JsonArray(runtime["requiredCapabilities"]!.AsArray()
+            .Select(item => item!.GetValue<string>()).Append(capability).Order(StringComparer.Ordinal)
+            .Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+        Definition admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+        foreach (string culture in new[] { "en-US", "ar-SA" })
+        {
+            CultureInfo previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+                await Assert.That(Validate(valid).IsReady).IsTrue();
+                DefinitionValidationResult rejected = Validate(invalid);
+                await Assert.That(rejected.Diagnostics.Select(item => item.Code)).Contains("format-invalid");
+                await Assert.That(rejected.IsReady).IsFalse();
+                await Assert.That(string.Join("|", rejected.Diagnostics)).DoesNotContain(invalid);
+            }
+            finally { CultureInfo.CurrentCulture = previous; }
+        }
+        DefinitionValidationResult Validate(string value) => DefinitionValidator.Validate(admitted.Preparation,
+            DefinitionFixture.Answers(new JsonObject { ["service.name"] = value }.ToJsonString()));
     }
 
     [Test]
@@ -49,7 +81,7 @@ public sealed class DefinitionAdmissionTests
     public async Task RuntimeAdmitsAndAssertsLexicalExtensions(string metadata, string format, string capability)
     {
         Definition baseline = DefinitionFixture.Parse();
-        await Assert.That(DefinitionValidator.Validate(baseline, DefinitionFixture.Answers()).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(baseline.Preparation, DefinitionFixture.Answers()).IsReady).IsTrue();
         JsonObject runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!.AsObject();
         JsonNode field = runtime["configuration"]!["properties"]!["service.name"]!;
         foreach (var member in JsonNode.Parse(metadata)!.AsObject())
@@ -66,8 +98,8 @@ public sealed class DefinitionAdmissionTests
         await Assert.That(failure ?? "admitted").IsEqualTo("admitted");
         string rejected = format.Length == 0 ? """{"service.name":"other-01"}""" : """{"service.name":"https://test.example/path/"}""";
         string accepted = format.Length == 0 ? """{"service.name":"svc-app-01"}""" : """{"service.name":"https://test.example/path"}""";
-        await Assert.That(DefinitionValidator.Validate(admitted!, DefinitionFixture.Answers(rejected)).IsReady).IsFalse();
-        await Assert.That(DefinitionValidator.Validate(admitted!, DefinitionFixture.Answers(accepted)).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(admitted!.Preparation, DefinitionFixture.Answers(rejected)).IsReady).IsFalse();
+        await Assert.That(DefinitionValidator.Validate(admitted!.Preparation, DefinitionFixture.Answers(accepted)).IsReady).IsTrue();
     }
 
     [Test]

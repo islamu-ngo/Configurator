@@ -44,7 +44,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
     private long _headingFocusGeneration;
 
     public BrowserProfileVaultController(
-        DefinitionFormModel form,
+        Definition target, DefinitionFormModel form,
         IJSRuntime javascript,
         BrowserDefinitionRegistry registry,
         Func<ProfileWorkerAuthority> captureAuthority,
@@ -55,6 +55,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(captureAuthority);
 
+        _profiles = new(target, form);
         Form = form;
         _javascript = javascript;
         _registry = registry;
@@ -68,6 +69,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
 
     public event Action? CredentialsCleared;
 
+    private readonly DefinitionFormModel.ProfileActions _profiles;
     public DefinitionFormModel Form { get; }
 
     public IReadOnlyList<ProfileWorkerField> Fields => _fields;
@@ -214,7 +216,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                     ProfileWorkerReply opened = await Worker.OpenAsync(container, _recipientIndex, credential,
                         candidate =>
                         {
-                            if (!IsCurrent(captured) || candidate.FamilyId != Form.Definition.FamilyId ||
+                            if (!IsCurrent(captured) || candidate.FamilyId != _profiles.Target.FamilyId ||
                                 !ArtifactDigest.TryParse(candidate.DefinitionDigest, out ArtifactDigest digest))
                                 return false;
                             _registry.AdmitHistoricalIdentity(candidate.FamilyId, candidate.DefinitionRevision, digest);
@@ -223,12 +225,12 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                     if (opened.Status != "ok" || opened.PublicValues is not { } publicValues ||
                         !Enum.TryParse(opened.Mode, out ProfileProtectionMode mode))
                         throw new ProfileException(ProfileFailureCode.InvalidPayload);
-                    ProfileWorkerReply plan = await Worker.PlanAsync(opened.ProfileReference, Form.Definition, token);
+                    ProfileWorkerReply plan = await Worker.PlanAsync(opened.ProfileReference, _profiles.Target, token);
                     if (!IsCurrent(captured) || token.IsCancellationRequested) return;
                     _adopting = true;
                     try
                     {
-                        if (!Form.AdoptBrowserProfile(captured.AnswerRevision, opened.ProfileReference, mode,
+                        if (!_profiles.AdoptBrowserProfile(captured.AnswerRevision, opened.ProfileReference, mode,
                             publicValues, opened.RetainedPaths.Select(DefinitionPath.Parse).ToArray(),
                             RetireWorkers, DiscardWorkerOutput))
                             throw new ProfileException(ProfileFailureCode.ModeRestricted);
@@ -259,7 +261,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
     public Task RefreshPlanAsync(ProfileWorkerAuthority captured) => RunAsync(captured, needsConsent: true, async token =>
     {
         if (Form.BrowserProfile is not { } profile) return;
-        ProfileWorkerReply plan = await Worker.PlanAsync(profile.Reference, Form.Definition, token);
+        ProfileWorkerReply plan = await Worker.PlanAsync(profile.Reference, _profiles.Target, token);
         if (!IsCurrent(captured)) return;
         _fields = plan.Fields;
         _status = "ProfilePlanReady";
@@ -313,7 +315,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         if (Form.BrowserProfile is not { } profile ||
             !Form.EligibleArtifacts.Any(artifact => artifact.Id == _artifactId) ||
             Form.HasInputErrors || Form.HasAnswerBudgetError) return;
-        ProfileWorkerReply reply = await Worker.DownloadArtifactAsync(profile.Reference, Form.Definition,
+        ProfileWorkerReply reply = await Worker.DownloadArtifactAsync(profile.Reference, _profiles.Target,
             Form.Snapshot(), _artifactId, cancellationToken: token);
         if (!IsCurrent(captured)) return;
         _status = reply.Status == "ok" ? "ProfileDownloaded" : "ProfileNotReady";
@@ -347,9 +349,9 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                 ReadOnlyMemory<byte>[] recipients = materials.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
                 ReadOnlyMemory<byte>[] confirmed = confirmations.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
                 ProfileWorkerReply reply = Form.BrowserProfile is { } profile
-                    ? await Worker.SealAsync(profile.Reference, Form.Definition, Form.Snapshot(), Guid.NewGuid(),
+                    ? await Worker.SealAsync(profile.Reference, _profiles.Target, Form.Snapshot(), Guid.NewGuid(),
                         recipients, confirmed, cancellationToken: token)
-                    : await Worker.CreateAsync(Form.Definition, Form.Snapshot(), _mode, Guid.NewGuid(), Guid.NewGuid(),
+                    : await Worker.CreateAsync(_profiles.Target, Form.Snapshot(), _mode, Guid.NewGuid(), Guid.NewGuid(),
                         "browser-catalogue", "browser-workspace", recipients, confirmed, token);
                 if (!IsCurrent(captured) || reply.Status != "ok" ||
                     !ArtifactDigest.TryParse(reply.CiphertextDigest, out ArtifactDigest digest))
@@ -422,10 +424,10 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                 Definition? source = _registry.Current.Definitions.FirstOrDefault(definition =>
                     definition.FamilyId == baseline.FamilyId && definition.Revision == baseline.DefinitionRevision &&
                     definition.Digest == baseline.DefinitionDigest);
-                CompareBaselineSnapshot current = CompareBaselineCodec.Create(Form.Definition, Form.Snapshot(),
+                CompareBaselineSnapshot current = CompareBaselineCodec.Create(_profiles.Target, Form.Snapshot(),
                     baseline.ProfileId, Guid.NewGuid(), "browser-workspace");
                 ProfileUpgradePlan comparison = ProfileUpgradePlanner.Compare(baseline, current, source,
-                    Form.Definition, "browser-workspace");
+                    _profiles.Target, "browser-workspace");
                 if (!IsCurrent(captured)) return;
                 _fields = comparison.Fields.Select(field =>
                     new ProfileWorkerField(field.FieldPath, field.Eligibility.ToString(), field.Comparison.ToString())).ToArray();
@@ -438,7 +440,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
     public Task SaveComparisonAsync(ProfileWorkerAuthority captured) => RunAsync(captured, needsConsent: false, async token =>
     {
         token.ThrowIfCancellationRequested();
-        CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(Form.Definition, Form.Snapshot(),
+        CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(_profiles.Target, Form.Snapshot(),
             Guid.NewGuid(), Guid.NewGuid(), "browser-workspace");
         byte[] bytes = CompareBaselineCodec.Serialize(baseline);
         try

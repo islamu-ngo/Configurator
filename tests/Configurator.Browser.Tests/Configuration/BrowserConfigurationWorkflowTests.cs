@@ -22,9 +22,9 @@ public sealed class BrowserConfigurationWorkflowTests
     public async Task OutputVisibilityNoticeFollowsTheExistingPreviewState(string locale)
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(BrowserFixture.Definition);
+        using var form = new DefinitionFormModel(BrowserFixture.Definition.Preparation);
         var metadata = new DefinitionPreparationMetadata(true, "synthetic-preview", "synthetic.json",
-            "application/json", ArtifactDigest.Compute("{}"u8), form.Definition.Digest, form.InputRevision, []);
+            "application/json", ArtifactDigest.Compute("{}"u8), form.InputRevision, []);
         var component = context.Render<ConfigurationFiles>(parameters => parameters
             .Add(item => item.Metadata, metadata)
             .Add(item => item.Form, form)
@@ -309,7 +309,7 @@ public sealed class BrowserConfigurationWorkflowTests
         await Assert.That(form.Snapshot().Values["credential"].GetString()).IsEqualTo("synthetic-roundtrip-secret");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.GetEditorIdentity(["attempts"])).IsEqualTo(identity);
-        await Assert.That(form.Definition.Digest).IsEqualTo(definition.Digest);
+        await Assert.That(form.Definition).IsSameReferenceAs(definition.Preparation);
         await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form).IsSameReferenceAs(form);
     }
 

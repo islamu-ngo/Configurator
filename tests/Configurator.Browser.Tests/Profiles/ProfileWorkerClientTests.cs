@@ -93,7 +93,7 @@ public sealed class ProfileWorkerClientTests
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, () => authority);
         Task<ProfileWorkerReply> pending = client.DownloadArtifactAsync(Guid.NewGuid(), definition,
-            Answers(), definition.Artifacts[0].Id);
+            Answers(), definition.Preparation.Artifacts[0].Id);
         await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         authority = authority with { AnswerRevision = 1, Generation = 2 };
         module.Release.TrySetResult();
@@ -307,7 +307,7 @@ public sealed class ProfileWorkerClientTests
         using ProfileWorkerResult download = await worker.ExecuteAsync(request with
         {
             RequestId = 3, Operation = "download", ProfileReference = opened.Reply.ProfileReference,
-            ArtifactId = definition.Artifacts[0].Id
+            ArtifactId = definition.Preparation.Artifacts[0].Id
         }, compose);
         await Assert.That(Encoding.UTF8.GetString(download.Output.Span))
             .IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");
@@ -362,7 +362,7 @@ public sealed class ProfileWorkerClientTests
             answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"new"},"omitted":[]}"""u8.ToArray());
         using ProfileWorkerResult refused = await worker.ExecuteAsync(request with
         {
-            RequestId = 4, Operation = "download", ArtifactId = definition.Artifacts[0].Id
+            RequestId = 4, Operation = "download", ArtifactId = definition.Preparation.Artifacts[0].Id
         }, compose);
         await Assert.That(refused.Reply.Status).IsEqualTo("not-ready");
         await Assert.That(refused.Output.Length).IsEqualTo(0);

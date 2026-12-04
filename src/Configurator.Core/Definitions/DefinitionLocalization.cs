@@ -7,19 +7,17 @@ public sealed class DefinitionLocalization
 {
     private readonly System.Collections.Frozen.FrozenDictionary<string, LocaleTable>? _tables;
 
-    public DefinitionLocalization(Definition definition)
+    internal DefinitionLocalization(IReadOnlyList<string> locales, JsonElement? data)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        Locales = definition.Locales;
-        using JsonDocument document = JsonDocument.Parse(definition.CanonicalBytes);
-        if (document.RootElement.TryGetProperty("localization", out JsonElement localization))
+        Locales = locales;
+        if (data is { } localization)
         {
             DefaultLocale = localization.GetProperty("defaultLocale").GetString()!;
             JsonElement translations = localization.GetProperty("translations");
             if (translations.ValueKind == JsonValueKind.Object)
                 _tables = BuildTables(translations);
         }
-        else DefaultLocale = definition.Locales[0];
+        else DefaultLocale = locales[0];
     }
 
     public string DefaultLocale { get; }
@@ -59,7 +57,8 @@ public sealed class DefinitionLocalization
             {
                 var map = new Dictionary<string, string?>(StringComparer.Ordinal);
                 foreach (JsonProperty item in overridesElement.EnumerateObject())
-                    map[item.Name] = item.Value.GetString();
+                    if (DefinitionPath.Parse(item.Name).Segments[0] is "configuration" or "artifacts" or "deployment" or "presentation")
+                        map[item.Name] = item.Value.GetString();
                 overrides = System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(map, StringComparer.Ordinal);
             }
 

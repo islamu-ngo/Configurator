@@ -42,8 +42,7 @@ public static class ProtectedArtifactBundlePublisher
             || selected.Select(item => item.ArtifactId).Distinct(StringComparer.Ordinal).Count() != selected.Length
             || selected.Select(item => item.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length
             || selected.Any(item => item.Sensitivity != ArtifactSensitivity.Restricted
-                || item.DefinitionDigest != first.DefinitionDigest
-                || item.DefinitionRevision != first.DefinitionRevision
+                || !item.IsFromSamePreparation(first)
                 || item.InputRevision != first.InputRevision))
         {
             FailAll(ProtectedArtifactStatus.InvalidRequest);

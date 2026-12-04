@@ -23,9 +23,9 @@ public sealed class DefinitionConditionalBindingImportTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         byte[] input = """{"name":"sample"}"""u8.ToArray();
 
-        using DefinitionImportAssessment incomplete = DefinitionImport.Inspect(definition, "config", input,
+        using DefinitionImportAssessment<DefinitionImportReport> incomplete = DefinitionImport.Inspect(definition, "config", input,
             context: DefinitionFixture.Answers("""{"left":2}"""));
-        DefinitionImportResult resolved = DefinitionImport.Assess(definition, "config", input,
+        DefinitionImportResult resolved = DefinitionImport.Assess(definition.Preparation, "config", input,
             DefinitionFixture.Answers("""{"left":2,"right":3}"""));
 
         await Assert.That(incomplete.Report.Code).IsEqualTo("inverse-unsupported");
@@ -48,7 +48,7 @@ public sealed class DefinitionConditionalBindingImportTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
 
         using DefinitionDraftBundleResult result =
-            DefinitionDraftArtifactComposer.ComposeBundle(definition, ["config"], DefinitionFixture.Answers());
+            DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation, ["config"], DefinitionFixture.Answers());
 
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("draft-dependency-unresolved");

@@ -22,7 +22,7 @@ internal static class CliArtifactHandlers
         Definition definition = await CliIoOperations.DefinitionAsync(invocation, command.Definition!, cancellationToken);
         if (command.Operation is "bundle-check" or "bundle-create")
             return await BundleAsync(command, invocation, definition, ledger, cancellationToken);
-        ArtifactDefinition? artifact = definition.Artifacts.FirstOrDefault(item => item.Id == command.Artifact);
+        ArtifactDefinition? artifact = definition.Preparation.Artifacts.FirstOrDefault(item => item.Id == command.Artifact);
         if (artifact is null)
             return CliResults.Failure(CliExitCode.Validation, "artifact-unknown", "/artifact");
         if (command.Format is not null && artifact.Format.ToToken() != command.Format)
@@ -40,11 +40,11 @@ internal static class CliArtifactHandlers
         if (command.Operation == "import")
         {
             if (artifact.ApplySemantics != DefinitionTargetUpdateMode.Import
-                || !definition.Fields.Any(field => field.Id == command.RevisionField && field.Type == "string")
+                || !definition.Preparation.Fields.Any(field => field.Id == command.RevisionField && field.Type == "string")
                 || !CopiesRevision(definition, artifact.Id,
-                    definition.Fields.Single(field => field.Id == command.RevisionField).Name))
+                    definition.Preparation.Fields.Single(field => field.Id == command.RevisionField).Name))
                 return CliResults.Failure(CliExitCode.Blocked, "revision-projection-required");
-            string revisionName = definition.Fields.Single(field => field.Id == command.RevisionField).Name;
+            string revisionName = definition.Preparation.Fields.Single(field => field.Id == command.RevisionField).Name;
             if (answers.Values.TryGetValue(revisionName, out JsonElement supplied)
                 && (supplied.ValueKind != JsonValueKind.String || supplied.GetString() != command.ExpectedRevision))
                 return CliResults.Failure(CliExitCode.Validation, "revision-conflict", "/input");
@@ -55,7 +55,7 @@ internal static class CliArtifactHandlers
             answers = new(answers.InputRevision, values, answers.Omitted);
         }
 
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, answers, cancellationToken);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, answers, cancellationToken);
         if (command.Operation == "import" && !validation.Fields.Any(field =>
             field.Id == command.RevisionField && field.IsActive && field.IsProvided && !field.HasError))
             return CliResults.Failure(CliExitCode.Blocked, "revision-projection-required");
@@ -73,7 +73,7 @@ internal static class CliArtifactHandlers
                 [], coverage, readiness)
             { DefinitionDigest = definition.Digest.Value, Preparation = "incomplete" };
         }
-        DefinitionArtifactResult composed = DefinitionArtifactComposer.Compose(definition, artifact.Id, answers, cancellationToken);
+        DefinitionArtifactResult composed = DefinitionArtifactComposer.Compose(definition.Preparation, artifact.Id, answers, cancellationToken);
         if (!composed.Succeeded)
             return CliResults.Failure(CliExitCode.Validation, "artifact-composition-failed", "/input");
         using DefinitionArtifact output = composed.Artifact!;
@@ -92,7 +92,7 @@ internal static class CliArtifactHandlers
                     return CliResults.Success(coverage: compared);
                 }
                 AnswerSnapshot baseline = await CliIoOperations.AnswersAsync(invocation, command.Baseline!, command.InputRevision, cancellationToken);
-                DefinitionArtifactResult previous = DefinitionArtifactComposer.Compose(definition, artifact.Id, baseline, cancellationToken);
+                DefinitionArtifactResult previous = DefinitionArtifactComposer.Compose(definition.Preparation, artifact.Id, baseline, cancellationToken);
                 if (!previous.Succeeded)
                     return CliResults.Failure(CliExitCode.Validation, "baseline-invalid", "/baseline");
                 using DefinitionArtifact prior = previous.Artifact!;
@@ -139,7 +139,7 @@ internal static class CliArtifactHandlers
         AnswerSnapshot? context = command.Answers is null ? null
             : await CliIoOperations.AnswersAsync(invocation, command.Answers, command.InputRevision, cancellationToken);
         using CliInputBuffer source = await CliIoOperations.ReadAsync(invocation, command.Input!, cancellationToken);
-        using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, artifact.Id, source.Bytes,
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, artifact.Id, source.Bytes,
             context: context, cancellationToken: cancellationToken);
         DefinitionImportReport report = assessment.Report;
         string compatibility = report.Compatibility switch
@@ -214,7 +214,7 @@ internal static class CliArtifactHandlers
                 new Dictionary<string, JsonElement>(StringComparer.Ordinal))
             : await CliIoOperations.AnswersAsync(invocation, command.Answers, command.InputRevision, cancellationToken);
         using CliInputBuffer source = await CliIoOperations.ReadAsync(invocation, command.Input!, cancellationToken);
-        using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, artifact.Id, source.Bytes,
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, artifact.Id, source.Bytes,
             context: current, cancellationToken: cancellationToken);
         DefinitionImportResult result = assessment.AssessAutofill(current, cancellationToken: cancellationToken);
         if (!result.Succeeded)
@@ -222,7 +222,7 @@ internal static class CliArtifactHandlers
                 : result.Code == "inverse-unsupported" || result.Code == "import-unsupported"
                     ? CliExitCode.Blocked : CliExitCode.Data, result.Code, "/input");
 
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, result.Answers!, cancellationToken);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, result.Answers!, cancellationToken);
         var coverage = new CliMachineCoverage(
             validation.Fields.Where(field => field.IsActive && field.IsProvided && !field.HasError)
                 .Select(field => field.Id),
@@ -261,14 +261,14 @@ internal static class CliArtifactHandlers
         Definition definition, CliOutcomeLedger ledger, CancellationToken cancellationToken)
     {
         string[] ids = command.Artifacts!;
-        if (definition.Artifacts.Any(item => ids.Contains(item.Id, StringComparer.Ordinal)
+        if (definition.Preparation.Artifacts.Any(item => ids.Contains(item.Id, StringComparer.Ordinal)
             && item.ApplySemantics == DefinitionTargetUpdateMode.Import))
             return CliResults.Failure(CliExitCode.Blocked, "import-command-required", "/artifacts");
         AnswerSnapshot answers = await CliIoOperations.AnswersAsync(invocation, command.Input!, command.InputRevision, cancellationToken);
         if (command.Operation == "bundle-create" && command.Draft)
             return await DraftBundleAsync(command, invocation, definition, ids, answers, ledger, cancellationToken);
 
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(definition, ids, answers, cancellationToken);
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(definition.Preparation, ids, answers, cancellationToken);
         if (!bundle.Succeeded)
             return new(CliExitCode.Validation,
                 bundle.Diagnostics.Select(CliResults.Diagnostic).ToArray(),
@@ -299,7 +299,7 @@ internal static class CliArtifactHandlers
     private static async Task<CliCommandResult> DraftBundleAsync(CliCommand command, CliInvocation invocation,
         Definition definition, string[] ids, AnswerSnapshot answers, CliOutcomeLedger ledger, CancellationToken cancellationToken)
     {
-        using DefinitionDraftBundleResult draftBundle = DefinitionDraftArtifactComposer.ComposeBundle(definition, ids, answers, cancellationToken);
+        using DefinitionDraftBundleResult draftBundle = DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation, ids, answers, cancellationToken);
         if (!draftBundle.Succeeded)
             return new(CliExitCode.Validation,
                 draftBundle.Diagnostics.Select(CliResults.Diagnostic).ToArray(),

@@ -10,7 +10,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task ProvenanceTracksMutationRatherThanEqualityAndInvalidEditsAreNotAcceptedOrigins()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.AnswerOrigin(["defaultText"])).IsEqualTo(DefinitionAnswerOrigin.Defaulted);
         form.SetValue(["defaultText"], JsonSerializer.SerializeToElement(""));
         await Assert.That(form.AnswerOrigin(["defaultText"])).IsEqualTo(DefinitionAnswerOrigin.Explicit);
@@ -25,7 +25,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task ImportedEmptyStringSurvivesSnapshotAndPreparation()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportResult result = await form.ImportAsync("config",
             _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"text":""}"""u8.ToArray()));
         await Assert.That(result.Succeeded).IsTrue();
@@ -37,7 +37,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task EmptyDefaultAndTypedEmptyEnumRemainSupplied()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/defaultText"), out JsonElement initialized)).IsTrue();
         await Assert.That(initialized.GetRawText()).IsEqualTo("\"\"");
         await Assert.That(form.Snapshot().Values.ContainsKey("defaultText")).IsFalse();
@@ -48,7 +48,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task ExplicitEmptyScalarAndContainersCanBeOmittedWithoutLosingSiblings()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement(""));
         form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false));
         form.SetValue(["count"], JsonSerializer.SerializeToElement(0));
@@ -70,7 +70,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task PristineEmptyListItemMatchesTypedThenErasedItem()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["items"]);
         await Assert.That(form.Snapshot().Values["items"].GetRawText()).IsEqualTo("""[""]""");
         form.SetValue(["items", "0"], JsonSerializer.SerializeToElement("changed"));
@@ -81,7 +81,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task SameValueDeliberateTypedEditFencesHeldImport()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement("current"));
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> pending = form.ImportAsync("config", _ => read.Task);
@@ -96,7 +96,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task RepeatedInvalidDraftFencesHeldImportWithoutAcceptedValueChange()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionFieldInput count = form.Fields.Single(field => field.Definition.Id == "count");
         count.Text = "invalid";
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -112,7 +112,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task NestedRejectedEditsAreAtomicAndRemainInvalidUntilEachDraftIsCorrected()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["options", "count"], JsonSerializer.SerializeToElement(7));
         long observedRevision = -1;
         form.InputChanged += (_, _) =>
@@ -131,7 +131,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task CollectionAppendAndRemovalDoNotForgetSurvivingInvalidDrafts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.AddListItem(["items"]);
         form.AddListItem(["items"]);
         await Assert.That(form.EditValue(["items", "1"], new string('x', 65_537))).IsFalse();
@@ -147,7 +147,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task DenialClearsSecretDraftsButRetainsInvalidPublicDraftsAndTypedSiblings()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetSecretEntryEnabled(true);
         form.EditValue(["options", "secret"], "synthetic-secret");
         form.EditValue(["options", "count"], "invalid");
@@ -162,7 +162,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task DeliberateOmissionFencesImportWithoutMaterializingAbsentAncestors()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => read.Task);
         form.SetValue(["options", "count"], null);
@@ -177,7 +177,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task TypedValueOwnsCallerJsonAfterTheSourceDocumentIsDisposed()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using (JsonDocument source = JsonDocument.Parse("\"\""))
             form.SetValue(["text"], source.RootElement);
         await Assert.That(form.Snapshot().Values["text"].GetRawText()).IsEqualTo("\"\"");
@@ -186,7 +186,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Test]
     public async Task EmptySecretIsStillConsentGatedThroughDirectFieldText()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.Fields.Single(field => field.Definition.Id == "secretText").Text = "";
         form.Fields.Single(field => field.Definition.Id == "options").Text = """{"secret":""}""";
         await Assert.That(form.Snapshot().Values.ContainsKey("secretText")).IsFalse();
@@ -199,7 +199,7 @@ public sealed class DefinitionAnswerPresenceTests
     [Arguments("{\"text\":\"ordinary\",\"options\":{\"secret\":\"\"}}", "options", "{\"secret\":\"\"}")]
     public async Task EmptySecretImportRequiresConsentBeforePublishingAnyAnswer(string json, string field, string expected)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         DefinitionImportResult rejected = await form.ImportAsync("config",
             _ => Task.FromResult<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json)));
         await Assert.That(rejected.Code).IsEqualTo("import-secret-consent-required");

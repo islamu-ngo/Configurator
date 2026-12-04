@@ -20,7 +20,7 @@ public sealed class DefinitionBundleTests
         activity.SetIdFormat(idFormat);
         activity.Start();
         using var measurement = new PreparationMeasurement(activity);
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3),
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3).Preparation,
             ["yaml2", "config", "dotenv1"], DefinitionFixture.Answers());
 
         await Assert.That(ReferenceEquals(Activity.Current, activity)).IsTrue();
@@ -33,7 +33,7 @@ public sealed class DefinitionBundleTests
     [Test]
     public async Task DisposalClearsCoreOwnedRestrictedBytesAndRejectsLaterReads()
     {
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3),
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3).Preparation,
             ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers());
         byte[][] owned = bundle.Artifacts.Select(artifact =>
             (byte[])typeof(DefinitionArtifact).GetField("_bytes", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -53,7 +53,7 @@ public sealed class DefinitionBundleTests
     public async Task DeclaredFormatsUseOneSnapshotAndDefinitionOrder()
     {
         Definition definition = Definition(3);
-        using DefinitionBundleResult result = DefinitionBundleComposer.Compose(definition,
+        using DefinitionBundleResult result = DefinitionBundleComposer.Compose(definition.Preparation,
             ["yaml2", "config", "dotenv1"], DefinitionFixture.Answers());
 
         await Assert.That(result.Succeeded).IsTrue();
@@ -72,7 +72,7 @@ public sealed class DefinitionBundleTests
         {
             DefinitionArtifact artifact = result.Artifacts[index];
             await Assert.That(artifact.InputRevision).IsEqualTo(7L);
-            await Assert.That(artifact.DefinitionDigest).IsEqualTo(definition.Digest);
+            await Assert.That(artifact.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(artifact.Bytes.Span));
             await Assert.That(artifact.Digest.Value).IsEqualTo(digests[index]);
             await Assert.That(artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
             await Assert.That(artifact.ToString().Contains("sample", StringComparison.Ordinal)).IsFalse();
@@ -82,7 +82,7 @@ public sealed class DefinitionBundleTests
     [Test]
     public async Task OrderedByteOracleRejectsPermutedContents()
     {
-        using DefinitionBundleResult result = DefinitionBundleComposer.Compose(Definition(3),
+        using DefinitionBundleResult result = DefinitionBundleComposer.Compose(Definition(3).Preparation,
             ["yaml2", "config", "dotenv1"], DefinitionFixture.Answers());
         byte[] expected = """{"name":"sample"}"""u8.ToArray();
         await Assert.That(result.Artifacts[0].Bytes.Span.SequenceEqual(expected)).IsTrue();
@@ -106,12 +106,12 @@ public sealed class DefinitionBundleTests
             if (draft)
             {
                 using DefinitionDraftBundleResult result = DefinitionDraftArtifactComposer.ComposeBundle(
-                    definition, ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers(), cancellation.Token);
+                    definition.Preparation, ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers(), cancellation.Token);
             }
             else
             {
                 using DefinitionBundleResult result = DefinitionBundleComposer.Compose(
-                    definition, ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers(), cancellation.Token);
+                    definition.Preparation, ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers(), cancellation.Token);
             }
         }).Throws<OperationCanceledException>();
         await Assert.That(string.Join(',', measurement.Composed)).IsEqualTo("config");
@@ -135,7 +135,7 @@ public sealed class DefinitionBundleTests
             ["format"] = "json",
             ["projection"] = new JsonObject { ["op"] = "object", ["members"] = members }
         };
-        DefinitionBundleResult result = DefinitionBundleComposer.Compose(DefinitionFixture.Parse(root.ToJsonString()),
+        DefinitionBundleResult result = DefinitionBundleComposer.Compose(DefinitionFixture.Parse(root.ToJsonString()).Preparation,
             ["config", "bad"], DefinitionFixture.Answers(
                 JsonSerializer.Serialize(new Dictionary<string, string> { ["service.name"] = new('x', 65_536) })));
         await Assert.That(result.Succeeded).IsFalse();
@@ -150,8 +150,8 @@ public sealed class DefinitionBundleTests
         Definition definition = Definition(64);
         string value = new('x', CompositionLimits.DefaultScalarCharacters);
         string answer = JsonSerializer.Serialize(new Dictionary<string, string> { ["service.name"] = value });
-        DefinitionBundleResult result = DefinitionBundleComposer.Compose(definition,
-            definition.Artifacts.Select(item => item.Id), DefinitionFixture.Answers(answer));
+        DefinitionBundleResult result = DefinitionBundleComposer.Compose(definition.Preparation,
+            definition.Preparation.Artifacts.Select(item => item.Id), DefinitionFixture.Answers(answer));
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Artifacts).IsEmpty();
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("bundle-limit");
@@ -160,7 +160,7 @@ public sealed class DefinitionBundleTests
     [Test]
     public async Task OversizedSelectionStopsAtDefinitionArtifactCount()
     {
-        DefinitionBundleResult result = DefinitionBundleComposer.Compose(DefinitionFixture.Parse(),
+        DefinitionBundleResult result = DefinitionBundleComposer.Compose(DefinitionFixture.Parse().Preparation,
             ["config", "extra"], DefinitionFixture.Answers());
         await Assert.That(result.Artifacts).IsEmpty();
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("artifact-limit");
@@ -179,20 +179,20 @@ public sealed class DefinitionBundleTests
         Definition definition = DefinitionFixture.Parse(root.ToJsonString());
         AnswerSnapshot answers = DefinitionFixture.Answers("""{"service.name":"first"}""");
 
-        using DefinitionBundleResult explicitSelection = DefinitionBundleComposer.Compose(definition, ["config", "second"], answers);
+        using DefinitionBundleResult explicitSelection = DefinitionBundleComposer.Compose(definition.Preparation, ["config", "second"], answers);
         await Assert.That(explicitSelection.Succeeded).IsFalse();
         await Assert.That(explicitSelection.Artifacts).IsEmpty();
         await Assert.That(explicitSelection.Diagnostics.Single().Code).IsEqualTo("artifact-omitted");
-        using DefinitionBundleResult active = DefinitionBundleComposer.ComposeActive(definition, answers);
+        using DefinitionBundleResult active = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
         await Assert.That(active.Succeeded).IsTrue();
         await Assert.That(active.Artifacts.Single().ArtifactId).IsEqualTo("config");
         await Assert.That(Encoding.UTF8.GetString(active.Artifacts.Single().Bytes.Span)).IsEqualTo("""{"name":"first"}""");
 
-        using DefinitionBundleResult inactive = DefinitionBundleComposer.ComposeActive(definition,
+        using DefinitionBundleResult inactive = DefinitionBundleComposer.ComposeActive(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":"neither"}"""));
         await Assert.That(inactive.Artifacts).IsEmpty();
         await Assert.That(inactive.Diagnostics.Single().Code).IsEqualTo("artifact-empty");
-        using DefinitionBundleResult invalid = DefinitionBundleComposer.ComposeActive(definition, DefinitionFixture.Answers("{}"));
+        using DefinitionBundleResult invalid = DefinitionBundleComposer.ComposeActive(definition.Preparation, DefinitionFixture.Answers("{}"));
         await Assert.That(invalid.Artifacts).IsEmpty();
         await Assert.That(invalid.Diagnostics.Single().Code).IsEqualTo("value-required");
     }
@@ -211,7 +211,7 @@ public sealed class DefinitionBundleTests
     [Test]
     public async Task ActiveBundleRetainsTheAggregateOutputLimit()
     {
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(Definition(64),
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(Definition(64).Preparation,
             DefinitionFixture.Answers("{\"service.name\":\"" + new string('x', CompositionLimits.DefaultScalarCharacters) + "\"}"));
         await Assert.That(result.Artifacts).IsEmpty();
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("bundle-limit");

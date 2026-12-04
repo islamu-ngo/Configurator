@@ -173,7 +173,7 @@ public sealed class TerminalSecurityTests
              "outputs":{"config.json":{"id":"config","format":"json","targetUpdateMode":"create","restartRequirement":"process",
                "projection":{"op":"object","members":{}}}}}
             """;
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes(source)));
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes(source)).Preparation);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
         var dialog = new TerminalSecretGeneratorDialog(form, session);

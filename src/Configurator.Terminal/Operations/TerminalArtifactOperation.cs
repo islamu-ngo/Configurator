@@ -224,7 +224,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         var snapshot = Form.Snapshot();
         if (snapshot.InputRevision != prepared.InputRevision)
             return Task.FromResult(Outcome(selected, ProtectedArtifactStatus.InvalidRequest));
-        Definition definition = Form.Definition;
+        PreparationDefinition definition = Form.Definition;
         long generation = Volatile.Read(ref _preparationGeneration);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-end");

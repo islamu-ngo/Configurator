@@ -60,7 +60,7 @@ public sealed class OutputGuidanceProviderTests
     public async Task EnvironmentGuidanceUsesActualHostingModesAndOperatorPresence(
         string mode, string tenancy, bool identity, int count)
     {
-        using var form = new DefinitionFormModel(Compile("examples/islamu-event/configurator.json"));
+        using var form = new DefinitionFormModel(Compile("examples/islamu-event/configurator.json").Preparation);
         form.SetValue(["hosting"], JsonSerializer.SerializeToElement(new
         {
             deploymentMode = tenancy,
@@ -80,7 +80,7 @@ public sealed class OutputGuidanceProviderTests
     [Test]
     public async Task RetainedInactiveBootstrapSupportsSevenExplicitTransfersAndMissingIdSupportsNone()
     {
-        using var form = new DefinitionFormModel(Compile("examples/islamu-event/configurator.json"));
+        using var form = new DefinitionFormModel(Compile("examples/islamu-event/configurator.json").Preparation);
         await Assert.That(form.ReviewOutputTransition("operator-identity").Candidates.Count).IsEqualTo(0);
         SupplyBootstrap(form);
         await Assert.That(form.ReviewOutputTransition("operator-identity").Candidates.Count).IsEqualTo(7);
@@ -106,7 +106,7 @@ public sealed class OutputGuidanceProviderTests
     [Test]
     public async Task OperatorTaskWithoutDocumentIdDoesNotProposeLegalDrafts()
     {
-        using var form = new DefinitionFormModel(Compile("store/islamu-event/configurator.json"));
+        using var form = new DefinitionFormModel(Compile("store/islamu-event/configurator.json").Preparation);
         form.SelectOutput("operator-identity");
         string[] eligible = form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
         var context = form.CaptureOutputExportContext(form.InputRevision, eligible);
@@ -145,7 +145,7 @@ public sealed class OutputGuidanceProviderTests
             await Assert.That(current.FamilyId).IsEqualTo(old.FamilyId);
             await Assert.That(current.Digest == old.Digest).IsFalse();
             await Assert.That(current.CanonicalBytes.Span.SequenceEqual(appended)).IsTrue();
-            await Assert.That(DefinitionQualityLinter.Lint(current)).IsEmpty();
+            await Assert.That(DefinitionQualityLinter.Lint(current.Preparation)).IsEmpty();
         }
     }
 
@@ -157,7 +157,7 @@ public sealed class OutputGuidanceProviderTests
     {
         Definition definition = DefinitionAuthoringCompiler.Compile(
             DefinitionAuthoringCodec.ParseYaml(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, path))));
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
     }
 
@@ -171,8 +171,8 @@ public sealed class OutputGuidanceProviderTests
         Definition before = DefinitionCodec.ParseJson(File.ReadAllBytes(
             Path.Combine(ReleaseTestPaths.Root, "store/islamu-event/releases/4.json")));
         Definition after = DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, current)));
-        using var oldForm = new DefinitionFormModel(before);
-        using var newForm = new DefinitionFormModel(after);
+        using var oldForm = new DefinitionFormModel(before.Preparation);
+        using var newForm = new DefinitionFormModel(after.Preparation);
         foreach (var form in new[] { oldForm, newForm })
         {
             form.SelectOutput("operator-identity");
@@ -193,8 +193,8 @@ public sealed class OutputGuidanceProviderTests
                 }
             }));
         }
-        var oldArtifact = DefinitionArtifactComposer.Compose(before, "operator-identity", oldForm.Snapshot());
-        var newArtifact = DefinitionArtifactComposer.Compose(after, "operator-identity", newForm.Snapshot());
+        var oldArtifact = DefinitionArtifactComposer.Compose(before.Preparation, "operator-identity", oldForm.Snapshot());
+        var newArtifact = DefinitionArtifactComposer.Compose(after.Preparation, "operator-identity", newForm.Snapshot());
         await Assert.That(oldArtifact.Succeeded).IsTrue()
             .Because(string.Join(",", oldArtifact.Diagnostics.Select(diagnostic => diagnostic.Code)));
         await Assert.That(newArtifact.Succeeded).IsTrue()

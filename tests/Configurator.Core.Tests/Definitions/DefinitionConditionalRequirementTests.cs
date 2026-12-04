@@ -81,7 +81,7 @@ public sealed class DefinitionConditionalRequirementTests
     {
         Definition definition = Compile(Configuration);
 
-        DefinitionValidationResult excluded = DefinitionValidator.Validate(definition, AnswerSnapshotCodec.ParseJson(
+        DefinitionValidationResult excluded = DefinitionValidator.Validate(definition.Preparation, AnswerSnapshotCodec.ParseJson(
             Encoding.UTF8.GetBytes("""
                 {"answerContractVersion":"0.0.1","values":{"hosting":{"replicaCount":3}},"omitted":["/platform"]}
                 """)));
@@ -173,11 +173,11 @@ public sealed class DefinitionConditionalRequirementTests
     }
 
     private static DefinitionValidationResult Validate(Definition definition, string values) =>
-        DefinitionValidator.Validate(definition, AnswerSnapshotCodec.ParseJson(Encoding.UTF8.GetBytes(
+        DefinitionValidator.Validate(definition.Preparation, AnswerSnapshotCodec.ParseJson(Encoding.UTF8.GetBytes(
             """{"answerContractVersion":"0.0.1","omitted":[],"values":""" + values + "}")));
 
     private static string FieldId(Definition definition, string name) =>
-        definition.Fields.Single(field => field.Name == name).Id;
+        definition.Preparation.Fields.Single(field => field.Name == name).Id;
 
     private static string? Failure(Func<Definition> action)
     {

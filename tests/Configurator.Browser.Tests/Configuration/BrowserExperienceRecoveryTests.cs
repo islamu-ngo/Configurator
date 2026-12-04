@@ -332,13 +332,13 @@ public sealed class BrowserExperienceRecoveryTests
         using var boundary = new RecoveryJsBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(boundary);
 
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["hostname"], "secret-test.example");
         form.EditValue(["token"], "synthetic-existing-secret");
 
         var component = context.Render<ConfigurationSecretActions>(parameters => parameters
             .Add(item => item.Form, form)
-            .Add(item => item.Schema, definition.Configuration.Properties["token"])
+            .Add(item => item.Schema, definition.Preparation.Configuration.Properties["token"])
             .Add(item => item.Location, DefinitionPath.FromSegments(["token"]))
             .Add(item => item.ControlId, form.GetEditorIdentity(["token"]))
             .Add(item => item.Title, "API token")
@@ -375,7 +375,7 @@ public sealed class BrowserExperienceRecoveryTests
         await boundary.ReleaseStartupFrameAsync(component);
         await boundary.DrainAllMountsAsync(component);
         DefinitionFormModel currentForm = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await Assert.That(currentForm.Definition.FamilyId).IsEqualTo(second.FamilyId);
+        await Assert.That(currentForm.Definition).IsSameReferenceAs(second.Preparation);
 
         // Held import stream cancelled by leaving Configure cannot alter typed answers.
         await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "kept.example.test" });
@@ -461,8 +461,8 @@ public sealed class BrowserExperienceRecoveryTests
                     Title = recoveryProject.Title,
                     ApplicationVersions = recoveryProject.ApplicationVersions,
                     EntryPoints = recoveryProject.EntryPoints,
-                    Locales = recoveryProject.Locales,
-                    OutputNames = recoveryProject.Artifacts.Select(artifact => artifact.FileName).ToArray(),
+                    Locales = recoveryProject.Preparation.Locales,
+                    OutputNames = recoveryProject.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray(),
                     SnapshotPath = $"definitions/{recoveryProject.ApplicationId}/{recoveryProject.Revision}.json"
                 }
             ]

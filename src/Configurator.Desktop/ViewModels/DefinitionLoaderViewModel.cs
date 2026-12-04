@@ -460,9 +460,9 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         DefinitionFormModel? candidate = null;
         try
         {
-            candidate = new DefinitionFormModel(definition);
+            candidate = new DefinitionFormModel(definition.Preparation);
             Task<bool>? result = null;
-            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, candidate, operation.ExpectedForm,
+            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, definition, candidate, operation.ExpectedForm,
                 operation.ExpectedRevision, interactive, value => result = value));
             if (result is null || !await result) return false;
             candidate = null;

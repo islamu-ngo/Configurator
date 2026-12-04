@@ -28,7 +28,7 @@ public sealed class BrowserProviderJourneyTests
         source["configuration"]!["dependentRequired"] = JsonNode.Parse("""{"requireAdditional":["requirement"]}""");
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         form.EditValue(["requireAdditional"], "true");
         long revision = form.InputRevision;
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
@@ -53,7 +53,7 @@ public sealed class BrowserProviderJourneyTests
     {
         var definition = BrowserDefinitionRegistry.LoadBundled().Current.Resolve(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SetDisclosureOverride(FieldDisclosure.Advanced);
         form.EditValue(["secrets", "provider"], "Environment");
         form.EditValue(["recipientAuthorities", "bffSession", "redisEndpoint"], "redis://session.example.test:6379");
@@ -89,11 +89,11 @@ public sealed class BrowserProviderJourneyTests
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(Authority()).IsEqualTo("local");
         await Assert.That(form.Snapshot().Values["keycloak"].GetProperty("blazorClientSecret").GetString()).IsEqualTo("synthetic-switch-back-secret");
-        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, "environment-standalone", form.Snapshot());
+        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition.Preparation, "environment-standalone", form.Snapshot());
         using DefinitionArtifact? completeArtifact = complete.Artifact;
         await Assert.That(complete.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(completeArtifact!.Bytes.Span)).DoesNotContain("KEYCLOAK_");
-        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition, "environment-standalone", form.Snapshot());
+        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "environment-standalone", form.Snapshot());
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(draft.Artifact!.Bytes.Span)).DoesNotContain("KEYCLOAK_");
         await Assert.That(draft.Completions.Any(item => item.FieldPath.Contains("KEYCLOAK", StringComparison.Ordinal))).IsFalse();

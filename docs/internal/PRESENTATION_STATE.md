@@ -408,6 +408,8 @@ offline package, device or assistive-technology qualification is complete.
 
 ## Form state ownership and API migration
 
+`DefinitionFormModel.Definition` is the admitted `PreparationDefinition`, including for a packed selection. Form-local editor IDs, transfer reviews and export acknowledgements do not carry the family or release digest. Keep the actual `Definition` at the packed selection owner for history, profile operations and pinned disclosure. A repeated open is not continuity of consent.
+
 `DefinitionEditingState` holds stable root input facades, privacy mode and one
 accepted payload containing field data, explicit omissions, input revision and
 stable row identities. Facades resolve the current payload rather than capturing
@@ -853,7 +855,7 @@ instances and `WorkspaceOutputWorkflow` projections. The adapter captures the
 prepared input revision and complete eligible artifact set once, after
 successful preparation. It retains its existing operation-generation and
 workspace fences around I/O. `RecordOutputExport` then checks form identity,
-definition digest, preparation generation, selected option and input revision
+exact captured context, preparation generation, selected option and input revision
 under the form gate before accepting exact successful artifact IDs.
 
 Coverage accumulates only within the same input revision and eligible set.

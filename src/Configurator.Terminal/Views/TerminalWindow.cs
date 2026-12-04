@@ -28,6 +28,7 @@ internal sealed partial class TerminalWindow : Window
 
     private readonly IApplication _application;
     private readonly PresentationWorkspace _workspace;
+    private readonly DefinitionFormModel.ProfileActions? _profiles;
     private readonly TerminalArtifactOperation _operation;
     private readonly TerminalSecretBuffer _secret;
     private readonly TerminalFieldEditor _editor;
@@ -161,11 +162,12 @@ internal sealed partial class TerminalWindow : Window
         TerminalArtifactOperation operation, TerminalSecretBuffer secret,
         Func<string, CancellationToken, Task<ReadOnlyMemory<byte>>>? readImport = null,
         Action<Action>? dispatch = null, TimeProvider? timeProvider = null,
-        Func<CancellationToken, ValueTask>? cooperativeYield = null)
+        Func<CancellationToken, ValueTask>? cooperativeYield = null, DefinitionFormModel.ProfileActions? profiles = null)
     {
         _application = application;
         _workspace = workspace;
         _operation = operation;
+        _profiles = profiles;
         _secret = secret;
         _dispatch = dispatch ?? application.Invoke;
         _timeProvider = timeProvider ?? TimeProvider.System;

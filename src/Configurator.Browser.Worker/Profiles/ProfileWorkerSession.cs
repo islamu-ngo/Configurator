@@ -184,7 +184,7 @@ public sealed class ProfileWorkerSession(IProfileContainerCodec codec) : IDispos
                 {
                     Definition definition = DefinitionCodec.ParseJson(input.Definition);
                     AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(input.Answers, request.Authority.AnswerRevision);
-                    if (!DefinitionValidator.Validate(definition, answers, cancellationToken: cancellationToken).IsReady)
+                    if (!DefinitionValidator.Validate(definition.Preparation, answers, cancellationToken: cancellationToken).IsReady)
                         throw new ProfileException(ProfileFailureCode.InvalidPayload);
                     ProfileProtectionMode mode = request.Mode switch
                     {

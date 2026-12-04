@@ -263,7 +263,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         StartupRequest startup = _startup!;
         _navigationLease = _navigation?.Register(this, Invalidate, DiscardAsync,
             () => (startup.Locale, startup.Direction), () => false,
-            locale => _form?.SelectLocale(locale), () => Definition.Locales) ?? 0;
+            locale => _form?.SelectLocale(locale), () => Definition.Preparation.Locales) ?? 0;
     }
 
     private void QueueStartup(string? initialLocale, string? initialEntry, bool begin)
@@ -273,7 +273,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         RefreshConsentAction();
         SetStatus("Preparing");
         _statusCode = "workspace-starting";
-        var localization = new DefinitionLocalization(Definition);
+        var localization = Definition.Preparation.Localization;
         string locale = initialLocale ?? localization.DefaultLocale;
         if (!localization.Locales.Contains(locale, StringComparer.Ordinal))
             throw new InvalidOperationException("locale-unsupported");
@@ -289,14 +289,14 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
 
     private void InitializeForm(StartupRequest startup)
     {
-        _form = new DefinitionFormModel(startup.Definition, DefinitionSessionPrivacy.BrowserNoSecrets,
-            BrowserLaunchSelection.EditingCapabilities, startup.Definition.Presentation is null
+        _form = new DefinitionFormModel(startup.Definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets,
+            BrowserLaunchSelection.EditingCapabilities, startup.Definition.Preparation.Presentation is null
                 ? DefinitionEditorVisibilityPolicy.Direct : DefinitionEditorVisibilityPolicy.Authored);
         _errorSummaryRequested = false;
         _workspaceLifetime = Guid.NewGuid().ToString("N");
         _hadPreparedOutput = false;
         ++_profileConsentEpoch;
-        if (startup.Definition.Presentation is not null) _form.SetDisclosureOverride(FieldDisclosure.Essential);
+        if (startup.Definition.Preparation.Presentation is not null) _form.SetDisclosureOverride(FieldDisclosure.Essential);
         _form.SelectLocale(startup.Locale);
         if (startup.Entry is not null) _form.SelectOutput(startup.Entry);
         _form.SetWorkspaceDensity(Appearance.Current.ToWorkspaceDensity());
@@ -625,7 +625,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             RequestFocus(FocusTarget.Output);
             return;
         }
-        if (_form!.ConfigurationContext is not null && Definition.Deployment is { } deployment
+        if (_form!.ConfigurationContext is not null && Definition.Preparation.Deployment is { } deployment
             && DefinitionPath.FromSegments(new[] { field.Name }.Concat(path.Skip(1)).ToArray()).ToPointer() is var selectorPointer
             && (selectorPointer == deployment.RecipePointer || selectorPointer == deployment.ScopePointer))
         {
@@ -633,7 +633,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             RequestFocus(FocusTarget.Context);
             return;
         }
-        if (!DefinitionEditingSupport.HasPropertyRoot(Definition))
+        if (!DefinitionEditingSupport.HasPropertyRoot(Definition.Preparation))
         {
             DefinitionPath literal;
             if (diagnostic.Location is { } rootLocation)

@@ -17,7 +17,7 @@ public sealed class DefinitionDiscoveryTests
              "artifacts":[{"id":"config","format":"json","fileName":"config.json","targetUpdateMode":"create","restartRequirement":"process",
                "projection":{"op":"literal","value":{}}}],
              "requiredCapabilities":["presentation.tags","projection.literal","schema.object","schema.string"]}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         form.EditValue(["endpoint"], "\"synthetic-answer-marker\"");
         long revision = form.InputRevision;
         form.SetDiscovery("network");
@@ -66,7 +66,7 @@ public sealed class DefinitionDiscoveryTests
          "artifacts":[{"id":"config","format":"json","fileName":"config.json","targetUpdateMode":"create","restartRequirement":"process",
            "projection":{"op":"literal","value":{}}}],
          "requiredCapabilities":["projection.literal","schema.boolean","schema.object"]}
-        """)));
+        """)).Preparation);
         form.EditValue(["alpha"], "false");
         form.SetDiscovery("common");
         long revision = form.InputRevision;
@@ -419,7 +419,7 @@ public sealed class DefinitionDiscoveryTests
           "outputs": { "out.json": { "id": "out", "format": "json" } }
         }
         """));
-        using var form = new DefinitionFormModel(secretMapDef, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(secretMapDef.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["secretToken"], "sentinel-secret-value-999");
         form.AddMapEntry(["privateMap"], "sentinel-private-key-888");
         form.EditValue(["privateMap", "sentinel-private-key-888"], "sentinel-map-val-777");

@@ -9,7 +9,7 @@ public sealed class TerminalChoiceWidgetFallbackTests
     [Test]
     public async Task ConfirmingAnAlreadySelectedCheckboxOptionRemovesThatValue()
     {
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Source));
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Source).Preparation);
         var channel = new TerminalFieldEditor(form).Slots.Single(slot =>
             slot.Location.ToPointer() == "/channels");
         form.SetValue(channel.Location, JsonSerializer.SerializeToElement(SelectedChannels));
@@ -26,7 +26,7 @@ public sealed class TerminalChoiceWidgetFallbackTests
     [Test]
     public async Task TerminalFieldHelpIncludesAuthoredRelationshipGuidanceAfterChoosingACard()
     {
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Source));
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(Source).Preparation);
         var mode = new TerminalFieldEditor(form).Slots.Single(slot =>
             slot.Location.ToPointer() == "/mode");
         DefinitionChoicePresentation card = TerminalFieldEditor.ChoicePresentations(mode)

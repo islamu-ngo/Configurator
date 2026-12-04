@@ -31,7 +31,7 @@ internal static partial class Program
         var resume = card.GetVisualDescendants().OfType<Button>()
             .Single(button => ReferenceEquals(button.Command, shell.Navigation.ConfigureCommand));
         var digest = card.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => text.Text == admitted.Definition.Digest.Value[..12]);
+            .Single(text => text.Text == shell.Workspace.Profiles!.Target.Digest.Value[..12]);
         Require(Fits(card) && Fits(copy) && Fits(resume) && Fits(digest), "open-card-content-clipped");
         Require(copy.IsEffectivelyEnabled && !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(copy)),
             "open-card-digest-action-unavailable");

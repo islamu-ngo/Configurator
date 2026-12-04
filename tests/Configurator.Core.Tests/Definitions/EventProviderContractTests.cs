@@ -90,7 +90,7 @@ public sealed class EventProviderContractTests
     public async Task SettingsAreNestedObjectsWithoutFlatKeysOrSyntheticToggles()
     {
         foreach (Definition definition in new[] { Definition(), StoreDefinition() })
-            await Assert.That(definition.Configuration.Properties.Keys.Where(name => name.Contains('.', StringComparison.Ordinal)))
+            await Assert.That(definition.Preparation.Configuration.Properties.Keys.Where(name => name.Contains('.', StringComparison.Ordinal)))
                 .IsEmpty();
     }
 
@@ -103,7 +103,7 @@ public sealed class EventProviderContractTests
     public async Task CredentialAuthorityAloneControlsKeycloakConnectionRequirements(string authority, bool atprotoEnabled)
     {
         Definition definition = Definition();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionPathLookup.Answers(0, ("/authentication/credentialAuthority", authority),
                 ("/authentication/atproto/enabled", atprotoEnabled)));
         foreach (string pointer in new[] { "/keycloak/endpoint", "/keycloak/realm", "/keycloak/clientId", "/keycloak/blazorClientSecret" })
@@ -120,7 +120,7 @@ public sealed class EventProviderContractTests
     public async Task SqliteUsesDatabaseNameWithoutServerCredentials()
     {
         Definition definition = Definition();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionPathLookup.Answers(0,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionPathLookup.Answers(0,
             ("/database/provider", "Sqlite"), ("/database/name", "event.db"),
             ("/database/runtimePassword", "synthetic-inactive-password")));
         await Assert.That(result.Node(definition, "/database/name").IsRequired).IsTrue();
@@ -139,7 +139,7 @@ public sealed class EventProviderContractTests
         Definition definition = Definition();
         foreach (string mode in new[] { "Interactive", "ConfiguredAdministrator" })
         {
-            DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionPathLookup.Answers(0,
+            DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionPathLookup.Answers(0,
                 ("/identity/bootstrapMode", mode), ("/bootstrapAdministrator/firstName", "Synthetic")));
             await Assert.That(result.Node(definition, "/bootstrapAdministrator/provider").IsRequired).IsEqualTo(mode == "ConfiguredAdministrator");
             await Assert.That(result.Node(definition, "/bootstrapAdministrator/lastName").IsRequired).IsEqualTo(mode == "ConfiguredAdministrator");
@@ -155,7 +155,7 @@ public sealed class EventProviderContractTests
             ? DefinitionPathLookup.Answers(0, (location, "synthetic-retired-credential"))
             : new AnswerSnapshot(0, new Dictionary<string, JsonElement> { [location] = JsonSerializer.SerializeToElement("synthetic-retired-credential") });
         foreach (Definition definition in new[] { Definition(), StoreDefinition() })
-            await Assert.That(DefinitionValidator.Validate(definition, answers).Diagnostics
+            await Assert.That(DefinitionValidator.Validate(definition.Preparation, answers).Diagnostics
                 .Any(item => item.Code is "field-unknown" or "value-invalid")).IsTrue();
     }
 
@@ -163,9 +163,9 @@ public sealed class EventProviderContractTests
     public async Task UnknownAuthenticationChoiceFailsSharedValidation()
     {
         Definition definition = Definition();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionPathLookup.Answers(0, ("/authentication/credentialAuthority", "unsupported-provider")));
-        string authentication = definition.Fields.Single(field => field.Name == "authentication").Id;
+        string authentication = definition.Preparation.Fields.Single(field => field.Name == "authentication").Id;
         await Assert.That(result.Diagnostics.Any(item => item.FieldId == authentication && item.Code == "value-invalid"
             && item.RelativePath.SequenceEqual(AuthenticationProviderPath))).IsTrue();
     }

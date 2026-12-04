@@ -37,8 +37,8 @@ public sealed class BrowserCredentialEntryTests
     public async Task HeldFillCannotCrossWorkspaceInvalidation(string transition)
     {
         await using var context = BrowserFixture.Context();
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        using var replacement = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var replacement = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         context.ComponentFactories.Add<ConfigurationField, EmittedInputField>();
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form)

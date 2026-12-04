@@ -14,11 +14,11 @@ public sealed class DefinitionArtifactTests
     public async Task CompoundBindingsAreAdmittedAndRetainBothModesThroughCanonicalRead()
     {
         Definition baseline = DefinitionFixture.Parse(CompoundSource().ToJsonString());
-        await Assert.That(baseline.Artifacts.Single().Projection.GetProperty("op").GetString()).IsEqualTo("object");
+        await Assert.That(baseline.Preparation.Artifacts.Single().Projection.GetProperty("op").GetString()).IsEqualTo("object");
 
         Definition authored = CompoundDefinition("compose");
         Definition canonical = DefinitionCodec.ParseJson(authored.CanonicalBytes);
-        JsonElement members = canonical.Artifacts.Single().Projection.GetProperty("members");
+        JsonElement members = canonical.Preparation.Artifacts.Single().Projection.GetProperty("members");
         await Assert.That(members.GetProperty("LIST").GetProperty("encoding").GetString()).IsEqualTo("json");
         JsonElement ports = members.GetProperty("PORTS");
         await Assert.That(ports.GetProperty("op").GetString()).IsEqualTo("copy");
@@ -26,7 +26,7 @@ public sealed class DefinitionArtifactTests
         await Assert.That(ports.GetProperty("encoding").GetString()).IsEqualTo("delimiter");
         await Assert.That(ports.GetProperty("separator").GetString()).IsEqualTo("|");
         await Assert.That(members.GetProperty("PLAIN").TryGetProperty("encoding", out _)).IsFalse();
-        await Assert.That(canonical.RequiredCapabilities.Contains("projection.dotenv-compound", StringComparer.Ordinal)).IsTrue();
+        await Assert.That(canonical.Preparation.RequiredCapabilities.Contains("projection.dotenv-compound", StringComparer.Ordinal)).IsTrue();
         JsonNode missingCapability = JsonNode.Parse(canonical.CanonicalBytes.Span)!;
         JsonArray capabilities = missingCapability["requiredCapabilities"]!.AsArray();
         capabilities.Remove(capabilities.Single(item => item!.GetValue<string>() == "projection.dotenv-compound"));
@@ -54,7 +54,7 @@ public sealed class DefinitionArtifactTests
             AnswerSnapshot answers = DefinitionFixture.Answers(supplied
                 ? """{"list":[],"map":{},"plain":"plain","ports":[7],"gate":"sample"}"""
                 : """{"list":[],"map":{},"plain":"plain","ports":[7]}""");
-            DefinitionEditableProjection scope = DefinitionImport.CaptureEditableScope(definition, "config", answers);
+            DefinitionEditableProjection scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "config", answers);
             await Assert.That(scope.TryConvertValue("PORTS", "7|8", out JsonElement ports)).IsTrue();
             await Assert.That(ports[1].GetInt32()).IsEqualTo(8);
             await Assert.That(scope.TryConvertValue("CALCULATED", "sample", out _)).IsFalse();
@@ -62,12 +62,18 @@ public sealed class DefinitionArtifactTests
                 .IsEqualTo(DefinitionEditableCoverageKind.ReadOnly);
             await Assert.That(scope.Coverage.Single(item => item.Key == "OPTIONAL").Kind)
                 .IsEqualTo(DefinitionEditableCoverageKind.Protected);
-            await Assert.That(DefinitionImport.CanImport(definition, "config")).IsFalse();
-            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, "config", answers).Artifact;
+            await Assert.That(DefinitionImport.CanImport(definition.Preparation, "config")).IsFalse();
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
+            using DefinitionArtifact? artifact = result.Artifact;
+            if (!supplied)
+            {
+                await Assert.That(artifact).IsNull();
+                await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("expression-unavailable");
+                continue;
+            }
             await Assert.That(artifact is not null).IsTrue();
-            await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo(supplied
-                ? "CALCULATED=sample\nLIST=[]\nMAP={}\nPLAIN=plain\nPORTS=7\n"
-                : "LIST=[]\nMAP={}\nPLAIN=plain\nPORTS=7\n");
+            await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span))
+                .IsEqualTo("CALCULATED=sample\nLIST=[]\nMAP={}\nPLAIN=plain\nPORTS=7\n");
         }
     }
 
@@ -163,7 +169,7 @@ public sealed class DefinitionArtifactTests
         })
         {
             Definition definition = CompoundDefinition(dialect);
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config", answers);
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
             using DefinitionArtifact? artifact = result.Artifact;
             await Assert.That(result.Succeeded).IsTrue();
             await Assert.That(artifact!.Bytes.ToArray().SequenceEqual(expected)).IsTrue();
@@ -174,7 +180,7 @@ public sealed class DefinitionArtifactTests
     public async Task DeclaredCompoundDotenvCannotPrepareInvalidOrMissingValues()
     {
         Definition definition = CompoundDefinition("docker-run");
-        using DefinitionArtifact? valid = DefinitionArtifactComposer.Compose(definition, "config",
+        using DefinitionArtifact? valid = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
             DefinitionFixture.Answers("""{"list":[],"map":{},"plain":""}""")).Artifact;
         await Assert.That(valid is not null).IsTrue();
         foreach (string json in new[]
@@ -190,7 +196,7 @@ public sealed class DefinitionArtifactTests
             "{\"list\":[\"" + new string('x', 8189) + "\"],\"map\":{},\"plain\":\"\"}"
         })
         {
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config",
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
                 DefinitionFixture.Answers(json));
             using DefinitionArtifact? artifact = result.Artifact;
             await Assert.That(artifact).IsNull();
@@ -272,7 +278,7 @@ public sealed class DefinitionArtifactTests
               "when":{"op":"equals","reference":{"scope":"item","path":"/enabled"},"value":true}}}}}
             """);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "rows",
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "rows",
             DefinitionFixture.Answers("""{"rows":[{"enabled":true,"name":"one"},{"enabled":false,"name":"two"}]}"""));
         using DefinitionArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
@@ -307,12 +313,12 @@ public sealed class DefinitionArtifactTests
         AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(File.ReadAllBytes(
             Path.Combine(sample, "answers", "complete.json")));
 
-        await Assert.That(DefinitionValidator.Validate(definition,
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":""}""")).IsReady).IsFalse();
-        await Assert.That(DefinitionValidator.Validate(definition, answers).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, answers).IsReady).IsTrue();
         AnswerSnapshot publicOnly = DefinitionFixture.Answers(
             """{"service.mode":"extended","metrics.enabled":true}""");
-        DefinitionValidationResult partial = DefinitionValidator.Validate(definition, publicOnly);
+        DefinitionValidationResult partial = DefinitionValidator.Validate(definition.Preparation, publicOnly);
         await Assert.That(partial.IsReady).IsFalse();
         await Assert.That(partial.Fields.Single(field => field.Id == "service.credential").IsRequired).IsTrue();
         await Assert.That(partial.Fields.Single(field => field.Id == "service.credential").IsProvided).IsFalse();
@@ -323,11 +329,11 @@ public sealed class DefinitionArtifactTests
             ("configuration-yaml", "service.yaml")
         })
         {
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, artifactId, answers);
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, artifactId, answers);
             await Assert.That(result.Succeeded).IsTrue();
             byte[] expected = File.ReadAllBytes(Path.Combine(sample, "expected", expectedFile));
             await Assert.That(result.Artifact!.Bytes.Span.SequenceEqual(expected)).IsTrue();
-            await Assert.That(result.Artifact.DefinitionDigest).IsEqualTo(definition.Digest);
+            await Assert.That(result.Artifact.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(result.Artifact.Bytes.Span));
             await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
         }
     }
@@ -336,11 +342,11 @@ public sealed class DefinitionArtifactTests
     public async Task NeutralProjectionProducesPinnedJsonBytesAndInputRevision()
     {
         Definition definition = DefinitionFixture.Parse();
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config", DefinitionFixture.Answers());
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", DefinitionFixture.Answers());
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo("""{"name":"sample"}""");
         await Assert.That(result.Artifact.InputRevision).IsEqualTo(7L);
-        await Assert.That(result.Artifact.DefinitionDigest).IsEqualTo(definition.Digest);
+        await Assert.That(result.Artifact.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(result.Artifact.Bytes.Span));
         await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
     }
 
@@ -348,10 +354,10 @@ public sealed class DefinitionArtifactTests
     public async Task MissingRequiredFieldsRemainVisibleAndCannotRender()
     {
         Definition definition = DefinitionFixture.Parse();
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("{}"));
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("{}"));
         await Assert.That(validation.IsReady).IsFalse();
         await Assert.That(validation.Fields.Single().HasError).IsTrue();
-        await Assert.That(DefinitionArtifactComposer.Compose(definition, "config", DefinitionFixture.Answers("{}")).Artifact)
+        await Assert.That(DefinitionArtifactComposer.Compose(definition.Preparation, "config", DefinitionFixture.Answers("{}")).Artifact)
             .IsNull();
     }
 
@@ -368,7 +374,7 @@ public sealed class DefinitionArtifactTests
             Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json
                 .Replace("\"format\":\"json\"", $"\"format\":\"{format}\"", StringComparison.Ordinal)
                 .Replace("\"name\":{\"op\"", "\"NAME\":{\"op\"", StringComparison.Ordinal));
-            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config",
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
                 DefinitionFixture.Answers("""{"service.name":"line # text"}"""));
             await Assert.That(result.Succeeded).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo(expected);

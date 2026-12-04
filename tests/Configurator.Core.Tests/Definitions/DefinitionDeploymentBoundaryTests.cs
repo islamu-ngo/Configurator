@@ -28,12 +28,12 @@ public sealed class DefinitionDeploymentBoundaryTests
         });
         var shared = new JsonObject { [leaf] = "synthetic-public" };
         AnswerSnapshot answers = Snapshot(new JsonObject { ["scope"] = "dashboard", ["shared"] = shared });
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, answers);
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Artifacts.Count).IsEqualTo(1);
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts[0].Bytes.Span))
             .IsEqualTo("{\"endpoint\":\"synthetic-public\"}");
-        await Assert.That(DefinitionValidator.Validate(definition, answers)
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, answers)
             .TryGetEffectiveValue(DefinitionPath.Parse("/shared/otherCredential"), out _)).IsFalse();
     }
 
@@ -56,7 +56,7 @@ public sealed class DefinitionDeploymentBoundaryTests
                  "item":{"op":"copy","reference":{"scope":"item","path":"/endpoint"}}}
                 """);
         });
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition,
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation,
             Snapshot(JsonNode.Parse("""{"scope":"dashboard","rows":[{"endpoint":"first"},{"endpoint":"second"}]}""")!.AsObject()));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts.Single().Bytes.Span))
@@ -80,7 +80,7 @@ public sealed class DefinitionDeploymentBoundaryTests
         {
             ["scope"] = "dashboard", ["endpoint"] = "synthetic-retained", ["enabled"] = active
         });
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, answers);
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, answers);
         await Assert.That(result.IsReady).IsEqualTo(!active);
         await Assert.That(result.Diagnostics.Any(item => item.FieldId == "peer" && item.Code == "value-required"))
             .IsEqualTo(active);
@@ -100,11 +100,11 @@ public sealed class DefinitionDeploymentBoundaryTests
             source["configuration"]!["else"] = JsonNode.Parse("""{"required":["localPeer"]}""");
         });
         var values = new JsonObject { ["scope"] = "dashboard", ["endpoint"] = endpoint };
-        DefinitionValidationResult missing = DefinitionValidator.Validate(definition, Snapshot(values));
+        DefinitionValidationResult missing = DefinitionValidator.Validate(definition.Preparation, Snapshot(values));
         await Assert.That(missing.IsReady).IsFalse();
         await Assert.That(missing.Diagnostics.Any(item => item.FieldId == peer && item.Code == "value-required")).IsTrue();
         values[peer] = "synthetic-peer";
-        await Assert.That(DefinitionValidator.Validate(definition, Snapshot(values)).IsReady).IsTrue();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, Snapshot(values)).IsReady).IsTrue();
     }
 
     [Test]
@@ -112,10 +112,10 @@ public sealed class DefinitionDeploymentBoundaryTests
     {
         Definition definition = DefinitionDeploymentScopeTests.Create();
         var values = new JsonObject { ["scope"] = "dashboard", ["endpoint"] = "synthetic", ["synthetic-unknown"] = "private" };
-        await Assert.That(DefinitionValidator.Validate(definition, Snapshot(values)).IsReady).IsFalse();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, Snapshot(values)).IsReady).IsFalse();
         values.Remove("synthetic-unknown");
         AnswerSnapshot omitted = new(2, Snapshot(values).Values, [DefinitionPath.Parse("/recipe")]);
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, omitted);
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, omitted);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
     }
@@ -150,7 +150,7 @@ public sealed class DefinitionDeploymentBoundaryTests
             source["outputs"]!["dashboard.json"]!["bindings"]!["/endpoint"]!["path"] = "/payload";
         });
         JsonObject values = new() { ["scope"] = "dashboard", ["payload"] = JsonNode.Parse(payload) };
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, Snapshot(values));
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, Snapshot(values));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts.Single().Bytes.Span))
             .IsEqualTo("{\"endpoint\":" + payload + "}");
@@ -172,12 +172,12 @@ public sealed class DefinitionDeploymentBoundaryTests
             source["outputs"]!["dashboard.json"]!["bindings"]!["/endpoint"]!["path"] = "/payload";
         });
         var values = new JsonObject { ["scope"] = "dashboard", ["payload"] = JsonNode.Parse("""{"kind":"local","path":"synthetic"}""") };
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, Snapshot(values));
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, Snapshot(values));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts.Single().Bytes.Span))
             .IsEqualTo("{\"endpoint\":{\"kind\":\"local\",\"path\":\"synthetic\"}}");
         values["payload"]!.AsObject().Remove("path");
-        await Assert.That(DefinitionValidator.Validate(definition, Snapshot(values)).IsReady).IsFalse();
+        await Assert.That(DefinitionValidator.Validate(definition.Preparation, Snapshot(values)).IsReady).IsFalse();
     }
 
     [Test]
@@ -201,7 +201,7 @@ public sealed class DefinitionDeploymentBoundaryTests
             ["scope"] = "dashboard", ["endpoint"] = "synthetic", ["mode"] = new JsonObject(),
             ["workerSecret"] = "synthetic-retained-admin"
         });
-        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition, answers);
+        using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Artifacts.Count).IsEqualTo(1);
         await Assert.That(Encoding.UTF8.GetString(result.Artifacts.Single().Bytes.Span))
@@ -212,7 +212,7 @@ public sealed class DefinitionDeploymentBoundaryTests
     public async Task InvalidSelectorDiagnosticsDoNotSerializeUnadmittedAnswerText()
     {
         Definition definition = DefinitionDeploymentScopeTests.Create();
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, Snapshot(new JsonObject
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, Snapshot(new JsonObject
         {
             ["scope"] = "synthetic-private-unadmitted-selection", ["endpoint"] = "synthetic"
         }));
@@ -241,7 +241,7 @@ public sealed class DefinitionDeploymentBoundaryTests
         AnswerSnapshot answers = Snapshot(JsonNode.Parse("""
             {"scope":"dashboard","shared":{"endpoint":"local","localPeer":"synthetic"}}
             """)!.AsObject());
-        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition, "dashboard", answers);
+        using DefinitionDraftArtifactResult draft = DefinitionDraftArtifactComposer.Compose(definition.Preparation, "dashboard", answers);
         await Assert.That(draft.Succeeded).IsTrue();
         await Assert.That(draft.IsDraft).IsTrue();
     }
@@ -267,11 +267,11 @@ public sealed class DefinitionDeploymentBoundaryTests
             {"scope":"dashboard","rows":[{"endpoint":"first","credential":"synthetic-first-row-admin"},
              {"endpoint":"second","credential":"synthetic-second-row-admin"}]}
             """)!.AsObject());
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, answers);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, answers);
         await Assert.That(validation.IsReady).IsTrue();
         await Assert.That(validation.TryGetEffectiveValue(DefinitionPath.Parse("/rows/0/credential"), out _)).IsFalse();
         await Assert.That(validation.TryGetEffectiveValue(DefinitionPath.Parse("/rows/1/credential"), out _)).IsFalse();
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition, answers);
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
         await Assert.That(bundle.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(bundle.Artifacts.Single().Bytes.Span))
             .IsEqualTo(selectedRow == 0 ? "{\"endpoint\":\"first\"}" : "{\"endpoint\":\"second\"}");

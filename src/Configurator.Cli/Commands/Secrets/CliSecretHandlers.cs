@@ -16,8 +16,8 @@ internal static class CliSecretHandlers
         Definition definition = await CliIoOperations.DefinitionAsync(invocation, command.Definition!, cancellationToken);
         AnswerSnapshot answers = await CliIoOperations.AnswersAsync(invocation, command.Input!, "0", cancellationToken);
         DefinitionPath path = DefinitionPath.Parse(command.Pointer!);
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, answers, cancellationToken);
-        DefinitionNode? node = DefinitionSecretOperations.Resolve(definition, answers.Omitted, validation, path, out DefinitionLocationSegment[] location);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, answers, cancellationToken);
+        DefinitionNode? node = DefinitionSecretOperations.Resolve(definition.Preparation, answers.Omitted, validation, path, out DefinitionLocationSegment[] location);
         if (node?.Secret is not { Acquisition: DefinitionSecretAcquisition.Local, Generation: not null } specification)
             return CliResults.Failure(CliExitCode.Blocked, "secret-operation-unavailable", "/input");
         bool derives = specification.Kind is DefinitionSecretKind.PasswordHash or DefinitionSecretKind.Digest;
@@ -71,8 +71,8 @@ internal static class CliSecretHandlers
                 || !DefinitionValidator.ValueValid(node, JsonSerializer.SerializeToElement(value)))
                 return CliResults.Failure(CliExitCode.Validation, "secret-generated-value-invalid", "/input");
             AnswerSnapshot updated = DefinitionSecretOperations.Replace(answers, validation, path, JsonSerializer.SerializeToElement(value));
-            DefinitionValidationResult updatedValidation = DefinitionValidator.Validate(definition, updated, cancellationToken);
-            FieldDefinition field = definition.Fields.Single(field => field.Name == path.Segments[0]);
+            DefinitionValidationResult updatedValidation = DefinitionValidator.Validate(definition.Preparation, updated, cancellationToken);
+            FieldDefinition field = definition.Preparation.Fields.Single(field => field.Name == path.Segments[0]);
             if (updatedValidation.Nodes.Any(state => state.FieldId == field.Id
                 && state.Location.Segments.SequenceEqual(location) && state.HasError))
                 return CliResults.Failure(CliExitCode.Validation, "secret-generated-value-invalid", "/input");

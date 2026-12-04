@@ -13,7 +13,7 @@ public sealed class DefinitionEditingTests
     [Arguments(true)]
     public async Task FactoryAdmitsRootPlacementAndRetiresPreviousBindings(bool variant)
     {
-        using var current = new DefinitionFormModel(Definition());
+        using var current = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         StringFieldViewModel text = (StringFieldViewModel)factory.Create(current).Single(field => field.Id == "text");
         using JsonDocument original = JsonDocument.Parse(Definition().CanonicalBytes);
@@ -24,7 +24,7 @@ public sealed class DefinitionEditingTests
              "identity":{"familyId":"198d708d-caba-4e48-a00d-b06242151620","revision":1},
              "project":{"id":"root-admission","name":"Root admission"},"applicationVersions":["1"],
              "configuration":{{{{schema}}}},"outputs":{"config.json":{"id":"config","format":"json"}}}
-            """)));
+            """)).Preparation);
         long revision = current.InputRevision;
         var root = (RootFieldViewModel)factory.Create(next).Single();
         await Assert.That(root.Editor is VariantFieldViewModel).IsEqualTo(variant);
@@ -38,7 +38,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task DocumentAdoptionRefreshesStableOrdinaryDesktopFields()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         StringFieldViewModel text = (StringFieldViewModel)factory.Create(form).Single(field => field.Id == "text");
         using var document = form.OpenDocument();
@@ -54,8 +54,8 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task WorkspaceLocalesRefreshActionsIndependentlyOfHostCulture()
     {
-        using var english = new DefinitionFormModel(Definition());
-        using var arabic = new DefinitionFormModel(Definition());
+        using var english = new DefinitionFormModel(Definition().Preparation);
+        using var arabic = new DefinitionFormModel(Definition().Preparation);
         using var englishFactory = new FormFieldFactory();
         using var arabicFactory = new FormFieldFactory();
         FieldViewModel first = englishFactory.Create(english)[0];
@@ -86,7 +86,7 @@ public sealed class DefinitionEditingTests
                    "mode":{"type":"boolean","enum":[true,false],"x-configurator":{"sensitivity":"public","detail":"basic"}}},
                  "additionalProperties":{"type":"integer","minimum":1,"x-configurator":{"sensitivity":"public","detail":"basic"}}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
-            """u8.ToArray()));
+            """u8.ToArray()).Preparation);
         using var factory = new FormFieldFactory();
         var map = (MapFieldViewModel)factory.Create(form).Single();
         form.SetValue(["mixed"], JsonSerializer.SerializeToElement(new { label = "ready" }));
@@ -150,7 +150,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task MapEntriesKeepLiteralIdentityAndSafeCorrectionFactsAcrossRemoval()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         var map = (MapFieldViewModel)factory.Create(form).Single(field => field.Id == "named");
         map.NewKey = new string('x', 65_537);
@@ -179,7 +179,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task ReselectingProviderKeepsValuesButSwitchingBranchRetiresOldEditors()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         var provider = (VariantFieldViewModel)factory.Create(form).Single(field => field.Id == "provider");
         provider.SelectedChoice = provider.Choices[0];
@@ -197,7 +197,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task NativeLabelsAndTypedValuesUseSharedLocaleAndRequiredFacts()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         IReadOnlyList<FieldViewModel> fields = factory.Create(form);
         var choice = (EnumFieldViewModel)fields.Single(field => field.Id == "choice");
@@ -224,7 +224,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task RepeatedDeliberateScalarEditStillRetiresPriorOperationAuthority()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         var text = (StringFieldViewModel)factory.Create(form).Single(field => field.Id == "text");
         text.Text = "same";
@@ -237,7 +237,7 @@ public sealed class DefinitionEditingTests
     [Test]
     public async Task RepeatedTypedChoiceIsIntentEvenWhenTheInitializedValueAlreadyMatches()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using var factory = new FormFieldFactory();
         var choice = (EnumFieldViewModel)factory.Create(form).Single(field => field.Id == "choice");
         long before = form.InputRevision;

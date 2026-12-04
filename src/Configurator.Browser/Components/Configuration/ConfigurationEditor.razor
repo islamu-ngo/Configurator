@@ -47,7 +47,7 @@ else
     @if (!_ready)
     {
         <WorkspaceStartupGate @ref="_startupGate" Locale="@_form.Locale" Stage="@StartupStage"
-                              Title="@_form.Definition.Title"
+                              Title="@Definition.Title"
                               StatusMessage="@UiFormat(_statusKey, _statusArguments)"
                               StatusCode="@_statusCode"
                               IsOffline="Offline.IsOffline" OfflineReady="Offline.OfflineReady"
@@ -71,7 +71,7 @@ else
             int totalAttention = summary.MissingRequired + summary.TotalInvalidCount;
             bool secretsUnlocked = actionForm.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled;
             bool importAvailable = ImportArtifacts.Length > 0; }
-        <WorkspaceHeader @ref="_workspaceHeader"
+        <WorkspaceHeader Title="@Definition.Title" @ref="_workspaceHeader"
                          Form="_form"
                          Locale="@_form.Locale"
                          ActiveStage="@ActiveHeaderStage"
@@ -345,7 +345,7 @@ else
                                          Review='() => { if (IsCurrentView(actionForm, actionView)) SelectWorkflowStage(WorkspaceStage.Review); }'
                                          Prepare="draft => IsCurrentView(actionForm, actionView) ? PrepareAsync(draft) : Task.CompletedTask"
                                          Clear="() => IsCurrentView(actionForm, actionView) ? ClearAsync() : Task.CompletedTask">
-                <ConfigurationReview Definition="Definition" Form="_form" Validation="_validation" DiagnosticCodes="_diagnostics"
+                <ConfigurationReview Definition="Definition.Preparation" Form="_form" Validation="_validation" DiagnosticCodes="_diagnostics"
                                      InvalidFields="_form.InputDiagnostics" SecretsEnabled="@secretsUnlocked"
                                      CorrectField="diagnostic => IsCurrentView(actionForm, actionView) ? ChangeReviewFieldAsync(diagnostic) : Task.CompletedTask"
                                      EnableSecrets="() => IsCurrentView(actionForm, actionView) ? EnableSecretsAsync() : Task.CompletedTask" />
@@ -362,7 +362,7 @@ else
                 {
                     <div class="configuration-editor__artifact" @key="prepared">
                         <ConfigurationFiles @ref="prepared.View" Metadata="prepared.Metadata" Form="_form" Locale="@_form.Locale"
-                                            Destination="@Definition.Artifacts.Single(artifact => artifact.Id == prepared.Metadata.ArtifactId)"
+                                            Destination="@Definition.Preparation.Artifacts.Single(artifact => artifact.Id == prepared.Metadata.ArtifactId)"
                                             Revealed="@prepared.Revealed" StatusKey="@prepared.StatusKey" StatusCode="@prepared.StatusCode"
                                             Copy="() => IsCurrentView(actionForm, actionView) ? CopyAsync(prepared) : Task.CompletedTask"
                                             Download="() => IsCurrentView(actionForm, actionView) ? DownloadAsync(prepared) : Task.CompletedTask"
@@ -392,7 +392,7 @@ else
         </div>
         <WorkspaceStatusFooter Locale="@_form.Locale"
                                IsRtl="@(DisplayDirection == "rtl")"
-                               DeclaredOutputCount="@Definition.Artifacts.Count"
+                               DeclaredOutputCount="@Definition.Preparation.Artifacts.Count"
                                OpenTrustPrivacyRequested="() => IsCurrentView(actionForm, actionView) ? OpenWorkspaceUtilityAsync(WorkspaceUtilityKind.TrustPrivacy) : Task.CompletedTask" />
     </div>
     </CascadingValue>
@@ -402,7 +402,7 @@ else
 }
 
 @code {
-    private RenderFragment RenderInspectorDockPanel() => @<ConfigurationInspectorPane Form="_form!"
+    private RenderFragment RenderInspectorDockPanel() => @<ConfigurationInspectorPane Title="@Definition.Title" Form="_form!"
                                                                                       InspectedPath="@_inspectedPath"
                                                                                       ProjectionRevision="@(_form?.InputRevision ?? 0)"
                                                                                       Locale="@(_form?.Locale ?? "en")"
@@ -478,7 +478,7 @@ else
                                             Locale="@actionForm.Locale"
                                             WorkspaceLifetime="@_workspaceLifetime"
                                             SecretsUnlocked="@(actionForm.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled)"
-                                            DeclaredArtifactFileNames="@(Definition.Artifacts.Select(artifact => artifact.FileName).ToArray())"
+                                            DeclaredArtifactFileNames="@(Definition.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray())"
                                             ConsentChanged="args => IsCurrentView(actionForm, actionView) ? ConsentAsync(args) : Task.CompletedTask"
                                             RevokeRequested="() => IsCurrentView(actionForm, actionView) ? ConsentAsync(new ChangeEventArgs { Value = false }) : Task.CompletedTask" />
         }

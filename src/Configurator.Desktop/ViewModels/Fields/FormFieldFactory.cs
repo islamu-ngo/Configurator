@@ -20,7 +20,7 @@ public sealed class FormFieldFactory(
         if (form.Definition.Configuration is { } schema &&
             (schema.AdditionalProperties is not null || schema.Variants.Count > 0))
         {
-            var root = new RootFieldViewModel(schema, form.Definition.Title);
+            var root = new RootFieldViewModel(schema, PresentationStrings.Get("Configure", form.Locale));
             root.AttachRoot(form);
             root.Clipboard = clipboard;
             root.SecretGeneratorDialog = secretGeneratorDialog;

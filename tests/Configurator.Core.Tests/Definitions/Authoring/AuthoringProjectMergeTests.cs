@@ -28,13 +28,13 @@ public sealed class AuthoringProjectMergeTests
         root["configuration"]!["x-configurator"]!["propertyOrder"] = new JsonArray("ALPHA", "zebra");
         root["augment"] = JsonNode.Parse("""{"/ALPHA":{"title":"Field","x-configurator":{"tags":["ops"],"sensitivity":"sensitive"},"required":true}}""");
         var definition = Merge(root, Native, Env, Selection);
-        await Assert.That(definition.Configuration.Properties.Keys.ToHashSet().SetEquals(["ALPHA", "zebra"])).IsTrue();
-        await Assert.That(definition.Configuration.Keywords.GetProperty("x-configurator").GetProperty("propertyOrder")[0].GetString()).IsEqualTo("ALPHA");
-        var alpha = definition.Configuration.Properties["ALPHA"].Keywords;
+        await Assert.That(definition.Preparation.Configuration.Properties.Keys.ToHashSet().SetEquals(["ALPHA", "zebra"])).IsTrue();
+        await Assert.That(definition.Preparation.Configuration.Keywords.GetProperty("x-configurator").GetProperty("propertyOrder")[0].GetString()).IsEqualTo("ALPHA");
+        var alpha = definition.Preparation.Configuration.Properties["ALPHA"].Keywords;
         await Assert.That(alpha.GetProperty("x-configurator").GetProperty("tags")[0].GetString()).IsEqualTo("ops");
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/properties/ALPHA", out var span)).IsTrue();
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/properties/ALPHA", out var span)).IsTrue();
         await Assert.That((span.DocumentIndex, span.StartLine)).IsEqualTo((2, 2));
-        await Assert.That(definition.SourceMap.TryGetSpan("/configuration/properties/zebra", out span)).IsTrue();
+        await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/properties/zebra", out span)).IsTrue();
         await Assert.That(span.DocumentIndex).IsEqualTo(1);
         await Assert.That(definition.Document.TryGetProperty("augment", out _)).IsFalse();
     }
@@ -114,7 +114,7 @@ public sealed class AuthoringProjectMergeTests
             Discover(1, AuthoringProjectKind.Yaml, fragment, budget)],
             [new(0, 0, 1, AuthoringProjectSelection.Default, new(0, 1, 1, 1, 2))]), budget, default);
         await Assert.That(actual.CanonicalBytes.Span.SequenceEqual(expected.CanonicalBytes.Span)).IsTrue();
-        await Assert.That(actual.SourceMap.TryGetSpan("/configuration/properties/zebra", out var span)).IsTrue();
+        await Assert.That(actual.Preparation.SourceMap.TryGetSpan("/configuration/properties/zebra", out var span)).IsTrue();
         await Assert.That(span.DocumentIndex).IsEqualTo(1);
     }
 

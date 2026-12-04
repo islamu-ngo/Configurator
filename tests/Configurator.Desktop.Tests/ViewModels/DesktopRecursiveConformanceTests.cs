@@ -19,7 +19,7 @@ public sealed class DesktopRecursiveConformanceTests
             .GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
         source.CopyTo(bytes);
-        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()));
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
         using var factory = new FormFieldFactory();
         IReadOnlyList<FieldViewModel> controls = factory.Create(form);
         await Assert.That(controls.Count).IsEqualTo(1);

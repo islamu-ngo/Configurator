@@ -13,7 +13,7 @@ public sealed class DefinitionScalarAliasImportTests
         Definition definition = Build();
         foreach (string input in new[] { """{"first":"hello","second":"hello"}""", "{}" })
         {
-            using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
+            using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
             DefinitionImportResult result = assessment.AssessAutofill(Empty());
             await Assert.That(result.Succeeded).IsTrue().Because(result.Code);
             if (input == "{}")
@@ -36,7 +36,7 @@ public sealed class DefinitionScalarAliasImportTests
             """{"first":"synthetic-first"}""", """{"second":"synthetic-second"}"""
         })
         {
-            using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
+            using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
             DefinitionImportResult result = assessment.AssessAutofill(Empty());
             await Assert.That(result.Succeeded).IsFalse();
             await Assert.That(result.Answers).IsNull();
@@ -58,7 +58,7 @@ public sealed class DefinitionScalarAliasImportTests
             source["configuration"]!["properties"]!["service.name"] = JsonNode.Parse("""{"type":"integer"}""");
             source["outputs"]!["aliases.env"]!["environmentDialect"] = dialect;
             Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-            using DefinitionImportAssessment assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
+            using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, "aliases", Encoding.UTF8.GetBytes(input));
             DefinitionImportResult result = assessment.AssessAutofill(Empty());
             await Assert.That(result.Succeeded).IsTrue().Because(result.Code);
             await Assert.That(result.Answers!.Values["service.name"].GetInt32()).IsEqualTo(7);
@@ -80,12 +80,12 @@ public sealed class DefinitionScalarAliasImportTests
         members["second"]!["when"] = condition.DeepClone();
         var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(true) });
         Definition matching = DefinitionFixture.Parse(source.ToJsonString());
-        using DefinitionImportAssessment assessment = DefinitionImport.Inspect(matching, "aliases",
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(matching, "aliases",
             """{"first":"hello","second":"hello"}"""u8.ToArray(), context: context);
         await Assert.That(assessment.AssessAutofill(context).Succeeded).IsTrue();
         members["second"]!["when"] = new JsonObject { ["op"] = "all", ["operands"] = new JsonArray(condition.DeepClone()) };
         Definition different = DefinitionFixture.Parse(source.ToJsonString());
-        await Assert.That(DefinitionImport.GetCapability(different, "aliases", context).StrictAutofillSupported).IsFalse();
+        await Assert.That(DefinitionImport.GetCapability(different.Preparation, "aliases", context).StrictAutofillSupported).IsFalse();
     }
 
     [Test]
@@ -104,7 +104,7 @@ public sealed class DefinitionScalarAliasImportTests
         members["nested"]!["members"]!["second"] = second;
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(true) });
-        await Assert.That(DefinitionImport.GetCapability(definition, "aliases", context).StrictAutofillSupported).IsFalse();
+        await Assert.That(DefinitionImport.GetCapability(definition.Preparation, "aliases", context).StrictAutofillSupported).IsFalse();
     }
 
     private static Definition Build() => DefinitionFixture.Parse(Source("json").ToJsonString());

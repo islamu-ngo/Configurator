@@ -48,7 +48,7 @@ public sealed class DefinitionConstraintTests
         answers["service.name"] = "sample";
 
         DefinitionValidationResult result = DefinitionValidator.Validate(
-            DefinitionFixture.Parse(source.ToJsonString()), DefinitionFixture.Answers(answers.ToJsonString()));
+            DefinitionFixture.Parse(source.ToJsonString()).Preparation, DefinitionFixture.Answers(answers.ToJsonString()));
 
         await Assert.That(result.IsReady).IsEqualTo(ready);
         await Assert.That(result.Diagnostics.Count(item => item.Code == "constraint-failed")).IsEqualTo(ready ? 0 : 1);
@@ -65,9 +65,9 @@ public sealed class DefinitionConstraintTests
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
         AnswerSnapshot answers = DefinitionFixture.Answers();
 
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, answers);
-        DefinitionArtifactResult preparation = DefinitionArtifactComposer.Compose(definition, "config", answers);
-        DefinitionImportResult import = DefinitionImport.Assess(definition, "config",
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, answers);
+        DefinitionArtifactResult preparation = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
+        DefinitionImportResult import = DefinitionImport.Assess(definition.Preparation, "config",
             """{"name":"sample"}"""u8.ToArray(), DefinitionFixture.Answers("{}"));
 
         await Assert.That(validation.IsReady).IsTrue();
@@ -92,7 +92,7 @@ public sealed class DefinitionConstraintTests
             """);
 
         DefinitionValidationResult result = DefinitionValidator.ValidateDraft(
-            DefinitionFixture.Parse(source.ToJsonString()), DefinitionFixture.Answers());
+            DefinitionFixture.Parse(source.ToJsonString()).Preparation, DefinitionFixture.Answers());
 
         await Assert.That(result.HasUndecidedDependencies).IsTrue();
         await Assert.That(result.Diagnostics.Any(item => item.Code == "constraint-failed")).IsFalse();
@@ -113,7 +113,7 @@ public sealed class DefinitionConstraintTests
             """);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":"sample","tls":{"enabled":false}}"""));
 
         await Assert.That(result.Diagnostics.Count(item => item.Code == "constraint-failed")).IsEqualTo(2);
@@ -188,7 +188,7 @@ public sealed class DefinitionConstraintTests
             """);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionFixture.Answers(
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers(
             """{"service.name":"sample","routes":{"synthetic/map/key":{"available":false}}}"""));
 
         DefinitionDiagnostic diagnostic = result.Diagnostics.Single();
@@ -224,7 +224,7 @@ public sealed class DefinitionConstraintTests
             """);
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
 
-        DefinitionValidationResult result = DefinitionValidator.Validate(definition, DefinitionFixture.Answers(supplied));
+        DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers(supplied));
 
         await Assert.That(result.IsReady).IsEqualTo(ready);
         if (!ready)

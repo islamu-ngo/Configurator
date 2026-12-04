@@ -11,7 +11,7 @@ public sealed class DefinitionFormPerformanceInvariantTests
     public async Task OptionalMissingComputesExactCountWithoutMaterializingDiscoveryEntries()
     {
         Definition definition = CreateMixedRequiredOptionalDefinition(requiredCount: 12, optionalCount: 150);
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
 
         DefinitionFormProjection projection = form.Projection;
         await Assert.That(projection.ProgressSummary.OptionalMissing).IsEqualTo(150);
@@ -32,7 +32,7 @@ public sealed class DefinitionFormPerformanceInvariantTests
     public async Task FieldStatesByIdProvidesCachedOrdinalLookupForAllRootFields()
     {
         Definition definition = CreateMixedRequiredOptionalDefinition(requiredCount: 5, optionalCount: 25);
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
 
         DefinitionFormProjection projection = form.Projection;
         IReadOnlyDictionary<string, FieldState> first = projection.FieldStatesById;

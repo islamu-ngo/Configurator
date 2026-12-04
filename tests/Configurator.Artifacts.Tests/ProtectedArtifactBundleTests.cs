@@ -432,7 +432,7 @@ public sealed class ProtectedArtifactBundleTests
         using var document = System.Text.Json.JsonDocument.Parse("""{"service.name":"sample"}""");
         var answers = new AnswerSnapshot(inputRevision, document.RootElement.EnumerateObject()
             .ToDictionary(item => item.Name, item => item.Value.Clone()));
-        return definition.Artifacts.Take(2).Select(item => DefinitionArtifactComposer.Compose(definition, item.Id, answers).Artifact!).ToArray();
+        return DefinitionBundleComposer.Compose(definition.Preparation, definition.Preparation.Artifacts.Take(2).Select(item => item.Id), answers).Artifacts.ToArray();
     }
 
     private sealed class ControlledWriter : IProtectedArtifactWriter

@@ -19,7 +19,7 @@ public sealed class RetainedProfileRetirementTests
         Definition definition = Definition();
         using UnlockedProfile original = Profile(definition);
         using var oldInput = new ProfileCompositionInput(original, definition, Answers("{}"));
-        ProfileArtifactResult prepared = ProfileArtifactComposer.Compose(oldInput, definition.Artifacts[0].Id);
+        ProfileArtifactResult prepared = ProfileArtifactComposer.Compose(oldInput, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? oldOutput = prepared.Artifact;
         await Assert.That(prepared.Succeeded).IsTrue();
 
@@ -27,7 +27,7 @@ public sealed class RetainedProfileRetirementTests
             original, [DefinitionPath.Parse("/first/nested")]);
 
         await Assert.That(() => ProfilePayloadCodec.InspectAnswers(original)).Throws<ObjectDisposedException>();
-        await Assert.That(() => ProfileArtifactComposer.Compose(oldInput, definition.Artifacts[0].Id))
+        await Assert.That(() => ProfileArtifactComposer.Compose(oldInput, definition.Preparation.Artifacts[0].Id))
             .Throws<ObjectDisposedException>();
         await Assert.That(async () => await oldOutput!.WriteToNativeSaveAsync((_, _) => ValueTask.CompletedTask))
             .Throws<ObjectDisposedException>();
@@ -43,7 +43,7 @@ public sealed class RetainedProfileRetirementTests
         using UnlockedProfile successor = ProfilePayloadCodec.RetireRetainedFields(
             original, [DefinitionPath.Parse("/first")]);
         using var invalid = new ProfileCompositionInput(successor, definition, Answers("""{"first":42}"""));
-        ProfileArtifactResult rejected = ProfileArtifactComposer.Compose(invalid, definition.Artifacts[0].Id);
+        ProfileArtifactResult rejected = ProfileArtifactComposer.Compose(invalid, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? rejectedOutput = rejected.Artifact;
         await Assert.That(rejected.Succeeded).IsFalse();
         using var cleared = new ProfileCompositionInput(successor, definition, Answers("{}"));
@@ -82,7 +82,7 @@ public sealed class RetainedProfileRetirementTests
             await Assert.That(Retire).Throws<ArgumentNullException>();
         else
             await Assert.That(Retire).Throws<ProfileException>();
-        await Assert.That(() => ProfileArtifactComposer.Compose(oldInput, definition.Artifacts[0].Id))
+        await Assert.That(() => ProfileArtifactComposer.Compose(oldInput, definition.Preparation.Artifacts[0].Id))
             .Throws<ObjectDisposedException>();
         await Assert.That(() => ProfilePayloadCodec.InspectAnswers(original)).Throws<ObjectDisposedException>();
     }
@@ -199,7 +199,7 @@ public sealed class RetainedProfileRetirementTests
 
     private static async Task<string> Compose(ProfileCompositionInput input, Definition definition)
     {
-        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Artifacts[0].Id);
+        ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
         string delivered = "";

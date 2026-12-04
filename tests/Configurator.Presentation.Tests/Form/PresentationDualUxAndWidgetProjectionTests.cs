@@ -9,7 +9,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
     [Test]
     public async Task DualUxNamingAndWorkstream1MetadataProjectWithoutMaterializingDefaultText()
     {
-        using var form = new DefinitionFormModel(RichMetadataDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(RichMetadataDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
 
         DefinitionEditorPresentation? script = form.GetEditorPresentation(["customScript"]);
         await Assert.That(script).IsNotNull();
@@ -138,7 +138,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
         // End-to-end DefinitionFormModel projection check for EN & AR.
         foreach ((int fields, int sections, string expectedEn, string expectedAr) in directMatrix.Where(c => c.Fields <= 11 && c.Sections <= 3))
         {
-            using var form = new DefinitionFormModel(BuildControllerDefinition(fields, sections), DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(BuildControllerDefinition(fields, sections).Preparation, DefinitionSessionPrivacy.NativeComplete);
             form.SelectLocale("en");
             await Assert.That(form.GetEditorPresentation(["controller"])!.ControllerImpactSummary).IsEqualTo(expectedEn);
 
@@ -150,7 +150,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
     [Test]
     public async Task ErrorInCollapsedGroupAutoExpandsGroupWithoutHidingErrors()
     {
-        using var form = new DefinitionFormModel(RichMetadataDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(RichMetadataDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
 
         DefinitionFormSection security = form.Projection.Sections.Single(section => section.Id == "security");
         DefinitionFormSectionGroup collapsedHealthy = security.Groups.Single(group => group.Id == "healthy-collapsed");
@@ -175,7 +175,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
     [Test]
     public async Task DiscoveryAndEditorEnforceBrowserNoSecretsAndExcludePrivateValuesFromSearch()
     {
-        using var form = new DefinitionFormModel(RichMetadataDefinition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(RichMetadataDefinition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
 
         await Assert.That(form.CanEdit(["secretToken"])).IsFalse();
         await Assert.That(form.EditValue(["secretToken"], "blocked-without-consent")).IsFalse();
@@ -203,7 +203,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
     [Test]
     public async Task DiscoveryFilterAndWorkspaceCommandsOperateStrictlyOverMetadata()
     {
-        using var form = new DefinitionFormModel(RichMetadataDefinition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(RichMetadataDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["tlsEnabled"], "true");
         form.EditValue(["optionalBroken"], "-10");
 
@@ -229,7 +229,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
     [Test]
     public async Task FocusEditorExpandsObstructingGroupAndRejectsStaleCorrectionRevisions()
     {
-        using var form = new DefinitionFormModel(RichMetadataDefinition(), DefinitionSessionPrivacy.NativeComplete);
+        using var form = new DefinitionFormModel(RichMetadataDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
         form.EditValue(["tlsEnabled"], "true");
 
         DefinitionFormSection security = form.Projection.Sections.Single(section => section.Id == "security");

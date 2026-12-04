@@ -21,11 +21,7 @@ bounded runtime definitions or throws `DefinitionException` with a value-free
 or runtime-schema runtime with no fallback. Admission snapshots data and owns
 canonical bytes; digest is computed, never supplied within the definition.
 
-`Definition` exposes `FamilyId`, `Revision`, `Digest`, `CanonicalBytes`,
-`Configuration`, `RequiredCapabilities`, `Title`, `Publisher`, `ApplicationId`,
-`ApplicationVersions`, `EntryPoints`, `Locales`, `Fields`, `Artifacts` and optional
-`Presentation`, `Deployment` and immutable `SourceMap`. `Configuration` is the immutable recursive `DefinitionNode` tree.
-Fields are root presentation projections, not a second schema authority.
+`Definition` binds `FamilyId`, `Revision`, canonical bytes and digest to the project, application versions and entry points. `Definition.Preparation` is the admitted `PreparationDefinition`: configuration, fields, artifacts, output reach, localization, layout, deployment, source locations and derived capability requirements. Pass it to validation and complete/draft preparation. Fields project the immutable configuration tree; there is no second schema authority. A preparation model is not a distributable definition and cannot enter the registry, profile upgrade or Store. Output bytes have their own digest, not a release pin.
 
 The promoted [Core overview](CORE_DEFINITIONS.md) and
 [bounded conformance profile](DEFINITION_CONFORMANCE_PROFILE.md) complement this

@@ -205,8 +205,8 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         ["title"] = definition.Title,
         ["applicationVersions"] = Strings(definition.ApplicationVersions),
         ["entryPoints"] = Strings(definition.EntryPoints),
-        ["locales"] = Strings(definition.Locales),
-        ["outputNames"] = Strings(definition.Artifacts.Select(artifact => artifact.FileName)),
+        ["locales"] = Strings(definition.Preparation.Locales),
+        ["outputNames"] = Strings(definition.Preparation.Artifacts.Select(artifact => artifact.FileName)),
         ["snapshotPath"] = $"definitions/{id}/{definition.Revision}.json"
     };
 

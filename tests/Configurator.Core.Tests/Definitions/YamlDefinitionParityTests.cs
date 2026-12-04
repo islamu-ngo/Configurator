@@ -72,11 +72,11 @@ public sealed class YamlDefinitionParityTests
         Definition json = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source));
         Definition yaml = DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(source));
         await Assert.That(json.Digest).IsEqualTo(yaml.Digest);
-        await Assert.That(json.Configuration.Properties.Count).IsEqualTo(5);
-        await Assert.That(json.Configuration.Properties.ContainsKey("A")).IsTrue();
-        await Assert.That(json.Configuration.Properties.ContainsKey("a")).IsTrue();
-        await Assert.That(json.Configuration.Properties.ContainsKey("\u00e9")).IsTrue();
-        await Assert.That(json.Configuration.Properties.ContainsKey("e\u0301")).IsTrue();
+        await Assert.That(json.Preparation.Configuration.Properties.Count).IsEqualTo(5);
+        await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("A")).IsTrue();
+        await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("a")).IsTrue();
+        await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("\u00e9")).IsTrue();
+        await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("e\u0301")).IsTrue();
         string duplicate = source.Replace("\"a\":{\"type\":\"string\"}", "\"A\":{\"type\":\"string\"}", StringComparison.Ordinal);
         await Assert.That(() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(duplicate))).Throws<DefinitionException>();
         await Assert.That(() => DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(duplicate))).Throws<DefinitionException>();

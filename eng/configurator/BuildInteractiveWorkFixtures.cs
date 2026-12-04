@@ -178,7 +178,7 @@ internal static class InteractiveFixtures
         Definition admitted = DefinitionCodec.ParseJson(definition.CanonicalBytes);
         Require(admitted.Digest == definition.Digest);
         byte[] answerBytes = Bytes(answers);
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition, Snapshot(answerBytes));
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation, Snapshot(answerBytes));
         Require(validation.IsReady);
         Require(properties.Count == spec.RootEntries && SchemaNodes(schema) == spec.SchemaNodes);
         using JsonDocument answerDocument = JsonDocument.Parse(answerBytes);
@@ -187,7 +187,7 @@ internal static class InteractiveFixtures
         int collectionEntries = spec.Id == "large-map-list"
             ? answers["map"]!.AsObject().Count + answers["list"]!.AsArray().Count : 0;
         Require(collectionEntries == spec.CollectionEntries);
-        var localization = new DefinitionLocalization(definition);
+        var localization = definition.Preparation.Localization;
         Require(localization.Locales.SequenceEqual(ExpectedLocales)
             && localization.Direction("ar") == "rtl"
             && localization.Text("ar", "/configuration/title", null) == "\u0625\u0639\u062f\u0627\u062f \u062a\u0634\u062e\u064a\u0635\u064a");
@@ -203,16 +203,16 @@ internal static class InteractiveFixtures
             foreach (string key in invalid["settings"]!.AsObject().Select(pair => pair.Key).ToArray())
                 invalid["settings"]![key] = -1;
             byte[] invalidBytes = Bytes(invalid);
-            DefinitionValidationResult rejected = DefinitionValidator.Validate(definition, Snapshot(invalidBytes));
+            DefinitionValidationResult rejected = DefinitionValidator.Validate(definition.Preparation, Snapshot(invalidBytes));
             Require(!rejected.IsReady && rejected.Diagnostics.Count == 256
                 && rejected.Diagnostics.All(item => item.Code == "value-invalid")
                 && rejected.Diagnostics.Select(item => string.Join("/", item.RelativePath)).Distinct(StringComparer.Ordinal).Count() == 256);
-            using DefinitionBundleResult rejectedBundle = DefinitionBundleComposer.ComposeActive(definition, Snapshot(invalidBytes));
+            using DefinitionBundleResult rejectedBundle = DefinitionBundleComposer.ComposeActive(definition.Preparation, Snapshot(invalidBytes));
             Require(!rejectedBundle.Succeeded && rejectedBundle.Artifacts.Count == 0);
             files.Add("answers-invalid.json", invalidBytes);
         }
         byte[] expected = ExpectedOutput(spec.Id);
-        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition, Snapshot(answerBytes));
+        using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition.Preparation, Snapshot(answerBytes));
         Require(bundle.Succeeded && bundle.Artifacts.Count == spec.OutputCount);
         for (int index = 0; index < spec.OutputCount; index++)
         {
@@ -557,7 +557,7 @@ internal static class InteractiveFixtures
             parent[key] = parent[key]!.GetValueKind() == JsonValueKind.True
                 ? JsonValue.Create(false) : JsonValue.Create(8);
             using DefinitionBundleResult changedBundle = DefinitionBundleComposer.ComposeActive(
-                DefinitionSourceCodec.ParseJson(original.Files["source.json"]), Snapshot(Bytes(changed)));
+                DefinitionSourceCodec.ParseJson(original.Files["source.json"]).Preparation, Snapshot(Bytes(changed)));
             Require(changedBundle.Succeeded && changedBundle.Artifacts.Count == spec.OutputCount
                 && changedBundle.Artifacts.All(artifact => !artifact.Bytes.Span.SequenceEqual(ExpectedOutput(spec.Id))));
             if (spec.Id == "large-map-list") VerifyCollectionActions(original);
@@ -601,8 +601,8 @@ internal static class InteractiveFixtures
         Definition definition = DefinitionCodec.ParseJson(fixture.Files["definition.json"]);
         JsonObject external = JsonNode.Parse(fixture.Files["answers.json"])!.AsObject();
         external["provider"] = "external";
-        DefinitionValidationResult localResult = DefinitionValidator.Validate(definition, Snapshot(fixture.Files["answers.json"]));
-        DefinitionValidationResult externalResult = DefinitionValidator.Validate(definition, Snapshot(Bytes(external)));
+        DefinitionValidationResult localResult = DefinitionValidator.Validate(definition.Preparation, Snapshot(fixture.Files["answers.json"]));
+        DefinitionValidationResult externalResult = DefinitionValidator.Validate(definition.Preparation, Snapshot(Bytes(external)));
         Require(localResult.IsReady && externalResult.IsReady);
         Require(!localResult.Fields.Single(field => field.Id == "providerEndpoint").IsActive
             && externalResult.Fields.Single(field => field.Id == "providerEndpoint").IsActive);
@@ -631,7 +631,7 @@ internal static class InteractiveFixtures
 
         void Verify(int count)
         {
-            using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition, Snapshot(Bytes(answers)));
+            using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(definition.Preparation, Snapshot(Bytes(answers)));
             Require(bundle.Succeeded && bundle.Artifacts.Count == 1);
             using JsonDocument output = JsonDocument.Parse(bundle.Artifacts[0].Bytes);
             Require(output.RootElement.GetProperty("map").EnumerateObject().Count() == count

@@ -13,35 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 public sealed class BrowserDefinitionStoreTests
 {
     [Test]
-    public async Task ExploreRendersArabicReachAsTextBesideTheLiteralWireKey()
-    {
-        Definition definition = DefinitionSourceCodec.ParseJson("""
-            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
-             "identity":{"familyId":"5c11a8f3-8d95-4b23-b1dc-8e2f6308339d","revision":1},
-             "project":{"id":"browser.reach","name":"Browser reach"},"applicationVersions":["1"],
-             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
-               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
-               "service.name":{"type":"string","x-configurator":{"sensitivity":"public"}},
-               "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
-             "outputs":{"config.json":{"id":"config","format":"json","projection":{"op":"object","members":{
-               "enabled":{"op":"copy","reference":{"scope":"root","path":"/enabled"}},
-               "name":{"op":"copy","reference":{"scope":"root","path":"/service.name"},
-                 "when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}}}}}}
-            """u8.ToArray());
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([definition]));
-        var component = context.Render<Pages.Explore>(parameters => parameters
-            .Add(page => page.FamilyId, definition.FamilyId.ToString("D"))
-            .AddCascadingValue(("ar", "rtl")));
-
-        await Assert.That(component.Find("[data-explore-field='enabled']").TextContent).Contains("يصل إلى المخرجات دائمًا");
-        await Assert.That(component.Find("[data-explore-field='service.name']").TextContent).Contains("يصل إلى المخرجات بشروط");
-        await Assert.That(component.Find("[data-explore-field='notes']").TextContent).Contains("لا يصل إلى المخرجات");
-        await Assert.That(component.Find(".explore-page").GetAttribute("dir")).IsEqualTo("rtl");
-        await Assert.That(component.Find("[data-explore-field='service.name'] bdi[dir=ltr] code").TextContent).IsEqualTo("service.name");
-        await Assert.That(component.FindAll("[data-explore-field] [tabindex]")).IsEmpty();
-    }
-
-    [Test]
     public async Task IndexParserFailuresMapToValueSafeLaunchExceptionsWithoutEcho()
     {
         using var context = new BunitContext();
@@ -276,6 +247,35 @@ public sealed class BrowserDefinitionStoreTests
     }
 
     [Test]
+    public async Task ExploreRendersArabicReachAsTextBesideTheLiteralWireKey()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"5c11a8f3-8d95-4b23-b1dc-8e2f6308339d","revision":1},
+             "project":{"id":"browser.reach","name":"Browser reach"},"applicationVersions":["1"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
+               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
+               "service.name":{"type":"string","x-configurator":{"sensitivity":"public"}},
+               "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
+             "outputs":{"config.json":{"id":"config","format":"json","projection":{"op":"object","members":{
+               "enabled":{"op":"copy","reference":{"scope":"root","path":"/enabled"}},
+               "name":{"op":"copy","reference":{"scope":"root","path":"/service.name"},
+                 "when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}}}}}}
+            """u8.ToArray());
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([definition]));
+        var component = context.Render<Pages.Explore>(parameters => parameters
+            .Add(page => page.FamilyId, definition.FamilyId.ToString("D"))
+            .AddCascadingValue(("ar", "rtl")));
+
+        await Assert.That(component.Find("[data-explore-field='enabled']").TextContent).Contains("يصل إلى المخرجات دائمًا");
+        await Assert.That(component.Find("[data-explore-field='service.name']").TextContent).Contains("يصل إلى المخرجات بشروط");
+        await Assert.That(component.Find("[data-explore-field='notes']").TextContent).Contains("لا يصل إلى المخرجات");
+        await Assert.That(component.Find(".explore-page").GetAttribute("dir")).IsEqualTo("rtl");
+        await Assert.That(component.Find("[data-explore-field='service.name'] bdi[dir=ltr] code").TextContent).IsEqualTo("service.name");
+        await Assert.That(component.FindAll("[data-explore-field] [tabindex]")).IsEmpty();
+    }
+
+    [Test]
     public async Task ExploreSupportsLiveFilterRequirementFilterSectionOutlineAndReset()
     {
         var registry = BrowserDefinitionRegistry.LoadBundled();
@@ -331,7 +331,7 @@ public sealed class BrowserDefinitionStoreTests
         var card = new StoreProjectCardViewModel(parsed[0]);
         await Assert.That(card.HasIcon).IsTrue();
         await Assert.That(card.IconBytes.Length).IsEqualTo(validPng.Length);
-        await Assert.That(card.OutputCount).IsEqualTo(BrowserFixture.Definition.Artifacts.Count);
+        await Assert.That(card.OutputCount).IsEqualTo(BrowserFixture.Definition.Preparation.Artifacts.Count);
         await Assert.That(card.LatestDigest).IsEqualTo(BrowserFixture.Definition.Digest.Value);
 
         var cardWithoutIcon = new StoreProjectCardViewModel(CreateProject("minimal-self-hosted", "Minimal self-hosted service", BrowserFixture.Definition));
@@ -496,8 +496,8 @@ public sealed class BrowserDefinitionStoreTests
                 ["title"] = definition.Title,
                 ["applicationVersions"] = new JsonArray(definition.ApplicationVersions.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
                 ["entryPoints"] = new JsonArray(definition.EntryPoints.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
-                ["locales"] = new JsonArray(definition.Locales.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
-                ["outputNames"] = new JsonArray(definition.Artifacts.Select(a => (JsonNode?)JsonValue.Create(a.FileName)).ToArray()),
+                ["locales"] = new JsonArray(definition.Preparation.Locales.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
+                ["outputNames"] = new JsonArray(definition.Preparation.Artifacts.Select(a => (JsonNode?)JsonValue.Create(a.FileName)).ToArray()),
                 ["snapshotPath"] = $"definitions/{projectId}/{definition.Revision}.json"
             })
         };
@@ -533,8 +533,8 @@ public sealed class BrowserDefinitionStoreTests
             Title = definition.Title,
             ApplicationVersions = definition.ApplicationVersions,
             EntryPoints = definition.EntryPoints,
-            Locales = definition.Locales,
-            OutputNames = definition.Artifacts.Select(artifact => artifact.FileName).ToArray(),
+            Locales = definition.Preparation.Locales,
+            OutputNames = definition.Preparation.Artifacts.Select(artifact => artifact.FileName).ToArray(),
             SnapshotPath = $"definitions/{definition.ApplicationId}/{definition.Revision}.json"
         };
 

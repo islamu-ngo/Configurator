@@ -16,11 +16,39 @@ public sealed partial class DefinitionFormModel
         get { lock (_gate) return _disposed ? null : _profileSession?.Projection; }
     }
 
+    /// <summary>Profile authority is minted from the selected release, not from preparation metadata.</summary>
+    public sealed class ProfileActions
+    {
+        private readonly DefinitionFormModel _form;
+        public ProfileActions(Definition target, DefinitionFormModel form)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            ArgumentNullException.ThrowIfNull(form);
+            if (!ReferenceEquals(target.Preparation, form.Definition)) throw new ArgumentException("profile-target-mismatch", nameof(target));
+            Target = target;
+            _form = form;
+        }
+        public Definition Target { get; }
+        public Task<bool> OpenAsync(Func<CancellationToken, Task<UnlockedProfile>> unlock, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(unlock);
+            return _form.OpenProfileAsync(async token =>
+            {
+                UnlockedProfile profile = await unlock(token).ConfigureAwait(false);
+                try { return new ProfileWorkspaceSession(profile, Target); }
+                catch { profile.Dispose(); throw; }
+            }, cancellationToken);
+        }
+        public bool AdoptBrowserProfile(long expectedRevision, Guid reference, ProfileProtectionMode mode,
+            JsonElement publicValues, IReadOnlyList<DefinitionPath> retainedPaths, Action retire, Action discardOutput) =>
+            _form.AdoptBrowserProfile(expectedRevision, reference, mode, publicValues, retainedPaths, retire, discardOutput);
+    }
+
     /// <summary>
     /// Transfers a native unlocked owner only when the captured form and input revision still apply.
     /// Browser retained custody belongs in its dedicated worker, even when ordinary secret entry is enabled.
     /// </summary>
-    public async Task<bool> OpenProfileAsync(Func<CancellationToken, Task<UnlockedProfile>> unlock,
+    private async Task<bool> OpenProfileAsync(Func<CancellationToken, Task<ProfileWorkspaceSession>> unlock,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(unlock);
@@ -34,16 +62,14 @@ public sealed partial class DefinitionFormModel
             generation = _importGeneration;
             revision = InputRevision;
         }
-        UnlockedProfile? profile = null;
         ProfileWorkspaceSession? candidate = null;
         try
         {
-            profile = await unlock(cancellationToken).ConfigureAwait(false);
+            candidate = await unlock(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             using (BeginMutation())
             {
                 if (!ImportIsCurrent(generation, revision, cancellationToken)) return false;
-                candidate = new(profile, Definition);
                 IReadOnlyDictionary<string, JsonElement> answers = candidate.OpeningAnswers();
                 RetireProfileSession();
                 _undoHistory.Clear();
@@ -58,7 +84,6 @@ public sealed partial class DefinitionFormModel
                 foreach (DefinitionFieldInput field in Fields) ClearRowIdentities([field.Definition.Id]);
                 _profileSession = candidate;
                 candidate = null;
-                profile = null;
                 CaptureWorkspaceBaseline();
                 OnInputChanged();
                 OnPropertyChanged(nameof(Profile));
@@ -69,7 +94,6 @@ public sealed partial class DefinitionFormModel
         finally
         {
             candidate?.Dispose();
-            profile?.Dispose();
         }
     }
 

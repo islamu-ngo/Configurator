@@ -194,7 +194,7 @@ internal sealed class TerminalImportOperation : IDisposable
 
     private bool IsCurrent(Attempt attempt) => !_disposed && ReferenceEquals(_active, attempt)
         && attempt.Generation == _generation && !attempt.Token.IsCancellationRequested
-        && attempt.InputRevision == _form.InputRevision && attempt.Definition.Digest == _form.Definition.Digest;
+        && attempt.InputRevision == _form.InputRevision && ReferenceEquals(attempt.Definition, _form.Definition);
 
     private bool TryDispatch(Action callback)
     {
@@ -227,7 +227,7 @@ internal sealed class TerminalImportOperation : IDisposable
 
     private sealed class Attempt
     {
-        internal Attempt(long generation, string artifactId, long revision, Definition definition, bool compare,
+        internal Attempt(long generation, string artifactId, long revision, PreparationDefinition definition, bool compare,
             bool adoption = false)
         {
             Generation = generation;
@@ -241,7 +241,7 @@ internal sealed class TerminalImportOperation : IDisposable
         internal long Generation { get; }
         internal string ArtifactId { get; }
         internal long InputRevision { get; }
-        internal Definition Definition { get; }
+        internal PreparationDefinition Definition { get; }
         internal bool Compare { get; }
         internal bool Adoption { get; }
         internal CancellationTokenSource Source { get; } = new();

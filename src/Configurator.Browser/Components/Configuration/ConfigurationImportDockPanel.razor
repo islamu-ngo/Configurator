@@ -71,8 +71,8 @@
     [Parameter] public EventCallback<InputFileChangeEventArgs> FileSelected { get; set; }
     [Parameter] public EventCallback CancelComparisonRequested { get; set; }
     [Parameter] public EventCallback ReviewConsentRequested { get; set; }
-    [Parameter] public EventCallback<DefinitionImportReport> AdoptComparisonRequested { get; set; }
-    [Parameter] public EventCallback<DefinitionImportReport> ClearComparisonRequested { get; set; }
+    [Parameter] public EventCallback<DefinitionImportFacts> AdoptComparisonRequested { get; set; }
+    [Parameter] public EventCallback<DefinitionImportFacts> ClearComparisonRequested { get; set; }
 
     public ElementReference? FileInputElement => _fileInput?.Element;
 

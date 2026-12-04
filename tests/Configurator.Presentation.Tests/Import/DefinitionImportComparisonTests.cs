@@ -11,7 +11,7 @@ public sealed class DefinitionImportComparisonTests
     [Arguments(true)]
     public async Task BrowserRequiresRawInputConsentBeforeReadingEvenForPublicDefinitions(bool malformed)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         int reads = 0;
         DefinitionImportResult result = await form.ImportAsync("config", _ =>
         {
@@ -33,7 +33,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task AutofillCannotEraseAnInvalidDraftEvenWhenRecoveredValueEqualsCommittedValue()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["count"], JsonSerializer.SerializeToElement(7));
         form.EditValue(["count"], "synthetic-invalid-draft");
         AnswerSnapshot original = form.Snapshot();
@@ -52,8 +52,8 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task CompareKeepsDirtyAnswersDraftsOriginsAndRevisionIndependentOfFileAssessment()
     {
-        using var empty = new DefinitionFormModel(Definition());
-        using var dirty = new DefinitionFormModel(Definition());
+        using var empty = new DefinitionFormModel(Definition().Preparation);
+        using var dirty = new DefinitionFormModel(Definition().Preparation);
         dirty.SetValue(["name"], JsonSerializer.SerializeToElement("synthetic-workspace-private"));
         dirty.SetValue(["count"], JsonSerializer.SerializeToElement(7));
         dirty.EditValue(["count"], "synthetic-invalid-draft");
@@ -94,7 +94,7 @@ public sealed class DefinitionImportComparisonTests
                  "options":{"op":"copy","reference":{"scope":"root","path":"/options"}}}}}}}
             """u8.ToArray());
 
-        using var form = new DefinitionFormModel(nested);
+        using var form = new DefinitionFormModel(nested.Preparation);
         form.SetValue(["options", "db", "host"], JsonSerializer.SerializeToElement("existing.example"));
 
         DefinitionImportComparisonResult compared = await form.CompareAsync(
@@ -145,7 +145,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task BrowserComparisonDeniesAcquisitionWithoutConsent()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         bool consumed = false;
         DefinitionImportComparisonResult result = await form.CompareAsync("config", _ =>
         {
@@ -166,7 +166,7 @@ public sealed class DefinitionImportComparisonTests
     [Arguments("cancel")]
     public async Task InvalidatingPendingReadPreventsLateComparisonPublicationAndClearsOwnedBytes(string action)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var cancellation = new CancellationTokenSource();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -197,7 +197,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task ReplacingComparisonKeepsOnlyLatestProposalAndAdoptsOnceDeliberately()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportComparisonResult> older = form.CompareAsync("config", _ =>
@@ -240,7 +240,7 @@ public sealed class DefinitionImportComparisonTests
     [Arguments(true, "cancel")]
     public async Task CooperativeSuspensionCannotPublishOrAdoptAfterInvalidation(bool adoption, string action)
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var cancellation = new CancellationTokenSource();
         if (adoption) await form.CompareAsync("config", ReadValid);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -280,7 +280,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task ImportedRowsAndMapEntriesExplainOnlySchemaWithoutSelectingCurrentEntities()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["rows"], JsonSerializer.SerializeToElement(new[]
         {
             new { count = 2 }, new { count = 1 }
@@ -316,7 +316,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task ComparisonReadFailureIsValueFreeAndRetainsNoProposal()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportComparisonResult result = await form.CompareAsync("config",
             _ => throw new IOException("synthetic-private-path"));
         await Assert.That(result.Succeeded).IsFalse();
@@ -341,7 +341,7 @@ public sealed class DefinitionImportComparisonTests
                 "projection":{"op":"copy","reference":{"scope":"root","path":""}}}}
             }
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         DefinitionImportComparisonResult compared = await form.CompareAsync("config", _ =>
             Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"known","private-entry":1}"""u8.ToArray()));
 
@@ -358,7 +358,7 @@ public sealed class DefinitionImportComparisonTests
     [Test]
     public async Task ComparisonRetainsActualPreparedOutputAndWorkspaceGeneration()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["count"], JsonSerializer.SerializeToElement(7));
         using var session = new PresentationSession(new WeakReferenceMessenger());
         if (!WorkspaceId.TryCreate("comparison", out WorkspaceId id))

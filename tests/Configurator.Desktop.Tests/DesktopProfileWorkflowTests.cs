@@ -155,8 +155,9 @@ public sealed class DesktopProfileWorkflowTests
         string replacementPassphrase = Guid.NewGuid().ToString("N");
         string answer = Guid.NewGuid().ToString("N");
         using var shell = DesktopTestContext.Root();
-        using var definition = SecretFieldViewModelTests.CreateForm();
-        shell.Loader.LoadDefinition(definition.Definition.CanonicalBytes);
+        var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var definition = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+        shell.Loader.LoadDefinition(packed.CanonicalBytes);
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement(answer));
         ProfileManagerViewModel profiles = shell.Profiles;
         profiles.Directory = directory;
@@ -284,12 +285,13 @@ public sealed class DesktopProfileWorkflowTests
             var observed = await DesktopHeadless.Session.Dispatch(async () =>
             {
                 using var shell = DesktopTestContext.Root();
-                using var source = SecretFieldViewModelTests.CreateForm();
+                var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
                 using var window = new MainWindow { DataContext = shell };
                 try
                 {
                     window.Show();
-                    if (!shell.Loader.LoadDefinition(source.Definition.CanonicalBytes))
+                    if (!shell.Loader.LoadDefinition(packed.CanonicalBytes))
                         throw new InvalidOperationException("The saved-profile fixture did not load.");
                     var form = shell.Workspace.Form!;
                     form.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement("synthetic-shortcut-token"));
@@ -336,8 +338,9 @@ public sealed class DesktopProfileWorkflowTests
             var result = await DesktopHeadless.Session.Dispatch(async () =>
             {
                 using var shell = DesktopTestContext.Root();
-                using var source = SecretFieldViewModelTests.CreateForm();
-                shell.Loader.LoadDefinition(source.Definition.CanonicalBytes);
+                var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+                shell.Loader.LoadDefinition(packed.CanonicalBytes);
                 shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
                     JsonSerializer.SerializeToElement("synthetic-profile-display-token"));
                 shell.Profiles.Directory = directory;
@@ -448,8 +451,8 @@ public sealed class DesktopProfileWorkflowTests
         using var shell = DesktopTestContext.Root();
         shell.Profiles.Directory = directory;
         shell.Profiles.ModeIndex = savedMode;
-        using var protectedSource = SecretFieldViewModelTests.CreateForm();
-        await Assert.That(shell.Loader.LoadDefinition(protectedSource.Definition.CanonicalBytes)).IsTrue();
+        var protectedSource = SecretFieldViewModelTests.CreateDefinition();
+        await Assert.That(shell.Loader.LoadDefinition(protectedSource.CanonicalBytes)).IsTrue();
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement("synthetic-protected-mode-fixture"));
         shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
@@ -531,17 +534,18 @@ public sealed class DesktopProfileWorkflowTests
             var observed = await DesktopHeadless.Session.Dispatch(async () =>
             {
                 using var shell = DesktopTestContext.Root(outputDirectory: directory);
-                using var source = SecretFieldViewModelTests.CreateForm();
-                if (!shell.Loader.LoadDefinition(source.Definition.CanonicalBytes))
+                var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+                if (!shell.Loader.LoadDefinition(packed.CanonicalBytes))
                     throw new InvalidOperationException("Could not admit the synthetic definition.");
                 source.SetValue(DefinitionPath.Parse("/password"),
                     JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N")));
-                byte[] payload = ProfilePayloadCodec.Serialize(source.Definition, source.Snapshot(),
+                byte[] payload = ProfilePayloadCodec.Serialize(packed, source.Snapshot(),
                     ProfileProtectionMode.ImportUpgradeOnly, Guid.NewGuid(), Guid.NewGuid(), "local", "synthetic");
                 bool admitted;
                 try
                 {
-                    admitted = await shell.Workspace.Form!.OpenProfileAsync(_ =>
+                    admitted = await shell.Workspace.Profiles!.OpenAsync(_ =>
                         Task.FromResult(ProfilePayloadCodec.Admit(payload)));
                 }
                 finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(payload); }
@@ -593,19 +597,20 @@ public sealed class DesktopProfileWorkflowTests
     public async Task ConfirmedRetirementCannotRestoreRetainedAuthorityThroughUndo()
     {
         using var shell = DesktopTestContext.Root();
-        using var source = SecretFieldViewModelTests.CreateForm();
-        shell.Loader.LoadDefinition(source.Definition.CanonicalBytes);
+        var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+        shell.Loader.LoadDefinition(packed.CanonicalBytes);
         string answer = Guid.NewGuid().ToString("N");
         source.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement(answer));
-        byte[] payload = ProfilePayloadCodec.Serialize(source.Definition, source.Snapshot(),
+        byte[] payload = ProfilePayloadCodec.Serialize(packed, source.Snapshot(),
             ProfileProtectionMode.ImportUpgradeOnly, Guid.NewGuid(), Guid.NewGuid(), "local", "synthetic");
         try
         {
-            bool admitted = await shell.Workspace.Form!.OpenProfileAsync(_ =>
+            bool admitted = await shell.Workspace.Profiles!.OpenAsync(_ =>
                 Task.FromResult(ProfilePayloadCodec.Admit(payload)));
             await Assert.That(admitted).IsTrue();
             await Assert.That(shell.Profiles.Replace(shell.Profiles.RetainedSlots.Single(), true)).IsTrue();
-            shell.Workspace.Form.Undo();
+            shell.Workspace.Form!.Undo();
             await Assert.That(shell.Profiles.RetainedSlots.Single().IsRetained).IsFalse();
             await Assert.That(shell.Workspace.Form.Snapshot().Values.ContainsKey("password")).IsFalse();
         }
@@ -618,8 +623,9 @@ public sealed class DesktopProfileWorkflowTests
         if (!OperatingSystem.IsLinux()) return;
         string directory = PrivateDirectory();
         using var shell = DesktopTestContext.Root();
-        using var source = SecretFieldViewModelTests.CreateForm();
-        shell.Loader.LoadDefinition(source.Definition.CanonicalBytes);
+        var packed = SecretFieldViewModelTests.CreateDefinition();
+        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+        shell.Loader.LoadDefinition(packed.CanonicalBytes);
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N")));
         shell.Profiles.Directory = directory;

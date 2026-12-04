@@ -184,7 +184,7 @@ public sealed class BrowserEventManifestWorkflowTests
     {
         Definition grafana = LoadRepositoryDefinition("examples/grafana-13.2.2/setup-definition.json");
         await Assert.That(grafana.FamilyId).IsEqualTo(GrafanaFamilyId);
-        await Assert.That(grafana.Deployment).IsNull();
+        await Assert.That(grafana.Preparation.Deployment).IsNull();
 
         await using var grafanaContext = BrowserFixture.Context(new BrowserDefinitionRegistry([grafana]));
         var grafanaLayout = BrowserFixture.RenderWorkspace(grafanaContext, grafana);

@@ -20,8 +20,8 @@ public static class ProfileUpgradePlanner
             .Where(field => field.Eligibility is not (ProfileCarryEligibility.Missing or ProfileCarryEligibility.Removed))
             .Select(field => DefinitionPath.Parse(field.FieldPath))
             .Where(path => path.Segments.Count == 1 &&
-                source.Configuration.Properties.TryGetValue(path.Segments[0], out DefinitionNode? node) &&
-                (DefinitionSensitivityPolicy.SensitivityOf(source.Configuration) != FieldSensitivity.Public ||
+                source.Preparation.Configuration.Properties.TryGetValue(path.Segments[0], out DefinitionNode? node) &&
+                (DefinitionSensitivityPolicy.SensitivityOf(source.Preparation.Configuration) != FieldSensitivity.Public ||
                     FieldDefinition.EffectiveSensitivity(node) != FieldSensitivity.Public))
             .ToArray());
     }
@@ -70,7 +70,7 @@ public static class ProfileUpgradePlanner
         ArgumentNullException.ThrowIfNull(target);
         CheckIdentity(baseline, source, target);
         return new(source is not null, source is null ? [] : DefinitionSchemaDiff.Compare(source, target),
-            target.Configuration.Properties.Keys.Select(name => new ProfileDeltaSummary("/" + DefinitionSchemaDiff.Escape(name),
+            target.Preparation.Configuration.Properties.Keys.Select(name => new ProfileDeltaSummary("/" + DefinitionSchemaDiff.Escape(name),
                 ProfileCarryEligibility.RevalidationRequired)));
     }
 
@@ -81,22 +81,22 @@ public static class ProfileUpgradePlanner
         CheckIdentity(before, source, target);
         CheckIdentity(after, target, target);
         var fields = new List<ProfileDeltaSummary>();
-        foreach (string name in (source?.Configuration.Properties.Keys ?? []).Union(target.Configuration.Properties.Keys, StringComparer.Ordinal)
+        foreach (string name in (source?.Preparation.Configuration.Properties.Keys ?? []).Union(target.Preparation.Configuration.Properties.Keys, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal))
         {
             string path = "/" + DefinitionSchemaDiff.Escape(name);
             ProfileComparisonResult comparison = ProfileComparisonResult.Unavailable;
-            if (target.Configuration.Properties.TryGetValue(name, out DefinitionNode? right))
+            if (target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? right))
             {
-                DefinitionNode? left = source?.Configuration.Properties.GetValueOrDefault(name);
+                DefinitionNode? left = source?.Preparation.Configuration.Properties.GetValueOrDefault(name);
                 bool oldPublic = left is not null && source is not null
-                    ? FieldDefinition.EffectiveSensitivity(left, DefinitionSensitivityPolicy.SensitivityOf(source.Configuration)) == FieldSensitivity.Public
+                    ? FieldDefinition.EffectiveSensitivity(left, DefinitionSensitivityPolicy.SensitivityOf(source.Preparation.Configuration)) == FieldSensitivity.Public
                     : before.Structure.GetProperty("public").GetBoolean() &&
                         before.Structure.TryGetProperty("properties", out JsonElement properties) &&
                         properties.TryGetProperty(name, out JsonElement property) && property.GetProperty("public").GetBoolean() &&
                         property.GetProperty("type").GetString() is not ("object" or "array");
                 if (oldPublic &&
-                    FieldDefinition.EffectiveSensitivity(right, DefinitionSensitivityPolicy.SensitivityOf(target.Configuration)) == FieldSensitivity.Public &&
+                    FieldDefinition.EffectiveSensitivity(right, DefinitionSensitivityPolicy.SensitivityOf(target.Preparation.Configuration)) == FieldSensitivity.Public &&
                     (left is null || CompleteProjection(left)) && CompleteProjection(right) &&
                     before.PublicValues.TryGetProperty(name, out JsonElement oldValue) &&
                     after.PublicValues.TryGetProperty(name, out JsonElement newValue))
@@ -115,30 +115,30 @@ public static class ProfileUpgradePlanner
     private static ProfileUpgradePlan Evaluate(Definition source, Definition target, DefinitionEvaluationInput answers,
         IReadOnlyList<DefinitionSchemaDelta> deltas, bool scoped = false, CancellationToken cancellationToken = default)
     {
-        DefinitionValidationResult validation = DefinitionValidator.Validate(target, answers, cancellationToken);
+        DefinitionValidationResult validation = DefinitionValidator.Validate(target.Preparation, answers, cancellationToken);
         var fields = new List<ProfileDeltaSummary>();
-        foreach (string name in source.Configuration.Properties.Keys.Union(target.Configuration.Properties.Keys, StringComparer.Ordinal)
+        foreach (string name in source.Preparation.Configuration.Properties.Keys.Union(target.Preparation.Configuration.Properties.Keys, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal))
         {
             string path = "/" + DefinitionSchemaDiff.Escape(name);
             ProfileCarryEligibility eligibility;
-            if (!target.Configuration.Properties.TryGetValue(name, out DefinitionNode? node)) eligibility = ProfileCarryEligibility.Removed;
+            if (!target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? node)) eligibility = ProfileCarryEligibility.Removed;
             else if (!answers.Values.TryGetValue(name, out JsonElement value)) eligibility = ProfileCarryEligibility.Missing;
-            else if (!source.Configuration.Properties.TryGetValue(name, out DefinitionNode? oldNode))
+            else if (!source.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? oldNode))
                 eligibility = ProfileCarryEligibility.RevalidationRequired;
-            else if (FieldDefinition.EffectiveSensitivity(oldNode, DefinitionSensitivityPolicy.SensitivityOf(source.Configuration)) !=
-                FieldDefinition.EffectiveSensitivity(node, DefinitionSensitivityPolicy.SensitivityOf(target.Configuration)))
+            else if (FieldDefinition.EffectiveSensitivity(oldNode, DefinitionSensitivityPolicy.SensitivityOf(source.Preparation.Configuration)) !=
+                FieldDefinition.EffectiveSensitivity(node, DefinitionSensitivityPolicy.SensitivityOf(target.Preparation.Configuration)))
                 eligibility = ProfileCarryEligibility.ReplacementRequired;
-            else if ((FieldDefinition.EffectiveSensitivity(oldNode, DefinitionSensitivityPolicy.SensitivityOf(source.Configuration)) ==
+            else if ((FieldDefinition.EffectiveSensitivity(oldNode, DefinitionSensitivityPolicy.SensitivityOf(source.Preparation.Configuration)) ==
                     FieldSensitivity.Secret ||
-                    FieldDefinition.EffectiveSensitivity(node, DefinitionSensitivityPolicy.SensitivityOf(target.Configuration)) ==
+                    FieldDefinition.EffectiveSensitivity(node, DefinitionSensitivityPolicy.SensitivityOf(target.Preparation.Configuration)) ==
                     FieldSensitivity.Secret) &&
                 deltas.Any(delta => delta.SchemaPath == "/configuration/properties/" + DefinitionSchemaDiff.Escape(name) ||
                     delta.SchemaPath.StartsWith("/configuration/properties/" + DefinitionSchemaDiff.Escape(name) + "/", StringComparison.Ordinal) ||
                     delta.SchemaPath == "/configuration" &&
                     (!scoped || delta.Kind != DefinitionSchemaChange.Required ||
-                        source.Configuration.Required.Contains(name, StringComparer.Ordinal) !=
-                        target.Configuration.Required.Contains(name, StringComparer.Ordinal))))
+                        source.Preparation.Configuration.Required.Contains(name, StringComparer.Ordinal) !=
+                        target.Preparation.Configuration.Required.Contains(name, StringComparer.Ordinal))))
                 eligibility = ProfileCarryEligibility.ReplacementRequired;
             else if (deltas.Any(delta => delta.Kind == DefinitionSchemaChange.Sensitivity &&
                 delta.SchemaPath.StartsWith("/configuration/properties/" + DefinitionSchemaDiff.Escape(name) + "/", StringComparison.Ordinal)))

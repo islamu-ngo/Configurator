@@ -27,11 +27,11 @@ public static class DefinitionArtifactComposer
     }
 
     public static DefinitionArtifactResult Compose(
-        Definition definition, string artifactId, AnswerSnapshot answers,
+        PreparationDefinition definition, string artifactId, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
         => ComposeCore(definition, artifactId, answers, false, [], cancellationToken);
 
-    internal static DefinitionArtifactResult ComposeCore(Definition definition, string artifactId,
+    internal static DefinitionArtifactResult ComposeCore(PreparationDefinition definition, string artifactId,
         AnswerSnapshot answers, bool draft, List<DefinitionDraftCompletion> completions,
         CancellationToken cancellationToken = default)
         => new ValidatedComposition(definition, answers, draft, cancellationToken).Compose(artifactId, completions);
@@ -39,14 +39,15 @@ public static class DefinitionArtifactComposer
     /// <summary>Owns validation for exactly one definition, answer snapshot and mode; callers cannot supply validation.</summary>
     internal sealed class ValidatedComposition
     {
-        private readonly Definition _definition;
+        private readonly object _batch = new();
+        private readonly PreparationDefinition _definition;
         private readonly long _inputRevision;
         private readonly bool _draft;
         private readonly CancellationToken _cancellationToken;
         private readonly DefinitionValidationResult _validation;
         private readonly CooperativeYieldGate? _yieldGate;
 
-        internal ValidatedComposition(Definition definition, AnswerSnapshot answers, bool draft,
+        internal ValidatedComposition(PreparationDefinition definition, AnswerSnapshot answers, bool draft,
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(definition);
@@ -59,7 +60,7 @@ public static class DefinitionArtifactComposer
                 : DefinitionValidator.Validate(definition, answers, cancellationToken);
         }
 
-        internal ValidatedComposition(Definition definition, DefinitionEvaluationInput answers,
+        internal ValidatedComposition(PreparationDefinition definition, DefinitionEvaluationInput answers,
             CancellationToken cancellationToken)
         {
             _definition = definition;
@@ -68,7 +69,7 @@ public static class DefinitionArtifactComposer
             _validation = DefinitionValidator.Validate(definition, answers, cancellationToken);
         }
 
-        private ValidatedComposition(Definition definition, long inputRevision, bool draft,
+        private ValidatedComposition(PreparationDefinition definition, long inputRevision, bool draft,
             DefinitionValidationResult validation, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
         {
             _definition = definition;
@@ -79,7 +80,7 @@ public static class DefinitionArtifactComposer
             _cancellationToken = cancellationToken;
         }
 
-        internal static async ValueTask<ValidatedComposition> CreateAsync(Definition definition, AnswerSnapshot answers,
+        internal static async ValueTask<ValidatedComposition> CreateAsync(PreparationDefinition definition, AnswerSnapshot answers,
             bool draft, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(definition);
@@ -95,10 +96,10 @@ public static class DefinitionArtifactComposer
 
         internal DefinitionArtifactResult Compose(string artifactId, List<DefinitionDraftCompletion> completions)
             => DefinitionImportWork.CompleteSynchronously(
-                ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, null, _cancellationToken));
+                ComposeValidatedAsync(_batch, _definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, null, _cancellationToken));
 
         internal ValueTask<DefinitionArtifactResult> ComposeAsync(string artifactId, List<DefinitionDraftCompletion> completions)
-            => ComposeValidatedAsync(_definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, _yieldGate, _cancellationToken);
+            => ComposeValidatedAsync(_batch, _definition, artifactId, _inputRevision, _draft, completions, _validation, _expressions, _yieldGate, _cancellationToken);
 
         internal bool IsEligible(string artifactId) => _validation.ConfigurationContext is not { } context
             || context.EligibleArtifactIds.Contains(artifactId, StringComparer.Ordinal);
@@ -106,7 +107,7 @@ public static class DefinitionArtifactComposer
         internal IReadOnlyList<DefinitionDiagnostic> ValidationDiagnostics => _validation.Diagnostics;
     }
 
-    private static async ValueTask<DefinitionArtifactResult> ComposeValidatedAsync(Definition definition, string artifactId,
+    private static async ValueTask<DefinitionArtifactResult> ComposeValidatedAsync(object batch, PreparationDefinition definition, string artifactId,
         long inputRevision, bool draft, List<DefinitionDraftCompletion> completions,
         DefinitionValidationResult validation, DefinitionExpressionBudget expressionBudget, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
     {
@@ -156,7 +157,7 @@ public static class DefinitionArtifactComposer
                 ObservePreparation("SerializationCompleted");
 #endif
                 ObservePreparation("ArtifactComposed", artifactId: artifact.Id);
-                return new(new(definition, artifact, inputRevision, buffer.WrittenSpan), validation.Diagnostics);
+                return new(new(batch, artifact, inputRevision, buffer.WrittenSpan), validation.Diagnostics);
             }
 
             using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
@@ -184,7 +185,7 @@ public static class DefinitionArtifactComposer
                 ObservePreparation("SerializationCompleted");
 #endif
                 ObservePreparation("ArtifactComposed", artifactId: artifact.Id);
-                return new(new(definition, artifact, inputRevision, bytes), validation.Diagnostics);
+                return new(new(batch, artifact, inputRevision, bytes), validation.Diagnostics);
             }
             finally
             {
@@ -199,7 +200,7 @@ public static class DefinitionArtifactComposer
     /// <summary>One projection streams directly into canonical UTF-8 JSON bytes with bounded yielding and zero intermediate JsonNode allocations.</summary>
     private sealed class Projection
     {
-        private readonly Definition _definition;
+        private readonly PreparationDefinition _definition;
         private readonly ArtifactDefinition _artifact;
         private readonly bool _draft;
         private readonly List<DefinitionDraftCompletion> _completions;
@@ -213,7 +214,7 @@ public static class DefinitionArtifactComposer
         private int _operations;
         private readonly DefinitionExpressionBudget _expressions;
 
-        internal Projection(Definition definition, ArtifactDefinition artifact, bool draft,
+        internal Projection(PreparationDefinition definition, ArtifactDefinition artifact, bool draft,
             List<DefinitionDraftCompletion> completions, DefinitionValidationResult validation,
             CompositionLimits limits, DefinitionExpressionBudget expressionBudget, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
         {

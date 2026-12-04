@@ -110,7 +110,7 @@ public sealed class DefinitionDeploymentAdmissionTests
     {
         Definition definition = DefinitionDeploymentScopeTests.Create();
         JsonObject runtime = JsonNode.Parse(definition.CanonicalBytes.Span)!.AsObject();
-        runtime["requiredCapabilities"] = new JsonArray(definition.RequiredCapabilities
+        runtime["requiredCapabilities"] = new JsonArray(definition.Preparation.RequiredCapabilities
             .Where(value => value != "deployment.scope").Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
         await Assert.That(() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())))
             .Throws<DefinitionException>();
@@ -127,7 +127,7 @@ public sealed class DefinitionDeploymentAdmissionTests
             root["deployment"]!["recipes"]![0]!["scopes"]![0]!["prerequisitePointers"] = new JsonArray(
                 properties.Select(pair => (JsonNode?)JsonValue.Create("/" + pair.Key)).ToArray());
         };
-        await Assert.That(DefinitionDeploymentScopeTests.Create(boundary).RequiredCapabilities
+        await Assert.That(DefinitionDeploymentScopeTests.Create(boundary).Preparation.RequiredCapabilities
             .Contains("deployment.scope", StringComparer.Ordinal)).IsTrue();
         await Assert.That(() => DefinitionDeploymentScopeTests.Create(root =>
         {
@@ -162,7 +162,7 @@ public sealed class DefinitionDeploymentAdmissionTests
             root["configuration"]!["properties"]!["a/b~c<>"] = new JsonObject { ["type"] = "boolean" };
             root["deployment"]!["recipes"]![0]!["scopes"]![0]!["prerequisitePointers"] = new JsonArray("/a~1b~0c<>");
         });
-        await Assert.That(definition.Deployment!.Recipes[0].Scopes[0].PrerequisitePointers.Single())
+        await Assert.That(definition.Preparation.Deployment!.Recipes[0].Scopes[0].PrerequisitePointers.Single())
             .IsEqualTo("/a~1b~0c<>");
     }
 

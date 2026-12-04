@@ -26,7 +26,7 @@ public sealed partial class DefinitionFormModel
             || !artifacts.ToHashSet(StringComparer.Ordinal).SetEquals(eligible))
             throw new ArgumentException("export-artifacts-invalid", nameof(eligibleArtifactIds));
         _outputExportGeneration = checked(_outputExportGeneration + 1);
-        return _outputExportContext = new(_outputWorkflowOwner, _outputExportGeneration, Definition.Digest,
+        return _outputExportContext = new(_outputWorkflowOwner, _outputExportGeneration,
             SelectedOutputOption(), preparedInputRevision, artifacts);
     }
 
@@ -39,7 +39,7 @@ public sealed partial class DefinitionFormModel
         using var mutation = BeginMutation();
         if (_disposed || !Enum.IsDefined(deliveryKind) || !ReferenceEquals(context.Owner, _outputWorkflowOwner)
             || !ReferenceEquals(context, _outputExportContext) || context.Generation != _outputExportGeneration
-            || context.DefinitionDigest != Definition.Digest || context.InputRevision != InputRevision
+            || context.InputRevision != InputRevision
             || context.Option != SelectedOutputOption())
             return false;
         string[] successes = successfulArtifactIds.Take(context.ArtifactIds.Count + 1).ToArray();

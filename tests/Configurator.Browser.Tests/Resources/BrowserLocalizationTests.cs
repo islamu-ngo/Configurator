@@ -24,8 +24,8 @@ public sealed class BrowserLocalizationTests
              "localization":{"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        using var english = new DefinitionFormModel(definition);
-        using var arabic = new DefinitionFormModel(definition);
+        using var english = new DefinitionFormModel(definition.Preparation);
+        using var arabic = new DefinitionFormModel(definition.Preparation);
         await Assert.That(arabic.SelectLocale("ar")).IsTrue();
         await english.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray()));
         await arabic.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray()));

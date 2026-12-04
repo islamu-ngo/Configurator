@@ -18,7 +18,7 @@ public sealed class DefinitionQualityGuidanceTests
                 """);
         Definition definition = DefinitionAuthoringTests.Compile(source.ToJsonString());
 
-        string[] paths = DefinitionQualityLinter.Lint(definition)
+        string[] paths = DefinitionQualityLinter.Lint(definition.Preparation)
             .Where(item => item.Code == "field-not-written").Select(item => item.SchemaPath).ToArray();
 
         await Assert.That(paths).IsEquivalentTo(copyRoot
@@ -37,7 +37,7 @@ public sealed class DefinitionQualityGuidanceTests
         properties["shortPublic"] = JsonNode.Parse("""{"type":"string","maxLength":4,"x-configurator":{"sensitivity":"public"}}""");
         Definition definition = DefinitionAuthoringTests.Compile(source.ToJsonString());
 
-        DefinitionQualityAdvisory[] weak = DefinitionQualityLinter.Lint(definition)
+        DefinitionQualityAdvisory[] weak = DefinitionQualityLinter.Lint(definition.Preparation)
             .Where(item => item.Code is "weak-secret-boolean" or "weak-secret-length").ToArray();
         string shortSyntheticText = new('x', 2);
         var values = new JsonObject
@@ -47,7 +47,7 @@ public sealed class DefinitionQualityGuidanceTests
             ["shortSecret"] = shortSyntheticText,
             ["openSecret"] = shortSyntheticText
         };
-        DefinitionValidationResult validation = DefinitionValidator.Validate(definition,
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers(values.ToJsonString()));
 
         await Assert.That(weak).IsEquivalentTo(new[]
@@ -72,7 +72,7 @@ public sealed class DefinitionQualityGuidanceTests
         configuration["required"] = new JsonArray("required", "guided");
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        DefinitionQualityAdvisory[] guidance = DefinitionQualityLinter.Lint(admitted)
+        DefinitionQualityAdvisory[] guidance = DefinitionQualityLinter.Lint(admitted.Preparation)
             .Where(item => item.Code is "required-setting-missing-guidance" or "choice-missing-guidance").ToArray();
 
         await Assert.That(guidance).IsEquivalentTo(new[]
@@ -82,7 +82,7 @@ public sealed class DefinitionQualityGuidanceTests
             new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/required"),
             new DefinitionQualityAdvisory("choice-missing-guidance", "/configuration/properties/choice/x-configurator/choices/0")
         });
-        await Assert.That(admitted.Configuration.Properties.ContainsKey("required")).IsTrue();
+        await Assert.That(admitted.Preparation.Configuration.Properties.ContainsKey("required")).IsTrue();
     }
 
     [Test]
@@ -104,7 +104,7 @@ public sealed class DefinitionQualityGuidanceTests
         configuration["required"]!.AsArray().Add("requiredGroup");
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted).ToArray();
+        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted.Preparation).ToArray();
         string[] settingPaths = findings
             .Where(item => item.Code == "required-setting-missing-guidance")
             .Select(item => item.SchemaPath).ToArray();
@@ -141,7 +141,7 @@ public sealed class DefinitionQualityGuidanceTests
             """);
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted).ToArray();
+        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted.Preparation).ToArray();
 
         await Assert.That(findings).Contains(
             new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/conditionalHost"));
@@ -173,7 +173,7 @@ public sealed class DefinitionQualityGuidanceTests
         configuration["dependentRequired"] = JsonNode.Parse("""{"depTrigger":["depTarget"]}""");
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted).ToArray();
+        DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted.Preparation).ToArray();
 
         await Assert.That(findings).Contains(
             new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/thenTarget"));
@@ -207,7 +207,7 @@ public sealed class DefinitionQualityGuidanceTests
             """);
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        string[] choicePaths = DefinitionQualityLinter.Lint(admitted)
+        string[] choicePaths = DefinitionQualityLinter.Lint(admitted.Preparation)
             .Where(item => item.Code == "choice-missing-guidance")
             .Select(item => item.SchemaPath).ToArray();
 
@@ -230,7 +230,7 @@ public sealed class DefinitionQualityGuidanceTests
         configuration["required"]!.AsArray().Add("reqBareSecret");
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        string[] paths = DefinitionQualityLinter.Lint(admitted)
+        string[] paths = DefinitionQualityLinter.Lint(admitted.Preparation)
             .Where(item => item.Code == "secret-missing-acquisition-guidance")
             .Select(item => item.SchemaPath).ToArray();
 
@@ -255,7 +255,7 @@ public sealed class DefinitionQualityGuidanceTests
             """);
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        string[] paths = DefinitionQualityLinter.Lint(admitted)
+        string[] paths = DefinitionQualityLinter.Lint(admitted.Preparation)
             .Where(item => item.Code == "choice-duplicate-explanation")
             .Select(item => item.SchemaPath).ToArray();
 
@@ -273,7 +273,7 @@ public sealed class DefinitionQualityGuidanceTests
         properties["guidedEmail"] = JsonNode.Parse("""{"type":"string","format":"email-address","description":"Sender address such as `noreply@example.org`.","x-configurator":{"sensitivity":"public"}}""");
 
         Definition admitted = DefinitionAuthoringTests.Compile(source.ToJsonString());
-        string[] paths = DefinitionQualityLinter.Lint(admitted)
+        string[] paths = DefinitionQualityLinter.Lint(admitted.Preparation)
             .Where(item => item.Code == "description-missing-format-hint")
             .Select(item => item.SchemaPath).ToArray();
 
@@ -355,17 +355,17 @@ public sealed class DefinitionQualityGuidanceTests
         }
 
         Definition twelve = BuildWithRequiredLeaves(12, groupFirstFive: false);
-        await Assert.That(DefinitionQualityLinter.Lint(twelve)
+        await Assert.That(DefinitionQualityLinter.Lint(twelve.Preparation)
             .Any(item => item.Code == "section-high-required-density")).IsFalse();
 
         Definition thirteen = BuildWithRequiredLeaves(13, groupFirstFive: false);
-        await Assert.That(DefinitionQualityLinter.Lint(thirteen)
+        await Assert.That(DefinitionQualityLinter.Lint(thirteen.Preparation)
             .Where(item => item.Code == "section-high-required-density")
             .Select(item => item.SchemaPath).ToArray())
             .IsEquivalentTo(["/presentation/sections/0"]);
 
         Definition thirteenWithGroup = BuildWithRequiredLeaves(13, groupFirstFive: true);
-        await Assert.That(DefinitionQualityLinter.Lint(thirteenWithGroup)
+        await Assert.That(DefinitionQualityLinter.Lint(thirteenWithGroup.Preparation)
             .Any(item => item.Code == "section-high-required-density")).IsFalse();
     }
 }

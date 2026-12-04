@@ -10,8 +10,9 @@ public sealed class DefinitionWorkspaceChangeTests
     [Test]
     public async Task AdmittedProfileStartsCleanAndUndoReturnsToItsBaseline()
     {
-        using var form = new DefinitionFormModel(Definition());
-        await AdoptProfile(form);
+        Definition packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation);
+        await AdoptProfile(packed, form);
         await Assert.That(form.HasWorkspaceChanges).IsFalse();
         await Assert.That(form.Projection.HasChanges).IsFalse();
         await Assert.That(form.Projection.ChangedSectionIds.Count).IsEqualTo(0);
@@ -29,8 +30,9 @@ public sealed class DefinitionWorkspaceChangeTests
     [Test]
     public async Task CompareDoesNotRebaseAndUndoingFillKeepsEarlierChanges()
     {
-        using var form = new DefinitionFormModel(Definition());
-        await AdoptProfile(form);
+        Definition packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation);
+        await AdoptProfile(packed, form);
         form.EditValue(["name"], "earlier-edit");
         long editedRevision = form.InputRevision;
 
@@ -53,8 +55,9 @@ public sealed class DefinitionWorkspaceChangeTests
     [Test]
     public async Task FailedAndStaleComparisonsPreserveTheAdoptedBaselineAndLocalEdit()
     {
-        using var form = new DefinitionFormModel(Definition());
-        await AdoptProfile(form);
+        Definition packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation);
+        await AdoptProfile(packed, form);
         form.EditValue(["name"], "local-edit");
         long editedRevision = form.InputRevision;
 
@@ -85,8 +88,9 @@ public sealed class DefinitionWorkspaceChangeTests
     [Test]
     public async Task InvalidDraftAndOmissionCountUntilUndone()
     {
-        using var form = new DefinitionFormModel(Definition());
-        await AdoptProfile(form);
+        Definition packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation);
+        await AdoptProfile(packed, form);
         form.EditValue(["port"], "invalid-number");
         await Assert.That(form.HasWorkspaceChanges).IsTrue();
         await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["network"]);
@@ -102,8 +106,9 @@ public sealed class DefinitionWorkspaceChangeTests
     [Test]
     public async Task PrivateRetirementDoesNotRebaseOrDiscardPublicBaseline()
     {
-        using var form = new DefinitionFormModel(Definition());
-        await AdoptProfile(form);
+        Definition packed = Definition();
+        using var form = new DefinitionFormModel(packed.Preparation);
+        await AdoptProfile(packed, form);
         form.EditValue(["password"], "synthetic-private-draft");
 
         await Assert.That(form.Projection.HasChanges).IsTrue();
@@ -117,9 +122,9 @@ public sealed class DefinitionWorkspaceChangeTests
         await Assert.That(() => _ = form.Projection).Throws<ObjectDisposedException>();
     }
 
-    private static async Task AdoptProfile(DefinitionFormModel form)
+    private static async Task AdoptProfile(Definition packed, DefinitionFormModel form)
     {
-        byte[] bytes = ProfilePayloadCodec.Serialize(form.Definition,
+        byte[] bytes = ProfilePayloadCodec.Serialize(packed,
             new AnswerSnapshot(0, new Dictionary<string, JsonElement>
             {
                 ["name"] = JsonSerializer.SerializeToElement("admitted-name")
@@ -129,7 +134,7 @@ public sealed class DefinitionWorkspaceChangeTests
             Guid.Parse("56d78672-2cac-489c-8b3d-ea2187b21faf"), "fixture", "fixture");
         try
         {
-            await Assert.That(await form.OpenProfileAsync(_ => Task.FromResult(ProfilePayloadCodec.Admit(bytes)))).IsTrue();
+            await Assert.That(await new DefinitionFormModel.ProfileActions(packed, form).OpenAsync(_ => Task.FromResult(ProfilePayloadCodec.Admit(bytes)))).IsTrue();
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

@@ -9,7 +9,7 @@ public sealed class DefinitionContainerPresenceTests
     [Test]
     public async Task ClearingAbsentRequiredChildPreservesOptionalAncestorAndRevision()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         form.SupplyObject(["empty"]);
         form.SetValue(["items"], JsonSerializer.SerializeToElement(Array.Empty<object>()));
         await Assert.That(form.Validate().IsReady).IsTrue();
@@ -22,7 +22,7 @@ public sealed class DefinitionContainerPresenceTests
     [Test]
     public async Task ClearingAbsentNestedChildPreservesSuppliedParentAndSibling()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.SetValue(["optional", "sibling"], JsonSerializer.SerializeToElement("kept"))).IsTrue();
         await Assert.That(form.SetValue(["optional", "nested", "name"], null)).IsTrue();
         await Assert.That(form.Snapshot().Values["optional"].GetRawText()).IsEqualTo("""{"sibling":"kept"}""");
@@ -32,7 +32,7 @@ public sealed class DefinitionContainerPresenceTests
     [Test]
     public async Task ExplicitEmptyContainersRemainDistinctFromAbsence()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.SupplyObject(["empty"])).IsTrue();
         await Assert.That(form.SupplyList(["items"])).IsTrue();
         await Assert.That(form.Snapshot().Values["empty"].GetRawText()).IsEqualTo("{}");
@@ -52,7 +52,7 @@ public sealed class DefinitionContainerPresenceTests
     [Test]
     public async Task SupplyingListsRetainsExistingItemsAndRejectsWrongContainerTypes()
     {
-        using var form = new DefinitionFormModel(Definition());
+        using var form = new DefinitionFormModel(Definition().Preparation);
         using JsonDocument items = JsonDocument.Parse("""["retained"]""");
         form.SetValue(["private"], items.RootElement);
         await Assert.That(form.SupplyList(["private"])).IsTrue();
@@ -65,7 +65,7 @@ public sealed class DefinitionContainerPresenceTests
     [Test]
     public async Task SupplyingSecretListRequiresConsentEvenWhenEmpty()
     {
-        using var form = new DefinitionFormModel(Definition(), DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.SupplyList(["private"])).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
         form.SetSecretEntryEnabled(true);

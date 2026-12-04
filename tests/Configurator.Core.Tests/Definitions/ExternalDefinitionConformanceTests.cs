@@ -34,12 +34,12 @@ public sealed class ExternalDefinitionConformanceTests
         JsonNode answers = JsonNode.Parse(Resource("EventAnswers.legal-drafts.json"))!;
         JsonArray languages = answers["values"]!["legalDrafts"]!["spec"]!["instance"]!["legalDocuments"]!["TermsOfService"]!["localizations"]!.AsArray();
         languages[1]!.AsObject().Remove("title");
-        DefinitionArtifactResult incomplete = DefinitionArtifactComposer.Compose(definition, "legal-drafts",
+        DefinitionArtifactResult incomplete = DefinitionArtifactComposer.Compose(definition.Preparation, "legal-drafts",
             AnswerSnapshotCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes(answers.ToJsonString()), 8));
         await Assert.That(incomplete.Succeeded).IsFalse();
 
         languages.RemoveAt(1);
-        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, "legal-drafts",
+        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition.Preparation, "legal-drafts",
             AnswerSnapshotCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes(answers.ToJsonString()), 9));
         await Assert.That(complete.Succeeded).IsTrue();
         using (complete.Artifact)
@@ -70,10 +70,10 @@ public sealed class ExternalDefinitionConformanceTests
         Definition definition = DefinitionCodec.ParseJson(Resource("EventDefinition"));
         AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(
             Resource("EventAnswers." + answerName + ".json"), 7);
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, artifactId, snapshot);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, artifactId, snapshot);
 
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(result.Artifact!.DefinitionDigest).IsEqualTo(definition.Digest);
+        await Assert.That(result.Artifact!.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(result.Artifact!.Bytes.Span));
         await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
         await Assert.That(result.Artifact.Bytes.Span.SequenceEqual(Resource("EventExpected." + expectedName))).IsTrue();
         string? directory = System.Environment.GetEnvironmentVariable("CONFIGURATOR_EVENT_ARTIFACT_DIRECTORY");
@@ -103,7 +103,7 @@ public sealed class ExternalDefinitionConformanceTests
         Definition definition = DefinitionCodec.ParseJson(Resource("EventDefinition"));
         await Assert.That(definition.FamilyId).IsEqualTo(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
         await Assert.That(definition.Revision).IsEqualTo(9);
-        await Assert.That(DefinitionQualityLinter.Lint(definition)).IsEmpty();
+        await Assert.That(DefinitionQualityLinter.Lint(definition.Preparation)).IsEmpty();
     }
 
     private static byte[] Resource(string name)

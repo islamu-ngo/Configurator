@@ -14,12 +14,12 @@ public sealed class GrafanaDefinitionConformanceTests
         Definition definition = DefinitionCodec.ParseJson(Resource("GrafanaDefinition"));
         AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(Resource("GrafanaAnswers"), 1);
 
-        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, artifactId, snapshot);
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, artifactId, snapshot);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Artifact!.Bytes.Span.SequenceEqual(Resource(expectedResource))).IsTrue();
         await Assert.That(result.Artifact.Digest.Value).IsEqualTo(digest);
-        await Assert.That(result.Artifact.DefinitionDigest).IsEqualTo(definition.Digest);
+        await Assert.That(result.Artifact.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(result.Artifact.Bytes.Span));
         await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
     }
 
@@ -27,7 +27,7 @@ public sealed class GrafanaDefinitionConformanceTests
     public async Task GrafanaDefinitionPassesStrictQualityLintAndSyntheticFixtures()
     {
         Definition definition = DefinitionCodec.ParseJson(Resource("GrafanaDefinition"));
-        await Assert.That(DefinitionQualityLinter.Lint(definition)).IsEmpty();
+        await Assert.That(DefinitionQualityLinter.Lint(definition.Preparation)).IsEmpty();
 
         string repoRoot = FindRepositoryRoot();
         string fixturesPath = Path.Combine(repoRoot, "examples", "grafana-13.2.2", "fixtures.json");
