@@ -30,7 +30,7 @@ public sealed class DefinitionProjectRootTests
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         byte[] canonical = File.ReadAllBytes(destination);
         Definition definition = DefinitionCodec.ParseJson(canonical);
-        await Assert.That(string.Join(",", definition.Configuration.Properties.Keys.Order(StringComparer.Ordinal))).IsEqualTo("host,port");
+        await Assert.That(string.Join(",", definition.Preparation.Configuration.Properties.Keys.Order(StringComparer.Ordinal))).IsEqualTo("host,port");
         await Assert.That(Encoding.UTF8.GetString(canonical)).DoesNotContain("fragment.yml");
         await Assert.That(receipt.RootElement.GetProperty("artifacts")[0].GetProperty("digest").GetString()).IsEqualTo(definition.Digest.Value);
         await Assert.That(receipt.RootElement.GetProperty("artifacts")[0].GetProperty("writeStatus").GetString()).IsEqualTo("written");
@@ -70,7 +70,7 @@ public sealed class DefinitionProjectRootTests
         await Assert.That(receipt.RootElement.GetProperty("artifacts")[0].GetProperty("writeStatus").GetString())
             .IsEqualTo("written");
         var definition = DefinitionCodec.ParseJson(File.ReadAllBytes(files.Path("dist/configurator/revisions/1.json")));
-        await Assert.That(string.Join(",", definition.Configuration.Properties.Keys)).IsEqualTo("host");
+        await Assert.That(string.Join(",", definition.Preparation.Configuration.Properties.Keys)).IsEqualTo("host");
     }
 
     [Test]

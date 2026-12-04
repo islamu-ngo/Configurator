@@ -199,7 +199,7 @@ public sealed class DefinitionDocumentEditingTests
               "bindings":{"LABELS":{"from":"/labels","encoding":"json"},
                           "PORTS":{"from":"/ports","encoding":"delimiter","separator":"|"}}}}}
             """u8.ToArray());
-        using var form = new DefinitionFormModel(definition);
+        using var form = new DefinitionFormModel(definition.Preparation);
         using JsonDocument seed = JsonDocument.Parse("""{"labels":["$HOME",""],"ports":[7,-2]}""");
         form.SetValue(["labels"], seed.RootElement.GetProperty("labels"));
         form.SetValue(["ports"], seed.RootElement.GetProperty("ports"));

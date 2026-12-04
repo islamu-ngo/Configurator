@@ -1,6 +1,6 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Globalization;
 using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Cli.Tests;
@@ -208,13 +208,13 @@ public sealed class EnvSchemaInitTests
         public ValueTask<string> DiscoverSourceAsync(string root, string? source, CancellationToken cancellationToken) =>
             throw new InvalidOperationException();
 
-        public ValueTask<CliInputBuffer> ReadAsync(string path, int maximumBytes, CancellationToken cancellationToken)
+        public async ValueTask<CliInputBuffer> ReadAsync(string path, int maximumBytes, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
-            byte[] bytes = Files[path];
+            byte[] bytes = await ValueTask.FromResult(Files[path]);
             if (bytes.Length > maximumBytes) throw new IOException();
-            return ValueTask.FromResult(new CliInputBuffer(bytes.ToArray()));
+            return new CliInputBuffer(bytes.ToArray());
         }
 
         public ValueTask<bool> ExistsAsync(string path, CancellationToken cancellationToken) =>
