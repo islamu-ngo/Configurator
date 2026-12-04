@@ -66,7 +66,7 @@ activation ordering; mutual presence requirements are valid.
 
 Configuration-root `$defs`/`$ref` expansion is bounded and acyclic, rejects
 remote/dynamic/percent-encoded references, checks unused declarations and
-preserves sensitivity floors. The 23 registered formats are asserted
+preserves sensitivity floors. The 26 registered formats are asserted
 automatically by `DefinitionFormatValidator` (`assertFormat` is retired). Assertions
 are lexical, never a network or target-acceptance check.
 

@@ -125,7 +125,7 @@ array `items` recursively use the same admitted schema grammar.
 | `minItems`, `maxItems`, `uniqueItems` | Array cardinality and structural value uniqueness |
 | `minProperties`, `maxProperties` | Object cardinality bounds |
 | `default` | Descriptive public metadata only; never inserted |
-| `format` | One of 23 asserted lexical formats, checked automatically; never a network check |
+| `format` | One of 26 [asserted lexical formats](definitions.md#asserted-formats), checked automatically; never a network check |
 | `$defs`, `$ref` | Bounded acyclic local schema references rooted at `configuration`, beginning `#/$defs/`; no remote resolution |
 | `oneOf` | 2-16 closed object branches sharing exactly one eligible required scalar discriminator with distinct const values |
 | `readOnly`, `writeOnly`, `deprecated`, `examples` | Bounded annotations; `writeOnly: true` raises the secret floor |

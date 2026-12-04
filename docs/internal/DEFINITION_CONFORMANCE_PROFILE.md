@@ -279,7 +279,7 @@ The full snapshot resolver additionally handles activation, initialization,
 omission, relationships, uncertainty and diagnostics.
 
 Every registered `format` is asserted automatically by `DefinitionFormatValidator`
-(23 formats; see the [Core definition contract](CORE_DEFINITION_CONTRACT.md#asserted-formats)).
+(26 formats; see the [Core definition contract](CORE_DEFINITION_CONTRACT.md#asserted-formats)).
 `assertFormat` is retired and rejects as an unsupported member. Each check is a
 linear, regex-free scanner that emits value-free `format-invalid`. Unknown tokens
 are runtime annotations, and the authoring compiler rejects them.
