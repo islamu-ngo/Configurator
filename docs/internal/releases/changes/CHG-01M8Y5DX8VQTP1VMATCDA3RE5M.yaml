@@ -1,0 +1,28 @@
+Change-Id: CHG-01M8Y5DX8VQTP1VMATCDA3RE5M
+Title: "Import bounded static environment declarations"
+Type: feat
+Scope: definitions
+Summary: "Read every declaration before selection and report conversions and refusals without retaining source values."
+Group: env-schema-definitions
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/env-schema/env-schema-profile-v1.md
+    Disposition: mitigated
+    Detail: "The reader checks the whole input, including omitted declarations. Resolver arguments and protected literals never enter a candidate or public diagnostic."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/public/definition-cookbook.md
+    Disposition: documented
+    Detail: "Only declarations whose requiredness, types and protection can be preserved are lowered; other constructs are reported or refused."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: not-applicable

@@ -299,7 +299,7 @@ internal static partial class DefinitionAdmission
     /// member may depend on a sibling inside the same root object, while a condition may never depend on its own
     /// node, an ancestor or a descendant. Members of one mapping are ordered by the siblings their subtrees read.
     /// </summary>
-    private static void ValidateApplicability(DefinitionNode root, SortedSet<string> capabilities)
+    internal static void ValidateApplicability(DefinitionNode root, SortedSet<string> capabilities)
     {
         if (root.Keywords.TryGetProperty("x-configurator", out var rootMetadata)
             && (rootMetadata.TryGetProperty("applicableWhen", out _) || rootMetadata.TryGetProperty("requiredWhen", out _)))
@@ -418,7 +418,7 @@ internal static partial class DefinitionAdmission
         }
     }
 
-    private static void ValidateCondition(JsonElement condition, DefinitionNode root, SortedSet<string> capabilities,
+    internal static void ValidateCondition(JsonElement condition, DefinitionNode root, SortedSet<string> capabilities,
         DefinitionNode? item = null)
     {
         string operation = condition.GetProperty("op").GetString()!;

@@ -436,6 +436,31 @@ lie within the section's pointers), journey `detail`/`applicableWhen` and nested
 section pointers are runtime presentation data exposed as `DefinitionSection`,
 `DefinitionSectionGroup` and `DefinitionExperience`; they never change validation.
 
+### Static environment declarations
+
+`EnvSchemaReader.Import` reads bounded UTF-8 bytes under an explicit destination
+dialect and refusal policy. It classifies the whole source before applying
+selection, including unused directives and types. Project fragments share
+composition work counters; direct import neither acquires a source nor creates
+a release identity. The result carries sanitized configuration and binding
+intents, with independent document ordinal, item ordinal and 1-based position.
+
+`@defaultSensitive=inferFromPrefix(PUBLIC_)` gives exact matching keys a public
+default, not a declassification grant. Nonmatching keys remain protected unless
+explicitly public and no higher floor applies. A resolver, internal control,
+protected operand or controlling predicate raises the floor before retention.
+Reviewed metadata is opt-in. Neither secret nor descriptive defaults become
+operator answers.
+
+The static reader lowers typed guards and string derivations to the same Core
+predicates and expression wire as native authoring. `@currentEnv=$APP_ENV`
+names an input in the file; `forEnv` compares its answer and never reads the
+process environment. A derived output does not become an editable answer field.
+Compound dotenv bindings use `{from, encoding}` and add `separator` only in
+delimiter mode. The same Core codec owns composition and editable inverse
+conversion. See the [static profile](env-schema/env-schema-profile-v1.md) and
+the [synthetic vectors](../../examples/env-schema-profile/vectors.json).
+
 ### Answer schema and quality lint
 
 `DefinitionAnswerSchemaGenerator` turns one admitted definition into a Draft

@@ -110,6 +110,20 @@ Private answer files represent omission in `omitted`, not by converting it to
 JSON null. Reset and suggestion adoption are deliberate editing operations,
 not additional private-envelope members.
 
+## Start from a static environment declaration
+
+Choose the destination dialect explicitly. Treat source defaults and examples
+as descriptive, not supplied answers. Review that descriptive text before
+including it in a scaffold. A declared resolver never retrieves credentials;
+with explicit manual-secret policy, a supported single-key lookup becomes an
+empty application-value input.
+
+An admitted compound binding writes JSON on one line, or uses an explicit
+separator for a scalar array. Values that cannot be read back unambiguously
+are rejected. Derived output uses declared answers and guards, not the host
+environment. See the [static environment profile](../internal/env-schema/env-schema-profile-v1.md)
+for the exact subset and refusal policy.
+
 ## Output choices without application-specific UI
 
 Collect genuinely shared facts once and project them into multiple artifacts

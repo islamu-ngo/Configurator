@@ -1,0 +1,236 @@
+{
+  "edition": "tier1-scratch-1",
+  "dialects": ["docker-run", "compose"],
+  "wire": [
+    {
+      "id": "public-prefix-reviewed",
+      "source": "# @defaultSensitive=inferFromPrefix(PUBLIC_)\n# ---\nPUBLIC_NAME=lantern\nPRIVATE_NAME=SYNTH_PRIVATE_PREFIX\n# @sensitive\nPUBLIC_TOKEN=SYNTH_EXPLICIT_PRIVATE\n",
+      "canaries": ["SYNTH_PRIVATE_PREFIX", "SYNTH_EXPLICIT_PRIVATE"],
+      "expect": {"outcome":"admitted","fields":[
+        {"key":"PUBLIC_NAME","ordinal":1,"line":3,"column":1,"type":"string","required":true,"sensitive":false,"publicDefault":"lantern"},
+        {"key":"PRIVATE_NAME","ordinal":2,"line":4,"column":1,"type":"string","required":true,"sensitive":true,"publicDefault":null},
+        {"key":"PUBLIC_TOKEN","ordinal":3,"line":6,"column":1,"type":"string","required":true,"sensitive":true,"publicDefault":null}
+      ]}
+    },
+    {
+      "id": "compound-copy-exact",
+      "source": "# @defaultSensitive=false\n# ---\n# @type=array(items=boolean,encoding=json,maxItems=2)\nFLAGS=\n# @type=array(items=string,encoding=delimiter,separator='|')\nLABELS=\n# @type=record(values=boolean,encoding=json)\nMAP=\n",
+      "expect": {"outcome":"admitted","fields":[
+        {"key":"FLAGS","ordinal":1,"line":4,"column":1,"type":"array","required":true,"sensitive":false},
+        {"key":"LABELS","ordinal":2,"line":6,"column":1,"type":"array","required":true,"sensitive":false},
+        {"key":"MAP","ordinal":3,"line":8,"column":1,"type":"object","required":true,"sensitive":false}
+      ]},
+      "answers":{"LABELS":["elm","ash"],"FLAGS":[true,false],"MAP":{"lamp":true}},
+      "output":{"docker-run":"FLAGS=[true,false]\nLABELS=elm|ash\nMAP={\"lamp\":true}\n","compose":"FLAGS=\"[true,false]\"\nLABELS=\"elm|ash\"\nMAP=\"{\\\"lamp\\\":true}\"\n"}
+    },
+    {
+      "id": "selector-guards-typed-derive",
+      "source":"# @defaultRequired=false @defaultSensitive=false @currentEnv=$APP_ENV\n# ---\nAPP_ENV=\n# @when(forEnv('trial'))\nRESULT=concat(upper($APP_ENV),'-',0,false)\n",
+      "bind":["RESULT"],
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"APP_ENV","ordinal":1,"line":3,"column":1,"type":"string","required":false,"sensitive":false},
+        {"key":"RESULT","ordinal":2,"line":5,"column":1,"type":"string","required":false,"sensitive":false}
+      ]},
+      "answers":{"APP_ENV":"trial"},
+      "output":{"docker-run":"RESULT=TRIAL-0false\n","compose":"RESULT=\"TRIAL-0false\"\n"}
+    },
+    {
+      "id": "literal-answers-and-source-order",
+      "source": "zeta=\nAlpha=\"\"\n_hidden=\n",
+      "expect": {"outcome":"admitted","fields":[
+        {"key":"zeta","ordinal":1,"line":1,"column":1,"type":"string","required":true,"sensitive":true,"literal":"absent"},
+        {"key":"Alpha","ordinal":2,"line":2,"column":1,"type":"string","required":true,"sensitive":true,"literal":"empty"},
+        {"key":"_hidden","ordinal":3,"line":3,"column":1,"type":"string","required":true,"sensitive":true,"literal":"absent"}
+      ]}
+    },
+    {
+      "id":"refuse-import-even-alone",
+      "source":"# @import(\"side.env.schema\")\n",
+      "canaries":["side.env.schema"],
+      "expect":{"outcome":"refused","diagnostic":{"kind":"source-cannot-grant-file-access","line":1,"column":3}}
+    },
+    {
+      "id":"invalid-utf8-in-comment-after-selected-key",
+      "source":"KEPT=\n# ",
+      "appendHex":"c080",
+      "pick":["KEPT"],
+      "expect":{"outcome":"refused","diagnostic":{"kind":"invalid-utf8","line":2,"column":3}}
+    },
+    {
+      "id":"duplicate-after-selected-key",
+      "source":"KEPT=\nOTHER=\nOTHER=\n",
+      "pick":["KEPT"],
+      "expect":{"outcome":"refused","diagnostic":{"kind":"duplicate-key","ordinal":3,"line":3,"column":1}}
+    },
+    {
+      "id":"no-key-repair",
+      "source":"GOOD=\nbad-key=\n",
+      "expect":{"outcome":"refused","diagnostic":{"kind":"invalid-key","line":2,"column":1}}
+    },
+    {
+      "id":"late-unknown-pick",
+      "source":"KEEP=\n# @quartzUnknown\nUNUSED=opaque\n",
+      "pick":["KEEP"],
+      "canaries":["opaque","quartzUnknown"],
+      "expect":{"outcome":"refused","diagnostic":{"kind":"unknown-directive","ordinal":2,"line":2,"column":3}}
+    },
+    {
+      "id":"late-unknown-omit",
+      "source":"KEEP=\n# @quartzUnknown\nUNUSED=opaque\n",
+      "omit":["UNUSED"],
+      "expect":{"outcome":"refused","diagnostic":{"kind":"unknown-directive","ordinal":2,"line":2,"column":3}}
+    },
+    {
+      "id":"late-unknown-internal",
+      "source":"KEEP=\n# @internal\n# @quartzUnknown\nCONTROL=opaque\n",
+      "expect":{"outcome":"refused","diagnostic":{"kind":"unknown-directive","ordinal":2,"line":3,"column":3}}
+    },
+    {
+      "id":"classifier-clean-twin",
+      "source":"KEEP=\n# Ordinary description.\nUNUSED=opaque\n",
+      "pick":["KEEP"],
+      "canaries":["opaque","Ordinary description."],
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"KEEP","ordinal":1,"line":1,"column":1,"type":"string","required":true,"sensitive":true,"literal":"absent"}
+      ]}
+    },
+    {
+      "id":"private-default-and-comment-never-public",
+      "source":"# SYNTH_PROSE_Q11\nPRIVATE=SYNTH_DEFAULT_Q12\n",
+      "canaries":["SYNTH_PROSE_Q11","SYNTH_DEFAULT_Q12"],
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"PRIVATE","ordinal":1,"line":2,"column":1,"type":"string","required":true,"sensitive":true}
+      ]}
+    },
+    {
+      "id":"reviewed-public-default",
+      "source":"ORIGIN=\n# @public\nLABEL=lantern\n",
+      "metadata":"reviewed",
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"ORIGIN","ordinal":1,"line":1,"column":1,"type":"string","required":true,"sensitive":true},
+        {"key":"LABEL","ordinal":2,"line":3,"column":1,"type":"string","required":true,"sensitive":false,"publicDefault":"lantern"}
+      ]}
+    },
+    {
+      "id":"direct-public-default",
+      "source":"ORIGIN=\n# @public\nLABEL=lantern\n",
+      "metadata":"direct",
+      "canaries":["lantern"],
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"ORIGIN","ordinal":1,"line":1,"column":1,"type":"string","required":true,"sensitive":true},
+        {"key":"LABEL","ordinal":2,"line":3,"column":1,"type":"string","required":true,"sensitive":false,"publicDefault":null}
+      ]}
+    },
+    {
+      "id":"unset-optional-empty-and-dollar",
+      "source":"# @optional\n# @public\nZ_NOTE=\n# @optional\n# @public\nA_EMPTY=\"\"\n# @optional\nM_OPTION=\n",
+      "expect":{"outcome":"admitted","fields":[
+        {"key":"Z_NOTE","ordinal":1,"line":3,"column":1,"type":"string","required":false,"sensitive":false,"literal":"absent"},
+        {"key":"A_EMPTY","ordinal":2,"line":6,"column":1,"type":"string","required":false,"sensitive":false,"literal":"empty"},
+        {"key":"M_OPTION","ordinal":3,"line":8,"column":1,"type":"string","required":false,"sensitive":true,"literal":"absent"}
+      ]},
+      "answers":{"Z_NOTE":"$MOON","A_EMPTY":""},
+      "output":{"docker-run":"A_EMPTY=\nZ_NOTE=$MOON\n","compose":"A_EMPTY=\"\"\nZ_NOTE=\"$$MOON\"\n"}
+    }
+  ],
+  "classificationCross": {
+    "description":"Each attachment is a separate document. Substitute one body and the matched hidden key in the template. The same refusal must win in each variant and both policies/dialects. Compare a clean same-filter twin that admits only KEEP.",
+    "template":["KEEP=","{attachment}","{key}="],
+    "attachments":[
+      {"id":"pick","key":"LEFT_OUT","pick":["KEEP"],"prefix":"# ","ordinal":2,"line":2,"column":3},
+      {"id":"omit","key":"REMOVED","omit":["REMOVED"],"prefix":"# ","ordinal":2,"line":2,"column":3},
+      {"id":"internal-unused","key":"CONTROL","prefix":"# @internal\n# ","ordinal":2,"line":3,"column":3},
+      {"id":"unbound","key":"UNBOUND","bind":["KEEP"],"prefix":"# ","ordinal":2,"line":2,"column":3}
+    ],
+    "bodies":[
+      {"wire":"@quartzUnknown","kind":"unknown-directive"},
+      {"wire":"@type(","kind":"malformed-directive"},
+      {"wire":"@optional @required","kind":"conflicting-control","wireDecision":"Confirm intra-comment syntax and second token anchor."},
+      {"wire":"@optional @optional","kind":"duplicate-control","wireDecision":"Confirm intra-comment syntax and second token anchor."},
+      {"wire":"@import(\"fragment.env.schema\")","kind":"source-cannot-grant-file-access"},
+      {"wire":"@import(\"https://unit.invalid/shape#fake-pin\")","kind":"source-cannot-grant-file-access"},
+      {"wire":"@import(\"~/shape\")","kind":"source-cannot-grant-file-access"},
+      {"feature":"package/env-spec import","kind":"source-cannot-grant-file-access"},
+      {"feature":"executable plugin","kind":"forbidden-execution"},
+      {"feature":"shell/command substitution","kind":"forbidden-execution"},
+      {"feature":"arbitrary regex constraint","kind":"unsupported-constraint"},
+      {"feature":"ambient cascade","kind":"forbidden-ambient-input"},
+      {"feature":"runtime injection","kind":"forbidden-runtime-effect"},
+      {"feature":"unknown resolver","kind":"unsupported-resolver"},
+      {"feature":"bulk resolver without explicit key set","kind":"unsupported-resolver"},
+      {"feature":"runtime mutation disables selected keys","kind":"unsupported-runtime-effect"},
+      {"feature":"unsafe coercion or unrepresentable type option","kind":"unsupported-constraint"},
+      {"feature":"ambiguous attached/dangling decorator","kind":"ambiguous-attachment"}
+    ]
+  },
+  "semantic": [
+    {"id":"file-local-policy","setup":"Two separately classified files; never simulate an env-spec include.","files":[{"root":{"defaultRequired":"infer","defaultSensitive":false},"items":[["ZERO","0",true],["FALSE_VALUE","false",true],["EMPTY","explicit-empty",false],["ABSENT","absent",false],["OVERRIDE","absent",true,"required"],["RELAX","x",false,"optional"]]},{"root":{},"items":[["FRESH","absent",true]]}],"expect":{"file2Sensitive":true,"file2Ordinal":1,"file2Origin":[1,1],"answers":{},"prepare":"missing-required-answer"}},
+    {"id":"infer-before-strip","field":"HIDE","sensitive":true,"sourceLiteral":"SYNTH_PRIV_DEFAULT_X3","expectedRequired":true,"publicDefault":null,"answers":{},"prepare":"missing-required-answer","canaries":["SYNTH_PRIV_DEFAULT_X3"]},
+    {"id":"infer-dynamic","literal":"dynamic declared expression","expect":{"kind":"ambiguous-inference","candidate":false}},
+    {"id":"empty-required-is-not-supplied-nonempty","required":true,"answers":{"LABEL":""},"expect":{"prepare":"not-prepared","output":null}},
+    {"id":"true-literal-not-inferred-type","sourceLiteral":"false","expect":{"type":"string","acceptedAnswer":"false","literalIsAnswer":false},"contrast":{"explicitType":"boolean","acceptedAnswer":false}},
+    {"id":"private-manual-exactly-one","lookup":{"shape":"known-single-key","argument":"SYNTH_LOCATOR_M7"},"description":"SYNTH_PRIVATE_PROSE_B2","example":"SYNTH_PRIVATE_EXAMPLE_T8","publicOverride":true,"canaries":["SYNTH_LOCATOR_M7","SYNTH_PRIVATE_PROSE_B2","SYNTH_PRIVATE_EXAMPLE_T8"],"expect":{"fail":{"candidate":false,"kind":"unsupported-resolver","class":"unsupported"},"manual-secret":{"class":"converted","sensitive":true,"valueOrigin":"uninitialized-existing-application-value","providerCredentialFields":0,"locator":null,"prefill":null,"publicMetadata":null,"answers":{},"output":null}}},
+    {"id":"no-manual-escape-for-bulk","lookup":{"shape":"bulk-without-explicit-keys"},"expect":{"fail":"unsupported-resolver","manual-secret":"unsupported-resolver","candidate":false}},
+    {"id":"review-versus-open","public":true,"metadata":{"description":"Set the lantern label.","placeholder":"midnight","example":"wisp","default":"amber","tags":["lighting"],"deprecated":true,"links":["https://one.invalid/help","https://two.invalid/help","https://three.invalid/help","https://four.invalid/help","https://five.invalid/help","https://user:canary@six.invalid/help","https://seven.invalid/help?q=canary","http://eight.invalid/help"]},"expect":{"reviewed":{"description":"Set the lantern label.","example":"wisp","default":"amber","deprecated":true,"tags":["lighting"],"maxLinks":4,"validSubset":["https://one.invalid/help","https://two.invalid/help","https://three.invalid/help","https://four.invalid/help","https://five.invalid/help"],"discardedLinks":4},"direct":{"description":null,"example":null,"default":null,"placeholder":null,"disclosure":true,"publishingIdentity":null},"shared":{"answers":{},"linksFetched":0}}},
+    {"id":"private-cannot-hide-in-metadata","field":"P","sourceMetadata":{"description":"SYNTH_COMMENT_R2","literal":"SYNTH_DEFAULT_R3","placeholder":"SYNTH_HINT_R4","example":"SYNTH_EXAMPLE_R5","deprecationText":"SYNTH_DEPRECATED_R6"},"expect":{"deprecated":true,"description":null,"default":null,"placeholder":null,"example":null,"deprecationText":null,"classes":["discarded","retained"]},"canaries":["SYNTH_COMMENT_R2","SYNTH_DEFAULT_R3","SYNTH_HINT_R4","SYNTH_EXAMPLE_R5","SYNTH_DEPRECATED_R6"]},
+    {"id":"ordinal-prefix-and-floor","prefix":"PUBLIC_","fields":[["PUBLIC_NOTE","public by default"],["public_note","protected by default"],["PUBLIC_TOKEN","explicit-sensitive"],["PUBLIC_RESULT","protected operand or guard"],["CHECK","internal-secret"]],"expect":{"secretCanBeDeclassified":false,"internalBindings":0,"noSecretZeroDerivedData":true}},
+    {"id":"presentation-only","features":["heading","icon","inert tags","proxy/cache/redaction/encryption/codegen/dynamic flag with no preparation effect"],"expect":{"headingScope":false,"assetFetches":0,"effects":0,"classes":["retained","advisory","discarded"],"hardRefusalIfPreparationChanges":true}},
+    {"id":"attachment","variants":["leading header","divider","one attached comment","blank-separated decorator","dangling decorator","root control on item","duplicate header control","inert heading","multiline list/object continuation","multiline env value"],"expect":["file-local","attachment boundary","item-local","never silently attach","refuse","refuse","refuse","no policy scope","recognize bounded structure","refuse"]},
+    {"id":"public-condition-c4","fields":{"MODE":"string","SWITCH":"boolean","LABEL":"string","STAGE":"declared env selector"},"condition":["and",["eq","MODE","night"],["or",["eq","SWITCH",true],["not",["isEmpty","LABEL"]]],["forEnv","STAGE","trial"]],"accepted":{"MODE":"night","SWITCH":true,"STAGE":"trial"},"false":{"MODE":"night","SWITCH":false,"LABEL":"","STAGE":"trial"},"unknown":{"MODE":"night","SWITCH":false,"STAGE":"trial"},"expect":{"accepted":"active","false":"inactive","unknown":"preserve C4 unset/unknown, never use ambient stage"}},
+    {"id":"protected-guard-c4","guard":"protected typed field","operands":["public literal","guarded private reference"],"expect":{"floor":"secret","publicPresenceLeak":false,"unsupportedWithoutEquivalent":true,"implicitEvaluation":false}},
+    {"id":"condition-and-expression-refusals","cases":["undeclared reference","comparison of incompatible types","ambient env selector","unconstrained fallback","arbitrary interpolation","internal secret-zero as data in derived or alternate output"],"expect":{"candidate":false}},
+    {"id":"equivalent-concat-c4","operands":["declared public text","declared protected text"],"expect":{"floor":"secret","unsetDoesNotBecomeEmpty":true,"suggestionRequiresAdoption":true,"publicPreviewContainsValue":false}},
+    {"id":"generator","rows":[
+      {"feature":"randomHex","randomBits":128,"mapping":"exact lowercase 32 hex characters if equivalent","expect":"converted"},
+      {"feature":"randomHex","randomBits":120,"expect":"unsupported"},
+      {"feature":"randomString","uniformAlphabet":"64 distinct symbols","length":22,"randomBits":132,"expect":"converted only when alphabet, encoding and unbiased sampling match"},
+      {"feature":"randomString","uniformAlphabet":"64 distinct symbols","length":21,"randomBits":126,"expect":"unsupported"},
+      {"feature":"randomString","uniformAlphabet":"duplicates or distribution unknown","length":40,"expect":"unsupported"},
+      {"feature":"UUIDv4","randomBits":122,"expect":"unsupported secret recipe"},
+      {"feature":"md5","expect":"unsupported secret recipe"}
+    ],"expect":{"generationDuringAdmission":false,"generatedSecretDisclosure":false,"manualSecretDoesNotSilentlyChangeFormat":true}},
+    {"id":"compounds-c4","rows":[
+      {"shape":"JSON-array","answer":[1,2],"encoded":"[1,2]","itemType":"number","reject":[[1,"2"]]},
+      {"shape":"delimiter-array","separator":"|","answer":["elm","ash"],"encoded":"elm|ash","reject":[[],[""],["a|b"],["a",""]]},
+      {"shape":"record","answer":{"lamp":true},"encoded":"{\"lamp\":true}","mapValueType":"boolean","rejectWire":["{\"a\":true,\"\\u0061\":false}","{\"a\":\"true\"}"]},
+      {"shape":"nested-record","rejectWire":["{\"out\":{\"a\":true,\"\\u0061\":false}}"]},
+      {"shape":"unsupported","reject":["unknown separator","unknown format","unknown key validator","unbounded simpleObject","shape or element over limit"]}
+    ],"expect":{"roundTrip":"same typed value via C4 binding","maxLines":1,"protectedChildRaisesFloor":true}},
+    {"id":"encoding","rows":[
+      {"answers":{"Z_TEXT":"caf\u00e9 $T","A_TEXT":""},"output":{"docker-run":"A_TEXT=\nZ_TEXT=caf\u00e9 $T\n","compose":"A_TEXT=\"\"\nZ_TEXT=\"caf\u00e9 $$T\"\n"}},
+      {"answers":{"L":"[1,2]","R":"{\"lamp\":true}"},"output":{"docker-run":"L=[1,2]\nR={\"lamp\":true}\n","compose":"L=\"[1,2]\"\nR=\"{\\\"lamp\\\":true}\"\n"}}
+    ],"additionalRefusals":["unrepresentable value in selected dialect","selected dialect key collision when applicable"],"absentOptional":"omit, never bare key"}
+  ],
+  "types": [
+    {"type":"string","constraints":{"minLength":1,"maxLength":3},"at":["a","abc"],"over":["","abcd"]},
+    {"type":"number","constraints":{"min":2,"max":6,"integer":true,"multiple":2},"at":[2,4,6],"over":[0,8,2.5,3,"4"]},
+    {"type":"boolean","at":[true,false],"over":["false",0]},
+    {"type":"enum","constraints":{"choices":["dawn","dusk"]},"at":["dusk"],"over":["DUSK","night"],"unsupported":["dynamic choices"]},
+    {"type":"port","at":[1,65535],"over":[0,65536,1.5],"wireDecision":"Confirm lower bound and numeric contract with Core owner."},
+    {"type":"URL","at":["https://unit.invalid/p"],"over":["https//unit.invalid/p"],"unsupported":["URL restriction without exact enforcement","URL repair"]},
+    {"type":"domain","at":["unit.invalid"],"over":["https://unit.invalid/p"],"ledger":"narrower profile","unsupported":["DNS repair","required nonrepresentable domain form"]},
+    {"type":"email","at":["cell@unit.invalid"],"over":["cell@@unit.invalid"]},
+    {"type":"v4","at":["192.0.2.9"],"over":["192.0.2.256","2001:db8::9"]},
+    {"type":"v6","at":["2001:db8::9"],"over":["2001:::9","192.0.2.9"]},
+    {"type":"IP","at":["192.0.2.9","2001:db8::9"],"over":["192.0.2.256"]},
+    {"type":"semver","at":["2.1.0"],"over":["2.1"]},
+    {"type":"UUID","at":["5e219e75-367f-40f0-af3f-0847f1860ab1"],"over":["not-a-uuid"],"unsupported":["version-specific option without equivalence"]},
+    {"type":"duration","unsupported":["implicit unit conversion","unmatched precision"],"positive":"Pin matching unit/precision and use answers at both representable bounds","wireDecision":"Duration grammar/unit/precision not in packet."},
+    {"type":"date","at":["2024-02-29"],"over":["2026-02-29"],"ledger":"narrower profile","wireDecision":"Bind date-only wire identifier and exact supported shape."},
+    {"type":"timestamp","at":["2026-03-01T12:30:59Z","2026-03-01T12:30:59+01:00"],"over":["2026-03-01T12:30:60Z","2026-03-01t12:30:59Z","2026-03-01T12:30:59"],"ledger":"narrower profile"},
+    {"type":"timezone","at":["an ordinal zone and an alias from the approved pinned set"],"over":["unknown zone","+01:00"],"wireDecision":"No approved data snapshot supplied; do not bind a host-dependent oracle."},
+    {"type":"unrepresentable","unsupported":["arbitrary validator","coercing transform","unbounded simpleObject","unknown options"]}
+  ],
+  "bounds": [
+    {"counter":"bytes","limit":"CompositionLimits.Default shared bytes","recipe":"pad valid input with ASCII whitespace, also split the sum across two individually legal inputs","at":"admitted","over":"limit-refused"},
+    {"counter":"parser events","limit":131072,"recipe":"compose independent known lexical event units; pin charges before execution; mix with YAML share through owner seam only","at":"admitted","over":"limit-refused"},
+    {"counter":"scalar length","limit":"shared scalar cap","recipe":"single long plain token; second variant multibyte separates byte and scalar measures","at":"admitted","over":"limit-refused"},
+    {"counter":"whitespace run","limit":"byte cap or explicit whitespace cap if adopted","recipe":"single whitespace run, including at EOF","at":"admitted","over":"limit-refused"},
+    {"counter":"nodes","limit":"shared normalized-node cap","recipe":"bounded nested compound nodes, prove no scalar or depth cap trips first","at":"admitted","over":"limit-refused"},
+    {"counter":"depth","limit":"reader/compound depth cap","recipe":"balanced opens, scalar, closes; at plus one additional pair","at":"admitted","over":"limit-refused"},
+    {"counter":"diagnostics","limit":100,"recipe":"distinct recoverable independent forbidden items, then 101; pin unique opportunities and recovery rule","at":"refused with 100 complete diagnostics","over":"one limit diagnostic only"},
+    {"counter":"ledger","limit":4096,"recipe":"many tiny discarded source items; use separately calibrated one-row units or inject smaller cap for isolation; also verify production threshold","at":"admitted with 4096 complete rows","over":"one limit diagnostic only"},
+    {"counter":"repeated decorators","limit":"reader cap","recipe":"repeat legal presentation decorators, isolate from ambiguity and ledger caps","at":"admitted","over":"limit-refused"},
+    {"counter":"fields, selected bindings, emitted records","limit":"respective Core caps","recipe":"exercise independently, including unselected fields for source charge","at":"admitted/prepared","over":"limit-refused/not-prepared"}
+  ]
+}

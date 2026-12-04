@@ -39,7 +39,7 @@ profile**, not claims about every implementation of `@env-spec`.
 | Where do directives apply? | Root controls belong in the file header; an attached item directive applies to that item. A divider separates header from items. Blank lines can break attachment. Reject ambiguous attachment and conflicting singleton controls. Headings are descriptive, not policy scopes. |
 | Is there a value? | An empty right-hand side in the **schema** is absent; a quoted empty string is an explicit empty literal. Preserve that distinction for requiredness and loss reporting. Neither a descriptive default nor a secret literal becomes an operator-supplied answer. Do not treat source text as a dotenv values import. |
 | Is an answer required? | With no root setting the default is required. `@defaultRequired=false` makes it optional; `infer` distinguishes an absent/empty literal from a nonempty one (including `0` and `false`). An item can require or relax presence explicitly. Defaults apply to that file only. Refuse inference whose meaning cannot be determined statically. |
-| Is it safe to display? | An unmarked file defaults to sensitive. Varlock-generated starter headers may set different defaults: read the actual header. Root/item policy may classify ordinary public data, but cannot declassify a protected parent, input, guard or resolver. `@internal` is a setup control, not an output binding. |
+| Is it safe to display? | An unmarked file defaults to sensitive. `@defaultSensitive=inferFromPrefix(PUBLIC_)` makes exact prefix matches public by default; other keys remain sensitive unless explicitly public with no higher floor. Root/item policy cannot declassify a protected parent, input, guard or resolver. `@internal` is not an output binding. |
 | Which metadata is public? | Reviewed public guidance, bounded links, inert tags and deprecation flags may be retained. Remove private literals, examples, comments and resolver arguments. A direct, unreviewed local open suppresses descriptive text/default literals even for public fields. `@public` is not a license to publish arbitrary file contents. |
 | Can the declared type be enforced? | Strings, booleans, numbers, static enums, bounds and specific formats can map **only when enforcement matches**. Check constraints as well as type names. Do not silently drop URL restrictions, convert duration units, repair invalid URLs, or coerce a dynamic enum to the values observed once. Disclose a narrower date/domain profile; refuse if it cannot represent the requirement. |
 | Can one key represent a collection? | Allowed only with an explicit reversible mapping. A record or JSON-mode array becomes compact, one-line JSON. A delimiter-mode scalar list must round-trip without guessing separators or empty elements. Reject duplicate decoded map keys before converting to a dictionary. |
@@ -50,6 +50,22 @@ For each retained item or loss, the proposed review output uses one of
 `retained`, `converted`, `advisory`, `discarded`, or `unsupported`. A presentation
 hint can be discarded with disclosure; a constraint required for correctness
 cannot be discarded to obtain a successful build.
+
+### Static wire subset
+
+- Separate root controls from items with `# ---`. `@currentEnv=$APP_ENV`
+  references a declared string input, not a process variable. `@when(...)`
+  combines `eq`, `and`, `or`, `not`, `isEmpty` and `forEnv`; `isEmpty` is true
+  for known absence or empty text and remains unresolved for an undecided input.
+- An unquoted `$KEY` or a supported bounded string call such as `concat` or
+  `upper` can become a derived output, not a prefilled answer. References must
+  resolve to declared input fields; output-to-output references, internal
+  inputs used as data, and unsupported operations refuse.
+- `@type=array(items=boolean,encoding=json,maxItems=2)` and
+  `@type=record(values=boolean,encoding=json,maxProperties=2)` retain their
+  typed children and bounds. `encoding=delimiter` requires a scalar array
+  and a quoted literal `separator` of 1–16 UTF-8 bytes. Ambiguous values
+  refuse instead of changing the separator or inventing an escape.
 
 ## Three ways to use one declaration
 
