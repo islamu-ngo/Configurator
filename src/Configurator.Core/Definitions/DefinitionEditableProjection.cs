@@ -1,16 +1,19 @@
 namespace Configurator.Core.Definitions;
 
 using System.Text.Json;
+using System.Security.Cryptography;
+using Configurator.Core.Composition;
 using Configurator.Core.Dotenv;
 using Configurator.Core.Environment;
 
 /// <summary>A captured, value-free subset of direct Environment mappings.</summary>
 public sealed class DefinitionEditableProjection
 {
-    private readonly IReadOnlyDictionary<string, DefinitionNode> _schemas;
+    private readonly IReadOnlyDictionary<string, (DefinitionNode Schema, JsonElement Binding)> _schemas;
 
     private DefinitionEditableProjection(Definition definition, string artifactId, long inputRevision,
-        IEnumerable<DefinitionEditableCoverage> coverage, IReadOnlyDictionary<string, DefinitionNode> schemas,
+        IEnumerable<DefinitionEditableCoverage> coverage,
+        IReadOnlyDictionary<string, (DefinitionNode Schema, JsonElement Binding)> schemas,
         IEnumerable<DefinitionPath> controllers)
     {
         FamilyId = definition.FamilyId;
@@ -49,17 +52,84 @@ public sealed class DefinitionEditableProjection
             && Coverage.SequenceEqual(Capture(definition, ArtifactId, answers, cancellationToken).Coverage);
     }
 
-    /// <summary>Converts only captured editable keys through the strict inverse scalar primitives and declared constraints.</summary>
-    public bool TryConvertValue(string key, string text, out JsonElement value)
+    /// <summary>Converts only captured editable keys through their declared encoding and constraints.</summary>
+    public bool TryConvertValue(string key, string text, out JsonElement value) =>
+        TryConvertValue(key, text, new(CompositionLimits.Default), default, out value);
+
+    /// <summary>Converts editable entries under one work limit; omitted results were invalid or outside the scope.</summary>
+    public IReadOnlyDictionary<string, JsonElement> ConvertValues(DotenvDocument document,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        var budget = new CompositionBudget(CompositionLimits.Default);
+        foreach (DotenvEntry entry in document.Entries.Take(DotenvCodec.MaximumEntryCount))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entry.Value is { } text && TryConvertValue(entry.Key, text, budget, cancellationToken, out JsonElement value))
+                values.TryAdd(entry.Key, value);
+        }
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<string, JsonElement>(values);
+    }
+
+    /// <summary>Formats the already scoped values for initial editable document rendering.</summary>
+    public IReadOnlyList<DotenvEntry> FormatValues(AnswerSnapshot answers, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        if (answers.InputRevision != InputRevision) throw new InvalidOperationException("document-source-invalid");
+        var entries = new List<DotenvEntry>();
+        var budget = new CompositionBudget(CompositionLimits.Default);
+        try
+        {
+            foreach (DefinitionEditableMapping mapping in Mappings)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (schema, binding) = _schemas[mapping.Key];
+                if (!DefinitionValidator.TryResolveReference(binding.GetProperty("reference"), answers.Values, null, out JsonElement value))
+                    continue;
+                string text;
+                if (DotenvCompoundValue.IsEncoded(binding))
+                {
+                    if (!DefinitionValidator.ValueValid(schema, value))
+                        throw new DefinitionException("dotenv-value");
+                    byte[] canonical = DefinitionJson.Canonicalize(value, budget, CompositionKeyPolicy.Exact);
+                    try
+                    {
+                        using JsonDocument document = JsonDocument.Parse(canonical);
+                        text = DotenvCompoundValue.Encode(binding, schema, document.RootElement, budget, cancellationToken);
+                    }
+                    finally { CryptographicOperations.ZeroMemory(canonical); }
+                }
+                else text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
+                entries.Add(new(mapping.Key, text, DotenvEntryKind.LocalHumanValue, false, DotenvProvenance.UserInput));
+            }
+        }
+        catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException)
+        {
+            throw new InvalidOperationException("document-source-invalid");
+        }
+        return entries.AsReadOnly();
+    }
+
+    private bool TryConvertValue(string key, string text, CompositionBudget budget,
+        CancellationToken cancellationToken, out JsonElement value)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(text);
         value = default;
-        if (!_schemas.TryGetValue(key, out DefinitionNode? schema)
-            || !DefinitionImport.TryDotenvValue(schema, text, out JsonElement converted)
-            || !DefinitionValidator.ValueValid(schema, converted)) return false;
-        value = converted;
-        return true;
+        if (!_schemas.TryGetValue(key, out var item)) return false;
+        try
+        {
+            JsonElement converted;
+            if (DotenvCompoundValue.IsEncoded(item.Binding))
+                converted = DotenvCompoundValue.Decode(item.Binding, item.Schema, text, budget, cancellationToken);
+            else if (!DefinitionImport.TryDotenvValue(item.Schema, text, out converted)) return false;
+            if (!DefinitionValidator.ValueValid(item.Schema, converted)) return false;
+            value = converted;
+            return true;
+        }
+        catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException
+            or InvalidOperationException or System.Text.EncoderFallbackException) { return false; }
     }
 
     public override string ToString() =>
@@ -73,7 +143,7 @@ public sealed class DefinitionEditableProjection
         ArgumentNullException.ThrowIfNull(answers);
         cancellationToken.ThrowIfCancellationRequested();
         var coverage = new List<DefinitionEditableCoverage>();
-        var schemas = new Dictionary<string, DefinitionNode>(StringComparer.Ordinal);
+        var schemas = new Dictionary<string, (DefinitionNode Schema, JsonElement Binding)>(StringComparer.Ordinal);
         var controllers = new HashSet<DefinitionPath>();
         ArtifactDefinition? artifact = definition.Artifacts.FirstOrDefault(item => item.Id == artifactId);
         if (artifact is null || artifact.Format != DefinitionArtifactFormat.Dotenv ||
@@ -93,11 +163,14 @@ public sealed class DefinitionEditableProjection
             .ToHashSet(StringComparer.Ordinal);
         var candidates = new List<(string Key, DefinitionPath? Path, DefinitionNode? Schema,
             DefinitionEditableCoverageKind Kind)>();
+        var encodedPaths = new HashSet<DefinitionPath>();
+        var sensitivity = new Dictionary<DefinitionNode, bool>(ReferenceEqualityComparer.Instance);
         JsonElement projection = artifact.Projection;
+        JsonElement members = projection.GetProperty("members");
         CollectProjectionConditions(projection);
         if (artifact.HasExpressions && !PublicGuard(projection)) return Result();
         bool? artifactActive = Active(projection);
-        foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
+        foreach (JsonProperty member in members.EnumerateObject())
         {
             cancellationToken.ThrowIfCancellationRequested();
             JsonElement operation = member.Value;
@@ -117,12 +190,16 @@ public sealed class DefinitionEditableProjection
             if (op == "copy" && operation.GetProperty("reference").GetProperty("scope").GetString() == "root")
             {
                 path = DefinitionPath.Parse(operation.GetProperty("reference").GetProperty("path").GetString()!);
+                if (DotenvCompoundValue.IsEncoded(operation)) encodedPaths.Add(path);
                 schema = DefinitionImportProjection.SourceNode(definition.Configuration, path, out _, out bool publicPath);
                 bool declared = true;
+                bool encoded = DotenvCompoundValue.IsEncoded(operation);
+                bool publicConditions = true;
                 DefinitionNode ancestor = definition.Configuration;
                 foreach (string segment in path.Segments)
                 {
                     CollectSchemaCondition(ancestor);
+                    if (encoded) publicConditions &= DefinitionValidator.NodeConditions(ancestor).All(PublicCondition);
                     if (ancestor.Variants.Count != 0 || ancestor.Type != DefinitionNodeType.Mapping ||
                         !ancestor.Properties.TryGetValue(segment, out DefinitionNode? child))
                     {
@@ -134,8 +211,10 @@ public sealed class DefinitionEditableProjection
                 if (declared) CollectSchemaCondition(ancestor);
                 if (schema is not null && declared && path.Segments.Count != 0)
                 {
-                    kind = !publicPath ? DefinitionEditableCoverageKind.Protected
-                        : schema.IsNullable || schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
+                    kind = !publicPath || encoded && (!publicConditions || !PublicTree(schema) ||
+                        !PublicGuard(projection) || !PublicGuard(operation))
+                        ? DefinitionEditableCoverageKind.Protected
+                        : !encoded && (schema.IsNullable || schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
                             ? DefinitionEditableCoverageKind.Unsupported : DefinitionEditableCoverageKind.Editable;
                     // Node facts come from the sole validator, including inherited activation and sensitivity.
                     if (kind == DefinitionEditableCoverageKind.Editable)
@@ -158,9 +237,18 @@ public sealed class DefinitionEditableProjection
             candidates.Add((member.Name, path, schema, kind));
         }
 
-        var aliases = candidates.Where(item => item.Path is not null)
-            .GroupBy(item => item.Path!).Where(group => group.Count() > 1)
-            .Select(group => group.Key).ToHashSet();
+        var aliases = new HashSet<DefinitionPath>();
+        foreach (var group in candidates.Where(item => item.Path is not null).GroupBy(item => item.Path!))
+        {
+            if (group.Skip(1).Any()) aliases.Add(group.Key);
+            for (int length = 1; length < group.Key.Segments.Count; length++)
+            {
+                DefinitionPath ancestor = DefinitionPath.FromSegments(group.Key.Segments.Take(length));
+                if (!encodedPaths.Contains(ancestor)) continue;
+                aliases.Add(ancestor);
+                aliases.Add(group.Key);
+            }
+        }
         var collisions = candidates.GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -177,15 +265,18 @@ public sealed class DefinitionEditableProjection
                     kind = DefinitionEditableCoverageKind.Controller;
             }
             coverage.Add(new(candidate.Key, candidate.Path, kind));
-            if (kind == DefinitionEditableCoverageKind.Editable) schemas.Add(candidate.Key, candidate.Schema!);
+            if (kind == DefinitionEditableCoverageKind.Editable)
+                schemas.Add(candidate.Key, (candidate.Schema!, members.GetProperty(candidate.Key)));
         }
         return Result();
 
         DefinitionEditableProjection Result() => new(definition, artifactId, answers.InputRevision, coverage, schemas, controllers);
 
-        bool PublicGuard(JsonElement operation)
+        bool PublicGuard(JsonElement operation) =>
+            !operation.TryGetProperty("when", out var guard) || PublicCondition(guard);
+
+        bool PublicCondition(JsonElement guard)
         {
-            if (!operation.TryGetProperty("when", out var guard)) return true;
             var pending = new Queue<JsonElement>();
             var checkedPaths = new HashSet<DefinitionPath>();
             pending.Enqueue(guard);
@@ -199,6 +290,7 @@ public sealed class DefinitionEditableProjection
                     if (!publicPath || node is null || node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
                         return false;
                     var ancestor = definition.Configuration;
+                    foreach (var condition in DefinitionValidator.NodeConditions(ancestor)) pending.Enqueue(condition);
                     foreach (string segment in path.Segments)
                     {
                         if (!ancestor.Properties.TryGetValue(segment, out ancestor!)) return false;
@@ -206,6 +298,19 @@ public sealed class DefinitionEditableProjection
                     }
                 }
             return true;
+        }
+
+        bool PublicTree(DefinitionNode node)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (sensitivity.TryGetValue(node, out bool isPublic)) return isPublic;
+            isPublic = FieldDefinition.SensitivityOf(node) == FieldSensitivity.Public &&
+                DefinitionValidator.NodeConditions(node).All(PublicCondition) &&
+                node.Properties.Values.All(PublicTree) && node.Variants.All(PublicTree) &&
+                (node.Items is null || PublicTree(node.Items)) &&
+                (node.AdditionalProperties is null || PublicTree(node.AdditionalProperties));
+            sensitivity.Add(node, isPublic);
+            return isPublic;
         }
 
         bool? Active(JsonElement operation) => operation.TryGetProperty("when", out JsonElement condition)

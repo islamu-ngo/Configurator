@@ -90,6 +90,9 @@ public static class DefinitionSchema
                         Describe(Closed(new JsonObject { ["literal"] = new JsonObject(), ["when"] = Ref("predicate") }, "literal"),
                             "A constant output value with an optional guard."),
                         Closed(new JsonObject { ["from"] = Pointer(), ["when"] = Ref("predicate") }, "from"),
+                        Closed(new JsonObject { ["derive"] = Ref("expression"), ["when"] = Ref("predicate") }, "derive"),
+                        CompoundCopy(source: true, delimiter: false),
+                        CompoundCopy(source: true, delimiter: true),
                         Closed(new JsonObject { ["reference"] = Ref("reference"), ["when"] = Ref("predicate") }, "reference"),
                         Closed(new JsonObject { ["scope"] = Choice("root", "item"), ["path"] = Pointer(),
                             ["when"] = Ref("predicate") }, "scope", "path"))
@@ -526,7 +529,38 @@ public static class DefinitionSchema
             properties["when"] = Ref("predicate");
             alternatives.Add(Closed(properties, required.ToArray()));
         }
+        alternatives.Add(CompoundCopy(source: false, delimiter: false));
+        alternatives.Add(CompoundCopy(source: false, delimiter: true));
         return new JsonObject { ["oneOf"] = alternatives };
+    }
+
+    private static JsonObject CompoundCopy(bool source, bool delimiter)
+    {
+        var properties = new JsonObject
+        {
+            ["encoding"] = Choice(delimiter ? "delimiter" : "json"),
+            ["when"] = Ref("predicate")
+        };
+        var required = new List<string> { "encoding" };
+        if (source)
+        {
+            properties["from"] = Pointer();
+            required.Add("from");
+        }
+        else
+        {
+            properties["op"] = Choice("copy");
+            properties["reference"] = Closed(new JsonObject { ["scope"] = Choice("root"), ["path"] = Pointer() },
+                "scope", "path");
+            required.AddRange(["op", "reference"]);
+        }
+        if (delimiter)
+        {
+            properties["separator"] = Describe(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 16 },
+                "Literal separator; semantic admission additionally limits its UTF-8 bytes and rejects controls.");
+            required.Add("separator");
+        }
+        return Closed(properties, required.ToArray());
     }
 
     private static JsonObject Predicate(bool source)

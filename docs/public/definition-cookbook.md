@@ -661,3 +661,20 @@ and [`DefinitionImportTests`](../../tests/Configurator.Core.Tests/Definitions/De
 for maintained behavioral fixtures. Have the target validate the final files
 and authorize apply/restart separately. No pattern here proves target startup,
 qualification on other hosts or closure of stakeholder and target I-VSD findings.
+### Lists and records in dotenv
+
+Use an explicit `encoding: json` on a dotenv binding to write a list or record
+as compact JSON. Use `encoding: delimiter` with a literal `separator` for a
+list of scalar values when the consumer expects that separator. For example:
+
+```yaml
+bindings:
+  ROUTES: { from: /routes, encoding: json }
+  PORTS: { from: /ports, encoding: delimiter, separator: "|" }
+```
+
+An unsupplied optional field emits no line. JSON distinguishes `[]`, `{}` and
+an empty string item; delimiter mode rejects empty lists, empty items and
+values that collide with the separator. Neither mode accepts multiline text.
+Use the destination's declared dialect when inspecting or importing the file.
+Preparation does not establish that the consumer supports the chosen encoding.

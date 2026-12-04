@@ -9,6 +9,194 @@ namespace Configurator.Core.Tests.Definitions;
 
 public sealed class DefinitionArtifactTests
 {
+
+    [Test]
+    public async Task CompoundBindingsAreAdmittedAndRetainBothModesThroughCanonicalRead()
+    {
+        Definition baseline = DefinitionFixture.Parse(CompoundSource().ToJsonString());
+        await Assert.That(baseline.Artifacts.Single().Projection.GetProperty("op").GetString()).IsEqualTo("object");
+
+        Definition authored = CompoundDefinition("compose");
+        Definition canonical = DefinitionCodec.ParseJson(authored.CanonicalBytes);
+        JsonElement members = canonical.Artifacts.Single().Projection.GetProperty("members");
+        await Assert.That(members.GetProperty("LIST").GetProperty("encoding").GetString()).IsEqualTo("json");
+        JsonElement ports = members.GetProperty("PORTS");
+        await Assert.That(ports.GetProperty("op").GetString()).IsEqualTo("copy");
+        await Assert.That(ports.GetProperty("reference").GetProperty("path").GetString()).IsEqualTo("/ports");
+        await Assert.That(ports.GetProperty("encoding").GetString()).IsEqualTo("delimiter");
+        await Assert.That(ports.GetProperty("separator").GetString()).IsEqualTo("|");
+        await Assert.That(members.GetProperty("PLAIN").TryGetProperty("encoding", out _)).IsFalse();
+        await Assert.That(canonical.RequiredCapabilities.Contains("projection.dotenv-compound", StringComparer.Ordinal)).IsTrue();
+        JsonNode missingCapability = JsonNode.Parse(canonical.CanonicalBytes.Span)!;
+        JsonArray capabilities = missingCapability["requiredCapabilities"]!.AsArray();
+        capabilities.Remove(capabilities.Single(item => item!.GetValue<string>() == "projection.dotenv-compound"));
+        await Assert.That(() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(missingCapability.ToJsonString())))
+            .Throws<DefinitionException>();
+    }
+
+    [Test]
+    public async Task NativeCompoundBindingsAndProtectedDerivationShareOneArtifact()
+    {
+        JsonNode source = CompoundDotenvSource("docker-run");
+        source["configuration"]!["properties"]!["gate"] = JsonNode.Parse(
+            """{"type":"string","x-configurator":{"sensitivity":"secret"}}""");
+        JsonNode bindings = source["outputs"]!["service.env"]!["bindings"]!;
+        bindings["CALCULATED"] = JsonNode.Parse("""
+            {"derive":{"op":"literal","value":"sample"},
+             "when":{"op":"exists","reference":{"scope":"root","path":"/gate"}}}
+            """);
+        bindings["OPTIONAL"]!["when"] = JsonNode.Parse("""
+            {"op":"exists","reference":{"scope":"root","path":"/gate"}}
+            """);
+        Definition definition = DefinitionFixture.Parse(source.ToJsonString());
+        foreach (bool supplied in new[] { false, true })
+        {
+            AnswerSnapshot answers = DefinitionFixture.Answers(supplied
+                ? """{"list":[],"map":{},"plain":"plain","ports":[7],"gate":"sample"}"""
+                : """{"list":[],"map":{},"plain":"plain","ports":[7]}""");
+            DefinitionEditableProjection scope = DefinitionImport.CaptureEditableScope(definition, "config", answers);
+            await Assert.That(scope.TryConvertValue("PORTS", "7|8", out JsonElement ports)).IsTrue();
+            await Assert.That(ports[1].GetInt32()).IsEqualTo(8);
+            await Assert.That(scope.TryConvertValue("CALCULATED", "sample", out _)).IsFalse();
+            await Assert.That(scope.Coverage.Single(item => item.Key == "CALCULATED").Kind)
+                .IsEqualTo(DefinitionEditableCoverageKind.ReadOnly);
+            await Assert.That(scope.Coverage.Single(item => item.Key == "OPTIONAL").Kind)
+                .IsEqualTo(DefinitionEditableCoverageKind.Protected);
+            await Assert.That(DefinitionImport.CanImport(definition, "config")).IsFalse();
+            using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition, "config", answers).Artifact;
+            await Assert.That(artifact is not null).IsTrue();
+            await Assert.That(Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo(supplied
+                ? "CALCULATED=sample\nLIST=[]\nMAP={}\nPLAIN=plain\nPORTS=7\n"
+                : "LIST=[]\nMAP={}\nPLAIN=plain\nPORTS=7\n");
+        }
+    }
+
+    [Test]
+    public async Task CompoundAdmissionRejectsInvalidDelimiterDeclarations()
+    {
+        foreach (string declaration in new[]
+        {
+            """{"from":"/ports","encoding":"delimiter"}""",
+            """{"from":"/ports","encoding":"delimiter","separator":""}""",
+            """{"from":"/ports","encoding":"delimiter","separator":"\n"}""",
+            """{"from":"/ports","encoding":"delimiter","separator":"12345678901234567"}""",
+            """{"from":"/map","encoding":"delimiter","separator":"|"}""",
+            """{"from":"/ports","encoding":"json","separator":"|"}""",
+            """{"from":"/ports","encoding":"unknown"}""",
+            "\"/ports\""
+        })
+        {
+            JsonNode source = CompoundDotenvSource("compose");
+            source["outputs"]!["service.env"]!["bindings"]!["PORTS"] = JsonNode.Parse(declaration);
+            await Assert.That(() => DefinitionFixture.Parse(source.ToJsonString())).Throws<DefinitionException>();
+        }
+    }
+
+    internal static Definition CompoundDefinition(string dialect, bool protectedLeaf = false)
+    {
+        JsonNode source = CompoundDotenvSource(dialect);
+        if (protectedLeaf)
+            source["configuration"]!["properties"]!["map"]!["properties"]!["nest"]!["additionalProperties"]!
+                ["x-configurator"]!["sensitivity"] = "sensitive";
+        return DefinitionFixture.Parse(source.ToJsonString());
+    }
+
+    private static JsonNode CompoundDotenvSource(string dialect)
+    {
+        JsonNode source = CompoundSource();
+        JsonNode outputs = JsonNode.Parse("""
+            {"service.env":{"id":"config","format":"dotenv","bindings":{
+              "LIST":{"from":"/list","encoding":"json"},
+              "MAP":{"from":"/map","encoding":"json"},
+              "OPTIONAL":{"from":"/optional","encoding":"json"},
+              "LABELS":{"from":"/labels","encoding":"delimiter","separator":"$"},
+              "PORTS":{"from":"/ports","encoding":"delimiter","separator":"|"},
+              "OVERLAP":{"from":"/overlap","encoding":"delimiter","separator":"aa"},
+              "PLAIN":"/plain"
+            }}}
+            """)!;
+        outputs["service.env"]!["environmentDialect"] = dialect;
+        source["outputs"] = outputs;
+        return source;
+    }
+
+    private static JsonNode CompoundSource()
+    {
+        JsonNode source = JsonNode.Parse(DefinitionFixture.Json)!;
+        source["configuration"] = JsonNode.Parse("""
+            {
+              "type":"object","additionalProperties":false,
+              "required":["list","map","plain"],"x-configurator":{"sensitivity":"public"},
+              "properties":{
+                "list":{"type":"array","maxItems":4,"items":{"type":"string","maxLength":9000,"x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}},
+                "map":{"type":"object","additionalProperties":false,"properties":{
+                  "nest":{"type":"object","maxProperties":4,"additionalProperties":{"type":"integer","x-configurator":{"sensitivity":"public"}},
+                          "x-configurator":{"sensitivity":"public"}}
+                },"x-configurator":{"sensitivity":"public"}},
+                "optional":{"type":"array","maxItems":2,"items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}},
+                "labels":{"type":"array","maxItems":4,"items":{"type":"string","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}},
+                "ports":{"type":"array","maxItems":4,"items":{"type":"integer","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}},
+                "overlap":{"type":"array","maxItems":4,"items":{"type":"string","x-configurator":{"sensitivity":"public"}},"x-configurator":{"sensitivity":"public"}},
+                "plain":{"type":"string","x-configurator":{"sensitivity":"public"}}
+              }
+            }
+            """);
+        source["outputs"]!["service.json"]!["projection"]!["members"] = JsonNode.Parse("""
+            {"LIST":{"op":"copy","reference":{"scope":"root","path":"/list"}},
+             "MAP":{"op":"copy","reference":{"scope":"root","path":"/map"}},
+             "PLAIN":{"op":"copy","reference":{"scope":"root","path":"/plain"}}}
+            """);
+        return source;
+    }
+    [Test]
+    public async Task DeclaredCompoundDotenvWritesLiteralDestinationBytes()
+    {
+        AnswerSnapshot answers = DefinitionFixture.Answers("""
+            {"labels":["north","south"],"list":["$HOME",""],"map":{"nest":{"z":2,"a":1}},
+             "overlap":["left","right"],"plain":"[]","ports":[7,-2]}
+            """);
+
+        foreach ((string dialect, byte[] expected) in new[]
+        {
+            ("docker-run", "LABELS=north$south\nLIST=[\"$HOME\",\"\"]\nMAP={\"nest\":{\"a\":1,\"z\":2}}\nOVERLAP=leftaaright\nPLAIN=[]\nPORTS=7|-2\n"u8.ToArray()),
+            ("compose", "LABELS=\"north$$south\"\nLIST=\"[\\\"$$HOME\\\",\\\"\\\"]\"\nMAP=\"{\\\"nest\\\":{\\\"a\\\":1,\\\"z\\\":2}}\"\nOVERLAP=\"leftaaright\"\nPLAIN=\"[]\"\nPORTS=\"7|-2\"\n"u8.ToArray())
+        })
+        {
+            Definition definition = CompoundDefinition(dialect);
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config", answers);
+            using DefinitionArtifact? artifact = result.Artifact;
+            await Assert.That(result.Succeeded).IsTrue();
+            await Assert.That(artifact!.Bytes.ToArray().SequenceEqual(expected)).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task DeclaredCompoundDotenvCannotPrepareInvalidOrMissingValues()
+    {
+        Definition definition = CompoundDefinition("docker-run");
+        using DefinitionArtifact? valid = DefinitionArtifactComposer.Compose(definition, "config",
+            DefinitionFixture.Answers("""{"list":[],"map":{},"plain":""}""")).Artifact;
+        await Assert.That(valid is not null).IsTrue();
+        foreach (string json in new[]
+        {
+            """{"map":{},"plain":""}""",
+            """{"list":["before\nafter"],"map":{},"plain":""}""",
+            """{"list":[],"map":{},"plain":"","labels":["north$south"]}""",
+            """{"list":[],"map":{},"plain":"","labels":[]}""",
+            """{"list":[],"map":{},"plain":"","labels":[""]}""",
+            """{"list":[],"map":{},"plain":"","labels":["north",""]}""",
+            """{"list":[],"map":{},"plain":"","labels":["before\nafter"]}""",
+            """{"list":[],"map":{},"plain":"","overlap":["xa","b"]}""",
+            "{\"list\":[\"" + new string('x', 8189) + "\"],\"map\":{},\"plain\":\"\"}"
+        })
+        {
+            DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition, "config",
+                DefinitionFixture.Answers(json));
+            using DefinitionArtifact? artifact = result.Artifact;
+            await Assert.That(artifact).IsNull();
+        }
+    }
+
     [Test]
     public async Task ExportedSecretSchemasCloseEachProfileAndPreserveWorkCeilings()
     {

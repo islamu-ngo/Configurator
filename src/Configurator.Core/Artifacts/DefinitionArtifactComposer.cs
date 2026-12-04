@@ -167,7 +167,7 @@ public static class DefinitionArtifactComposer
                 {
                     DefinitionArtifactFormat.Yaml => DefinitionArtifactSerializer.WriteYaml(document.RootElement),
                     DefinitionArtifactFormat.Dotenv => DefinitionArtifactSerializer.WriteDotenv(document.RootElement,
-                        artifact.EnvironmentDialect!.Value, draft),
+                        artifact, definition.Configuration, draft, completions, cancellationToken),
                     DefinitionArtifactFormat.Markdown => DefinitionArtifactSerializer.WriteMarkdown(document.RootElement),
                     _ => throw new DefinitionException("format-invalid")
                 };

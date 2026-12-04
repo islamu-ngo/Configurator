@@ -63,11 +63,7 @@ public sealed partial class DefinitionFormModel
             throw new InvalidOperationException("document-value-invalid");
         if (session.EnvironmentScope is { } environment)
         {
-            var entries = new List<DotenvEntry>();
-            foreach (DefinitionEditableMapping mapping in environment.Mappings)
-                if (DefinitionDocumentEditing.TryRead(supplied.Values, mapping.Path, out JsonElement value))
-                    entries.Add(new(mapping.Key, DefinitionDocumentEditing.Display(value),
-                        DotenvEntryKind.LocalHumanValue, false, DotenvProvenance.UserInput));
+            IReadOnlyList<DotenvEntry> entries = environment.FormatValues(supplied, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             DotenvRenderResult rendered = environment.EnvironmentDialect is { } dialect
                 ? DotenvCodec.Render(new(entries), true, dialect, DotenvPurpose.EditableValues)
@@ -256,13 +252,16 @@ internal static class DefinitionDocumentEditing
             var diagnostics = new List<DefinitionDocumentDiagnostic>();
             var mappings = session.EnvironmentScope!.Mappings.ToDictionary(item => item.Key, StringComparer.Ordinal);
             IReadOnlyList<DotenvEntry> entries = parsed.Document!.Entries;
+            IReadOnlyDictionary<string, JsonElement> converted = session.EnvironmentScope.ConvertValues(parsed.Document,
+                cancellationToken);
             for (int index = 0; index < entries.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 DotenvEntry entry = entries[index];
+                JsonElement value = default;
                 string? code = !mappings.TryGetValue(entry.Key, out DefinitionEditableMapping? mapping)
                     ? "document-key-not-editable"
-                    : !session.EnvironmentScope.TryConvertValue(entry.Key, entry.Value!, out _)
+                    : !converted.TryGetValue(entry.Key, out value)
                         ? "document-value-invalid" : null;
                 if (code is not null)
                 {
@@ -271,7 +270,6 @@ internal static class DefinitionDocumentEditing
                 }
                 else
                 {
-                    session.EnvironmentScope.TryConvertValue(entry.Key, entry.Value!, out JsonElement value);
                     supplied.Add(mapping!.Path, value);
                 }
             }

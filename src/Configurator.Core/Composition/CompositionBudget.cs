@@ -33,9 +33,10 @@ internal sealed class CompositionBudget
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
     }
 
-    internal void Scalar(string? value)
+    internal void Scalar(string? value) => ScalarLength(value?.Length ?? 0);
+
+    internal void ScalarLength(int length)
     {
-        int length = value?.Length ?? 0;
         if (length > _limits.ScalarCharacters)
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
         try { _scalarCharacters = checked(_scalarCharacters + length); }

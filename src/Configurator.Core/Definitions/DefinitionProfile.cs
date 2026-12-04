@@ -19,7 +19,8 @@ public static class DefinitionProfile
     {
         "deployment.scope", "environment.docker-run", "environment.compose",
         "predicate.compare", "predicate.contains", "predicate.item", "predicate.reference", "predicate.root",
-        "presentation.next-actions", DefinitionTags.Capability, "projection.copy", "projection.index", "projection.list", "projection.literal", "projection.object",
+        "presentation.next-actions", DefinitionTags.Capability, "projection.copy", "projection.dotenv-compound",
+        "projection.index", "projection.list", "projection.literal", "projection.object",
         "projection.omit", "projection.repeat", "relationship.constraints", "relationship.presence", "schema.array", "schema.boolean", "schema.bounds", "schema.const",
         "schema.enum", "schema.integer", "schema.notBlank", "schema.nullable", "schema.number", "schema.object", "schema.secret",
         "schema.string", "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef",

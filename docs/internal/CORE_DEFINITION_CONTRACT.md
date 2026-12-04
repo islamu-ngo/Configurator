@@ -262,7 +262,8 @@ policy; it is not answer state and does not change canonical bytes. A derived
 projection and a form suggestion use the same string evaluator but different
 read authorities: validated effective values versus explicitly retained operands.
 Projection never assigns answers. Full inverse import refuses a derived artifact.
-The partial dotenv editor keeps safe, unambiguous scalar copy siblings; a derived
+The partial dotenv editor keeps safe, unambiguous direct copy siblings, including
+explicitly encoded compounds; a derived
 member is never editable and its guard is not evaluated to expose its status.
 New plans currently bind statically named root leaves only;
 derivations nested in repeats refuse rather than infer an item floor. Bounded
@@ -424,8 +425,9 @@ documents contain only canonical keywords:
 - `DefinitionLocalizationLowering`: keys such as
   `…/x-configurator/choices[value=LOCAL]/label` resolve to the choice's index, adding
   a choice entry and humanized English label when needed.
-- `DefinitionOutputLowering`: bindings accept a pointer string, `{ "literal": … }`
-  or an explicit reference; `includeBindings` reuses another output's bindings
+- `DefinitionOutputLowering`: bindings accept a pointer string, `{ "literal": … }`,
+  an explicit reference, `{ "derive": expression }`, or a dotenv compound copy;
+  `includeBindings` reuses another output's bindings
   (dotenv with dotenv, JSON with YAML); `bindObject` binds each member of an object
   (`only`/`except`, optional JSON `target`); output `when` guards the artifact.
 
@@ -595,6 +597,14 @@ sensitivity bind the result to admitted content and one answer snapshot.
 `DefinitionArtifactSerializer` writes admitted projected values as YAML, dotenv
 or Markdown. Composition retains validation, projection, size checks and owned
 buffer clearing; serialization does not grant publication authority.
+An explicit dotenv copy `encoding` selects `json` (list or record) or `delimiter`
+(a homogeneous, non-nullable scalar list with one literal separator of 1–16
+UTF-8 bytes). Unannotated copies remain scalar-only for dotenv. The codec
+rejects ambiguous empty segments, separator collisions, decoded controls and
+duplicate decoded JSON keys before materializing JSON values. Per-value and
+destination byte ceilings plus shared parsing/normalization budgets apply.
+An encoded editable value is exposed only when its whole schema subtree,
+ancestors and relevant guards are public. Plain output remains restricted.
 All answer-derived artifacts are restricted. Managed `Format`, `ApplySemantics`
 and `Restart` use `DefinitionArtifactFormat`, `DefinitionTargetUpdateMode` and
 `DefinitionRestartRequirement`. `DefinitionArtifactVocabulary` maps their exact

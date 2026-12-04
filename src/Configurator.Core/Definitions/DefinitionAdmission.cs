@@ -65,8 +65,10 @@ internal static partial class DefinitionAdmission
                 || stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
                     || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && char.IsAsciiDigit(stem[3])
                 || !files.Add(file)) throw new DefinitionException("filename-invalid");
-            ValidateProjection(artifact.GetProperty("projection"), configuration, null, capabilities, 0);
-            if (artifact.GetProperty("format").GetString() == "dotenv")
+            bool dotenv = artifact.GetProperty("format").GetString() == "dotenv";
+            ValidateProjection(artifact.GetProperty("projection"), configuration, null, capabilities, 0,
+                dotenvRoot: dotenv);
+            if (dotenv)
                 ValidateDotenv(artifact.GetProperty("projection"), configuration);
             if (artifact.GetProperty("format").GetString() == "markdown")
                 ValidateMarkdown(artifact.GetProperty("projection"), configuration);
@@ -500,7 +502,7 @@ internal static partial class DefinitionAdmission
     }
 
     private static void ValidateProjection(JsonElement projection, DefinitionNode root, DefinitionNode? item,
-        SortedSet<string> capabilities, int depth)
+        SortedSet<string> capabilities, int depth, bool dotenvRoot = false, bool dotenvMember = false)
     {
         if (depth > CompositionLimits.DefaultNestingDepth) throw new DefinitionException("projection-limit");
         string op = projection.GetProperty("op").GetString()!;
@@ -508,6 +510,7 @@ internal static partial class DefinitionAdmission
         {
             "literal" => ["op", "value"],
             "derive" => ["op", "expression"],
+            "copy" when dotenvMember => ["op", "reference", "encoding", "separator"],
             "copy" => ["op", "reference"],
             "omit" or "index" => ["op"],
             "object" => ["op", "members"],
@@ -518,6 +521,7 @@ internal static partial class DefinitionAdmission
         Only(projection, [.. members, "when"]);
         if (projection.TryGetProperty("when", out var condition)) ValidateCondition(condition, root, capabilities, item);
         capabilities.Add("projection." + op);
+        if (projection.TryGetProperty("encoding", out _)) capabilities.Add("projection.dotenv-compound");
         switch (op)
         {
             case "derive":
@@ -529,7 +533,7 @@ internal static partial class DefinitionAdmission
             case "index": if (item is null) throw new DefinitionException("index-context"); break;
             case "object":
                 foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
-                    ValidateProjection(member.Value, root, item, capabilities, depth + 1);
+                    ValidateProjection(member.Value, root, item, capabilities, depth + 1, dotenvMember: dotenvRoot);
                 break;
             case "list":
                 foreach (JsonElement child in projection.GetProperty("items").EnumerateArray())
@@ -582,8 +586,28 @@ internal static partial class DefinitionAdmission
                 case "derive": break;
                 case "omit": break;
                 case "copy":
-                    DefinitionNode source = Reference(value.GetProperty("reference"), root, null);
-                    if (source.IsNullable || source.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
+                    JsonElement reference = value.GetProperty("reference");
+                    DefinitionNode source = Reference(reference, root, null);
+                    if (value.TryGetProperty("encoding", out JsonElement encoding))
+                    {
+                        var path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
+                        if (source.IsNullable || path.Segments.Count == 0 ||
+                            DefinitionImportProjection.SourceNode(root, path, out _, out _) is null)
+                            throw new DefinitionException("dotenv-shape");
+                        string mode = Text(encoding, 9);
+                        bool hasSeparator = value.TryGetProperty("separator", out JsonElement separator);
+                        if (mode == "json" && !hasSeparator &&
+                            source.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence) break;
+                        if (mode == "delimiter" && source.Type == DefinitionNodeType.Sequence &&
+                            source.Items is { IsNullable: false, Variants.Count: 0,
+                                Type: DefinitionNodeType.Text or DefinitionNodeType.Boolean
+                                    or DefinitionNodeType.WholeNumber or DefinitionNodeType.Number } &&
+                            hasSeparator && separator.ValueKind == JsonValueKind.String &&
+                            DotenvCompoundValue.IsSeparator(separator.GetString())) break;
+                        throw new DefinitionException("dotenv-shape");
+                    }
+                    if (value.TryGetProperty("separator", out _) || source.IsNullable ||
+                        source.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
                         throw new DefinitionException("dotenv-shape");
                     break;
                 case "literal":

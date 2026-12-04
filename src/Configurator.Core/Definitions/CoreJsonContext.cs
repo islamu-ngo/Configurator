@@ -8,6 +8,10 @@ using System.Text.Json.Serialization;
 [JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(JsonObject))]
 [JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(decimal))]
+[JsonSerializable(typeof(List<JsonElement>))]
 internal partial class CoreJsonContext : JsonSerializerContext
 {
 }

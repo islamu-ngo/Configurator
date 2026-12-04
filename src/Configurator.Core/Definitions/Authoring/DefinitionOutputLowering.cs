@@ -135,13 +135,27 @@ internal sealed class DefinitionOutputLowering
         {
             { Count: 1 } when members.ContainsKey("literal") =>
                 new() { ["op"] = "literal", ["value"] = members["literal"]?.DeepClone() },
+            { Count: 1 } when members["derive"] is JsonObject expression =>
+                new() { ["op"] = "derive", ["expression"] = expression.DeepClone() },
             { Count: 1 } when members["from"] is JsonValue source && source.TryGetValue(out string? from) =>
                 Copy(new JsonObject { ["scope"] = "root", ["path"] = from }),
+            { Count: 2 or 3 } when members.ContainsKey("encoding") &&
+                members["from"] is JsonValue encodedSource && encodedSource.TryGetValue(out string? encodedFrom) &&
+                (members.Count == 2 || members.ContainsKey("separator")) =>
+                EncodedCopy(members, encodedFrom),
             { Count: 1 } when members["reference"] is JsonObject reference => Copy(reference.DeepClone().AsObject()),
             { Count: 2 } when members.ContainsKey("scope") && members.ContainsKey("path") => Copy(members),
             _ => throw new DefinitionException("authoring-mapping")
         };
         if (guarded) Guard(projection, guard ?? throw new DefinitionException("predicate-invalid"));
+        return projection;
+    }
+
+    private static JsonObject EncodedCopy(JsonObject binding, string path)
+    {
+        JsonObject projection = Copy(new JsonObject { ["scope"] = "root", ["path"] = path });
+        projection["encoding"] = binding["encoding"]?.DeepClone();
+        if (binding.ContainsKey("separator")) projection["separator"] = binding["separator"]?.DeepClone();
         return projection;
     }
 

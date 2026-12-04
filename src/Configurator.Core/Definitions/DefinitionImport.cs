@@ -344,23 +344,27 @@ public static class DefinitionImport
 
     internal static bool TryDotenvValue(DefinitionNode field, string text, out JsonElement value)
     {
-        value = JsonSerializer.SerializeToElement(text);
-        if (field.Type == DefinitionNodeType.Text) return true;
+        value = default;
+        if (field.Type == DefinitionNodeType.Text)
+        {
+            value = JsonSerializer.SerializeToElement(text, CoreJsonContext.Default.String);
+            return true;
+        }
         if (field.Type == DefinitionNodeType.Boolean && text is "true" or "false")
         {
-            value = JsonSerializer.SerializeToElement(text == "true");
+            value = JsonSerializer.SerializeToElement(text == "true", CoreJsonContext.Default.Boolean);
             return true;
         }
         if (field.Type == DefinitionNodeType.WholeNumber && long.TryParse(text, NumberStyles.AllowLeadingSign,
             CultureInfo.InvariantCulture, out long integer))
         {
-            value = JsonSerializer.SerializeToElement(integer);
+            value = JsonSerializer.SerializeToElement(integer, CoreJsonContext.Default.Int64);
             return value.GetRawText() == text;
         }
         if (field.Type == DefinitionNodeType.Number && decimal.TryParse(text,
             NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number))
         {
-            value = JsonSerializer.SerializeToElement(number);
+            value = JsonSerializer.SerializeToElement(number, CoreJsonContext.Default.Decimal);
             return value.GetRawText() == text;
         }
         return false;

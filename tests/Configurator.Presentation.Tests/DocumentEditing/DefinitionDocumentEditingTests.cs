@@ -182,6 +182,40 @@ public sealed class DefinitionDocumentEditingTests
     }
 
     [Test]
+    public async Task CompoundEnvironmentSourceAndApplyPreserveTypedValues()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"69cdb122-41d2-4fab-9b82-7929a889c726","revision":1},
+             "project":{"id":"example.service","name":"Example service","publisher":"example"},
+             "applicationVersions":["1.0"],"entryPoints":["setup"],
+             "configuration":{"type":"object","additionalProperties":false,
+              "x-configurator":{"sensitivity":"public"},"properties":{
+               "labels":{"type":"array","x-configurator":{"sensitivity":"public"},
+                "items":{"type":"string","x-configurator":{"sensitivity":"public"}}},
+               "ports":{"type":"array","x-configurator":{"sensitivity":"public"},
+                "items":{"type":"integer","x-configurator":{"sensitivity":"public"}}}}},
+             "outputs":{"service.env":{"id":"env","format":"dotenv","environmentDialect":"compose",
+              "bindings":{"LABELS":{"from":"/labels","encoding":"json"},
+                          "PORTS":{"from":"/ports","encoding":"delimiter","separator":"|"}}}}}
+            """u8.ToArray());
+        using var form = new DefinitionFormModel(definition);
+        using JsonDocument seed = JsonDocument.Parse("""{"labels":["$HOME",""],"ports":[7,-2]}""");
+        form.SetValue(["labels"], seed.RootElement.GetProperty("labels"));
+        form.SetValue(["ports"], seed.RootElement.GetProperty("ports"));
+        using var session = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
+        await Assert.That(Encoding.UTF8.GetString(session.ReadSource()))
+            .IsEqualTo("LABELS=\"[\\\"$$HOME\\\",\\\"\\\"]\"\nPORTS=\"7|-2\"\n");
+        using var invalid = session.Parse("LABELS='[\"new\"]'\nPORTS='8||9'\n"u8.ToArray());
+        await Assert.That(invalid.Succeeded).IsFalse();
+        await Assert.That(form.Snapshot().Values["labels"][0].GetString()).IsEqualTo("$HOME");
+        using var parsed = session.Parse("LABELS='[\"new\"]'\nPORTS='8|9'\n"u8.ToArray());
+        await Assert.That(parsed.Succeeded).IsTrue();
+        await Assert.That(session.Apply(parsed.Candidate!).Succeeded).IsTrue();
+        await Assert.That(form.Snapshot().Values["ports"][1].GetInt32()).IsEqualTo(9);
+    }
+
+    [Test]
     public async Task EnvironmentMergeAndReplaceUseExactActivePublicMappings()
     {
         using var form = new DefinitionFormModel(Definition());

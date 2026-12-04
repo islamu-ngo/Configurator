@@ -2,27 +2,48 @@ namespace Configurator.Core.Artifacts;
 
 using System.Text;
 using System.Text.Json;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Dotenv;
 using Configurator.Core.Environment;
 
 internal static class DefinitionArtifactSerializer
 {
-    internal static byte[] WriteDotenv(JsonElement value, EnvironmentDestinationDialect dialect, bool draft = false)
+    internal static byte[] WriteDotenv(JsonElement value, ArtifactDefinition artifact, DefinitionNode configuration,
+        bool draft, IReadOnlyList<DefinitionDraftCompletion> completions, CancellationToken cancellationToken)
     {
         if (value.ValueKind != JsonValueKind.Object) throw new DefinitionException("dotenv-shape");
         var entries = new List<DotenvEntry>();
+        JsonElement members = artifact.Projection.GetProperty("members");
+        var budget = new CompositionBudget(CompositionLimits.Default);
         foreach (JsonProperty property in value.EnumerateObject())
         {
-            if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.Null)
-                throw new DefinitionException("dotenv-shape");
-            string text = property.Value.ValueKind == JsonValueKind.String
-                ? property.Value.GetString()! : property.Value.GetRawText();
+            cancellationToken.ThrowIfCancellationRequested();
+            JsonElement binding = members.GetProperty(property.Name);
+            string text;
+            if (DotenvCompoundValue.IsEncoded(binding))
+            {
+                string outputPath = "/" + property.Name;
+                if (draft && completions.Any(item => item.OutputPath == outputPath ||
+                    item.OutputPath.StartsWith(outputPath + "/", StringComparison.Ordinal)))
+                    throw new DefinitionException("draft-dependency-unresolved");
+                var path = DefinitionPath.Parse(binding.GetProperty("reference").GetProperty("path").GetString()!);
+                DefinitionNode schema = DefinitionImportProjection.SourceNode(configuration, path, out _, out _)
+                    ?? throw new DefinitionException("dotenv-shape");
+                text = DotenvCompoundValue.Encode(binding, schema, property.Value, budget, cancellationToken);
+            }
+            else
+            {
+                if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.Null)
+                    throw new DefinitionException("dotenv-shape");
+                text = property.Value.ValueKind == JsonValueKind.String
+                    ? property.Value.GetString()! : property.Value.GetRawText();
+            }
             bool placeholder = draft && text.Length == 0;
             entries.Add(new(property.Name, placeholder ? null : text,
                 placeholder ? DotenvEntryKind.EmptyPlaceholder : DotenvEntryKind.LocalHumanValue, true, DotenvProvenance.UserInput));
         }
-        DotenvRenderResult rendered = DotenvCodec.Render(new DotenvDocument(entries), true, dialect,
+        DotenvRenderResult rendered = DotenvCodec.Render(new DotenvDocument(entries), true, artifact.EnvironmentDialect!.Value,
             draft ? DotenvPurpose.TemplatePlaceholders : DotenvPurpose.EditableValues);
         if (!rendered.Succeeded) throw new DefinitionException("dotenv-value");
         return rendered.Bytes.ToArray();

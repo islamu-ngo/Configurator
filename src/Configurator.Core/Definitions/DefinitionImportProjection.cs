@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Configurator.Core.Composition;
+using Configurator.Core.Dotenv;
 
 /// <summary>Compiles presence-preserving assignments with bounded scalar-alias agreement.</summary>
 internal sealed class DefinitionImportProjection
@@ -151,7 +153,8 @@ internal sealed class DefinitionImportProjection
                 else if (scalarAlias) scalarAssignments.Add(path, (parent, condition));
                 position.Assigned = true;
                 if (artifact.Format == DefinitionArtifactFormat.Dotenv && (op != "copy" || target.Segments.Count != 1 ||
-                    schema.IsNullable || schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)) return null;
+                    !DotenvCompoundValue.IsEncoded(projection) &&
+                    (schema.IsNullable || schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence))) return null;
             }
             switch (op)
             {
@@ -273,6 +276,7 @@ internal sealed class DefinitionImportProjection
     {
         var assignments = new Dictionary<DefinitionPath, JsonElement>();
         var observations = new Dictionary<DefinitionPath, DefinitionImportObservation>();
+        var compoundBudget = new CompositionBudget(CompositionLimits.Default);
         foreach ((DefinitionPath path, JsonElement value) in _context)
         {
             assignments.Add(path, value);
@@ -306,7 +310,10 @@ internal sealed class DefinitionImportProjection
             {
                 if (present && Artifact.Format == DefinitionArtifactFormat.Dotenv)
                 {
-                    if (DefinitionImport.TryDotenvValue(instruction.Schema!, value.GetString()!, out JsonElement converted))
+                    if (DotenvCompoundValue.IsEncoded(instruction.Projection))
+                        value = DotenvCompoundValue.Decode(instruction.Projection, instruction.Schema!,
+                            value.GetString()!, compoundBudget, work.CancellationToken);
+                    else if (DefinitionImport.TryDotenvValue(instruction.Schema!, value.GetString()!, out JsonElement converted))
                         value = converted;
                     else await finding(new(DefinitionImportFindingKind.InvalidSuppliedValue, "value-invalid",
                         origin, SchemaLocation(definition, concrete!)));

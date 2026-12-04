@@ -601,6 +601,7 @@
           "presentation.next-actions",
           "presentation.tags",
           "projection.copy",
+          "projection.dotenv-compound",
           "projection.index",
           "projection.list",
           "projection.literal",
@@ -4490,6 +4491,107 @@
           "required": [
             "op",
             "expression"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "encoding": {
+              "type": "string",
+              "enum": [
+                "json"
+              ]
+            },
+            "when": {
+              "$ref": "#/$defs/predicate"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "copy"
+              ]
+            },
+            "reference": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "root"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 65536,
+                  "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "path"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "encoding",
+            "op",
+            "reference"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "encoding": {
+              "type": "string",
+              "enum": [
+                "delimiter"
+              ]
+            },
+            "when": {
+              "$ref": "#/$defs/predicate"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "copy"
+              ]
+            },
+            "reference": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "root"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 65536,
+                  "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "path"
+              ]
+            },
+            "separator": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16,
+              "description": "Literal separator; semantic admission additionally limits its UTF-8 bytes and rejects controls."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "encoding",
+            "op",
+            "reference",
+            "separator"
           ]
         }
       ]
