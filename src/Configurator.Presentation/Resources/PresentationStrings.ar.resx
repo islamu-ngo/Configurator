@@ -152,4 +152,5 @@
   <data name="NextActionsTitle" xml:space="preserve"><value>مهام إخراج ذات صلة</value></data>
   <data name="TransferFrom" xml:space="preserve"><value>من</value></data>
   <data name="TransferPreviewLimited" xml:space="preserve"><value>المعاينة مختصرة؛ تُطبّق القيمة كاملة.</value></data>
+  <data name="LocalEnvDisclosure" xml:space="preserve"><value>هذه جلسة محلية فقط. لا تدعم الاحتفاظ أو المشاركة أو السجل أو الترقية أو الملفات الشخصية. صيغة الوجهة: {0}. عدد المدخلات اليدوية التي لم تُعيَّن: {1}. راجع التحويلات المدرجة قبل التصدير.</value></data>
 </root>

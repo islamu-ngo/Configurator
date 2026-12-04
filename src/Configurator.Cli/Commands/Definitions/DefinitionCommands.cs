@@ -8,7 +8,7 @@ internal static class DefinitionCommands
     internal static CliFamilyDescriptor Descriptor { get; } = CliCommandRegistry.Family(
         "definition",
         CliCommandRegistry.Operation<DefinitionInitSettings>("init"),
-        CliCommandRegistry.Operation<DefinitionSourceSettings>("check"),
+        CliCommandRegistry.Operation<LocalCheckSettings>("check"),
         CliCommandRegistry.Operation<DefinitionLintSettings>("lint"),
         CliCommandRegistry.Operation<DefinitionInspectSettings>("inspect"),
         CliCommandRegistry.Operation<DefinitionDescribeSettings>("describe"),

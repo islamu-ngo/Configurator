@@ -25,6 +25,15 @@ internal static class CliHumanOutput
         grid.AddColumn();
         grid.AddRow(new Text(TextFor("Status")), new Text(State(CliResults.Lower(result.Exit))));
         grid.AddRow(new Text(TextFor("Scope")), new Text(TextFor("ScopeDescription")));
+        if (result.LocalOrigin is { } local)
+        {
+            grid.AddRow(new Text(TextFor("Scope")), new Text(TextFor("EnvSpecScope")));
+            grid.AddRow(new Text(TextFor("EnvSpecDialect")), new Text(local.Dialect));
+            grid.AddRow(new Text(TextFor("EnvSpecManual")), new Text(local.UninitializedManualInputs.ToString(culture)));
+            foreach (var loss in local.Losses)
+                grid.AddRow(new Text(loss.Classification), new Text($"{loss.Code}: {loss.Count}"));
+            foreach (string id in local.ArtifactIds) grid.AddRow(new Text("artifact"), new Text(id));
+        }
         if (result.Info is { } info)
         {
             grid.AddRow(new Text("application"), new Text(info.Application));

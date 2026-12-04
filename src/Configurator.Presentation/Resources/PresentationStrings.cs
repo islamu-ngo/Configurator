@@ -7,6 +7,12 @@ using Configurator.Core.Definitions;
 /// <summary>Resolves provider guidance against the explicit workspace locale without changing process culture.</summary>
 public static class PresentationStrings
 {
+    public static string LocalDisclosure(Core.Definitions.Authoring.EnvSchemaLocalOrigin origin, string locale)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        string dialect = origin.Dialect == Core.Dotenv.EnvironmentDestinationDialect.Compose ? "compose" : "docker-run";
+        return Format("LocalEnvDisclosure", locale, "\u2068" + dialect + "\u2069", origin.UninitializedManualInputs);
+    }
     private static readonly ResourceManager English = new("Configurator.Presentation.Resources.PresentationStrings", typeof(PresentationStrings).Assembly);
     private static readonly ResourceManager Arabic = new("Configurator.Presentation.Resources.PresentationStrings.ar", typeof(PresentationStrings).Assembly);
 

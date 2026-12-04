@@ -10,18 +10,54 @@ public enum EnvSchemaMetadata { Direct, Reviewed }
 public enum EnvSchemaLiteralState { Absent, Empty, Present }
 public readonly record struct EnvSchemaPosition(int Line, int Column, int ItemOrdinal = 0,
     int EndColumn = 0, int DocumentOrdinal = 0);
-public sealed record EnvSchemaDiagnostic(string Code, EnvSchemaPosition Position);
-public sealed record EnvSchemaField(string Key, EnvSchemaPosition Position, string Type, bool Required,
-    bool Sensitive, bool Internal, bool ManualSecret, EnvSchemaLiteralState Literal, string? PublicDefault)
+/// <summary>A refusal code and a numeric path into the source, without source text or a file name.</summary>
+public sealed record EnvSchemaDiagnostic(string Code, EnvSchemaPosition Path);
+public sealed class EnvSchemaField
 {
-    public ImmutableArray<string> Tags { get; init; } = [];
-    public bool Derived { get; init; }
+    internal EnvSchemaField(string key, EnvSchemaPosition position, string type, bool required,
+        bool sensitive, bool internalField, bool requiresManualInput, EnvSchemaLiteralState literal,
+        string? publicDefault, ImmutableArray<string> tags, bool derived)
+    {
+        (Key, Position, Type, Required, Sensitive, Internal, RequiresManualInput, Literal, PublicDefault, Derived)
+            = (key, position, type, required, sensitive, internalField, requiresManualInput, literal, publicDefault, derived);
+        Tags = tags;
+    }
+
+    public string Key { get; }
+    public EnvSchemaPosition Position { get; }
+    public string Type { get; }
+    public bool Required { get; }
+    public bool Sensitive { get; }
+    public bool Internal { get; }
+    public bool RequiresManualInput { get; }
+    public EnvSchemaLiteralState Literal { get; }
+    public string? PublicDefault { get; }
+    public IReadOnlyList<string> Tags { get; }
+    public bool Derived { get; }
 }
-public sealed record EnvSchemaImportOptions(EnvironmentDestinationDialect Dialect,
-    EnvSchemaUnsupportedPolicy Unsupported = EnvSchemaUnsupportedPolicy.Fail,
-    EnvSchemaMetadata Metadata = EnvSchemaMetadata.Direct,
-    ImmutableArray<string> Pick = default, ImmutableArray<string> Omit = default,
-    ImmutableArray<string> Bind = default, int DocumentOrdinal = 0);
+
+public sealed record EnvSchemaImportOptions
+{
+    public EnvSchemaImportOptions(EnvironmentDestinationDialect Dialect,
+        EnvSchemaUnsupportedPolicy Unsupported = EnvSchemaUnsupportedPolicy.Fail,
+        EnvSchemaMetadata Metadata = EnvSchemaMetadata.Direct,
+        ImmutableArray<string> Pick = default, ImmutableArray<string> Omit = default,
+        ImmutableArray<string> Bind = default, int DocumentOrdinal = 0)
+    {
+        (this.Dialect, this.Unsupported, this.Metadata, this.DocumentOrdinal) = (Dialect, Unsupported, Metadata, DocumentOrdinal);
+        this.Pick = Pick.IsDefault ? null : Pick;
+        this.Omit = Omit.IsDefault ? null : Omit;
+        this.Bind = Bind.IsDefault ? null : Bind;
+    }
+
+    public EnvironmentDestinationDialect Dialect { get; init; }
+    public EnvSchemaUnsupportedPolicy Unsupported { get; init; }
+    public EnvSchemaMetadata Metadata { get; init; }
+    public IReadOnlyList<string>? Pick { get; }
+    public IReadOnlyList<string>? Omit { get; }
+    public IReadOnlyList<string>? Bind { get; }
+    public int DocumentOrdinal { get; init; }
+}
 public sealed record EnvSchemaScaffoldIdentity(Guid FamilyId, long Revision, string ProjectId,
     string Name, string ApplicationVersion, string? Publisher = null);
 public sealed record EnvSchemaTransformation(DefinitionSchemaTransformation Entry, EnvSchemaPosition Position);
@@ -30,12 +66,15 @@ public sealed class EnvSchemaImportResult
 {
     internal EnvSchemaImportResult(EnvSchemaCandidate? candidate, ImmutableArray<EnvSchemaDiagnostic> diagnostics,
         ImmutableArray<EnvSchemaTransformation> locatedTransformations)
-        => (Candidate, Diagnostics, LocatedTransformations) = (candidate, diagnostics, locatedTransformations);
+    {
+        (Candidate, Diagnostics, LocatedTransformations) = (candidate, diagnostics, locatedTransformations);
+        Transformations = locatedTransformations.Select(row => row.Entry).ToImmutableArray();
+    }
 
     public EnvSchemaCandidate? Candidate { get; }
-    public ImmutableArray<EnvSchemaDiagnostic> Diagnostics { get; }
-    public ImmutableArray<EnvSchemaTransformation> LocatedTransformations { get; }
-    public ImmutableArray<DefinitionSchemaTransformation> Transformations => [.. LocatedTransformations.Select(row => row.Entry)];
+    public IReadOnlyList<EnvSchemaDiagnostic> Diagnostics { get; }
+    public IReadOnlyList<EnvSchemaTransformation> LocatedTransformations { get; }
+    public IReadOnlyList<DefinitionSchemaTransformation> Transformations { get; }
 }
 
 /// <summary>Sanitized declarations, not answers, authority, or a release.</summary>
@@ -49,14 +88,14 @@ public sealed class EnvSchemaCandidate
     {
         get { using var document = JsonDocument.Parse(_configuration.ToJsonString()); return document.RootElement.Clone(); }
     }
-    public ImmutableArray<EnvSchemaField> Fields { get; }
-    public ImmutableArray<string> Bindings { get; }
+    public IReadOnlyList<EnvSchemaField> Fields { get; }
+    public IReadOnlyList<string> Bindings { get; }
     public JsonElement Outputs => Snapshot(BuildOutputs());
 
     internal EnvSchemaCandidate(JsonObject configuration, ImmutableArray<EnvSchemaField> fields,
         JsonObject bindings, EnvSchemaImportOptions options)
         => (_configuration, Fields, _bindings, Bindings, Metadata, Dialect)
-            = (configuration, fields, bindings, [.. bindings.Select(x => x.Key)], options.Metadata, options.Dialect);
+            = (configuration, fields, bindings, bindings.Select(x => x.Key).ToImmutableArray(), options.Metadata, options.Dialect);
 
     public DefinitionAuthoringDocument CreateScaffold(EnvSchemaScaffoldIdentity identity)
     {
@@ -83,12 +122,16 @@ public sealed class EnvSchemaCandidate
         {
             [".env"] = _bindings.Count == 0 ? new JsonObject
             {
-                ["format"] = "dotenv", ["environmentDialect"] = Dialect == EnvironmentDestinationDialect.DockerRun
-                    ? "docker-run" : "compose", ["projection"] = new JsonObject { ["op"] = "omit" }
+                ["format"] = "dotenv",
+                ["environmentDialect"] = Dialect == EnvironmentDestinationDialect.DockerRun
+                    ? "docker-run" : "compose",
+                ["projection"] = new JsonObject { ["op"] = "omit" }
             } : new JsonObject
             {
-                ["format"] = "dotenv", ["environmentDialect"] = Dialect == EnvironmentDestinationDialect.DockerRun
-                    ? "docker-run" : "compose", ["bindings"] = _bindings.DeepClone()
+                ["format"] = "dotenv",
+                ["environmentDialect"] = Dialect == EnvironmentDestinationDialect.DockerRun
+                    ? "docker-run" : "compose",
+                ["bindings"] = _bindings.DeepClone()
             }
         };
     }

@@ -70,6 +70,7 @@
       "--snapshot-id",
       "--source",
       "--source-definition",
+      "--source-format",
       "--store",
       "--strict",
       "--tag",
@@ -193,6 +194,7 @@
               "--definition",
               "--detail",
               "--dry-run",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--format",
               "--help",
@@ -202,6 +204,7 @@
               "--machine",
               "--offset",
               "--output",
+              "--source-format",
               "--text"
             ]
           },
@@ -212,6 +215,7 @@
               "--artifact",
               "--definition",
               "--detail",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--format",
               "--help",
@@ -220,6 +224,7 @@
               "--limit",
               "--machine",
               "--offset",
+              "--source-format",
               "--text"
             ]
           },
@@ -249,6 +254,7 @@
               "--artifact",
               "--definition",
               "--detail",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--format",
               "--help",
@@ -257,6 +263,7 @@
               "--limit",
               "--machine",
               "--offset",
+              "--source-format",
               "--text"
             ]
           },
@@ -342,6 +349,7 @@
               "--artifact",
               "--definition",
               "--detail",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--help",
               "--input",
@@ -349,6 +357,7 @@
               "--limit",
               "--machine",
               "--offset",
+              "--source-format",
               "--text"
             ]
           },
@@ -360,6 +369,7 @@
               "--detail",
               "--draft",
               "--dry-run",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--help",
               "--input",
@@ -368,6 +378,7 @@
               "--machine",
               "--offset",
               "--output",
+              "--source-format",
               "--text"
             ]
           }
@@ -380,6 +391,7 @@
           "--detail",
           "--draft",
           "--dry-run",
+          "--environment-dialect",
           "--expected-detail-digest",
           "--expected-revision",
           "--format",
@@ -391,6 +403,7 @@
           "--offset",
           "--output",
           "--revision-field",
+          "--source-format",
           "--text"
         ]
       },
@@ -423,6 +436,7 @@
             "options": [
               "--against",
               "--detail",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--help",
               "--limit",
@@ -430,6 +444,7 @@
               "--offset",
               "--root",
               "--source",
+              "--source-format",
               "--text"
             ]
           },
@@ -505,12 +520,14 @@
               "--definition",
               "--detail",
               "--dry-run",
+              "--environment-dialect",
               "--expected-detail-digest",
               "--help",
               "--limit",
               "--machine",
               "--offset",
               "--output",
+              "--source-format",
               "--tag",
               "--text"
             ]
@@ -576,6 +593,7 @@
           "--quality",
           "--root",
           "--source",
+          "--source-format",
           "--strict",
           "--tag",
           "--text"
@@ -978,6 +996,9 @@
     "assessment": {
       "$ref": "#/$defs/assessment"
     },
+    "localOrigin": {
+      "$ref": "#/$defs/localOrigin"
+    },
     "workflow": {
       "$ref": "#/$defs/workflow"
     },
@@ -1033,6 +1054,84 @@
     }
   },
   "$defs": {
+    "envSchemaLoss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "code",
+        "count"
+      ],
+      "properties": {
+        "classification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z-]\u002B$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z0-9-]\u002B$"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "localOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "dialect",
+        "losses",
+        "uninitializedManualInputs",
+        "artifactIds",
+        "draftRequested"
+      ],
+      "properties": {
+        "profile": {
+          "enum": [
+            "env-spec"
+          ]
+        },
+        "dialect": {
+          "enum": [
+            "compose",
+            "docker-run"
+          ]
+        },
+        "losses": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/envSchemaLoss"
+          }
+        },
+        "uninitializedManualInputs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "artifactIds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._-]\u002B$"
+          }
+        },
+        "draftRequested": {
+          "type": "boolean"
+        }
+      }
+    },
     "invocation": {
       "type": "object",
       "additionalProperties": false,
@@ -3493,6 +3592,11 @@
     {
       "if": {
         "anyOf": [
+          {
+            "required": [
+              "localOrigin"
+            ]
+          },
           {
             "properties": {
               "invocation": {

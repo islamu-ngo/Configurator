@@ -43,6 +43,21 @@ public static class CliCommandSchemaMetadata
     {
         JsonObject definitions = new()
         {
+            ["envSchemaLoss"] = ObjectSchema(["classification", "code", "count"], new()
+            {
+                ["classification"] = String(1, 64, "^[a-z-]+$"),
+                ["code"] = String(1, 96, "^[a-z0-9-]+$"),
+                ["count"] = Integer(1, int.MaxValue)
+            }),
+            ["localOrigin"] = ObjectSchema(["profile", "dialect", "losses", "uninitializedManualInputs", "artifactIds", "draftRequested"], new()
+            {
+                ["profile"] = Enum(["env-spec"]),
+                ["dialect"] = Enum(["compose", "docker-run"]),
+                ["losses"] = BoundedArray("envSchemaLoss", 256),
+                ["uninitializedManualInputs"] = Integer(0, 1024),
+                ["artifactIds"] = new JsonObject { ["type"] = "array", ["maxItems"] = 64, ["items"] = String(1, 128, "^[A-Za-z0-9._-]+$") },
+                ["draftRequested"] = new JsonObject { ["type"] = "boolean" }
+            }),
             ["invocation"] = ObjectSchema(["commandFamily", "operation", "mode"], new()
             {
                 ["commandFamily"] = Enum(Families.Append("cli")),
@@ -573,6 +588,7 @@ public static class CliCommandSchemaMetadata
                 ["detailDigest"] = String(null, null, "^[0-9a-f]{64}$"),
                 ["detail"] = Ref("detail"),
                 ["assessment"] = Ref("assessment"),
+                ["localOrigin"] = Ref("localOrigin"),
                 ["workflow"] = Ref("workflow"),
                 ["help"] = Ref("help"),
                 ["schema"] = Ref("schema"),
@@ -624,6 +640,7 @@ public static class CliCommandSchemaMetadata
              {"if":{"properties":{"invocation":{"properties":{"commandFamily":{"const":"schema"},"operation":{"const":"list"}}},
                 "exitCode":{"const":0}},"not":{"required":["help"]}},"then":{"required":["schemaCatalog"]}},
               {"if":{"anyOf":[
+                 {"required":["localOrigin"]},
                  {"properties":{"invocation":{"properties":{"commandFamily":{"const":"secret"}}}}},
                  {"properties":{"invocation":{"properties":{"commandFamily":{"const":"profile"},"operation":{"enum":["adopt","list"]}}}}}]},
               "then":{"properties":{"artifacts":{"items":{"not":{"required":["digest"]}}}}},

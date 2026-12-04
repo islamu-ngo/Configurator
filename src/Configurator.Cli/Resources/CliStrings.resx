@@ -65,4 +65,7 @@
   <data name="OutputReach_never" xml:space="preserve"><value>Setup only</value></data>
   <data name="OutputReach_conditional" xml:space="preserve"><value>Written conditionally</value></data>
   <data name="OutputReach_always" xml:space="preserve"><value>Written when supplied</value></data>
+  <data name="EnvSpecScope" xml:space="preserve"><value>Local session only. No retention, sharing, history, upgrade or profile. Supply manual inputs yourself; nothing was resolved or imported.</value></data>
+  <data name="EnvSpecDialect" xml:space="preserve"><value>Destination dialect</value></data>
+  <data name="EnvSpecManual" xml:space="preserve"><value>Uninitialized manual inputs</value></data>
 </root>

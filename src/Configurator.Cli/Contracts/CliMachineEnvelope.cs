@@ -31,6 +31,8 @@ public sealed record CliMachineEnvelope
     public string Completion { get; init; } = "completed";
     public string? Preparation { get; init; }
     public string TargetAcceptance { get; init; } = "unassessed";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CliLocalOrigin? LocalOrigin { get; init; }
     public string Cleanup { get; init; } = "not-required";
     public string Delivery { get; init; } = "attempt";
     public int DiagnosticsTotal { get; init; }

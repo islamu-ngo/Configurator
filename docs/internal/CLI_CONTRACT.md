@@ -6,8 +6,14 @@
 > **Last Verified:** 2026-11-24
 > **Source Anchors:** `src/Configurator.Cli/CliApplication.cs`, `src/Configurator.Cli/Commands/Discovery/CliDiscoveryHandlers.cs`, `src/Configurator.Cli/Rendering/CliMachineOutput.cs`, `schemas/configurator-cli.schema.json`
 
-The CLI references only Configurator.Core, Configurator.Artifacts and the admitted
-Spectre packages. The public [command usage](../public/cli.md) documents all
+The CLI references Configurator.Core, Configurator.Artifacts and Configurator.Presentation
+(shared local admission and workspace-scoped delivery), plus the admitted Spectre packages.
+Local `env-spec` uses a fixed direct-metadata profile, explicit dialect, separate
+private answers and fresh native workspace per invocation. Its `localOrigin` contains
+counted transformation classes/codes, uninitialized manual count and output IDs;
+it contains neither input bytes, filesystem paths, release fields nor a digest.
+Use ordinary protected create-only publication; `localOrigin.draftRequested` is independent
+of each artifact's actual completeness. The public [command usage](../public/cli.md) documents all
 options, input semantics, confidentiality and exits.
 The [generated command reference](../public/cli-command-reference.md) projects
 public metadata from the generated 0.0.1 schema; it is not another parser or

@@ -7,6 +7,7 @@ internal sealed record CliCommand(
     string? Output, string? Key)
 {
     internal string? Format { get; init; }
+    internal string? SourceFormat { get; init; }
     internal string InputRevision { get; init; } = "0";
     internal string? ExpectedRevision { get; init; }
     internal string? RevisionField { get; init; }

@@ -6,6 +6,7 @@ internal sealed record CliCommandResult(
     CliMachineReadiness Readiness)
 {
     internal string? DefinitionDigest { get; init; }
+    internal CliLocalOrigin? LocalOrigin { get; init; }
     internal CliHelpView? Help { get; init; }
     internal string Completion { get; init; } = "completed";
     internal string? Preparation { get; init; }

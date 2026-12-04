@@ -8,6 +8,18 @@
 
 ## Recursive editing and localized display
 
+`EnvSchemaWorkspaceAdmission` is a disposable local-selection slot. Opening new
+bytes retires its previous `LocalEnvWorkspace` before parsing, including on
+refusal. It accepts a required host privacy policy and semantic vocabulary, not
+an envelope, release digest, arbitrary prepared artifact or previous answers.
+Its `Opened` outcome owns one form, session and fresh workspace ID. A browser
+open is locked; enable secrets only through a deliberate action on the new form.
+Preparation captures generation, privacy and input revision. At publication
+and one-shot export the owner rechecks all three and the exact receipt. The
+delivery adapter must honor its cancellation token at the irreversible sink;
+an earlier physical write cannot be undone. Packed registry, history, sharing,
+upgrade and profile operations are not provided by the local owner.
+
 The form projects each relationship diagnostic onto its declared fields and
 sections using revision-bound correction coordinates. English and Arabic text
 come from the admitted definition and its public locale overrides; no submitted
@@ -407,8 +419,6 @@ ownership decision. This shared API is not evidence that the Browser editor,
 offline package, device or assistive-technology qualification is complete.
 
 ## Form state ownership and API migration
-
-`DefinitionFormModel.Definition` is the admitted `PreparationDefinition`, including for a packed selection. Form-local editor IDs, transfer reviews and export acknowledgements do not carry the family or release digest. Keep the actual `Definition` at the packed selection owner for history, profile operations and pinned disclosure. A repeated open is not continuity of consent.
 
 `DefinitionEditingState` holds stable root input facades, privacy mode and one
 accepted payload containing field data, explicit omissions, input revision and
@@ -855,7 +865,7 @@ instances and `WorkspaceOutputWorkflow` projections. The adapter captures the
 prepared input revision and complete eligible artifact set once, after
 successful preparation. It retains its existing operation-generation and
 workspace fences around I/O. `RecordOutputExport` then checks form identity,
-exact captured context, preparation generation, selected option and input revision
+definition digest, preparation generation, selected option and input revision
 under the form gate before accepting exact successful artifact IDs.
 
 Coverage accumulates only within the same input revision and eligible set.

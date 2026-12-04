@@ -6,6 +6,27 @@ prepare declared configuration artifacts (`.env`, JSON, YAML).
 
 The CLI is designed for headless servers, automation pipelines, and CI/CD workflows. It never contacts target servers or administers running systems.
 
+### Prepare a local `.env.schema` without a release
+
+Select both `--source-format env-spec` and `--environment-dialect docker-run`
+or `compose`. Nothing is inferred from a filename. Start with:
+
+```bash
+islamu-configurator --machine definition check --source ./example.env.schema \
+  --source-format env-spec --environment-dialect docker-run
+```
+
+Read `localOrigin` before continuing: it lists the destination dialect, original
+transformation classes and counts, manual inputs left unset, and available artifact
+IDs. A source literal or secret-manager reference is not an answer. Supply a separate
+private answer snapshot to `artifact validate`, `coverage`, `create`, `bundle-check`
+or `bundle-create` with `--definition` pointing to the schema and the same two
+format options. `definition answer-schema` can write an identity-free editor schema.
+Only `bundle-create --draft` requests draft preparation. A deferred secret isn't
+a completed input, and unresolved protected dependencies may prevent even a draft.
+Native export creates new owner-only files; it never replaces existing files.
+Local mode does not produce a release, a share link, history or a reusable profile.
+
 Use `--machine` before or after the command to receive one JSON result envelope:
 `islamu-configurator --machine doctor` and `islamu-configurator doctor --machine`
 are equivalent. Invalid arguments produce a usage result without echoing input

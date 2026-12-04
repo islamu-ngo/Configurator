@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Artifacts.Composition;
-using Configurator.Core.Composition;
 using Configurator.Core;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Dotenv;
@@ -21,6 +21,8 @@ internal static class CliDefinitionHandlers
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (command.SourceFormat is not null)
+                return await CliLocalPreparation.ExecuteAsync(command, invocation, ledger, cancellationToken);
             if (command.Operation == "init") return await InitializeAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(false);
             if (command.Operation == "answer-schema") return await AnswerSchemaAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(false);
             if (command.Operation == "diff") return await DiffAsync(command, invocation, cancellationToken).ConfigureAwait(false);
@@ -96,7 +98,7 @@ internal static class CliDefinitionHandlers
             if (command.IdMap is not null)
             {
                 JsonObject mapping = new();
-                foreach (string field in definition.Configuration.Properties.Keys.Order(StringComparer.Ordinal))
+                foreach (string field in definition.Preparation.Configuration.Properties.Keys.Order(StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     mapping[field] = DefinitionProfile.FieldId(field);
@@ -125,8 +127,11 @@ internal static class CliDefinitionHandlers
             };
             CliCommandResult failure = CliResults.Failure(CliExitCode.Data, code, "/source");
             if (exception.Span is { } span)
-                failure = failure with { Diagnostics = [new(code, "/source", "error")
-                    { Source = new("", span.DocumentIndex, span.StartLine, span.StartColumn, span.EndLine, span.EndColumn) }] };
+                failure = failure with
+                {
+                    Diagnostics = [new(code, "/source", "error")
+                    { Source = new("", span.DocumentIndex, span.StartLine, span.StartColumn, span.EndLine, span.EndColumn) }]
+                };
             return ledger.Preserve(failure);
         }
         catch (DefinitionFileException exception) { return ledger.Preserve(CliResults.Failure(CliExitCode.Data, exception.Code, "/source")); }
@@ -323,7 +328,8 @@ internal static class CliDefinitionHandlers
             limit,
             fields.Count,
             digest,
-            fields.Skip(command.Offset).Take(limit).ToArray()) { Tag = command.Tag };
+            fields.Skip(command.Offset).Take(limit).ToArray())
+        { Tag = command.Tag };
 
         while (true)
         {
@@ -453,7 +459,7 @@ internal static class CliDefinitionHandlers
             CliCommandResult forkResult = Receipt("authoring-source", yaml, fork, "not-attempted", definition.Digest.Value);
             ledger.Plan(invocation, command, forkResult);
             using ICliPublicFilePreparation preparedFork = files.PrepareCreate(command.Output, fork, maximumBytes, false);
-                return await PublishAsync([preparedFork], forkResult, ledger, cancellationToken).ConfigureAwait(false);
+            return await PublishAsync([preparedFork], forkResult, ledger, cancellationToken).ConfigureAwait(false);
         }
         if (command.ProjectId is null || command.ProjectName is null || command.ApplicationVersion is null)
             return CliResults.Failure(CliExitCode.Usage, "definition-project-metadata-required");
@@ -561,15 +567,15 @@ internal static class CliDefinitionHandlers
         {
             CliCommandResult refusal = CliResults.Failure(CliExitCode.Data, "definition-env-schema-refused", "/env-schema")
                 with
+            {
+                EnvSchemaReport = report,
+                Preparation = "incomplete",
+                Diagnostics = imported.Diagnostics.Select(item => new CliMachineDiagnostic(item.Code, "/env-schema", "error")
                 {
-                    EnvSchemaReport = report,
-                    Preparation = "incomplete",
-                    Diagnostics = imported.Diagnostics.Select(item => new CliMachineDiagnostic(item.Code, "/env-schema", "error")
-                    {
-                        Line = item.Path.Line,
-                        Column = item.Path.Column
-                    }).ToArray()
-                };
+                    Line = item.Path.Line,
+                    Column = item.Path.Column
+                }).ToArray()
+            };
             try { _ = CliMachineOutput.Serialize(command, refusal, invocation.Io.MaximumOutputBytes); }
             catch (IOException) { return ReportDoesNotFit(); }
             return refusal;
@@ -590,7 +596,8 @@ internal static class CliDefinitionHandlers
         Definition compiled = DefinitionAuthoringCompiler.Compile(Parse(bytes, yaml, cancellationToken));
         cancellationToken.ThrowIfCancellationRequested();
         CliCommandResult result = Receipt("authoring-source", yaml, bytes, "not-attempted", compiled.Digest.Value)
-            with { EnvSchemaReport = report };
+            with
+        { EnvSchemaReport = report };
         // The planner sizes the complete report with the operational receipt reserve. The report is not inline diagnostics.
         try { ledger.Plan(invocation, command, result); }
         catch (IOException) { return ReportDoesNotFit(); }

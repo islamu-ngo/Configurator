@@ -152,4 +152,5 @@
   <data name="NextActionsTitle" xml:space="preserve"><value>Related output tasks</value></data>
   <data name="TransferFrom" xml:space="preserve"><value>From</value></data>
   <data name="TransferPreviewLimited" xml:space="preserve"><value>Preview shortened; the full value is applied.</value></data>
+  <data name="LocalEnvDisclosure" xml:space="preserve"><value>Local session only. No retention, sharing, history, upgrade or profile. Destination: {0}. Manual inputs left unset: {1}. Review the listed transformations before exporting.</value></data>
 </root>

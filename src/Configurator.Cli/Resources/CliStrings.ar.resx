@@ -65,4 +65,7 @@
   <data name="OutputReach_never" xml:space="preserve"><value>للإعداد فقط</value></data>
   <data name="OutputReach_conditional" xml:space="preserve"><value>يُكتب بشروط</value></data>
   <data name="OutputReach_always" xml:space="preserve"><value>يُكتب عند إدخاله</value></data>
+  <data name="EnvSpecScope" xml:space="preserve"><value>هذه جلسة محلية فقط. لا تدعم الاحتفاظ أو المشاركة أو السجل أو الترقية أو الملفات الشخصية. أدخل القيم اليدوية بنفسك؛ لم تُستورد أي إجابات.</value></data>
+  <data name="EnvSpecDialect" xml:space="preserve"><value>صيغة الوجهة</value></data>
+  <data name="EnvSpecManual" xml:space="preserve"><value>مدخلات يدوية بلا قيمة أولية</value></data>
 </root>

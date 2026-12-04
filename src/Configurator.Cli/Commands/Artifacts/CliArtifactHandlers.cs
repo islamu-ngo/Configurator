@@ -19,6 +19,8 @@ internal static class CliArtifactHandlers
     internal static async Task<CliCommandResult> ExecuteAsync(CliCommand command, CliInvocation invocation,
         CliOutcomeLedger ledger, CancellationToken cancellationToken)
     {
+        if (command.SourceFormat is not null)
+            return await CliLocalPreparation.ExecuteAsync(command, invocation, ledger, cancellationToken);
         Definition definition = await CliIoOperations.DefinitionAsync(invocation, command.Definition!, cancellationToken);
         if (command.Operation is "bundle-check" or "bundle-create")
             return await BundleAsync(command, invocation, definition, ledger, cancellationToken);

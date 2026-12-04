@@ -2,8 +2,10 @@ using Spectre.Console.Cli;
 
 namespace Configurator.Cli.Commands;
 
-internal sealed class BundleOutputSettings : BundleInputSettings
+internal sealed class BundleOutputSettings : BundleInputSettings, IEnvSchemaLocalSettings
 {
+    [CommandOption("--source-format <FORMAT>")] public string? SourceFormat { get; set; }
+    [CommandOption("--environment-dialect <DIALECT>")] public string? EnvironmentDialect { get; set; }
     [CommandOption("--output <DIRECTORY>")]
     public string? Output { get; set; }
 

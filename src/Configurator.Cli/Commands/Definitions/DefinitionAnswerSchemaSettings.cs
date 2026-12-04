@@ -1,5 +1,5 @@
-using Spectre.Console.Cli;
 using Configurator.Core.Definitions;
+using Spectre.Console.Cli;
 
 namespace Configurator.Cli.Commands;
 
@@ -7,8 +7,10 @@ namespace Configurator.Cli.Commands;
 /// Options for <c>definition answer-schema</c>. Only a public definition is read; there is deliberately no answer,
 /// input or workspace option, so private values cannot reach the generated editor schema.
 /// </summary>
-internal sealed class DefinitionAnswerSchemaSettings : DefinitionSettings
+internal sealed class DefinitionAnswerSchemaSettings : DefinitionSettings, IEnvSchemaLocalSettings
 {
+    [CommandOption("--source-format <FORMAT>")] public string? SourceFormat { get; set; }
+    [CommandOption("--environment-dialect <DIALECT>")] public string? EnvironmentDialect { get; set; }
     [CommandOption("--output <PATH>")]
     public string? Output { get; set; }
 

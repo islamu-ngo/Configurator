@@ -45,20 +45,7 @@ public static class DefinitionAnswerSchemaGenerator
             ["type"] = "object",
             ["additionalProperties"] = false,
             ["required"] = new JsonArray("answerContractVersion", "values"),
-            ["properties"] = new JsonObject
-            {
-                ["answerContractVersion"] = new JsonObject { ["const"] = AnswerSnapshotCodec.ContractVersion },
-                ["values"] = Node(definition.Preparation.Configuration, null, FieldDefinition.SensitivityOf(definition.Preparation.Configuration),
-                    valueFree: tag is not null, included),
-                ["omitted"] = new JsonObject
-                {
-                    ["description"] = "JSON Pointers deliberately left unset even when an initial value exists.",
-                    ["type"] = "array",
-                    ["uniqueItems"] = true,
-                    ["default"] = new JsonArray(),
-                    ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = "^(?:/(?:[^~]|~[01])*)*$" }
-                }
-            }
+            ["properties"] = AnswerProperties(definition.Preparation, tag is not null, included)
         };
         if (tag is not null)
         {
@@ -68,8 +55,41 @@ public static class DefinitionAnswerSchemaGenerator
             root["x-configurator"]!["tag"] = tag;
             root["properties"]!["omitted"]!.AsObject().Remove("default");
         }
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        return Render(root);
     }
+
+    /// <summary>A value-free editing aid without a release URN, digest or continuity metadata.</summary>
+    public static string GenerateLocal(PreparationDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return Render(new JsonObject
+        {
+            ["$schema"] = Draft,
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new JsonArray("answerContractVersion", "values"),
+            ["properties"] = AnswerProperties(definition, true, null)
+        });
+    }
+
+    private static JsonObject AnswerProperties(PreparationDefinition definition, bool valueFree,
+        IReadOnlySet<string>? included) => new()
+        {
+            ["answerContractVersion"] = new JsonObject { ["const"] = AnswerSnapshotCodec.ContractVersion },
+            ["values"] = Node(definition.Configuration, null, FieldDefinition.SensitivityOf(definition.Configuration),
+                    valueFree, included),
+            ["omitted"] = new JsonObject
+            {
+                ["description"] = "JSON Pointers deliberately left unset even when an initial value exists.",
+                ["type"] = "array",
+                ["uniqueItems"] = true,
+                ["default"] = new JsonArray(),
+                ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = "^(?:/(?:[^~]|~[01])*)*$" }
+            }
+        };
+
+    private static string Render(JsonObject root) =>
+        root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
 
     private static JsonObject Node(DefinitionNode node, string? name, FieldSensitivity inherited,
         bool valueFree, IReadOnlySet<string>? included = null)

@@ -36,7 +36,7 @@ public sealed class CliContractTests
                 "--output", "--key", "--definition", "--artifact", "--format", "--expected-revision",
                 "--revision-field", "--input-revision", "--answers", "--source", "--root", "--against",
                 "--id-map", "--project-id", "--name", "--application-version", "--fork-from", "--from-env-example",
-                "--from-schema", "--from-env-schema", "--environment-dialect", "--on-unsupported",
+                "--from-schema", "--from-env-schema", "--source-format", "--environment-dialect", "--on-unsupported",
                 "--accept-bounded-semantics", "--kind", "--detail", "--offset", "--limit", "--expected-detail-digest",
                 "--pointer", "--tag", "--generated-password-output", "--secret-input-file", "--secret-input-stdin", "--quality", "--strict",
                 "--draft", "--fixtures", "--require", "--store", "--mode", "--environment-context", "--confirm-passphrase-stdin", "--confirm-passphrase-file",
@@ -51,8 +51,12 @@ public sealed class CliContractTests
             .Single(command => command!["name"]!.GetValue<string>() == "definition")!["operations"]!.AsArray();
         JsonArray check = definition.Single(operation => operation!["name"]!.GetValue<string>() == "check")!["options"]!.AsArray();
         JsonArray lint = definition.Single(operation => operation!["name"]!.GetValue<string>() == "lint")!["options"]!.AsArray();
+        string[] sourceOptions = ["--help", "--machine", "--text", "--source", "--root", "--against",
+            "--detail", "--offset", "--limit", "--expected-detail-digest"];
+        await Assert.That(check.Select(option => option!.GetValue<string>()))
+            .IsEquivalentTo(sourceOptions.Concat(["--source-format", "--environment-dialect"]));
         await Assert.That(lint.Select(option => option!.GetValue<string>()))
-            .IsEquivalentTo(check.Select(option => option!.GetValue<string>()).Append("--quality").Append("--strict"));
+            .IsEquivalentTo(sourceOptions.Concat(["--quality", "--strict"]));
         JsonArray schemaOps = schema["_metadata"]!["commands"]!.AsArray()
             .Single(command => command!["name"]!.GetValue<string>() == "schema")!["operations"]!.AsArray();
         JsonArray discovery = schemaOps.Single(operation => operation!["name"]!.GetValue<string>() == "export")!["options"]!.AsArray();

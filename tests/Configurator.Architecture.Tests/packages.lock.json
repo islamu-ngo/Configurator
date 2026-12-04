@@ -112,6 +112,7 @@
         "dependencies": {
           "Configurator.Artifacts": "[0.0.1, )",
           "Configurator.Core": "[0.0.1, )",
+          "Configurator.Presentation": "[0.0.1, )",
           "Spectre.Console": "[0.57.2, )",
           "Spectre.Console.Cli": "[0.57.2, )"
         }

@@ -142,6 +142,7 @@ internal sealed class CliOutcomeLedger
             Cleanup = _planned.Cleanup,
             DefinitionDigest = _planned.DefinitionDigest,
             EnvSchemaReport = _planned.EnvSchemaReport,
+            LocalOrigin = _planned.LocalOrigin,
             Coverage = _planned.Coverage,
             Readiness = _planned.Readiness,
             Preparation = _planned.Preparation

@@ -10,7 +10,10 @@ internal abstract class CliCommandSettings : CommandSettings, ICliCommandSetting
     [CommandOption("--text")]
     public bool Text { get; set; }
 
-    public string? ValidateInput() => ValidateRequired() ?? ValidateValues();
+    public string? ValidateInput() => ValidateRequired() ?? ValidateValues() ??
+        (this is IEnvSchemaLocalSettings s && (s.SourceFormat is not null || s.EnvironmentDialect is not null) &&
+         (s.SourceFormat != "env-spec" || s.EnvironmentDialect is not ("compose" or "docker-run"))
+            ? "local-format-dialect-required" : null);
 
     protected virtual string? ValidateRequired() => null;
 
@@ -18,7 +21,11 @@ internal abstract class CliCommandSettings : CommandSettings, ICliCommandSetting
 
     public virtual CliCommand Bind(string family, string operation, CliMode invocationMode) =>
         new(family, operation, Machine || invocationMode == CliMode.Machine,
-            false, false, null, null, null, null, null, null);
+            false, false, null, null, null, null, null, null)
+        {
+            SourceFormat = (this as IEnvSchemaLocalSettings)?.SourceFormat,
+            EnvironmentDialect = (this as IEnvSchemaLocalSettings)?.EnvironmentDialect
+        };
 
     protected string? ValidateOutput(string? output, bool required = false) =>
         required && string.IsNullOrEmpty(output) ? "output-required"

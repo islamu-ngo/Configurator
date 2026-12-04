@@ -15,6 +15,8 @@ internal static partial class CliMachineContractVerifier
         ["$"] = ["schemaVersion", "invocation", "status", "exitCategory", "exitCode", "dryRun", "completion", "preparation",
             "targetAcceptance", "cleanup", "delivery", "diagnosticsTotal", "diagnosticsOmitted", "detailDigest", "diagnostics", "artifacts", "coverage", "readiness"],
         ["$.invocation"] = ["commandFamily", "operation", "mode"],
+        ["$.localOrigin"] = ["profile", "dialect", "losses", "uninitializedManualInputs", "artifactIds", "draftRequested"],
+        ["$.localOrigin.losses[]"] = ["classification", "code", "count"],
         ["$.diagnostics[]"] = ["code", "path", "severity"],
         ["$.diagnostics[].source"] = ["schemaPath", "documentIndex", "startLine", "startColumn", "endLine", "endColumn"],
         ["$.diagnostics[].correction"] = ["inputRevision", "fieldId", "segments"],
@@ -60,7 +62,7 @@ internal static partial class CliMachineContractVerifier
     private static readonly Dictionary<string, string[]> Allowed = Required.ToDictionary(
         item => item.Key, item => item.Key switch
         {
-            "$" => [.. item.Value, "authoringContractVersion", "runtimeSchemaVersion", "detail", "help", "schema", "schemaCatalog", "info", "definitionDescription", "revisionDiff", "fixtureReport", "envSchemaReport", "assessment", "workflow"],
+            "$" => [.. item.Value, "authoringContractVersion", "runtimeSchemaVersion", "detail", "help", "schema", "schemaCatalog", "info", "definitionDescription", "revisionDiff", "fixtureReport", "envSchemaReport", "assessment", "workflow", "localOrigin"],
             "$.definitionDescription" => [.. item.Value, "tag"],
             "$.definitionDescription.fields[]" => [.. item.Value, "acquisition"],
             "$.revisionDiff.changes[]" => [.. item.Value, "detail"],
@@ -106,6 +108,8 @@ internal static partial class CliMachineContractVerifier
         {
             ["$"] = schema,
             ["$.invocation"] = schema["$defs"]!["invocation"]!.AsObject(),
+            ["$.localOrigin"] = schema["$defs"]!["localOrigin"]!.AsObject(),
+            ["$.localOrigin.losses[]"] = schema["$defs"]!["envSchemaLoss"]!.AsObject(),
             ["$.diagnostics[]"] = schema["$defs"]!["diagnostic"]!.AsObject(),
             ["$.diagnostics[].source"] = schema["$defs"]!["source"]!.AsObject(),
             ["$.diagnostics[].correction"] = schema["$defs"]!["correction"]!.AsObject(),
@@ -243,7 +247,21 @@ internal static partial class CliMachineContractVerifier
             ValidateObject(root, "$", errors);
             ValidateInvocation(root["invocation"] as JsonObject, errors);
             ValidateStatus(root, errors);
-            bool compilerHandshake = root["invocation"]?["commandFamily"]?.GetValue<string>() == "definition"
+            bool local = root.ContainsKey("localOrigin");
+            if (local)
+            {
+                if (root["localOrigin"] is not JsonObject origin || origin["profile"]?.GetValue<string>() != "env-spec"
+                    || origin["dialect"]?.GetValue<string>() is not ("compose" or "docker-run")
+                    || origin["losses"] is not JsonArray losses || origin["uninitializedManualInputs"]?.GetValue<int>() < 0
+                    || root["artifacts"]!.AsArray().OfType<JsonObject>().Any(a => a.ContainsKey("digest")))
+                    errors.Add("machine-local-origin-invalid");
+                else
+                {
+                    ValidateObject(origin, "$.localOrigin", errors);
+                    foreach (var loss in losses.OfType<JsonObject>()) ValidateObject(loss, "$.localOrigin.losses[]", errors);
+                }
+            }
+            bool compilerHandshake = !local && root["invocation"]?["commandFamily"]?.GetValue<string>() == "definition"
                 && root["invocation"]?["operation"]?.GetValue<string>() is "check" or "build" or "lint"
                 && root["exitCode"]?.GetValue<int>() == 0 && !root.ContainsKey("help");
             if (compilerHandshake ? root["authoringContractVersion"]?.GetValue<string>() != "0.0.1" || root["runtimeSchemaVersion"]?.GetValue<string>() != "0.0.1"
@@ -262,7 +280,7 @@ internal static partial class CliMachineContractVerifier
                 && profileArtifacts.OfType<JsonObject>().Any(artifact => artifact.ContainsKey("digest")))
                 errors.Add("machine-profile-artifact-digest");
             if (root["invocation"]?["commandFamily"]?.GetValue<string>() != "secret"
-                && !profileDigestForbidden
+                && !profileDigestForbidden && !local
                 && root["artifacts"] is JsonArray ordinaryArtifacts
                 && ordinaryArtifacts.OfType<JsonObject>().Any(artifact => !artifact.ContainsKey("digest")))
                 errors.Add("machine-artifact-digest-required");

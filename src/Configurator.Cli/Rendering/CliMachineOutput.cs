@@ -43,9 +43,10 @@ internal static class CliMachineOutput
             Detail = detail,
             Assessment = result.Assessment,
             Workflow = result.Workflow,
+            LocalOrigin = result.LocalOrigin,
             Help = result.Help,
-            AuthoringContractVersion = family == "definition" && operation is "check" or "build" or "lint" && result.Exit == CliExitCode.Success && result.Help is null ? ConfiguratorVersion.Current : null,
-            RuntimeSchemaVersion = family == "definition" && operation is "check" or "build" or "lint" && result.Exit == CliExitCode.Success && result.Help is null ? ConfiguratorVersion.Current : null,
+            AuthoringContractVersion = result.LocalOrigin is null && family == "definition" && operation is "check" or "build" or "lint" && result.Exit == CliExitCode.Success && result.Help is null ? ConfiguratorVersion.Current : null,
+            RuntimeSchemaVersion = result.LocalOrigin is null && family == "definition" && operation is "check" or "build" or "lint" && result.Exit == CliExitCode.Success && result.Help is null ? ConfiguratorVersion.Current : null,
             Schema = family == "schema" && operation == "export" && result.Exit == CliExitCode.Success && result.Help is null
                 ? result.Schema : null,
             SchemaCatalog = family == "schema" && operation == "list" && result.Exit == CliExitCode.Success && result.Help is null

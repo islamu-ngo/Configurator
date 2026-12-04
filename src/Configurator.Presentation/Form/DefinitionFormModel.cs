@@ -40,6 +40,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     private bool _undoReplayActive;
     private bool _privacyClearingActive;
     private bool _disposed;
+    internal bool IsRetired => _disposed;
 
     public DefinitionFormModel(PreparationDefinition definition,
         DefinitionSessionPrivacy sessionPrivacy = DefinitionSessionPrivacy.NativeComplete,

@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8Y5E8VSYAY2H80KG9TS52VN
+Title: "Prepare local environment schemas without a release identity"
+Type: feat
+Scope: cli
+Summary: "Open a fresh local workspace without registering, retaining, or sharing it as a published definition."
+Group: env-schema-cli
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/CLI_CONTRACT.md
+    Disposition: mitigated
+    Detail: "Each open creates a fresh workspace. A stale or previously consumed preparation receipt cannot authorize export."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/public/cli.md
+    Disposition: documented
+    Detail: "Choose the env-spec input format and its intended dotenv dialect explicitly."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/cli.md
+    Disposition: documented
+    Detail: "Local preparation and draft export do not register or retain a release."

@@ -107,6 +107,7 @@ The renderer validates its supported projection shape, not the whole JSON Schema
 | --snapshot-id | false |
 | --source | false |
 | --source-definition | false |
+| --source-format | false |
 | --store | false |
 | --strict | false |
 | --tag | false |
@@ -116,24 +117,24 @@ The renderer validates its supported projection shape, not the whole JSON Schema
 
 | Command | Operation | Options |
 | --- | --- | --- |
-| artifact | &#40;union&#41; | --answers&#44; --artifact&#44; --baseline&#44; --definition&#44; --detail&#44; --draft&#44; --dry-run&#44; --expected-detail-digest&#44; --expected-revision&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --revision-field&#44; --text |
-| artifact | bundle-check | --artifact&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --text |
-| artifact | bundle-create | --artifact&#44; --definition&#44; --detail&#44; --draft&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
+| artifact | &#40;union&#41; | --answers&#44; --artifact&#44; --baseline&#44; --definition&#44; --detail&#44; --draft&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --expected-revision&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --revision-field&#44; --source-format&#44; --text |
+| artifact | bundle-check | --artifact&#44; --definition&#44; --detail&#44; --environment-dialect&#44; --expected-detail-digest&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --source-format&#44; --text |
+| artifact | bundle-create | --artifact&#44; --definition&#44; --detail&#44; --draft&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --source-format&#44; --text |
 | artifact | check-existing | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --text |
 | artifact | compare | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --input&#44; --limit&#44; --machine&#44; --offset&#44; --text |
-| artifact | coverage | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --text |
-| artifact | create | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
+| artifact | coverage | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --environment-dialect&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --source-format&#44; --text |
+| artifact | create | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --source-format&#44; --text |
 | artifact | diff | --answers&#44; --artifact&#44; --baseline&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --text |
 | artifact | import | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --expected-revision&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --revision-field&#44; --text |
 | artifact | prefill | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
-| artifact | validate | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --text |
+| artifact | validate | --answers&#44; --artifact&#44; --definition&#44; --detail&#44; --environment-dialect&#44; --expected-detail-digest&#44; --format&#44; --help&#44; --input&#44; --input-revision&#44; --limit&#44; --machine&#44; --offset&#44; --source-format&#44; --text |
 | catalogue | &#40;union&#41; | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --key&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
 | catalogue | describe | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --key&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
 | catalogue | list | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
-| definition | &#40;union&#41; | --accept-bounded-semantics&#44; --against&#44; --application-version&#44; --definition&#44; --detail&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --fixtures&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-env-schema&#44; --from-schema&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --name&#44; --offset&#44; --on-unsupported&#44; --output&#44; --project-id&#44; --quality&#44; --root&#44; --source&#44; --strict&#44; --tag&#44; --text |
-| definition | answer-schema | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --tag&#44; --text |
+| definition | &#40;union&#41; | --accept-bounded-semantics&#44; --against&#44; --application-version&#44; --definition&#44; --detail&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --fixtures&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-env-schema&#44; --from-schema&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --name&#44; --offset&#44; --on-unsupported&#44; --output&#44; --project-id&#44; --quality&#44; --root&#44; --source&#44; --source-format&#44; --strict&#44; --tag&#44; --text |
+| definition | answer-schema | --definition&#44; --detail&#44; --dry-run&#44; --environment-dialect&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --source-format&#44; --tag&#44; --text |
 | definition | build | --against&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --root&#44; --source&#44; --text |
-| definition | check | --against&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --text |
+| definition | check | --against&#44; --detail&#44; --environment-dialect&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --source-format&#44; --text |
 | definition | describe | --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --tag&#44; --text |
 | definition | diff | --against&#44; --help&#44; --machine&#44; --root&#44; --source&#44; --text |
 | definition | init | --accept-bounded-semantics&#44; --application-version&#44; --environment-dialect&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-env-schema&#44; --from-schema&#44; --help&#44; --machine&#44; --name&#44; --on-unsupported&#44; --output&#44; --project-id&#44; --root&#44; --text |
