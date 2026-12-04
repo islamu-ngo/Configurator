@@ -871,6 +871,17 @@ findings are not closed by publishing this page.
 
 ## Output quality advisories
 
+Output reach describes whether a supplied, applicable field has any data route
+to a declared output. A field used only to decide what is written is setup-only;
+its answer is not copied. Routes can be conditional, and an unguarded route in
+any output takes precedence. Reach does not promise that an output was selected,
+prepared, or accepted by the target.
+
+Quality lint flags required top-level fields with no data route and weak secret
+constraints: a boolean type or a string maximum length of seven or fewer. These
+advisories concern the definition, never the secret someone enters, and do not
+change whether an answer is valid.
+
 `definition lint --quality` reports missing option descriptions and an entirely
 absent next-action graph for selectors with multiple output choices. These
 advisories do not require authors to invent relationships between independent

@@ -178,7 +178,7 @@ public static class CliCommandSchemaMetadata
                     }
                 }),
             ["fieldDescription"] = ObjectSchema(["id", "schemaPointer", "kind", "nullable", "required", "sensitivity",
-                "detail", "policyDeclared", "conditionalActivation", "conditionalRequirement", "hasChoices"], new()
+                "detail", "policyDeclared", "conditionalActivation", "conditionalRequirement", "hasChoices", "outputReach"], new()
                 {
                     ["id"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
                     ["schemaPointer"] = String(1, 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)+$"),
@@ -191,7 +191,8 @@ public static class CliCommandSchemaMetadata
                     ["acquisition"] = Enum(["local", "existing", "issuer"]),
                     ["conditionalActivation"] = new JsonObject { ["type"] = "boolean" },
                     ["conditionalRequirement"] = new JsonObject { ["type"] = "boolean" },
-                    ["hasChoices"] = new JsonObject { ["type"] = "boolean" }
+                    ["hasChoices"] = new JsonObject { ["type"] = "boolean" },
+                    ["outputReach"] = Enum(["never", "conditional", "always"])
                 }),
             ["definitionDescription"] = ObjectSchema(["familyId", "revision", "definitionDigest", "applicationId",
                 "profile", "requiredCapabilities", "artifactIds", "locales", "applicationVersions", "entryPoints",

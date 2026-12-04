@@ -14,6 +14,7 @@ public sealed record DefinitionQualityAdvisory(string Code, string SchemaPath);
 public static class DefinitionQualityLinter
 {
     private const int MaximumUngroupedRequiredLeaves = 12;
+    private const int VeryShortSecretMaximumLength = 7;
 
     /// <summary>Stable advisory codes, in reporting order.</summary>
     public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[]
@@ -23,7 +24,7 @@ public static class DefinitionQualityLinter
         "secret-missing-acquisition-guidance", "required-setting-missing-guidance", "choice-missing-guidance",
         "choice-duplicate-explanation", "description-missing-format-hint", "section-high-required-density",
         "unreferenced-journey-section", "output-option-missing-description", "output-selector-missing-next-actions",
-        "constraint-missing-message"
+        "constraint-missing-message", "weak-secret-boolean", "weak-secret-length", "field-not-written"
     });
 
     private static readonly string[] ExporterPhrases = ["Host validator:", "Host restart:", "startup-owned:"];
@@ -40,6 +41,12 @@ public static class DefinitionQualityLinter
         ArgumentNullException.ThrowIfNull(definition);
         var advisories = new List<DefinitionQualityAdvisory>();
         var requiredLeaves = new HashSet<string>(StringComparer.Ordinal);
+        foreach (FieldDefinition field in definition.Fields)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (field.Required && definition.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])) == DefinitionOutputReach.Never)
+                advisories.Add(new("field-not-written", "/configuration/properties/" + Escape(field.Name)));
+        }
         var pending = new Stack<(DefinitionNode Node, string? Name, string Path, string DataPointer, bool StaticallyRequired, bool RequiresGuidance, FieldSensitivity Inherited)>();
         pending.Push((definition.Configuration, null, "/configuration", "", true, true, FieldSensitivity.Public));
         while (pending.TryPop(out var current))
@@ -154,6 +161,12 @@ public static class DefinitionQualityLinter
                 ? "required-secret-missing-guidance" : "required-setting-missing-guidance", path));
         if (sensitivity == FieldSensitivity.Secret && leaf && !HasSecretAcquisitionGuidance(node, keywords))
             advisories.Add(new("secret-missing-acquisition-guidance", path));
+        if (sensitivity == FieldSensitivity.Secret && node.Type == DefinitionNodeType.Boolean)
+            advisories.Add(new("weak-secret-boolean", path));
+        if (sensitivity == FieldSensitivity.Secret && node.Type == DefinitionNodeType.Text
+            && keywords.TryGetProperty("maxLength", out JsonElement maximumLength)
+            && maximumLength.GetInt32() <= VeryShortSecretMaximumLength)
+            advisories.Add(new("weak-secret-length", path));
         if (leaf && Text(keywords, "format") is not null && !HasFormatHint(keywords))
             advisories.Add(new("description-missing-format-hint", path));
     }

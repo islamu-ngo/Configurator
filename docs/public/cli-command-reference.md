@@ -106,6 +106,7 @@ The renderer validates its supported projection shape, not the whole JSON Schema
 | --source-definition | false |
 | --store | false |
 | --strict | false |
+| --tag | false |
 | --text | false |
 
 ## Public commands and operations
@@ -126,11 +127,11 @@ The renderer validates its supported projection shape, not the whole JSON Schema
 | catalogue | &#40;union&#41; | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --key&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
 | catalogue | describe | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --key&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
 | catalogue | list | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
-| definition | &#40;union&#41; | --accept-bounded-semantics&#44; --against&#44; --application-version&#44; --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --fixtures&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-schema&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --name&#44; --offset&#44; --output&#44; --project-id&#44; --quality&#44; --root&#44; --source&#44; --strict&#44; --text |
-| definition | answer-schema | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --text |
+| definition | &#40;union&#41; | --accept-bounded-semantics&#44; --against&#44; --application-version&#44; --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --fixtures&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-schema&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --name&#44; --offset&#44; --output&#44; --project-id&#44; --quality&#44; --root&#44; --source&#44; --strict&#44; --tag&#44; --text |
+| definition | answer-schema | --definition&#44; --detail&#44; --dry-run&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --tag&#44; --text |
 | definition | build | --against&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --id-map&#44; --limit&#44; --machine&#44; --offset&#44; --output&#44; --root&#44; --source&#44; --text |
 | definition | check | --against&#44; --detail&#44; --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --text |
-| definition | describe | --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --text |
+| definition | describe | --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --tag&#44; --text |
 | definition | diff | --against&#44; --help&#44; --machine&#44; --root&#44; --source&#44; --text |
 | definition | init | --accept-bounded-semantics&#44; --application-version&#44; --fork-from&#44; --format&#44; --from-env-example&#44; --from-schema&#44; --help&#44; --machine&#44; --name&#44; --output&#44; --project-id&#44; --root&#44; --text |
 | definition | inspect | --expected-detail-digest&#44; --help&#44; --limit&#44; --machine&#44; --offset&#44; --root&#44; --source&#44; --text |

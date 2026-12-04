@@ -29,7 +29,7 @@ internal static partial class CliMachineContractVerifier
             "requiredCapabilities", "artifactIds", "locales", "applicationVersions", "entryPoints",
             "offset", "limit", "total", "retainedCount", "returnedCount", "terminal", "nextOffset", "digest", "fields"],
         ["$.definitionDescription.fields[]"] = ["id", "schemaPointer", "kind", "nullable", "required", "sensitivity",
-            "detail", "policyDeclared", "conditionalActivation", "conditionalRequirement", "hasChoices"],
+            "detail", "policyDeclared", "conditionalActivation", "conditionalRequirement", "hasChoices", "outputReach"],
         ["$.revisionDiff"] = ["baselineFamilyId", "baselineRevision", "baselineDigest", "candidateFamilyId",
             "candidateRevision", "candidateDigest", "sameFamily", "canonicalIdentical", "hasBehavioralChanges",
             "hasDisplayOnlyChanges", "behavioralCount", "displayOnlyCount", "totalChanges", "truncated", "changes"],

@@ -1712,7 +1712,8 @@
         "policyDeclared",
         "conditionalActivation",
         "conditionalRequirement",
-        "hasChoices"
+        "hasChoices",
+        "outputReach"
       ],
       "properties": {
         "id": {
@@ -1775,6 +1776,13 @@
         },
         "hasChoices": {
           "type": "boolean"
+        },
+        "outputReach": {
+          "enum": [
+            "never",
+            "conditional",
+            "always"
+          ]
         }
       }
     },

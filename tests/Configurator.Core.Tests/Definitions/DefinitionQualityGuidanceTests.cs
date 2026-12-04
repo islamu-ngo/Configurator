@@ -7,6 +7,60 @@ using Configurator.Core.Definitions.Authoring;
 public sealed class DefinitionQualityGuidanceTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task RequiredGuardOnlySettingIsSetupOnlyUnlessAnotherOutputCopiesTheRoot(bool copyRoot)
+    {
+        JsonObject source = DefinitionPresentationAdmissionTests.OutputSelectorSource("selector");
+        if (copyRoot)
+            source["outputs"]!["full.json"] = JsonNode.Parse("""
+                {"format":"json","projection":{"op":"copy","reference":{"scope":"root","path":""}}}
+                """);
+        Definition definition = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        string[] paths = DefinitionQualityLinter.Lint(definition)
+            .Where(item => item.Code == "field-not-written").Select(item => item.SchemaPath).ToArray();
+
+        await Assert.That(paths).IsEquivalentTo(copyRoot
+            ? Array.Empty<string>() : ["/configuration/properties/selector"]);
+    }
+
+    [Test]
+    public async Task WeakSecretAdvisoriesUseDeclaredTypeAndUpperBoundWithoutChangingAnswerValidity()
+    {
+        JsonObject source = JsonNode.Parse(DefinitionFixture.Json)!.AsObject();
+        JsonObject properties = source["configuration"]!["properties"]!.AsObject();
+        properties["secretFlag"] = JsonNode.Parse("""{"type":"boolean","x-configurator":{"sensitivity":"secret"}}""");
+        properties["shortSecret"] = JsonNode.Parse("""{"type":"string","maxLength":4,"x-configurator":{"sensitivity":"secret"}}""");
+        properties["openSecret"] = JsonNode.Parse("""{"type":"string","minLength":1,"x-configurator":{"sensitivity":"secret"}}""");
+        properties["publicFlag"] = JsonNode.Parse("""{"type":"boolean","x-configurator":{"sensitivity":"public"}}""");
+        properties["shortPublic"] = JsonNode.Parse("""{"type":"string","maxLength":4,"x-configurator":{"sensitivity":"public"}}""");
+        Definition definition = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        DefinitionQualityAdvisory[] weak = DefinitionQualityLinter.Lint(definition)
+            .Where(item => item.Code is "weak-secret-boolean" or "weak-secret-length").ToArray();
+        string shortSyntheticText = new('x', 2);
+        var values = new JsonObject
+        {
+            ["service.name"] = "Example",
+            ["secretFlag"] = false,
+            ["shortSecret"] = shortSyntheticText,
+            ["openSecret"] = shortSyntheticText
+        };
+        DefinitionValidationResult validation = DefinitionValidator.Validate(definition,
+            DefinitionFixture.Answers(values.ToJsonString()));
+
+        await Assert.That(weak).IsEquivalentTo(new[]
+        {
+            new DefinitionQualityAdvisory("weak-secret-boolean", "/configuration/properties/secretFlag"),
+            new DefinitionQualityAdvisory("weak-secret-length", "/configuration/properties/shortSecret")
+        });
+        await Assert.That(validation.IsReady).IsTrue();
+        await Assert.That(validation.Diagnostics.Any(item => item.Code is "weak-secret-boolean" or "weak-secret-length"))
+            .IsFalse();
+    }
+
+    [Test]
     public async Task MissingRequiredAndChoiceGuidanceReportsSchemaLocationsWithoutBlockingAdmission()
     {
         JsonObject source = DefinitionPresentationAdmissionTests.OutputSelectorSource("required");

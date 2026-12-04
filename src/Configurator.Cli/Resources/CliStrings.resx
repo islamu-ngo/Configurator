@@ -59,4 +59,7 @@
   <data name="State_unrecognized_input" xml:space="preserve"><value>Unrecognized input</value></data>
   <data name="State_structural_output_change" xml:space="preserve"><value>Output structure changes</value></data>
   <data name="State_context_derived_value" xml:space="preserve"><value>Value derived from context</value></data>
+  <data name="OutputReach_never" xml:space="preserve"><value>Setup only</value></data>
+  <data name="OutputReach_conditional" xml:space="preserve"><value>Written conditionally</value></data>
+  <data name="OutputReach_always" xml:space="preserve"><value>Written when supplied</value></data>
 </root>

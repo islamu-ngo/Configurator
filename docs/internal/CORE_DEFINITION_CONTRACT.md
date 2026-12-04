@@ -444,6 +444,23 @@ cues satisfy asserted lexical formats; and `section.Groups` covering required le
 keep ungrouped required leaf counts at `<= 12`. The schema importer drops
 titles that only echo their key.
 
+Each admitted definition lazily builds one immutable `DefinitionOutputReachIndex`.
+It indexes emitted data references by literal JSON Pointer segments, not field
+IDs. An empty root copy covers the entire tree. A container is reachable when
+it or a descendant is copied; a repeat binds its item paths to array rows
+without treating unused siblings as data. Projection guards propagate to
+descendant operations but do not count as data references and still determine
+protection independently. Across all outputs, one unguarded data route takes
+precedence over conditional routes; no route is `Never`. Reach assumes a
+supplied, applicable field and does not establish output eligibility or success.
+The index never reads answers or evaluates predicates.
+
+Quality lint reports `field-not-written` for a required top-level field
+with no data route. `weak-secret-boolean` and `weak-secret-length` concern
+declared or inherited secret sensitivity and schema constraints: boolean type
+or a string `maxLength` of seven or fewer. Actual values and low minimums do
+not produce these advisories. Answer admission and validation are unchanged.
+
 Typed map entries use the same resolver and constraints as declared children.
 Diagnostics/completion metadata use bounded entry ordinals, not private keys.
 Discriminated oneOf admits 2-16 closed object branches with exactly one eligible

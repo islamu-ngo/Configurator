@@ -13,7 +13,8 @@ public sealed record CliMachineFieldDescription(
     bool PolicyDeclared,
     bool ConditionalActivation,
     bool ConditionalRequirement,
-    bool HasChoices)
+    bool HasChoices,
+    string OutputReach)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Acquisition { get; init; }

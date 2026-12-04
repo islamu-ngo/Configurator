@@ -446,10 +446,13 @@ authoring/runtime/answer versions (`0.0.1`). Text mode prints only the public
 schema document bytes. Discovery takes no source, input, output or root authority.
 
 `definition describe --source configurator.yaml --machine` returns a paged
-`description` inventory (default and maximum `--limit 16`) containing each
+`definitionDescription` inventory (default and maximum `--limit 16`) containing each
 declared field's ID, schema pointer, type, sensitivity, requiredness, optional
-secret policy (`acquisition` and `profile`), and the definition's declared
-artifacts. Non-initial pages require `--expected-detail-digest` bound to the
+secret policy (`acquisition` when declared), output reach, and the definition's
+declared artifacts. `outputReach` is `never` (setup only), `conditional`
+(only guarded routes), or `always` (at least one unguarded route when supplied
+and applicable). Describe reads no answers and cannot confirm output eligibility
+or preparation. Non-initial pages require `--expected-detail-digest` bound to the
 returned digest so any source change restarts at offset zero.
 
 Add `--tag network` to `definition describe` to see only fields marked with

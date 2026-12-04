@@ -388,6 +388,57 @@ public sealed class DefinitionExperienceProjectionTests
     }
 
     [Test]
+    public async Task DiscoveryBindingsUseLiteralPathsAndOnlyRepeatMembersThatSupplyOutputData()
+    {
+        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
+        source["configuration"] = JsonNode.Parse("""
+            {"type":"object","additionalProperties":false,"required":["enabled","endpoint/url"],
+             "properties":{
+               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
+               "endpoint/url":{"type":"string","x-configurator":{"sensitivity":"public"}},
+               "rows":{"type":"array","x-configurator":{"sensitivity":"public"},
+                 "items":{"type":"object","additionalProperties":false,
+                   "properties":{
+                     "name":{"type":"string","x-configurator":{"sensitivity":"public"}},
+                     "keep":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
+                     "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}
+                   }}}},
+             "x-configurator":{"sensitivity":"public"}}
+            """);
+        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""
+            {"op":"object","when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true},
+             "members":{
+               "URL":{"op":"copy","reference":{"scope":"root","path":"/endpoint~1url"}},
+               "PEERS":{"op":"repeat","reference":{"scope":"root","path":"/rows"},"item":{
+                 "op":"object","when":{"op":"equals","reference":{"scope":"item","path":"/keep"},"value":true},
+                 "members":{"PEER_NAME":{"op":"copy","reference":{"scope":"item","path":"/name"}}}}}}}
+            """);
+        source["requiredCapabilities"] = JsonNode.Parse("""
+            ["predicate.item","predicate.root","projection.copy","projection.object","projection.repeat",
+             "schema.array","schema.boolean","schema.object","schema.string"]
+            """);
+        using var form = new DefinitionFormModel(
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
+        form.AddListItem(["rows"]);
+        var entries = form.Projection.Entries;
+        string endpointId = form.Definition.Fields.Single(field => field.Name == "endpoint/url").Id;
+        DefinitionDiscoveryEntry endpoint = entries.Single(entry => entry.FieldId == endpointId);
+        DefinitionDiscoveryEntry Child(string name) => entries.Single(entry =>
+            entry.FieldId == "rows" && entry.RelativePath.SequenceEqual(["0", name]));
+
+        await Assert.That(endpointId).IsNotEqualTo("endpoint/url");
+        await Assert.That(endpoint.IsRequired).IsTrue();
+        await Assert.That(endpoint.IsProvided).IsFalse();
+        await Assert.That(endpoint.OutputArtifactIds).IsEquivalentTo(["config"]);
+        await Assert.That(endpoint.BindingKeys).IsEquivalentTo(["URL"]);
+        await Assert.That(entries.Single(entry => entry.FieldId == "enabled").OutputArtifactIds).IsEmpty();
+        await Assert.That(Child("name").OutputArtifactIds.Single()).IsEqualTo("config");
+        await Assert.That(Child("name").BindingKeys).Contains("PEER_NAME");
+        await Assert.That(Child("keep").OutputArtifactIds).IsEmpty();
+        await Assert.That(Child("notes").OutputArtifactIds).IsEmpty();
+    }
+
+    [Test]
     public async Task BindingKeyDiscoveryAndCorrectionResetFacetsWithoutMutatingAnswers()
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();

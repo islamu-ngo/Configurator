@@ -59,4 +59,7 @@
   <data name="State_unrecognized_input" xml:space="preserve"><value>مدخل غير معروف</value></data>
   <data name="State_structural_output_change" xml:space="preserve"><value>تغيير في بنية المخرجات</value></data>
   <data name="State_context_derived_value" xml:space="preserve"><value>قيمة مشتقة من السياق</value></data>
+  <data name="OutputReach_never" xml:space="preserve"><value>للإعداد فقط</value></data>
+  <data name="OutputReach_conditional" xml:space="preserve"><value>يُكتب بشروط</value></data>
+  <data name="OutputReach_always" xml:space="preserve"><value>يُكتب عند إدخاله</value></data>
 </root>

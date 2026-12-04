@@ -43,7 +43,7 @@ public sealed class DefinitionDiscoveryEntry
         bool isSecretDeferred, DefinitionAnswerOrigin origin, IEnumerable<string>? searchTerms = null,
         string? help = null, string? instructions = null, IEnumerable<string>? outputArtifactIds = null,
         IEnumerable<string>? bindingKeys = null, int sectionOrder = 0,
-        IEnumerable<string>? activeControllerFields = null)
+        IEnumerable<string>? activeControllerFields = null, DefinitionOutputReach outputReach = DefinitionOutputReach.Never)
     {
         if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
         FieldId = fieldId;
@@ -64,6 +64,7 @@ public sealed class DefinitionDiscoveryEntry
         Help = help;
         Instructions = instructions;
         OutputArtifactIds = Array.AsReadOnly(outputArtifactIds?.ToArray() ?? []);
+        OutputReach = outputReach;
         BindingKeys = Array.AsReadOnly(bindingKeys?.ToArray() ?? []);
         SectionOrder = sectionOrder;
         ActiveControllerFields = Array.AsReadOnly(activeControllerFields?.ToArray() ?? []);
@@ -88,13 +89,15 @@ public sealed class DefinitionDiscoveryEntry
     public string? Help { get; }
     public string? Instructions { get; }
     public IReadOnlyList<string> OutputArtifactIds { get; }
+    public DefinitionOutputReach OutputReach { get; }
     public IReadOnlyList<string> BindingKeys { get; }
     public int SectionOrder { get; }
     public IReadOnlyList<string> ActiveControllerFields { get; }
 
     internal DefinitionDiscoveryEntry(DefinitionFormIndex.Node metadata, DefinitionFormSection section,
         DefinitionNodeState state, bool inputError, bool deferred, DefinitionAnswerOrigin origin,
-        IReadOnlyList<string>? artifacts, IReadOnlyList<string>? bindingKeys, IReadOnlyList<string> controllers)
+        DefinitionOutputReach outputReach, IReadOnlyList<string> artifacts, IReadOnlyList<string> bindingKeys,
+        IReadOnlyList<string> controllers)
     {
         _schemaPath = metadata.SchemaPath;
         FieldId = state.FieldId;
@@ -115,8 +118,9 @@ public sealed class DefinitionDiscoveryEntry
         Tags = metadata.Schema.PresentationMetadata.Tags;
         Help = metadata.Help;
         Instructions = metadata.Instructions;
-        OutputArtifactIds = artifacts ?? [];
-        BindingKeys = bindingKeys ?? [];
+        OutputReach = outputReach;
+        OutputArtifactIds = artifacts;
+        BindingKeys = bindingKeys;
         ActiveControllerFields = controllers;
     }
 
@@ -143,6 +147,7 @@ public sealed class DefinitionDiscoveryEntry
         Help = localization?.Text(locale, _schemaPath + "/description", current.Help) ?? current.Help;
         Instructions = localization?.Text(locale, _schemaPath + "/x-configurator/guidance/instructions", current.Instructions) ?? current.Instructions;
         OutputArtifactIds = current.OutputArtifactIds;
+        OutputReach = current.OutputReach;
         BindingKeys = current.BindingKeys;
         SectionOrder = sectionOrder;
         ActiveControllerFields = current.ActiveControllerFields;

@@ -550,7 +550,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Returns the declared artifact IDs and binding keys for an editor path in O(1) time.</summary>
+    /// <summary>Returns the declared artifact IDs and binding keys for an editor path.</summary>
     public (IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys) GetEditorBindings(IReadOnlyList<string> path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -558,9 +558,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (path.Count == 0 || !TryMetadataNode(path, out _, out _)) return ([], []);
-            if (Facts.EditorState(DataPath(path)) is not { } state || state.FieldId.Length == 0)
-                return _index!.Bindings.TryGetValue(path[0], out var direct) ? direct : ([], []);
-            return _index!.Bindings.TryGetValue(state.FieldId, out var binding) ? binding : ([], []);
+            var binding = _index!.OutputReach.GetBindings(DataPath(path));
+            return (binding.ArtifactIds, binding.BindingKeys);
         }
     }
 

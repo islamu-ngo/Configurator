@@ -225,6 +225,7 @@ internal static class CliDefinitionHandlers
     {
         IReadOnlySet<string>? selected = command.Tag is { } tag ? DefinitionTagView.Select(definition, tag) : null;
         var fields = new List<CliMachineFieldDescription>(definition.Fields.Count);
+        DefinitionOutputReachIndex reach = definition.OutputReach;
         foreach (FieldDefinition field in definition.Fields)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -257,7 +258,8 @@ internal static class CliDefinitionHandlers
                 node.Secret is not null,
                 conditionalActivation,
                 conditionalRequirement,
-                node.OptionMetadata.Count > 0)
+                node.OptionMetadata.Count > 0,
+                CliResults.Lower(reach.GetReach(DefinitionPath.FromSegments([field.Name]))))
             {
                 Acquisition = acquisition
             });

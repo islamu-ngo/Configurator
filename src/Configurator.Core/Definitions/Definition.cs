@@ -6,6 +6,7 @@ using System.Text.Json;
 public sealed class Definition
 {
     private readonly byte[] _canonicalBytes;
+    private readonly Lazy<DefinitionOutputReachIndex> _outputReach;
 
     internal Definition(JsonElement document, byte[] canonicalBytes, DefinitionNode configuration,
         DefinitionSourceMap? sourceMap = null)
@@ -22,6 +23,7 @@ public sealed class Definition
             name, configuration.Properties[name], configuration.Required.Contains(name, StringComparer.Ordinal), inherited)).ToArray());
         Artifacts = Array.AsReadOnly(document.GetProperty("artifacts").EnumerateArray()
             .Select(item => new ArtifactDefinition(item)).ToArray());
+        _outputReach = new(() => new DefinitionOutputReachIndex(Artifacts));
         ScopeIndex = new DefinitionScopeIndex(Artifacts);
         ApplicationVersions = Strings("applicationVersions");
         EntryPoints = Strings("entryPoints");
@@ -49,6 +51,7 @@ public sealed class Definition
     public IReadOnlyList<string> RequiredCapabilities { get; }
     public IReadOnlyList<FieldDefinition> Fields { get; }
     public IReadOnlyList<ArtifactDefinition> Artifacts { get; }
+    public DefinitionOutputReachIndex OutputReach => _outputReach.Value;
     public DefinitionPresentation? Presentation { get; }
     public DefinitionDeployment? Deployment { get; }
     public override string ToString() => $"{nameof(Definition)}:{FamilyId:D}:{Revision}:{Digest}";

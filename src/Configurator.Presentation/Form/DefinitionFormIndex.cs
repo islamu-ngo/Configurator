@@ -161,12 +161,7 @@ internal sealed class DefinitionFormIndex
             return (IReadOnlyList<DefinitionFormSection>)Array.AsReadOnly(sections
                 .OrderBy(section => order.GetValueOrDefault(section.Id, int.MaxValue)).ToArray());
         }, StringComparer.Ordinal);
-        var bindings = new Dictionary<string, (HashSet<string> Artifacts, HashSet<string> Keys)>(StringComparer.Ordinal);
-        foreach (ArtifactDefinition artifact in definition.Artifacts)
-            CollectBindings(artifact.Projection, artifact.Id, [], bindings, FieldIds);
-        Bindings = bindings.ToDictionary(pair => pair.Key, pair => (
-            Artifacts: (IReadOnlyList<string>)Array.AsReadOnly(pair.Value.Artifacts.ToArray()),
-            Keys: (IReadOnlyList<string>)Array.AsReadOnly(pair.Value.Keys.ToArray())), StringComparer.Ordinal);
+        OutputReach = definition.OutputReach;
     }
 
     private readonly DefinitionFormSection? _fallbackSection;
@@ -186,7 +181,7 @@ internal sealed class DefinitionFormIndex
     internal IReadOnlyDictionary<DefinitionPath, DefinitionFormSection> SectionsByPointer { get; }
     internal IReadOnlyDictionary<DefinitionPath, (IReadOnlyList<DefinitionPath> Fields, int SectionCount)> DependentsByController { get; }
     internal Dictionary<string, IReadOnlyList<DefinitionFormSection>> ExperienceSections { get; }
-    internal Dictionary<string, (IReadOnlyList<string> Artifacts, IReadOnlyList<string> Keys)> Bindings { get; }
+    internal DefinitionOutputReachIndex OutputReach { get; }
 
     internal DefinitionFormSection? ResolveSection(DefinitionPath dataPath)
     {
@@ -304,35 +299,4 @@ internal sealed class DefinitionFormIndex
         return map;
     }
 
-    private static void CollectBindings(JsonElement projection, string artifact, string[] keys,
-        Dictionary<string, (HashSet<string> Artifacts, HashSet<string> Keys)> bindings,
-        IReadOnlyList<string> roots)
-    {
-        if (projection.ValueKind != JsonValueKind.Object || !projection.TryGetProperty("op", out JsonElement operation)
-            || operation.GetString() == "literal") return;
-        if (projection.TryGetProperty("reference", out JsonElement reference) &&
-            reference.GetProperty("scope").GetString() == "root")
-        {
-            DefinitionPath path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
-            foreach (string fieldId in path.Segments.Count > 0 ? new[] { path.Segments[0] } : roots)
-            {
-                if (!bindings.TryGetValue(fieldId, out var binding))
-                {
-                    binding = (new(StringComparer.Ordinal), new(StringComparer.Ordinal));
-                    bindings.Add(fieldId, binding);
-                }
-                binding.Artifacts.Add(artifact);
-                binding.Keys.UnionWith(keys);
-            }
-        }
-        foreach (JsonProperty child in projection.EnumerateObject())
-            if (child.Name == "members" && child.Value.ValueKind == JsonValueKind.Object)
-                foreach (JsonProperty member in child.Value.EnumerateObject())
-                    CollectBindings(member.Value, artifact, [.. keys, member.Name], bindings, roots);
-            else if (child.Value.ValueKind == JsonValueKind.Object)
-                CollectBindings(child.Value, artifact, keys, bindings, roots);
-            else if (child.Value.ValueKind == JsonValueKind.Array)
-                foreach (JsonElement item in child.Value.EnumerateArray())
-                    CollectBindings(item, artifact, keys, bindings, roots);
-    }
 }

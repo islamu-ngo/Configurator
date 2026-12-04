@@ -572,9 +572,12 @@ Top-level discovery replaces `definition schema`:
   before any authoring or private file authority is consulted.
 - `definition describe` (`DefinitionDescribeSettings`, `CliDefinitionHandlers`)
   pages public declared fields (schema pointer, type, sensitivity, requiredness,
-  optional secret policy) and declared artifacts under an 8,192-byte page budget
+  optional secret policy, and required `outputReach` with stable `never`,
+  `conditional` or `always` tokens) and declared artifacts under an 8,192-byte page budget
   (default and max `--limit 16`), requiring `--expected-detail-digest` on
-  non-initial pages.
+  non-initial pages. Human describe localizes the reach interpretation. The
+  machine field is answer-free; it reports routes under declared projection
+  guards, not whether an output is eligible or a value has been supplied.
   With `--tag`, `definitionDescription.tag` names the view and the pagination
   digest binds the selector as well as the full definition digest. A valid
   selector with no matching fields returns a labeled empty page.

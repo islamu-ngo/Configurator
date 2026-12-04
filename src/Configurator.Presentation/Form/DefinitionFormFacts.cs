@@ -19,7 +19,7 @@ internal sealed class DefinitionFormFacts
     private readonly HashSet<DefinitionPath> _requiredPaths = [];
     private readonly record struct EntryState(DefinitionFormIndex.Node Metadata, DefinitionFormSection Section,
         DefinitionNodeState Node, DefinitionPath LiteralPath, bool InputError, bool Deferred, DefinitionAnswerOrigin Origin,
-        IReadOnlyList<string>? Artifacts, IReadOnlyList<string>? BindingKeys);
+        DefinitionOutputReach Reach, IReadOnlyList<string> Artifacts, IReadOnlyList<string> BindingKeys);
 
     internal DefinitionFormFacts(DefinitionFormModel form, DefinitionFormIndex index,
         DefinitionValidationResult validation)
@@ -193,8 +193,9 @@ internal sealed class DefinitionFormFacts
             }
             if (node.IsActive && !node.IsRequired && !node.IsProvided)
                 optionalMissingCount++;
-            index.Bindings.TryGetValue(node.FieldId, out var binding);
-            entries.Add(new(metadata, section, node, literal, inputError, deferred, origin, binding.Artifacts, binding.Keys));
+            var binding = index.OutputReach.GetBindings(literal);
+            entries.Add(new(metadata, section, node, literal, inputError, deferred, origin,
+                binding.Reach, binding.ArtifactIds, binding.BindingKeys));
         }
 
         OptionalMissingCount = optionalMissingCount;
@@ -497,7 +498,7 @@ internal sealed class DefinitionFormFacts
                 EntryState entry = entries[i];
                 var item = new DefinitionDiscoveryEntry(
                     entry.Metadata, entry.Section, entry.Node, entry.InputError, entry.Deferred, entry.Origin,
-                    entry.Artifacts, entry.BindingKeys, entry.Node.IsActive ? [] :
+                    entry.Reach, entry.Artifacts, entry.BindingKeys, entry.Node.IsActive ? [] :
                         ActiveControllers(entry.Metadata, index, activeFields));
                 list[i] = item;
                 paths[SafePathKey(entry.Node.FieldId, entry.Node.RelativePath)] = entry.LiteralPath;

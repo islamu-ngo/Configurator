@@ -44,7 +44,7 @@ internal static class CliHumanOutput
             grid.AddRow(new Text("definition"), new Text(string.Create(CultureInfo.InvariantCulture,
                 $"{description.ApplicationId} rev {description.Revision}; {description.ReturnedCount}/{description.Total}; digest={description.Digest}")));
             foreach (CliMachineFieldDescription field in description.Fields)
-                grid.AddRow(new Text(field.Id), new Text($"{field.Kind} ({field.Sensitivity}, {(field.Required ? "required" : "optional")})"));
+                grid.AddRow(new Text(field.Id), new Text($"{field.Kind} ({field.Sensitivity}, {(field.Required ? "required" : "optional")}) — {TextFor("OutputReach_" + field.OutputReach)}"));
             if (description.NextOffset is { } nextDesc)
                 grid.AddRow(new Text("--offset"), new Text(nextDesc.ToString(CultureInfo.InvariantCulture)));
         }

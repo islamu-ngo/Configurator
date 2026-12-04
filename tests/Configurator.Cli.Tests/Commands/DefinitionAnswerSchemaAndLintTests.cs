@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -34,6 +35,74 @@ public sealed class DefinitionAnswerSchemaAndLintTests
                "x-configurator":{"sensitivity":"secret"}}}},
          "outputs":{"settings.json":{"format":"json"}}}
         """;
+
+    [Test]
+    public async Task MachineDescribeDistinguishesEmissionAcrossOutputsWithoutReadingAnswers()
+    {
+        using var files = new DefinitionTestDirectory();
+        string path = files.Path("configurator.json");
+        File.WriteAllBytes(path, OutputReachSource());
+        var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
+
+        await Assert.That(await io.RunAsync("definition", "describe", "--source", path, "--machine"))
+            .IsEqualTo(CliExitCode.Success);
+        using JsonDocument envelope = JsonDocument.Parse(io.StandardOutput);
+        var fields = envelope.RootElement.GetProperty("definitionDescription").GetProperty("fields").EnumerateArray()
+            .ToDictionary(field => field.GetProperty("id").GetString()!, StringComparer.Ordinal);
+        string Reach(string id) => fields[id].TryGetProperty("outputReach", out JsonElement value)
+            ? value.GetString()! : "missing-output-reach";
+
+        await Assert.That(Reach("storage")).IsEqualTo("never");
+        await Assert.That(Reach("timeout")).IsEqualTo("conditional");
+        await Assert.That(Reach("server")).IsEqualTo("conditional");
+        await Assert.That(Reach("API_TOKEN")).IsEqualTo("always");
+        await Assert.That(Reach("legacy_mode")).IsEqualTo("never");
+        await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private-answer-marker");
+        await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("en", "Setup only", "Written conditionally", "Written when supplied")]
+    [Arguments("ar", "للإعداد فقط", "يُكتب بشروط", "يُكتب عند إدخاله")]
+    public async Task TextDescribeExplainsOutputReachInTheInvocationLanguage(
+        string locale, string never, string conditional, string always)
+    {
+        using var files = new DefinitionTestDirectory();
+        string path = files.Path("configurator.json");
+        File.WriteAllBytes(path, OutputReachSource());
+        var io = new CliFixture();
+        var invocation = new CliInvocation(["definition", "describe", "--source", path], CliMode.Text,
+            new(io, io, io, new PublicDefinitionFiles(), 65_536, io.MaximumBytes),
+            CultureInfo.GetCultureInfo(locale));
+
+        await Assert.That(await new CliApplication().RunAsync(invocation)).IsEqualTo(CliExitCode.Success);
+        string text = Encoding.UTF8.GetString(io.StandardOutput);
+        await Assert.That(text).Contains(never);
+        await Assert.That(text).Contains(conditional);
+        await Assert.That(text).Contains(always);
+    }
+
+    private static byte[] OutputReachSource()
+    {
+        JsonObject source = JsonNode.Parse(Source)!.AsObject();
+        source["outputs"] = JsonNode.Parse("""
+            {
+              "conditional.json":{"format":"json","projection":{"op":"object",
+                "when":{"op":"equals","reference":{"scope":"root","path":"/storage"},"value":"CUSTOM"},
+                "members":{"timeout":{"op":"copy","reference":{"scope":"root","path":"/timeout"}},
+                           "token":{"op":"copy","reference":{"scope":"root","path":"/API_TOKEN"}}}}},
+              "primary.json":{"format":"json","projection":{"op":"object","members":{
+                "token":{"op":"copy","reference":{"scope":"root","path":"/API_TOKEN"}},
+                "server":{"op":"object",
+                  "when":{"op":"equals","reference":{"scope":"root","path":"/storage"},"value":"LOCAL"},
+                  "members":{"host":{"op":"copy","reference":{"scope":"root","path":"/server/host"}}}},
+                "literal":{"op":"literal","value":true,
+                  "when":{"op":"equals","reference":{"scope":"root","path":"/legacy_mode"},"value":true}},
+                "omitted":{"op":"omit","when":{"op":"exists","reference":{"scope":"root","path":"/legacy_mode"}}}}}}
+            }
+            """);
+        return Encoding.UTF8.GetBytes(source.ToJsonString());
+    }
 
     [Test]
     public async Task AnswerSchemaPinsIdentityAndTypesEveryValue()
