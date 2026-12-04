@@ -45,8 +45,14 @@ public sealed class DefinitionStringExpression
                 || tag.ValueKind != JsonValueKind.String) throw new DefinitionException("expression-shape");
             Kind kind = tag.GetString() switch
             {
-                "literal" => Kind.Literal, "ref" => Kind.Ref, "concat" => Kind.Concat, "lower" => Kind.Lower,
-                "upper" => Kind.Upper, "slug" => Kind.Slug, "url-host" => Kind.Host, "url-origin" => Kind.Origin,
+                "literal" => Kind.Literal,
+                "ref" => Kind.Ref,
+                "concat" => Kind.Concat,
+                "lower" => Kind.Lower,
+                "upper" => Kind.Upper,
+                "slug" => Kind.Slug,
+                "url-host" => Kind.Host,
+                "url-origin" => Kind.Origin,
                 _ => throw new DefinitionException("expression-operation")
             };
             string key = kind switch { Kind.Literal => "value", Kind.Ref => "reference", _ => "operands" };
@@ -86,8 +92,12 @@ public sealed class DefinitionStringExpression
                 return node.Type;
             }
             if (expression._kind == Kind.Literal)
-                return expression._literal.ValueKind switch { JsonValueKind.String => DefinitionNodeType.Text,
-                    JsonValueKind.Number => DefinitionNodeType.Number, _ => DefinitionNodeType.Boolean };
+                return expression._literal.ValueKind switch
+                {
+                    JsonValueKind.String => DefinitionNodeType.Text,
+                    JsonValueKind.Number => DefinitionNodeType.Number,
+                    _ => DefinitionNodeType.Boolean
+                };
             foreach (var child in expression._children)
                 if (Type(child) != DefinitionNodeType.Text && expression._kind != Kind.Concat)
                     throw new DefinitionException("expression-type");
@@ -123,8 +133,10 @@ public sealed class DefinitionStringExpression
                     string operand = Visit(e._children[0]);
                     result = e._kind switch
                     {
-                        Kind.Lower => operand.ToLowerInvariant(), Kind.Upper => operand.ToUpperInvariant(),
-                        Kind.Slug => Slug(operand), Kind.Host or Kind.Origin => Url(operand, e._kind == Kind.Host),
+                        Kind.Lower => operand.ToLowerInvariant(),
+                        Kind.Upper => operand.ToUpperInvariant(),
+                        Kind.Slug => Slug(operand),
+                        Kind.Host or Kind.Origin => Url(operand, e._kind == Kind.Host),
                         _ => throw new DefinitionException("expression-operation")
                     };
                     break;
@@ -137,7 +149,9 @@ public sealed class DefinitionStringExpression
     {
         string result = value.ValueKind switch
         {
-            JsonValueKind.String => value.GetString()!, JsonValueKind.True => "true", JsonValueKind.False => "false",
+            JsonValueKind.String => value.GetString()!,
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
             JsonValueKind.Number when value.TryGetDecimal(out decimal d) => d.ToString("G29", CultureInfo.InvariantCulture),
             _ => throw new DefinitionException("expression-type")
         };

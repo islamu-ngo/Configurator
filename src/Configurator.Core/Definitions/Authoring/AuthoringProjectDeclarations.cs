@@ -57,8 +57,11 @@ internal sealed record AuthoringProjectDeclarations(
 
     private static CompositionNode Freeze(CompositionNode node) => node switch
     {
-        CompositionMap map => map with { Entries = map.Entries.ToImmutableSortedDictionary(
-            p => p.Key, p => Freeze(p.Value), StringComparer.Ordinal) },
+        CompositionMap map => map with
+        {
+            Entries = map.Entries.ToImmutableSortedDictionary(
+            p => p.Key, p => Freeze(p.Value), StringComparer.Ordinal)
+        },
         CompositionSequence seq => seq with { Entries = seq.Entries.Select(Freeze).ToImmutableArray() },
         _ => node
     };

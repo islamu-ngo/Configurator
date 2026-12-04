@@ -1,7 +1,7 @@
 namespace Configurator.Core.Definitions;
 
-using System.Text.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Configurator.Core.Composition;
 using Configurator.Core.Dotenv;
 using Configurator.Core.Environment;
@@ -124,7 +124,8 @@ public sealed class DefinitionEditableProjection
             return true;
         }
         catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException
-            or InvalidOperationException or System.Text.EncoderFallbackException) { return false; }
+            or InvalidOperationException or System.Text.EncoderFallbackException)
+        { return false; }
     }
 
     public override string ToString() =>

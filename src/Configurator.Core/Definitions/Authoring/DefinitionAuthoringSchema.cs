@@ -30,8 +30,10 @@ public static class DefinitionAuthoringSchema
                 ["description"] = NodeMember("description"),
                 ["x-configurator"] = DefinitionSchema.Closed(new JsonObject
                 {
-                    ["tags"] = ExtensionMember("tags"), ["guidance"] = ExtensionMember("guidance"),
-                    ["secret"] = ExtensionMember("secret"), ["sensitivity"] = ExtensionMember("sensitivity")
+                    ["tags"] = ExtensionMember("tags"),
+                    ["guidance"] = ExtensionMember("guidance"),
+                    ["secret"] = ExtensionMember("secret"),
+                    ["sensitivity"] = ExtensionMember("sensitivity")
                 })
             })
         };
@@ -46,24 +48,31 @@ public static class DefinitionAuthoringSchema
         ["path"] = Path(native: false),
         ["format"] = new JsonObject { ["const"] = "env-spec" },
         ["output"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
-        ["pick"] = Selectors(), ["omit"] = Selectors(),
+        ["pick"] = Selectors(),
+        ["omit"] = Selectors(),
         ["onUnsupported"] = DefinitionSchema.Choice("fail", "manual-secret")
     }, "path", "format");
 
     private static JsonObject Path(bool native) => new()
     {
-        ["type"] = "string", ["maxLength"] = 514,
+        ["type"] = "string",
+        ["maxLength"] = 514,
         ["pattern"] = native ? @"^\./.+\.(?:json|ya?ml)$" : @"^\./.+$"
     };
 
     private static JsonObject Selectors() => new()
     {
-        ["type"] = "array", ["minItems"] = 1, ["maxItems"] = CompositionLimits.DefaultSequenceEntries,
+        ["type"] = "array",
+        ["minItems"] = 1,
+        ["maxItems"] = CompositionLimits.DefaultSequenceEntries,
         ["uniqueItems"] = true,
         ["oneOf"] = new JsonArray(new JsonObject { ["const"] = new JsonArray("*") }, new JsonObject
         {
-            ["items"] = new JsonObject { ["type"] = "string",
-                ["pattern"] = "^(?:[A-Za-z_][A-Za-z0-9_]*|#[a-z0-9]+(?:-[a-z0-9]+)*)$" }
+            ["items"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["pattern"] = "^(?:[A-Za-z_][A-Za-z0-9_]*|#[a-z0-9]+(?:-[a-z0-9]+)*)$"
+            }
         })
     };
 

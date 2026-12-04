@@ -286,7 +286,7 @@ public sealed class DesktopProfileWorkflowTests
             {
                 using var shell = DesktopTestContext.Root();
                 var packed = SecretFieldViewModelTests.CreateDefinition();
-        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+                using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
                 using var window = new MainWindow { DataContext = shell };
                 try
                 {
@@ -339,7 +339,7 @@ public sealed class DesktopProfileWorkflowTests
             {
                 using var shell = DesktopTestContext.Root();
                 var packed = SecretFieldViewModelTests.CreateDefinition();
-        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+                using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
                 shell.Loader.LoadDefinition(packed.CanonicalBytes);
                 shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
                     JsonSerializer.SerializeToElement("synthetic-profile-display-token"));
@@ -535,7 +535,7 @@ public sealed class DesktopProfileWorkflowTests
             {
                 using var shell = DesktopTestContext.Root(outputDirectory: directory);
                 var packed = SecretFieldViewModelTests.CreateDefinition();
-        using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
+                using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
                 if (!shell.Loader.LoadDefinition(packed.CanonicalBytes))
                     throw new InvalidOperationException("Could not admit the synthetic definition.");
                 source.SetValue(DefinitionPath.Parse("/password"),

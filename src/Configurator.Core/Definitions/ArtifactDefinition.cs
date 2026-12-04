@@ -85,9 +85,11 @@ public sealed class ArtifactDefinition
         }
         bool IncludesDerivation(JsonElement node) => node.GetProperty("op").GetString() switch
         {
-            "derive" => true, "repeat" => IncludesDerivation(node.GetProperty("item")),
+            "derive" => true,
+            "repeat" => IncludesDerivation(node.GetProperty("item")),
             "object" => node.GetProperty("members").EnumerateObject().Any(x => IncludesDerivation(x.Value)),
-            "list" => node.GetProperty("items").EnumerateArray().Any(IncludesDerivation), _ => false
+            "list" => node.GetProperty("items").EnumerateArray().Any(IncludesDerivation),
+            _ => false
         };
     }
     internal JsonElement Data { get; }

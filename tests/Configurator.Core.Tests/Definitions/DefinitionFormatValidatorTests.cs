@@ -345,7 +345,8 @@ public sealed class DefinitionFormatValidatorTests
         }.ToJsonString();
         string urlField = new JsonObject
         {
-            ["type"] = "string", ["format"] = "uri",
+            ["type"] = "string",
+            ["format"] = "uri",
             ["x-configurator"] = new JsonObject
             {
                 ["urlOptions"] = new JsonObject

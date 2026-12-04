@@ -607,9 +607,12 @@ internal static partial class DefinitionAdmission
                         if (mode == "json" && !hasSeparator &&
                             source.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence) break;
                         if (mode == "delimiter" && source.Type == DefinitionNodeType.Sequence &&
-                            source.Items is { IsNullable: false, Variants.Count: 0,
+                            source.Items is
+                            {
+                                IsNullable: false, Variants.Count: 0,
                                 Type: DefinitionNodeType.Text or DefinitionNodeType.Boolean
-                                    or DefinitionNodeType.WholeNumber or DefinitionNodeType.Number } &&
+                                    or DefinitionNodeType.WholeNumber or DefinitionNodeType.Number
+                            } &&
                             hasSeparator && separator.ValueKind == JsonValueKind.String &&
                             DotenvCompoundValue.IsSeparator(separator.GetString())) break;
                         throw new DefinitionException("dotenv-shape");

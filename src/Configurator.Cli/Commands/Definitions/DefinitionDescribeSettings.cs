@@ -1,5 +1,5 @@
-using Spectre.Console.Cli;
 using Configurator.Core.Definitions;
+using Spectre.Console.Cli;
 
 namespace Configurator.Cli.Commands;
 

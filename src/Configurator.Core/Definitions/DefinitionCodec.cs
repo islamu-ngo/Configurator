@@ -62,7 +62,8 @@ public static class DefinitionCodec
         catch (DefinitionException exception) { throw exception.WithLocation(map, ""); }
         catch (CompositionException) { throw new DefinitionException("definition-limit"); }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
-            or FormatException or ArgumentException or OverflowException) { throw new DefinitionException("definition-invalid"); }
+            or FormatException or ArgumentException or OverflowException)
+        { throw new DefinitionException("definition-invalid"); }
     }
 
     private static byte[] NormalizeConfiguration(byte[] canonical)

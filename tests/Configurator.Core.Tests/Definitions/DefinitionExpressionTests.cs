@@ -138,8 +138,14 @@ public sealed class DefinitionExpressionTests
             {"op":"concat","operands":[{"op":"ref","reference":{"scope":"root","path":"/label"}},
               {"op":"lower","operands":[{"op":"ref","reference":{"scope":"root","path":"/other"}}]}]}
             """);
-        var projection = new JsonObject { ["op"] = "object", ["members"] = new JsonObject {
-            ["result"] = new JsonObject { ["op"] = "derive", ["expression"] = link["expression"]!.DeepClone() } } };
+        var projection = new JsonObject
+        {
+            ["op"] = "object",
+            ["members"] = new JsonObject
+            {
+                ["result"] = new JsonObject { ["op"] = "derive", ["expression"] = link["expression"]!.DeepClone() }
+            }
+        };
         if (guarded) projection["when"] = link["when"]!.DeepClone();
         source["outputs"]!["card.json"]!["projection"] = projection;
         Definition definition = Compile(source);

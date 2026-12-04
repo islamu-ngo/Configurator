@@ -58,7 +58,6 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             Height = Dim.Fill(4),
             CanFocus = true
         };
-        // Keep localized guidance separate from mixed-script result titles.
         _outputReach = new Label
         {
             X = 0,

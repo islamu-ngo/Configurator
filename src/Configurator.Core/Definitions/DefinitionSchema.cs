@@ -381,7 +381,9 @@ public static class DefinitionSchema
                 ["uniqueItems"] = true,
                 ["items"] = new JsonObject
                 {
-                    ["type"] = "string", ["minLength"] = 1, ["maxLength"] = DefinitionTags.MaximumLength,
+                    ["type"] = "string",
+                    ["minLength"] = 1,
+                    ["maxLength"] = DefinitionTags.MaximumLength,
                     ["pattern"] = DefinitionTags.Pattern
                 }
             }, "Public view selectors, sorted ordinally. Tags do not change validation or output."),
@@ -391,11 +393,14 @@ public static class DefinitionSchema
                 "Public value prepared when the answer is absent. It never supplies a protected member; an object may "
                 + "open with absent required members, which become operator obligations."),
             ["suggestedValue"] = Describe(new JsonObject(), "Public value offered to the operator but never applied automatically."),
-            ["suggestedFrom"] = new JsonObject { ["oneOf"] = new JsonArray(Closed(new JsonObject
+            ["suggestedFrom"] = new JsonObject
             {
-                ["pointer"] = Pointer(),
-                ["when"] = Ref("predicate")
-            }, "pointer"), Closed(new JsonObject { ["expression"] = Ref("expression"), ["when"] = Ref("predicate") }, "expression")) },
+                ["oneOf"] = new JsonArray(Closed(new JsonObject
+                {
+                    ["pointer"] = Pointer(),
+                    ["when"] = Ref("predicate")
+                }, "pointer"), Closed(new JsonObject { ["expression"] = Ref("expression"), ["when"] = Ref("predicate") }, "expression"))
+            },
             ["notBlank"] = Describe(new JsonObject { ["type"] = "boolean" }, "Rejects whitespace-only text."),
             ["startsWith"] = Describe(Affix(), "Requires this exact ordinal string prefix."),
             ["endsWith"] = Describe(Affix(), "Requires this exact ordinal string suffix."),
@@ -497,8 +502,13 @@ public static class DefinitionSchema
             {
                 "literal" => new JsonObject { ["type"] = new JsonArray("string", "boolean", "number") },
                 "ref" => Closed(new JsonObject { ["scope"] = Choice("root"), ["path"] = Pointer() }, "path", "scope"),
-                _ => new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = op == "concat" ? 16 : 1,
-                    ["items"] = Ref("expression") }
+                _ => new JsonObject
+                {
+                    ["type"] = "array",
+                    ["minItems"] = 1,
+                    ["maxItems"] = op == "concat" ? 16 : 1,
+                    ["items"] = Ref("expression")
+                }
             };
             choices.Add(Closed(members, "op", key));
         }
