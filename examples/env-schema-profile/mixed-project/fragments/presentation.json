@@ -1,0 +1,18 @@
+{
+  "presentation": {
+    "sections": [
+      {
+        "id": "bulletin",
+        "title": "Bulletin text",
+        "pointers": ["/BULLETIN_TITLE", "/BULLETIN_FOOTER"]
+      }
+    ],
+    "journeys": [
+      {
+        "id": "prepare",
+        "title": "Prepare a bulletin",
+        "sections": ["bulletin"]
+      }
+    ]
+  }
+}

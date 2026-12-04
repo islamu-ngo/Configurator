@@ -1,0 +1,14 @@
+{
+  "localization": {
+    "translations": {
+      "ar": {
+        "overrides": {
+          "/presentation/sections/0/title": "نص النشرة",
+          "/presentation/journeys/0/title": "إعداد النشرة",
+          "/configuration/properties/BULLETIN_TITLE/title": "عنوان النشرة",
+          "/configuration/properties/BULLETIN_FOOTER/title": "تذييل النشرة"
+        }
+      }
+    }
+  }
+}

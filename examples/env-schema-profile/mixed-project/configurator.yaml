@@ -1,0 +1,38 @@
+$schema: urn:islamu:configurator:authoring:v0.0.1
+identity:
+  familyId: 31efa0dc-ae82-4aa3-9eb3-20f1087d16ee
+  revision: 1
+project:
+  id: bulletin-preview
+  name: Community bulletin
+applicationVersions: ["1.0"]
+includes:
+  - path: ./app.env.schema
+    format: env-spec
+    output: bulletin.env
+  - path: ./fragments/presentation.json
+  - path: ./fragments/locale-ar.json
+configuration:
+  type: object
+  additionalProperties: false
+  properties: {}
+  x-configurator:
+    propertyOrder: [BULLETIN_TITLE, BULLETIN_FOOTER]
+augment:
+  /BULLETIN_TITLE:
+    title: Bulletin title
+  /BULLETIN_FOOTER:
+    title: Footer
+outputs:
+  bulletin.env:
+    format: dotenv
+    environmentDialect: compose
+presentation:
+  defaultJourney: prepare
+localization:
+  defaultLocale: en
+  translations:
+    en:
+      direction: ltr
+    ar:
+      direction: rtl
