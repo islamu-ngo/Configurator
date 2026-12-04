@@ -1,6 +1,6 @@
 # ISLAMU Event Configuration & Bounded Schema Redesign — Provider-Responsibility Assessment
 
-Last Updated: 2026-12-02
+Last Updated: 2026-12-04
 
 ## Review Metadata
 - Mode: planning
@@ -8,8 +8,8 @@ Last Updated: 2026-12-02
 - Workstream: event-configuration-and-schema-redesign
 - Report kind: implementation-planning assessment
 - Report revision: event-config-schema-ivsd-r2
-- Report status: current
-- Disposition: plan-aligned
+- Report status: stale
+- Disposition: changes-required
 - Evidence cutoff: 2026-12-02
 - Reviewed input: `event-configuration-and-schema-redesign` CTO-refined plan/context/tasks triad revision 2 (`2026-12-02`, 9 phases `1, 2, 3A, 3B, 3C, 4A, 4B, 5, 6` with 13 atomic 1:1 `Change-Id` commits) against Configurator `main` (`0a8eaa3`, `examples/islamu-event` revision 8, digest `1c5c02326014708b23053526ce7e7d4402539fad983d4e16b9539d247ea2e286`), sibling Event `develop` (`54c4af457b`, clean; static blast-radius audited at `1c8ad8cb1c`), and verified workstation `.NET SDK 10.0.404`
 - Supersedes: `event-config-schema-ivsd-r1` (revalidated in place after CTO triad `r2` architectural refinements)
@@ -20,7 +20,7 @@ Self-hosting administrators deploying ISLAMU Event today face compounding custod
 
 This revision (`event-config-schema-ivsd-r2`) revalidates the CTO-refined 9-phase triad (`r2`) across both repositories. Compared with `r1`, triad `r2` materially strengthens provider-controlled safeguards without dropping any requested outcome: (1) it places Configurator's `x-configurator.constraints` (`when?`, `assert`, `error | warning` severity) in a post-settlement active-subtree pass outside activation ordering, concatenates constraints on `$ref` merge so `$defs` invariants cannot be silently overwritten, preserves fail-closed `draft-dependency-unresolved` on undecided conditional output bindings, admits localized `"message"` overrides, and emits `@entry/<idx>` safe coordinates on typed maps; (2) it aligns RFC 7517 `jwks` to Configurator's five verified asymmetric algorithms (`ES256`, `ES384`, `ES512`, `RS256`, `PS256`) with deterministic RFC 7638 JWK Thumbprint `kid`, `"use": "sig"`, `CryptographicOperations.ZeroMemory`, and RFC 7517 §4 bounded extension tolerance so existing mid-rotation Event `.env` files import cleanly, while confirming Event's `ATPROTO_SESSION_ENCRYPTION_KEYRING` is a strict non-JWK format kept as `acquisition: "existing"`; (3) it closes Event's split-host validation gap by registering shared idempotent `IValidateOptions` `.ValidateOnStart()` in **both** `Explore.API` and `Explore.Blazor`, aligns Event's PostgreSQL native PL/pgSQL provider contract (`PostgresProviderConfigurationContract.Sql.cs`) and OpenAPI/NSwag/`API_CHANGELOG.md` breaking-change gate, unifies Event's two JWKS parsers, and removes operator-facing `GOOGLE_CLIENT_*` Compose/definition keys while intentionally preserving Event's internal fail-closed `Google*` custody/denylist guards in `src/`; (4) it wires touched disclosure and constraint state into Presentation's `DefinitionScalarFieldStamp` / `ScalarEpochs` so Browser WASM never renders stale DOM, uses semantic WCAG 2.2 AA `<fieldset>`/`<input type="radio">` choice cards without focus hijack, and adds cross-field `ConfigurationErrorSummary` jump-links; and (5) it replaces the dead `environment-catalogue.json` snapshot with a live-source Event CI parity test and strict 1:1 unique `Change-Id` release commits.
 
-Every material finding (`IVSD-F001` through `IVSD-F005`) and mitigation (`IVSD-M001` through `IVSD-M005`) is verified against triad `r2`'s exact scenarios and tasks, and workstation `.NET SDK 10.0.404` installation was physically verified on `2026-12-02` (`dotnet --version` -> `10.0.404`). `Report status: current` and `Disposition: plan-aligned` confirm the refined plan addresses all mapped provider responsibilities; this assessment does **not** grant user implementation approval, runtime/operational proof, security certification, or any religious-legal ruling.
+The `r2` review verified `IVSD-F001`–`IVSD-F005` and `IVSD-M001`–`IVSD-M005` against the original scenarios and tasks. That alignment is historical. The plan now selects one unreleased Event `v0.1` schema instead of numbered Store releases, and Event now has dedicated tenant-retirement credentials that revision 9 does not represent. Revalidate the exact amended plan and tasks before relying on alignment for this scope. The historical review and this freshness notice do **not** establish implementation approval, operational proof, security certification, or religious-legal conclusions.
 
 ## Scope
 
@@ -203,7 +203,7 @@ The recorded PostgreSQL Runtime denial stops fresh AT Protocol signup and config
 - **Settlement addendum review:** `event-config-schema-ivsd-r2-settlement-draft`, `draft` / `advisory`. `IVSD-F006/M006` map to plan scenarios `S4A-S1`–`S4A-S3` and the design-only `DESIGN-4A-S` ledger item. Approval of the protected-operation map, physical owner, or permissions is not implied. Refresh this review on changes to caller authority, output disclosure, transaction ownership, or retention purpose. The main r2 assessment remains scoped to its original plan.
   - **Reviewed draft SHA-256:** plan `1906d9c0077482384ef3971db0abe25043cb9a49b85962af20a2855b95b23b6d`; task ledger `63a38f0997c1f4cb5370478b56ed9bf5c8bca90a05449beed6881947d61b9cb8`. Later execution-only receipts do not expand the reviewed design.
 - Workstream: event-configuration-and-schema-redesign
-- Status: current
+- Status: stale
 - Reviewed input: `dev/active/event-configuration-and-schema-redesign/event-configuration-and-schema-redesign-plan.md` (CTO-refined triad revision 2, `2026-12-02`)
 - Findings and mitigations: `IVSD-F001` -> `IVSD-M001`, `IVSD-F002` -> `IVSD-M002`, `IVSD-F003` -> `IVSD-M003`, `IVSD-F004` -> `IVSD-M004`, `IVSD-F005` -> `IVSD-M005`
 - Required plan mappings:
@@ -212,6 +212,24 @@ The recorded PostgreSQL Runtime denial stops fresh AT Protocol signup and config
   - `IVSD-F003/M003` -> Scenarios `3.3`, `3.5`, `3.6`; Tasks `2.1`, `2.2`, `2.4`, `4A.1`, `4A.3`, `6.2`
   - `IVSD-F004/M004` -> Scenarios `3.3`, `3.6`; Tasks `2.1`, `2.3`, `3A.1`–`3A.3`, `3B.1`–`3B.3`, `3C.1`–`3C.3`, `5.1`–`5.2`, `6.2`–`6.3`
   - `IVSD-F005/M005` -> Scenarios `3.4`, `3.6`; Tasks `2.1`, `6.1`–`6.4`
+- Pending revalidation for Phase 6: retain `IVSD-F005/M005` for exact
+  source-bound receipts, deterministic software-version selection, and immutability
+  of genuinely released pins. Retain `IVSD-F001/M001` for retirement credential
+  isolation: the API or combined host alone consumes the password; a migrator
+  may receive the login name only, and the BFF must receive neither. Inspect
+  each generated recipient and the independent Event parity and wire evidence.
+  Do not infer publication or target acceptance from a local receipt. The
+  `IVSD-F006/M006` design-only settlement boundary is unchanged.
+- **Pending exact-input review (2026-12-04):** The operator selected scoped
+  export. The current Phase 6 plan SHA-256 is
+  `9836260716c2426887f9ca04c8851a094c8834740de53437405461fa0b37a321` and the
+  task ledger SHA-256 is
+  `dd4b57480e137da21e79753b7b35c4cd4d0d89a872076c6dd24add022cb45774`.
+  The selected `v0.1` definition digest is
+  `3007d03cd065040cd5734d354f810b13e7554b190b2b692716513ded223b22ac`.
+  The Release parity and wire checks and the synthetic Compose recipient check
+  are available for this review. These hashes identify pending inputs, not an
+  aligned assessment or evidence of live database authorization.
 - Escalations required before: Git history operations (explicit user commit authorization + Rule-8 literal staging); release (completed Phase `1`–`6` automated verification, published browser/desktop qualification, manual screen-reader AT check, native Arabic editorial review, live Event container smoke tests)
 - Refresh triggers: Any change to Event's authentication mutual-exclusivity rules, dual-host startup validation, PostgreSQL provider contract or internal `Google*` retirement guards, Configurator's data-only/no-regex/fail-closed-draft boundary, secret sensitivity or RFC 7517/7638 policy, Store release immutability, third-party dependencies, or cross-repo ownership boundaries.
 
@@ -224,3 +242,4 @@ The recorded PostgreSQL Runtime denial stops fresh AT Protocol signup and config
 | 2026-12-01 | draft | current | Revalidated against initial triad revision 1 (`event-config-schema-ivsd-r1`) | `event-configuration-and-schema-redesign-{plan,context,tasks}.md` r1 (`plan-aligned`) |
 | 2026-12-01 | current | stale | Material CTO triad `r2` refinements (9-phase split, dual-host BFF validation, Postgres PL/pgSQL contract, OpenAPI/NSwag/`oasdiff` gate, `$ref` constraint merge, `Warning` severity split, RFC 7638/§4 JWKS, `ScalarEpochs` invalidation, live-source CI parity) | CTO audit in triad `r2` (`Applied & Aligned`, I-VSD refresh triggered) |
 | 2026-12-02 | stale | current | Full planning-mode revalidation of triad `r2` + verified workstation `.NET SDK 10.0.404` (`event-config-schema-ivsd-r2`); all `IVSD-F001..F005` / `IVSD-M001..M005` re-verified and mapped to exact r2 tasks | `event-configuration-and-schema-redesign-{plan,context,tasks}.md` r2 (`plan-aligned`, `E01`–`E07`) |
+| 2026-12-03 | current | stale | The Store selects one unreleased Event `v0.1` payload; Event's retirement credential has a narrower recipient boundary than general deployment secrets. | Phase 6 env-schema alignment and current Event configuration manifest; exact-input planning revalidation pending. |
