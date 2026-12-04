@@ -30,7 +30,7 @@ public sealed class DerivedSuggestionPrivacyTests
         JsonObject source = Source();
         foreach (string key in new[] { "label", "gate", "target" }) Meta(source, key)["sensitivity"] = "secret";
         Definition definition = Compile(source);
-        using var form = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserNoSecrets);
+        using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         var target = DefinitionPath.Parse("/target");
         await Assert.That(form.ReviewSuggestion(target).Candidates.Count).IsEqualTo(0);
         form.SetSecretEntryEnabled(true);
@@ -40,7 +40,7 @@ public sealed class DerivedSuggestionPrivacyTests
         var candidate = review.Candidates.Single();
         await Assert.That(form.ReadTransferPreview(review, candidate.Id)).IsNull();
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
-        using var replacement = new DefinitionFormModel(DefinitionCodec.ParseJson(definition.CanonicalBytes),
+        using var replacement = new DefinitionFormModel(DefinitionCodec.ParseJson(definition.CanonicalBytes).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(replacement.ApplyTransfer(review, [candidate.Id]).Succeeded).IsFalse();
         await Assert.That(form.ApplyTransfer(review, [candidate.Id]).Succeeded).IsTrue();
@@ -62,7 +62,7 @@ public sealed class DerivedSuggestionPrivacyTests
             {"op":"slug","operands":[{"op":"ref","reference":{"scope":"root","path":"/label"}}]}
             """);
         var def = Compile(source);
-        using var form = new DefinitionFormModel(def, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var form = new DefinitionFormModel(def.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["gate"], "yes");
         form.EditValue(["label"], "North / BLUE");
         var review = form.ReviewSuggestion(DefinitionPath.Parse("/target"));

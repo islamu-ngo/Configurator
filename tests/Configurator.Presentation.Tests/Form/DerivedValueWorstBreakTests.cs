@@ -27,8 +27,15 @@ public sealed class DerivedValueWorstBreakTests
         else metadata["sensitivity"] = "secret";
         source["configuration"]!["required"] = new JsonArray("target");
         // Only the guard reads the secret in the guarded row. In the other row the secret supplies data.
-        JsonObject argument = new() { ["op"] = "ref", ["reference"] = new JsonObject {
-            ["scope"] = "root", ["path"] = guard ? "/label" : "/gate" } };
+        JsonObject argument = new()
+        {
+            ["op"] = "ref",
+            ["reference"] = new JsonObject
+            {
+                ["scope"] = "root",
+                ["path"] = guard ? "/label" : "/gate"
+            }
+        };
         JsonObject suggestion = new() { ["expression"] = new JsonObject { ["op"] = "upper", ["operands"] = new JsonArray(argument) } };
         if (guard) suggestion["when"] = JsonNode.Parse("""{"op":"exists","reference":{"scope":"root","path":"/gate"}}""");
         metadata["suggestedFrom"] = suggestion;
@@ -39,7 +46,7 @@ public sealed class DerivedValueWorstBreakTests
         if (guard) projection["when"] = suggestion["when"]!.DeepClone();
         source["outputs"]!["card.json"]!["projection"] = projection;
         Definition definition = DerivedSuggestionPrivacyTests.Compile(source);
-        using var a = new DefinitionFormModel(definition, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        using var a = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         a.EditValue(["label"], "green-lamp");
         a.EditValue(["gate"], "c41-synthetic-input");
         var review = a.ReviewSuggestion(DefinitionPath.Parse("/target"));
@@ -51,14 +58,14 @@ public sealed class DerivedValueWorstBreakTests
         using var session = new PresentationSession(new WeakReferenceMessenger());
         WorkspaceId.TryCreate(Guid.NewGuid().ToString("N"), out var currentId);
         using (var positive = session.CreateWorkspace(currentId,
-            new DefinitionPresentationOperation(definition, "card", answers)))
+            new DefinitionPresentationOperation(definition.Preparation, "card", answers)))
         {
             await positive.ExecuteAsync(Guid.NewGuid()).WaitAsync(Limit);
             await Assert.That(positive.Result is DefinitionPreparationMetadata { Succeeded: true }).IsTrue();
             await Assert.That(positive.Output.Span.SequenceEqual(Encoding.UTF8.GetBytes(expected))).IsTrue();
         }
 
-        var held = new HeldPrepared(new DefinitionPresentationOperation(definition, "card", answers));
+        var held = new HeldPrepared(new DefinitionPresentationOperation(definition.Preparation, "card", answers));
         WorkspaceId.TryCreate(Guid.NewGuid().ToString("N"), out var idA);
         using var workspace = session.CreateWorkspace(idA, held);
         Task running = workspace.ExecuteAsync(Guid.NewGuid());
@@ -72,7 +79,8 @@ public sealed class DerivedValueWorstBreakTests
             // not a claim that a form event alone deactivates an arbitrary workspace.
             if (reopen) { a.Dispose(); workspace.Dispose(); }
             else { a.SetSecretEntryEnabled(false); workspace.Deactivate(); }
-            using var b = reopen ? new DefinitionFormModel(DefinitionCodec.ParseJson(definition.CanonicalBytes),
+            Definition? reopened = reopen ? DefinitionCodec.ParseJson(definition.CanonicalBytes) : null;
+            using var b = reopened is not null ? new DefinitionFormModel(reopened.Preparation,
                 DefinitionSessionPrivacy.BrowserNoSecrets) : null;
             DefinitionFormModel live = b ?? a;
             WorkspaceId.TryCreate(Guid.NewGuid().ToString("N"), out var idB);
@@ -82,7 +90,7 @@ public sealed class DerivedValueWorstBreakTests
             {
                 replacement.Activate();
                 await Assert.That(replacement.WorkspaceId == workspace.WorkspaceId).IsFalse();
-                await Assert.That(b!.Definition.Digest).IsEqualTo(definition.Digest);
+                await Assert.That(reopened!.Digest).IsEqualTo(definition.Digest);
             }
             string before = JsonSerializer.Serialize(live.OutputWorkflow);
             held.Release.TrySetResult();
