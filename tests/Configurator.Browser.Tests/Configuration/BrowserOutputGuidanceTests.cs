@@ -74,6 +74,23 @@ public sealed class BrowserOutputGuidanceTests
     }
 
     [Test]
+    public async Task DerivedTransferReviewRendersDestinationWithoutInventingSourcePath()
+    {
+        await using var context = BrowserFixture.Context();
+        using var form = new DefinitionFormModel(Definition(derived: true).Preparation);
+        form.EditValue(["source"], "North Blue");
+        DefinitionTransitionTransferPlan review = form.ReviewOutputTransition("identity");
+        await Assert.That(review.Candidates.Single().Source).IsNull();
+        var panel = context.Render<ConfigurationNextActionsPanel>(parameters => parameters
+            .Add(item => item.Form, form)
+            .Add(item => item.Review, review));
+        var coordinates = panel.FindAll(".configuration-next-actions__path bdi");
+        await Assert.That(coordinates.Count).IsEqualTo(1);
+        await Assert.That(coordinates[0].TextContent).IsEqualTo("/target");
+        await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
+    }
+
+    [Test]
     public async Task PartialExportKeepsCoveragePartialAndTransferSwitchIsOneAcceptedChange()
     {
         var runtime = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
@@ -320,7 +337,11 @@ public sealed class BrowserOutputGuidanceTests
         await Assert.That(component.FindAll("[data-download-custody-note]").Count).IsEqualTo(1);
     }
 
-    internal static Definition Definition() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes("""
+    internal static Definition Definition() => Definition(derived: false);
+
+    private static Definition Definition(bool derived)
+    {
+        const string source = """
         {
           "$schema":"urn:islamu:configurator:authoring:v0.0.1",
           "identity":{"familyId":"c4d5c647-e568-47d9-8889-3f41564c43f1","revision":1},
@@ -351,5 +372,10 @@ public sealed class BrowserOutputGuidanceTests
               "when":{"op":"equals","reference":{"scope":"root","path":"/task"},"value":"identity"}}}
           }
         }
-        """));
+        """;
+        string authored = derived ? source.Replace("""{"pointer":"/source"}""",
+            """{"expression":{"op":"slug","operands":[{"op":"ref","reference":{"scope":"root","path":"/source"}}]}}""",
+            StringComparison.Ordinal) : source;
+        return DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(authored));
+    }
 }

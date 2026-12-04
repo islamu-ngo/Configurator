@@ -88,8 +88,11 @@
                     <strong>@candidate.TargetTitle</strong>
                     <span>@PresentationStrings.Get("TransferFrom", Form.Locale) @candidate.SourceTitle</span>
                     <span class="configuration-next-actions__path">
-                        <bdi dir="ltr">@candidate.Source.ToPointer()</bdi>
-                        <span aria-hidden="true"> / </span>
+                        @if (candidate.Source is { } source)
+                        {
+                            <bdi dir="ltr">@source.ToPointer()</bdi>
+                            <span aria-hidden="true"> / </span>
+                        }
                         <bdi dir="ltr">@candidate.Target.ToPointer()</bdi>
                     </span>
                     @if (candidate.DestinationProvided)

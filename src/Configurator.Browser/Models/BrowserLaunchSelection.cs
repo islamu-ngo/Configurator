@@ -11,7 +11,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
     internal static IReadOnlySet<string> EditingCapabilities { get; } = new[]
     {
         "predicate.compare", "predicate.item", "predicate.reference", "predicate.root",
-        "projection.copy", "projection.index", "projection.list",
+        "projection.copy", "projection.dotenv-compound", "projection.index", "projection.list",
         "projection.literal", "projection.object", "projection.omit", "projection.repeat", "relationship.constraints",
         "relationship.presence",
         "schema.array", "schema.boolean", "schema.bounds", "schema.const", "schema.enum", "schema.integer",
@@ -19,7 +19,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
         "schema.uniqueBy", "schema.map", "schema.variant", "schema.localRef", "schema.multipleOf",
         "schema.uniqueItems", "schema.secret", "schema.literalAffixes", "schema.urlOptions",
         "schema.isoDate", "schema.isoDateTime", "schema.ianaTimezone",
-        "values.initial", "values.suggested", "values.suggested-from",
+        "values.initial", "values.suggested", "values.suggested-from", "values.expression", "projection.derive",
         "presentation.next-actions", "presentation.tags",
         "deployment.scope", "environment.docker-run", "environment.compose"
     }.ToFrozenSet(StringComparer.Ordinal);
