@@ -12,12 +12,16 @@
 @using Configurator.Core.Definitions
 @using Microsoft.JSInterop
 
-<PageTitle>@T(_workspaceOpen ? "WorkspaceTitle" : "OpenTitle") · Configurator</PageTitle>
+<PageTitle>@T(_standalone ? "EnvSchemaTitle" : _workspaceOpen ? "WorkspaceTitle" : "OpenTitle") · Configurator</PageTitle>
 <div class="open-page" lang="@Culture.Locale"
      data-workspace-phase="@(_workspaceOpen ? null : "definition-admission")"
      data-admission-state="@(_workspaceOpen ? null : AdmissionState)">
 <header class="page-header">
-    @if (_workspaceOpen && _selection is { } current)
+    @if (_standalone)
+    {
+        <h1 id="env-schema-heading" tabindex="-1">@T("EnvSchemaTitle")</h1>
+    }
+    else if (_workspaceOpen && _selection is { } current)
     {
         <h1><bdi>@current.Definition.Title</bdi></h1>
     }
@@ -28,6 +32,12 @@
         <a href="">@T("BackToCatalogue")</a>
     }
 </header>
+@if (_standalone)
+{
+    <EnvSchemaOpen @ref="_envSource" Exit="ExitEnvSchemaAsync" />
+}
+else
+{
 @if (_selection is { } selection)
 {
     <details class="open-page__identity" data-digest-disclosure>
@@ -146,6 +156,10 @@
     </AppCard>
     </section>
     </div>
+    @if (CanOpenEnvSchema)
+    {
+        <AppButton id="choose-env-schema" Variant="Variant.Outlined" OnClick="ChooseEnvSchema">@T("EnvSchemaTitle")</AppButton>
+    }
     @if (_retained.Count > 0)
     {
         <section class="open-page__retained" aria-labelledby="retained-definitions-heading" data-retained-definitions>
@@ -196,6 +210,7 @@
         </div>
     }
 }
+}
 </div>
 
 @code {
@@ -204,6 +219,8 @@
     private string Format(string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, T(key), args);
     private static string RemoveButtonId(Definition definition) => $"remove-retained-{definition.Digest.Value}";
     private BrowserDefinitionSource? _source;
+    private EnvSchemaOpen? _envSource;
+    private bool _standalone;
     private BrowserLaunchSelection? _selection;
     private ConfigurationEditor? _editor;
     private IReadOnlyList<Definition> _retained = [];
@@ -260,6 +277,7 @@
         string request = Navigation.Uri;
         _request = request;
         _source!.Invalidate();
+        _standalone = false;
         if (_editor is not null) await _editor.DiscardAsync();
         if (_disposed || generation != _generation) return;
         _editor = null;
@@ -298,6 +316,7 @@
 
     private async Task LoadLocalAsync(InputFileChangeEventArgs args)
     {
+        if (_standalone) return;
         CancelDiscardConfirmation();
         long generation = ++_generation;
         _source!.Invalidate();
@@ -333,6 +352,7 @@
 
     private void SelectRetained(Definition definition)
     {
+        if (_standalone) return;
         CancelDiscardConfirmation();
         _generation++;
         _source!.Invalidate();
@@ -374,11 +394,15 @@
         _restoreFileFocus = true;
     }
 
-    private void OpenWorkspace(string mode = "fresh") { _initialMode = mode; _workspaceOpen = true; _publicSafeConfirmed = false; }
+    private void OpenWorkspace(string mode = "fresh")
+    {
+        if (_standalone || _selection is null || _disposed) return;
+        _initialMode = mode; _workspaceOpen = true; _publicSafeConfirmed = false;
+    }
 
     private async Task LoadPublicAsync()
     {
-        if (_loading || _workspaceOpen || _disposed) return;
+        if (_standalone || _loading || _workspaceOpen || _disposed) return;
         CancelDiscardConfirmation();
         long generation = ++_generation;
         _source!.Invalidate();
@@ -424,7 +448,7 @@
 
     private async Task CopyDefinitionLinkAsync()
     {
-        if (_shareLink is not { } link || _workspaceOpen || _disposed) return;
+        if (_standalone || _shareLink is not { } link || _workspaceOpen || _disposed) return;
         long generation = _generation;
         try
         {
@@ -482,7 +506,7 @@
 
     private async Task RetryOfflineAsync()
     {
-        if (_disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending) return;
+        if (_standalone || _disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending) return;
         long generation = _generation;
         _offlineMutationPending = true;
         try
@@ -509,7 +533,7 @@
 
     private async Task RetainAsync()
     {
-        if (_disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending || _selection is null || !_publicSafeConfirmed) return;
+        if (_standalone || _disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending || _selection is null || !_publicSafeConfirmed) return;
         long generation = _generation;
         Definition candidate = _selection.Definition;
         bool confirmed = _publicSafeConfirmed;
@@ -544,7 +568,7 @@
 
     private async Task RemoveRetainedAsync(Definition definition)
     {
-        if (_disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending) return;
+        if (_standalone || _disposed || _workspaceOpen || Offline.IsWorkspaceActive || _offlineMutationPending) return;
         long generation = _generation;
 
         int removedIndex = -1;
@@ -620,6 +644,7 @@
         _generation++;
         _source?.Invalidate();
         _editor?.Invalidate();
+        _envSource?.Retire();
         _ = InvokeAsync(async () => { await SelectSourceAsync(); if (!_disposed) StateHasChanged(); });
     }
 
@@ -648,8 +673,35 @@
         _generation++;
         Navigation.LocationChanged -= LocationChanged;
         _editor?.Invalidate();
+        _envSource?.Retire();
         if (_source is not null) await _source.DisposeAsync();
         if (_linkModule is not null) await _linkModule.DisposeAsync();
         _selection = null;
+    }
+
+    private bool CanOpenEnvSchema => !_disposed && !_loading && !_offlineMutationPending && !_workspaceOpen &&
+        !Offline.IsWorkspaceActive && string.Equals(Navigation.Uri, Navigation.ToAbsoluteUri("open").AbsoluteUri, StringComparison.Ordinal);
+
+    private void ChooseEnvSchema()
+    {
+        if (!CanOpenEnvSchema || _standalone) return;
+        CancelDiscardConfirmation();
+        ++_generation;
+        _source!.Invalidate();
+        _selection = null;
+        _shareLink = null;
+        _sourceUrl = _digest = _appVersion = _entry = _locale = string.Empty;
+        _publicSafeConfirmed = false;
+        _standalone = true;
+        _pendingFocusId = "env-schema-heading";
+    }
+
+    private Task ExitEnvSchemaAsync()
+    {
+        if (!_standalone || _disposed) return Task.CompletedTask;
+        _envSource?.Retire();
+        _standalone = false;
+        _pendingFocusId = "choose-env-schema";
+        return Task.CompletedTask;
     }
 }

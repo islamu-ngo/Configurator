@@ -216,6 +216,26 @@ task cards (**Start fresh**, **Use an existing configuration**, and **Open a sav
 launch the matching workflow without reading files or enabling secret consent automatically.
 Inside the workspace, the same returning-user workflows remain available on demand from the visibly labeled trailing **Workspace utilities** rail on desktop, the header **Tools** menu on narrow viewports, or the **Search** command palette (`Ctrl + K`). An optional 4-step **Quick tour** is also available strictly on demand from **Keyboard shortcuts (`?`)** or **Help** without writing to browser storage.
 
+### Open a standalone environment schema
+
+On `/open`, choose **Open local .env.schema**, select **Docker run** or
+**Docker Compose**, then select one `.env.schema` file from your device. The
+Browser does not infer a dialect, open a URL or read other files. Review the
+dialect, import changes and manual inputs before editing. The workspace has no
+publisher or revision and cannot be retained, shared, upgraded or saved as a
+profile. Reopening the same file does not restore answers or consent.
+
+A draft lets you continue editing with secrets deferred; it is not complete
+output. To prepare and download a complete `.env`, allow secret entry and
+restricted download for this workspace, prepare the file, then choose
+**Download restricted .env**. Revoking consent clears secret inputs and
+invalidates prepared output. A browser download is not a protected native save.
+
+If you have a Configurator JSON or YAML project root that uses includes, build
+the project using the native CLI’s `definition build` command and open the
+resulting canonical JSON using the ordinary definition picker. The Browser
+cannot follow includes, even if the sibling files are on the same device.
+
 ### Workspace Layout & Appearance
 
 The interface uses a 5-tier OKLCH surface hierarchy (canvas, navigation chrome, form group cards, recessed input wells, and elevated popovers/drawers) with WCAG AA text contrast across all 8 presets and the Custom Theme (and AAA contrast with solid borders in High Contrast modes), plus crisp `18–20 px` native checkboxes centered inside `>= 44 px` touch targets. Global application navigation (**Choose a project**, **Open a local file or public link**, and **Help**, above the bottom-pinned **Local workspace** notice) sits in a collapsible, resizable Start drawer (`240–460 px`, default `256 px`) that automatically degrades to a dismissible overlay at `<= 1024 px` so tablet and narrow laptop screens preserve editing width. Active multi-section forms mount their own sticky, independently scrollable form section rail (`13–16 rem`) directly beside the **Configure** fields on desktop, so toggling **Menu** never hides form sections or interrupts editing. On narrower viewports (`<= 60 rem` / `960 px`), multi-section navigation collapses into a compact horizontal **multi-step progress stepper** (`Step X of N · Title`, color plus non-color state glyphs, a keyboard-dismissible **All steps ▾** jump menu, and a sticky bottom **Previous / Next / Review** bar) while phones (`< 48 rem`) compact topbar search into a single-row `44 × 44 px` icon button. Below `<= 760 px` or when keeping open docks side-by-side would squeeze active form controls below `420 px` (accounting for density padding and the active `80 px` labeled or `44 px` icon-only desktop utility rail), lower-priority drawers automatically degrade to dismissible overlays with a visible close control while preserving active answers. The top bar stays a compact frosted `64 px` header (`ResizeObserver`-tracked so scrolled headings stay visible below wrapped/zoomed headers) hosting a quick **Theme switcher** (8 ISLAMU Event presets and 5 modes: **System**, **Light**, **Dark**, **Light High Contrast**, and **Dark High Contrast**), the single canonical **Language** selector, and top-level **Settings**. Opening **Settings** during an active `/launch/{FamilyId}` session switches cleanly in place with a top-left **← Return to configuration** button while keeping active answers, drafts, and secret consent alive in memory; navigating away from `/launch/{FamilyId}` retains discard confirmation and synchronous invalidation. **Settings -> Appearance** also exposes the **Custom `Natural + Brand`** HSL color builder, 4-step density scale, **Toolbar labels** (**Show labels** default | **Icons only**), default naming mode, and **Automatic / LTR / RTL** direction control.
@@ -281,10 +301,6 @@ Inputs dynamically adapt to their declared data types:
 - **Explicit Omission:** Use **Actions for...** to explicitly omit a setting without affecting sibling fields. Empty strings (`""`) and `false` are valid supplied values distinct from omission.
 
 ### Continuous All-Sections Editing & Definition Explorer
-
-Explorer field rows show whether an applicable, supplied value never,
-conditionally, or always reaches declared output data. This is definition
-metadata, not a prediction about current answers or prepared files.
 
 - **All-Sections Continuous Mode:** Switch to **All sections** inside Configure to scan and edit all applicable sections in a single continuous vertical flow with the persistent left section rail acting as a live scrollspy outline, explicit per-section **Mark reviewed** toggles, and a **Show matches only** filter paired with the WAI-ARIA combobox appbar search (`Ctrl+K` or `/` outside editable inputs, with `ArrowDown`/`ArrowUp` and `Enter` option selection). Secret fields remain locked until workspace secret consent is explicitly enabled, and omitted optional or `DefaultText` fields remain omitted until explicitly edited. Switching to **Review** or **Files** navigates cleanly to that dedicated stage while keeping your active layout and unparsed edits intact.
 - **Definition Explorer (`/explore/{FamilyId}`):** Inspect catalog definitions, revisions, sections, fields, validation constraints, and declared output tasks in a read-only Explorer from the catalog, Store project page, or Open menu before starting a configuration workspace or entering answers. Use the live metadata filter (`#explore-filter`), requirement/sensitivity chips (`All settings`, `Required`, `Secret`), and section jump outline to inspect large schemas cleanly (including a reset control on empty filter matches), with SHA-256 digests kept inside a collapsed **Source details** disclosure.

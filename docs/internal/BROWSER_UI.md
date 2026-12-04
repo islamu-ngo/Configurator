@@ -761,8 +761,6 @@ pure-Blazor zero-storage 4-step `WorkspaceQuickTour` (strictly user-initiated fr
 (`Ctrl+Z`/`Ctrl+Shift+Z` via `DefinitionFormUndoHistory` with synchronous secret purge on
 consent revocation), collapsible groups auto-expanding on validation errors, and the
 read-only `/explore/{FamilyId}` route (`Pages.Explore`) consuming
-the admitted definition's output-reach index at each displayed field's literal
-path for localized, non-interactive field badges, as well as
 `BrowserDefinitionRegistry` and `IDefinitionStoreProvider` with zero `DefinitionFormModel`
 or `Configurator.Artifacts` dependencies. Automated bUnit component suites and compiled `Configurator.Architecture.Tests` verify local contracts and custody boundaries; published Release/AOT browser execution (`Configurator.BrowserQualification`) and human assistive-technology (`NVDA`/`Orca`/`VoiceOver`) testing remain separate qualification gates.
 
@@ -777,3 +775,35 @@ late decisions. `NavigationLock` retains browser-managed external unload prompts
 See [Presentation state](PRESENTATION_STATE.md) for generation ownership and
 [Operations](OPERATIONS.md#browser-custody-and-offline-verification) for actual
 published-browser evidence.
+
+## Standalone `.env.schema` qualification
+
+**Phase 8 local-WASM check — `StandaloneEnvSchemaLocalCustody`.** Use a locally
+served Release publish and an isolated browser profile; do not use production,
+credentials or actual private files. Record browser/runtime/version and evidence
+dispositions separately from bUnit. Use one valid source per dialect and compare
+the deliberate download bytes with independent fixture expectations and native
+CLI output. Check EN/AR and bidi-isolated identifiers; keyboard focus must move
+to the open heading, admitted review, and back to the dialect selector when
+discarding the workspace. Report assistive-technology review separately.
+
+1. With the app shell ready, go offline. On bare `/open`, choose the local mode,
+   select a dialect, and upload one synthetic `.env.schema`. Review the safe
+   loss counts and manual inputs. Complete preparation starts locked; checking
+   a secret-deferred draft must not make it ready or download it.
+2. Grant consent, enter independent public and synthetic secret answers, then
+   prepare. No bytes go to JS artifact exposure until deliberately downloading.
+   Capture a positive `.env`. Repeat with preparation held before publication:
+   revoke consent or discard and reopen the same bytes; release the old
+   operation. Neither path may publish, restore answers or enable download.
+3. Record URL/history, requests, worker messages, CacheStorage, local/session
+   storage and IndexedDB before and after each run. Expect no source fetch,
+   profile worker, raw source, answers, preview or result in those surfaces.
+   Allow only existing value-free PWA lifecycle control: custody messages have
+   `{type: 'custody', active: boolean}` and no schema or workspace identifiers.
+   Observe begin/end on replacement and disposal; reject extra payloads.
+4. As independent controls, a pinned canonical JSON link still admits and a
+   local JSON/YAML root requiring includes does not acquire siblings. Use native
+   `definition build` to produce the single canonical JSON and open that
+   artifact using the existing packed route. Do not count headless component
+   assertions as published-WASM, browser storage or keyboard evidence.

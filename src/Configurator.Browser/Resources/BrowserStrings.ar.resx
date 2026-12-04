@@ -713,9 +713,6 @@
   <data name="ExploreDefinitionAction" xml:space="preserve"><value>استكشاف المخطط</value></data>
   <data name="ExploreTitle" xml:space="preserve"><value>مستكشف التعريف</value></data>
   <data name="ExploreReadOnlyNote" xml:space="preserve"><value>معاينة للقراءة فقط للتعريف — لا يتم هنا تحميل أي إجابات أو موافقة على الأسرار.</value></data>
-  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
-  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
-  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ExploreSectionsHeading" xml:space="preserve"><value>الأقسام والإعدادات</value></data>
   <data name="ExploreArtifactsHeading" xml:space="preserve"><value>الملفات المصرّح بها</value></data>
   <data name="ExploreOpenConfiguration" xml:space="preserve"><value>تكوين هذه المراجعة</value></data>
@@ -963,4 +960,28 @@
   <data name="FieldHelpOptionsHeading" xml:space="preserve"><value>الخيارات</value></data>
   <data name="TechnicalDetailsSummary" xml:space="preserve"><value>التفاصيل التقنية</value></data>
   <data name="InspectorWireKey" xml:space="preserve"><value>مفتاح التكوين</value></data>
+  <data name="EnvSchemaTitle" xml:space="preserve"><value>فتح ملف ‎.env.schema‎ محلي</value></data>
+  <data name="EnvSchemaBoundary" xml:space="preserve"><value>تستخدم مساحة العمل المستقلة ملفًا واحدًا تختاره. ليس لها ناشر أو رقم مراجعة، ولا يمكن الاحتفاظ بها أو مشاركتها أو ترقيتها أو حفظها كملف تعريف. لا تستعيد الإجابات. يبقى المصدر والإجابات في علامة التبويب هذه. اختر صيغة البيئة قبل اختيار الملف.</value></data>
+  <data name="EnvSchemaNativeBuild" xml:space="preserve"><value>إذا كان ملف مشروع Configurator بصيغة JSON أو YAML يعتمد على ملفات مضمّنة، فابنه أولًا بأداة سطر الأوامر المحلية، ثم افتح ملف JSON القياسي الناتج من شاشة فتح التعريف. لا يقرأ هذا المنتقي ملفات مجاورة أو عناوين URL.</value></data>
+  <data name="EnvSchemaChooseDialect" xml:space="preserve"><value>صيغة ملف البيئة</value></data>
+  <data name="EnvSchemaDialectPlaceholder" xml:space="preserve"><value>اختر صيغة</value></data>
+  <data name="EnvSchemaChooseFile" xml:space="preserve"><value>اختر ملف ‎.env.schema‎ واحدًا</value></data>
+  <data name="EnvSchemaBack" xml:space="preserve"><value>العودة إلى مصادر التعريف</value></data>
+  <data name="EnvSchemaRefused" xml:space="preserve"><value>تعذّر فتح المخطط المستقل. تحقّق من الملف والصيغة المختارة.</value></data>
+  <data name="EnvSchemaReview" xml:space="preserve"><value>مراجعة المخطط المستقل</value></data>
+  <data name="EnvSchemaManualInputs" xml:space="preserve"><value>مدخلات يدوية بلا قيمة أولية</value></data>
+  <data name="EnvSchemaLosses" xml:space="preserve"><value>تغييرات الاستيراد والعناصر المحذوفة</value></data>
+  <data name="EnvSchemaEdit" xml:space="preserve"><value>تعديل الإجابات</value></data>
+  <data name="EnvSchemaConsent" xml:space="preserve"><value>السماح بإدخال الأسرار وتنزيل الملف المقيّد في مساحة العمل هذه</value></data>
+  <data name="EnvSchemaExport" xml:space="preserve"><value>التحضير والتنزيل</value></data>
+  <data name="EnvSchemaExportBoundary" xml:space="preserve"><value>لا يُنزّل شيء تلقائيًا. التنزيل ينشئ ملف ‎.env‎ مقيّدًا وليس حفظًا محميًا على الجهاز، ويحدّد المتصفح مكانه. قد تستثني المسودة الأسرار المؤجّلة وهي غير جاهزة للاستخدام.</value></data>
+  <data name="EnvSchemaDraft" xml:space="preserve"><value>التحقّق من مسودة مع تأجيل الأسرار</value></data>
+  <data name="EnvSchemaPrepare" xml:space="preserve"><value>تحضير ملف ‎.env‎ كامل</value></data>
+  <data name="EnvSchemaDownload" xml:space="preserve"><value>تنزيل ملف ‎.env‎ مقيّد</value></data>
+  <data name="EnvSchemaReplace" xml:space="preserve"><value>تجاهل مساحة العمل هذه واختيار ملف آخر</value></data>
+  <data name="EnvSchemaEditable" xml:space="preserve"><value>الإجابات قابلة للتعديل وغير جاهزة للتنزيل.</value></data>
+  <data name="EnvSchemaPreparing" xml:space="preserve"><value>جارٍ التحضير في علامة التبويب هذه…</value></data>
+  <data name="EnvSchemaNotReady" xml:space="preserve"><value>الملف غير جاهز. راجع الإجابات وحاول مجدّدًا.</value></data>
+  <data name="EnvSchemaDraftNotReady" xml:space="preserve"><value>تم التحقّق من المسودة. لا تزال الإجابات قابلة للتعديل؛ هذا ليس ملفًا كاملًا.</value></data>
+  <data name="EnvSchemaPrepared" xml:space="preserve"><value>الملف الكامل جاهز للتنزيل. نزّله فقط إذا كنت تريد الاحتفاظ بهذا الملف المقيّد.</value></data>
 </root>

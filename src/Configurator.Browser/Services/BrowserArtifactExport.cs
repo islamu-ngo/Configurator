@@ -44,15 +44,18 @@ public sealed class BrowserArtifactExport(IJSRuntime javascript) : IAsyncDisposa
         _bytes = bytes.ToArray();
     }
 
-    public Task<bool> CopyAsync() => ExposeAsync("copy");
-    public Task<bool> DownloadAsync(string fileName, string mediaType) => ExposeAsync("download", fileName, mediaType);
-    public Task<bool> RevealAsync(ElementReference element) => ExposeAsync("reveal", element);
+    public Task<bool> CopyAsync() => ExposeAsync("copy", default);
+    public Task<bool> DownloadAsync(string fileName, string mediaType) =>
+        ExposeAsync("download", default, fileName, mediaType);
+    internal Task<bool> DownloadAuthorizedAsync(string fileName, string mediaType, CancellationToken authority) =>
+        ExposeAsync("download", authority, fileName, mediaType);
+    public Task<bool> RevealAsync(ElementReference element) => ExposeAsync("reveal", default, element);
 
-    private Task<bool> ExposeAsync(string action, params object[] arguments)
+    private Task<bool> ExposeAsync(string action, CancellationToken authority, params object[] arguments)
     {
-        if (!HasOutput) return Task.FromResult(false);
+        if (!HasOutput || authority.IsCancellationRequested) return Task.FromResult(false);
         _exposures.RemoveAll(task => task.IsCompleted);
-        Task<bool> exposure = ExposeCoreAsync(action, arguments);
+        Task<bool> exposure = ExposeCoreAsync(action, arguments, authority);
         _exposures.Add(exposure);
         return exposure;
     }
@@ -66,22 +69,22 @@ public sealed class BrowserArtifactExport(IJSRuntime javascript) : IAsyncDisposa
         return imported;
     }
 
-    private async Task<bool> ExposeCoreAsync(string action, object[] arguments)
+    private async Task<bool> ExposeCoreAsync(string action, object[] arguments, CancellationToken authority)
     {
         long generation = _generation;
         try
         {
             IJSObjectReference? module = await (_moduleLoading ??= LoadModuleAsync());
-            if (_disposed || module is null || generation != _generation || !HasOutput) return false;
+            if (_disposed || module is null || generation != _generation || !HasOutput || authority.IsCancellationRequested) return false;
             // JS rejects a late opening after its generation has been revoked.
             if (_openedGeneration != generation)
             {
                 await module.InvokeVoidAsync("open", _id, generation, _bytes);
                 _openedGeneration = generation;
             }
-            if (_disposed || generation != _generation) return false;
+            if (_disposed || generation != _generation || authority.IsCancellationRequested) return false;
             bool exposed = await module.InvokeAsync<bool>(action, new object[] { _id, generation }.Concat(arguments).ToArray());
-            return !_disposed && generation == _generation && exposed;
+            return !_disposed && generation == _generation && !authority.IsCancellationRequested && exposed;
         }
         catch (JSException) { return false; }
     }

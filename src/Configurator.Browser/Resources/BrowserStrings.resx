@@ -713,9 +713,6 @@
   <data name="ExploreDefinitionAction" xml:space="preserve"><value>Explore schema</value></data>
   <data name="ExploreTitle" xml:space="preserve"><value>Definition explorer</value></data>
   <data name="ExploreReadOnlyNote" xml:space="preserve"><value>Read-only definition inspection — no workspace answers or secret consent are mounted on this route.</value></data>
-  <data name="OutputReachNever" xml:space="preserve"><value>Never reaches outputs</value></data>
-  <data name="OutputReachConditional" xml:space="preserve"><value>Conditionally reaches outputs</value></data>
-  <data name="OutputReachAlways" xml:space="preserve"><value>Always reaches outputs</value></data>
   <data name="ExploreSectionsHeading" xml:space="preserve"><value>Sections and settings</value></data>
   <data name="ExploreArtifactsHeading" xml:space="preserve"><value>Declared artifacts</value></data>
   <data name="ExploreOpenConfiguration" xml:space="preserve"><value>Configure this revision</value></data>
@@ -963,4 +960,28 @@
   <data name="FieldHelpOptionsHeading" xml:space="preserve"><value>Options</value></data>
   <data name="TechnicalDetailsSummary" xml:space="preserve"><value>Technical details</value></data>
   <data name="InspectorWireKey" xml:space="preserve"><value>Wire key</value></data>
+  <data name="EnvSchemaTitle" xml:space="preserve"><value>Open local .env.schema</value></data>
+  <data name="EnvSchemaBoundary" xml:space="preserve"><value>This standalone workspace uses one file you select. It has no publisher or revision, cannot be retained, shared, upgraded or saved as a profile, and does not restore answers. The source and answers stay in this tab. Choose a dialect before selecting the file.</value></data>
+  <data name="EnvSchemaNativeBuild" xml:space="preserve"><value>For a Configurator JSON or YAML project root that uses includes, build it with the native CLI first, then open the resulting canonical JSON under Open definition. This picker never reads sibling files or URLs.</value></data>
+  <data name="EnvSchemaChooseDialect" xml:space="preserve"><value>Environment file dialect</value></data>
+  <data name="EnvSchemaDialectPlaceholder" xml:space="preserve"><value>Choose a dialect</value></data>
+  <data name="EnvSchemaChooseFile" xml:space="preserve"><value>Choose one .env.schema file</value></data>
+  <data name="EnvSchemaBack" xml:space="preserve"><value>Back to definition sources</value></data>
+  <data name="EnvSchemaRefused" xml:space="preserve"><value>Could not open the standalone schema. Check the selected file and dialect.</value></data>
+  <data name="EnvSchemaReview" xml:space="preserve"><value>Review the standalone schema</value></data>
+  <data name="EnvSchemaManualInputs" xml:space="preserve"><value>Manual inputs without an initial value</value></data>
+  <data name="EnvSchemaLosses" xml:space="preserve"><value>Import changes and omissions</value></data>
+  <data name="EnvSchemaEdit" xml:space="preserve"><value>Edit answers</value></data>
+  <data name="EnvSchemaConsent" xml:space="preserve"><value>Allow secret entry and restricted download in this workspace</value></data>
+  <data name="EnvSchemaExport" xml:space="preserve"><value>Prepare and download</value></data>
+  <data name="EnvSchemaExportBoundary" xml:space="preserve"><value>Nothing is downloaded automatically. A download is a restricted .env file, not a protected native save; the browser controls where it lands. A draft can omit deferred secrets and is not ready to use.</value></data>
+  <data name="EnvSchemaDraft" xml:space="preserve"><value>Check draft with secrets deferred</value></data>
+  <data name="EnvSchemaPrepare" xml:space="preserve"><value>Prepare complete .env</value></data>
+  <data name="EnvSchemaDownload" xml:space="preserve"><value>Download restricted .env</value></data>
+  <data name="EnvSchemaReplace" xml:space="preserve"><value>Discard this workspace and choose another file</value></data>
+  <data name="EnvSchemaEditable" xml:space="preserve"><value>Answers are editable and not ready for download.</value></data>
+  <data name="EnvSchemaPreparing" xml:space="preserve"><value>Preparing in this tab…</value></data>
+  <data name="EnvSchemaNotReady" xml:space="preserve"><value>Not ready. Check the answers and try again.</value></data>
+  <data name="EnvSchemaDraftNotReady" xml:space="preserve"><value>Draft checked. Your answers remain editable; this is not complete output.</value></data>
+  <data name="EnvSchemaPrepared" xml:space="preserve"><value>Complete output prepared. Download only if you intend to keep this restricted file.</value></data>
 </root>

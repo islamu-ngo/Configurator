@@ -158,6 +158,14 @@ introduces no includes, schema-reference resolver or network authority. It is th
 for CORS/offline/source failures and starts a fresh no-secret workspace. There
 is no proxy, target login or executable definition loader.
 
+The standalone local `.env.schema` choice is not another `BrowserLaunchSelection`.
+Only the unparameterized `/open` page offers it; file choice and destination
+dialect are UI inputs, not launch metadata. The bounded, selected bytes go
+directly to a page-owned `EnvSchemaWorkspaceAdmission` with `BrowserNoSecrets`,
+never through `BrowserDefinitionSource` or `BrowserDefinitionRegistry`.
+Remote/pinned retrieval remains canonical JSON only. A compact JSON/YAML project
+root with includes must be built natively; Browser has no closure acquisition.
+
 ## Transient answer and output boundary
 
 Deployment context controls adapt the admitted Presentation recipe/scope

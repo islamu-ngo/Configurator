@@ -1,0 +1,20 @@
+.env-schema__workspace {
+    display: grid;
+    gap: var(--isl-space-5);
+}
+
+.env-schema__workspace section {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.env-schema__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--isl-space-2);
+}
+
+.env-schema__workspace h2:focus-visible {
+    outline: 2px solid var(--isl-color-primary);
+    outline-offset: 2px;
+}

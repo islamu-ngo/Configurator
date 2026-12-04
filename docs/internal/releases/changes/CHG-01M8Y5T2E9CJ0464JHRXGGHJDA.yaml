@@ -1,0 +1,28 @@
+Change-Id: CHG-01M8Y5T2E9CJ0464JHRXGGHJDA
+Title: "Open local environment schemas without retaining them"
+Type: feat
+Scope: browser
+Summary: "An explicitly chosen env schema starts a separate browser workspace with no retain, remote or share authority."
+Group: env-schema-browser
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/LAUNCH_CONTRACT.md
+    Disposition: mitigated
+    Detail: "Standalone local input does not acquire remote launch, registry, cache or share authority. Secret entry requires fresh workspace consent."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/browser.md
+    Disposition: documented
+    Detail: "Choose a local file and dialect; local output is transient until a deliberate download."

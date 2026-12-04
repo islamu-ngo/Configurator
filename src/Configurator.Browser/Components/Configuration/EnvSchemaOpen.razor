@@ -1,0 +1,383 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Javascript
+@inject BrowserOfflinePolicy Offline
+@inject BrowserNavigationState NavigationState
+@using Configurator.Core.Composition
+@using Configurator.Core.Dotenv
+@using Configurator.Presentation
+@using Microsoft.JSInterop
+@using System.Security.Cryptography
+
+<section lang="@Culture.Locale" dir="@Culture.Direction" aria-labelledby="env-schema-heading">
+    @if (_workspace is not { } workspace)
+    {
+        <p id="env-schema-help" data-env-disclosure>@T("EnvSchemaBoundary")</p>
+        <p>@T("EnvSchemaNativeBuild")</p>
+        <div class="form-group">
+            <label for="env-schema-dialect">@T("EnvSchemaChooseDialect")</label>
+            <select id="env-schema-dialect" @ref="_dialectControl" value="@_dialect" @onchange="ChangeDialect" aria-describedby="env-schema-help">
+                <option value="">@T("EnvSchemaDialectPlaceholder")</option>
+                <option value="docker-run">Docker run</option>
+                <option value="compose">Docker Compose</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="env-schema-file">@T("EnvSchemaChooseFile")</label>
+            <InputFile @key="_fileGeneration" id="env-schema-file" accept=".env.schema" disabled="@(Dialect is null)"
+                       OnChange="ReadAsync" aria-describedby="env-schema-help" />
+        </div>
+        <AppButton data-env-back Variant="Variant.Outlined" OnClick="() => Exit.InvokeAsync()">@T("EnvSchemaBack")</AppButton>
+        <p role="status" data-env-open-status data-code="@_openCode">
+            @if (_openCode is not null)
+            {
+                @T(_reading is not null ? "SourceLoading" : "EnvSchemaRefused")
+                @foreach (string code in _codes)
+                {
+                    <span> <bdi dir="ltr">@(code)</bdi></span>
+                }
+            }
+        </p>
+    }
+    else
+    {
+        <div @key="workspace" class="env-schema__workspace" data-env-workspace dir="@Culture.Direction">
+            <section aria-labelledby="env-schema-review-heading">
+                <h2 id="env-schema-review-heading" tabindex="-1" @ref="_reviewHeading">@T("EnvSchemaReview")</h2>
+                <p data-env-disclosure>@T("EnvSchemaBoundary")</p>
+                <p>@T("EnvSchemaChooseDialect"): <bdi dir="ltr" data-env-dialect>@(workspace.Origin.Dialect == EnvironmentDestinationDialect.DockerRun ? "docker-run" : "compose")</bdi></p>
+                <p>@T("EnvSchemaManualInputs"): <bdi dir="ltr">@workspace.Origin.UninitializedManualInputs</bdi></p>
+                @if (workspace.Origin.Losses.Count > 0)
+                {
+                    <h3>@T("EnvSchemaLosses")</h3>
+                    <ul>
+                    @foreach (var loss in workspace.Origin.Losses)
+                    {
+                        <li><bdi dir="ltr">@loss.Classification · @loss.Code · @loss.Count</bdi></li>
+                    }
+                    </ul>
+                }
+            </section>
+            <section aria-labelledby="env-schema-edit-heading">
+                <h2 id="env-schema-edit-heading">@T("EnvSchemaEdit")</h2>
+                <label>
+                    <input id="env-schema-consent" type="checkbox" checked="@(HasConsent(workspace))"
+                           @onchange="args => ChangeConsent(workspace, args)" />
+                    @T("EnvSchemaConsent")
+                </label>
+                <ConfigurationRoot Form="workspace.Form" Validation="@workspace.Form.Validate()" />
+            </section>
+            <section aria-labelledby="env-schema-export-heading">
+                <h2 id="env-schema-export-heading">@T("EnvSchemaExport")</h2>
+                <p data-env-disclosure>@T("EnvSchemaBoundary")</p>
+                <p>@T("EnvSchemaExportBoundary")</p>
+                <div class="env-schema__actions">
+                    <AppButton data-env-draft Disabled="_busy" OnClick="() => PrepareAsync(workspace, true)">@T("EnvSchemaDraft")</AppButton>
+                    <AppButton data-env-prepare Disabled="@(_busy || !HasConsent(workspace))" OnClick="() => PrepareAsync(workspace, false)">@T("EnvSchemaPrepare")</AppButton>
+                    @if (_receipt is { Succeeded: true, DraftRequested: false } receipt && receipt.ArtifactIds.Count == 1 && HasConsent(workspace))
+                    {
+                        <AppButton data-env-download Disabled="_busy" OnClick="() => DownloadAsync(workspace, receipt)">@T("EnvSchemaDownload")</AppButton>
+                    }
+                </div>
+                <p role="status" data-env-operation-status>
+                    @T(_status)
+                    @foreach (string code in _codes)
+                    {
+                        <span> <bdi dir="ltr">@(code)</bdi></span>
+                    }
+                </p>
+            </section>
+            <AppButton data-env-replace Variant="Variant.Outlined" OnClick="() => Replace(workspace)">@T("EnvSchemaReplace")</AppButton>
+        </div>
+    }
+</section>
+
+@code {
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
+    [Parameter] public EventCallback Exit { get; set; }
+    private readonly EnvSchemaWorkspaceAdmission _admission = new();
+    private string _dialect = "";
+    private string? _openCode;
+    private IReadOnlyList<string> _codes = [];
+    private long _fileGeneration, _operation, _offlineLease, _navigationLease;
+    private CancellationTokenSource? _reading;
+    private LocalEnvWorkspace? _workspace;
+    private LocalPreparationReceipt? _receipt;
+    private BrowserArtifactExport? _export;
+    private IJSObjectReference? _rendering;
+    private ElementReference _reviewHeading, _dialectControl;
+    private bool _focusReview, _focusDialect, _disposed, _busy;
+    private string _status = "EnvSchemaEditable";
+
+    private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
+    private EnvironmentDestinationDialect? Dialect => _dialect switch
+    {
+        "docker-run" => EnvironmentDestinationDialect.DockerRun,
+        "compose" => EnvironmentDestinationDialect.Compose,
+        _ => null
+    };
+
+    protected override void OnParametersSet()
+    {
+        _workspace?.Form.SelectLocale(Culture.Direction == "rtl" ? "ar" : "en");
+    }
+
+    private void ChangeDialect(ChangeEventArgs args)
+    {
+        if (_disposed || _workspace is not null) return;
+        _dialect = args.Value as string ?? "";
+        ++_fileGeneration;
+        CancelRead();
+        _openCode = null;
+        _codes = [];
+    }
+
+    private async Task ReadAsync(InputFileChangeEventArgs args)
+    {
+        if (_disposed || _workspace is not null || Dialect is not { } dialect) return;
+        CancelRead();
+        _codes = [];
+        _openCode = "env-file-loading";
+        using var owner = new CancellationTokenSource();
+        _reading = owner;
+        CancellationToken token = owner.Token;
+        byte[] bytes = [];
+        try
+        {
+            if (args.FileCount != 1 || !args.File.Name.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
+            {
+                Refuse(["env-file-format"]);
+                return;
+            }
+            const int maximum = CompositionLimits.DefaultAggregateSourceBytes;
+            long size = args.File.Size;
+            if (size is <= 0 or > maximum) { Refuse(["source-size-invalid"]); return; }
+            using (Stream stream = args.File.OpenReadStream(maximum, token))
+            {
+                bytes = new byte[(int)size + 1];
+                int length = 0;
+                while (length < bytes.Length)
+                {
+                    int count = await stream.ReadAsync(bytes.AsMemory(length), token);
+                    if (count == 0) break;
+                    length += count;
+                }
+                token.ThrowIfCancellationRequested();
+                if (length != size) { Refuse(["source-size-invalid"]); return; }
+            }
+            EnvSchemaWorkspaceOutcome result;
+            try
+            {
+                result = _admission.Open(bytes.AsMemory(0, (int)size), dialect,
+                    DefinitionSessionPrivacy.BrowserNoSecrets, BrowserLaunchSelection.LocalEnvSchemaCapabilities, token);
+            }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+            if (result is EnvSchemaWorkspaceOutcome.Refused refused)
+            {
+                Refuse(refused.DiagnosticCodes);
+                return;
+            }
+            var candidate = ((EnvSchemaWorkspaceOutcome.Opened)result).Workspace;
+            try
+            {
+                // Existing PWA custody handshake contains only an active flag, never source, answers or identity.
+                var acquisition = Offline.BeginWorkspaceAsync();
+                _offlineLease = Offline.WorkspaceGeneration;
+                bool ready = await acquisition;
+                token.ThrowIfCancellationRequested();
+                if (!ready || _offlineLease != Offline.WorkspaceGeneration)
+                {
+                    Refuse(["app-preparation-incomplete"]);
+                    return;
+                }
+                candidate.Form.SelectLocale(Culture.Direction == "rtl" ? "ar" : "en");
+                _workspace = candidate;
+                candidate.Form.InputChanged += InputsChanged;
+                _navigationLease = NavigationState.Register(this, InvalidateOperation, () => Exit.InvokeAsync(),
+                    () => Culture, () => ReferenceEquals(_workspace, candidate));
+                _focusReview = true;
+                _status = "EnvSchemaEditable";
+                _openCode = null;
+            }
+            finally
+            {
+                if (!ReferenceEquals(_workspace, candidate))
+                {
+                    candidate.Dispose();
+                    if (ReferenceEquals(_reading, owner)) await EndOfflineAsync();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is IOException or JSException)
+        {
+            if (!token.IsCancellationRequested) Refuse(["source-unavailable"]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+            if (ReferenceEquals(_reading, owner)) { _reading = null; ++_fileGeneration; }
+        }
+    }
+
+    private void Refuse(IReadOnlyList<string> codes)
+    {
+        _openCode = codes[0];
+        _codes = codes;
+    }
+
+    private void CancelRead()
+    {
+        _reading?.Cancel();
+        _reading = null;
+        if (_workspace is null) _ = EndOfflineAsync();
+    }
+
+    private bool Current(LocalEnvWorkspace workspace) => !_disposed && ReferenceEquals(workspace, _workspace);
+    private static bool HasConsent(LocalEnvWorkspace workspace) =>
+        workspace.Form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled;
+
+    private void InputsChanged(object? sender, EventArgs args)
+    {
+        InvalidateOperation();
+        _status = "EnvSchemaEditable";
+        NavigationState.RefreshWork(this, _navigationLease);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ChangeConsent(LocalEnvWorkspace workspace, ChangeEventArgs args)
+    {
+        if (!Current(workspace)) return;
+        InvalidateOperation();
+        workspace.Form.SetSecretEntryEnabled(args.Value is true);
+        _status = HasConsent(workspace) ? "SecretEntryEnabledStatus" : "SecretEntryRevokedStatus";
+    }
+
+    private async ValueTask YieldAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        _rendering ??= await Javascript.InvokeAsync<IJSObjectReference>("import", "./js/configuration-rendering.js");
+        token.ThrowIfCancellationRequested();
+        await _rendering.InvokeVoidAsync("nextTask");
+        token.ThrowIfCancellationRequested();
+    }
+
+    private async Task PrepareAsync(LocalEnvWorkspace workspace, bool draft)
+    {
+        if (!Current(workspace) || _busy || (!draft && !HasConsent(workspace))) return;
+        InvalidateOperation();
+        long mark = _operation;
+        _busy = true;
+        _status = "EnvSchemaPreparing";
+        try
+        {
+            var prepared = await workspace.PrepareAsync(workspace.Form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray(),
+                draft, YieldAsync);
+            if (!Current(workspace) || mark != _operation) return;
+            _receipt = prepared;
+            _codes = prepared?.DiagnosticCodes ?? [];
+            _status = prepared is not { Succeeded: true } ? "EnvSchemaNotReady"
+                : prepared.DraftRequested ? "EnvSchemaDraftNotReady" : "EnvSchemaPrepared";
+        }
+        catch (Exception exception) when (exception is JSException or Configurator.Core.Definitions.DefinitionException)
+        {
+            if (Current(workspace) && mark == _operation) _status = "EnvSchemaNotReady";
+        }
+        finally { if (mark == _operation) _busy = false; }
+    }
+
+    private async Task DownloadAsync(LocalEnvWorkspace workspace, LocalPreparationReceipt receipt)
+    {
+        if (!Current(workspace) || !HasConsent(workspace) || _busy || receipt.DraftRequested ||
+            !ReferenceEquals(receipt, _receipt)) return;
+        _receipt = null;
+        long mark = _operation;
+        _busy = true;
+        bool downloaded = false;
+        await using var export = new BrowserArtifactExport(Javascript);
+        _export = export;
+        try
+        {
+            bool delivered = await workspace.ExportAsync(receipt, async (artifacts, token) =>
+            {
+                if (!Current(workspace) || !HasConsent(workspace) || mark != _operation || token.IsCancellationRequested
+                    || artifacts.Count != 1 || artifacts[0].FileName != ".env") return;
+                var artifact = artifacts[0];
+                ReadOnlyMemory<byte> owned = artifact.Bytes;
+                try { export.SetOutput(owned); }
+                finally
+                {
+                    if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(owned, out ArraySegment<byte> segment))
+                        CryptographicOperations.ZeroMemory(segment.AsSpan());
+                }
+                downloaded = await export.DownloadAuthorizedAsync(".env", artifact.MediaType, token);
+            });
+            if (Current(workspace) && mark == _operation)
+                _status = delivered && downloaded ? "DownloadRequestedStatus" : "DownloadUnavailableStatus";
+        }
+        finally
+        {
+            if (ReferenceEquals(_export, export)) _export = null;
+            if (mark == _operation) _busy = false;
+        }
+    }
+
+    private void Replace(LocalEnvWorkspace workspace)
+    {
+        if (!Current(workspace)) return;
+        Retire();
+        _dialect = "";
+        _focusDialect = true;
+        _openCode = null;
+    }
+
+    private void InvalidateOperation()
+    {
+        ++_operation;
+        _busy = false;
+        _receipt = null;
+        _codes = [];
+        if (_export is { } export) _ = export.InvalidateAsync();
+    }
+
+    public void Retire()
+    {
+        LocalEnvWorkspace? previous = _workspace;
+        _workspace = null;
+        CancelRead();
+        InvalidateOperation();
+        if (previous is not null)
+        {
+            previous.Form.InputChanged -= InputsChanged;
+            previous.Dispose();
+        }
+        NavigationState.Release(this, _navigationLease);
+    }
+
+    private ValueTask EndOfflineAsync()
+    {
+        long lease = _offlineLease;
+        _offlineLease = 0;
+        return lease == 0 ? ValueTask.CompletedTask : Offline.EndWorkspaceAsync(lease);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusDialect && _workspace is null)
+        {
+            _focusDialect = false;
+            await _dialectControl.FocusAsync();
+        }
+        if (!_focusReview || _workspace is null) return;
+        _focusReview = false;
+        await _reviewHeading.FocusAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Retire();
+        _admission.Dispose();
+        if (_rendering is not null) await _rendering.DisposeAsync();
+    }
+}

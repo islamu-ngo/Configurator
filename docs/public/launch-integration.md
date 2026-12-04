@@ -91,6 +91,13 @@ maintained neutral example:
 https://<configurator-origin>/open#src=https%3A%2F%2Fpublisher.example%2Fsetup-definition.json&digest=1950bcbb679b4ca1fe9c1ec8a6c72d7a128a41db5c13d604046916f6dbec421c&appVersion=1.0&entry=setup&locale=en
 ```
 
+Standalone `.env.schema` is a separate, local selection in the Browser’s
+`/open` page. Do not send it as `src`, attach a dialect as a URL parameter, or
+use a standalone workspace as a link, revision or profile target. The operator
+selects both the dialect and the file; see [Browser local open](browser.md#open-a-standalone-environment-schema).
+For a JSON/YAML project root with includes, use native `definition build`
+first. Link only to its separately reviewed, canonical definition.
+
 ### Parameter Reference for `/open`
 
 All parameters are specified within the **URL fragment** (`#`) using standard URL encoding:
