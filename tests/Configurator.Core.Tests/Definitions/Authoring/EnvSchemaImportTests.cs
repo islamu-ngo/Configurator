@@ -83,7 +83,7 @@ public sealed class EnvSchemaImportTests
         using var collision = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
             Answers("""{"FLAGS":[true,false],"LABELS":["elm|ash"],"MAP":{"lamp":true}}"""));
         await Assert.That(collision.Succeeded).IsFalse();
-        var inverse = DefinitionImport.CaptureEditableScope(admitted, admitted.Preparation.Artifacts.Single().Id, Answers("{}"));
+        var inverse = DefinitionImport.CaptureEditableScope(admitted.Preparation, admitted.Preparation.Artifacts.Single().Id, Answers("{}"));
         await Assert.That(inverse.TryConvertValue("LABELS", "elm|ash", out var labels)).IsTrue();
         await Assert.That(labels[1].GetString()).IsEqualTo("ash");
         await Assert.That(inverse.TryConvertValue("MAP", """{"a":true,"\u0061":false}""", out _)).IsFalse();
@@ -455,12 +455,12 @@ public sealed class EnvSchemaImportTests
         })
         {
             foreach (var dialect in Enum.GetValues<EnvironmentDestinationDialect>())
-            foreach (var policy in Enum.GetValues<EnvSchemaUnsupportedPolicy>())
-            {
-                var result = Read(prefix + bad, options with { Dialect = dialect, Unsupported = policy });
-                await Assert.That(result.Candidate).IsNull();
-                await Assert.That(result.Diagnostics.Any(d => d.Code == expected)).IsTrue();
-            }
+                foreach (var policy in Enum.GetValues<EnvSchemaUnsupportedPolicy>())
+                {
+                    var result = Read(prefix + bad, options with { Dialect = dialect, Unsupported = policy });
+                    await Assert.That(result.Candidate).IsNull();
+                    await Assert.That(result.Diagnostics.Any(d => d.Code == expected)).IsTrue();
+                }
         }
     }
 

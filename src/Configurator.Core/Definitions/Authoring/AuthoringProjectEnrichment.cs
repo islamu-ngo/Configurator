@@ -36,13 +36,13 @@ internal sealed partial class AuthoringProjectMerge
         };
         var imported = EnvSchemaReader.ImportFragment(source.Bytes.AsMemory(),
             new(dialect, policy, EnvSchemaMetadata.Direct, opts.Pick, opts.Omit, DocumentOrdinal: source.Ordinal), budget, token);
-        _envLedger = checked(_envLedger + imported.LocatedTransformations.Length);
+        _envLedger = checked(_envLedger + imported.LocatedTransformations.Count);
         if (_envLedger > 4096) throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded, _at);
         if (imported.Candidate is not { } candidate)
         {
             var failure = imported.Diagnostics[0];
             throw new AuthoringProjectException(failure.Code == "env-schema-limit" ? CompositionFailureCode.LimitExceeded :
-                CompositionFailureCode.InvalidDocument, failure.Code == "env-schema-selection" ? edge.Span : Span(failure.Position));
+                CompositionFailureCode.InvalidDocument, failure.Code == "env-schema-selection" ? edge.Span : Span(failure.Path));
         }
         var schema = candidate.Configuration.GetProperty("properties");
         var config = Map(Get(_root, "configuration"));
@@ -56,7 +56,7 @@ internal sealed partial class AuthoringProjectMerge
                 Append(Items(config, "required"), String(field.Key));
         }
         if (!_envTargets.TryGetValue(named, out var targets)) _envTargets.Add(named, targets = new(StringComparer.Ordinal));
-        if (candidate.Bindings.IsEmpty) return;
+        if (candidate.Bindings.Count == 0) return;
         var bindingIntents = candidate.Outputs.GetProperty(".env").GetProperty("bindings");
         var locations = candidate.Fields.ToDictionary(field => field.Key, field => field.Position, StringComparer.Ordinal);
         foreach (var key in candidate.Bindings)

@@ -100,7 +100,8 @@ internal static class EnvSchemaLowering
                     case "docs" or "tag" or "deprecated" or "example" or "placeholder": break;
                     case "icon": work.Row("discarded", "asset-not-acquired", d.At); break;
                     case "proxy" or "cache" or "redact" or "encrypt" or "codegen"
-                        when d.Argument is null: work.Row("advisory", "runtime-hint", d.At); break;
+                        when d.Argument is null:
+                        work.Row("advisory", "runtime-hint", d.At); break;
                     case "import": Reject("env-schema-import", d.At); break;
                     case "plugin" or "shell" or "exec": Reject("env-schema-execution", d.At); break;
                     case "regex": Reject("env-schema-constraint", d.At); break;
@@ -239,7 +240,7 @@ internal static class EnvSchemaLowering
                     case "docs":
                         if (isReviewedPublic && links.Count < 4 &&
                             d.Argument?.Members is [{ Name: null, Value: { Form: '\0' } title },
-                                { Name: null, Value: { Form: '\0' } url }] &&
+                            { Name: null, Value: { Form: '\0' } url }] &&
                             SafeText(title.Text, 128) && SafeLink(url.Text))
                         {
                             links.Add(new JsonObject { ["title"] = title.Text, ["url"] = url.Text });
@@ -291,8 +292,8 @@ internal static class EnvSchemaLowering
             }
             work.Row("retained", "field", item.At);
             classified.Add((new(item.Key, item.At, valueType, isRequired, isSensitive, internalField, manual,
-                literal, publicDefault) { Tags = project || isReviewedPublic ? [.. tags.Select(t => t!.GetValue<string>())] : [],
-                Derived = derived is not null }, node, binding, Reads(item)));
+                literal, publicDefault, project || isReviewedPublic ? [.. tags.Select(t => t!.GetValue<string>())] : [],
+                derived is not null), node, binding, Reads(item)));
         }
         var all = classified.GroupBy(x => x.Field.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         if (selector is not null && !all.TryGetValue(selector, out _))
@@ -313,7 +314,9 @@ internal static class EnvSchemaLowering
             {
                 using var proof = JsonDocument.Parse(new JsonObject
                 {
-                    ["type"] = "object", ["additionalProperties"] = false, ["properties"] = proofProperties
+                    ["type"] = "object",
+                    ["additionalProperties"] = false,
+                    ["properties"] = proofProperties
                 }.ToJsonString());
                 var capabilities = new SortedSet<string>(StringComparer.Ordinal);
                 var compiled = DefinitionNodeReader.Read(proof.RootElement, capabilities, true, false,
@@ -374,17 +377,20 @@ internal static class EnvSchemaLowering
         }
         var configuration = new JsonObject
         {
-            ["type"] = "object", ["additionalProperties"] = false, ["properties"] = properties,
-            ["required"] = must, ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["properties"] = properties,
+            ["required"] = must,
+            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
         };
         if (!project) try
-        {
-            using var proof = JsonDocument.Parse(configuration.ToJsonString());
-            _ = DefinitionNodeReader.Read(proof.RootElement, new SortedSet<string>(StringComparer.Ordinal),
-                true, false, proof.RootElement, new HashSet<string>(StringComparer.Ordinal),
-                work.Budget, 1);
-        }
-        catch (DefinitionException) { Reject("env-schema-admission", new(1, 1)); }
+            {
+                using var proof = JsonDocument.Parse(configuration.ToJsonString());
+                _ = DefinitionNodeReader.Read(proof.RootElement, new SortedSet<string>(StringComparer.Ordinal),
+                    true, false, proof.RootElement, new HashSet<string>(StringComparer.Ordinal),
+                    work.Budget, 1);
+            }
+            catch (DefinitionException) { Reject("env-schema-admission", new(1, 1)); }
         return work.Finish(new(configuration, fields.ToImmutable(), bindings, options));
 
         void Reject(string code, EnvSchemaPosition at)
@@ -392,16 +398,16 @@ internal static class EnvSchemaLowering
             work.Error(code, at);
             work.Row("unsupported", code, at);
         }
-        HashSet<string>? Selection(ImmutableArray<string> selection, HashSet<string> declared, bool allowTags)
+        HashSet<string>? Selection(IReadOnlyList<string>? selection, HashSet<string> declared, bool allowTags)
         {
-            if (selection.IsDefault) return null;
-            if (selection.Length > Composition.CompositionLimits.DefaultMappingEntries) throw new Limit();
+            if (selection is null) return null;
+            if (selection.Count > Composition.CompositionLimits.DefaultMappingEntries) throw new Limit();
             var result = new HashSet<string>(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string key in selection)
             {
                 if (!seen.Add(key)) Reject("env-schema-selection", new(1, 1));
-                else if (allowTags && key == "*" && selection.Length == 1) result.UnionWith(declared);
+                else if (allowTags && key == "*" && selection.Count == 1) result.UnionWith(declared);
                 else if (allowTags && key.StartsWith('#') && tagIndex.TryGetValue(key[1..], out var matches))
                     result.UnionWith(matches);
                 else if (declared.Contains(key)) result.Add(key);
@@ -441,7 +447,9 @@ internal static class EnvSchemaLowering
         string? operation = v.Text switch
         {
             "concat" or "lower" or "upper" or "slug" => v.Text,
-            "urlHost" => "url-host", "urlOrigin" => "url-origin", _ => null
+            "urlHost" => "url-host",
+            "urlOrigin" => "url-origin",
+            _ => null
         };
         if (operation is null || v.Form != '(' || v.Members is not { Count: >= 1 and <= 16 } args ||
             operation != "concat" && args.Count != 1) return null;
@@ -480,10 +488,18 @@ internal static class EnvSchemaLowering
             if (Scalar(args[1].Value) is { } value) return Equal(target, value);
         }
         if (target is not null && args.Count == 1 && v.Text == "isEmpty")
-            return new() { ["op"] = "any", ["operands"] = new JsonArray(
-                new JsonObject { ["op"] = "not", ["operands"] = new JsonArray(
-                    new JsonObject { ["op"] = "exists", ["reference"] = Reference(target) }) },
-                Equal(target, JsonValue.Create("")!)) };
+            return new()
+            {
+                ["op"] = "any",
+                ["operands"] = new JsonArray(
+                new JsonObject
+                {
+                    ["op"] = "not",
+                    ["operands"] = new JsonArray(
+                    new JsonObject { ["op"] = "exists", ["reference"] = Reference(target) })
+                },
+                Equal(target, JsonValue.Create("")!))
+            };
         return null;
 
         static JsonObject Equal(string name, JsonValue value)
@@ -606,10 +622,18 @@ internal static class EnvSchemaLowering
             default:
                 string? format = type.Text switch
                 {
-                    "domain" => "hostname", "email" => "email-address", "ipv4" => "ipv4",
-                    "ipv6" => "ipv6", "ip" => "ip-address", "semver" => "semver", "uuid" => "uuid",
-                    "duration" => "duration", "isoDate" => "iso-date", "isoDateTime" => "iso-datetime",
-                    "timeZone" => "iana-timezone", _ => null
+                    "domain" => "hostname",
+                    "email" => "email-address",
+                    "ipv4" => "ipv4",
+                    "ipv6" => "ipv6",
+                    "ip" => "ip-address",
+                    "semver" => "semver",
+                    "uuid" => "uuid",
+                    "duration" => "duration",
+                    "isoDate" => "iso-date",
+                    "isoDateTime" => "iso-datetime",
+                    "timeZone" => "iana-timezone",
+                    _ => null
                 };
                 if (format is null || args.Count != 0) return false;
                 narrow = type.Text is "domain" or "isoDate" or "isoDateTime";
@@ -677,12 +701,21 @@ internal static class EnvSchemaLowering
     {
         if (!int.TryParse(args, NumberStyles.None, CultureInfo.InvariantCulture, out int length)) return null;
         if (function == "randomHex" && length is >= 32 and <= 8192 && length % 2 == 0)
-            return new() { ["kind"] = "opaque-token", ["acquisition"] = "local", ["encoding"] = "hex",
-                ["generation"] = new JsonObject { ["bytes"] = length / 2 } };
+            return new()
+            {
+                ["kind"] = "opaque-token",
+                ["acquisition"] = "local",
+                ["encoding"] = "hex",
+                ["generation"] = new JsonObject { ["bytes"] = length / 2 }
+            };
         if (function == "randomString" && length is >= 22 and <= 1024)
-            return new() { ["kind"] = "password", ["acquisition"] = "local",
+            return new()
+            {
+                ["kind"] = "password",
+                ["acquisition"] = "local",
                 ["constraints"] = new JsonObject { ["allowedSymbols"] = "" },
-                ["generation"] = new JsonObject { ["length"] = length } };
+                ["generation"] = new JsonObject { ["length"] = length }
+            };
         return null;
     }
 }

@@ -78,7 +78,7 @@ public static class EnvSchemaReader
         internal readonly List<EnvSchemaTransformation> Ledger = [];
         internal EnvSchemaImportResult Finish(EnvSchemaCandidate? candidate)
             => new(Errors.Count == 0 ? candidate : null,
-                [.. Errors.OrderBy(error => error.Position.Line).ThenBy(error => error.Position.Column)],
+                [.. Errors.OrderBy(error => error.Path.Line).ThenBy(error => error.Path.Column)],
                 [.. Ledger.OrderBy(row => row.Position.Line).ThenBy(row => row.Position.Column)]);
         internal void Error(string code, EnvSchemaPosition position)
         {
