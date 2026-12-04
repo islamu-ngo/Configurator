@@ -322,14 +322,13 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
 
     internal void Replace(Definition release, DefinitionFormModel form)
     {
-        var profiles = new DefinitionFormModel.ProfileActions(release, form);
-        ReplaceForm(form);
-        Profiles = profiles;
+        ReplaceForm(form, profiles: new DefinitionFormModel.ProfileActions(release, form));
     }
 
     internal void Clear() => ReplaceForm(null);
 
-    private void ReplaceForm(DefinitionFormModel? form, LocalEnvWorkspace? local = null)
+    private void ReplaceForm(DefinitionFormModel? form, LocalEnvWorkspace? local = null,
+        DefinitionFormModel.ProfileActions? profiles = null)
     {
         if (_form is not null)
         {
@@ -341,7 +340,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         _factory.Dispose();
         if (LocalWorkspace is { } previous) previous.Dispose();
         else _form?.Dispose();
-        Profiles = null;
+        Profiles = profiles;
         LocalWorkspace = local;
         _form = form;
         if (form is not null)

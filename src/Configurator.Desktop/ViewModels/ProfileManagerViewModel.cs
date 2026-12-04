@@ -59,12 +59,18 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
 
     public bool HasSavedProfileChoice => Revisions.Any(revision => revision.Kind == ProfileFileKind.Encrypted);
 
-    [RelayCommand]
-    private void AddDeviceRecipient() => UseDevice = true;
+    private bool CanUseProfileCommands() => !_disposed && !_workspace.IsLocalWorkspace;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseProfileCommands))]
+    private void AddDeviceRecipient()
+    {
+        if (CanUseProfileCommands()) UseDevice = true;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseProfileCommands))]
     private void RemoveDeviceRecipient()
     {
+        if (!CanUseProfileCommands()) return;
         UseDevice = false;
         AcknowledgeDeviceOnly = false;
         DeviceKeyId = string.Empty;
@@ -146,6 +152,14 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(FormWorkspaceViewModel.IsLocalWorkspace))
+        {
+            AddDeviceRecipientCommand.NotifyCanExecuteChanged();
+            RemoveDeviceRecipientCommand.NotifyCanExecuteChanged();
+            BrowseDirectoryCommand.NotifyCanExecuteChanged();
+            RefreshCommand.NotifyCanExecuteChanged();
+            CreateDeviceKeyCommand.NotifyCanExecuteChanged();
+        }
         if (args.PropertyName is nameof(FormWorkspaceViewModel.Form) or nameof(FormWorkspaceViewModel.Strings))
         {
             RefreshSlots();
@@ -161,7 +175,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseProfileCommands))]
     private Task BrowseDirectoryAsync() => RunAsync(async token =>
     {
         if (_dialogs is null) return;
@@ -175,7 +189,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             Status = "profile-folder-unavailable";
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseProfileCommands))]
     private Task RefreshAsync() => RunAsync(async token =>
     {
         string directory = Directory;
@@ -191,7 +205,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             revision.Kind == selected.Kind);
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseProfileCommands))]
     private Task CreateDeviceKeyAsync() => RunAsync(async token =>
     {
         using OsKeyringResult result = await _keyring.CreateAsync(OsKeyringPurpose.NativeRecipient, token);
@@ -424,7 +438,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
 
     private async Task RunAsync(Func<DesktopOperation, Task> action, bool replacingWorkspace)
     {
-        if (_disposed || (!replacingWorkspace && _workspace.IsBusy)) return;
+        if (!CanUseProfileCommands() || (!replacingWorkspace && _workspace.IsBusy)) return;
         using DesktopOperation? operation = replacingWorkspace
             ? DesktopOperation.BeginAdmission(_messenger)
             : DesktopOperation.Begin(_messenger, "profile");
