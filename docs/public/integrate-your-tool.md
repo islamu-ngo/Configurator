@@ -189,7 +189,7 @@ inspect required presence and declared const/enum properties; consequences are
 local required sets, not arbitrary schema combinators. Recursive maps, bounded
 provider branches, local references and explicit format assertions are
 implemented. Unknown semantic vocabulary rejects rather than silently degrading.
-The 23 registered `format` tokens are asserted automatically; authoring sources
+The 26 registered `format` tokens are asserted automatically; authoring sources
 reject other tokens, and `assertFormat` is retired.
 
 ### Step 3: Build Canonical JSON
