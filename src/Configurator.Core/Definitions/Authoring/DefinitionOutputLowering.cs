@@ -22,21 +22,24 @@ internal sealed class DefinitionOutputLowering
 
     private readonly JsonObject _outputs;
     private readonly JsonObject _configuration;
+    private readonly IReadOnlyDictionary<string, HashSet<string>>? _projectTargets;
     private readonly Dictionary<string, SortedDictionary<string, JsonNode>> _resolved = new(StringComparer.Ordinal);
     private readonly HashSet<string> _resolving = new(StringComparer.Ordinal);
 
-    private DefinitionOutputLowering(JsonObject outputs, JsonObject configuration)
+    private DefinitionOutputLowering(JsonObject outputs, JsonObject configuration, IReadOnlyDictionary<string, HashSet<string>>? projectTargets)
     {
         _outputs = outputs;
         _configuration = configuration;
+        _projectTargets = projectTargets;
     }
 
-    internal static JsonArray Lower(JsonObject outputs, JsonObject configuration)
+    internal static JsonArray Lower(JsonObject outputs, JsonObject configuration, CompositionBudget? sharedBudget = null,
+        IReadOnlyDictionary<string, HashSet<string>>? projectTargets = null)
     {
         if (outputs.Count is < 1 or > 64) throw new DefinitionException("artifact-limit");
-        var lowering = new DefinitionOutputLowering(outputs, configuration);
+        var lowering = new DefinitionOutputLowering(outputs, configuration, projectTargets);
         var artifacts = new JsonArray();
-        var budget = new CompositionBudget(CompositionLimits.Default);
+        var budget = sharedBudget ?? new CompositionBudget(CompositionLimits.Default);
         foreach ((string fileName, JsonNode? value) in outputs.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             JsonObject artifact = lowering.Artifact(fileName, value as JsonObject ?? throw new DefinitionException("authoring-mapping"));
@@ -111,7 +114,13 @@ internal sealed class DefinitionOutputLowering
         if (output["bindings"] is JsonObject explicitBindings)
         {
             if (explicitBindings.Count == 0) throw new DefinitionException("authoring-mapping");
-            foreach ((string target, JsonNode? value) in explicitBindings) bindings[target] = Binding(value);
+            foreach ((string target, JsonNode? value) in explicitBindings)
+            {
+                if (_projectTargets?.TryGetValue(fileName, out var fromFragment) == true &&
+                    fromFragment.Contains(target) && bindings.ContainsKey(target))
+                    throw new DefinitionException("authoring-target-overlap");
+                bindings[target] = Binding(value);
+            }
         }
         if (bindings.Count is < 1 or > MaximumBindings) throw new DefinitionException("authoring-mapping");
         _resolving.Remove(fileName);
@@ -253,7 +262,7 @@ internal sealed class DefinitionOutputLowering
 
     private static JsonObject Copy(JsonObject reference) => new() { ["op"] = "copy", ["reference"] = reference };
 
-    private static void Charge(JsonNode? node, CompositionBudget budget, int depth)
+    internal static void Charge(JsonNode? node, CompositionBudget budget, int depth)
     {
         budget.Node(depth);
         if (node is JsonObject map)

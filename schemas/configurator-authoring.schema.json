@@ -929,6 +929,139 @@
         "$ref": "#/$defs/predicate"
       },
       "description": "Reusable named conditions, referenced as {\u0022op\u0022:\u0022predicate\u0022,\u0022name\u0022:...} and inlined at compile time."
+    },
+    "includes": {
+      "type": "array",
+      "maxItems": 256,
+      "description": "Declared local sources in depth-first order. Every path is relative to the entry file\u0027s directory.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 514,
+                "pattern": "^\\./.\u002B\\.(?:json|ya?ml)$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 514,
+                "pattern": "^\\./.\u002B$"
+              },
+              "format": {
+                "const": "env-spec"
+              },
+              "output": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pick": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "uniqueItems": true,
+                "oneOf": [
+                  {
+                    "const": [
+                      "*"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|#[a-z0-9]\u002B(?:-[a-z0-9]\u002B)*)$"
+                    }
+                  }
+                ]
+              },
+              "omit": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "uniqueItems": true,
+                "oneOf": [
+                  {
+                    "const": [
+                      "*"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|#[a-z0-9]\u002B(?:-[a-z0-9]\u002B)*)$"
+                    }
+                  }
+                ]
+              },
+              "onUnsupported": {
+                "type": "string",
+                "enum": [
+                  "fail",
+                  "manual-secret"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "format"
+            ]
+          }
+        ]
+      }
+    },
+    "augment": {
+      "type": "object",
+      "maxProperties": 4096,
+      "description": "Add guidance or strengthen policy on imported literal fields; never override their constraints.",
+      "propertyNames": {
+        "pattern": "^(?:/(?:[^~]|~[01])*)\u002B$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "const": true
+          },
+          "title": {
+            "$ref": "#/$defs/node/properties/title"
+          },
+          "description": {
+            "$ref": "#/$defs/node/properties/description"
+          },
+          "x-configurator": {
+            "type": "object",
+            "properties": {
+              "tags": {
+                "$ref": "#/$defs/node/properties/x-configurator/properties/tags"
+              },
+              "guidance": {
+                "$ref": "#/$defs/node/properties/x-configurator/properties/guidance"
+              },
+              "secret": {
+                "$ref": "#/$defs/node/properties/x-configurator/properties/secret"
+              },
+              "sensitivity": {
+                "$ref": "#/$defs/node/properties/x-configurator/properties/sensitivity"
+              }
+            },
+            "additionalProperties": false,
+            "required": []
+          }
+        },
+        "additionalProperties": false,
+        "required": []
+      }
     }
   },
   "additionalProperties": false,

@@ -1,0 +1,106 @@
+namespace Configurator.Artifacts.Composition;
+
+using System.Runtime.InteropServices;
+using Configurator.Core.Composition;
+using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
+
+internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, CancellationToken token)
+{
+    private const int FileLimit = 64, EdgeLimit = 256, DepthLimit = 8;
+    private readonly Dictionary<string, Visit> _visits = new(StringComparer.Ordinal);
+    private readonly List<AuthoringProjectSource> _sources = [];
+    private readonly List<AuthoringProjectEdge> _edges = [];
+    private readonly CompositionBudget _budget = new(CompositionLimits.Default);
+    private int _declaredEdges;
+
+    // The delegate belongs only to the native coordinator. Core's Merge takes plan, budget, token,
+    // never this delegate, the manifest, a resolver, a pathname, a handle or a publication barrier.
+    internal static async ValueTask<T> CompileAsync<T>(string entry,
+        Func<AuthoringProjectPlan, CompositionBudget, CancellationToken, T> merge,
+        ICompositionPublicationCommitBarrier barrier, CancellationToken cancellationToken)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!OperatingSystem.IsLinux()) throw new CompositionException(CompositionFailureCode.UnsupportedFilesystem);
+            _ = LinuxDirectoryInterop.GetOpenFlags(RuntimeInformation.ProcessArchitecture);
+            if (!Path.IsPathFullyQualified(entry) || entry.Length > 4096 ||
+                entry.Contains('\0') || Path.GetFullPath(entry) != entry)
+                throw new CompositionException(CompositionFailureCode.UnsafePath);
+            string name = Path.GetFileName(entry);
+            var kind = name switch
+            {
+                "configurator.yaml" or "configurator.yml" => AuthoringProjectKind.Yaml,
+                "configurator.json" => AuthoringProjectKind.Json,
+                _ => throw new CompositionException(CompositionFailureCode.UnsafePath)
+            };
+            using var files = new AuthoringProjectFiles(Path.GetDirectoryName(entry)!);
+            var reader = new AuthoringProjectReader(files, cancellationToken);
+            await reader.VisitAsync(files.Validate("./" + name), kind, AuthoringProjectSelection.Default, 0, null)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidate = merge(new([.. reader._sources], [.. reader._edges]), reader._budget, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            try { await files.RecheckAsync(cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is CompositionException or IOException or UnauthorizedAccessException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return candidate;
+        }
+        catch (OperationCanceledException) { throw new AuthoringProjectException(CompositionFailureCode.Cancelled); }
+        catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
+        catch (Core.Composition.CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        { throw new AuthoringProjectException(CompositionFailureCode.UnsupportedFilesystem); }
+        catch (OverflowException) { throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { throw new AuthoringProjectException(CompositionFailureCode.InvalidSource); }
+    }
+
+    private async ValueTask<int> VisitAsync(string path, AuthoringProjectKind kind, AuthoringProjectSelection selection,
+        int depth, DefinitionSourceSpan? declaringSpan)
+    {
+        token.ThrowIfCancellationRequested();
+        if (_visits.TryGetValue(path, out var existing))
+        {
+            if (existing.Height < 0 || existing.Kind != kind || !existing.Selection.Equivalent(selection))
+                throw new AuthoringProjectException(CompositionFailureCode.SourceConflict, declaringSpan);
+            // A shallow first visit must not hide a deeper route through the same finished subtree.
+            if (depth + existing.Height > DepthLimit) throw Limit(declaringSpan);
+            return existing.Height;
+        }
+        if (depth > DepthLimit || _sources.Count >= FileLimit) throw Limit(declaringSpan);
+        int ordinal = _sources.Count;
+        _visits.Add(path, new(ordinal, kind, selection, -1));
+        var bytes = await files.CaptureAsync(path, token).ConfigureAwait(false);
+        var parsed = AuthoringProjectDeclarations.Discover(ordinal, kind, bytes, _budget, EdgeLimit - _declaredEdges, token);
+        _declaredEdges += parsed.Includes.Length;
+        _sources.Add(parsed.Source);
+        int height = 0;
+        for (int slot = 0; slot < parsed.Includes.Length; slot++)
+        {
+            var include = parsed.Includes[slot];
+            try
+            {
+                string target = files.Validate(include.Path);
+                int to = _visits.TryGetValue(target, out var visited) ? visited.Ordinal : _sources.Count;
+                _edges.Add(new(ordinal, slot, to, include.Selection, include.Span));
+                int childHeight = await VisitAsync(target, include.Kind, include.Selection, depth + 1, include.Span)
+                    .ConfigureAwait(false);
+                height = Math.Max(height, 1 + childHeight);
+            }
+            catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, include.Span); }
+        }
+        _visits[path] = new(ordinal, kind, selection, height);
+        return height;
+    }
+
+    private static AuthoringProjectException Limit(DefinitionSourceSpan? span) => new(CompositionFailureCode.LimitExceeded, span);
+    private sealed record Visit(int Ordinal, AuthoringProjectKind Kind, AuthoringProjectSelection Selection, int Height);
+}

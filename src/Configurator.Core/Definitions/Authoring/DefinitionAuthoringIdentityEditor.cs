@@ -3,6 +3,7 @@ namespace Configurator.Core.Definitions.Authoring;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Collections.Immutable;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 
@@ -22,11 +23,29 @@ public static class DefinitionAuthoringIdentityEditor
         return UpdateRevision(changed, yaml, 1);
     }
 
+    /// <summary>Edits only the retained root token. The result is a draft until the entire revised plan compiles.</summary>
+    internal static ImmutableArray<byte> ReviseRoot(AuthoringProjectPlan plan, long revision)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(revision, 1);
+        if (plan.Sources.IsDefaultOrEmpty || plan.Sources[0] is not
+            { Ordinal: 0, Kind: AuthoringProjectKind.Json or AuthoringProjectKind.Yaml, Body: not null } root)
+            throw new DefinitionException("authoring-identity-span");
+        return [.. PatchToken(root.Bytes.ToArray(), root.Kind == AuthoringProjectKind.Yaml, "revision",
+            revision.ToString(CultureInfo.InvariantCulture))];
+    }
+
     private static byte[] Edit(ReadOnlyMemory<byte> bytes, bool yaml, string member, string replacement)
     {
         byte[] original = bytes.ToArray();
         DefinitionAuthoringDocument document = yaml ? DefinitionAuthoringCodec.ParseYaml(original) : DefinitionAuthoringCodec.ParseJson(original);
         _ = DefinitionAuthoringCompiler.Compile(document);
+        byte[] changed = PatchToken(original, yaml, member, replacement);
+        _ = DefinitionAuthoringCompiler.Compile(yaml ? DefinitionAuthoringCodec.ParseYaml(changed) : DefinitionAuthoringCodec.ParseJson(changed));
+        return changed;
+    }
+
+    private static byte[] PatchToken(byte[] original, bool yaml, string member, string replacement)
+    {
         byte[] changed;
         if (yaml)
         {
@@ -47,7 +66,6 @@ public static class DefinitionAuthoringIdentityEditor
             token.CopyTo(changed.AsSpan(start + bom));
             original.AsSpan(end + bom).CopyTo(changed.AsSpan(start + bom + token.Length));
         }
-        _ = DefinitionAuthoringCompiler.Compile(yaml ? DefinitionAuthoringCodec.ParseYaml(changed) : DefinitionAuthoringCodec.ParseJson(changed));
         return changed;
     }
 

@@ -1,6 +1,7 @@
 namespace Configurator.Core.Definitions.Authoring;
 
 using System.Text.Json.Nodes;
+using Configurator.Core.Composition;
 
 /// <summary>
 /// Inlines named root <c>predicates</c> into every authoring predicate position. A reference is written as
@@ -17,10 +18,11 @@ internal sealed class DefinitionPredicateLowering
     private readonly Dictionary<string, (JsonNode Tree, int Height)> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-    private DefinitionPredicateLowering(JsonObject declared) => _declared = declared;
+    private readonly CompositionBudget? _budget;
+    private DefinitionPredicateLowering(JsonObject declared, CompositionBudget? budget) => (_declared, _budget) = (declared, budget);
 
     /// <summary>Removes <c>predicates</c> from the authoring root and inlines every reference in place.</summary>
-    internal static void Lower(JsonObject root)
+    internal static void Lower(JsonObject root, CompositionBudget? budget = null)
     {
         JsonObject declared = root["predicates"] as JsonObject ?? new JsonObject();
         if (root.ContainsKey("predicates") && root["predicates"] is not JsonObject)
@@ -30,7 +32,7 @@ internal sealed class DefinitionPredicateLowering
             if (name.Length is 0 or > 64 || !char.IsAsciiLetter(name[0])
                 || !name.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'))
                 throw new DefinitionException("predicate-invalid");
-        var lowering = new DefinitionPredicateLowering(declared);
+        var lowering = new DefinitionPredicateLowering(declared, budget);
         foreach ((string name, _) in declared) _ = lowering.Expand(name);
         root.Remove("predicates");
         if (root["configuration"] is JsonObject configuration) lowering.Schema(configuration);
@@ -88,6 +90,7 @@ internal sealed class DefinitionPredicateLowering
             if (node.Count != 2 || node["name"] is not JsonValue reference || !reference.TryGetValue(out string? name))
                 throw new DefinitionException("predicate-invalid");
             (JsonNode tree, int height) = Expand(name);
+            if (_budget is not null) DefinitionOutputLowering.Charge(tree, _budget, 1);
             return (tree.DeepClone(), height + 1);
         }
         JsonObject copy = node.DeepClone().AsObject();

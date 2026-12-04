@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8Y5E5Y2B5W8GQ6B8Z3RDZWF
+Title: "Compile declared project fragments into one definition"
+Type: feat
+Scope: definitions
+Summary: "Compile a bounded, root-confined source closure without assigning filesystem authority to the definition."
+Group: env-schema-definitions
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/PROTECTED_ARTIFACTS.md
+    Disposition: mitigated
+    Detail: "The native reader captures only declared regular files within the project root and rechecks the expected closure before returning a candidate."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/internal/MAINTAINER_AUTHORING.md
+    Disposition: documented
+    Detail: "The root owns identity and ordering; fragments contribute disjoint declarations."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/definitions.md
+    Disposition: documented
+    Detail: "Build project files natively; give consumers the compiled definition, not an arbitrary source directory."

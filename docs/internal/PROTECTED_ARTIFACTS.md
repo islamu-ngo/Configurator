@@ -202,6 +202,21 @@ callbacks, Windows execution, actual unlocked/locked/headless keyrings or secure
 erasure. Native host and package qualification remain separate. Keyring support
 does not grant protected-save support on Windows or macOS.
 
+## Declared project capture and recheck
+
+`AuthoringProjectReader` opens the selected entry's parent as the project root.
+It follows only declared includes beneath that descriptor, never enumerating
+siblings. On supported Linux it checks regular, single-link file identity
+and the per-file and remaining aggregate byte allowances before allocating.
+The capture retains the original bytes and a private manifest of directory
+identities and file identities/digests; the semantic compiler does not receive
+the manifest. At the publication barrier the reader checks cancellation,
+reopens the original root, and verifies the **expected** closure against that
+manifest. It does not reinterpret new declarations or compile the recheck bytes.
+An observed mismatch or cancellation discards the candidate. These observations
+are not an atomic filesystem snapshot. Capture neither writes nor grants
+permission to overwrite a previously published output.
+
 ## Bounded native input lifetime
 
 `Configurator.Artifacts.Composition.CompositionDirectoryCompiler` owns bounded

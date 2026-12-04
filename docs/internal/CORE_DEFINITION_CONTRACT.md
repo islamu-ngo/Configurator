@@ -229,7 +229,7 @@ nullable types may additionally enumerate null. Optional, partial choice metadat
 typed identity. Scalar const is admitted. Bounds include inclusive/exclusive
 minimum/maximum, positive exact multipleOf, minLength/maxLength, minItems/maxItems,
 uniqueItems and minProperties/maxProperties in their type contexts. String
-length counts Unicode scalars. The 23 registered formats are asserted automatically;
+length counts Unicode scalars. The 26 registered formats are asserted automatically;
 unknown format tokens remain runtime annotations so immutable releases stay admissible.
 `readOnly`, `deprecated`, `examples` are annotations subject to privacy/budgets;
 writeOnly true raises secret sensitivity.
@@ -339,16 +339,36 @@ admitted definition remains authoritative.
 
 ### Asserted formats
 
-`DefinitionFormatValidator` owns 23 formats: `hostname`, `ipv4`, `ipv6`,
+`DefinitionFormatValidator` owns 26 formats: `hostname`, `ipv4`, `ipv6`,
 `ip-address`, `cidr`, `uri`, `http-url`, `https-url`, `origin`, `email-address`,
 `slug`, `env-key`, `bcp47-language-tag`, `iso3166-alpha2`, `uuid`, `semver`,
 `duration` (RFC 3339 Appendix A), `byte-size`, `unix-path`, `relative-path`,
-`oci-image`, `sha256-hex` and `cron-5`. Each is a hand-written single-pass scanner
-without regular expressions or backtracking; validation emits value-free
+`oci-image`, `sha256-hex`, `cron-5`, `iso-date`, `iso-datetime`, and
+`iana-timezone`. Checks use bounded lexical scanners or an ordinal data lookup,
+without regular expressions; validation emits value-free
 `format-invalid`. Checks are lexical only and grant no reachability, ownership or
-target acceptance. Asserted formats add no capability. The authoring compiler
+target acceptance. The three calendar and zone formats infer `schema.isoDate`,
+`schema.isoDateTime`, and `schema.ianaTimezone`, respectively; the earlier
+format tokens do not infer a capability. The authoring compiler
 rejects unknown format tokens (`format-unsupported`); runtime admission keeps them
 as annotations for historical releases. `pattern` stays unsupported.
+
+`iso-date` accepts ASCII `YYYY-MM-DD` for valid proleptic Gregorian dates in
+years 0001–9999. `iso-datetime` adds uppercase `T`, `HH:MM:SS`, optional
+`.` and 1–9 digits, and mandatory uppercase `Z` or `±HH:MM`. Clock
+hours and offset hours are 00–23; minutes and seconds are 00–59. Leap
+seconds, lowercase separators, and implicit local time reject. No instant
+or time-zone conversion is performed. `iana-timezone` checks exact case
+against the 598 Zone and Link identifiers in the pinned
+[IANA tzdata 2026f list](../../eng/configurator/dependency-notices/iana-tzdata/NOTICE.md);
+it does not read the host time-zone database.
+
+On December 3, 2026, matched SDK 10.0.404 Browser Release AOT publishes
+contained 137 Brotli resources each. Their total compressed size increased
+from 18,420,755 to 18,425,482 bytes (+4,727) when the three calendar/zone
+formats and their capabilities were added. This measures the complete
+published asset set, including the independent worker; it is not the size
+of the names table alone or a first-load timing measurement.
 
 Shared node admission parses `startsWith` and `endsWith` (1–64 Unicode
 scalars; ordinal) and closed `urlOptions` once. The validator intersects them
@@ -436,6 +456,24 @@ lie within the section's pointers), journey `detail`/`applicableWhen` and nested
 section pointers are runtime presentation data exposed as `DefinitionSection`,
 `DefinitionSectionGroup` and `DefinitionExperience`; they never change validation.
 
+### Declared authoring projects
+
+`DefinitionAuthoringCompiler.Merge` takes a captured plan, the operation's
+`CompositionBudget`, and cancellation. The plan contains first-visit source
+ordinals and owned bytes; each edge records its declaring ordinal, declaration
+slot, target ordinal, selection and source span. It contains no native handle,
+physical locator or resolver. Core preflights JSON/YAML with exact decoded
+keys once, then merges disjoint declarations in DFS order. Env declarations
+are classified in full before selection. The same budget tracks preflight,
+merge and shared lowering work across the closure. The assembled document
+passes through ordinary definition admission once.
+
+The source map rebases file-local spans to the declaring ordinal. A selector
+failure points to the include; a field failure can point into its fragment.
+Coordinates are diagnostics, not canonical content. `ReviseRoot` changes the
+root revision token in an unpublished draft. It does not edit a fragment or
+authorize replacing a file.
+
 ### Static environment declarations
 
 `EnvSchemaReader.Import` reads bounded UTF-8 bytes under an explicit destination
@@ -498,7 +536,9 @@ supplied, applicable field and does not establish output eligibility or success.
 The index never reads answers or evaluates predicates.
 
 Quality lint reports `field-not-written` for a required top-level field
-with no data route. `weak-secret-boolean` and `weak-secret-length` concern
+with no data route, except fields containing only explicitly declared
+deployment controls (recipe, scope, or deployment activation operands).
+`weak-secret-boolean` and `weak-secret-length` concern
 declared or inherited secret sensitivity and schema constraints: boolean type
 or a string `maxLength` of seven or fewer. Actual values and low minimums do
 not produce these advisories. Answer admission and validation are unchanged.

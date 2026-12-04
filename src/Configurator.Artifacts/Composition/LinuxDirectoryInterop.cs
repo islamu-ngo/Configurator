@@ -106,7 +106,8 @@ internal static partial class LinuxDirectoryInterop
             };
             long descriptor = SystemCall(437, root, relative, ref how, 24);
             if (descriptor < 0)
-                throw new CompositionException(CompositionFailureCode.UnsafeEntry);
+                throw new CompositionException(Marshal.GetLastPInvokeError() == 38 // ENOSYS: openat2 unavailable
+                    ? CompositionFailureCode.UnsupportedFilesystem : CompositionFailureCode.UnsafeEntry);
             return new SafeFileHandle(checked((IntPtr)descriptor), ownsHandle: true);
         }
 

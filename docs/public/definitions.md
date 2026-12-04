@@ -110,6 +110,39 @@ Version, entry-point, and locale lists are bounded to 128 distinct nonblank
 strings of at most 128 characters. Public text metadata rejects control
 characters and angle brackets; multiline guidance has its own rules below.
 
+### Declaring a project of local source files
+
+The entry is `configurator.yaml`, `configurator.yml`, or `configurator.json`.
+List sources explicitly. For example, an entry with a dotenv output named
+`app.env` can declare:
+
+```yaml
+includes:
+  - path: ./fields/network.yaml
+  - path: ./service.env.schema
+    format: env-spec
+    output: app.env
+    pick: ["#network", SERVICE_PORT]
+    omit: [LEGACY_PORT]
+```
+
+Paths always start at the **entry file's directory**, even when declared by a
+nested fragment. File order is depth first. The limits are 64 distinct files
+including the entry, eight edges along any route, and 256 declared edges. A
+diamond contributes one copy of the shared file only when both declarations
+agree on its format, binding, selectors and unsupported-item policy. There
+is no automatic `.env` loading, wildcard path expansion, or Browser include
+fetch. Exact keys, `#tag` selectors and `*` alone select env declarations;
+pick forms a union and omit removes from it. Unknown selectors fail.
+
+Keep identity and revision in the entry. Native fragments can contribute
+distinct fields, outputs, predicates, layout and translations; a second
+declaration of the same field or translation is an error, not an override.
+Use root `augment` with a literal field pointer (for example `/SERVICE_PORT`)
+to add guidance, mark an imported field required, or increase its sensitivity.
+It cannot change the type, replace constraints or reduce protection. A compiled
+definition contains the admitted result, not the include list.
+
 ### Deployment recipes and component scopes
 
 A definition can declare deployment choices before the form. `recipePointer`
@@ -369,6 +402,9 @@ An invalid value produces the value-free diagnostic `format-invalid`.
 | `env-key` | A letter or underscore followed by letters, digits or underscores |
 | `bcp47-language-tag` | A well-formed RFC 5646 tag such as `en`, `ar-EG` or `zh-Hant-TW` |
 | `iso3166-alpha2` | Two uppercase ASCII letters |
+| `iso-date` | ASCII Gregorian `YYYY-MM-DD`, years 0001–9999, with Gregorian month lengths and leap years |
+| `iso-datetime` | `YYYY-MM-DDTHH:MM:SS` with optional `.` and 1–9 digits, followed by uppercase `Z` or `±HH:MM`. Clock and offset hours are 00–23; minutes and seconds are 00–59. No leap seconds or implicit local time |
+| `iana-timezone` | Exact case-sensitive Zone or Link name in the pinned IANA tzdata `2026f` list, for example `Asia/Kathmandu` or `US/Eastern`. No host time-zone lookup or date conversion |
 | `uuid` | Hyphenated 8-4-4-4-12 hexadecimal form |
 | `semver` | Semantic Versioning 2.0.0, without a leading `v` |
 | `duration` | RFC 3339 Appendix A duration such as `PT30S`, `P1D` or `P2W` |
@@ -877,7 +913,8 @@ its answer is not copied. Routes can be conditional, and an unguarded route in
 any output takes precedence. Reach does not promise that an output was selected,
 prepared, or accepted by the target.
 
-Quality lint flags required top-level fields with no data route and weak secret
+Quality lint flags required top-level fields with no data route unless they
+serve only as explicit deployment controls. It also flags weak secret
 constraints: a boolean type or a string maximum length of seven or fewer. These
 advisories concern the definition, never the secret someone enters, and do not
 change whether an answer is valid.

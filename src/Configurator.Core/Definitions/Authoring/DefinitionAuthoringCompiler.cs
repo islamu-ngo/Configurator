@@ -11,7 +11,13 @@ using Configurator.Core.Composition;
 /// </summary>
 public static class DefinitionAuthoringCompiler
 {
-    public static Definition Compile(DefinitionAuthoringDocument document)
+    public static Definition Compile(DefinitionAuthoringDocument document) => Compile(document, null, null);
+
+    internal static Definition Merge(AuthoringProjectPlan plan, CompositionBudget budget, CancellationToken cancellationToken) =>
+        new AuthoringProjectMerge(budget, cancellationToken).Assemble(plan);
+
+    internal static Definition Compile(DefinitionAuthoringDocument document, CompositionBudget? budget,
+        IReadOnlyDictionary<string, HashSet<string>>? projectTargets)
     {
         ArgumentNullException.ThrowIfNull(document);
         try
@@ -21,7 +27,7 @@ public static class DefinitionAuthoringCompiler
                 "outputs", "presentation", "localization", "annotations", "deployment", "predicates");
             if (root["$schema"]!.GetValue<string>() != DefinitionAuthoringCodec.SchemaId)
                 throw new DefinitionException("authoring-schema");
-            DefinitionPredicateLowering.Lower(root);
+            DefinitionPredicateLowering.Lower(root, budget);
             JsonObject identity = root["identity"]!.AsObject();
             Only(identity, "familyId", "revision");
             JsonObject project = root["project"]!.DeepClone().AsObject();
@@ -47,7 +53,8 @@ public static class DefinitionAuthoringCompiler
             foreach (string name in new[] { "presentation", "localization", "annotations", "deployment" })
                 if (root.ContainsKey(name)) runtime[name] = root[name]!.DeepClone();
             DefinitionLocalizationLowering.Lower(runtime);
-            runtime["artifacts"] = DefinitionOutputLowering.Lower(root["outputs"]!.AsObject(), runtime["configuration"]!.AsObject());
+            runtime["artifacts"] = DefinitionOutputLowering.Lower(root["outputs"]!.AsObject(), runtime["configuration"]!.AsObject(),
+                budget, projectTargets);
             Definition admitted = DefinitionCodec.AdmitCompiled(runtime);
             return new Definition(admitted.Document, admitted.CanonicalBytes.ToArray(),
                 admitted.Configuration, document.SourceMap);

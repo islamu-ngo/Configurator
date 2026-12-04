@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.0.1",
   "definitionSchemaSha256": "b85e1b3cd83446ddf60b12d7358ec84d5e6d1e5878c3803eb51e74aa7b67b9f5",
-  "authoringSchemaSha256": "3d53a9d7b8a6e02fe60d01cdab877d5df0b06235a1f97dffdf5e6f1bad27dbf6",
+  "authoringSchemaSha256": "31d28da29fafad1ec8603a5a786e9a48f3dd79948382ae2c87100d7be67328b6",
   "commandSchemaSha256": "bd44650a248af4db74268ba71438da275b7a5562cc9719fb544f676c91eb6c41",
   "commandFamilies": [
     "info",

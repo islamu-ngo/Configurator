@@ -61,6 +61,15 @@ flowchart TD
 
 ---
 
+## Reading a multi-file authoring project
+
+Project compilation reads only explicitly declared files on a supported native
+filesystem. Before returning a compiled definition, it rechecks the captured
+files' identities and contents. If it observes a changed file or cancellation,
+it returns no new definition. This is not a lock or an atomic snapshot of all
+files: keep the tree stable during compilation. Reading a project does not
+save an output; the protected-save rules below apply separately.
+
 ## Filesystem Capability Guidance
 
 Protected publication relies on native Linux filesystem capabilities, specifically anonymous inode creation (`O_TMPFILE`) and atomic descriptor-based linking (`linkat`).
