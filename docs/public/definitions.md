@@ -186,6 +186,19 @@ and [reviewed inventory](../../examples/islamu-event/provider-contract-inventory
 for target prerequisites and unsupported fields. Synthetic preparation evidence
 does not establish Event startup or promoted authority.
 
+## Authoring one local project
+
+On supported Linux hosts, `definition build --root <directory>` accepts a
+`configurator.yaml`, `configurator.yml` or `configurator.json` entry that declares
+`includes`, for example `includes: [{path: "./parts/extra.yml"}]` in YAML.
+Every include is resolved relative to the entry's directory, even when it is
+declared in a fragment. A fragment may add fields; it cannot replace an existing
+declaration or set the project's identity. Unlisted files are not included.
+
+Use the compiled JSON for Browser, published revisions and CLI `--definition`
+inputs. These do not load fragments. A local single authoring document without
+project directives remains usable on other supported CLI hosts.
+
 ## Identity and Integrity Pinning
 
 Preserve a family across revisions of the same definition. A family UUID or

@@ -4,6 +4,7 @@ using Configurator.Core;
 
 [assembly: InternalsVisibleTo("Configurator.Artifacts.Tests")]
 [assembly: InternalsVisibleTo("Configurator.Cli.Tests")]
+[assembly: InternalsVisibleTo("Configurator.Cli")]
 
 namespace Configurator.Artifacts;
 

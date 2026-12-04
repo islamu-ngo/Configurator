@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Configurator.Artifacts.Composition;
+using Configurator.Core.Composition;
 using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
@@ -26,11 +28,10 @@ internal static class CliDefinitionHandlers
             ICliAuthoringFiles files = invocation.Io.AuthoringFiles;
             int maximumBytes = invocation.Io.MaximumBytes;
             string source = await files.DiscoverSourceAsync(command.Root ?? ".", command.Source, cancellationToken).ConfigureAwait(false);
-            using CliInputBuffer input = await files.ReadAsync(source, maximumBytes, cancellationToken).ConfigureAwait(false);
+            var input = await CliDefinitionSource.LoadAsync(files, maximumBytes, source, false, cancellationToken).ConfigureAwait(false);
             ReadOnlyMemory<byte> bytes = input.Bytes;
-            bool yaml = IsYaml(source);
-            DefinitionAuthoringDocument document = Parse(bytes, yaml, cancellationToken);
-            Definition definition = DefinitionAuthoringCompiler.Compile(document);
+            bool yaml = input.Yaml;
+            Definition definition = input.Definition;
             cancellationToken.ThrowIfCancellationRequested();
             if (command.Operation == "inspect")
                 return Inspect(definition, command, invocation, cancellationToken);
@@ -52,13 +53,25 @@ internal static class CliDefinitionHandlers
                 if (string.IsNullOrEmpty(command.Output)) return CliResults.Failure(CliExitCode.Usage, "output-required");
                 RejectSourceDestination(source, command.Output);
                 if (IsYaml(command.Output) != yaml) return CliResults.Failure(CliExitCode.Usage, "definition-source-format");
-                byte[] revised = DefinitionAuthoringIdentityEditor.UpdateRevision(bytes, yaml, definition.Revision + 1);
-                Definition revisedDefinition = DefinitionAuthoringCompiler.Compile(Parse(revised, yaml, cancellationToken));
+                ReadOnlyMemory<byte> revised;
+                Definition revisedDefinition;
+                if (input.Project is { } project)
+                {
+                    if (Path.GetDirectoryName(Path.GetFullPath(command.Output)) != Path.GetDirectoryName(Path.GetFullPath(source)))
+                        throw new DefinitionFileException("definition-project-output-directory");
+                    (revised, revisedDefinition) = project.Revise(definition.Revision + 1, cancellationToken);
+                }
+                else
+                {
+                    revised = DefinitionAuthoringIdentityEditor.UpdateRevision(bytes, yaml, definition.Revision + 1);
+                    revisedDefinition = DefinitionAuthoringCompiler.Compile(Parse(revised, yaml, cancellationToken));
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 CliCommandResult revisedResult = Receipt("authoring-source", yaml, revised, "not-attempted", revisedDefinition.Digest.Value);
                 ledger.Plan(invocation, command, revisedResult);
                 using ICliPublicFilePreparation candidate = files.PrepareCreate(command.Output, revised, maximumBytes, false);
-                return await PublishAsync([candidate], revisedResult, ledger, cancellationToken).ConfigureAwait(false);
+                return await PublishAsync([candidate], revisedResult, ledger,
+                    ct => input.RecheckAsync(files, source, maximumBytes, ct), cancellationToken).ConfigureAwait(false);
             }
             await VerifyAnchorAsync(files, maximumBytes, anchor, definition, false, cancellationToken).ConfigureAwait(false);
             if (command.Against is not null) await VerifyAnchorAsync(files, maximumBytes, command.Against, definition, true, cancellationToken).ConfigureAwait(false);
@@ -83,10 +96,10 @@ internal static class CliDefinitionHandlers
             if (command.IdMap is not null)
             {
                 JsonObject mapping = new();
-                foreach (JsonProperty field in document.Root.GetProperty("configuration").GetProperty("properties").EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal))
+                foreach (string field in definition.Configuration.Properties.Keys.Order(StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    mapping[field.Name] = DefinitionProfile.FieldId(field.Name);
+                    mapping[field] = DefinitionProfile.FieldId(field);
                 }
                 map = Encoding.UTF8.GetBytes(mapping.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
                 artifacts.Add(CliResults.Artifact("logical-id-map", "application/json", map, "public", "output", "not-attempted"));
@@ -95,7 +108,26 @@ internal static class CliDefinitionHandlers
             ledger.Plan(invocation, command, result);
             using ICliPublicFilePreparation canonical = files.PrepareCreate(destination, definition.CanonicalBytes, maximumBytes, true);
             using ICliPublicFilePreparation? idMap = command.IdMap is null ? null : files.PrepareCreate(command.IdMap, map!, maximumBytes, true);
-            return await PublishAsync(idMap is null ? [canonical] : [canonical, idMap], result, ledger, cancellationToken).ConfigureAwait(false);
+            return await PublishAsync(idMap is null ? [canonical] : [canonical, idMap], result, ledger,
+                input.Project is null ? null : ct => input.RecheckAsync(files, source, maximumBytes, ct), cancellationToken).ConfigureAwait(false);
+        }
+        catch (AuthoringProjectCaptureException exception)
+        {
+            string code = exception.Code switch
+            {
+                CompositionFailureCode.SourceChanged => "definition-source-changed",
+                CompositionFailureCode.UnsupportedFilesystem => "definition-project-unsupported-filesystem",
+                CompositionFailureCode.SourceConflict => "definition-project-source-conflict",
+                CompositionFailureCode.LimitExceeded => "definition-project-limit-exceeded",
+                CompositionFailureCode.UnsafePath or CompositionFailureCode.UnsafeEntry or CompositionFailureCode.PathCollision
+                    => "definition-project-unsafe-path",
+                _ => "definition-project-invalid"
+            };
+            CliCommandResult failure = CliResults.Failure(CliExitCode.Data, code, "/source");
+            if (exception.Span is { } span)
+                failure = failure with { Diagnostics = [new(code, "/source", "error")
+                    { Source = new("", span.DocumentIndex, span.StartLine, span.StartColumn, span.EndLine, span.EndColumn) }] };
+            return ledger.Preserve(failure);
         }
         catch (DefinitionFileException exception) { return ledger.Preserve(CliResults.Failure(CliExitCode.Data, exception.Code, "/source")); }
         catch (DefinitionSchemaImportException exception)
@@ -421,7 +453,7 @@ internal static class CliDefinitionHandlers
             CliCommandResult forkResult = Receipt("authoring-source", yaml, fork, "not-attempted", definition.Digest.Value);
             ledger.Plan(invocation, command, forkResult);
             using ICliPublicFilePreparation preparedFork = files.PrepareCreate(command.Output, fork, maximumBytes, false);
-            return await PublishAsync([preparedFork], forkResult, ledger, cancellationToken).ConfigureAwait(false);
+                return await PublishAsync([preparedFork], forkResult, ledger, cancellationToken).ConfigureAwait(false);
         }
         if (command.ProjectId is null || command.ProjectName is null || command.ApplicationVersion is null)
             return CliResults.Failure(CliExitCode.Usage, "definition-project-metadata-required");
@@ -584,14 +616,20 @@ internal static class CliDefinitionHandlers
         });
     }
 
+    private static Task<CliCommandResult> PublishAsync(ICliPublicFilePreparation[] prepared, CliCommandResult result,
+        CliOutcomeLedger ledger, CancellationToken cancellationToken) =>
+        PublishAsync(prepared, result, ledger, null, cancellationToken);
+
     private static async Task<CliCommandResult> PublishAsync(ICliPublicFilePreparation[] prepared,
-        CliCommandResult result, CliOutcomeLedger ledger, CancellationToken cancellationToken)
+        CliCommandResult result, CliOutcomeLedger ledger, Func<CancellationToken, ValueTask>? recheck,
+        CancellationToken cancellationToken)
     {
         bool cleanupFailed = false;
         try
         {
             foreach (ICliPublicFilePreparation artifact in prepared)
                 await artifact.StageAsync(cancellationToken).ConfigureAwait(false);
+            if (recheck is not null) await recheck(cancellationToken).ConfigureAwait(false);
             for (int index = 0; index < prepared.Length; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -708,9 +746,9 @@ internal static class CliDefinitionHandlers
     {
         ICliAuthoringFiles files = invocation.Io.AuthoringFiles;
         int maximumBytes = invocation.Io.MaximumBytes;
-        Definition baseline = await LoadDefinitionAsync(files, maximumBytes, command.Against!, cancellationToken).ConfigureAwait(false);
+        Definition baseline = (await CliDefinitionSource.LoadAsync(files, maximumBytes, command.Against!, true, cancellationToken).ConfigureAwait(false)).Definition;
         string candidatePath = await files.DiscoverSourceAsync(command.Root ?? ".", command.Source, cancellationToken).ConfigureAwait(false);
-        Definition candidate = await LoadDefinitionAsync(files, maximumBytes, candidatePath, cancellationToken).ConfigureAwait(false);
+        Definition candidate = (await CliDefinitionSource.LoadAsync(files, maximumBytes, candidatePath, true, cancellationToken).ConfigureAwait(false)).Definition;
 
         DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate, cancellationToken);
         int behavioralCount = 0;
@@ -764,7 +802,7 @@ internal static class CliDefinitionHandlers
         ICliAuthoringFiles files = invocation.Io.AuthoringFiles;
         int maximumBytes = invocation.Io.MaximumBytes;
         string sourcePath = await files.DiscoverSourceAsync(command.Root ?? ".", command.Source, cancellationToken).ConfigureAwait(false);
-        Definition definition = await LoadDefinitionAsync(files, maximumBytes, sourcePath, cancellationToken).ConfigureAwait(false);
+        Definition definition = (await CliDefinitionSource.LoadAsync(files, maximumBytes, sourcePath, true, cancellationToken).ConfigureAwait(false)).Definition;
 
         using CliInputBuffer fixtureInput = await files.ReadAsync(command.Fixtures!, maximumBytes, cancellationToken).ConfigureAwait(false);
         DefinitionFixtureDocument suite = DefinitionFixtureDocument.ParseJson(fixtureInput.Bytes);
@@ -826,34 +864,6 @@ internal static class CliDefinitionHandlers
             Preparation = "not-evaluated",
             FixtureReport = machineReport
         };
-    }
-
-    private static async Task<Definition> LoadDefinitionAsync(ICliAuthoringFiles files, int maximumBytes,
-        string path, CancellationToken cancellationToken)
-    {
-        using CliInputBuffer input = await files.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(false);
-        if (IsYaml(path))
-            return DefinitionAuthoringCompiler.Compile(Parse(input.Bytes, true, cancellationToken));
-
-        if (IsCompiledRuntimeDefinition(input.Bytes))
-            return DefinitionCodec.ParseJson(input.Bytes);
-
-        return DefinitionAuthoringCompiler.Compile(Parse(input.Bytes, false, cancellationToken));
-    }
-
-    private static bool IsCompiledRuntimeDefinition(ReadOnlyMemory<byte> bytes)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("schemaVersion", out _)
-                && !document.RootElement.TryGetProperty("outputs", out _);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private static string Anchor(string source, long revision) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source))!,

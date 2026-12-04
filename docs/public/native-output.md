@@ -25,6 +25,16 @@ other libc implementations or every filesystem.
 
 ---
 
+## Build or revise a public authoring project
+
+The native CLI compiles a project's declared files and rechecks those inputs
+before publishing a new canonical revision. A project change during observation
+can block the write; it does not overwrite existing output. `definition revise`
+writes a separate draft beside the entry, without editing the entry, fragments
+or published history. Adopt the draft and build again to publish a new revision.
+Project acquisition requires a supported Linux filesystem. This public workflow
+does not grant authority to save answers, secrets or target configuration.
+
 ## Linux Protected Save Lifecycle
 
 The native Linux publication engine executes a multi-stage validation and publishing sequence before committing files to disk:

@@ -23,8 +23,9 @@ internal sealed class AuthoringProjectFiles : IDisposable
     private int _remaining = Math.Min(CompositionLimits.DefaultAggregateSourceBytes,
         new CompositionDirectoryLimits().AggregateDirectoryBytes);
 
-    internal AuthoringProjectFiles(string rootDirectory)
+    internal AuthoringProjectFiles(string rootDirectory, int? maximumBytes = null)
     {
+        if (maximumBytes is { } maximum) _remaining = Math.Min(_remaining, maximum);
         _rootDirectory = rootDirectory;
         _root = OpenProjectRoot(rootDirectory);
         try { _rootIdentity = NativeIdentity.ReadHandle(_root); }

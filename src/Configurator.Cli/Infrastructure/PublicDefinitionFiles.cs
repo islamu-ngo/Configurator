@@ -1,10 +1,21 @@
 using Configurator.Artifacts;
+using Configurator.Artifacts.Composition;
 
 namespace Configurator.Cli;
 
 /// <summary>Explicit native public-file authority; path checks do not establish captured-handle authority.</summary>
 public sealed class PublicDefinitionFiles : ICliAuthoringFiles
 {
+    private readonly ICompositionPublicationCommitBarrier _projectBarrier;
+
+    public PublicDefinitionFiles() : this(CompositionImmediatePublicationCommitBarrier.Instance) { }
+
+    internal PublicDefinitionFiles(ICompositionPublicationCommitBarrier projectBarrier) => _projectBarrier = projectBarrier;
+
+    internal ValueTask<AuthoringProjectInput> OpenProjectAsync(string path, ReadOnlyMemory<byte> observedRoot,
+        int maximumBytes, CancellationToken token) =>
+        AuthoringProjectCompiler.OpenAsync(Path.GetFullPath(path), observedRoot, maximumBytes, _projectBarrier, token);
+
     public ValueTask<string> DiscoverSourceAsync(string root, string? source, CancellationToken cancellationToken) =>
         new(Task.Run(() => DefinitionSourceFiles.Discover(root, source), cancellationToken));
 

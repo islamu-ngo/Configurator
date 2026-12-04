@@ -61,7 +61,7 @@ Enums are typed homogeneous scalar values, optionally including null for a
 nullable type. Inclusive/exclusive numeric bounds, exact multipleOf, scalar
 length, item/property cardinality, uniqueItems and scalar const are admitted.
 Closed discriminated provider branches and acyclic configuration-root local
-references are supported. The 23 registered formats are asserted automatically;
+references are supported. The 26 registered formats are asserted automatically;
 authoring sources reject unknown format tokens and `assertFormat` is retired.
 
 `x-configurator` admits sensitivity, initialValue, suggestedValue, suggestedFrom, notBlank,
@@ -278,13 +278,31 @@ not example values. YAML is default; JSON has the same source capability.
 Discovery admits exactly one configurator.yaml/configurator.yml/configurator.json
 at the selected root; explicit source selects one. Check is read-only.
 
+| Route | Local input boundary |
+|---|---|
+| `CliDefinitionHandlers.ExecuteAsync` (`build`, `check`, `lint`, `inspect`, `describe`, `revise`) | One authoring document or one named project entry. |
+| `CliDefinitionHandlers.DiffAsync` and `TestAsync` | Both diff operands and the definition under test can be authoring projects; compiled JSON comparison/test inputs remain supported. Fixtures are separate single documents. |
+| `CliDefinitionHandlers.InitializeAsync` (`init`, `--fork-from`, scaffold/import) | Single document only. Forking does not duplicate a project or its fragments. |
+| `CliIoOperations.DefinitionAsync` (`definition answer-schema --definition`, `artifact`, `catalogue`, `secret`, `profile` file inputs) | Single-document ingress, not local graph authority; project authoring directives are rejected. Build the project first and pass its compiled JSON here. |
+| `VerifyAnchorAsync`, `revise --against`, Browser/registry, and `eng/configurator/DefinitionDelivery.cs` | Anchors and Browser/registry consume runtime definitions, never graph input. DefinitionDelivery stays single-source plus canonical JSON; no project delivery receipt is established by this change. |
+
+`CliDefinitionSource` recognizes source-only root members through the existing
+authoring codec. `PublicDefinitionFiles` then delegates project acquisition and
+semantic compilation to Artifacts; the unverified probe does not supply the
+published bytes. On supported Linux filesystems, the reader captures and
+rechecks the declared closure, and build uses the resulting canonical bytes.
+Other hosts refuse project operations; ordinary single files remain portable.
+
 Build is create-only at dist/configurator/revisions/&lt;revision&gt;.json by default,
 accepts identical existing canonical bytes and rejects conflicts. Default history
 anchors bind family/revision/digest even when another destination is selected.
 Revise requires a matching prior family/current revision; semantic changes
 increment once, overflow rejects, unchanged canonical content leaves source alone.
 A changed revision goes to separate create-only `--output` in the same format;
-source adoption and later build are separate actions. Check/build support
+for a project, keep the draft beside the entry to preserve relative include
+meaning. Only the entry's revision token changes. The CLI compiles the amended
+root with captured fragments and checks the original closure before committing.
+Source adoption and later build are separate actions. Check/build support
 `--against` and reject an explicitly missing anchor. A supplied prior cannot
 replace different recorded history.
 

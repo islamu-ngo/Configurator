@@ -1,11 +1,12 @@
 namespace Configurator.Artifacts.Composition;
 
 using System.Runtime.InteropServices;
+using System.Collections.Immutable;
 using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, CancellationToken token)
+internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSet<string>? reservedNames, CancellationToken token)
 {
     private const int FileLimit = 64, EdgeLimit = 256, DepthLimit = 8;
     private readonly Dictionary<string, Visit> _visits = new(StringComparer.Ordinal);
@@ -19,6 +20,13 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, Cancel
     internal static async ValueTask<T> CompileAsync<T>(string entry,
         Func<AuthoringProjectPlan, CompositionBudget, CancellationToken, T> merge,
         ICompositionPublicationCommitBarrier barrier, CancellationToken cancellationToken)
+        => await CompileAsync(entry, (plan, budget, _, _, token) => merge(plan, budget, token),
+            barrier, null, null, cancellationToken).ConfigureAwait(false);
+
+    internal static async ValueTask<T> CompileAsync<T>(string entry,
+        Func<AuthoringProjectPlan, CompositionBudget, AuthoringProjectFiles, ImmutableArray<string>, CancellationToken, T> merge,
+        ICompositionPublicationCommitBarrier barrier, HashSet<string>? reservedNames, int? maximumBytes,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -35,21 +43,17 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, Cancel
                 "configurator.json" => AuthoringProjectKind.Json,
                 _ => throw new CompositionException(CompositionFailureCode.UnsafePath)
             };
-            using var files = new AuthoringProjectFiles(Path.GetDirectoryName(entry)!);
-            var reader = new AuthoringProjectReader(files, cancellationToken);
+            using var files = new AuthoringProjectFiles(Path.GetDirectoryName(entry)!, maximumBytes);
+            var reader = new AuthoringProjectReader(files, reservedNames, cancellationToken);
             await reader.VisitAsync(files.Validate("./" + name), kind, AuthoringProjectSelection.Default, 0, null)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            var candidate = merge(new([.. reader._sources], [.. reader._edges]), reader._budget, cancellationToken);
+            var candidate = merge(new([.. reader._sources], [.. reader._edges]), reader._budget,
+                files, [.. reader._visits.Keys.Order(StringComparer.Ordinal)], cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            try { await files.RecheckAsync(cancellationToken).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is CompositionException or IOException or UnauthorizedAccessException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
-            }
+            await RecheckAsync(files, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return candidate;
         }
@@ -61,6 +65,16 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, Cancel
         catch (OverflowException) { throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { throw new AuthoringProjectException(CompositionFailureCode.InvalidSource); }
+    }
+
+    internal static async ValueTask RecheckAsync(AuthoringProjectFiles files, CancellationToken token)
+    {
+        try { await files.RecheckAsync(token).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is CompositionException or IOException or UnauthorizedAccessException)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
+        }
     }
 
     private async ValueTask<int> VisitAsync(string path, AuthoringProjectKind kind, AuthoringProjectSelection selection,
@@ -89,6 +103,9 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, Cancel
             try
             {
                 string target = files.Validate(include.Path);
+                int slash = target.IndexOf('/');
+                if (reservedNames?.Contains(slash < 0 ? target : target[..slash]) == true)
+                    throw new CompositionException(CompositionFailureCode.UnsafePath);
                 int to = _visits.TryGetValue(target, out var visited) ? visited.Ordinal : _sources.Count;
                 _edges.Add(new(ordinal, slot, to, include.Selection, include.Span));
                 int childHeight = await VisitAsync(target, include.Kind, include.Selection, depth + 1, include.Span)

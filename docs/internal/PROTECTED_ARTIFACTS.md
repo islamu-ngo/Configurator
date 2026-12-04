@@ -217,6 +217,8 @@ An observed mismatch or cancellation discards the candidate. These observations
 are not an atomic filesystem snapshot. Capture neither writes nor grants
 permission to overwrite a previously published output.
 
+CLI build stages canonical bytes from the verified capture. Revision edits stage a root-only draft validated with the retained fragments. Both paths recheck the original closure before the create-only commit. An observed mismatch leaves the destination untouched.
+
 ## Bounded native input lifetime
 
 `Configurator.Artifacts.Composition.CompositionDirectoryCompiler` owns bounded
