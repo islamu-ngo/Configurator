@@ -14,7 +14,7 @@ using global::Terminal.Gui.Views;
 
 public sealed class TerminalMasterDetailAndDocumentTests
 {
-    private static Definition RichDefinition()
+    private static Definition RichDefinition(bool conditionalDelivery = false)
     {
         JsonObject source = JsonNode.Parse("""
             {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -53,6 +53,9 @@ public sealed class TerminalMasterDetailAndDocumentTests
                  "tls":{"op":"copy","reference":{"scope":"root","path":"/tlsEnabled"}},
                  "key":{"op":"copy","reference":{"scope":"root","path":"/apiKey"}}}}}}}
             """)!.AsObject();
+        if (conditionalDelivery)
+            source["outputs"]!["config.json"]!["projection"]!["members"]!["delivery"]!["when"] =
+                JsonNode.Parse("""{"op":"equals","reference":{"scope":"root","path":"/tlsEnabled"},"value":true}""");
         return DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
     }
 
@@ -153,6 +156,40 @@ public sealed class TerminalMasterDetailAndDocumentTests
         await Assert.That(fresh.BufferByteLength).IsEqualTo(0);
         await Assert.That(fresh.ExportAllVisibleText()).DoesNotContain("\x1b]52;");
         await Assert.That(fresh.ExportAllVisibleText()).DoesNotContain("untouched-secret-value");
+    }
+
+    [Test]
+    public async Task DiscoveryReachFollowsKeyboardSelectionAndClearsWhenNoMatchesRemain()
+    {
+        using var form = new DefinitionFormModel(RichDefinition(conditionalDelivery: true));
+        form.SelectLocale("ar");
+        using var dialog = new TerminalDiscoveryDialog(form);
+        var results = dialog.SubViews.OfType<ListView>().Single();
+        string? SelectedReach() => dialog.SubViews.OfType<Label>()
+            .Select(label => label.Text).FirstOrDefault(text => text.Contains("المخرجات", StringComparison.Ordinal));
+
+        dialog.SetSearch("service name");
+        await Assert.That(dialog.Matches.Single().Entry.FieldId).IsEqualTo("serviceName");
+        await Assert.That(SelectedReach()).IsEqualTo("يصل إلى المخرجات دائمًا");
+        var reachLabel = dialog.SubViews.OfType<Label>().Single(label => label.Text == SelectedReach());
+        await Assert.That(reachLabel.TextAlignment).IsEqualTo(Alignment.End);
+        await Assert.That(reachLabel.CanFocus).IsFalse();
+
+        dialog.SetSearch("delivery mode");
+        await Assert.That(SelectedReach()).IsEqualTo("يصل إلى المخرجات بشروط");
+        dialog.SetSearch("protected mode");
+        await Assert.That(SelectedReach()).IsEqualTo("لا يصل إلى المخرجات");
+        dialog.SetSearch("no-matching-setting");
+        await Assert.That(SelectedReach()).IsNull();
+
+        dialog.SetSearch("");
+        int deliveryIndex = dialog.Matches.ToList().FindIndex(match => match.Entry.FieldId == "delivery");
+        await Assert.That(deliveryIndex).IsGreaterThan(0);
+        for (int i = 0; i < deliveryIndex; i++)
+            results.NewKeyDownEvent(Key.CursorDown);
+        await Assert.That(SelectedReach()).IsEqualTo("يصل إلى المخرجات بشروط");
+        results.NewKeyDownEvent(Key.Enter);
+        await Assert.That(dialog.SelectedPath).IsEqualTo(DefinitionPath.FromSegments(["delivery"]));
     }
 
     [Test]

@@ -15,6 +15,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
     private readonly TextField _queryField;
     private readonly Button _filterButton;
     private readonly ListView _resultsList;
+    private readonly Label _outputReach;
     private readonly Button _jump;
     private readonly Button _cancel;
     private DefinitionDiscoveryFilter _filter = DefinitionDiscoveryFilter.All;
@@ -54,9 +55,20 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             X = 0,
             Y = 2,
             Width = Dim.Fill(),
-            Height = Dim.Fill(3),
+            Height = Dim.Fill(4),
             CanFocus = true
         };
+        // Keep localized guidance separate from mixed-script result titles.
+        _outputReach = new Label
+        {
+            X = 0,
+            Y = Pos.Bottom(_resultsList),
+            Width = Dim.Fill(),
+            Height = 1,
+            CanFocus = false,
+            TextAlignment = form.Direction == "rtl" ? Alignment.End : Alignment.Start
+        };
+        _resultsList.ValueChanged += (_, _) => UpdateOutputReach();
         _queryField.ValueChanged += (_, _) => SetSearch(_queryField.Text, _filter);
         _resultsList.Accepting += (_, args) =>
         {
@@ -78,7 +90,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             _application?.RequestStop(this);
         };
 
-        Add(_queryField, _filterButton, _resultsList);
+        Add(_queryField, _filterButton, _resultsList, _outputReach);
         AddButton(_jump);
         AddButton(_cancel);
         SetSearch(string.Empty, DefinitionDiscoveryFilter.All);
@@ -106,6 +118,24 @@ internal sealed class TerminalDiscoveryDialog : Dialog
         }).ToArray();
         _resultsList.SetSource(new ObservableCollection<string>(items));
         if (items.Length > 0) _resultsList.SelectedItem = 0;
+        UpdateOutputReach();
+    }
+
+    private void UpdateOutputReach()
+    {
+        if (_resultsList.SelectedItem is not int index || index < 0 || index >= _matches.Count)
+        {
+            _outputReach.Text = string.Empty;
+            return;
+        }
+
+        _outputReach.Text = TerminalStrings.Get(_matches[index].Entry.OutputReach switch
+        {
+            DefinitionOutputReach.Never => "OutputReachNever",
+            DefinitionOutputReach.Conditional => "OutputReachConditional",
+            DefinitionOutputReach.Always => "OutputReachAlways",
+            _ => throw new InvalidOperationException("Unknown output reach.")
+        }, _form.Locale);
     }
 
     internal bool ActivateMatch(int index)

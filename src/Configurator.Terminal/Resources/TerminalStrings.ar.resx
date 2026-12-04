@@ -215,6 +215,9 @@
   <data name="DocumentPreviewReady" xml:space="preserve"><value>المعاينة جاهزة</value></data>
   <data name="DiffSummaryFormat" xml:space="preserve"><value>{0} تغيير</value></data>
   <data name="DiscoveryTitle" xml:space="preserve"><value>البحث عن الإعدادات والإجراءات</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ChoiceDialogTitle" xml:space="preserve"><value>اختر قيمة</value></data>
   <data name="DeprecatedBadge" xml:space="preserve"><value>مهمل</value></data>
   <data name="UnitsLabel" xml:space="preserve"><value>الوحدات</value></data>

@@ -215,6 +215,9 @@ Editing &amp; profiles:
   <data name="DocumentPreviewReady" xml:space="preserve"><value>Preview ready</value></data>
   <data name="DiffSummaryFormat" xml:space="preserve"><value>{0} change(s)</value></data>
   <data name="DiscoveryTitle" xml:space="preserve"><value>Find settings &amp; actions</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>Never reaches outputs</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>Conditionally reaches outputs</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>Always reaches outputs</value></data>
   <data name="ChoiceDialogTitle" xml:space="preserve"><value>Select option</value></data>
   <data name="DeprecatedBadge" xml:space="preserve"><value>Deprecated</value></data>
   <data name="UnitsLabel" xml:space="preserve"><value>Units</value></data>
