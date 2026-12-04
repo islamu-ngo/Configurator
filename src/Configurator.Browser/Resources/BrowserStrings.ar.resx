@@ -713,6 +713,9 @@
   <data name="ExploreDefinitionAction" xml:space="preserve"><value>استكشاف المخطط</value></data>
   <data name="ExploreTitle" xml:space="preserve"><value>مستكشف التعريف</value></data>
   <data name="ExploreReadOnlyNote" xml:space="preserve"><value>معاينة للقراءة فقط للتعريف — لا يتم هنا تحميل أي إجابات أو موافقة على الأسرار.</value></data>
+  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
+  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
+  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ExploreSectionsHeading" xml:space="preserve"><value>الأقسام والإعدادات</value></data>
   <data name="ExploreArtifactsHeading" xml:space="preserve"><value>الملفات المصرّح بها</value></data>
   <data name="ExploreOpenConfiguration" xml:space="preserve"><value>تكوين هذه المراجعة</value></data>

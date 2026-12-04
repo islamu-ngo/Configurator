@@ -13,6 +13,35 @@ using Microsoft.Extensions.DependencyInjection;
 public sealed class BrowserDefinitionStoreTests
 {
     [Test]
+    public async Task ExploreRendersArabicReachAsTextBesideTheLiteralWireKey()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"5c11a8f3-8d95-4b23-b1dc-8e2f6308339d","revision":1},
+             "project":{"id":"browser.reach","name":"Browser reach"},"applicationVersions":["1"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
+               "enabled":{"type":"boolean","x-configurator":{"sensitivity":"public"}},
+               "service.name":{"type":"string","x-configurator":{"sensitivity":"public"}},
+               "notes":{"type":"string","x-configurator":{"sensitivity":"public"}}}},
+             "outputs":{"config.json":{"id":"config","format":"json","projection":{"op":"object","members":{
+               "enabled":{"op":"copy","reference":{"scope":"root","path":"/enabled"}},
+               "name":{"op":"copy","reference":{"scope":"root","path":"/service.name"},
+                 "when":{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}}}}}}}
+            """u8.ToArray());
+        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([definition]));
+        var component = context.Render<Pages.Explore>(parameters => parameters
+            .Add(page => page.FamilyId, definition.FamilyId.ToString("D"))
+            .AddCascadingValue(("ar", "rtl")));
+
+        await Assert.That(component.Find("[data-explore-field='enabled']").TextContent).Contains("يصل إلى المخرجات دائمًا");
+        await Assert.That(component.Find("[data-explore-field='service.name']").TextContent).Contains("يصل إلى المخرجات بشروط");
+        await Assert.That(component.Find("[data-explore-field='notes']").TextContent).Contains("لا يصل إلى المخرجات");
+        await Assert.That(component.Find(".explore-page").GetAttribute("dir")).IsEqualTo("rtl");
+        await Assert.That(component.Find("[data-explore-field='service.name'] bdi[dir=ltr] code").TextContent).IsEqualTo("service.name");
+        await Assert.That(component.FindAll("[data-explore-field] [tabindex]")).IsEmpty();
+    }
+
+    [Test]
     public async Task IndexParserFailuresMapToValueSafeLaunchExceptionsWithoutEcho()
     {
         using var context = new BunitContext();

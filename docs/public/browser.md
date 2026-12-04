@@ -282,6 +282,10 @@ Inputs dynamically adapt to their declared data types:
 
 ### Continuous All-Sections Editing & Definition Explorer
 
+Explorer field rows show whether an applicable, supplied value never,
+conditionally, or always reaches declared output data. This is definition
+metadata, not a prediction about current answers or prepared files.
+
 - **All-Sections Continuous Mode:** Switch to **All sections** inside Configure to scan and edit all applicable sections in a single continuous vertical flow with the persistent left section rail acting as a live scrollspy outline, explicit per-section **Mark reviewed** toggles, and a **Show matches only** filter paired with the WAI-ARIA combobox appbar search (`Ctrl+K` or `/` outside editable inputs, with `ArrowDown`/`ArrowUp` and `Enter` option selection). Secret fields remain locked until workspace secret consent is explicitly enabled, and omitted optional or `DefaultText` fields remain omitted until explicitly edited. Switching to **Review** or **Files** navigates cleanly to that dedicated stage while keeping your active layout and unparsed edits intact.
 - **Definition Explorer (`/explore/{FamilyId}`):** Inspect catalog definitions, revisions, sections, fields, validation constraints, and declared output tasks in a read-only Explorer from the catalog, Store project page, or Open menu before starting a configuration workspace or entering answers. Use the live metadata filter (`#explore-filter`), requirement/sensitivity chips (`All settings`, `Required`, `Secret`), and section jump outline to inspect large schemas cleanly (including a reset control on empty filter matches), with SHA-256 digests kept inside a collapsed **Source details** disclosure.
 

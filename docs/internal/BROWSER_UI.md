@@ -761,6 +761,8 @@ pure-Blazor zero-storage 4-step `WorkspaceQuickTour` (strictly user-initiated fr
 (`Ctrl+Z`/`Ctrl+Shift+Z` via `DefinitionFormUndoHistory` with synchronous secret purge on
 consent revocation), collapsible groups auto-expanding on validation errors, and the
 read-only `/explore/{FamilyId}` route (`Pages.Explore`) consuming
+the admitted definition's output-reach index at each displayed field's literal
+path for localized, non-interactive field badges, as well as
 `BrowserDefinitionRegistry` and `IDefinitionStoreProvider` with zero `DefinitionFormModel`
 or `Configurator.Artifacts` dependencies. Automated bUnit component suites and compiled `Configurator.Architecture.Tests` verify local contracts and custody boundaries; published Release/AOT browser execution (`Configurator.BrowserQualification`) and human assistive-technology (`NVDA`/`Orca`/`VoiceOver`) testing remain separate qualification gates.
 

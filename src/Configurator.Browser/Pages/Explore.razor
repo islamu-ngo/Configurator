@@ -8,7 +8,7 @@
 @inject IDefinitionStoreProvider StoreProvider
 
 <PageTitle>@(_definition?.Title ?? T("ExploreTitle")) · Configurator</PageTitle>
-<div class="explore-page" lang="@Culture.Locale">
+<div class="explore-page" lang="@Culture.Locale" dir="@Culture.Direction">
     <nav class="explore-page__nav">
         <a href="">@T("BackToCatalogue")</a>
     </nav>
@@ -123,7 +123,8 @@
                                 <li class="explore-page__field" data-explore-field="@field.Name" @key="field.Id">
                                     <div class="explore-page__field-top">
                                         <strong>@field.DisplayTitle</strong>
-                                        <code dir="ltr">@field.Name</code>
+                                        <bdi dir="ltr"><code dir="ltr">@field.Name</code></bdi>
+                                        <span class="explore-page__badge">@OutputReachLabel(_definition.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])))</span>
                                         @if (field.Required)
                                         {
                                             <span class="explore-page__badge explore-page__badge--required">@T("Required")</span>
@@ -336,6 +337,14 @@
         FieldSensitivity.Sensitive => T("DiscoveryOption_sensitive"),
         _ => T("DiscoveryOption_public")
     };
+
+    private string OutputReachLabel(DefinitionOutputReach reach) => T(reach switch
+    {
+        DefinitionOutputReach.Never => "OutputReachNever",
+        DefinitionOutputReach.Conditional => "OutputReachConditional",
+        DefinitionOutputReach.Always => "OutputReachAlways",
+        _ => throw new InvalidOperationException("Unknown output reach.")
+    });
 
     private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
 
