@@ -5,7 +5,9 @@
 #:property AssemblyName=Configurator.DefinitionDelivery
 #:property RootNamespace=Configurator.Engineering
 #:project ../../src/Configurator.Core/Configurator.Core.csproj
+#:project ../../src/Configurator.Artifacts/Configurator.Artifacts.csproj
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -13,7 +15,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Configurator.Artifacts.Composition;
 using Configurator.Core;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
@@ -24,6 +28,7 @@ internal static class DefinitionDeliveryTool
     private const int MaximumDocumentBytes = 4 * 1024 * 1024;
     private const int MaximumReceiptBytes = 64 * 1024;
     private const int MaximumSourceUrlLength = 2048;
+    private const int SourceClosureVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     internal static int Run(string[] arguments)
@@ -46,6 +51,11 @@ internal static class DefinitionDeliveryTool
         catch (DefinitionException exception)
         {
             Console.Error.WriteLine(exception.Code);
+            return 1;
+        }
+        catch (AuthoringProjectCaptureException exception)
+        {
+            Console.Error.WriteLine(ProjectError(exception.Code));
             return 1;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
@@ -139,7 +149,12 @@ internal static class DefinitionDeliveryTool
         DefinitionAuthoringDocument authoring = isYaml
             ? DefinitionAuthoringCodec.ParseYaml(sourceBytes)
             : DefinitionAuthoringCodec.ParseJson(sourceBytes);
-        Definition compiled = DefinitionAuthoringCompiler.Compile(authoring);
+        AuthoringProjectSourceCapture? project = authoring.Root.TryGetProperty("includes", out _)
+            || authoring.Root.TryGetProperty("augment", out _)
+            ? AuthoringProjectCompiler.CaptureSourceAsync(sourcePath, sourceBytes, CancellationToken.None)
+                .AsTask().GetAwaiter().GetResult()
+            : null;
+        Definition compiled = project?.Definition ?? DefinitionAuthoringCompiler.Compile(authoring);
         Definition runtime = DefinitionCodec.ParseJson(definitionBytes);
 
         if (compiled.FamilyId != runtime.FamilyId
@@ -154,7 +169,7 @@ internal static class DefinitionDeliveryTool
             || !compiled.Preparation.Locales.Contains(request.Locale, StringComparer.Ordinal))
             throw new DeliveryException("delivery-selector-undeclared");
 
-        byte[] expectedReceipt = BuildReceipt(compiled, sourceBytes, isYaml ? "yaml" : "json", request);
+        byte[] expectedReceipt = BuildReceipt(compiled, sourceBytes, isYaml ? "yaml" : "json", project, request);
 
         if (request.CheckOnly)
         {
@@ -169,7 +184,8 @@ internal static class DefinitionDeliveryTool
         WriteAtomic(receiptPath, expectedReceipt);
     }
 
-    private static byte[] BuildReceipt(Definition definition, ReadOnlySpan<byte> sourceBytes, string sourceFormat, DeliveryRequest request)
+    private static byte[] BuildReceipt(Definition definition, ReadOnlySpan<byte> sourceBytes, string sourceFormat,
+        AuthoringProjectSourceCapture? project, DeliveryRequest request)
     {
         string fragment =
             $"src={Uri.EscapeDataString(request.SourceUrl)}" +
@@ -199,15 +215,53 @@ internal static class DefinitionDeliveryTool
             ["revision"] = definition.Revision,
             ["runtimeSchemaVersion"] = ConfiguratorVersion.Current,
             ["signatureStatus"] = "unsigned",
-            ["sourceFormat"] = sourceFormat,
-            ["sourceSha256"] = Sha256Hex(sourceBytes),
-            ["sourceUrl"] = request.SourceUrl,
-            ["trustBoundary"] = "unsigned-local-verification-only"
+            ["sourceFormat"] = sourceFormat
         };
+        if (project is null)
+            receipt["sourceSha256"] = Sha256Hex(sourceBytes);
+        else
+            receipt["sourceClosure"] = new JsonObject
+            {
+                ["version"] = SourceClosureVersion,
+                ["fileCount"] = project.Files.Length,
+                ["sha256"] = SourceClosureSha256(project.Files)
+            };
+        receipt["sourceUrl"] = request.SourceUrl;
+        receipt["trustBoundary"] = "unsigned-local-verification-only";
 
         string json = receipt.ToJsonString(JsonOptions).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
         return Encoding.UTF8.GetBytes(json);
     }
+
+    private static string SourceClosureSha256(IReadOnlyCollection<AuthoringProjectFileHash> files)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData("islamu:configurator:delivery-source-closure\0"u8);
+        Span<byte> number = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(number, SourceClosureVersion);
+        hash.AppendData(number);
+        BinaryPrimitives.WriteInt32BigEndian(number, files.Count);
+        hash.AppendData(number);
+        // Ordinal sort over exact declared logical names; each record is length-prefixed UTF-8
+        // followed by exactly 32 raw digest bytes. Native capture owns all file/path bounds.
+        foreach (AuthoringProjectFileHash file in files.OrderBy(static file => file.LogicalName, StringComparer.Ordinal))
+        {
+            byte[] name = Encoding.UTF8.GetBytes(file.LogicalName);
+            BinaryPrimitives.WriteInt32BigEndian(number, name.Length);
+            hash.AppendData(number);
+            hash.AppendData(name);
+            hash.AppendData(Convert.FromHexString(file.Sha256));
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    private static string ProjectError(CompositionFailureCode code) => code switch
+    {
+        CompositionFailureCode.SourceChanged => "delivery-source-changed",
+        CompositionFailureCode.UnsupportedFilesystem => "delivery-project-unsupported-filesystem",
+        CompositionFailureCode.LimitExceeded => "document-limit",
+        _ => "delivery-project-invalid"
+    };
 
     private static void ValidateSourceUrl(string sourceUrl)
     {
@@ -467,6 +521,81 @@ internal static class DefinitionDeliveryTool
             if (!File.ReadAllBytes(receiptPath).AsSpan().SequenceEqual(receiptBytes))
                 throw new InvalidOperationException("oversized-overwrote-prior-receipt");
 
+            if (OperatingSystem.IsLinux())
+            {
+                string projectRoot = Path.Combine(workspace, "example-delivery-v0.1.json");
+                string fragmentPath = Path.Combine(workspace, "fragment.yml");
+                const string fragmentText = """
+                    configuration:
+                      properties:
+                        port:
+                          type: integer
+                    """;
+                File.WriteAllText(projectRoot, """
+                    {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+                     "identity":{"familyId":"d6788869-273c-4d44-b969-d8a54f6a9caf","revision":1},
+                     "project":{"id":"example.project","name":"Project"},"applicationVersions":["1.2.3"],
+                     "includes":[{"path":"./fragment.yml"}],
+                     "configuration":{"type":"object","additionalProperties":false,
+                      "properties":{"host":{"type":"string"}}},
+                     "outputs":{"config.json":{"format":"json"}}}
+                    """);
+                File.WriteAllText(fragmentPath, fragmentText);
+                Definition expected = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson("""
+                    {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+                     "identity":{"familyId":"d6788869-273c-4d44-b969-d8a54f6a9caf","revision":1},
+                     "project":{"id":"example.project","name":"Project"},"applicationVersions":["1.2.3"],
+                     "configuration":{"type":"object","additionalProperties":false,
+                      "properties":{"host":{"type":"string"},"port":{"type":"integer"}}},
+                     "outputs":{"config.json":{"format":"json"}}}
+                    """u8.ToArray()));
+                File.WriteAllBytes(defPath, expected.CanonicalBytes.ToArray());
+                string[] projectWrite = baseArgs("--write", srcOverride: projectRoot);
+                string[] projectCheck = baseArgs("--check", srcOverride: projectRoot);
+                ExpectSuccess(projectWrite);
+                byte[] originalReceipt = File.ReadAllBytes(receiptPath);
+
+                File.WriteAllText(Path.Combine(workspace, "undeclared.yml"), "not a source");
+                ExpectSuccess(projectCheck);
+                File.AppendAllText(fragmentPath, "\n# source text not admitted to the runtime\n");
+                ExpectFailure(projectCheck, "delivery-receipt-stale");
+                if (!File.ReadAllBytes(receiptPath).AsSpan().SequenceEqual(originalReceipt))
+                    throw new InvalidOperationException("project-check-overwrote-receipt");
+                ExpectSuccess(projectWrite); // Still uses the independent, unchanged canonical definition.
+                ExpectSuccess(projectCheck);
+
+                JsonObject before = JsonNode.Parse(originalReceipt)!.AsObject();
+                JsonObject after = JsonNode.Parse(File.ReadAllBytes(receiptPath))!.AsObject();
+                JsonNode? beforeClosure = before["sourceClosure"];
+                JsonNode? afterClosure = after["sourceClosure"];
+                RequireEqual(beforeClosure?["version"]?.ToJsonString(), "1");
+                RequireEqual(beforeClosure?["fileCount"]?.ToJsonString(), "2");
+                RequireEqual(beforeClosure?["sha256"]?.GetValue<string>(),
+                    "91fb0fcbec9fe836109eeb33303850dc2c08a2e6f11486437bfb1ba0a41bec6d");
+                if (JsonNode.DeepEquals(beforeClosure, afterClosure) || after.ContainsKey("sourceSha256"))
+                    throw new InvalidOperationException("project-source-identity-invalid");
+                before.Remove("sourceClosure");
+                after.Remove("sourceClosure");
+                if (!JsonNode.DeepEquals(before, after))
+                    throw new InvalidOperationException("project-source-edit-changed-non-source-receipt");
+
+                File.Delete(fragmentPath);
+                ExpectFailure(projectWrite, "delivery-project-invalid");
+                byte[] standaloneJson = Encoding.UTF8.GetBytes(
+                    DefinitionAuthoringCodec.ParseYaml(Encoding.UTF8.GetBytes(validYaml)).Root.GetRawText().PadRight(925_361));
+                File.WriteAllBytes(projectRoot, standaloneJson);
+                File.WriteAllBytes(defPath, compiled.CanonicalBytes.ToArray());
+                ExpectSuccess(projectWrite);
+                using var standalone = JsonDocument.Parse(File.ReadAllBytes(receiptPath));
+                RequireEqual(standalone.RootElement.GetProperty("sourceSha256").GetString(), Sha256Hex(standaloneJson));
+                if (standalone.RootElement.TryGetProperty("sourceClosure", out _))
+                    throw new InvalidOperationException("standalone-source-has-closure");
+                var native = AuthoringProjectCompiler.CaptureDeclaredAsync(projectRoot,
+                    new HashSet<string>(StringComparer.Ordinal), CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                RequireEqual(native.Definition.Digest.Value, compiled.Digest.Value);
+                RequireEqual(native.DeclaredFiles.Single(), "example-delivery-v0.1.json");
+            }
+
             Console.WriteLine("delivery-selftest-passed");
             return 0;
         }
@@ -494,6 +623,10 @@ internal static class DefinitionDeliveryTool
             return;
         }
         catch (DefinitionException exception) when (exception.Code == expectedCode)
+        {
+            return;
+        }
+        catch (AuthoringProjectCaptureException exception) when (ProjectError(exception.Code) == expectedCode)
         {
             return;
         }

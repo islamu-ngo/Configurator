@@ -923,6 +923,6 @@ barrier, and a longer fixed delay cannot prove the rail ever settled.
 - Source settlement `6f61d117df4c18b67786bfc2f41689c033ec2cc5`
 
 **Promotion Consideration**:
-- [x] Stays in journal pending the project-source delivery decision.
+- [x] Resolved by the software-release Store amendment: single-source receipts bind the exact file; project receipts additionally bind the captured source closure. A source change does not acquire release or target authority.
 
 ---

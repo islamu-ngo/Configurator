@@ -54,7 +54,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         return path;
     }
 
-    internal async ValueTask<ImmutableArray<byte>> CaptureAsync(string path, CancellationToken token)
+    internal async ValueTask<ImmutableArray<byte>> CaptureAsync(string path, CancellationToken token, bool isRoot = false)
     {
         using var parent = Parent(_root, path, recheck: false, token);
         var directory = parent ?? _root;
@@ -62,7 +62,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         using var file = OpenFile(_root, path, directory, out var before);
         if (!_fileIds.Add((before.DeviceMajor, before.DeviceMinor, before.Inode)))
             throw new CompositionException(CompositionFailureCode.PathCollision);
-        if (before.Size > _limits.PerFileBytes || before.Size > _remaining)
+        if ((!isRoot && before.Size > _limits.PerFileBytes) || before.Size > _remaining)
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
         _remaining -= checked((int)before.Size);
         byte[] bytes = new byte[checked((int)before.Size)];
@@ -74,6 +74,15 @@ internal sealed class AuthoringProjectFiles : IDisposable
         // The freshly allocated array transfers to the plan; no mutable alias is retained.
         return ImmutableCollectionsMarshal.AsImmutableArray(bytes);
     }
+
+    internal void RequireProjectRootSize(int size)
+    {
+        if (size > _limits.PerFileBytes) throw new CompositionException(CompositionFailureCode.LimitExceeded);
+    }
+
+    internal ImmutableArray<AuthoringProjectFileHash> CaptureHashes() =>
+        [.. _files.Select(static file =>
+            new AuthoringProjectFileHash(file.Path, Convert.ToHexStringLower(file.Digest)))];
 
     internal async ValueTask RecheckAsync(CancellationToken token)
     {

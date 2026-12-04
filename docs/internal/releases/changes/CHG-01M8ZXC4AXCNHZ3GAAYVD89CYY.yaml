@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8ZXC4AXCNHZ3GAAYVD89CYY
+Title: "Bind project delivery receipts to declared source files"
+Type: feat
+Scope: definitions
+Summary: "Verify source closure independently from canonical runtime identity."
+Group: env-schema-delivery
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/PROTECTED_ARTIFACTS.md
+    Disposition: mitigated
+    Detail: "Native capture bounds and rechecks declared source files. Receipt hashes establish exact source identity, not publisher authentication or target authorization."
+  Migration:
+    Reference: docs/public/native-output.md
+    Disposition: documented
+    Detail: "Project-source receipts record sourceClosure; standalone receipts retain sourceSha256. Recreate a receipt after any declared source-byte change."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/native-output.md
+    Disposition: documented
+    Detail: "Check both canonical definition identity and source provenance before sharing a receipt. An unsigned local receipt does not certify target acceptance."

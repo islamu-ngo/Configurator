@@ -1,7 +1,8 @@
 namespace Configurator.Artifacts.Composition;
 
-using System.Runtime.InteropServices;
+using System.Buffers;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
@@ -9,6 +10,10 @@ using Configurator.Core.Definitions.Authoring;
 internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSet<string>? reservedNames, CancellationToken token)
 {
     private const int FileLimit = 64, EdgeLimit = 256, DepthLimit = 8;
+    private static readonly SearchValues<char> SlugCharacters =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-");
+    private static readonly SearchValues<char> VersionCharacters =
+        SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-");
     private readonly Dictionary<string, Visit> _visits = new(StringComparer.Ordinal);
     private readonly List<AuthoringProjectSource> _sources = [];
     private readonly List<AuthoringProjectEdge> _edges = [];
@@ -37,12 +42,14 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
                 entry.Contains('\0') || Path.GetFullPath(entry) != entry)
                 throw new CompositionException(CompositionFailureCode.UnsafePath);
             string name = Path.GetFileName(entry);
-            var kind = name switch
+            var kind = Path.GetExtension(name) switch
             {
-                "configurator.yaml" or "configurator.yml" => AuthoringProjectKind.Yaml,
-                "configurator.json" => AuthoringProjectKind.Json,
+                ".yaml" or ".yml" => AuthoringProjectKind.Yaml,
+                ".json" => AuthoringProjectKind.Json,
                 _ => throw new CompositionException(CompositionFailureCode.UnsafePath)
             };
+            if (!IsEntryStem(Path.GetFileNameWithoutExtension(name)))
+                throw new CompositionException(CompositionFailureCode.UnsafePath);
             using var files = new AuthoringProjectFiles(Path.GetDirectoryName(entry)!, maximumBytes);
             var reader = new AuthoringProjectReader(files, reservedNames, cancellationToken);
             await reader.VisitAsync(files.Validate("./" + name), kind, AuthoringProjectSelection.Default, 0, null)
@@ -65,6 +72,28 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         catch (OverflowException) { throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { throw new AuthoringProjectException(CompositionFailureCode.InvalidSource); }
+    }
+
+    private static bool IsEntryStem(string stem)
+    {
+        if (stem == "configurator") return true;
+        if (stem.Length > 129) return false;
+        // The Store supplies the authoritative slug/version split. The reader only validates
+        // whether this component is eligible; it never interprets it as a software version.
+        for (int separator = stem.IndexOf('-'); separator > 0 && separator <= 64;
+            separator = stem.IndexOf('-', separator + 1))
+        {
+            ReadOnlySpan<char> slug = stem.AsSpan(0, separator);
+            ReadOnlySpan<char> version = stem.AsSpan(separator + 1);
+            if (version.Length is < 1 or > 64 || !char.IsAsciiLetterOrDigit(version[0]) ||
+                !char.IsAsciiLetterOrDigit(version[^1]) || version.Contains("..", StringComparison.Ordinal))
+                continue;
+            if (slug[0] == '-' || slug[^1] == '-' ||
+                slug.ContainsAnyExcept(SlugCharacters) || version.ContainsAnyExcept(VersionCharacters))
+                continue;
+            return true;
+        }
+        return false;
     }
 
     internal static async ValueTask RecheckAsync(AuthoringProjectFiles files, CancellationToken token)
@@ -92,8 +121,10 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         if (depth > DepthLimit || _sources.Count >= FileLimit) throw Limit(declaringSpan);
         int ordinal = _sources.Count;
         _visits.Add(path, new(ordinal, kind, selection, -1));
-        var bytes = await files.CaptureAsync(path, token).ConfigureAwait(false);
+        var bytes = await files.CaptureAsync(path, token, isRoot: ordinal == 0).ConfigureAwait(false);
         var parsed = AuthoringProjectDeclarations.Discover(ordinal, kind, bytes, _budget, EdgeLimit - _declaredEdges, token);
+        // Keep the graph's per-file cap; a standalone root retains the document cap.
+        if (ordinal == 0 && parsed.Includes.Length != 0) files.RequireProjectRootSize(bytes.Length);
         _declaredEdges += parsed.Includes.Length;
         _sources.Add(parsed.Source);
         int height = 0;

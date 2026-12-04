@@ -18,6 +18,24 @@ public static class AuthoringProjectCompiler
         return CaptureAsync(absoluteEntry, new(reservedTopLevelNames, StringComparer.OrdinalIgnoreCase), cancellationToken);
     }
 
+    /// <summary>Returns exact declared-file hashes only after native capture and recheck succeed.</summary>
+    public static async ValueTask<AuthoringProjectSourceCapture> CaptureSourceAsync(string absoluteEntry,
+        ReadOnlyMemory<byte> observedRoot, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await AuthoringProjectReader.CompileAsync(absoluteEntry, (plan, budget, files, _, token) =>
+            {
+                if (!plan.Sources[0].Bytes.AsSpan().SequenceEqual(observedRoot.Span))
+                    throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
+                return new AuthoringProjectSourceCapture(
+                    DefinitionAuthoringCompiler.Merge(plan, budget, token), files.CaptureHashes());
+            }, CompositionImmediatePublicationCommitBarrier.Instance, null, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AuthoringProjectException ex) { throw PublicFailure(ex, cancellationToken); }
+        catch (DefinitionException) { throw new AuthoringProjectCaptureException(CompositionFailureCode.InvalidDocument); }
+    }
+
     private static async ValueTask<AuthoringProjectCapture> CaptureAsync(string entry, HashSet<string>? reserved,
         CancellationToken token)
     {
@@ -54,6 +72,9 @@ public static class AuthoringProjectCompiler
 }
 
 public sealed record AuthoringProjectCapture(Definition Definition, ImmutableArray<string> DeclaredFiles);
+
+public sealed record AuthoringProjectSourceCapture(Definition Definition, ImmutableArray<AuthoringProjectFileHash> Files);
+public sealed record AuthoringProjectFileHash(string LogicalName, string Sha256);
 
 public sealed class AuthoringProjectCaptureException(CompositionFailureCode code, DefinitionSourceSpan? span = null)
     : Exception("Authoring project refused.")
