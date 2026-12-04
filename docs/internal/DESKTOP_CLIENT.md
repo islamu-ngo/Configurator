@@ -5,10 +5,6 @@
 > **Owner:** Desktop
 > **Last Verified:** 2026-11-13
 > **Source Anchors:** `src/Configurator.Desktop/`, `src/Configurator.Presentation/`, `docs/internal/adr/ADR-desktop-ui-library-and-sukiui.md`
-
-The read-only Store Explorer uses the admitted definition's output-reach index
-at each displayed field's literal path. Its localized text describes declared
-routes, not current answer state, and adds no keyboard stop.
 > **Review basis:** Desktop source plus the current SukiUI development changes; published-package evidence is separate.
 
 Desktop uses centrally pinned Avalonia 12.1.6 with SukiUI in the development
@@ -237,6 +233,16 @@ instantiated headless controls. Actual-host screenshots, screen-reader behavior,
 keyboard qualification and packaged platform gates remain separate evidence.
 
 ## Entry and adapter API
+
+The separate standalone schema picker selects both format and output dialect.
+`DefinitionLoaderViewModel` checks the current admission after the file picker
+returns. `DesktopShellViewModel` confirms dirty discard before clearing the
+old form and its transfer reviews; cancellation leaves that workspace current.
+The loader uses bounded input and a single `EnvSchemaWorkspaceAdmission` slot.
+The local form does not create pinned definition or profile actions.
+`ArtifactPublisherViewModel` consumes the typed local preparation receipt via
+the native create-only publisher and keeps physical installation settlement
+separate from whether that workspace is still current.
 
 `App.OnFrameworkInitializationCompleted` resolves `DesktopShellViewModel` and
 `MainWindow` from an application-owned dependency injection container. The

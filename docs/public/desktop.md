@@ -22,6 +22,15 @@ definition URL and choose **Fetch** on the **Open** screen.
 
 ## Installation & Launch
 
+On **Open**, choose **Open schema for Docker run** or **Open schema for Compose**
+to select one standalone `.env.schema` offline. Do not select a `.env` values
+file. Build projects with includes in the native authoring tools first.
+
+Enter answers and prepare the output in **Review**. Protected save creates a
+new `.env` and never overwrites an existing file. Local schema sessions have no
+shareable identity or saved profiles. If you confirm discarding edited answers
+to open a replacement, a refused replacement does not restore the old session.
+
 On x86_64 Arch Linux, install the native [pacman development package](packaging.md#3-arch-linux-pacman-package). It provides the `islamu-configurator-desktop` binary and desktop application launcher for X11 and Wayland sessions without requiring an external .NET runtime.
 
 To launch from a local source repository:
@@ -69,9 +78,6 @@ behavior, which is distinct from full-screen mode.
 Each Store card gives the application ID its own line and keeps the full ID
 in **Project details** alongside attribution, outputs, and digests. Choose
 **Configure** to use the definition or **Explore schema** to inspect it first.
-Each displayed field shows whether an applicable, supplied value never,
-conditionally, or always reaches declared output data. This describes the
-definition, not current answers or a prepared file.
 Workspace validation actions belong to **Configure**, not **Open**.
 Configure's bottom bar keeps its actions visible when the feedback below
 them needs to scroll. When status details overflow, use Tab to focus them

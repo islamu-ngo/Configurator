@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Messages;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Presentation;
 
-public sealed record FormWorkspaceChangedMessage(DefinitionFormModel? Form);
+public sealed record FormWorkspaceChangedMessage(DefinitionFormModel? Form, LocalEnvWorkspace? LocalWorkspace = null);
 public sealed record FormInputsChangedMessage;
 public sealed record InputsInvalidatedMessage;
 internal sealed record DefinitionPathEditedMessage;
@@ -21,6 +21,8 @@ internal sealed record AdmissionRequestedMessage(Action<DesktopOperation?> Reply
 internal sealed record WorkspaceReplacementRequestedMessage(
     DesktopOperation Operation, Configurator.Core.Definitions.Definition Release, DefinitionFormModel Candidate, DefinitionFormModel? ExpectedForm,
     long ExpectedRevision, bool Interactive, Action<Task<bool>> Reply, Func<bool>? IsSourceCurrent = null);
+internal sealed record LocalWorkspaceOpeningMessage(DesktopOperation Operation, Action<Task<bool>> Reply);
+internal sealed record LocalWorkspaceOpenedMessage(DesktopOperation Operation, LocalEnvWorkspace Workspace, Action<Task<bool>> Reply);
 
 /// <summary>Owns physical settlement independently of owner-context adoption and UI release.</summary>
 public sealed class DesktopOperation : IDisposable

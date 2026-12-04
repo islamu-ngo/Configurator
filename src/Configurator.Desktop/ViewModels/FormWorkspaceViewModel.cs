@@ -315,6 +315,11 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     }
 
     internal DefinitionFormModel.ProfileActions? Profiles { get; private set; }
+    internal LocalEnvWorkspace? LocalWorkspace { get; private set; }
+    public bool IsLocalWorkspace => LocalWorkspace is not null;
+
+    internal void Replace(LocalEnvWorkspace local) => ReplaceForm(local.Form, local);
+
     internal void Replace(Definition release, DefinitionFormModel form)
     {
         var profiles = new DefinitionFormModel.ProfileActions(release, form);
@@ -324,7 +329,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
 
     internal void Clear() => ReplaceForm(null);
 
-    private void ReplaceForm(DefinitionFormModel? form)
+    private void ReplaceForm(DefinitionFormModel? form, LocalEnvWorkspace? local = null)
     {
         if (_form is not null)
         {
@@ -334,8 +339,10 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         }
         ClearTransfer();
         _factory.Dispose();
-        _form?.Dispose();
+        if (LocalWorkspace is { } previous) previous.Dispose();
+        else _form?.Dispose();
         Profiles = null;
+        LocalWorkspace = local;
         _form = form;
         if (form is not null)
         {
@@ -363,6 +370,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(Locales));
         OnPropertyChanged(nameof(Experiences));
         OnPropertyChanged(nameof(Form));
+        OnPropertyChanged(nameof(IsLocalWorkspace));
         OnPropertyChanged(nameof(Fields));
         OnPropertyChanged(nameof(SelectedExperience));
         OnPropertyChanged(nameof(OptionalEditorsExpanded));
@@ -378,7 +386,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         }
         ValidateCommand.NotifyCanExecuteChanged();
         ToggleNamingModeCommand.NotifyCanExecuteChanged();
-        _messenger.Send(new FormWorkspaceChangedMessage(form));
+        _messenger.Send(new FormWorkspaceChangedMessage(form, local));
     }
 
     private void InputChanged(object? sender, EventArgs args)

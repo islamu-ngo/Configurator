@@ -347,9 +347,6 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="ExplorerOutputsHeading" xml:space="preserve"><value>مهام المخرجات المعلنة</value></data>
   <data name="ExplorerReadOnlyNote" xml:space="preserve"><value>معاينة للقراءة فقط — لا تُنشأ أي إجابات قبل اختيار التكوين.</value></data>
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>عام</value></data>
-  <data name="OutputReachNever" xml:space="preserve"><value>لا يصل إلى المخرجات</value></data>
-  <data name="OutputReachConditional" xml:space="preserve"><value>يصل إلى المخرجات بشروط</value></data>
-  <data name="OutputReachAlways" xml:space="preserve"><value>يصل إلى المخرجات دائمًا</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>خاص / سري</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>يتيح العرض المتصل تحرير جميع الأقسام مباشرةً في مساحة العمل النشطة.</value></data>
   <data name="SettingsPrivacyTitle" xml:space="preserve"><value>الخصوصية والنظام المضيف</value></data>
@@ -513,4 +510,12 @@ Escape: إغلاق النافذة المنبثقة أو إلغاء العملي�
   <data name="ProfileAddDevice" xml:space="preserve"><value>إضافة طريقة الجهاز</value></data>
   <data name="ProfileRemoveDevice" xml:space="preserve"><value>إزالة طريقة الجهاز</value></data>
   <data name="ProfileTechnicalDetails" xml:space="preserve"><value>تفاصيل التشفير</value></data>
+  <data name="ChooseEnvSchema" xml:space="preserve"><value>اختيار مخطط بيئة مستقل</value></data>
+  <data name="EnvSchemaFiles" xml:space="preserve"><value>مخططات البيئة المستقلة (⁦.env.schema⁩)</value></data>
+  <data name="EnvSchemaDisclosure" xml:space="preserve"><value>جلسة محلية مؤقتة. تبقى الإجابات في هذه الجلسة ما لم تحفظ ملف ⁦.env⁩ محميًا. لا تتوفر ملفات التعريف أو المشاركة أو الترقية.</value></data>
+  <data name="EnvSchemaDialect" xml:space="preserve"><value>صيغة مخرجات البيئة</value></data>
+  <data name="EnvSchemaOrigin" xml:space="preserve"><value>الصيغة: {0}. المدخلات اليدوية: {1}.</value></data>
+  <data name="EnvSchemaMigration" xml:space="preserve"><value>اختر مخطط ⁦.env.schema⁩ مستقلًا، لا ملف قيم ⁦.env⁩. ابنِ المشاريع التي تضم ملفات أخرى أولًا باستخدام أدوات التأليف المحلية.</value></data>
+  <data name="ChooseDockerRunEnvSchema" xml:space="preserve"><value>فتح مخطط لـ ⁦Docker run⁩</value></data>
+  <data name="ChooseComposeEnvSchema" xml:space="preserve"><value>فتح مخطط لـ ⁦Compose⁩</value></data>
 </root>

@@ -104,6 +104,10 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             static (root, message) => message.Reply(root.BeginAdmission(message.CancellationToken)));
         messenger.Register<DesktopShellViewModel, WorkspaceReplacementRequestedMessage>(this,
             static (root, message) => message.Reply(root.ReplaceWorkspaceAsync(message)));
+        messenger.Register<DesktopShellViewModel, LocalWorkspaceOpeningMessage>(this,
+            static (root, message) => message.Reply(root.RetireForLocalOpenAsync(message.Operation)));
+        messenger.Register<DesktopShellViewModel, LocalWorkspaceOpenedMessage>(this,
+            static (root, message) => message.Reply(root.AdoptLocalWorkspaceAsync(message)));
         messenger.Register<DesktopShellViewModel, StatusChangedMessage>(this, static (root, message) =>
         {
             if (!root._disposed && (message.Generation is null || message.Generation == root._generation))
@@ -113,7 +117,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         messenger.Register<DesktopShellViewModel, FocusRequestedMessage>(this, static (root, message) =>
         {
             if (root._disposed) return;
-            if (message.Target is "DefinitionUrl" or "DefinitionPath" or "SelectDefinition" or "ProfileDirectory")
+            if (message.Target is "DefinitionUrl" or "DefinitionPath" or "SelectDefinition" or "SelectEnvSchema"
+                or "SelectComposeEnvSchema" or "ProfileDirectory")
                 root.Navigation.Stage = DesktopWorkspaceStage.Open;
             else if (message.Target is "SelectImport" or "ExistingFilePath" or "SelectOutput" or
                 "OutputDirectory" or "FileName" or "StayOpen" or "ForceClose")
@@ -156,8 +161,23 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         : string.Empty;
     public string WorkspaceDigestPreview => Workspace.Profiles is { } profiles
         ? profiles.Target.Digest.Value[..12] : string.Empty;
+    public string LocalWorkspaceDisclosure
+    {
+        get
+        {
+            if (Workspace.LocalWorkspace is not { } local) return string.Empty;
+            var origin = local.Origin;
+            string dialect = origin.Dialect == Configurator.Core.Dotenv.EnvironmentDestinationDialect.Compose ? "compose" : "docker-run";
+            return Workspace.Strings.Read("EnvSchemaDisclosure") + " " +
+                Workspace.Strings.Format("EnvSchemaOrigin", $"\u2066{dialect}\u2069", origin.UninitializedManualInputs) +
+                (origin.Losses.Count == 0 ? "" : "\n" + string.Join(" · ", origin.Losses.Select(loss =>
+                    $"\u2066{loss.Classification}: {loss.Code} ×{loss.Count}\u2069")));
+        }
+    }
 
-    [RelayCommand]
+    private bool CanCopyWorkspaceDigest() => !_disposed && !Workspace.IsLocalWorkspace;
+
+    [RelayCommand(CanExecute = nameof(CanCopyWorkspaceDigest))]
     private async Task CopyWorkspaceDigestAsync()
     {
         if (!_disposed && _clipboard is not null && Workspace.Profiles is { } profiles)
@@ -244,6 +264,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             OnPropertyChanged(nameof(WorkspaceIdentity));
             OnPropertyChanged(nameof(WorkspaceDigestPreview));
             OnPropertyChanged(nameof(WorkspaceContext));
+            OnPropertyChanged(nameof(LocalWorkspaceDisclosure));
             NotifyOpenMode();
         }
         if (args.PropertyName != nameof(FormWorkspaceViewModel.Strings)) return;
@@ -360,6 +381,37 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         previous?.Cancel();
         return operation;
     }
+
+    private async Task<bool> RetireForLocalOpenAsync(DesktopOperation operation)
+    {
+        bool IsSourceCurrent() => ReferenceEquals(Workspace.Form, operation.ExpectedForm) &&
+            (Workspace.Form?.InputRevision ?? 0) == operation.ExpectedRevision;
+        if (!operation.IsCurrent || !IsSourceCurrent()) return false;
+        if (Workspace.HasChanges &&
+            (ConfirmWorkspaceDiscard is not { } confirm || !await confirm(operation.Token))) return false;
+        return await operation.TryCommitAsync(() =>
+        {
+            if (!IsSourceCurrent()) return false;
+            Invalidate();
+            Workspace.Clear();
+            Loader.ClearAdmittedDefinition();
+            return true;
+        });
+    }
+
+    private Task<bool> AdoptLocalWorkspaceAsync(LocalWorkspaceOpenedMessage request) =>
+        request.Operation.TryCommitAsync(() =>
+        {
+            if (Workspace.Form is not null) return false;
+            _openMode = DesktopEntryTask.Fresh;
+            _pendingEntryTask = null;
+            ProfileTaskExpanded = false;
+            Workspace.Replace(request.Workspace);
+            NotifyOpenMode();
+            SetStatus("definition-loaded", DesktopStatusGuidance.General);
+            _messenger.Send(new FormFocusRequestedMessage());
+            return true;
+        });
 
     private async Task<bool> ReplaceWorkspaceAsync(WorkspaceReplacementRequestedMessage request)
     {
@@ -511,9 +563,12 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         FocusDefinitionPath();
     }
 
-    [RelayCommand]
+    private bool CanOpenSavedProfileTask() => !_disposed && !Workspace.IsLocalWorkspace;
+
+    [RelayCommand(CanExecute = nameof(CanOpenSavedProfileTask))]
     private void OpenSavedProfileTask()
     {
+        if (!CanOpenSavedProfileTask()) return;
         Navigation.Stage = DesktopWorkspaceStage.Open;
         _openMode = DesktopEntryTask.SavedProfile;
         _pendingEntryTask = Workspace.Form is null ? DesktopEntryTask.SavedProfile : null;
@@ -526,6 +581,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     private void NotifyOpenMode()
     {
+        OpenSavedProfileTaskCommand.NotifyCanExecuteChanged();
+        CopyWorkspaceDigestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsFreshEntry));
         OnPropertyChanged(nameof(IsExistingEntry));
         OnPropertyChanged(nameof(IsProfileEntry));

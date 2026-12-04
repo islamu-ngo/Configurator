@@ -80,6 +80,17 @@
       </Grid>
 
       <TextBlock Text="{Binding Loader.DefinitionPin}" TextWrapping="Wrap" />
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaMigration]}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaDisclosure]}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaDialect]}" FontWeight="SemiBold" />
+        <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <Button Name="SelectEnvSchema" Content="{Binding Workspace.Strings[ChooseDockerRunEnvSchema]}"
+                  Command="{Binding Loader.SelectEnvSchemaCommand}" CommandParameter="docker-run" />
+          <Button Name="SelectComposeEnvSchema" Content="{Binding Workspace.Strings[ChooseComposeEnvSchema]}"
+                  Command="{Binding Loader.SelectEnvSchemaCommand}" CommandParameter="compose" />
+        </WrapPanel>
+      </StackPanel>
 
       <StackPanel Spacing="8">
         <TextBlock Text="{Binding Workspace.Strings[RepositoryStore]}" FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold" />

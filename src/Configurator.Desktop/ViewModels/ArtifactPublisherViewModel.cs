@@ -24,6 +24,8 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     private readonly Func<IReadOnlyList<DefinitionArtifact>, string, Action<ProtectedArtifactBundleOutcome>, CancellationToken,
         Task<ProtectedArtifactBundleResult>> _publishBundle;
     private DefinitionFormModel? _form;
+    private LocalEnvWorkspace? _local;
+    private LocalPreparationReceipt? _localReceipt;
     private PresentationOutcome? _preparedOutcome;
     private DefinitionOutputExportContext? _preparedExportContext;
     private string[]? _preparedBundleSelection;
@@ -86,7 +88,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         _outputDirectory = outputDirectory;
         ProtectedSaveAvailable = protectedOutputAvailable;
         messenger.Register<ArtifactPublisherViewModel, FormWorkspaceChangedMessage>(this,
-            static (publisher, message) => publisher.ReplaceForm(message.Form));
+            static (publisher, message) => publisher.ReplaceForm(message.Form, message.LocalWorkspace));
         messenger.Register<ArtifactPublisherViewModel, WorkspaceInvalidatedMessage>(this,
             static (publisher, message) =>
             {
@@ -177,18 +179,20 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     private DesktopPublicationOperation BeginPublication(IEnumerable<string> artifactIds, byte[]? bytes = null)
     {
         SynchronizationContext? owner = SynchronizationContext.Current;
-        var publication = new DesktopPublicationOperation(artifactIds, receipt => PublicationChanged(receipt, owner), bytes);
+        bool local = _local is not null;
+        var publication = new DesktopPublicationOperation(artifactIds, receipt => PublicationChanged(receipt, owner, local), bytes);
         lock (_receiptGate) _publication = publication;
         NotifyPublication(owner);
         return publication;
     }
 
-    private void PublicationChanged(ProtectedArtifactPublicationReceipt receipt, SynchronizationContext? owner)
+    private void PublicationChanged(ProtectedArtifactPublicationReceipt receipt, SynchronizationContext? owner, bool local)
     {
         if (receipt.IsSettled)
         {
             lock (_receiptGate)
             {
+                if (local && _publication?.Receipt.AttemptId != receipt.AttemptId) return;
                 _publicationHistory.Enqueue(receipt);
                 while (_publicationHistory.Count > 16) _publicationHistory.Dequeue();
                 _publication = null;
@@ -250,13 +254,23 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     }
 
     /// <summary>Replaces choices before selecting their default, so two-way picker reset cannot erase the new selection.</summary>
-    private void ReplaceForm(DefinitionFormModel? form)
+    private void ReplaceForm(DefinitionFormModel? form, LocalEnvWorkspace? local)
     {
         if (_form is not null)
         {
             _form.ViewChanged -= LocaleChanged;
         }
+        if (_local is not null || local is not null)
+        {
+            lock (_receiptGate)
+            {
+                _publicationHistory.Clear();
+                _publication = null;
+            }
+            RaisePublicationChanged();
+        }
         _form = form;
+        _local = local;
         ClearPreparation();
         if (form is not null)
         {
@@ -445,6 +459,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         PreparationDefinition definition = form.Definition;
         AnswerSnapshot answers = form.Snapshot();
         string[] selection = selected ?? (bundle ? SelectedArtifactIds.ToArray() : [ArtifactId!]);
+        LocalEnvWorkspace? local = _local;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-end");
 #endif
@@ -465,7 +480,14 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             {
                 bool succeeded;
                 IReadOnlyList<string> diagnostics;
-                if (bundle)
+                LocalPreparationReceipt? localReceipt = null;
+                if (local is not null)
+                {
+                    localReceipt = await local.PrepareAsync(selection, draft: false, cancellationToken: operation.Token);
+                    succeeded = localReceipt is { Succeeded: true, IsDraft: false };
+                    diagnostics = localReceipt?.DiagnosticCodes ?? [];
+                }
+                else if (bundle)
                 {
                     composed = DefinitionBundleComposer.Compose(definition, selection, answers, operation.Token);
                     succeeded = composed.Succeeded;
@@ -489,21 +511,22 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     try
                     {
                         accepted = true;
-                        if (succeeded)
+                        if (succeeded && local is null)
                             _preparedExportContext = form.CaptureOutputExportContext(answers.InputRevision,
                                 form.EligibleArtifacts.Select(artifact => artifact.Id));
-                        if (bundle && succeeded)
+                        if ((bundle || local is not null) && succeeded)
                         {
                             _preparedBundleSelection = selection;
                             _preparedBundleInputRevision = answers.InputRevision;
+                            _localReceipt = localReceipt;
                         }
-                        else if (!bundle)
+                        else if (!bundle && local is null)
                         {
                             _preparedOutcome = prepared;
                             prepared = null;
                         }
                         _messenger.Send(new StatusChangedMessage(succeeded
-                            ? bundle ? $"bundle-selected:{selection.Length}"
+                            ? bundle || local is not null ? $"bundle-selected:{selection.Length}"
                                 : $"artifact-ready:{Preparation!.ArtifactId}:{Preparation.Digest?.Value}"
                             : (bundle ? "bundle-invalid:" : "preparation-invalid:") + string.Join(",", diagnostics),
                             operation.Generation, succeeded ? DesktopStatusGuidance.General : DesktopStatusGuidance.PreparationInvalid));
@@ -654,6 +677,9 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         Configurator.Engineering.MeasureNativePreparation.Mark("capture-start");
 #endif
         string[] selection = _preparedBundleSelection;
+        LocalEnvWorkspace? local = _local;
+        LocalPreparationReceipt? localReceipt = _localReceipt;
+        _localReceipt = null;
         DefinitionFormModel form = _form;
         DefinitionOutputExportContext? exportContext = _preparedExportContext;
         _preparedExportContext = null;
@@ -691,11 +717,12 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                 }
                 operation.Token.ThrowIfCancellationRequested();
                 if (answers.InputRevision != inputRevision) return null;
-                using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(definition, selection, answers, operation.Token);
+                using DefinitionBundleResult? bundle = local is null
+                    ? DefinitionBundleComposer.Compose(definition, selection, answers, operation.Token) : null;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
                 Configurator.Engineering.MeasureNativePreparation.Mark("composition-end");
 #endif
-                if (!bundle.Succeeded)
+                if (bundle is { Succeeded: false })
                 {
                     string codes = string.Join(",", bundle.Diagnostics.Select(item => item.Code));
                     publication.Complete(selection.Select(id => new ProtectedArtifactBundleOutcome(id, null)),
@@ -705,12 +732,25 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     return null;
                 }
                 operation.Token.ThrowIfCancellationRequested();
-                consumerStarted = true;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
                 Configurator.Engineering.MeasureNativePreparation.Mark("consumer-start");
 #endif
-                ProtectedArtifactBundleResult result = await _publishBundle(bundle.Artifacts, directory,
-                    publication.Observe, operation.Token).ConfigureAwait(false);
+                ProtectedArtifactBundleResult? result = null;
+                if (local is not null && localReceipt is not null)
+                {
+                    await local.ExportAsync(localReceipt, async (artifacts, token) =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        consumerStarted = true;
+                        result = await _publishBundle(artifacts, directory, publication.Observe, token).ConfigureAwait(false);
+                    }, operation.Token).ConfigureAwait(false);
+                }
+                else if (bundle is not null)
+                {
+                    consumerStarted = true;
+                    result = await _publishBundle(bundle.Artifacts, directory, publication.Observe, operation.Token).ConfigureAwait(false);
+                }
+                if (result is null) return null;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
                 Configurator.Engineering.MeasureNativePreparation.Mark("consumer-end");
 #endif
@@ -763,6 +803,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
 
     private void ClearPreparation(bool invalidateExports = true)
     {
+        _localReceipt = null;
         _preparedExportContext = null;
         _preparedProfileArtifactId = null;
         if (invalidateExports) _form?.DiscardPreparedProfileOutput();

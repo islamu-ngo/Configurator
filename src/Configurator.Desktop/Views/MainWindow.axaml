@@ -86,6 +86,9 @@
                      Foreground="{DynamicResource WorkspaceMutedBrush}"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding WorkspaceContext}" />
         </Grid>
+        <TextBlock Name="LocalWorkspaceDisclosure" Text="{Binding LocalWorkspaceDisclosure}"
+                   IsVisible="{Binding Workspace.IsLocalWorkspace}" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
         <WrapPanel VerticalAlignment="Top">
           <ComboBox Name="Appearance" SelectedIndex="{Binding AppearanceIndex, Mode=TwoWay}"
                     AutomationProperties.Name="{Binding Workspace.Strings[AppearanceLabel]}"

@@ -5,7 +5,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
+using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
+using Configurator.Core.Dotenv;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
@@ -23,6 +25,8 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     private readonly IDefinitionStoreProvider _storeProvider;
     private readonly bool _ownsRemoteFetcher;
     private readonly bool _ownsStoreProvider;
+    private readonly EnvSchemaWorkspaceAdmission _localAdmission = new();
+    private readonly object _localOpenGate = new();
     private Definition? _definition;
     private string? _locale;
     private long _generation;
@@ -33,6 +37,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LoadDefinitionCommand))]
     [NotifyCanExecuteChangedFor(nameof(SelectDefinitionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SelectEnvSchemaCommand))]
     [NotifyCanExecuteChangedFor(nameof(FetchDefinitionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConfigureStoreProjectCommand))]
     [NotifyCanExecuteChangedFor(nameof(InspectStoreProjectCommand))]
@@ -169,6 +174,78 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         Explorer.Close();
         _definition = definition;
         OnPropertyChanged(nameof(DefinitionPin));
+    }
+
+    internal void ClearAdmittedDefinition()
+    {
+        SelectedStoreDetails = null;
+        Explorer.Close();
+        _definition = null;
+        OnPropertyChanged(nameof(DefinitionPin));
+    }
+
+    private bool CanSelectEnvSchema(string? dialect) =>
+        CanSelectPath && dialect is "docker-run" or "compose";
+
+    [RelayCommand(CanExecute = nameof(CanSelectEnvSchema))]
+    public async Task<bool> SelectEnvSchemaAsync(string? dialect, CancellationToken cancellationToken = default)
+    {
+        if (!CanSelectEnvSchema(dialect)) return false;
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
+        if (operation is null) return false;
+        bool accepted = false;
+        try
+        {
+            var selected = await _dialogs.SelectAsync(DesktopPathSelectionKind.EnvSchema, operation.Token);
+            if (!operation.IsCurrent || selected.Status == StorageSelectionStatus.Cancelled) return false;
+            if (selected.Status != StorageSelectionStatus.Selected || selected.Value is null ||
+                !AvaloniaStorageDialogService.TryGetLocalPath(selected.Value, out string path))
+                return Fail("env-schema-selection-invalid", _generation, DesktopStatusGuidance.SelectionUnavailable);
+
+            Task<bool>? retire = null;
+            _messenger.Send(new LocalWorkspaceOpeningMessage(operation, result => retire = result));
+            if (retire is null || !await retire || !operation.IsCurrent) return false;
+            if (!path.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
+                return Fail("env-schema-format", _generation, DesktopStatusGuidance.DefinitionInvalid);
+
+            using var source = await BoundedFileInput.ReadAsync(() => _openRead(path),
+                CompositionLimits.DefaultAggregateSourceBytes, operation.Token);
+            if (!operation.IsCurrent) return false;
+            var chosen = dialect == "compose" ? EnvironmentDestinationDialect.Compose : EnvironmentDestinationDialect.DockerRun;
+            var outcome = await Task.Run(() =>
+            {
+                lock (_localOpenGate)
+                {
+                    operation.Token.ThrowIfCancellationRequested();
+                    return _localAdmission.Open(source.Bytes, chosen, DefinitionSessionPrivacy.NativeComplete,
+                        DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal), operation.Token);
+                }
+            }, operation.Token);
+            if (outcome is EnvSchemaWorkspaceOutcome.Refused refused)
+                return operation.IsCurrent && Fail("definition-invalid:" + string.Join(",", refused.DiagnosticCodes),
+                    _generation, DesktopStatusGuidance.DefinitionInvalid);
+            if (outcome is not EnvSchemaWorkspaceOutcome.Opened opened) return false;
+            try
+            {
+                if (!operation.IsCurrent) return false;
+                Task<bool>? adoption = null;
+                _messenger.Send(new LocalWorkspaceOpenedMessage(operation, opened.Workspace, result => adoption = result));
+                accepted = adoption is not null && await adoption;
+                return accepted;
+            }
+            finally { if (!accepted) opened.Workspace.Dispose(); }
+        }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { return false; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            return operation.IsCurrent && Fail("env-schema-unreadable", _generation, DesktopStatusGuidance.DefinitionInvalid);
+        }
+        finally
+        {
+            if (!accepted && operation.IsCurrent)
+                _messenger.Send(new FocusRequestedMessage(dialect == "compose" ? "SelectComposeEnvSchema" : "SelectEnvSchema"));
+        }
     }
 
     public bool LoadDefinition(ReadOnlyMemory<byte> source, bool yaml = false)
@@ -475,6 +552,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     {
         if (_disposed) return;
         _disposed = true;
+        _localAdmission.Dispose();
         Explorer.Close();
         SelectedStoreDetails = null;
         _definition = null;
@@ -485,6 +563,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         _messenger.UnregisterAll(this);
         LoadDefinitionCommand.NotifyCanExecuteChanged();
         SelectDefinitionCommand.NotifyCanExecuteChanged();
+        SelectEnvSchemaCommand.NotifyCanExecuteChanged();
         FetchDefinitionCommand.NotifyCanExecuteChanged();
         ConfigureStoreProjectCommand.NotifyCanExecuteChanged();
         InspectStoreProjectCommand.NotifyCanExecuteChanged();

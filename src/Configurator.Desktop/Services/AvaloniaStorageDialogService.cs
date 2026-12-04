@@ -68,16 +68,26 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
                 });
                 break;
             case DesktopPathSelectionKind.Definition:
+            case DesktopPathSelectionKind.EnvSchema:
             case DesktopPathSelectionKind.Import:
                 if (!storageProvider.CanOpen) return new(StorageSelectionStatus.Unavailable);
                 items = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
-                    Title = kind == DesktopPathSelectionKind.Definition
-                        ? Strings.Read("ChooseDefinition") : Strings.Read("ChooseImport"),
+                    Title = Strings.Read(kind switch
+                    {
+                        DesktopPathSelectionKind.Definition => "ChooseDefinition",
+                        DesktopPathSelectionKind.EnvSchema => "ChooseEnvSchema",
+                        _ => "ChooseImport"
+                    }),
                     AllowMultiple = false,
-                    FileTypeFilter = kind == DesktopPathSelectionKind.Definition
-                        ? [new FilePickerFileType(Strings.Read("DefinitionFiles")) { Patterns = ["*.json", "*.yaml", "*.yml"] }]
-                        : [new FilePickerFileType(Strings.Read("AllFiles")) { Patterns = ["*"] }]
+                    FileTypeFilter = kind switch
+                    {
+                        DesktopPathSelectionKind.Definition =>
+                            [new FilePickerFileType(Strings.Read("DefinitionFiles")) { Patterns = ["*.json", "*.yaml", "*.yml"] }],
+                        DesktopPathSelectionKind.EnvSchema =>
+                            [new FilePickerFileType(Strings.Read("EnvSchemaFiles")) { Patterns = ["*.env.schema"] }],
+                        _ => [new FilePickerFileType(Strings.Read("AllFiles")) { Patterns = ["*"] }]
+                    }
                 });
                 break;
             default:

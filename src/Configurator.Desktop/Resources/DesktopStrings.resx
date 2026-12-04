@@ -347,9 +347,6 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="ExplorerOutputsHeading" xml:space="preserve"><value>Declared output tasks</value></data>
   <data name="ExplorerReadOnlyNote" xml:space="preserve"><value>Read-only preview — no answers are created until you select Configure.</value></data>
   <data name="ExplorerSensitivityPublic" xml:space="preserve"><value>Public</value></data>
-  <data name="OutputReachNever" xml:space="preserve"><value>Never reaches outputs</value></data>
-  <data name="OutputReachConditional" xml:space="preserve"><value>Conditionally reaches outputs</value></data>
-  <data name="OutputReachAlways" xml:space="preserve"><value>Always reaches outputs</value></data>
   <data name="ExplorerSensitivityPrivate" xml:space="preserve"><value>Private / Secret</value></data>
   <data name="AllSectionsNote" xml:space="preserve"><value>All sections view edits the active workspace directly across sections.</value></data>
   <data name="SettingsPrivacyTitle" xml:space="preserve"><value>Privacy &amp; Host</value></data>
@@ -513,4 +510,12 @@ File and folder pickers use Avalonia managed system dialogs on X11, Wayland, mac
   <data name="ProfileAddDevice" xml:space="preserve"><value>Add device method</value></data>
   <data name="ProfileRemoveDevice" xml:space="preserve"><value>Remove device method</value></data>
   <data name="ProfileTechnicalDetails" xml:space="preserve"><value>Encryption details</value></data>
+  <data name="ChooseEnvSchema" xml:space="preserve"><value>Choose a standalone environment schema</value></data>
+  <data name="EnvSchemaFiles" xml:space="preserve"><value>Standalone environment schemas (⁦.env.schema⁩)</value></data>
+  <data name="EnvSchemaDisclosure" xml:space="preserve"><value>Temporary local session. Answers stay in this session unless you save a protected ⁦.env⁩ file. Profiles, sharing, and upgrades are unavailable.</value></data>
+  <data name="EnvSchemaDialect" xml:space="preserve"><value>Environment output dialect</value></data>
+  <data name="EnvSchemaOrigin" xml:space="preserve"><value>Dialect: {0}. Manual inputs: {1}.</value></data>
+  <data name="EnvSchemaMigration" xml:space="preserve"><value>Select a standalone ⁦.env.schema⁩, not a ⁦.env⁩ values file. Build projects with includes in the native authoring workflow first.</value></data>
+  <data name="ChooseDockerRunEnvSchema" xml:space="preserve"><value>Open schema for ⁦Docker run⁩</value></data>
+  <data name="ChooseComposeEnvSchema" xml:space="preserve"><value>Open schema for ⁦Compose⁩</value></data>
 </root>

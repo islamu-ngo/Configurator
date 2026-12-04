@@ -72,8 +72,9 @@ internal static partial class Program
     public static int Main(string[] args)
     {
         bool profilesOnly = args.Length >= 5 && args[4] == "--profiles-only";
-        int optionOffset = profilesOnly ? 5 : 4;
-        string[] requiredChecks = profilesOnly ? ProfileChecks : RequiredChecks;
+        bool envSchemaOnly = args.Length >= 5 && args[4] == "--env-schema-only";
+        int optionOffset = profilesOnly || envSchemaOnly ? 5 : 4;
+        string[] requiredChecks = envSchemaOnly ? ["standalone-env-schema"] : profilesOnly ? ProfileChecks : RequiredChecks;
         if ((args.Length != optionOffset && args.Length != optionOffset + 2) ||
             args[0] != "--expected-rid" || args[1] != "linux-x64" ||
             args[2] != "--minimum-expected-checks" ||
@@ -124,7 +125,8 @@ internal static partial class Program
                 try
                 {
                     Require(window.TryGetPlatformHandle() is { Handle: not 0 }, "native-window-missing");
-                    await RunAsync(window, shell, profilesOnly);
+                    if (envSchemaOnly) await CheckStandaloneEnvSchemaAsync();
+                    else await RunAsync(window, shell, profilesOnly);
                     Require(Completed.SetEquals(requiredChecks) && Completed.Count >= minimum, "checks-incomplete");
                     if ((_captureDirectory ?? _framebufferDirectory) is { } evidenceDirectory)
                         File.WriteAllText(Path.Combine(evidenceDirectory, "qualification.json"), JsonSerializer.Serialize(new
@@ -140,7 +142,7 @@ internal static partial class Program
                             payloadAssemblies = PayloadIdentities()
                         }));
                     Console.WriteLine($"native-qualification:passed:{Completed.Count}:linux-x64:X11" +
-                        (profilesOnly ? ":profiles-only" : ""));
+                        (profilesOnly ? ":profiles-only" : envSchemaOnly ? ":env-schema-only" : ""));
                     Console.WriteLine("qualification-limits:manual-dialogs-keyboard-rtl-scaling-assistive-technology-and-published-payload-required");
                     code = 0;
                 }
