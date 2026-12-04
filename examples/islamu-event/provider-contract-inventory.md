@@ -25,6 +25,12 @@ is not an authority for this revision.
 
 Event's `ConfiguratorEnvironmentParityTests` compares the emitted dotenv key
 union with the live registry, Compose inputs, `.env.example`, and host binders.
+
+The PostgreSQL tenant-retirement login is public configuration; its existing
+password is secret. The API process and combined process outputs bind both,
+as do the API-scoped and all-component Compose interpolation files. The Event
+Compose service mappings deliver only the login to migration enrollment and
+neither input to the BFF. This is projection, not provisioning or authorization.
 Its explicit exclusions require rationales and must remain live. The static
 catalogue referenced below was retired; it is not an input to current checks.
 The exact Mailpit and authentication fixture results establish preparation,

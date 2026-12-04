@@ -12,6 +12,17 @@ local parity, not a claim that the upstream URL already serves this content.
 The admitted runtime owns its canonical digest. Earlier historical families
 and their publication facts are archived history, not authority for this family.
 
+For PostgreSQL tenant retirement, enter the dedicated role's login and existing
+password when preparing API or combined-host output. Keep the Compose output
+protected and use it as Compose interpolation input (`--env-file`), not as a
+service-level `env_file`. Event routes the login to migration enrollment and the
+API, but routes the password only to the API. Neither value belongs in a
+Blazor-only export. Configurator does not provision or verify the database role.
+Local conformance checks cover preparation and Event's recipient mappings. They
+do not establish live enrollment, host readiness, or that a published package
+embeds this definition. See the [provider contract inventory](provider-contract-inventory.md)
+for the boundary between the definition and Event's runtime.
+
 `configurator.json` is the maintained neutral source with declared deployment
 recipes, component scopes, first-party local secret generation profiles (keeping
 third-party issuer secrets manual/`existing`), and recipient-specific environment

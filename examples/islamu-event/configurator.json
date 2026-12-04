@@ -1796,6 +1796,33 @@
               },
               "emailPolicyTenantMutationPassword": {
                 "$ref": "#/$defs/postgresRolePassword"
+              },
+              "tenantRetirementUsername": {
+                "title": "Tenant retirement login",
+                "description": "Use the dedicated PostgreSQL login for tenant retirement. Migration enrollment uses this name without the password.",
+                "type": "string",
+                "minLength": 1,
+                "x-configurator": {
+                  "sensitivity": "public",
+                  "applicableWhen": {
+                    "op": "not",
+                    "operands": [{ "op": "equals", "reference": { "path": "/deployment/scope", "scope": "root" }, "value": "blazor" }]
+                  }
+                }
+              },
+              "tenantRetirementPassword": {
+                "title": "Tenant retirement password",
+                "description": "Use the existing password for the dedicated tenant retirement login. Only the API or combined host consumes it.",
+                "type": "string",
+                "minLength": 1,
+                "x-configurator": {
+                  "sensitivity": "secret",
+                  "secret": { "kind": "password", "acquisition": "existing" },
+                  "applicableWhen": {
+                    "op": "not",
+                    "operands": [{ "op": "equals", "reference": { "path": "/deployment/scope", "scope": "root" }, "value": "blazor" }]
+                  }
+                }
               }
             }
           },
@@ -9526,6 +9553,10 @@
           "/configuration/properties/database/properties/migratorUsername/description": "\u0627\u0633\u0645 \u062F\u0648\u0631 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0623\u062B\u0646\u0627\u0621 \u062A\u0631\u062D\u064A\u0644\u0627\u062A \u0627\u0644\u0645\u062E\u0637\u0637 \u0628\u0635\u0644\u0627\u062D\u064A\u0627\u062A \u0627\u0644\u062A\u0639\u062F\u064A\u0644 \u0627\u0644\u0628\u0646\u064A\u0648\u064A.",
           "/configuration/properties/database/properties/name/description": "\u0627\u0633\u0645 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A PostgreSQL \u0627\u0644\u0647\u062F\u0641 \u0627\u0644\u0645\u062E\u0635\u064E\u0651\u0635\u0629 \u0644\u0646\u0633\u062E\u0629 Event \u0647\u0630\u0647.",
           "/configuration/properties/database/properties/postgresRoles/title": "\u0623\u062F\u0648\u0627\u0631 PostgreSQL \u0627\u0644\u0645\u062A\u062E\u0635\u0635\u0629",
+          "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/title": "اسم حساب إنهاء المستأجر",
+          "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/description": "استخدم حساب PostgreSQL المخصص لإنهاء المستأجر. تستخدم خدمة ترحيل قاعدة البيانات هذا الاسم دون كلمة المرور.",
+          "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementPassword/title": "كلمة مرور حساب إنهاء المستأجر",
+          "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementPassword/description": "استخدم كلمة المرور الحالية لحساب إنهاء المستأجر المخصص. لا يستخدمها إلا مضيف API أو المضيف الموحّد.",
           "/configuration/properties/database/properties/provider/description": "\u0645\u0639\u0631\u0651\u0641 \u0645\u0632\u0648\u0651\u062F \u0645\u062D\u0631\u0643 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062E\u062A\u0627\u0631 \u0644\u0644\u062E\u0644\u0641\u064A\u0629 \u0641\u064A Event.",
           "/configuration/properties/database/properties/provider/x-configurator/choices/0/explanation": "\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u062E\u0627\u062F\u0645 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0639\u0644\u0627\u0626\u0642\u064A\u0629 \u0645\u0646 \u0646\u0648\u0639 PostgreSQL.",
           "/configuration/properties/database/properties/provider/x-configurator/choices/0/label": "PostgreSql",
@@ -10489,6 +10520,8 @@
         "DATABASE_RUNTIME_USERNAME": "/database/runtimeUsername",
         "DATABASE_SCHEMA": "/database/schema",
         "DATABASE_SERVER_VERSION": "/databaseServer/version",
+        "DATABASE_TENANT_RETIREMENT_PASSWORD": "/database/postgresRoles/tenantRetirementPassword",
+        "DATABASE_TENANT_RETIREMENT_USERNAME": "/database/postgresRoles/tenantRetirementUsername",
         "DATABASE_TLS_MODE": "/database/tlsMode",
         "DATABASE_TRUST_SERVER_CERTIFICATE": "/database/trustServerCertificate",
         "DEPLOYMENT_MODE": "/hosting/deploymentMode",
@@ -10892,6 +10925,8 @@
         "DATABASE_RUNTIME_USERNAME": "/database/runtimeUsername",
         "DATABASE_SCHEMA": "/database/schema",
         "DATABASE_SERVER_VERSION": "/databaseServer/version",
+        "DATABASE_TENANT_RETIREMENT_PASSWORD": "/database/postgresRoles/tenantRetirementPassword",
+        "DATABASE_TENANT_RETIREMENT_USERNAME": "/database/postgresRoles/tenantRetirementUsername",
         "DATABASE_TLS_MODE": "/database/tlsMode",
         "DATABASE_TRUST_SERVER_CERTIFICATE": "/database/trustServerCertificate",
         "DEPLOYMENT_MODE": "/hosting/deploymentMode",
@@ -11376,6 +11411,8 @@
         "DATABASE_RUNTIME_USERNAME": "/database/runtimeUsername",
         "DATABASE_SCHEMA": "/database/schema",
         "DATABASE_SERVER_VERSION": "/databaseServer/version",
+        "DATABASE_TENANT_RETIREMENT_PASSWORD": "/database/postgresRoles/tenantRetirementPassword",
+        "DATABASE_TENANT_RETIREMENT_USERNAME": "/database/postgresRoles/tenantRetirementUsername",
         "DATABASE_TLS_MODE": "/database/tlsMode",
         "DATABASE_TRUST_SERVER_CERTIFICATE": "/database/trustServerCertificate",
         "DEPLOYMENT_MODE": "/hosting/deploymentMode",

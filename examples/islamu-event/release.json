@@ -14,8 +14,8 @@
   ],
   "authoringContractVersion": "0.0.1",
   "authorityClaim": "none-local-canonical-agreement-only",
-  "browserLaunchFragment": "src=https%3A%2F%2Fraw.githubusercontent.com%2FISLAMU%2FEvent%2Fdevelop%2Fconfigurator%2Fdefinitions%2Fislamu-event%2Fdefinition.json\u0026digest=da100896a4773c3e96b07e62650cb4856817dd53eb9e93acf764f02c7be92b66\u0026appVersion=v0.1\u0026entry=configuration-manifest\u0026locale=en",
-  "definitionDigest": "da100896a4773c3e96b07e62650cb4856817dd53eb9e93acf764f02c7be92b66",
+  "browserLaunchFragment": "src=https%3A%2F%2Fraw.githubusercontent.com%2FISLAMU%2FEvent%2Fdevelop%2Fconfigurator%2Fdefinitions%2Fislamu-event%2Fdefinition.json\u0026digest=3007d03cd065040cd5734d354f810b13e7554b190b2b692716513ded223b22ac\u0026appVersion=v0.1\u0026entry=configuration-manifest\u0026locale=en",
+  "definitionDigest": "3007d03cd065040cd5734d354f810b13e7554b190b2b692716513ded223b22ac",
   "entry": "configuration-manifest",
   "familyId": "f79259e8-af23-49b0-8d8d-6e371cc96080",
   "locale": "en",
@@ -26,7 +26,7 @@
   "runtimeSchemaVersion": "0.0.1",
   "signatureStatus": "unsigned",
   "sourceFormat": "json",
-  "sourceSha256": "e69fd0a36bcd98cb096bb720b882800b1b42101bc5ae61ab804332973158f385",
+  "sourceSha256": "71270686c5b208e2a98575bc91c1c43940ab171b327a9dd3474a1fe526137812",
   "sourceUrl": "https://raw.githubusercontent.com/ISLAMU/Event/develop/configurator/definitions/islamu-event/definition.json",
   "trustBoundary": "unsigned-local-verification-only"
 }

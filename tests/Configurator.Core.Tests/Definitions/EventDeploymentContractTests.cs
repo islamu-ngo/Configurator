@@ -83,6 +83,45 @@ public sealed class EventDeploymentContractTests
     }
 
     [Test]
+    [Arguments("environment-api", "separate-images", "api", true)]
+    [Arguments("environment-standalone", "standalone", "all", true)]
+    [Arguments("environment-blazor", "separate-images", "blazor", false)]
+    public async Task RetirementCredentialAnswersArePreparedOnlyForOwningProcess(
+        string artifactId, string recipe, string scope, bool receivesCredentials)
+    {
+        AnswerSnapshot source = AnswerSnapshotCodec.ParseJson(Resource($"EventAnswers.{artifactId}.json"), 0);
+        var values = source.Values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        values.Set("/deployment/recipe", recipe);
+        values.Set("/deployment/scope", scope);
+        values.Set("/database/provider", "PostgreSql");
+        values.Set("/database/host", "database.example.test");
+        values.Set("/database/name", "synthetic_event");
+        values.Set("/database/migratorUsername", "synthetic_migration");
+        values.Set("/database/migratorPassword", "synthetic-migrator-password-not-for-use");
+        values.Set("/database/runtimeUsername", "synthetic_runtime");
+        values.Set("/database/runtimePassword", "synthetic-runtime-password-not-for-use");
+        values.Set("/database/postgresRoles/tenantRetirementUsername", "synthetic_retirement_login");
+        values.Set("/database/postgresRoles/tenantRetirementPassword", "synthetic-retirement-canary");
+        Definition definition = Definition();
+
+        DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, artifactId, new AnswerSnapshot(1, values));
+        await Assert.That(result.Succeeded).IsTrue();
+        using DefinitionArtifact artifact = result.Artifact!;
+        string text = Encoding.UTF8.GetString(artifact.Bytes.Span);
+        if (receivesCredentials)
+        {
+            await Assert.That(text).Contains("DATABASE_TENANT_RETIREMENT_USERNAME=synthetic_retirement_login\n");
+            await Assert.That(text).Contains("DATABASE_TENANT_RETIREMENT_PASSWORD=synthetic-retirement-canary\n");
+        }
+        else
+        {
+            await Assert.That(text).DoesNotContain("DATABASE_TENANT_RETIREMENT_");
+            await Assert.That(text).DoesNotContain("synthetic-retirement-canary");
+            await Assert.That(text).DoesNotContain("synthetic_retirement_login");
+        }
+    }
+
+    [Test]
     public async Task EventDefinitionPassesExpandedQualityLintWithArabicGuidance()
     {
         Definition definition = Definition();

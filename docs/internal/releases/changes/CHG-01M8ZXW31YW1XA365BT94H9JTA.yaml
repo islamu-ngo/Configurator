@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8ZXW31YW1XA365BT94H9JTA
+Title: "Scope Event tenant-retirement credentials to consuming hosts"
+Type: feat
+Scope: definitions
+Summary: "Keep the retirement password protected and exclude both inputs from BFF-only output."
+Group: event-retirement-configuration
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: examples/islamu-event/provider-contract-inventory.md
+    Disposition: mitigated
+    Detail: "The login is public configuration; the existing password is secret. Only API and combined-host exports bind the password, and Blazor-only exports bind neither value."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: examples/islamu-event/README.md
+    Disposition: documented
+    Detail: "Provide the dedicated PostgreSQL tenant-retirement login and existing password when preparing API or combined-host output."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: examples/islamu-event/README.md
+    Disposition: documented
+    Detail: "Use protected Compose output as interpolation input, not a service-level environment file. Configuration preparation does not provision or authorize the database role."
