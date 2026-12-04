@@ -27,6 +27,9 @@ internal sealed record CliCommand(
     internal string? ForkFrom { get; init; }
     internal string? FromEnvExample { get; init; }
     internal string? FromSchema { get; init; }
+    internal string? FromEnvSchema { get; init; }
+    internal string? EnvironmentDialect { get; init; }
+    internal string? OnUnsupported { get; init; }
     internal bool AcceptBoundedSemantics { get; init; }
     internal bool Quality { get; init; }
     internal bool Strict { get; init; }

@@ -1,0 +1,29 @@
+Change-Id: CHG-01M8Y5E25YJYD5KFE75KMC7T1V
+Title: "Scaffold a setup definition from a local environment schema"
+Type: feat
+Scope: cli
+Summary: "Choose a dotenv dialect and inspect the complete transformation report before a create-only source write."
+Group: env-schema-cli
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/internal/CLI_CONTRACT.md
+    Disposition: mitigated
+    Detail: "A refused source or a report too large for the machine envelope creates no destination. No resolver is executed."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/public/cli.md
+    Disposition: documented
+    Detail: "Select docker-run or compose explicitly when scaffolding from an environment schema."
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/public/cli.md
+    Disposition: documented
+    Detail: "Inspect the complete transformation report and review the new source before preparing output."

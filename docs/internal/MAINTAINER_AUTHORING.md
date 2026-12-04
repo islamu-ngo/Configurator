@@ -327,6 +327,22 @@ never unsupported assertions or privacy loss. Native 0.0.1 no longer substitutes
 required-string-whitespace or UTF-16-length semantics. CLI compiles before source
 creation; import is not proof of target-validator equivalence.
 
+## Static environment schema scaffolding
+
+Use `definition init --from-env-schema PATH` with explicit project metadata and
+`--environment-dialect docker-run|compose`. This is a separate route from
+JSON Schema and `.env.example`. The default `fail` policy has no manual
+fallback; `--on-unsupported manual-secret` only enables Core-admitted manual
+application-secret substitutions and grants no acquisition authority.
+
+Review the initial `--machine` receipt's `envSchemaReport.transformations`
+before adopting the editable source. It retains original classes, logical
+locations, and numeric origins without source scalars or native paths. The
+CLI parses and compiles the prospective source, bounds the complete report
+and file before any preparation, and uses the existing create-only publication
+path. See the [two-dialect worked example](../public/cli.md#scaffold-a-definition-from-a-static-environment-schema)
+for admission, canonical build, and separate answers-to-dotenv preparation.
+
 ## Semantic revision comparison and synthetic fixture suites
 
 `DefinitionRevisionComparison.Compare` compares two admitted `Definition`

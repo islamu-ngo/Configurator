@@ -63,6 +63,9 @@ internal static class CliHumanOutput
             foreach (CliMachineFixtureCase item in fixtureReport.Cases.Take(16))
                 grid.AddRow(new Text(item.CaseId), new Text(item.FailureCode is null ? item.Outcome : $"{item.Outcome} ({item.FailureCode})"));
         }
+        if (result.EnvSchemaReport is { } envReport)
+            grid.AddRow(new Text(TextFor("EnvSchemaReport")), new Text(CliStrings.Format("EnvSchemaReportGuidance",
+                culture, envReport.Transformations.Count)));
         if (result.Workflow is { } workflow)
         {
             grid.AddRow(new Text("workflow"), new Text(string.Create(CultureInfo.InvariantCulture,

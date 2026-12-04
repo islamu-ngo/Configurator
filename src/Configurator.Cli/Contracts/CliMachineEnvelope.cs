@@ -64,5 +64,7 @@ public sealed record CliMachineEnvelope
     public CliMachineRevisionDiff? RevisionDiff { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CliMachineFixtureReport? FixtureReport { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CliMachineEnvSchemaReport? EnvSchemaReport { get; init; }
 }
 

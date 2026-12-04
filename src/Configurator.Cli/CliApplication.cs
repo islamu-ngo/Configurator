@@ -3,6 +3,7 @@ using System.Text.Json;
 using Configurator.Artifacts;
 using Configurator.Artifacts.Profiles;
 using Configurator.Cli.Commands;
+using Configurator.Cli.Resources;
 using Configurator.Core.Definitions;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -98,6 +99,8 @@ public sealed class CliApplication
             else
             {
                 if (text.GetStringBuilder().Length == 0) CliHumanOutput.Render(console, result, invocation.Culture);
+                else if (command is { Family: "definition", Operation: "init", Help: true })
+                    console.Write(new Text(CliStrings.Get("EnvSchemaInitHelp", invocation.Culture) + "\n"));
                 byte[] bytes = Encoding.UTF8.GetBytes(text.ToString());
                 ICliWriter writer = command.Output == "-" || result.Exit != CliExitCode.Success
                     ? invocation.Io.Error : invocation.Io.Output;

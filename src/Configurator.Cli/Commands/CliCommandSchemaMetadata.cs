@@ -325,6 +325,25 @@ public static class CliCommandSchemaMetadata
                     ["expectedRefusalCases"] = Integer(0, 64),
                     ["cases"] = BoundedArray("fixtureCase", 64)
                 }),
+            ["envSchemaReport"] = ObjectSchema(["dialect", "transformations"], new()
+            {
+                ["dialect"] = Enum(["docker-run", "compose"]),
+                ["transformations"] = BoundedArray("envSchemaTransformation", 4096)
+            }),
+            ["envSchemaTransformation"] = ObjectSchema(["code", "classification", "location", "origin"], new()
+            {
+                ["code"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["classification"] = Enum(["retained", "converted", "advisory", "discarded", "unsupported"]),
+                ["location"] = String(1, 17, "^/(?:header|items/[1-9][0-9]{0,9})$"),
+                ["origin"] = Ref("envSchemaOrigin")
+            }),
+            ["envSchemaOrigin"] = ObjectSchema(["documentOrdinal", "line", "column", "endColumn"], new()
+            {
+                ["documentOrdinal"] = Integer(0, 0),
+                ["line"] = Integer(1, int.MaxValue),
+                ["column"] = Integer(1, int.MaxValue),
+                ["endColumn"] = Integer(2, int.MaxValue)
+            }),
             ["coverage"] = ObjectSchema(["coveredCount", "missingCount", "detailDigest"], new()
             {
                 ["coveredCount"] = Integer(0, 4096),
@@ -562,6 +581,7 @@ public static class CliCommandSchemaMetadata
                 ["definitionDescription"] = Ref("definitionDescription"),
                 ["revisionDiff"] = Ref("revisionDiff"),
                 ["fixtureReport"] = Ref("fixtureReport"),
+                ["envSchemaReport"] = Ref("envSchemaReport"),
                 ["diagnostics"] = BoundedArray("diagnostic", 16),
                 ["artifacts"] = BoundedArray("artifact", 64),
                 ["coverage"] = Ref("coverage"),
@@ -589,6 +609,9 @@ public static class CliCommandSchemaMetadata
                 "exitCode":{"const":0}},"not":{"required":["help"]}},"then":{"required":["revisionDiff"]}},
              {"if":{"required":["fixtureReport"]},"then":{"properties":{
                 "invocation":{"properties":{"commandFamily":{"const":"definition"},"operation":{"const":"test"}}}},
+                "not":{"required":["help"]}}},
+             {"if":{"required":["envSchemaReport"]},"then":{"properties":{
+                "invocation":{"properties":{"commandFamily":{"const":"definition"},"operation":{"const":"init"}}}},
                 "not":{"required":["help"]}}},
              {"if":{"required":["schema"]},"then":{"properties":{
                 "invocation":{"properties":{"commandFamily":{"const":"schema"},"operation":{"const":"export"}}},

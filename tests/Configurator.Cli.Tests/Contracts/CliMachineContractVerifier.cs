@@ -38,6 +38,9 @@ internal static partial class CliMachineContractVerifier
             "passed", "totalCases", "passedCases", "failedCases", "expectedRefusalCases", "cases"],
         ["$.fixtureReport.cases[]"] = ["caseId", "kind", "outcome", "expectedRefusal",
             "observedDiagnosticCodes", "observedArtifactIds"],
+        ["$.envSchemaReport"] = ["dialect", "transformations"],
+        ["$.envSchemaReport.transformations[]"] = ["code", "classification", "location", "origin"],
+        ["$.envSchemaReport.transformations[].origin"] = ["documentOrdinal", "line", "column", "endColumn"],
         ["$.artifacts[]"] = ["id", "kind", "mediaType", "sensitivity", "pathIntent", "writeStatus", "installation", "verification"],
         ["$.coverage"] = ["coveredCount", "missingCount", "detailDigest"],
         ["$.readiness"] = ["state", "missingCount", "blockedCount"],
@@ -57,7 +60,8 @@ internal static partial class CliMachineContractVerifier
     private static readonly Dictionary<string, string[]> Allowed = Required.ToDictionary(
         item => item.Key, item => item.Key switch
         {
-            "$" => [.. item.Value, "authoringContractVersion", "runtimeSchemaVersion", "detail", "help", "schema", "schemaCatalog", "info", "definitionDescription", "revisionDiff", "fixtureReport", "assessment", "workflow"],
+            "$" => [.. item.Value, "authoringContractVersion", "runtimeSchemaVersion", "detail", "help", "schema", "schemaCatalog", "info", "definitionDescription", "revisionDiff", "fixtureReport", "envSchemaReport", "assessment", "workflow"],
+            "$.definitionDescription" => [.. item.Value, "tag"],
             "$.definitionDescription.fields[]" => [.. item.Value, "acquisition"],
             "$.revisionDiff.changes[]" => [.. item.Value, "detail"],
             "$.fixtureReport.cases[]" => [.. item.Value, "failureCode"],
@@ -116,6 +120,9 @@ internal static partial class CliMachineContractVerifier
             ["$.revisionDiff.changes[]"] = schema["$defs"]!["revisionChange"]!.AsObject(),
             ["$.fixtureReport"] = schema["$defs"]!["fixtureReport"]!.AsObject(),
             ["$.fixtureReport.cases[]"] = schema["$defs"]!["fixtureCase"]!.AsObject(),
+            ["$.envSchemaReport"] = schema["$defs"]!["envSchemaReport"]!.AsObject(),
+            ["$.envSchemaReport.transformations[]"] = schema["$defs"]!["envSchemaTransformation"]!.AsObject(),
+            ["$.envSchemaReport.transformations[].origin"] = schema["$defs"]!["envSchemaOrigin"]!.AsObject(),
             ["$.artifacts[]"] = schema["$defs"]!["artifact"]!.AsObject(),
             ["$.coverage"] = schema["$defs"]!["coverage"]!.AsObject(),
             ["$.readiness"] = schema["$defs"]!["readiness"]!.AsObject(),
@@ -264,6 +271,7 @@ internal static partial class CliMachineContractVerifier
             ValidateSummary(root, errors);
             ValidateAssessment(root, errors);
             ValidateWorkflow(root, errors);
+            if (root.ContainsKey("envSchemaReport")) ValidateEnvSchemaReport(root, errors);
             if (root.ContainsKey("detail")) ValidateDetail(root, errors);
             if (root.ContainsKey("help") || root["invocation"]?["operation"]?.GetValue<string>() == "help"
                 && root["exitCode"]?.GetValue<int>() == 0) ValidateHelp(root, errors);
@@ -273,6 +281,43 @@ internal static partial class CliMachineContractVerifier
             errors.Add("machine-property-type");
         }
         return errors.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    private static void ValidateEnvSchemaReport(JsonObject root, List<string> errors)
+    {
+        if (root["invocation"]?["commandFamily"]?.GetValue<string>() != "definition"
+            || root["invocation"]?["operation"]?.GetValue<string>() != "init" || root.ContainsKey("help")
+            || root["envSchemaReport"] is not JsonObject report
+            || report["dialect"]?.GetValue<string>() is not ("docker-run" or "compose")
+            || report["transformations"] is not JsonArray rows || rows.Count > 4096)
+        {
+            errors.Add("machine-env-schema-report");
+            return;
+        }
+        ValidateObject(report, "$.envSchemaReport", errors);
+        foreach (JsonNode? item in rows)
+        {
+            if (item is not JsonObject row || row["origin"] is not JsonObject origin)
+            {
+                errors.Add("machine-env-schema-transformation");
+                continue;
+            }
+            ValidateObject(row, "$.envSchemaReport.transformations[]", errors);
+            ValidateObject(origin, "$.envSchemaReport.transformations[].origin", errors);
+            string? code = row["code"]?.GetValue<string>();
+            string? location = row["location"]?.GetValue<string>();
+            if (code is not { Length: > 0 and <= 96 } || !CodePattern().IsMatch(code)
+                || location is null || location != "/header" && (!location.StartsWith("/items/", StringComparison.Ordinal)
+                    || !int.TryParse(location.AsSpan(7), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int itemOrdinal)
+                    || itemOrdinal < 1 || location[7] == '0')
+                || row["classification"]?.GetValue<string>() is not ("retained" or "converted" or "advisory" or "discarded" or "unsupported")
+                || !IsInteger(origin["documentOrdinal"], 0, 0)
+                || !IsInteger(origin["line"], 1, int.MaxValue) || !IsInteger(origin["column"], 1, int.MaxValue)
+                || !IsInteger(origin["endColumn"], 2, int.MaxValue)
+                || origin["endColumn"]!.GetValue<int>() <= origin["column"]!.GetValue<int>())
+                errors.Add("machine-env-schema-transformation");
+        }
     }
 
     private static void ValidateWorkflow(JsonObject root, List<string> errors)
@@ -396,8 +441,14 @@ internal static partial class CliMachineContractVerifier
                 || identity["properties"]?["id"]?["const"]?.GetValue<string>() != id)
             || identities.Select(identity => identity!["properties"]!["kind"]!["const"]!.GetValue<string>())
                 .Distinct(StringComparer.Ordinal).Count() != 6
-            || schema["allOf"] is not JsonArray { Count: 12 })
+            || schema["allOf"] is not JsonArray { Count: 13 })
             errors.Add("schema-discovery-operation");
+        if (schema["allOf"] is not JsonArray gates || !gates.Any(gate => JsonNode.DeepEquals(gate, JsonNode.Parse("""
+            {"if":{"required":["envSchemaReport"]},"then":{"properties":{
+                "invocation":{"properties":{"commandFamily":{"const":"definition"},"operation":{"const":"init"}}}},
+                "not":{"required":["help"]}}}
+            """))))
+            errors.Add("schema-env-schema-report-operation");
     }
 
     internal static byte[] GoodFixture()

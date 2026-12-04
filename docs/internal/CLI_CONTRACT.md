@@ -591,6 +591,17 @@ Top-level discovery replaces `definition schema`:
   using `DefinitionRevisionComparison.Compare`, emitting `revisionDiff` with
   behavioral vs. display-only counts and up to 256 value-free changes without
   guessing renames or reading answers.
+- `definition init --from-env-schema` requires explicit project metadata and
+  `--environment-dialect docker-run|compose`. Argument errors are `Usage` (64).
+  Known destination/discovery-sibling conflicts fail before the bounded source
+  read. Core admission or source conflicts are `Data` (65); an unencodable
+  complete receipt is `Io` (74). The optional `envSchemaReport` contains the
+  selected dialect and all ordered transformation records (code, original
+  class, logical location, numeric origin), independent of the inline
+  diagnostic limit. It is absent when there is no complete encodable report.
+  The normal machine serializer and receipt reserve gate publication before
+  `PrepareCreate(..., acceptIdentical: false)`; the existing ledger records
+  publication and cleanup outcomes without dropping the planned report.
 - `definition test` (`DefinitionTestSettings`, `CliDefinitionHandlers`) loads a
   bounded data-only fixture file via `ICliAuthoringFiles` and runs
   `DefinitionFixtureRunner.Run`, returning `fixtureReport` bound to

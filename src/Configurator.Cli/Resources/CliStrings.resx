@@ -21,6 +21,9 @@
   <data name="Recovery" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryGuidance" xml:space="preserve"><value>Keep the original-password file. Answer publication did not complete; inspect the destinations before retrying.</value></data>
   <data name="MoreDiagnostics" xml:space="preserve"><value>More diagnostics</value></data>
+  <data name="EnvSchemaInitHelp" xml:space="preserve"><value>Use --from-env-schema with --environment-dialect docker-run or compose. --on-unsupported defaults to fail; manual-secret permits only supported substitutions with an operator-supplied application secret.</value></data>
+  <data name="EnvSchemaReport" xml:space="preserve"><value>Environment schema report</value></data>
+  <data name="EnvSchemaReportGuidance" xml:space="preserve"><value>{0} transformations. Use --machine on the initial invocation for the complete loss report.</value></data>
   <data name="MoreDiagnosticsGuidance" xml:space="preserve"><value>Use --machine --detail diagnostics with bounded continuation.</value></data>
   <data name="Readiness" xml:space="preserve"><value>Readiness</value></data>
   <data name="State_success" xml:space="preserve"><value>Success</value></data>

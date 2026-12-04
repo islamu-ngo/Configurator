@@ -17,6 +17,7 @@ internal sealed record CliCommandResult(
     internal string? TagView { get; init; }
     internal CliMachineRevisionDiff? RevisionDiff { get; init; }
     internal CliMachineFixtureReport? FixtureReport { get; init; }
+    internal CliMachineEnvSchemaReport? EnvSchemaReport { get; init; }
     internal CliMachineAssessment? Assessment { get; init; }
     internal CliMachineWorkflow? Workflow { get; init; }
     internal string? RawTextOutput { get; init; }

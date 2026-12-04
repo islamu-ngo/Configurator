@@ -28,6 +28,7 @@
       "--draft",
       "--dry-run",
       "--environment-context",
+      "--environment-dialect",
       "--expected-detail-digest",
       "--expected-digest",
       "--expected-revision",
@@ -35,6 +36,7 @@
       "--fork-from",
       "--format",
       "--from-env-example",
+      "--from-env-schema",
       "--from-schema",
       "--generated-password-output",
       "--help",
@@ -51,6 +53,7 @@
       "--new-passphrase-file",
       "--new-passphrase-stdin",
       "--offset",
+      "--on-unsupported",
       "--output",
       "--passphrase-file",
       "--passphrase-stdin",
@@ -399,13 +402,16 @@
             "options": [
               "--accept-bounded-semantics",
               "--application-version",
+              "--environment-dialect",
               "--fork-from",
               "--format",
               "--from-env-example",
+              "--from-env-schema",
               "--from-schema",
               "--help",
               "--machine",
               "--name",
+              "--on-unsupported",
               "--output",
               "--project-id",
               "--root",
@@ -550,11 +556,13 @@
           "--definition",
           "--detail",
           "--dry-run",
+          "--environment-dialect",
           "--expected-detail-digest",
           "--fixtures",
           "--fork-from",
           "--format",
           "--from-env-example",
+          "--from-env-schema",
           "--from-schema",
           "--help",
           "--id-map",
@@ -562,6 +570,7 @@
           "--machine",
           "--name",
           "--offset",
+          "--on-unsupported",
           "--output",
           "--project-id",
           "--quality",
@@ -992,6 +1001,9 @@
     },
     "fixtureReport": {
       "$ref": "#/$defs/fixtureReport"
+    },
+    "envSchemaReport": {
+      "$ref": "#/$defs/envSchemaReport"
     },
     "diagnostics": {
       "type": "array",
@@ -2397,6 +2409,97 @@
         }
       }
     },
+    "envSchemaReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dialect",
+        "transformations"
+      ],
+      "properties": {
+        "dialect": {
+          "enum": [
+            "docker-run",
+            "compose"
+          ]
+        },
+        "transformations": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/envSchemaTransformation"
+          }
+        }
+      }
+    },
+    "envSchemaTransformation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "classification",
+        "location",
+        "origin"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]\u002B)*$"
+        },
+        "classification": {
+          "enum": [
+            "retained",
+            "converted",
+            "advisory",
+            "discarded",
+            "unsupported"
+          ]
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 17,
+          "pattern": "^/(?:header|items/[1-9][0-9]{0,9})$"
+        },
+        "origin": {
+          "$ref": "#/$defs/envSchemaOrigin"
+        }
+      }
+    },
+    "envSchemaOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentOrdinal",
+        "line",
+        "column",
+        "endColumn"
+      ],
+      "properties": {
+        "documentOrdinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 0
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2147483647
+        }
+      }
+    },
     "coverage": {
       "type": "object",
       "additionalProperties": false,
@@ -3234,6 +3337,32 @@
               },
               "operation": {
                 "const": "test"
+              }
+            }
+          }
+        },
+        "not": {
+          "required": [
+            "help"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "envSchemaReport"
+        ]
+      },
+      "then": {
+        "properties": {
+          "invocation": {
+            "properties": {
+              "commandFamily": {
+                "const": "definition"
+              },
+              "operation": {
+                "const": "init"
               }
             }
           }

@@ -59,6 +59,9 @@
   <data name="State_unrecognized_input" xml:space="preserve"><value>مدخل غير معروف</value></data>
   <data name="State_structural_output_change" xml:space="preserve"><value>تغيير في بنية المخرجات</value></data>
   <data name="State_context_derived_value" xml:space="preserve"><value>قيمة مشتقة من السياق</value></data>
+  <data name="EnvSchemaInitHelp" xml:space="preserve"><value>استخدم --from-env-schema مع --environment-dialect لتحديد docker-run أو compose. الإعداد الافتراضي للخيار --on-unsupported هو fail؛ ولا يسمح manual-secret إلا بالاستبدالات المدعومة بسرّ التطبيق الذي يدخله المشغّل.</value></data>
+  <data name="EnvSchemaReport" xml:space="preserve"><value>تقرير مخطط البيئة</value></data>
+  <data name="EnvSchemaReportGuidance" xml:space="preserve"><value>عدد التحويلات: {0}. استخدم --machine مع الأمر الأول للحصول على تقرير الفقد الكامل.</value></data>
   <data name="OutputReach_never" xml:space="preserve"><value>للإعداد فقط</value></data>
   <data name="OutputReach_conditional" xml:space="preserve"><value>يُكتب بشروط</value></data>
   <data name="OutputReach_always" xml:space="preserve"><value>يُكتب عند إدخاله</value></data>

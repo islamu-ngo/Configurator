@@ -141,6 +141,7 @@ internal sealed class CliOutcomeLedger
             Artifacts = _planned.Artifacts,
             Cleanup = _planned.Cleanup,
             DefinitionDigest = _planned.DefinitionDigest,
+            EnvSchemaReport = _planned.EnvSchemaReport,
             Coverage = _planned.Coverage,
             Readiness = _planned.Readiness,
             Preparation = _planned.Preparation

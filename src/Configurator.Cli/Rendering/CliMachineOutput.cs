@@ -57,7 +57,9 @@ internal static class CliMachineOutput
             RevisionDiff = family == "definition" && operation == "diff" && result.Exit == CliExitCode.Success && result.Help is null
                 ? result.RevisionDiff : null,
             FixtureReport = family == "definition" && operation == "test" && result.Help is null
-                ? result.FixtureReport : null
+                ? result.FixtureReport : null,
+            EnvSchemaReport = family == "definition" && operation == "init" && result.Help is null
+                ? result.EnvSchemaReport : null
         };
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(envelope, CliJsonContext.Default.CliMachineEnvelope);
         if (body.Length + 1 > maximumOutputBytes) throw new IOException("output-bound");

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
+using Configurator.Core.Dotenv;
 
 namespace Configurator.Cli;
 
@@ -402,6 +403,9 @@ internal static class CliDefinitionHandlers
         string root = command.Root ?? ".";
         ICliAuthoringFiles files = invocation.Io.AuthoringFiles;
         int maximumBytes = invocation.Io.MaximumBytes;
+        if (command.FromEnvSchema is { } envSchema)
+            return await InitializeEnvironmentAsync(command, invocation, ledger, envSchema, root, cancellationToken)
+                .ConfigureAwait(false);
         if (command.ForkFrom is not null)
         {
             if (command.Output is null || command.FromSchema is not null || command.FromEnvExample is not null)
@@ -478,6 +482,91 @@ internal static class CliDefinitionHandlers
         ledger.Plan(invocation, command, result);
         using ICliPublicFilePreparation preparedSource = files.PrepareCreate(output, bytes, maximumBytes, false);
         return await PublishAsync([preparedSource], result, ledger, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<CliCommandResult> InitializeEnvironmentAsync(CliCommand command, CliInvocation invocation,
+        CliOutcomeLedger ledger, string sourcePath, string root, CancellationToken cancellationToken)
+    {
+        ICliAuthoringFiles files = invocation.Io.AuthoringFiles;
+        int maximumBytes = invocation.Io.MaximumBytes;
+        bool yaml = command.Format == "yaml" || command.Format is null && (command.Output is null || IsYaml(command.Output));
+        string destination = command.Output ?? Path.Combine(root, yaml ? "configurator.yaml" : "configurator.json");
+        RejectSourceDestination(sourcePath, destination, false);
+        if (await files.ExistsAsync(destination, cancellationToken).ConfigureAwait(false))
+            throw new DefinitionFileException("definition-output-conflict");
+
+        string fullDestination = Path.GetFullPath(destination);
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (SourceNames.Any(name => name.Equals(Path.GetFileName(fullDestination), comparison)))
+        {
+            string directory = Path.GetDirectoryName(fullDestination)!;
+            foreach (string name in SourceNames)
+            {
+                string sibling = Path.Combine(directory, name);
+                if (sibling.Equals(fullDestination, comparison)) continue;
+                RejectSourceDestination(sourcePath, sibling, false);
+                if (await files.ExistsAsync(sibling, cancellationToken).ConfigureAwait(false))
+                    throw new DefinitionFileException("definition-output-conflict");
+            }
+        }
+
+        using CliInputBuffer input = await files.ReadAsync(sourcePath, maximumBytes, cancellationToken).ConfigureAwait(false);
+        string dialect = command.EnvironmentDialect!;
+        EnvSchemaImportResult imported = EnvSchemaReader.Import(input.Bytes,
+            new(dialect == "compose" ? EnvironmentDestinationDialect.Compose : EnvironmentDestinationDialect.DockerRun,
+                command.OnUnsupported == "manual-secret" ? EnvSchemaUnsupportedPolicy.ManualSecret : EnvSchemaUnsupportedPolicy.Fail,
+                EnvSchemaMetadata.Direct),
+            cancellationToken);
+        if (imported.LocatedTransformations.Length > 4096
+            || imported.Diagnostics.Any(diagnostic => diagnostic.Code == "env-schema-limit"))
+            return CliResults.Failure(CliExitCode.Data, "env-schema-limit", "/env-schema");
+        var report = new CliMachineEnvSchemaReport(dialect, Array.AsReadOnly(imported.LocatedTransformations.Select(row =>
+            new CliMachineEnvSchemaTransformation(row.Entry.Code, row.Entry.Classification,
+                row.Position.ItemOrdinal == 0 ? "/header" : FormattableString.Invariant($"/items/{row.Position.ItemOrdinal}"),
+                new(row.Position.DocumentOrdinal, row.Position.Line, row.Position.Column,
+                    Math.Max(row.Position.Column + 1, row.Position.EndColumn)))).ToArray()));
+        if (imported.Candidate is not { } candidate)
+        {
+            CliCommandResult refusal = CliResults.Failure(CliExitCode.Data, "definition-env-schema-refused", "/env-schema")
+                with
+                {
+                    EnvSchemaReport = report,
+                    Preparation = "incomplete",
+                    Diagnostics = imported.Diagnostics.Select(item => new CliMachineDiagnostic(item.Code, "/env-schema", "error")
+                    {
+                        Line = item.Position.Line,
+                        Column = item.Position.Column
+                    }).ToArray()
+                };
+            try { _ = CliMachineOutput.Serialize(command, refusal, invocation.Io.MaximumOutputBytes); }
+            catch (IOException) { return ReportDoesNotFit(); }
+            return refusal;
+        }
+
+        JsonObject source = new()
+        {
+            ["$schema"] = DefinitionAuthoringCodec.SchemaId,
+            ["identity"] = new JsonObject { ["familyId"] = Guid.NewGuid().ToString("D"), ["revision"] = 1 },
+            ["project"] = new JsonObject { ["id"] = command.ProjectId, ["name"] = command.ProjectName },
+            ["applicationVersions"] = new JsonArray(command.ApplicationVersion),
+            ["configuration"] = JsonNode.Parse(candidate.Configuration.GetRawText()),
+            ["outputs"] = JsonNode.Parse(candidate.Outputs.GetRawText())
+        };
+        byte[] bytes = Serialize(source, yaml, cancellationToken);
+        if (bytes.Length > maximumBytes)
+            throw new DefinitionFileException("definition-source-bound");
+        Definition compiled = DefinitionAuthoringCompiler.Compile(Parse(bytes, yaml, cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        CliCommandResult result = Receipt("authoring-source", yaml, bytes, "not-attempted", compiled.Digest.Value)
+            with { EnvSchemaReport = report };
+        // The planner sizes the complete report with the operational receipt reserve. The report is not inline diagnostics.
+        try { ledger.Plan(invocation, command, result); }
+        catch (IOException) { return ReportDoesNotFit(); }
+        using ICliPublicFilePreparation prepared = files.PrepareCreate(destination, bytes, maximumBytes, false);
+        return await PublishAsync([prepared], result, ledger, cancellationToken).ConfigureAwait(false);
+
+        static CliCommandResult ReportDoesNotFit() =>
+            CliResults.Failure(CliExitCode.Io, "definition-env-schema-report-bound", "/env-schema");
     }
 
     private static CliMachineDiagnostic TransformationDiagnostic(DefinitionSchemaTransformation transformation)

@@ -354,7 +354,7 @@ The CLI uses strict, case-sensitive option parsing:
 | `artifact bundle-check` | `--definition`, repeated `--artifact`, `--input` | `--input-revision` | Validate multi-artifact bundle readiness |
 | `artifact bundle-create` | `--definition`, repeated `--artifact`, `--input`, `--output` | `--input-revision`, `--dry-run`, `--draft` | Create all bundle artifacts in the target directory (with optional `--draft` for secret-deferred incomplete bundles) |
 | `doctor` | *(none)* | `--require` | Check host capabilities and schema status; fail closed when a required capability (e.g. `protected-write`) is unavailable |
-| `definition init` | `--project-id`, `--name`, `--application-version` (unless forking) | `--root`, `--output`, `--format`, `--fork-from`, `--from-env-example`, `--from-schema`, `--accept-bounded-semantics` | Initialize a source, or fork to a new family with explicit output |
+| `definition init` | `--project-id`, `--name`, `--application-version` (unless forking); `--environment-dialect` for `--from-env-schema` | `--root`, `--output`, `--format`, `--fork-from`, `--from-env-example`, `--from-schema`, `--from-env-schema`, `--on-unsupported`, `--accept-bounded-semantics` | Initialize a source, or fork to a new family with explicit output |
 | `definition check` | *(none)* | `--source`, `--root`, `--against` | Verify maintainer source syntax and canonical hash |
 | `definition lint` | *(none)* | `--source`, `--root`, `--against`, `--quality`, `--strict`, `--detail`, `--offset`, `--limit`, `--expected-detail-digest` | Admit source and report bounded authoring warnings without publication |
 | `definition inspect` | *(none)* | `--source`, `--root`, `--offset`, `--limit`, `--expected-detail-digest` | Inspect public output options, next actions and suggested-value links without reading answers or writing files |
@@ -677,6 +677,49 @@ islamu-configurator definition revise \
   --output candidates/configurator.next.yaml \
   --machine
 ```
+
+### Scaffold a Definition from a Static Environment Schema
+
+Use an explicitly selected local `.env.schema` and choose `docker-run` or
+`compose`; the source is a declaration, not an answers file. Use only one
+source option: `--from-env-schema`, `--from-env-example`, `--from-schema`, or
+`--fork-from`. By default (`--on-unsupported fail`), unsupported semantics
+refuse the import. `--on-unsupported manual-secret` permits only supported
+substitutions with an uninitialized application secret that an operator supplies
+later. Neither mode runs plugins, looks up secrets, or imports environment values.
+
+Run this example in a fresh directory. It uses public synthetic data, assumes a
+host that supports protected writes for `artifact create`, and never runs Docker
+or Compose. `definition describe` shows the generated artifact ID `out-.env`.
+
+```bash
+printf '# @public\nBULLETIN_LABEL=review-only\n' > bulletin.env.schema
+printf '%s\n' '{"answerContractVersion":"0.0.1","values":{"BULLETIN_LABEL":"Budget $5"},"omitted":[]}' > answers.json
+
+for dialect in docker-run compose; do
+  case "$dialect" in docker-run) format=yaml ;; compose) format=json ;; esac
+  source="$dialect.$format"
+  islamu-configurator definition init --from-env-schema bulletin.env.schema \
+    --project-id bulletin --name Bulletin --application-version 1.0 \
+    --environment-dialect "$dialect" --output "$source" --machine > "$dialect.receipt"
+  islamu-configurator definition check --source "$source" --machine
+  islamu-configurator definition build --source "$source" --output "$dialect.runtime.json" --machine
+  islamu-configurator definition describe --source "$source" --machine
+  islamu-configurator artifact create --definition "$dialect.runtime.json" \
+    --artifact out-.env --input answers.json --output "$dialect.env" --machine
+done
+```
+
+The prepared files each end with LF: `BULLETIN_LABEL=Budget $5` for Docker Run
+and `BULLETIN_LABEL="Budget $$5"` for Compose. The schema literal `review-only`
+is not an answer; explicit project metadata does not authorize importing
+source comments or defaults. Review `envSchemaReport.transformations` in each init
+receipt: a `discarded` row records the omitted source literal, with a logical
+location and numeric source origin rather than the literal or file path. The
+five original classifications are `retained`, `converted`, `advisory`,
+`discarded`, and `unsupported`. This report is complete, not an inline
+diagnostic preview. If it cannot fit, init fails without creating the source.
+Scaffolding and preparation do not establish target acceptance.
 
 ### System Doctor
 
