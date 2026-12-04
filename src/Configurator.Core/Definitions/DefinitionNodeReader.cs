@@ -378,8 +378,12 @@ internal static class DefinitionNodeReader
                 foreach (JsonElement child in value.EnumerateArray()) ChargeKeywords(child, level + 1);
             else if (value.ValueKind == JsonValueKind.String) budget.Scalar(value.GetString()!);
         }
-        if (schema.TryGetProperty("format", out _) && nodeType != DefinitionNodeType.Text)
-            throw new DefinitionException("constraint-context");
+        if (schema.TryGetProperty("format", out JsonElement format))
+        {
+            if (nodeType != DefinitionNodeType.Text) throw new DefinitionException("constraint-context");
+            if (DefinitionFormatValidator.RequiredCapability(format.GetString()!) is { } capability)
+                capabilities.Add(capability);
+        }
         if (schema.TryGetProperty("enum", out var choices))
         {
             if (nodeType is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence || choices.GetArrayLength() is < 1 or > 256)
