@@ -115,6 +115,19 @@ distribute the compiled definition with your release, through a browser host,
 or on local media. GitHub and the optional Definition Store are distribution
 choices, not requirements for local configuration.
 
+You can also open a supported local `.env.schema` directly in the CLI,
+Desktop, Terminal or Browser with an explicit dotenv dialect. This creates a
+transient preparation workspace, without a published definition identity or
+retained profile. Maintainers can instead scaffold a reviewed definition or
+compile declared project fragments into one distributable definition. See the
+[CLI workflows](docs/public/cli.md) and
+[mixed-format project example](examples/env-schema-profile/mixed-project/README.md).
+
+The [Definition Store](docs/public/definition-store.md) keeps one source per
+distinct software schema. Unreleased Event has one editable `v0.1` source;
+released schemas stay digest-pinned, with explicit aliases for later software
+versions whose schema is unchanged.
+
 One definition can serve the CLI, TUI, Desktop and Browser. It describes
 configuration requirements without running scripts or plugins. Definition
 revisions identify changes, and each open workspace retains the exact revision
@@ -140,7 +153,7 @@ Available presentation features follow the supported definition format. A publis
 
 The current configuration experience includes continuous Browser Compact editing,
 Guided steps, native Desktop task entry, and keyboard-driven Terminal workflows.
-See the [qualification status](docs/internal/STATUS.md#configuration-experience-qualification-2026-11-15)
+See the [qualification status](docs/internal/STATUS.md#configuration-experience-qualification-2026-11-16)
 for executed package and host checks and the remaining performance and
 assistive-technology evidence gates.
 
@@ -432,6 +445,8 @@ We appreciate these generally available public-repository tools. They are not pr
 - [ISLAMU Configurator][github-repo-link]: Universal, Offline-first Software Configuration Assistant.
 - [I-VSD][ivsd-github-repo-link]: Islamic Value Sensitive Design: A Framework for Provider-Mediated Software Solutions
 - [SecretKit][secretkit-repo-link]: Unified secret management SDK for .NET
+- [ISLAMU Control Plane][control-plane-repo-link]: Open-source operator platform and fleet orchestrator for the ISLAMU self-hosted software family (in development).
+- [ISLAMU PaaSKit][paaskit-repo-link]: PaaS adapter library for ISLAMU Control Plane (in development).
 
 ## 🙏 Acknowledgement
 
@@ -474,7 +489,7 @@ ISLAMU will not offer its open-source software as a hosted SaaS. Instead, sustai
 
 - **Fundraising & Grants:** Crowdfunding campaigns, foundation grants, and public-interest funding for open-source digital infrastructure
 - **Sponsorships:** Ranked sponsorship tiers — sponsors receive recognition and visibility; every euro goes back into the non-profit
-- **Official Partnerships & Fleet Tooling:** Organizations that want to offer ISLAMU software as a hosted service can become **Official ISLAMU Partners**. Partners are vetted, listed on the ISLAMU website, and actively recommended and marketed by ISLAMU. Official Partners receive access to **ISLAMU Event Control Plane** (our standalone fleet orchestrator that bridges multiple ISLAMU Event instances with PaaS engines like Coolify for automated provisioning, SLA management, and backups). ISLAMU does not compete with its partners by running a commercial SaaS; we empower our partners with tooling and referrals
+- **Official Partnerships:** Organizations that want to offer ISLAMU software as a hosted service can become **Official ISLAMU Partners**. Partners are vetted, listed on the ISLAMU website, and actively recommended and marketed by ISLAMU. ISLAMU does not compete with its partners by running a commercial SaaS; we empower our partners with tooling and referrals
 - **Consultation & Support** — professional consulting around ISLAMU software deployment, customization, and integration
 
 If you are a company or institution that wants to support this work, reach out at [contact@openislamu.org][contact-email] or start a conversation in our [Discord][discord-link].
@@ -579,6 +594,8 @@ Terminal.Gui uses the official pinned package, with dependency locks and retaine
 [ivsd-github-repo-link]: https://github.com/islamu-ngo/Islamic-Value-Sensitive-Design
 [event-repo-link]: https://github.com/islamu-ngo/Event
 [secretkit-repo-link]: https://github.com/islamu-ngo/SecretKit
+[control-plane-repo-link]: https://github.com/islamu-ngo/Event-Control-Plane
+[paaskit-repo-link]: https://github.com/islamu-ngo/PaaSKit
 
 [avalonia-link]: https://avaloniaui.net/
 [terminal-gui-link]: https://github.com/gui-cs/Terminal.Gui

@@ -197,14 +197,14 @@ The recorded PostgreSQL Runtime denial stops fresh AT Protocol signup and config
 
 - Active Configurator workspace: `/home/amir/ISLAMU/Github/Configurator` (branch `main`, `HEAD 0a8eaa3`, `.githooks` active, `.NET SDK 10.0.404` active; prior `2026-12-01` Desktop dirty overlap settled; active Phase `1` Core/Test working-tree files preserved untouched by this revalidation).
 - Companion Event repository: `/home/amir/ISLAMU/Github/Event` (branch `develop`, `HEAD 54c4af457b`, clean working tree, `.githooks` active, `.NET SDK 10.0.404` active).
-- Active workstream triad: `dev/active/event-configuration-and-schema-redesign/event-configuration-and-schema-redesign-{plan,context,tasks}.md` (CTO-refined triad `r2`, aligned on `2026-12-02`).
+- Local workstream archive: `dev/zarchive/event-configuration-and-schema-redesign/`. The `r2` triad was aligned on `2026-12-02` at its original `dev/active/` location; moving the working records does not renew that alignment.
 
 ## Planning Handoff
 - **Settlement addendum review:** `event-config-schema-ivsd-r2-settlement-draft`, `draft` / `advisory`. `IVSD-F006/M006` map to plan scenarios `S4A-S1`–`S4A-S3` and the design-only `DESIGN-4A-S` ledger item. Approval of the protected-operation map, physical owner, or permissions is not implied. Refresh this review on changes to caller authority, output disclosure, transaction ownership, or retention purpose. The main r2 assessment remains scoped to its original plan.
   - **Reviewed draft SHA-256:** plan `1906d9c0077482384ef3971db0abe25043cb9a49b85962af20a2855b95b23b6d`; task ledger `63a38f0997c1f4cb5370478b56ed9bf5c8bca90a05449beed6881947d61b9cb8`. Later execution-only receipts do not expand the reviewed design.
 - Workstream: event-configuration-and-schema-redesign
 - Status: stale
-- Reviewed input: `dev/active/event-configuration-and-schema-redesign/event-configuration-and-schema-redesign-plan.md` (CTO-refined triad revision 2, `2026-12-02`)
+- Reviewed input at the time: `dev/active/event-configuration-and-schema-redesign/event-configuration-and-schema-redesign-plan.md` (CTO-refined triad revision 2, `2026-12-02`). This is a historical evidence locator, not the current archive path.
 - Findings and mitigations: `IVSD-F001` -> `IVSD-M001`, `IVSD-F002` -> `IVSD-M002`, `IVSD-F003` -> `IVSD-M003`, `IVSD-F004` -> `IVSD-M004`, `IVSD-F005` -> `IVSD-M005`
 - Required plan mappings:
   - `IVSD-F001/M001` -> Scenarios `3.1`, `3.5`; Tasks `1.1`, `4A.1`–`4A.3`, `4B.1`–`4B.3`, `6.2`
@@ -221,15 +221,17 @@ The recorded PostgreSQL Runtime denial stops fresh AT Protocol signup and config
   Do not infer publication or target acceptance from a local receipt. The
   `IVSD-F006/M006` design-only settlement boundary is unchanged.
 - **Pending exact-input review (2026-12-04):** The operator selected scoped
-  export. The current Phase 6 plan SHA-256 is
+  export. The Phase 6 plan SHA-256 before archival was
   `9836260716c2426887f9ca04c8851a094c8834740de53437405461fa0b37a321` and the
-  task ledger SHA-256 is
+  task ledger SHA-256 was
   `dd4b57480e137da21e79753b7b35c4cd4d0d89a872076c6dd24add022cb45774`.
   The selected `v0.1` definition digest is
   `3007d03cd065040cd5734d354f810b13e7554b190b2b692716513ded223b22ac`.
   The Release parity and wire checks and the synthetic Compose recipient check
   are available for this review. These hashes identify pending inputs, not an
-  aligned assessment or evidence of live database authorization.
+  aligned assessment or evidence of live database authorization. The closeout
+  report under `dev/report/` distinguishes these pre-archive hashes from the
+  archived working records; the report remains stale.
 - Escalations required before: Git history operations (explicit user commit authorization + Rule-8 literal staging); release (completed Phase `1`–`6` automated verification, published browser/desktop qualification, manual screen-reader AT check, native Arabic editorial review, live Event container smoke tests)
 - Refresh triggers: Any change to Event's authentication mutual-exclusivity rules, dual-host startup validation, PostgreSQL provider contract or internal `Google*` retirement guards, Configurator's data-only/no-regex/fail-closed-draft boundary, secret sensitivity or RFC 7517/7638 policy, Store release immutability, third-party dependencies, or cross-repo ownership boundaries.
 

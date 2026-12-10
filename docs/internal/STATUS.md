@@ -16,6 +16,9 @@ Use the [knowledge map](KNOWLEDGE_MAP.md) for document lifecycle and the
 
 ## Ecosystem dogfooding, canonical CLI, Grafana proof & Browser 4x Track A (2026-11-24)
 
+The Event revision and numbered Store snapshot paths in this historical section
+were superseded by the software-version Store migration described below.
+
 Phases 1–6 of `ecosystem-dogfooding-cli-and-perf` (verified locally on `2026-11-24`; git commits pending explicit authorization) delivered:
 
 - **Browser `4x` Track A Closure:** Single-pass cooperative `DefinitionPreparationSession`, `ZeroingByteBufferWriter`, admission-time precomputed `DefinitionNode.{RequiredSet,HasOptionalDescendant}`, and two-phase `ConfigurationReview` effects hydration closed all Track A `4x` latency breaches on rebuilt hardened container `sha256:6f56bbed3df0006fb0183567e4669c29fb968b89112cd2f7ea1d9db6305a5a53` (`payloadDigest` `59eb19ae44c0f85a92bf5be3dc9f3596a218c0f2e5871e08e6908aa10272c91f`): `MeasureInteractiveWork.cs` exited `0` (`56/56` cohorts) and `QF01` passed `8/8` (`passed: true`; see [Browser v1 qualification Section 7](releases/browser-v1-qualification.md#7-track-a-4x-performance-tail-closure-addendum-2026-11-24)).
@@ -25,6 +28,31 @@ Phases 1–6 of `ecosystem-dogfooding-cli-and-perf` (verified locally on `2026-1
 - **Accepted Architecture Decision:** [Configuration experience and answer authority](adr/ADR-configuration-experience-and-answer-authority.md) promoted to `Accepted`; durable findings recorded in [`dev/_journal/domains/configuration-experiences.md`](../../dev/_journal/domains/configuration-experiences.md).
 
 **Remaining open gates (unchanged boundaries):** Browser Track B external human/hardware gates (physical screen-reader/braille `en`/`ar`, manual `200%`/`400%` browser zoom, physical macOS/iOS Safari, live Coolify HTTPS edge), non-Linux protected-save writers (`win-x64`, `osx-arm64`), independent cryptographic signing authority, and quarantined release-engineering baseline (`TrustedVerifierPackagingTests` / `ReleaseCandidateVerificationTests`).
+
+## Static environment-schema interoperability closeout (2026-12-04)
+
+Implemented bounded static environment-schema import, reviewed CLI scaffolding,
+declared native project compilation, and transient local preparation across CLI,
+Desktop, Terminal and Browser. Preparation semantics use `PreparationDefinition`;
+registry admission, retained profiles and publication still require a distributable
+`Definition`. See the [CLI contract](CLI_CONTRACT.md),
+[preparation ownership](PRESENTATION_STATE.md) and
+[native source capture](PROTECTED_ARTIFACTS.md).
+
+The Store now selects exact software versions and keeps one source per distinct
+schema, including one editable unreleased Event `v0.1` source. Released payloads
+remain digest-pinned. Project delivery receipts bind declared source files
+independently from canonical runtime identity. See the
+[Store contract](DEFINITION_STORE.md) and [public guide](../public/definition-store.md).
+
+The completed [execution ledger](../../dev/zarchive/env-schema-interoperability/env-schema-interoperability-tasks.md)
+and [evidence record](../../dev/zarchive/env-schema-interoperability/env-schema-interoperability-context.md)
+are archived. Recorded verification includes affected owner suites, native schema
+and ratchet checks, Linux native workflows, Chromium custody checks and a
+solution-wide Release build. These are revision-specific results, not a fresh
+qualification of every later change. OS chooser navigation, independent assistive
+technology, cross-engine qualification, hosted delivery, production signing and
+target startup remain outside those results. No release or outreach is implied.
 
 ## Desktop SukiUI development verification (2026-11-29)
 
