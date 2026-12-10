@@ -43,12 +43,12 @@ src/Configurator.Core/Portability/*
 src/Configurator.Core/Secrets/*
 !src/Configurator.Core/Definitions/
 src/Configurator.Core/Definitions/*
-!src/Configurator.Core/Definitions/Validation/
-src/Configurator.Core/Definitions/Validation/*
 !src/Configurator.Core/Profiles/
 src/Configurator.Core/Profiles/*
 !src/Configurator.Core/Definitions/Authoring/
 src/Configurator.Core/Definitions/Authoring/*
+!src/Configurator.Core/Definitions/Validation/
+src/Configurator.Core/Definitions/Validation/*
 !src/Configurator.Cli/Commands/
 src/Configurator.Cli/Commands/*
 !src/Configurator.Cli/Commands/Artifacts/
@@ -181,6 +181,7 @@ src/Configurator.Browser/wwwroot/vendor/*
 eng/**
 !eng/configurator/
 eng/configurator/**
+!eng/configurator/Configurator.Browser.Build.targets
 !eng/configurator/Configurator.BuildCapture/
 eng/configurator/Configurator.BuildCapture/**
 !eng/configurator/Configurator.BuildCapture/*.cs
@@ -217,6 +218,8 @@ eng/configurator/dependency-notices/bouncycastle.cryptography/2.7.0/*
 !eng/configurator/GenerateConfiguratorRatchets.cs
 !eng/configurator/BuildDefinitionStore.cs
 !eng/configurator/BuildBrowserEditor.cs
+!eng/configurator/BuildBrowserDiscovery.cs
+!eng/configurator/browser-discovery.json
 !eng/configurator/editor/package.json
 !eng/configurator/editor/package-lock.json
 !eng/configurator/editor/editor-entry.js
@@ -234,6 +237,9 @@ eng/configurator/dependency-notices/bouncycastle.cryptography/2.7.0/*
 # The editor verifier binds its reviewed public dependency record by digest.
 !docs/
 docs/**
+!docs/public/
+docs/public/**
+!docs/public/agent-discovery.md
 !docs/internal/
 docs/internal/**
 !docs/internal/legal/
@@ -242,6 +248,19 @@ docs/internal/legal/**
 docs/internal/legal/dependencies/**
 !docs/internal/legal/dependencies/codemirror.md
 !docs/internal/legal/dependencies/encrypted-local-profiles.md
+
+# Public inputs named in eng/configurator/browser-discovery.json.
+!skills/
+skills/**
+!skills/configurator-cli/
+!skills/configurator-cli/SKILL.md
+!skills/configurator-integrate/
+!skills/configurator-integrate/SKILL.md
+!skills/configurator-integrate/resources/
+!skills/configurator-integrate/resources/authoring.md
+!skills/configurator-integrate/resources/schema-import.md
+!skills/configurator-integrate/resources/secrets.md
+!skills/configurator-integrate/resources/store-contribution.md
 
 !schemas/
 schemas/**

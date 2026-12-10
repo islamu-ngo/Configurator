@@ -89,10 +89,36 @@ files.Add("llms.txt", Encoding.UTF8.GetBytes("# Configurator\n\n"
     + $"## Skill discovery\n\n- [Agent Skills discovery index]({discovery}index.json)\n"));
 
 foreach ((string relative, byte[] bytes) in files)
+    WriteOutput(relative, bytes);
+WriteOutput(".discovery-files", Encoding.UTF8.GetBytes(string.Join('\n', files.Keys.Order(StringComparer.Ordinal)) + "\n"));
+
+void WriteOutput(string relative, byte[] bytes)
 {
-    string path = Path.Combine(output, relative);
-    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-    File.WriteAllBytes(path, bytes);
+    string[] segments = relative.Split('/');
+    var directory = new DirectoryInfo(output);
+    RequireUnlinked(directory);
+    foreach (string segment in segments.AsSpan(0, segments.Length - 1))
+    {
+        directory = new DirectoryInfo(Path.Combine(directory.FullName, segment));
+        RequireUnlinked(directory);
+    }
+
+    var existing = new FileInfo(Path.Combine(directory.FullName, segments[^1]));
+    RequireUnlinked(existing);
+    string path = existing.FullName;
+    if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
+        return;
+    directory.Create();
+    // Replace the directory entry rather than writing through a retained hard link.
+    File.Delete(path);
+    using FileStream stream = File.Open(path, FileMode.CreateNew, FileAccess.Write);
+    stream.Write(bytes);
+}
+
+static void RequireUnlinked(FileSystemInfo item)
+{
+    if (item.LinkTarget is not null || item.Exists && (item.Attributes & FileAttributes.ReparsePoint) != 0)
+        throw new InvalidDataException("Discovery outputs cannot be links.");
 }
 
 byte[] ReadMarkdown(string path)

@@ -115,9 +115,13 @@ operator paths are listed in the [public guide](../public/packaging.md).
 `eng/configurator/browser-discovery.json` is the Browser discovery input list.
 `BuildBrowserDiscovery.cs` stages `llms.txt`, `.well-known/agent-skills/index.json`,
 the offline guide and skill text, and a deterministic integration ZIP under the
-Browser intermediate directory. The Browser SDK includes the staged files in
-its regular static asset inventory; the Host grants no new directory-wide
-serving rule. The ZIP contains root `SKILL.md` and the declared relative
+Browser intermediate directory. The generator validates the inputs on every
+run and leaves byte-identical staged files untouched. The Browser SDK registers
+only the generator's current file list, not the contents of the staging
+directory, so a retired staged file cannot reenter the package. Captured builds
+start from clean discovery staging. The inventory is build metadata, not a
+public asset, and the Host grants no new directory-wide serving rule. The ZIP
+contains root `SKILL.md` and the declared relative
 resources, in ordinal order with fixed metadata. SHA-256 binds the actual
 Markdown or ZIP bytes, not a source path or a checkout identity. Update the
 manifest and links together when the public closure changes, then republish to

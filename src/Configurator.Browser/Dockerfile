@@ -17,6 +17,7 @@ RUN apt-get update \
 # Restore the Browser graph before copying source so ordinary edits reuse this layer.
 COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", "NuGet.Config", "Configurator.slnx", "./"]
 RUN dotnet workload install wasm-tools
+COPY ["eng/configurator/Configurator.Browser.Build.targets", "eng/configurator/"]
 COPY ["src/Configurator.Core/Configurator.Core.csproj", "src/Configurator.Core/packages.lock.json", "src/Configurator.Core/"]
 COPY ["src/Configurator.Presentation/Configurator.Presentation.csproj", "src/Configurator.Presentation/packages.lock.json", "src/Configurator.Presentation/"]
 COPY ["src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj", "src/Configurator.Browser.Worker/packages.lock.json", "src/Configurator.Browser.Worker/"]
