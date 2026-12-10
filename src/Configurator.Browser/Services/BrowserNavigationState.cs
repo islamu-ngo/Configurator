@@ -75,7 +75,7 @@ public sealed class BrowserNavigationState
     {
         if (!string.IsNullOrWhiteSpace(_shellLocale))
         {
-            bool rtl = string.Equals(_shellLocale, "ar", StringComparison.OrdinalIgnoreCase)
+            bool rtl = string.Equals(a: _shellLocale, b: "ar", StringComparison.OrdinalIgnoreCase)
                 || _shellLocale.StartsWith("ar-", StringComparison.OrdinalIgnoreCase);
             return (_shellLocale, rtl ? "rtl" : "ltr");
         }
@@ -85,7 +85,7 @@ public sealed class BrowserNavigationState
 
     public void Release(object owner, long lease)
     {
-        if (!ReferenceEquals(owner, _owner) || lease != _generation) return;
+        if (!ReferenceEquals(objA: owner, objB: _owner) || lease != _generation) return;
         _generation++;
         ++_workGeneration;
         _owner = null;
@@ -161,14 +161,14 @@ public sealed class BrowserNavigationState
     /// <summary>Notifies chrome only for an actual locale change in the current workspace lease.</summary>
     public void RefreshCulture(object owner, long lease)
     {
-        if (!ReferenceEquals(owner, _owner) || lease != _generation) return;
+        if (!ReferenceEquals(objA: owner, objB: _owner) || lease != _generation) return;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Refreshes only the loss guard; editing does not rerender workspace chrome or recreate its body.</summary>
     public void RefreshWork(object owner, long lease)
     {
-        if (!ReferenceEquals(owner, _owner) || lease != _generation) return;
+        if (!ReferenceEquals(objA: owner, objB: _owner) || lease != _generation) return;
         ++_workGeneration;
         WorkChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -180,7 +180,7 @@ public sealed class BrowserNavigationState
         object owner = _owner;
         long generation = _generation;
         if (owner is IBrowserPendingChanges pending && !await pending.ResolvePendingAsync()) return false;
-        if (!ReferenceEquals(owner, _owner) || generation != _generation) return false;
+        if (!ReferenceEquals(objA: owner, objB: _owner) || generation != _generation) return false;
         long workGeneration = _workGeneration;
         if ((HasWork && !await confirm()) || generation != _generation || workGeneration != _workGeneration) return false;
         Action invalidate = _invalidate!;
@@ -189,7 +189,7 @@ public sealed class BrowserNavigationState
         if (generation != _generation) return false;
         await discard();
         // Cleanup may have yielded while the same editor registered a new workspace.
-        if (_owner is not null && (!ReferenceEquals(owner, _owner) || generation != _generation)) return false;
+        if (_owner is not null && (!ReferenceEquals(objA: owner, objB: _owner) || generation != _generation)) return false;
         Release(owner, generation);
         return true;
     }

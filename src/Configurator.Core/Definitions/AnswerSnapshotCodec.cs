@@ -20,7 +20,7 @@ public static class AnswerSnapshotCodec
             using (var writer = new Utf8JsonWriter(buffer))
             {
                 writer.WriteStartObject();
-                writer.WriteString("answerContractVersion", ContractVersion);
+                writer.WriteString(propertyName: "answerContractVersion", value: ContractVersion);
                 writer.WriteStartObject("values");
                 foreach ((string name, JsonElement value) in snapshot.Values.OrderBy(member => member.Key, StringComparer.Ordinal))
                 {
@@ -35,7 +35,7 @@ public static class AnswerSnapshotCodec
                 writer.WriteEndObject();
             }
             if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-                throw new DefinitionException("answer-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
             return buffer.WrittenSpan.ToArray();
         }
         finally { buffer.Clear(); }
@@ -51,12 +51,12 @@ public static class AnswerSnapshotCodec
             if (root.EnumerateObject().Any(member => member.Name is not ("answerContractVersion" or "values" or "omitted"))
                 || root.GetProperty("answerContractVersion").ValueKind != JsonValueKind.String
                 || root.GetProperty("answerContractVersion").GetString() != ContractVersion)
-                throw new DefinitionException("answer-contract");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerContract);
             JsonElement values = root.GetProperty("values");
             // "omitted" is optional: an absent list means no deliberate omissions.
             bool hasOmissions = root.TryGetProperty("omitted", out JsonElement omitted);
             if (values.ValueKind != JsonValueKind.Object || hasOmissions && omitted.ValueKind != JsonValueKind.Array)
-                throw new DefinitionException("answer-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerInvalid);
             return new AnswerSnapshot(inputRevision, values.EnumerateObject().ToDictionary(
                 member => member.Name, member => member.Value, StringComparer.Ordinal),
                 hasOmissions ? omitted.EnumerateArray().Select(item => DefinitionPath.Parse(item.GetString()!)) : []);
@@ -65,7 +65,8 @@ public static class AnswerSnapshotCodec
         catch (Exception exception) when (exception is JsonException or InvalidOperationException
             or KeyNotFoundException or ArgumentException or FormatException or OverflowException)
         {
-            throw new DefinitionException("answer-invalid");
+            // Containment reason: Reject malformed snapshot values and omission paths without exposing parser messages or values.
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerInvalid);
         }
         finally { CryptographicOperations.ZeroMemory(canonical); }
     }

@@ -9,7 +9,7 @@ using Configurator.Core.Definitions;
 /// <summary>Converts one explicitly bound compound value, after or before dialect-level escaping.</summary>
 internal static class DotenvCompoundValue
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     internal const int MaximumSeparatorBytes = 16;
 
     internal static bool IsEncoded(JsonElement projection) =>
@@ -47,7 +47,7 @@ internal static class DotenvCompoundValue
             budget.Scalar(token);
             if (token.Length == 0 || token.Contains(separator, StringComparison.Ordinal) || HasControl(token)
                 || !DefinitionImport.TryDotenvValue(schema.Items!, token, out JsonElement decoded)
-                || !JsonElement.DeepEquals(item, decoded)) throw Invalid();
+                || !JsonElement.DeepEquals(element1: item, element2: decoded)) throw Invalid();
             bytes += StrictUtf8.GetByteCount(token) + (tokens.Count == 0 ? 0 : separatorBytes);
             CheckLength(bytes);
             if (tokens.Count != 0) joined.Append(separator);
@@ -171,7 +171,7 @@ internal static class DotenvCompoundValue
     }
 
     private static bool HasControl(string text) => text.Any(char.IsControl);
-    private static DefinitionException Invalid() => new("dotenv-value");
+    private static DefinitionException Invalid() => new(DefinitionDiagnosticCodes.DotenvValue);
 
     private sealed class Container(bool map)
     {

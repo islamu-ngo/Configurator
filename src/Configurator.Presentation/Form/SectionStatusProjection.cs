@@ -54,7 +54,7 @@ public sealed record WorkspaceProgressSummary(
 {
     public int? RequiredPercent => TotalRequired == 0 ? null : 100 * ReadyRequired / TotalRequired;
     public int TotalInvalidCount => InvalidCount;
-    public int RequiredInvalidCount => Math.Max(0, InvalidCount - OptionalInvalidCount);
+    public int RequiredInvalidCount => Math.Max(val1: 0, val2: InvalidCount - OptionalInvalidCount);
     public bool HasBlockingErrors => InvalidCount > 0;
     public bool HasMissingNonDeferredRequired => MissingRequired > DeferredSecretCount;
     public bool IsReadyForCompleteDraft => InvalidCount == 0 && MissingRequired == 0;

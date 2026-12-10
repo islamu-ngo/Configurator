@@ -227,7 +227,8 @@ public sealed class DefinitionConfigurationContextTests
         JsonObject properties = runtime["configuration"]!["properties"]!.AsObject();
         properties["shared"] = new JsonObject
         {
-            ["type"] = "object", ["additionalProperties"] = false,
+            ["type"] = "object",
+            ["additionalProperties"] = false,
             ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
             ["properties"] = new JsonObject
             {

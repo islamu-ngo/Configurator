@@ -28,8 +28,8 @@ public sealed partial class DefinitionFormModel
                 {
                     string prefix = node.SchemaPath + "/x-configurator/constraints/" + position.ToString(CultureInfo.InvariantCulture);
                     return new(id, diagnostic.Severity,
-                        rule.TryGetProperty("title", out var title) ? title.GetString() ?? id : id,
-                        rule.TryGetProperty("message", out var message) ? message.GetString() : null)
+                        Title: rule.TryGetProperty("title", out var title) ? title.GetString() ?? id : id,
+                        Message: rule.TryGetProperty("message", out var message) ? message.GetString() : null)
                     {
                         SchemaPath = prefix
                     };
@@ -37,14 +37,14 @@ public sealed partial class DefinitionFormModel
                 position++;
             }
         }
-        return new(id, diagnostic.Severity, id, null);
+        return new(id, diagnostic.Severity, Title: id, Message: null);
     }
 
     internal IReadOnlyList<DefinitionConstraintNotice> LocalizeConstraints(IReadOnlyList<DefinitionConstraintNotice> notices) =>
         notices.Count == 0 ? [] : Array.AsReadOnly(notices.Select(notice => notice.SchemaPath is not { } path ? notice
             : notice with
             {
-                Title = _localization.Text(Locale, path + "/title", notice.Title) ?? notice.Title,
-                Message = _localization.Text(Locale, path + "/message", notice.Message)
+                Title = _localization.Text(locale: Locale, schemaPath: path + "/title", baseText: notice.Title) ?? notice.Title,
+                Message = _localization.Text(locale: Locale, schemaPath: path + "/message", baseText: notice.Message)
             }).ToArray());
 }

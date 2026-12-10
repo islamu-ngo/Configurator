@@ -81,7 +81,7 @@ public static class DefinitionSecretOperations
         ArgumentNullException.ThrowIfNull(validation);
         ArgumentNullException.ThrowIfNull(path);
         if (path.Segments.Count == 0 || value.ValueKind == JsonValueKind.Undefined)
-            throw new DefinitionException("secret-target-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.SecretTargetInvalid);
         JsonNode root = JsonSerializer.SerializeToNode(answers.Values)!;
         JsonNode parent = root;
         for (int index = 0; index < path.Segments.Count - 1; index++)
@@ -97,15 +97,15 @@ public static class DefinitionSecretOperations
                         ? JsonNode.Parse(effective.GetRawText()) : new JsonObject();
                     mapping[segment] = child;
                 }
-                parent = child ?? throw new DefinitionException("secret-target-invalid");
+                parent = child ?? throw new DefinitionException(DefinitionDiagnosticCodes.SecretTargetInvalid);
             }
-            else throw new DefinitionException("secret-target-invalid");
+            else throw new DefinitionException(DefinitionDiagnosticCodes.SecretTargetInvalid);
         }
         JsonNode? replacement = JsonNode.Parse(value.GetRawText());
         if (parent is JsonObject obj) obj[path.Segments[^1]] = replacement;
         else if (parent is JsonArray sequence && path.TryGetArrayIndex(path.Segments.Count - 1, out int row) && row < sequence.Count)
             sequence[row] = replacement;
-        else throw new DefinitionException("secret-target-invalid");
+        else throw new DefinitionException(DefinitionDiagnosticCodes.SecretTargetInvalid);
         return new(checked(answers.InputRevision + 1), root.AsObject().ToDictionary(item => item.Key,
             item => JsonSerializer.SerializeToElement(item.Value), StringComparer.Ordinal),
             answers.Omitted.Where(omitted => !omitted.Segments.Take(path.Segments.Count).SequenceEqual(path.Segments)));

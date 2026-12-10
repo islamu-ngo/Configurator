@@ -24,7 +24,7 @@ public sealed partial class DefinitionFormModel
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (representation == DefinitionDocumentRepresentation.Environment
                 && !Definition.Artifacts.Any(artifact => artifact.Id == artifactId && artifact.Format == DefinitionArtifactFormat.Dotenv))
-                throw new ArgumentException("document-artifact-invalid", nameof(artifactId));
+                throw new ArgumentException(message: "document-artifact-invalid", paramName: nameof(artifactId));
             RetireDocument();
             return _documentSession = new(this, representation, artifactId, _documentPrivacyGeneration);
         }
@@ -38,7 +38,7 @@ public sealed partial class DefinitionFormModel
     }
 
     internal bool DocumentIsCurrent(DefinitionDocumentSession session) => !_disposed
-        && ReferenceEquals(_documentSession, session)
+        && ReferenceEquals(objA: _documentSession, objB: session)
         && session.InputRevision == InputRevision
         && session.PrivacyGeneration == _documentPrivacyGeneration && session.Privacy == SessionPrivacy;
 
@@ -50,8 +50,8 @@ public sealed partial class DefinitionFormModel
 
     private bool DocumentDraftConflict(DefinitionDocumentSession session) =>
         Fields.Any(field => field.InputDiagnostics.Any(diagnostic =>
-            session.Scope.Any(scope => DefinitionDocumentEditing.Overlaps(scope,
-                DefinitionPath.FromSegments([field.Definition.Name, .. diagnostic.RelativePath])))));
+            session.Scope.Any(scope => DefinitionDocumentEditing.Overlaps(left: scope,
+                right: DefinitionPath.FromSegments([field.Definition.Name, .. diagnostic.RelativePath])))));
 
     internal byte[] ReadDocumentSource(DefinitionDocumentSession session, CancellationToken cancellationToken)
     {
@@ -64,11 +64,11 @@ public sealed partial class DefinitionFormModel
         if (session.EnvironmentScope is { } environment)
         {
             var entries = environment.FormatValues(supplied, cancellationToken).Select(entry =>
-                new DotenvEntry(entry.Key, entry.Value, DotenvEntryKind.LocalHumanValue, false, DotenvProvenance.UserInput));
+                new DotenvEntry(key: entry.Key, value: entry.Value, DotenvEntryKind.LocalHumanValue, isSecret: false, DotenvProvenance.UserInput));
             cancellationToken.ThrowIfCancellationRequested();
             DotenvRenderResult rendered = environment.EnvironmentDialect is { } dialect
-                ? DotenvCodec.Render(new(entries), true, dialect, DotenvPurpose.EditableValues)
-                : DotenvCodec.Render(new(entries), true, DotenvPurpose.EditableValues);
+                ? DotenvCodec.Render(new(entries), finalNewline: true, dialect, DotenvPurpose.EditableValues)
+                : DotenvCodec.Render(new(entries), finalNewline: true, DotenvPurpose.EditableValues);
             if (!rendered.Succeeded) throw new InvalidOperationException("document-source-invalid");
             return rendered.Bytes.ToArray();
         }
@@ -81,7 +81,7 @@ public sealed partial class DefinitionFormModel
         }
         return AnswerSnapshotCodec.Serialize(new AnswerSnapshot(InputRevision,
             DefinitionDocumentEditing.Values(values), supplied.Omitted.Where(path =>
-                session.Scope.Any(scope => DefinitionDocumentEditing.Prefix(scope, path)))));
+                session.Scope.Any(scope => DefinitionDocumentEditing.Prefix(prefix: scope, path: path)))));
     }
 
     /// <summary>The only document commit seam. Everything before Adopt operates on detached state.</summary>
@@ -92,20 +92,20 @@ public sealed partial class DefinitionFormModel
         long revision = session.InputRevision;
         try
         {
-            using (BeginMutation(PresentationStrings.Get("UndoActionDocument", Locale)))
+            using (BeginMutation(PresentationStrings.Get(key: "UndoActionDocument", locale: Locale)))
             {
                 if (!candidate.BelongsTo(session) || !session.IsCurrent(candidate.Generation)
                     || SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                    return new(false, "document-stale", InputRevision);
+                    return new(Succeeded: false, "document-stale", InputRevision);
                 if (cancellationToken.IsCancellationRequested || candidate.CancellationToken.IsCancellationRequested)
                 {
                     candidate.Dispose();
-                    return new(false, "document-cancelled", InputRevision);
+                    return new(Succeeded: false, "document-cancelled", InputRevision);
                 }
                 if (session.EnvironmentScope is { } scope && !scope.IsCurrent(Definition, Snapshot(), cancellationToken))
-                    return new(false, "document-stale", InputRevision);
+                    return new(Succeeded: false, "document-stale", InputRevision);
                 DefinitionAcceptedEditingState? replacement = candidate.Replacement;
-                if (replacement is null) return new(false, "document-consumed", InputRevision);
+                if (replacement is null) return new(Succeeded: false, "document-consumed", InputRevision);
                 // Row tokens may have been allocated by read-only rendering since capture.
                 // Carry those forward, excluding only containers actually changed by this candidate.
                 _editing.CopyRowsTo(replacement, candidate.RetiredRows);
@@ -113,7 +113,7 @@ public sealed partial class DefinitionFormModel
                 if (cancellationToken.IsCancellationRequested || candidate.CancellationToken.IsCancellationRequested)
                 {
                     candidate.Dispose();
-                    return new(false, "document-cancelled", InputRevision);
+                    return new(Succeeded: false, "document-cancelled", InputRevision);
                 }
                 candidate.Consume();
                 IReadOnlyList<string> retiredBranches = ChangedBranchIdentities(replacement.Root);
@@ -125,18 +125,19 @@ public sealed partial class DefinitionFormModel
                 OnInputChanged();
                 foreach (int index in candidate.ChangedFields) Fields[index].NotifyDocumentChanged();
             }
-            return new(true, "document-applied", revision);
+            return new(Succeeded: true, "document-applied", revision);
         }
         catch (Exception) when (committed)
         {
+            // Containment reason: Preserve the accepted document revision and flag observer failure instead of restoring the prior payload.
             // Observers may throw or make newer reentrant edits after commit.
             // Their failure is not rejection and must never restore the prior payload.
-            return new(true, "document-applied", revision, ObserverFailed: true);
+            return new(Succeeded: true, "document-applied", revision, ObserverFailed: true);
         }
         catch (OperationCanceledException)
         {
             candidate.Dispose();
-            return new(false, "document-cancelled", InputRevision);
+            return new(Succeeded: false, "document-cancelled", InputRevision);
         }
     }
 }
@@ -174,20 +175,20 @@ internal static class DefinitionDocumentEditing
         {
             bool ownPublic = inherited == FieldSensitivity.Public
                 && DefinitionSensitivityPolicy.SensitivityOf(node) == FieldSensitivity.Public;
-            if (selected is not null && !selected.Contains(path)) result.Add(new(path, false));
+            if (selected is not null && !selected.Contains(path)) result.Add(new(path, Editable: false));
             else if (ownPublic && EntirelyPublic(node) && (selected is null ||
-                node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence))) result.Add(new(path, true));
+                node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence))) result.Add(new(path, Editable: true));
             else if (ownPublic && node.Type == DefinitionNodeType.Mapping && node.Variants.Count == 0)
             {
                 foreach ((string name, DefinitionNode child) in node.Properties)
                     Visit(child, DefinitionPath.FromSegments([.. path.Segments, name]), FieldSensitivity.Public);
-                if (node.AdditionalProperties is not null) result.Add(new(path, false));
+                if (node.AdditionalProperties is not null) result.Add(new(path, Editable: false));
             }
             else if (ownPublic && EntirelyPublic(node) && answers is not null &&
                 TryRead(answers.Values, path, out JsonElement supplied) && SelectedTree(supplied, path) &&
-                answers.Omitted.Where(omitted => Prefix(path, omitted)).All(omitted => selected!.Contains(omitted)))
-                result.Add(new(path, true));
-            else result.Add(new(path, false));
+                answers.Omitted.Where(omitted => Prefix(prefix: path, path: omitted)).All(omitted => selected!.Contains(omitted)))
+                result.Add(new(path, Editable: true));
+            else result.Add(new(path, Editable: false));
         }
         bool SelectedTree(JsonElement value, DefinitionPath path)
         {
@@ -201,11 +202,7 @@ internal static class DefinitionDocumentEditing
             return true;
         }
         static bool EntirelyPublic(DefinitionNode node) =>
-            DefinitionSensitivityPolicy.SensitivityOf(node) == FieldSensitivity.Public
-            && node.Properties.Values.Concat(node.Variants)
-                .Concat(node.Items is null ? [] : new[] { node.Items })
-                .Concat(node.AdditionalProperties is null ? [] : new[] { node.AdditionalProperties })
-                .All(EntirelyPublic);
+            DefinitionSensitivityPolicy.SubtreeSensitivity(node) == FieldSensitivity.Public;
     }
 
     internal static DefinitionDocumentParseResult Parse(PreparationDefinition definition, DefinitionDocumentSession session,
@@ -229,15 +226,15 @@ internal static class DefinitionDocumentEditing
                 if (!InScope(DefinitionPath.FromSegments([name]), value))
                     return DefinitionDocumentParseResult.Reject("document-out-of-scope");
             foreach (DefinitionPath path in parsed.Omitted)
-                if (!session.Scope.Any(scope => Prefix(scope, path)))
+                if (!session.Scope.Any(scope => Prefix(prefix: scope, path: path)))
                     return DefinitionDocumentParseResult.Reject("document-out-of-scope");
             foreach (DefinitionPath path in session.Scope)
                 supplied.Add(path, TryRead(parsed.Values, path, out JsonElement value) ? value : null);
             suppressions.UnionWith(parsed.Omitted);
 
             bool InScope(DefinitionPath path, JsonElement value) =>
-                session.Scope.Any(scope => Prefix(scope, path))
-                || session.Scope.Any(scope => Prefix(path, scope)) && value.ValueKind == JsonValueKind.Object
+                session.Scope.Any(scope => Prefix(prefix: scope, path: path))
+                || session.Scope.Any(scope => Prefix(prefix: path, path: scope)) && value.ValueKind == JsonValueKind.Object
                     && value.EnumerateObject().All(member => InScope(
                         DefinitionPath.FromSegments([.. path.Segments, member.Name]), member.Value));
         }
@@ -248,7 +245,7 @@ internal static class DefinitionDocumentEditing
                 : DotenvCodec.Parse(source, DotenvPurpose.EditableValues, cancellationToken);
             if (!parsed.Succeeded)
                 return new(null, parsed.Diagnostics.Select((item, index) => new DefinitionDocumentDiagnostic(
-                    item.Code, parsed.DiagnosticLocations[index].Line, parsed.DiagnosticLocations[index].Column)),
+                    item.Code, Line: parsed.DiagnosticLocations[index].Line, Column: parsed.DiagnosticLocations[index].Column)),
                     parsed.DiagnosticsTruncated);
             var diagnostics = new List<DefinitionDocumentDiagnostic>();
             var mappings = session.EnvironmentScope!.Mappings.ToDictionary(item => item.Key, StringComparer.Ordinal);
@@ -267,7 +264,7 @@ internal static class DefinitionDocumentEditing
                 if (code is not null)
                 {
                     if (diagnostics.Count <= 100)
-                        diagnostics.Add(new(code, parsed.EntryLocations[index].Line, parsed.EntryLocations[index].Column));
+                        diagnostics.Add(new(code, Line: parsed.EntryLocations[index].Line, Column: parsed.EntryLocations[index].Column));
                 }
                 else
                 {
@@ -290,12 +287,12 @@ internal static class DefinitionDocumentEditing
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool hadValue = TryRead(original.Values, path, out JsonElement before);
-            DefinitionPath[] beforeOmissions = omitted.Where(item => Prefix(path, item)).ToArray();
-            DefinitionPath[] afterOmissions = suppressions.Where(item => Prefix(path, item)).ToArray();
-            bool valueChanged = hadValue != value.HasValue || hadValue && value is { } after && !JsonElement.DeepEquals(before, after);
+            DefinitionPath[] beforeOmissions = omitted.Where(item => Prefix(prefix: path, path: item)).ToArray();
+            DefinitionPath[] afterOmissions = suppressions.Where(item => Prefix(prefix: path, path: item)).ToArray();
+            bool valueChanged = hadValue != value.HasValue || hadValue && value is { } after && !JsonElement.DeepEquals(element1: before, element2: after);
             if (!valueChanged && beforeOmissions.ToHashSet().SetEquals(afterOmissions)) continue;
             // An unrepresented ancestor suppression cannot be silently removed by a child edit.
-            if (omitted.Any(item => item != path && Prefix(item, path)))
+            if (omitted.Any(item => item != path && Prefix(prefix: item, path: path)))
                 return DefinitionDocumentParseResult.Reject("document-omission-conflict");
             Set(values, path, value);
             omitted.ExceptWith(beforeOmissions);
@@ -305,10 +302,10 @@ internal static class DefinitionDocumentEditing
             changes.Add(new(path, kind));
             if (path.Segments.Count == 0)
             {
-                foreach (int index in Enumerable.Range(0, definition.Fields.Count)) changedFields.Add(index);
+                foreach (int index in Enumerable.Range(start: 0, count: definition.Fields.Count)) changedFields.Add(index);
                 retiredRows.Add("root-" + session.ViewIdentity);
                 foreach (FieldDefinition field in definition.Fields)
-                    RetireChangedRows(Member(hadValue ? before : null, field.Name), Member(value, field.Name),
+                    RetireChangedRows(before: Member(hadValue ? before : null, field.Name), after: Member(value, field.Name),
                         "field-" + session.ViewIdentity + "-" +
                             Convert.ToHexString(Encoding.UTF8.GetBytes(field.Id)), []);
             }
@@ -318,7 +315,7 @@ internal static class DefinitionDocumentEditing
                 if (fieldIndex >= 0)
                 {
                     changedFields.Add(fieldIndex);
-                    RetireChangedRows(hadValue ? before : null, value,
+                    RetireChangedRows(before: hadValue ? before : null, after: value,
                         "field-" + session.ViewIdentity + "-" +
                             Convert.ToHexString(Encoding.UTF8.GetBytes(definition.Fields[fieldIndex].Id)),
                         path.Segments.Skip(1).ToArray());
@@ -333,21 +330,21 @@ internal static class DefinitionDocumentEditing
             return DefinitionDocumentParseResult.Reject("document-value-invalid");
         foreach ((DefinitionPath path, JsonElement? value) in supplied)
             if (value is { } actual && !RetainsSuppliedChange(actual,
-                validation.TryGetEffectiveValue(path, out JsonElement effective) ? effective : null,
-                TryRead(original.Values, path, out JsonElement previous) ? previous : null))
+                effective: validation.TryGetEffectiveValue(path, out JsonElement effective) ? effective : null,
+                previous: TryRead(original.Values, path, out JsonElement previous) ? previous : null))
                 return DefinitionDocumentParseResult.Reject("document-value-inactive");
         for (int index = 0; index < definition.Fields.Count; index++)
         {
             if (!changedFields.Contains(index)) continue;
             DefinitionFieldState field = state.Inputs[index];
             JsonElement? next = replacement.Values.TryGetValue(definition.Fields[index].Name, out JsonElement value) ? value : null;
-            UpdateOrigins(field, [definition.Fields[index].Id], field.Value, next);
+            UpdateOrigins(field, [definition.Fields[index].Id], before: field.Value, after: next);
             field.Value = next;
             field.Text = field.Value is { } typed ? Display(typed) : string.Empty;
             if (field.Text.Length > 65_536) return DefinitionDocumentParseResult.Reject("answer-budget-exceeded");
         }
-        UpdateOrigins(state.RootInput, [], JsonSerializer.SerializeToElement(original.Values),
-            JsonSerializer.SerializeToElement(replacement.Values));
+        UpdateOrigins(state.RootInput, [], before: JsonSerializer.SerializeToElement(original.Values),
+            after: JsonSerializer.SerializeToElement(replacement.Values));
         state.Root.Clear();
         foreach ((string name, JsonElement value) in replacement.Values) state.Root.Add(name, value);
         state.Omitted.Clear();
@@ -362,7 +359,7 @@ internal static class DefinitionDocumentEditing
         void RetireChangedRows(JsonElement? before, JsonElement? after, string identity, string[] remaining)
         {
             foreach (string segment in remaining) identity += "-key-" + Convert.ToHexString(Encoding.UTF8.GetBytes(segment));
-            if (before is { } old && after is { } next && JsonElement.DeepEquals(old, next)) return;
+            if (before is { } old && after is { } next && JsonElement.DeepEquals(element1: old, element2: next)) return;
             if (before is { ValueKind: JsonValueKind.Array } || after is { ValueKind: JsonValueKind.Array })
             {
                 retiredRows.Add(identity);
@@ -371,7 +368,7 @@ internal static class DefinitionDocumentEditing
             IEnumerable<string> names = (before is { ValueKind: JsonValueKind.Object } b ? b.EnumerateObject().Select(p => p.Name) : [])
                 .Union(after is { ValueKind: JsonValueKind.Object } a ? a.EnumerateObject().Select(p => p.Name) : [], StringComparer.Ordinal);
             foreach (string name in names)
-                RetireChangedRows(Member(before, name), Member(after, name), identity, [name]);
+                RetireChangedRows(before: Member(before, name), after: Member(after, name), identity, [name]);
         }
     }
 
@@ -379,7 +376,7 @@ internal static class DefinitionDocumentEditing
         IReadOnlyList<DefinitionPath> scope, DefinitionValidationResult validation) =>
         validation.Diagnostics.Any(diagnostic => diagnostic.Code != "value-required"
             && (diagnostic.FieldId.Length == 0 || scope.Any(path =>
-                Overlaps(path, DefinitionPath.FromSegments([
+                Overlaps(left: path, right: DefinitionPath.FromSegments([
                     definition.Fields.FirstOrDefault(field => field.Id == diagnostic.FieldId)?.Name ?? diagnostic.FieldId,
                     .. diagnostic.RelativePath])))));
 
@@ -398,7 +395,7 @@ internal static class DefinitionDocumentEditing
 
     private static void UpdateOrigins(DefinitionFieldState field, string[] path, JsonElement? before, JsonElement? after)
     {
-        if (before is { } b && after is { } a && JsonElement.DeepEquals(b, a)) return;
+        if (before is { } b && after is { } a && JsonElement.DeepEquals(element1: b, element2: a)) return;
         if (before is { ValueKind: JsonValueKind.Object } old && after is { ValueKind: JsonValueKind.Object } next)
         {
             foreach (string name in old.EnumerateObject().Select(p => p.Name).Union(next.EnumerateObject().Select(p => p.Name)))
@@ -406,7 +403,7 @@ internal static class DefinitionDocumentEditing
                 string[] childPath = [.. path, name];
                 JsonElement? previous = Member(old, name);
                 JsonElement? replacement = Member(next, name);
-                if (previous is { } retained && replacement is { } current && JsonElement.DeepEquals(retained, current))
+                if (previous is { } retained && replacement is { } current && JsonElement.DeepEquals(element1: retained, element2: current))
                 {
                     // Preserve the prior inherited origin before making this changed ancestor explicit.
                     DefinitionAnswerOrigin prior = field.Origins.Where(item => childPath.Take(item.Path.Length).SequenceEqual(item.Path))
@@ -414,7 +411,7 @@ internal static class DefinitionDocumentEditing
                     field.Origins.RemoveAll(item => item.Path.SequenceEqual(childPath));
                     field.Origins.Add((childPath, prior));
                 }
-                else UpdateOrigins(field, childPath, previous, replacement);
+                else UpdateOrigins(field, childPath, before: previous, after: replacement);
             }
             field.Origins.RemoveAll(item => item.Path.SequenceEqual(path));
             if (path.Length == 1) field.Origin = DefinitionAnswerOrigin.Explicit;
@@ -434,15 +431,15 @@ internal static class DefinitionDocumentEditing
     {
         // Core intentionally hides inactive values. Preserve unchanged dormant answers,
         // but require every newly supplied value to survive Core's active validation.
-        if (previous is { } old && JsonElement.DeepEquals(supplied, old)) return true;
+        if (previous is { } old && JsonElement.DeepEquals(element1: supplied, element2: old)) return true;
         if (supplied.ValueKind == JsonValueKind.Object && effective is { ValueKind: JsonValueKind.Object })
             return supplied.EnumerateObject().All(member => RetainsSuppliedChange(
-                member.Value, Member(effective, member.Name), Member(previous, member.Name)));
+                member.Value, effective: Member(effective, member.Name), previous: Member(previous, member.Name)));
         if (supplied.ValueKind == JsonValueKind.Array && effective is { ValueKind: JsonValueKind.Array } rows
             && supplied.GetArrayLength() == rows.GetArrayLength())
-            return supplied.EnumerateArray().Select((item, index) => RetainsSuppliedChange(item, rows[index],
-                previous is { ValueKind: JsonValueKind.Array } prior && index < prior.GetArrayLength() ? prior[index] : null)).All(valid => valid);
-        return effective is { } value && JsonElement.DeepEquals(supplied, value);
+            return supplied.EnumerateArray().Select((item, index) => RetainsSuppliedChange(item, effective: rows[index],
+                previous: previous is { ValueKind: JsonValueKind.Array } prior && index < prior.GetArrayLength() ? prior[index] : null)).All(valid => valid);
+        return effective is { } value && JsonElement.DeepEquals(element1: supplied, element2: value);
     }
 
     internal static AnswerSnapshot Snapshot(DefinitionAcceptedEditingState state) =>
@@ -450,7 +447,7 @@ internal static class DefinitionDocumentEditing
 
     internal static bool Prefix(DefinitionPath prefix, DefinitionPath path) =>
         path.Segments.Take(prefix.Segments.Count).SequenceEqual(prefix.Segments, StringComparer.Ordinal);
-    internal static bool Overlaps(DefinitionPath left, DefinitionPath right) => Prefix(left, right) || Prefix(right, left);
+    internal static bool Overlaps(DefinitionPath left, DefinitionPath right) => Prefix(prefix: left, path: right) || Prefix(prefix: right, path: left);
     internal static string Display(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
     internal static Dictionary<string, JsonElement> Values(JsonObject root) =>
         root.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal);

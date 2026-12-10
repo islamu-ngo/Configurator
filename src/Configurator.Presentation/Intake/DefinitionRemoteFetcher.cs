@@ -62,7 +62,7 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             return new DefinitionRemoteResult.InvalidUri();
 
         using var timeout = new CancellationTokenSource(RequestTimeout, _timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token1: cancellationToken, token2: timeout.Token);
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
@@ -89,10 +89,12 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         }
         catch (Exception failure) when (ContainsBlockedHostFailure(failure))
         {
+            // Containment reason: Retain a blocked-host verdict even when the transport wraps the host refusal in another exception.
             return new DefinitionRemoteResult.BlockedHost();
         }
         catch (Exception failure) when (failure is HttpRequestException or SocketException or IOException)
         {
+            // Containment reason: Return a network failure without propagating endpoint or transport exception details.
             return new DefinitionRemoteResult.NetworkError();
         }
     }
@@ -117,10 +119,10 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             while (true)
             {
                 int remainingPlusSentinel = MaximumPayloadBytes + 1 - (int)output.Length;
-                int count = Math.Min(buffer.Length, remainingPlusSentinel);
-                int read = await body.ReadAsync(buffer.AsMemory(0, count), cancellationToken);
+                int count = Math.Min(val1: buffer.Length, val2: remainingPlusSentinel);
+                int read = await body.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken);
                 if (read == 0) break;
-                output.Write(buffer, 0, read);
+                output.Write(buffer, offset: 0, count: read);
                 if (output.Length > MaximumPayloadBytes)
                     return null;
             }
@@ -150,6 +152,7 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         }
         catch (Exception failure) when (failure is DefinitionException or JsonException or InvalidOperationException)
         {
+            // Containment reason: Return a parse failure rather than exposing diagnostics or content from the remote definition.
             return new DefinitionRemoteResult.ParseError();
         }
     }
@@ -175,6 +178,7 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             }
             catch (Exception failure) when (failure is SocketException or IOException)
             {
+                // Containment reason: Try the next admitted address after a connection I/O failure, preserving the last failure if all attempts fail.
                 lastFailure = failure;
             }
         }

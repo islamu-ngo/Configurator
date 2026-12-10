@@ -2,7 +2,7 @@ namespace Configurator.Core.Composition;
 
 using Configurator.Core;
 
-public sealed class CompositionScaleAdmission
+internal sealed class CompositionScaleAdmission
 {
     private CompositionScaleAdmission(
         CompositionScaleAdmissionCode code,

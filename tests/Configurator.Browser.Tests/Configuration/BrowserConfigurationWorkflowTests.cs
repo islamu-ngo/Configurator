@@ -7,6 +7,7 @@ using Bunit;
 using Configurator.Browser.Resources;
 using Configurator.Browser.Services;
 using Configurator.Core;
+using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using Microsoft.AspNetCore.Components;
@@ -200,6 +201,14 @@ public sealed class BrowserConfigurationWorkflowTests
         await Assert.That(component.FindAll("[data-readiness='draft']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-completion-required='true']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-readiness='complete']")).IsEmpty();
+        DefinitionPreparationMetadata prepared = component.FindComponent<ConfigurationFiles>().Instance.Metadata;
+        await Assert.That(prepared.IsDraft).IsTrue();
+        await Assert.That(prepared.Completions.Single())
+            .IsEqualTo(new DefinitionDraftCompletion("config", "/credential", "/credential"));
+
+        await component.Find("#prepare-complete").ClickAsync(new MouseEventArgs());
+
+        await Assert.That(component.FindComponents<ConfigurationFiles>()).IsEmpty();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
 

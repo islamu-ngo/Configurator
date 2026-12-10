@@ -33,7 +33,7 @@ internal sealed class CompositionSourceText
         if (startLine < 0) startLine = ~startLine - 1;
         int endLine = Array.BinarySearch(_lineStarts, end);
         if (endLine < 0) endLine = ~endLine - 1;
-        return new DefinitionSourceSpan(0, startLine + 1, start - _lineStarts[startLine] + 1,
-            endLine + 1, end - _lineStarts[endLine] + 1);
+        return new DefinitionSourceSpan(documentIndex: 0, startLine: startLine + 1, startColumn: start - _lineStarts[startLine] + 1,
+            endLine: endLine + 1, endColumn: end - _lineStarts[endLine] + 1);
     }
 }

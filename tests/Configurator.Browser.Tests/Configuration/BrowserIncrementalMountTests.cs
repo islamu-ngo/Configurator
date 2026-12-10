@@ -505,7 +505,8 @@ public sealed class BrowserIncrementalMountTests
         configuration["readOnly"] = readOnly;
         if (literalRoot) configuration["additionalProperties"] = new JsonObject
         {
-            ["type"] = "string", ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
+            ["type"] = "string",
+            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
         };
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, WithConfiguration(configuration)));
@@ -555,7 +556,8 @@ public sealed class BrowserIncrementalMountTests
         if (literalRoot)
             configuration = new JsonObject
             {
-                ["type"] = "object", ["additionalProperties"] = configuration,
+                ["type"] = "object",
+                ["additionalProperties"] = configuration,
                 ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
             };
         string[] collectionPath = literalRoot ? ["group", "items"] : ["items"];
@@ -661,7 +663,8 @@ public sealed class BrowserIncrementalMountTests
             {
                 ["mode"] = new JsonObject
                 {
-                    ["type"] = "string", ["const"] = index == 0 ? "disk" : "queue",
+                    ["type"] = "string",
+                    ["const"] = index == 0 ? "disk" : "queue",
                     ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
                 },
                 ["settings"] = StringGroup(36)
@@ -1239,7 +1242,8 @@ public sealed class BrowserIncrementalMountTests
             {
                 ["configuration.json"] = new JsonObject
                 {
-                    ["id"] = "config", ["format"] = "json",
+                    ["id"] = "config",
+                    ["format"] = "json",
                     ["projection"] = new JsonObject { ["op"] = "literal", ["value"] = new JsonObject() }
                 }
             }
@@ -1251,12 +1255,14 @@ public sealed class BrowserIncrementalMountTests
     {
         ["items"] = new JsonObject
         {
-            ["type"] = "array", ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
+            ["type"] = "array",
+            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
             ["items"] = Group(new JsonObject
             {
                 ["weight"] = new JsonObject
                 {
-                    ["type"] = "integer", ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
+                    ["type"] = "integer",
+                    ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
                 }
             })
         }
@@ -1268,7 +1274,8 @@ public sealed class BrowserIncrementalMountTests
         for (int index = 0; index < count; index++)
             properties["setting" + index] = new JsonObject
             {
-                ["type"] = "string", ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
+                ["type"] = "string",
+                ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
             };
         return Group(properties);
     }

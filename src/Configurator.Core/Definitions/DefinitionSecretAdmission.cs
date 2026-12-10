@@ -7,8 +7,8 @@ internal static class DefinitionSecretAdmission
     internal static DefinitionSecretSpecification Read(JsonElement secret, JsonElement schema)
     {
         Only(secret, "kind", "acquisition", "algorithm", "encoding", "constraints", "generation");
-        string kind = Text(secret, "kind", "");
-        string acquisition = Text(secret, "acquisition", "");
+        string kind = Text(secret, name: "kind", fallback: "");
+        string acquisition = Text(secret, name: "acquisition", fallback: "");
         Require(kind is "password" or "opaque-token" or "symmetric-key" or "private-key" or "password-hash" or "digest" or "connection-string");
         Require(acquisition is "local" or "existing" or "issuer");
         string? algorithm = OptionalText(secret, "algorithm");
@@ -59,25 +59,25 @@ internal static class DefinitionSecretAdmission
             });
             constraints = constraints with
             {
-                CharacterSet = DefinitionSecretVocabulary.ParseCharacterSet(Text(source, "characterSet", DefinitionSecretVocabulary.Token(constraints.CharacterSet))),
+                CharacterSet = DefinitionSecretVocabulary.ParseCharacterSet(Text(source, name: "characterSet", fallback: DefinitionSecretVocabulary.Token(constraints.CharacterSet))),
                 AllowWhitespace = source.TryGetProperty("allowWhitespace", out JsonElement whitespace) ? whitespace.GetBoolean() : constraints.AllowWhitespace,
-                MaxUtf8Bytes = source.TryGetProperty("maxUtf8Bytes", out _) ? Number(source, "maxUtf8Bytes", 0, 1, 65536) : null,
-                MinLowercase = Number(source, "minLowercase", 0, 0, 1024),
-                MinUppercase = Number(source, "minUppercase", 0, 0, 1024),
-                MinDigits = Number(source, "minDigits", 0, 0, 1024),
-                MinSymbols = Number(source, "minSymbols", 0, 0, 1024),
-                AllowedSymbols = Text(source, "allowedSymbols", constraints.AllowedSymbols),
-                ForbiddenCharacters = Text(source, "forbiddenCharacters", ""),
-                MinBytes = Number(source, "minBytes", minimumBytes, minimumBytes, 4096),
-                MaxBytes = Number(source, "maxBytes", maximumBytes, minimumBytes, maximumBytes),
-                KeySize = Number(source, "keySize", 2048, 2048, 4096),
-                Curve = Text(source, "curve", curve ?? "") is { Length: > 0 } suppliedCurve ? DefinitionSecretVocabulary.ParseCurve(suppliedCurve) : null,
-                MemoryKiB = Number(source, "memoryKiB", 19456, 19456, 65536),
-                Iterations = Number(source, "iterations", iterations, iterations, algorithm == "argon2id" ? 6 : 2000000),
-                Parallelism = Number(source, "parallelism", 1, 1, 4),
-                SaltBytes = Number(source, "saltBytes", 16, 16, 64),
-                DerivedBytes = Number(source, "derivedBytes", 32, 16, 64),
-                Cost = Number(source, "cost", 12, 10, 14)
+                MaxUtf8Bytes = source.TryGetProperty("maxUtf8Bytes", out _) ? Number(source, "maxUtf8Bytes", fallback: 0, minimum: 1, maximum: 65536) : null,
+                MinLowercase = Number(source, "minLowercase", fallback: 0, minimum: 0, maximum: 1024),
+                MinUppercase = Number(source, "minUppercase", fallback: 0, minimum: 0, maximum: 1024),
+                MinDigits = Number(source, "minDigits", fallback: 0, minimum: 0, maximum: 1024),
+                MinSymbols = Number(source, "minSymbols", fallback: 0, minimum: 0, maximum: 1024),
+                AllowedSymbols = Text(source, name: "allowedSymbols", fallback: constraints.AllowedSymbols),
+                ForbiddenCharacters = Text(source, name: "forbiddenCharacters", fallback: ""),
+                MinBytes = Number(source, "minBytes", fallback: minimumBytes, minimum: minimumBytes, maximum: 4096),
+                MaxBytes = Number(source, "maxBytes", fallback: maximumBytes, minimum: minimumBytes, maximum: maximumBytes),
+                KeySize = Number(source, "keySize", fallback: 2048, minimum: 2048, maximum: 4096),
+                Curve = Text(source, name: "curve", fallback: curve ?? "") is { Length: > 0 } suppliedCurve ? DefinitionSecretVocabulary.ParseCurve(suppliedCurve) : null,
+                MemoryKiB = Number(source, "memoryKiB", fallback: 19456, minimum: 19456, maximum: 65536),
+                Iterations = Number(source, "iterations", fallback: iterations, minimum: iterations, maximum: algorithm == "argon2id" ? 6 : 2000000),
+                Parallelism = Number(source, "parallelism", fallback: 1, minimum: 1, maximum: 4),
+                SaltBytes = Number(source, "saltBytes", fallback: 16, minimum: 16, maximum: 64),
+                DerivedBytes = Number(source, "derivedBytes", fallback: 32, minimum: 16, maximum: 64),
+                Cost = Number(source, "cost", fallback: 12, minimum: 10, maximum: 14)
             };
         }
         Require(constraints.MinBytes <= constraints.MaxBytes);
@@ -86,18 +86,18 @@ internal static class DefinitionSecretAdmission
         Require(constraints.AllowedSymbols.Length <= 94 && constraints.AllowedSymbols.Distinct().Count() == constraints.AllowedSymbols.Length
             && constraints.AllowedSymbols.All(c => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c)));
         Require(constraints.MinSymbols == 0 || constraints.AllowedSymbols.Length != 0);
-        int minimum = Number(schema, "minLength", 0, 0, int.MaxValue);
-        int? maximum = schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("maxLength", out _) ? Number(schema, "maxLength", 0, 0, int.MaxValue) : null;
+        int minimum = Number(schema, "minLength", fallback: 0, minimum: 0, maximum: int.MaxValue);
+        int? maximum = schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("maxLength", out _) ? Number(schema, "maxLength", fallback: 0, minimum: 0, maximum: int.MaxValue) : null;
         Require(maximum is null || minimum <= maximum);
         int required = constraints.MinLowercase + constraints.MinUppercase + constraints.MinDigits + constraints.MinSymbols;
         Require(maximum is null || required <= maximum);
         if (kind == "password")
         {
-            Require((constraints.MinLowercase == 0 || "abcdefghijklmnopqrstuvwxyz".Any(c => !constraints.ForbiddenCharacters.Contains(c)))
-                && (constraints.MinUppercase == 0 || "ABCDEFGHIJKLMNOPQRSTUVWXYZ".Any(c => !constraints.ForbiddenCharacters.Contains(c)))
-                && (constraints.MinDigits == 0 || "0123456789".Any(c => !constraints.ForbiddenCharacters.Contains(c)))
-                && (constraints.MinSymbols == 0 || constraints.AllowedSymbols.Any(c => !constraints.ForbiddenCharacters.Contains(c))));
-            Require(constraints.MaxUtf8Bytes is null || Math.Max(required, minimum) <= constraints.MaxUtf8Bytes);
+            Require((constraints.MinLowercase == 0 || "abcdefghijklmnopqrstuvwxyz".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
+                && (constraints.MinUppercase == 0 || "ABCDEFGHIJKLMNOPQRSTUVWXYZ".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
+                && (constraints.MinDigits == 0 || "0123456789".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
+                && (constraints.MinSymbols == 0 || constraints.AllowedSymbols.Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal))));
+            Require(constraints.MaxUtf8Bytes is null || Math.Max(val1: required, val2: minimum) <= constraints.MaxUtf8Bytes);
         }
         if (kind == "digest")
         {
@@ -131,8 +131,8 @@ internal static class DefinitionSecretAdmission
                 _ => []
             });
             Require(kind is not ("password-hash" or "digest") || recipe.TryGetProperty("input", out _));
-            string input = Text(recipe, "input", "entered");
-            string inputEncoding = Text(recipe, "inputEncoding", "utf8");
+            string input = Text(recipe, name: "input", fallback: "entered");
+            string inputEncoding = Text(recipe, name: "inputEncoding", fallback: "utf8");
             Require(input is "entered" or "generated");
             Require(inputEncoding is "utf8" or "base64" or "base64url" or "hex");
             Require(kind != "password-hash" || inputEncoding == "utf8");
@@ -142,25 +142,25 @@ internal static class DefinitionSecretAdmission
             {
                 Require(input == "generated" && passwordSource.TryGetProperty("kind", out JsonElement passwordKind)
                     && passwordKind.GetString() == "password");
-                password = Read(passwordSource, default);
+                password = Read(secret: passwordSource, schema: default);
                 Require(password.Acquisition == DefinitionSecretAcquisition.Local && password.Generation is not null);
                 Require(algorithm != "bcrypt" || password.Generation!.Length <= 72);
             }
             Require(input != "generated" || password is not null);
             generation = new()
             {
-                Length = Number(recipe, "length", 32, 1, 1024),
-                Bytes = Number(recipe, "bytes", Math.Min(maximumBytes, Math.Max(32, minimumBytes)), 1, 4096),
+                Length = Number(recipe, "length", fallback: 32, minimum: 1, maximum: 1024),
+                Bytes = Number(recipe, "bytes", fallback: Math.Min(val1: maximumBytes, val2: Math.Max(val1: 32, val2: minimumBytes)), minimum: 1, maximum: 4096),
                 Input = DefinitionSecretVocabulary.ParseInput(input),
                 InputEncoding = DefinitionSecretVocabulary.ParseEncoding(inputEncoding),
                 Password = password
             };
             if (kind == "password")
             {
-                Require(generation.Length >= Math.Max(minimum, required) && (maximum is null || generation.Length <= maximum)
+                Require(generation.Length >= Math.Max(val1: minimum, val2: required) && (maximum is null || generation.Length <= maximum)
                     && (constraints.MaxUtf8Bytes is null || generation.Length <= constraints.MaxUtf8Bytes));
                 string alphabet = new(("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + constraints.AllowedSymbols)
-                    .Where(c => !constraints.ForbiddenCharacters.Contains(c)).Distinct().ToArray());
+                    .Where(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)).Distinct().ToArray());
                 Require(alphabet.Length > 1 && (generation.Length - required) * Math.Log2(alphabet.Length) >= 128);
                 Require((constraints.MinLowercase == 0 || alphabet.Any(char.IsAsciiLetterLower))
                     && (constraints.MinUppercase == 0 || alphabet.Any(char.IsAsciiLetterUpper))
@@ -169,7 +169,7 @@ internal static class DefinitionSecretAdmission
             }
             if (kind is "opaque-token" or "symmetric-key")
             {
-                Require(generation.Bytes >= Math.Max(16, constraints.MinBytes) && generation.Bytes <= constraints.MaxBytes);
+                Require(generation.Bytes >= Math.Max(val1: 16, val2: constraints.MinBytes) && generation.Bytes <= constraints.MaxBytes);
                 int outputLength = EncodedLength(generation.Bytes, encoding!);
                 Require(outputLength >= minimum && (maximum is null || outputLength <= maximum));
             }
@@ -223,6 +223,6 @@ internal static class DefinitionSecretAdmission
 
     private static void Require(bool condition)
     {
-        if (!condition) throw new DefinitionException("secret-policy-invalid");
+        if (!condition) throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid);
     }
 }

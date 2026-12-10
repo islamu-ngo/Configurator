@@ -9,14 +9,14 @@ internal sealed class ProfileCryptoInterop : IProfileCrypto
 {
     public async ValueTask<byte[]> DecryptAsync(byte[] container, int recipientIndex, byte[] passphrase)
     {
-        await ProfileCryptoImports.Decrypt(container, recipientIndex, passphrase).ConfigureAwait(false);
+        await ProfileCryptoImports.Decrypt(container, recipientIndex, passphrase).ConfigureAwait(continueOnCapturedContext: false);
         return ProfileCryptoImports.CopyOutput();
     }
 
     public async ValueTask<byte[]> EncryptAsync(byte[] payload, IReadOnlyList<byte[]> recipients)
     {
         foreach (byte[] recipient in recipients) ProfileCryptoImports.AddRecipient(recipient);
-        await ProfileCryptoImports.Encrypt(payload).ConfigureAwait(false);
+        await ProfileCryptoImports.Encrypt(payload).ConfigureAwait(continueOnCapturedContext: false);
         return ProfileCryptoImports.CopyOutput();
     }
 

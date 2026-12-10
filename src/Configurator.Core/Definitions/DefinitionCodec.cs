@@ -17,8 +17,8 @@ public static class DefinitionCodec
         TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
 
-    public static Definition ParseJson(ReadOnlyMemory<byte> bytes) => Parse(bytes, false);
-    public static Definition ParseYaml(ReadOnlyMemory<byte> bytes) => Parse(bytes, true);
+    public static Definition ParseJson(ReadOnlyMemory<byte> bytes) => Parse(bytes, yaml: false);
+    public static Definition ParseYaml(ReadOnlyMemory<byte> bytes) => Parse(bytes, yaml: true);
 
     private static Definition Parse(ReadOnlyMemory<byte> bytes, bool yaml)
     {
@@ -36,15 +36,16 @@ public static class DefinitionCodec
             JsonElement declared = root.GetProperty("requiredCapabilities");
             if (declared.ValueKind != JsonValueKind.Array || !declared.EnumerateArray().Select(item => item.GetString())
                 .SequenceEqual(preparation.RequiredCapabilities, StringComparer.Ordinal))
-                throw new DefinitionException("capabilities-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.CapabilitiesInvalid);
             return new Definition(root, canonical, preparation);
         }
         catch (DefinitionException exception) { throw exception.WithLocation(sourceMap, ""); }
-        catch (CompositionException) { throw new DefinitionException("definition-limit"); }
+        catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.DefinitionLimit); }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
             or FormatException or ArgumentException or OverflowException)
         {
-            throw new DefinitionException("definition-invalid");
+            // Containment reason: Reject malformed runtime envelopes without propagating member values or parser details.
+            throw new DefinitionException(DefinitionDiagnosticCodes.DefinitionInvalid);
         }
     }
 
@@ -60,10 +61,13 @@ public static class DefinitionCodec
             return DefinitionAdmission.AdmitSemantics(doc.RootElement, map);
         }
         catch (DefinitionException exception) { throw exception.WithLocation(map, ""); }
-        catch (CompositionException) { throw new DefinitionException("definition-limit"); }
+        catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.DefinitionLimit); }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
             or FormatException or ArgumentException or OverflowException)
-        { throw new DefinitionException("definition-invalid"); }
+        {
+            // Containment reason: Translate malformed lowered JSON to the runtime definition failure contract without leaking member values.
+            throw new DefinitionException(DefinitionDiagnosticCodes.DefinitionInvalid);
+        }
     }
 
     private static byte[] NormalizeConfiguration(byte[] canonical)

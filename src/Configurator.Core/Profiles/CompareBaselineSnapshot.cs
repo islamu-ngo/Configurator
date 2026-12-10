@@ -20,7 +20,7 @@ public sealed class CompareBaselineSnapshot
             ? null : document.GetProperty("keyId").GetGuid();
         ContextTag = document.GetProperty("contextTag").GetString();
         Commitments = new ReadOnlyDictionary<string, string>(document.GetProperty("commitments").EnumerateObject()
-            .ToDictionary(property => property.Name, property => property.Value.GetString()!, StringComparer.Ordinal));
+            .ToDictionary(keySelector: property => property.Name, elementSelector: property => property.Value.GetString()!, StringComparer.Ordinal));
     }
 
     internal JsonElement Document { get; }

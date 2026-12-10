@@ -32,7 +32,7 @@ internal sealed class ProfileWorkspaceSession : IDisposable
             : [];
     }
 
-    internal ProfileComparisonProjection Projection => new(_profile.ProfileId, _profile.SnapshotId,
+    internal ProfileComparisonProjection Projection => new(ProfileId: _profile.ProfileId, SnapshotId: _profile.SnapshotId,
         _profile.Mode, _profile.DefinitionDigest, _upgrade,
         Array.AsReadOnly(_protectedRoots.Select(path => new BlindSecretSlot(path,
             _upgrade.Fields.Single(delta => delta.FieldPath == path).Eligibility,

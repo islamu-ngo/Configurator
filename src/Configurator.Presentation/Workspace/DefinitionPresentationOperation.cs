@@ -31,9 +31,9 @@ public sealed class DefinitionPresentationOperation(
         cancellationToken.ThrowIfCancellationRequested();
         var metadata = new DefinitionPreparationMetadata(
             draft?.Succeeded ?? complete!.Succeeded,
-            artifactId,
-            artifact?.FileName,
-            artifact?.MediaType,
+            ArtifactId: artifactId,
+            FileName: artifact?.FileName,
+            MediaType: artifact?.MediaType,
             artifact?.Digest,
             answers.InputRevision,
             Array.AsReadOnly((draft?.Diagnostics ?? complete!.Diagnostics).Select(diagnostic => diagnostic.Code).ToArray()))
@@ -63,8 +63,8 @@ public sealed class DefinitionPreparedAdoption : IPresentationOperation, IDispos
     {
         ArgumentNullException.ThrowIfNull(artifact);
         DefinitionDraftCompletion[] locations = completions?.Where(item => item.ArtifactId == artifact.ArtifactId).ToArray() ?? [];
-        var metadata = new DefinitionPreparationMetadata(true, artifact.ArtifactId, artifact.FileName,
-            artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
+        var metadata = new DefinitionPreparationMetadata(Succeeded: true, ArtifactId: artifact.ArtifactId, FileName: artifact.FileName,
+            MediaType: artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
         {
             IsDraft = locations.Length > 0,
             Completions = Array.AsReadOnly(locations)

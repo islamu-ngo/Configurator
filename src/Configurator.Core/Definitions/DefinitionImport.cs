@@ -26,7 +26,7 @@ public static class DefinitionImport
                 DefinitionImportProjection.CompileAsync(definition, artifactId, new(CancellationToken.None), context));
             return new(compiled.Projection is not null, compiled.Code);
         }
-        catch (DefinitionImportLimitException) { return new(false, "inverse-limit"); }
+        catch (DefinitionImportLimitException) { return new(supported: false, "inverse-limit"); }
     }
 
     public static bool CanImport(PreparationDefinition definition, string artifactId, AnswerSnapshot? context = null) =>
@@ -69,8 +69,8 @@ public static class DefinitionImport
         bool completed, bool coverage, bool inventory, bool autofill, List<DefinitionImportFinding> findings,
         DefinitionImportWork work, DefinitionImportEvidence? evidence, string? refusal)
     {
-        internal DefinitionImportFacts Facts() => new(artifactId, code, compatibility, completed, coverage, inventory,
-            autofill, findings, work.Units, work.InverseNodes, work.ValidationNodes);
+        internal DefinitionImportFacts Facts() => new(artifactId: artifactId, code: code, compatibility, completed: completed, coverage: coverage, inventory: inventory,
+            autofill: autofill, findings, workUnits: work.Units, inverseNodes: work.InverseNodes, validationNodes: work.ValidationNodes);
         internal string Code => code;
         internal DefinitionImportEvidence? Evidence => evidence;
         internal string? Refusal => refusal;
@@ -120,7 +120,7 @@ public static class DefinitionImport
             {
                 await work.VisitAsync();
                 if (!evidence.TryValue(path, out JsonElement supplied)) continue;
-                if (validation.TryGetEffectiveValue(path, out JsonElement effective) && await RetainsMembersAsync(supplied, effective, work)) continue;
+                if (validation.TryGetEffectiveValue(path, out JsonElement effective) && await RetainsMembersAsync(supplied: supplied, effective: effective, work)) continue;
                 // Unresolved activity cannot silently discard represented input.
                 coverage = false;
                 await Add(new(DefinitionImportFindingKind.Unassessed, "mapping-unresolved",
@@ -140,6 +140,7 @@ public static class DefinitionImport
         catch (Exception exception) when (exception is CompositionException or JsonException or DefinitionException
             or OverflowException or InvalidOperationException or DecoderFallbackException)
         {
+            // Containment reason: Reject an unreadable or malformed assessment input without returning partial compatibility findings.
             return Terminal("input-invalid", DefinitionImportCompatibility.InvalidInput);
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -154,8 +155,8 @@ public static class DefinitionImport
             DefinitionImportCompatibility.Incomplete => "assessment-incomplete",
             _ => "compatible"
         };
-        return new(publicArtifact, resultCode, compatibility, true, coverage && inventory, inventory,
-            autofill && inventory, findings, work, evidence, refusal);
+        return new(artifactId: publicArtifact, code: resultCode, compatibility, completed: true, coverage: coverage && inventory, inventory: inventory,
+            autofill: autofill && inventory, findings, work, evidence, refusal);
 
         async ValueTask Add(DefinitionImportFinding finding)
         {
@@ -168,12 +169,12 @@ public static class DefinitionImport
             if (!reportedDiagnostics.Add(diagnostic)) return;
             DefinitionImportFindingKind kind = diagnostic.Severity == DefinitionDiagnosticSeverity.Warning
                 ? DefinitionImportFindingKind.Advisory : diagnostic.Code switch
-            {
-                "value-required" => DefinitionImportFindingKind.MissingRequired,
-                "value-unobserved" or "condition-unobserved" or "value-partially-observed" or "validation-limit" =>
-                    DefinitionImportFindingKind.Unassessed,
-                _ => DefinitionImportFindingKind.InvalidSuppliedValue
-            };
+                {
+                    "value-required" => DefinitionImportFindingKind.MissingRequired,
+                    "value-unobserved" or "condition-unobserved" or "value-partially-observed" or "validation-limit" =>
+                        DefinitionImportFindingKind.Unassessed,
+                    _ => DefinitionImportFindingKind.InvalidSuppliedValue
+                };
             if (kind == DefinitionImportFindingKind.Unassessed) coverage = false;
             if (diagnostic.Code == "validation-limit") inventory = false;
             fieldsById.TryGetValue(diagnostic.FieldId, out FieldDefinition? field);
@@ -192,14 +193,15 @@ public static class DefinitionImport
             : findings.Any(item => item.Kind == DefinitionImportFindingKind.StructuralOutputChange ||
                 item.Code == "input-unrecognized") ? "inverse-unsupported" : null;
         Inspection Terminal(string code, DefinitionImportCompatibility compatibility) =>
-            new(publicArtifact, code, compatibility, false, false, true, false, [], work, null, code);
+            new(artifactId: publicArtifact, code: code, compatibility, completed: false, coverage: false, inventory: true, autofill: false, [], work, null, code);
     }
 
     public static DefinitionImportResult Assess(PreparationDefinition definition, string artifactId,
         ReadOnlyMemory<byte> bytes, AnswerSnapshot current, IReadOnlySet<string>? replaceableDefaults = null)
     {
+        ArgumentNullException.ThrowIfNull(current);
         var scan = DefinitionImportWork.CompleteSynchronously(InspectCoreAsync(definition, artifactId, bytes, current, null, default));
-        if (scan.Evidence is null || scan.Refusal is not null) return new(false, null, scan.Refusal ?? scan.Code);
+        if (scan.Evidence is null || scan.Refusal is not null) return new(Succeeded: false, null, scan.Refusal ?? scan.Code);
         return DefinitionImportWork.CompleteSynchronously(MergeAsync(definition, scan.Evidence, current, replaceableDefaults, default));
     }
 
@@ -233,23 +235,23 @@ public static class DefinitionImport
                 foreach (DefinitionPath omitted in current.Omitted)
                 {
                     await work.VisitAsync();
-                    if (DefinitionImportProjection.IsPrefix(omitted, path))
-                        return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, path, current.InputRevision));
-                    if (DefinitionImportProjection.IsPrefix(path, omitted) && TrySelect(answer, omitted, path.Segments.Count, out _))
-                        return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, omitted, current.InputRevision));
+                    if (DefinitionImportProjection.IsPrefix(prefix: omitted, path: path))
+                        return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, path, current.InputRevision));
+                    if (DefinitionImportProjection.IsPrefix(prefix: path, path: omitted) && TrySelect(answer, omitted, path.Segments.Count, out _))
+                        return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, omitted, current.InputRevision));
                 }
                 bool replaceable = descriptor is not null && replaceableDefaults?.Contains(descriptor.Id) == true;
                 if (path.Segments.Count == 1)
                 {
                     if (values.TryGetValue(field, out JsonElement previous) &&
-                        !JsonElement.DeepEquals(previous, answer) && !replaceable)
+                        !JsonElement.DeepEquals(element1: previous, element2: answer) && !replaceable)
                     {
                         DefinitionPath conflictPath = descriptor is not null
                             && previous.ValueKind == JsonValueKind.Object
                             && answer.ValueKind == JsonValueKind.Object
-                            ? FirstDifferingDeclaredPath(descriptor.Node, path, previous, answer)
+                            ? FirstDifferingDeclaredPath(descriptor.Node, path, previous: previous, answer: answer)
                             : path;
-                        return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, conflictPath, current.InputRevision));
+                        return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, conflictPath, current.InputRevision));
                     }
                     values[field] = answer;
                     continue;
@@ -258,7 +260,7 @@ public static class DefinitionImport
                 if (!values.TryGetValue(field, out JsonElement existing)) root = new();
                 else if (existing.ValueKind == JsonValueKind.Object) root = JsonNode.Parse(existing.GetRawText())!.AsObject();
                 else if (replaceable) root = new();
-                else return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, DefinitionPath.FromSegments([field]), current.InputRevision));
+                else return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, DefinitionPath.FromSegments([field]), current.InputRevision));
                 JsonObject container = root;
                 for (int index = 1; index < path.Segments.Count - 1; index++)
                 {
@@ -269,7 +271,7 @@ public static class DefinitionImport
                         if (!replaceable)
                         {
                             DefinitionPath intermediatePath = DefinitionPath.FromSegments(path.Segments.Take(index + 1));
-                            return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, intermediatePath, current.InputRevision));
+                            return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, intermediatePath, current.InputRevision));
                         }
                     }
                     var created = new JsonObject();
@@ -278,7 +280,7 @@ public static class DefinitionImport
                 }
                 string leaf = path.Segments[^1];
                 if (container.TryGetPropertyValue(leaf, out JsonNode? prior) &&
-                    !JsonElement.DeepEquals(JsonSerializer.SerializeToElement(prior), answer) && !replaceable)
+                    !JsonElement.DeepEquals(element1: JsonSerializer.SerializeToElement(prior), element2: answer) && !replaceable)
                 {
                     DefinitionPath leafConflictPath = path;
                     if (descriptor is not null
@@ -289,10 +291,10 @@ public static class DefinitionImport
                         leafConflictPath = FirstDifferingDeclaredPath(
                             leafSchema,
                             path,
-                            JsonSerializer.SerializeToElement(prior),
-                            answer);
+                            previous: JsonSerializer.SerializeToElement(prior),
+                            answer: answer);
                     }
-                    return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, leafConflictPath, current.InputRevision));
+                    return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, leafConflictPath, current.InputRevision));
                 }
                 container[leaf] = JsonNode.Parse(answer.GetRawText());
                 values[field] = JsonSerializer.SerializeToElement(root);
@@ -303,20 +305,20 @@ public static class DefinitionImport
                 : new(checked(current.InputRevision + 1), values, current.Omitted);
             DefinitionValidationResult validation = await DefinitionValidator.ValidateImportAsync(definition, candidate, work, cancellationToken);
             var rejected = validation.Fields.FirstOrDefault(field => imported.Contains(field.Definition.Name) && !field.IsActive);
-            if (rejected is not null) return Failed("import-field-invalid", new("import-field-invalid", rejected.Id));
+            if (rejected is not null) return Failed(DefinitionDiagnosticCodes.ImportFieldInvalid, new(Code: DefinitionDiagnosticCodes.ImportFieldInvalid, FieldId: rejected.Id));
             if (validation.Diagnostics.FirstOrDefault(item => item.Severity == DefinitionDiagnosticSeverity.Error
                 && item.Code != "value-required") is { } diagnostic)
-                return Failed("import-field-invalid", definition.Fields.Any(field => field.Id == diagnostic.FieldId) ? diagnostic : null);
+                return Failed(DefinitionDiagnosticCodes.ImportFieldInvalid, definition.Fields.Any(field => field.Id == diagnostic.FieldId) ? diagnostic : null);
             foreach ((DefinitionPath path, JsonElement value) in assignments)
             {
-                if (!validation.TryGetEffectiveValue(path, out JsonElement effective) || !await RetainsMembersAsync(value, effective, work))
+                if (!validation.TryGetEffectiveValue(path, out JsonElement effective) || !await RetainsMembersAsync(supplied: value, effective: effective, work))
                 {
                     FieldDefinition? descriptor = definition.Fields.FirstOrDefault(field => field.Name == path.Segments[0]);
-                    return Failed("import-field-invalid", ConflictDiagnostic(definition, "import-field-invalid", descriptor, path, candidate.InputRevision));
+                    return Failed(DefinitionDiagnosticCodes.ImportFieldInvalid, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.ImportFieldInvalid, descriptor, path, candidate.InputRevision));
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return new(true, candidate, "import-ready")
+            return new(Succeeded: true, candidate, "import-ready")
             {
                 ProvidedFields = Array.AsReadOnly(definition.Fields.Where(field => imported.Contains(field.Name))
                     .Select(field => field.Id).ToArray()),
@@ -325,12 +327,13 @@ public static class DefinitionImport
         }
         catch (DefinitionImportLimitException) when (ownsWork)
         {
-            return Failed("assessment-limit");
+            return Failed(DefinitionDiagnosticCodes.AssessmentLimit);
         }
         catch (Exception exception) when (exception is CompositionException or JsonException or DefinitionException
             or OverflowException or InvalidOperationException)
         {
-            return Failed("input-invalid");
+            // Containment reason: Return a failed import rather than a candidate built from partially decoded values.
+            return Failed(DefinitionDiagnosticCodes.InputInvalid);
         }
     }
 
@@ -358,17 +361,17 @@ public static class DefinitionImport
             if (effective.ValueKind != JsonValueKind.Object) return false;
             foreach (JsonProperty member in supplied.EnumerateObject())
                 if (!effective.TryGetProperty(member.Name, out JsonElement child) ||
-                    !await RetainsMembersAsync(member.Value, child, work)) return false;
+                    !await RetainsMembersAsync(supplied: member.Value, effective: child, work)) return false;
             return true;
         }
         if (supplied.ValueKind == JsonValueKind.Array)
         {
             if (effective.ValueKind != JsonValueKind.Array || supplied.GetArrayLength() != effective.GetArrayLength()) return false;
             foreach (var pair in supplied.EnumerateArray().Zip(effective.EnumerateArray()))
-                if (!await RetainsMembersAsync(pair.First, pair.Second, work)) return false;
+                if (!await RetainsMembersAsync(supplied: pair.First, effective: pair.Second, work)) return false;
             return true;
         }
-        return JsonElement.DeepEquals(supplied, effective);
+        return JsonElement.DeepEquals(element1: supplied, element2: effective);
     }
 
     internal static bool TryDotenvValue(DefinitionNode field, string text, out JsonElement value)
@@ -403,20 +406,20 @@ public static class DefinitionImport
         DefinitionImportWork work, CancellationToken cancellationToken)
     {
         if (bytes.IsEmpty || bytes.Length > CompositionLimits.DefaultAggregateSourceBytes)
-            throw new DefinitionException("input-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.InputInvalid);
         cancellationToken.ThrowIfCancellationRequested();
         DefinitionArtifactFormat format = artifact.Format;
         if (format == DefinitionArtifactFormat.Dotenv)
         {
             DotenvParseResult parsed = DotenvCodec.Parse(bytes, artifact.EnvironmentDialect!.Value,
                 DotenvPurpose.EditableValues, cancellationToken);
-            if (!parsed.Succeeded) throw new DefinitionException("input-invalid");
+            if (!parsed.Succeeded) throw new DefinitionException(DefinitionDiagnosticCodes.InputInvalid);
             var entries = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (DotenvEntry entry in parsed.Document!.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (entry.Value is null || !entries.TryAdd(entry.Key, JsonSerializer.SerializeToElement(entry.Value)))
-                    throw new DefinitionException("input-invalid");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.InputInvalid);
             }
             return JsonSerializer.SerializeToElement(entries);
         }
@@ -426,7 +429,7 @@ public static class DefinitionImport
                 cancellationToken, keyPolicy: CompositionKeyPolicy.Exact), cancellationToken);
         else
         {
-            _ = new UTF8Encoding(false, true).GetCharCount(bytes.Span);
+            _ = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetCharCount(bytes.Span);
             using JsonDocument parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = CompositionLimits.DefaultNestingDepth });
             normalized = work.CooperativeYield is { } cooperativeYield
                 ? await DefinitionJson.CanonicalizeAsync(parsed.RootElement, cooperativeYield,
@@ -453,7 +456,7 @@ public static class DefinitionImport
         DefinitionPath normalized = descriptor is not null && path.Segments.Count > 0 && path.Segments[0] != descriptor.Name
             ? DefinitionPath.FromSegments([descriptor.Name, .. path.Segments.Skip(1)])
             : path;
-        return Failed("answer-conflict", ConflictDiagnostic(definition, "answer-conflict", descriptor, normalized, inputRevision));
+        return Failed(DefinitionDiagnosticCodes.AnswerConflict, ConflictDiagnostic(definition, DefinitionDiagnosticCodes.AnswerConflict, descriptor, normalized, inputRevision));
     }
 
     private static DefinitionDiagnostic? ConflictDiagnostic(
@@ -466,11 +469,11 @@ public static class DefinitionImport
         if (descriptor is null) return null;
         DefinitionImportSchemaLocation? schema = DefinitionImportProjection.SchemaLocation(definition, path);
         if (schema is null || schema.RelativePath.Count == 0)
-            return new(code, descriptor.Id);
+            return new(Code: code, FieldId: descriptor.Id);
         DefinitionLocationSegment[] segments = schema.RelativePath
             .Select(DefinitionLocationSegment.Property)
             .ToArray();
-        return new(code, descriptor.Id, new DefinitionCorrectionLocation(Math.Max(0, inputRevision), segments));
+        return new(code: code, fieldId: descriptor.Id, new DefinitionCorrectionLocation(Math.Max(val1: 0, val2: inputRevision), segments));
     }
 
     private static DefinitionPath FirstDifferingDeclaredPath(
@@ -497,8 +500,8 @@ public static class DefinitionImport
             if (hasPrevious != hasAnswer)
                 return childPath;
 
-            if (!JsonElement.DeepEquals(prevChild, ansChild))
-                return FirstDifferingDeclaredPath(property.Value, childPath, prevChild, ansChild);
+            if (!JsonElement.DeepEquals(element1: prevChild, element2: ansChild))
+                return FirstDifferingDeclaredPath(property.Value, childPath, previous: prevChild, answer: ansChild);
         }
 
         // Differences inside dynamic maps (additionalProperties) stop strictly at the declared container.
@@ -506,9 +509,9 @@ public static class DefinitionImport
     }
 
     private static DefinitionImportResult Failed(string code, DefinitionDiagnostic? diagnostic = null) =>
-        new(false, null, code)
+        new(Succeeded: false, null, code)
         {
-            Diagnostic = diagnostic is null ? null : new DefinitionDiagnostic(diagnostic.Code, diagnostic.FieldId),
+            Diagnostic = diagnostic is null ? null : new DefinitionDiagnostic(Code: diagnostic.Code, FieldId: diagnostic.FieldId),
             Schema = diagnostic is null || diagnostic.FieldId.Length == 0 ? null :
                 new(diagnostic.FieldId, (diagnostic.Location?.Segments ?? [])
                     .TakeWhile(segment => segment.Kind == DefinitionLocationSegmentKind.Property)

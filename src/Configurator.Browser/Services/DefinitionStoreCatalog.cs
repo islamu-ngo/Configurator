@@ -18,7 +18,7 @@ public sealed class DefinitionStoreCatalog(
         try
         {
             IReadOnlyList<DefinitionStoreProject> projects = await storeProvider.LoadAsync(cancellationToken);
-            EnsureStillValid(generation, workspaceGeneration, cancellationToken);
+            EnsureStillValid(generation: generation, workspaceGeneration: workspaceGeneration, cancellationToken);
             return projects;
         }
         catch (DefinitionStoreException exception)
@@ -53,7 +53,7 @@ public sealed class DefinitionStoreCatalog(
             if (softwareVersion is not null)
             {
                 var projects = await storeProvider.LoadAsync(cancellationToken);
-                EnsureStillValid(generation, workspaceGeneration, cancellationToken);
+                EnsureStillValid(generation: generation, workspaceGeneration: workspaceGeneration, cancellationToken);
                 project = projects.SingleOrDefault(item => item.ProjectId == projectId);
                 selected = project?.FindCompatibleVersion(softwareVersion);
                 if (selected is null) throw new BrowserLaunchException("store-revision-unavailable");
@@ -65,7 +65,7 @@ public sealed class DefinitionStoreCatalog(
             }
 
             DefinitionStoreResult result = await storeProvider.OpenAsync(projectId, revision!.Value, cancellationToken);
-            EnsureStillValid(generation, workspaceGeneration, cancellationToken);
+            EnsureStillValid(generation: generation, workspaceGeneration: workspaceGeneration, cancellationToken);
 
             Definition definition = result switch
             {

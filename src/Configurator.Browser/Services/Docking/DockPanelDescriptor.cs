@@ -73,16 +73,16 @@ public sealed record DockPanelDescriptor
         ArgumentException.ThrowIfNullOrWhiteSpace(AriaLabel);
 
         if (MinWidth <= 0)
-            throw new ArgumentOutOfRangeException(nameof(MinWidth), "Minimum width must be greater than zero.");
+            throw new ArgumentOutOfRangeException(paramName: nameof(MinWidth), message: "Minimum width must be greater than zero.");
 
         if (MaxWidth < MinWidth)
-            throw new ArgumentOutOfRangeException(nameof(MaxWidth), "Maximum width must be greater than or equal to minimum width.");
+            throw new ArgumentOutOfRangeException(paramName: nameof(MaxWidth), message: "Maximum width must be greater than or equal to minimum width.");
 
         if (DefaultWidth < MinWidth || DefaultWidth > MaxWidth)
-            throw new ArgumentOutOfRangeException(nameof(DefaultWidth), "Default width must be between minimum and maximum width.");
+            throw new ArgumentOutOfRangeException(paramName: nameof(DefaultWidth), message: "Default width must be between minimum and maximum width.");
 
         if (ResponsivePriority < 0)
-            throw new ArgumentOutOfRangeException(nameof(ResponsivePriority), "Responsive priority must be zero or greater.");
+            throw new ArgumentOutOfRangeException(paramName: nameof(ResponsivePriority), message: "Responsive priority must be zero or greater.");
 
         return this;
     }

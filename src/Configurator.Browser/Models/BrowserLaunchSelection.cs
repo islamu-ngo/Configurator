@@ -31,7 +31,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
     public static BrowserLaunchSelection Resolve(
         DefinitionRegistry registry, string familyId, string query)
     {
-        if (!Guid.TryParseExact(familyId, "D", out Guid family)
+        if (!Guid.TryParseExact(input: familyId, format: "D", out Guid family)
             || family == Guid.Empty || family.ToString("D") != familyId)
             throw new BrowserLaunchException("family-invalid");
         if (query.Length > 1024 || query.Contains('#', StringComparison.Ordinal))
@@ -59,7 +59,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
                 if (value.Length == 0 || value.Length > maximum
                     || !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
                     || (name == "mode" && value is not ("fresh" or "import" or "profile"))
-                    || !selectors.TryAdd(name, value))
+                    || !selectors.TryAdd(key: name, value: value))
                     throw new BrowserLaunchException("query-invalid");
             }
         }
@@ -89,7 +89,7 @@ public sealed record BrowserLaunchSelection(Definition Definition, string Entry,
             throw new BrowserLaunchException("entry-unknown");
         if (!definition.Preparation.Locales.Contains(locale, StringComparer.Ordinal))
             throw new BrowserLaunchException("locale-unsupported");
-        return new BrowserLaunchSelection(definition, entry, locale, selectors.ContainsKey("entry"), mode);
+        return new BrowserLaunchSelection(definition, Entry: entry, Locale: locale, selectors.ContainsKey("entry"), mode);
     }
 
     private static bool ValidEscapes(string text)

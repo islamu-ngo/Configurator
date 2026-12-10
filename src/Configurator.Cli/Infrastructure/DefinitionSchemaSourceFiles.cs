@@ -14,7 +14,7 @@ internal static class DefinitionSchemaSourceFiles
         if (path == "-") throw new DefinitionFileException("definition-local-file-required");
         path = Path.GetFullPath(path);
         string root = Path.GetDirectoryName(path)!;
-        using CliInputBuffer sourceInput = await files.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(false);
+        using CliInputBuffer sourceInput = await files.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         ReadOnlyMemory<byte> source = sourceInput.Bytes;
         var inputs = new List<CliInputBuffer>();
         try
@@ -39,11 +39,11 @@ internal static class DefinitionSchemaSourceFiles
                     name = prefix + name;
                     if (references.ContainsKey(name)) continue;
                     if (references.Count >= 63) throw new DefinitionFileException("schema-reference-bound");
-                    string candidate = Path.GetFullPath(Path.Combine(root, name));
-                    string relative = Path.GetRelativePath(root, candidate);
+                    string candidate = Path.GetFullPath(Path.Combine(path1: root, path2: name));
+                    string relative = Path.GetRelativePath(relativeTo: root, path: candidate);
                     if (Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative == "..")
                         throw new DefinitionFileException("schema-reference-unsupported");
-                    CliInputBuffer input = await files.ReadAsync(candidate, maximumBytes, cancellationToken).ConfigureAwait(false);
+                    CliInputBuffer input = await files.ReadAsync(candidate, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                     inputs.Add(input);
                     ReadOnlyMemory<byte> bytes = input.Bytes;
                     if (bytes.Length > maximumBytes - total) throw new DefinitionFileException("schema-reference-bound");

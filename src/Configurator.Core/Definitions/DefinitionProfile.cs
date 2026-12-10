@@ -1,6 +1,5 @@
 namespace Configurator.Core.Definitions;
 
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Configurator.Core.Composition;
@@ -8,7 +7,7 @@ using Configurator.Core.Composition;
 /// <summary>Bounded exact-key syntax primitives; schema admission remains the codec's responsibility.</summary>
 public static class DefinitionProfile
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public const string Id = "bounded-v" + ConfiguratorVersion.Current;
     public const string AuthoringSchemaId = "urn:islamu:configurator:authoring:v" + ConfiguratorVersion.Current;
@@ -38,30 +37,20 @@ public static class DefinitionProfile
         Canonicalize(bytes, yaml: true, out sourceMap);
 
     /// <summary>Separates bounded metadata identity from exact target names; the generated prefix is reserved.</summary>
-    public static string FieldId(string name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        ValidateScalar(name);
-        if (name.Length is > 0 and <= 128 && char.IsAsciiLetter(name[0])
-            && !name.StartsWith("f-", StringComparison.Ordinal)
-            && name.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))
-            return name;
-        string jsonPointer = DefinitionPath.FromSegments([name]).ToPointer();
-        return "f-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("field:" + jsonPointer)));
-    }
+    public static DefinitionFieldId FieldId(string name) => DefinitionFieldId.FromName(name);
 
     internal static void ValidateScalar(string text)
     {
         if (text.Length > CompositionLimits.DefaultScalarCharacters)
-            throw new DefinitionException("scalar-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ScalarLimit);
         try { _ = StrictUtf8.GetByteCount(text); }
-        catch (EncoderFallbackException) { throw new DefinitionException("scalar-invalid"); }
+        catch (EncoderFallbackException) { throw new DefinitionException(DefinitionDiagnosticCodes.ScalarInvalid); }
     }
 
     private static byte[] Canonicalize(ReadOnlyMemory<byte> bytes, bool yaml, out DefinitionSourceMap sourceMap)
     {
         if (bytes.Length > CompositionLimits.DefaultAggregateSourceBytes)
-            throw new DefinitionException("document-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
         try
         {
             CompositionMap tree = yaml
@@ -78,12 +67,13 @@ public static class DefinitionProfile
         catch (CompositionException exception)
         {
             throw DefinitionException.AtLocation(
-                exception.Code == CompositionFailureCode.LimitExceeded ? "document-limit" : "document-invalid",
+                exception.Code == CompositionFailureCode.LimitExceeded ? DefinitionDiagnosticCodes.DocumentLimit : DefinitionDiagnosticCodes.DocumentInvalid,
                 exception.Location);
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
         {
-            throw new DefinitionException("document-invalid");
+            // Containment reason: Convert invalid source syntax or shape to a value-free diagnostic at the definition profile boundary.
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentInvalid);
         }
     }
 }

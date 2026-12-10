@@ -1,12 +1,12 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Security.Cryptography;
 using Configurator.Artifacts.Profiles;
 using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
-using System.Diagnostics;
 
 namespace Configurator.Cli.Tests;
 

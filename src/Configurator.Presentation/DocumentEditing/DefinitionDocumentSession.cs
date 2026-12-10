@@ -41,7 +41,7 @@ public sealed class DefinitionDocumentCandidate : IDisposable
     internal DefinitionAcceptedEditingState? Replacement => _replacement;
     internal IReadOnlySet<int> ChangedFields { get; init; } = new HashSet<int>();
     internal IReadOnlySet<string> RetiredRows { get; init; } = new HashSet<string>();
-    internal bool BelongsTo(DefinitionDocumentSession session) => ReferenceEquals(_session, session);
+    internal bool BelongsTo(DefinitionDocumentSession session) => ReferenceEquals(objA: _session, objB: session);
     internal DefinitionAcceptedEditingState? Consume()
     {
         DefinitionAcceptedEditingState? result = _replacement;
@@ -201,12 +201,12 @@ public sealed class DefinitionDocumentSession : IDisposable
         DefinitionDocumentParseResult? parsed = null;
         try
         {
-            owned = await read(cancellationToken).ConfigureAwait(false);
+            owned = await read(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             parsed = ParseOwned(owned, mode, generation, cancellationToken);
             CryptographicOperations.ZeroMemory(owned);
             owned = null;
             if (parsed.Succeeded && cooperativeYield is not null)
-                await cooperativeYield(cancellationToken).ConfigureAwait(false);
+                await cooperativeYield(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             lock (Gate)
             {
                 if (parsed.Succeeded && (!IsCurrent(generation) || cancellationToken.IsCancellationRequested))
@@ -217,7 +217,11 @@ public sealed class DefinitionDocumentSession : IDisposable
             }
         }
         catch (OperationCanceledException) { return DefinitionDocumentParseResult.Reject("document-cancelled"); }
-        catch (Exception) { return DefinitionDocumentParseResult.Reject(parsed is null ? "document-read-failed" : "document-parse-failed"); }
+        catch (Exception)
+        {
+            // Containment reason: Reject a failed input callback or parse with a value-free result while retaining the distinct cancellation outcome.
+            return DefinitionDocumentParseResult.Reject(parsed is null ? "document-read-failed" : "document-parse-failed");
+        }
         finally
         {
             parsed?.Dispose();

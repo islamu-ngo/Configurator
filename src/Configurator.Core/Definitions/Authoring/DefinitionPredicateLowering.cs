@@ -26,12 +26,12 @@ internal sealed class DefinitionPredicateLowering
     {
         JsonObject declared = root["predicates"] as JsonObject ?? new JsonObject();
         if (root.ContainsKey("predicates") && root["predicates"] is not JsonObject)
-            throw new DefinitionException("predicate-invalid");
-        if (declared.Count > MaximumPredicates) throw new DefinitionException("predicate-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
+        if (declared.Count > MaximumPredicates) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateLimit);
         foreach ((string name, _) in declared)
             if (name.Length is 0 or > 64 || !char.IsAsciiLetter(name[0])
                 || !name.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'))
-                throw new DefinitionException("predicate-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
         var lowering = new DefinitionPredicateLowering(declared, budget);
         foreach ((string name, _) in declared) _ = lowering.Expand(name);
         root.Remove("predicates");
@@ -72,11 +72,11 @@ internal sealed class DefinitionPredicateLowering
     {
         if (_expanded.TryGetValue(name, out (JsonNode Tree, int Height) done)) return done;
         if (!_declared.TryGetPropertyValue(name, out JsonNode? body) || body is null)
-            throw new DefinitionException("predicate-unknown");
-        if (!_visiting.Add(name)) throw new DefinitionException("predicate-cycle");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PredicateUnknown);
+        if (!_visiting.Add(name)) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateCycle);
         (JsonNode tree, int height) = Inline(body);
         _visiting.Remove(name);
-        if (height > MaximumReferenceDepth) throw new DefinitionException("predicate-limit");
+        if (height > MaximumReferenceDepth) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateLimit);
         _expanded[name] = (tree, height);
         return (tree, height);
     }
@@ -84,11 +84,11 @@ internal sealed class DefinitionPredicateLowering
     /// <summary>Returns a copy of a predicate tree with every named reference replaced by its expansion.</summary>
     private (JsonNode Tree, int Height) Inline(JsonNode predicate)
     {
-        if (predicate is not JsonObject node) throw new DefinitionException("predicate-invalid");
+        if (predicate is not JsonObject node) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
         if (node["op"] is JsonValue operation && operation.TryGetValue(out string? op) && op == ReferenceOperation)
         {
             if (node.Count != 2 || node["name"] is not JsonValue reference || !reference.TryGetValue(out string? name))
-                throw new DefinitionException("predicate-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
             (JsonNode tree, int height) = Expand(name);
             if (_budget is not null) DefinitionOutputLowering.Charge(tree, _budget, 1);
             return (tree.DeepClone(), height + 1);
@@ -101,7 +101,7 @@ internal sealed class DefinitionPredicateLowering
                 {
                     (JsonNode tree, int height) = Inline(operand);
                     operands[index] = tree;
-                    deepest = Math.Max(deepest, height);
+                    deepest = Math.Max(val1: deepest, val2: height);
                 }
         return (copy, deepest);
     }

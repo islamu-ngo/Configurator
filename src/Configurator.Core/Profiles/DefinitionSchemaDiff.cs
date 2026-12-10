@@ -10,10 +10,10 @@ public static class DefinitionSchemaDiff
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        if (source.FamilyId != target.FamilyId) throw new DefinitionException("family-mismatch");
+        if (source.FamilyId != target.FamilyId) throw new DefinitionException(DefinitionDiagnosticCodes.FamilyMismatch);
         _ = new DefinitionRegistry([source, target]);
         var changes = new List<DefinitionSchemaDelta>();
-        Visit(source.Preparation.Configuration, target.Preparation.Configuration, "/configuration");
+        Visit(before: source.Preparation.Configuration, after: target.Preparation.Configuration, "/configuration");
         return Array.AsReadOnly(changes.OrderBy(change => change.SchemaPath, StringComparer.Ordinal)
             .ThenBy(change => change.Kind).ToArray());
 
@@ -30,11 +30,11 @@ public static class DefinitionSchemaDiff
             Check(["format", "uniqueItems"], DefinitionSchemaChange.OtherConstraint);
             Check(["dependentRequired", "readOnly", "writeOnly"], DefinitionSchemaChange.OtherConstraint);
             foreach (string keyword in new[] { "notBlank", "readOnly", "acquisition", "initialValue", "suggestedFrom" })
-                if (!Same(Extension(before), Extension(after), keyword)) Add(DefinitionSchemaChange.OtherConstraint);
+                if (!Same(left: Extension(before), right: Extension(after), keyword)) Add(DefinitionSchemaChange.OtherConstraint);
             foreach (string keyword in new[] { "applicableWhen", "requiredWhen" })
-                if (!Same(Extension(before), Extension(after), keyword)) Add(DefinitionSchemaChange.Activation);
-            if (!Same(Extension(before), Extension(after), "secret")) Add(DefinitionSchemaChange.SecretPolicy);
-            if (!Same(Extension(before), Extension(after), "uniqueBy")) Add(DefinitionSchemaChange.Collection);
+                if (!Same(left: Extension(before), right: Extension(after), keyword)) Add(DefinitionSchemaChange.Activation);
+            if (!Same(left: Extension(before), right: Extension(after), "secret")) Add(DefinitionSchemaChange.SecretPolicy);
+            if (!Same(left: Extension(before), right: Extension(after), "uniqueBy")) Add(DefinitionSchemaChange.Collection);
             foreach (string name in before.Properties.Keys.Union(after.Properties.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
                 string childPath = path + "/properties/" + Escape(name);
@@ -43,13 +43,13 @@ public static class DefinitionSchemaDiff
                         ? DefinitionSchemaChange.AddedRequired : DefinitionSchemaChange.AddedOptional));
                 else if (!after.Properties.TryGetValue(name, out DefinitionNode? right))
                     changes.Add(new(childPath, DefinitionSchemaChange.Removed));
-                else Visit(left, right, childPath);
+                else Visit(before: left, after: right, childPath);
             }
-            Child(before.Items, after.Items, "/items");
-            Child(before.AdditionalProperties, after.AdditionalProperties, "/additionalProperties");
+            Child(left: before.Items, right: after.Items, "/items");
+            Child(left: before.AdditionalProperties, right: after.AdditionalProperties, "/additionalProperties");
             if (before.Variants.Count != after.Variants.Count) Add(DefinitionSchemaChange.Variant);
-            for (int index = 0; index < Math.Min(before.Variants.Count, after.Variants.Count); index++)
-                Visit(before.Variants[index], after.Variants[index], path + "/oneOf/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            for (int index = 0; index < Math.Min(val1: before.Variants.Count, val2: after.Variants.Count); index++)
+                Visit(before: before.Variants[index], after: after.Variants[index], path + "/oneOf/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             void Child(DefinitionNode? left, DefinitionNode? right, string suffix)
             {
@@ -57,7 +57,7 @@ public static class DefinitionSchemaDiff
                 {
                     if (left != right) changes.Add(new(path + suffix, DefinitionSchemaChange.Collection));
                 }
-                else Visit(left, right, path + suffix);
+                else Visit(before: left, after: right, path + suffix);
             }
             void Add(DefinitionSchemaChange kind)
             {
@@ -66,13 +66,13 @@ public static class DefinitionSchemaDiff
             }
             void Check(string[] keywords, DefinitionSchemaChange kind)
             {
-                if (keywords.Any(keyword => !Same(before.Keywords, after.Keywords, keyword))) Add(kind);
+                if (keywords.Any(keyword => !Same(left: before.Keywords, right: after.Keywords, keyword))) Add(kind);
             }
         }
     }
 
-    internal static string Escape(string value) => value.Replace("~", "~0", StringComparison.Ordinal)
-        .Replace("/", "~1", StringComparison.Ordinal);
+    internal static string Escape(string value) => value.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal)
+        .Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 
     internal static JsonElement Extension(DefinitionNode node) =>
         node.Keywords.TryGetProperty("x-configurator", out JsonElement extension) ? extension : default;
@@ -81,6 +81,6 @@ public static class DefinitionSchemaDiff
     {
         bool hasLeft = left.ValueKind == JsonValueKind.Object && left.TryGetProperty(keyword, out _);
         bool hasRight = right.ValueKind == JsonValueKind.Object && right.TryGetProperty(keyword, out _);
-        return hasLeft == hasRight && (!hasLeft || JsonElement.DeepEquals(left.GetProperty(keyword), right.GetProperty(keyword)));
+        return hasLeft == hasRight && (!hasLeft || JsonElement.DeepEquals(element1: left.GetProperty(keyword), element2: right.GetProperty(keyword)));
     }
 }

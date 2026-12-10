@@ -12,7 +12,11 @@ public sealed record DefinitionSection
         Disclosure = DefinitionPresentation.DisclosureValue(DefinitionPresentation.Text(data, "detail"));
         Pointers = DefinitionPresentation.Strings(data, "pointers");
         Fields = Array.AsReadOnly(Pointers.Select(path => DefinitionPath.Parse(path).Segments)
-            .Where(segments => segments.Count > 0).Select(segments => DefinitionProfile.FieldId(segments[0])).Distinct(StringComparer.Ordinal).ToArray());
+            .Where(segments => segments.Count > 0)
+            .Select(segments => DefinitionProfile.FieldId(segments[0]))
+            .Distinct()
+            .Select(id => id.ToString())
+            .ToArray());
         Groups = Array.AsReadOnly(data.TryGetProperty("groups", out JsonElement groups)
             ? groups.EnumerateArray().Select(group => new DefinitionSectionGroup(group)).ToArray() : []);
         ApplicableWhen = DefinitionPresentation.Condition(data);

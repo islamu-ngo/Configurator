@@ -166,12 +166,16 @@ public sealed class DefinitionDeploymentScopeTests
                 for (int item = 0; item < 1000; item++) members["value" + item] = new JsonObject { ["type"] = "string" };
                 groups["group" + group] = new JsonObject
                 {
-                    ["type"] = "object", ["additionalProperties"] = false, ["properties"] = members
+                    ["type"] = "object",
+                    ["additionalProperties"] = false,
+                    ["properties"] = members
                 };
             }
             source["configuration"]!["properties"]!["large"] = new JsonObject
             {
-                ["type"] = "object", ["additionalProperties"] = false, ["properties"] = groups
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+                ["properties"] = groups
             };
             source["outputs"]!["dashboard.json"]!["bindings"]!["/endpoint"]!["path"] = "/large";
         });

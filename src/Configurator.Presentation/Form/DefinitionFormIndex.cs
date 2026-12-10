@@ -29,7 +29,7 @@ internal sealed class DefinitionFormIndex
                 ? terms.EnumerateArray().Select(term => term.GetString()!).ToArray() : []);
             Properties = schema.Properties.ToDictionary(child => child.Key,
                 child => new Node(child.Value, this, schemaPath + "/properties/" +
-                    child.Key.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)), StringComparer.Ordinal);
+                    child.Key.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal)), StringComparer.Ordinal);
             Item = schema.Items is { } item ? new Node(item, this, schemaPath + "/items") : null;
             Additional = schema.AdditionalProperties is { } additional
                 ? new Node(additional, this, schemaPath + "/additionalProperties") : null;
@@ -129,10 +129,10 @@ internal sealed class DefinitionFormIndex
             id => (IReadOnlyList<string>)Array.AsReadOnly(new[] { id }), StringComparer.Ordinal);
         FieldPositions = FieldIds.Select((id, position) => (Id: id, position))
             .ToDictionary(item => item.Id, item => item.position, StringComparer.Ordinal);
-        FieldNames = definition.Fields.ToDictionary(field => field.Id, field => field.Name, StringComparer.Ordinal);
-        FieldIdsByName = definition.Fields.ToDictionary(field => field.Name, field => field.Id, StringComparer.Ordinal);
-        RootIdentities = definition.Fields.ToDictionary(field => field.Id,
-            field => "field-" + viewIdentity + "-" +
+        FieldNames = definition.Fields.ToDictionary(keySelector: field => field.Id, elementSelector: field => field.Name, StringComparer.Ordinal);
+        FieldIdsByName = definition.Fields.ToDictionary(keySelector: field => field.Name, elementSelector: field => field.Id, StringComparer.Ordinal);
+        RootIdentities = definition.Fields.ToDictionary(keySelector: field => field.Id,
+            elementSelector: field => "field-" + viewIdentity + "-" +
                 Convert.ToHexString(Encoding.UTF8.GetBytes(field.Id)), StringComparer.Ordinal);
         RootPathKeys = definition.Fields.ToDictionary(field => field.Id,
             field => DefinitionPath.FromSegments([field.Id]), StringComparer.Ordinal);

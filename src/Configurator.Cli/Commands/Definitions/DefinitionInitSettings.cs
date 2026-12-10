@@ -59,7 +59,7 @@ internal sealed class DefinitionInitSettings : CliCommandSettings
         path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Root = Root,
             Output = Output,

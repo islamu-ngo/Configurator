@@ -9,7 +9,7 @@ using Configurator.Core.Definitions.Authoring;
 public static class AuthoringProjectCompiler
 {
     public static async ValueTask<Definition> CompileAsync(string absoluteEntry, CancellationToken cancellationToken) =>
-        (await CaptureAsync(absoluteEntry, null, cancellationToken).ConfigureAwait(false)).Definition;
+        (await CaptureAsync(absoluteEntry, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false)).Definition;
 
     public static ValueTask<AuthoringProjectCapture> CaptureDeclaredAsync(string absoluteEntry,
         IReadOnlySet<string> reservedTopLevelNames, CancellationToken cancellationToken)
@@ -30,7 +30,7 @@ public static class AuthoringProjectCompiler
                     throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
                 return new AuthoringProjectSourceCapture(
                     DefinitionAuthoringCompiler.Merge(plan, budget, token), files.CaptureHashes());
-            }, CompositionImmediatePublicationCommitBarrier.Instance, null, null, cancellationToken).ConfigureAwait(false);
+            }, CompositionImmediatePublicationCommitBarrier.Instance, null, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (AuthoringProjectException ex) { throw PublicFailure(ex, cancellationToken); }
         catch (DefinitionException) { throw new AuthoringProjectCaptureException(CompositionFailureCode.InvalidDocument); }
@@ -43,7 +43,7 @@ public static class AuthoringProjectCompiler
         {
             return await AuthoringProjectReader.CompileAsync(entry, static (plan, budget, _, names, ct) =>
                 new AuthoringProjectCapture(DefinitionAuthoringCompiler.Merge(plan, budget, ct), names),
-                CompositionImmediatePublicationCommitBarrier.Instance, reserved, null, token).ConfigureAwait(false);
+                CompositionImmediatePublicationCommitBarrier.Instance, reserved, null, token).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (AuthoringProjectException ex) { throw PublicFailure(ex, token); }
         catch (DefinitionException) { throw new AuthoringProjectCaptureException(CompositionFailureCode.InvalidDocument); }
@@ -59,7 +59,7 @@ public static class AuthoringProjectCompiler
                 if (!plan.Sources[0].Bytes.AsSpan().SequenceEqual(observedRoot.Span))
                     throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
                 return new AuthoringProjectInput(DefinitionAuthoringCompiler.Merge(plan, budget, ct), plan, files);
-            }, barrier, null, maximumBytes, token).ConfigureAwait(false);
+            }, barrier, null, maximumBytes, token).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (AuthoringProjectException ex) { throw PublicFailure(ex, token); }
     }
@@ -109,7 +109,7 @@ internal sealed class AuthoringProjectInput(Definition definition, AuthoringProj
 
     internal async ValueTask RecheckAsync(CancellationToken token)
     {
-        try { await AuthoringProjectReader.RecheckAsync(manifest, token).ConfigureAwait(false); }
+        try { await AuthoringProjectReader.RecheckAsync(manifest, token).ConfigureAwait(continueOnCapturedContext: false); }
         catch (AuthoringProjectException ex) { throw AuthoringProjectCompiler.PublicFailure(ex, token); }
     }
 }

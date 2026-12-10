@@ -65,7 +65,7 @@ public sealed class DefinitionValidationResult
         foreach (var (key, list) in grouped)
             result.Add(key, Array.AsReadOnly(list.ToArray()));
         var ro = new ReadOnlyDictionary<string, IReadOnlyList<DefinitionDiagnostic>>(result);
-        return Interlocked.CompareExchange(ref _diagnosticsByField, ro, null) ?? _diagnosticsByField;
+        return Interlocked.CompareExchange(ref _diagnosticsByField, value: ro, comparand: null) ?? _diagnosticsByField;
     }
 
     private IReadOnlyDictionary<string, FieldState> BuildFieldsById()
@@ -74,7 +74,7 @@ public sealed class DefinitionValidationResult
         foreach (FieldState field in Fields)
             map[field.Id] = field;
         var ro = new ReadOnlyDictionary<string, FieldState>(map);
-        return Interlocked.CompareExchange(ref _fieldsById, ro, null) ?? _fieldsById;
+        return Interlocked.CompareExchange(ref _fieldsById, value: ro, comparand: null) ?? _fieldsById;
     }
     public IReadOnlyList<DefinitionNodeState> Nodes { get; }
     public DefinitionConfigurationContext? ConfigurationContext { get; }
@@ -106,7 +106,7 @@ public sealed class DefinitionValidationResult
         if (UndecidedRoots.Contains(path.Segments[0])) return true;
         foreach (DefinitionPath location in UndecidedLocations)
         {
-            int shared = Math.Min(location.Segments.Count, path.Segments.Count);
+            int shared = Math.Min(val1: location.Segments.Count, val2: path.Segments.Count);
             if (location.Segments.Take(shared).SequenceEqual(path.Segments.Take(shared), StringComparer.Ordinal))
                 return true;
         }

@@ -50,7 +50,7 @@ public sealed class CliApplication
             Interactive = InteractionSupport.No,
             Out = new AnsiConsoleOutput(text)
         });
-        CliCommand command = new("doctor", "doctor", invocation.Mode == CliMode.Machine, false, false, null, null, null, null, null, null);
+        CliCommand command = new(Family: "doctor", Operation: "doctor", invocation.Mode == CliMode.Machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
         CliCommandResult result;
         var ledger = new CliOutcomeLedger();
         try
@@ -77,6 +77,7 @@ public sealed class CliApplication
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { result = Cancelled(); }
         catch (Exception exception)
         {
+            // Containment reason: Discard partial console output and map command or framework failures to the CLI's safe result contract.
             text.GetStringBuilder().Clear();
             result = MapFailure(exception);
         }
@@ -109,12 +110,16 @@ public sealed class CliApplication
         }
         catch (Exception)
         {
+            // Containment reason: Turn a failure of either output transport into the I/O exit code after a best-effort diagnostic.
             try
             {
                 await invocation.Io.Error.WriteAsync("-", "configurator: result delivery failed\n"u8.ToArray(),
                 invocation.Io.MaximumOutputBytes, delivery.Token);
             }
-            catch (Exception) { }
+            catch (Exception)
+            {
+                // Containment reason: Keep a broken diagnostic stream from replacing the delivery failure's I/O exit code.
+            }
             return CliExitCode.Io;
         }
         return result.Exit;
@@ -145,7 +150,11 @@ public sealed class CliApplication
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return Cancelled(); }
-        catch (Exception exception) { return MapFailure(exception); }
+        catch (Exception exception)
+        {
+            // Containment reason: Translate handler exceptions so machine and human output share the same safe error codes.
+            return MapFailure(exception);
+        }
     }
 
     private static CliCommandResult Cancelled() => CliResults.Failure(CliExitCode.Cancelled, "cancelled")
@@ -155,8 +164,8 @@ public sealed class CliApplication
     private static CliCommandResult MapFailure(Exception exception) => exception switch
     {
         CommandParseException => CliResults.Failure(CliExitCode.Usage, "arguments-invalid"),
-        DefinitionException => CliResults.Failure(CliExitCode.Data, "definition-or-answer-invalid", "/input"),
-        JsonException => CliResults.Failure(CliExitCode.Data, "input-document-invalid", "/input"),
+        DefinitionException => CliResults.Failure(CliExitCode.Data, code: "definition-or-answer-invalid", path: "/input"),
+        JsonException => CliResults.Failure(CliExitCode.Data, code: "input-document-invalid", path: "/input"),
         IOException or UnauthorizedAccessException => CliResults.Failure(CliExitCode.Io, "io-failed"),
         _ => CliResults.Failure(CliExitCode.Internal, "internal-failed")
     };

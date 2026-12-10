@@ -169,11 +169,11 @@ public sealed class LocalEnvWorkspace : IDisposable
             {
                 generation = _generation;
                 if (cancellationToken.IsCancellationRequested || !Current(generation) || !receipt.Succeeded ||
-                    !ReferenceEquals(receipt, _receipt) || _prepared is null) return false;
+                    !ReferenceEquals(objA: receipt, objB: _receipt) || _prepared is null) return false;
                 owned = _prepared;
                 _prepared = null;
                 _receipt = null;
-                linked = CancellationTokenSource.CreateLinkedTokenSource(_authority!.Token, cancellationToken);
+                linked = CancellationTokenSource.CreateLinkedTokenSource(token1: _authority!.Token, token2: cancellationToken);
                 _delivering = linked;
                 _inFlight = owned;
                 delivery = deliver(owned.Artifacts, linked.Token);
@@ -186,7 +186,7 @@ public sealed class LocalEnvWorkspace : IDisposable
         {
             using (Form.BeginMutation())
             {
-                if (ReferenceEquals(linked, _delivering))
+                if (ReferenceEquals(objA: linked, objB: _delivering))
                 {
                     _delivering = null;
                     _inFlight = null;

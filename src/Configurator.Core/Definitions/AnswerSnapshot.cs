@@ -37,7 +37,7 @@ public sealed class AnswerSnapshot
         ArgumentOutOfRangeException.ThrowIfNegative(inputRevision);
         cancellationToken.ThrowIfCancellationRequested();
         if (values.Count > Composition.CompositionLimits.DefaultMappingEntries)
-            throw new DefinitionException("answer-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
         var snapshot = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var budget = new Composition.CompositionBudget(Composition.CompositionLimits.Default);
         int bytes = 2;
@@ -49,16 +49,16 @@ public sealed class AnswerSnapshot
                 cancellationToken.ThrowIfCancellationRequested();
                 DefinitionProfile.ValidateScalar(key);
                 budget.Scalar(key);
-                if (value.ValueKind == JsonValueKind.Undefined) throw new DefinitionException("answer-invalid");
+                if (value.ValueKind == JsonValueKind.Undefined) throw new DefinitionException(DefinitionDiagnosticCodes.AnswerInvalid);
                 byte[] canonical = cooperativeYield is null
-                    ? DefinitionJson.Canonicalize(value, budget, Composition.CompositionKeyPolicy.Exact, initialDepth: 2)
+                    ? DefinitionJson.Canonicalize(value, budget, Composition.CompositionKeyPolicy.Exact, 2)
                     : await DefinitionJson.CanonicalizeAsync(value, cooperativeYield, budget,
-                        Composition.CompositionKeyPolicy.Exact, initialDepth: 2, cancellationToken: cancellationToken);
+                        Composition.CompositionKeyPolicy.Exact, 2, cancellationToken);
                 try
                 {
                     bytes += canonical.Length + JsonSerializer.SerializeToUtf8Bytes(key, CoreJsonContext.Default.String).Length + 2;
                     if (bytes > Composition.CompositionLimits.DefaultAggregateSourceBytes)
-                        throw new DefinitionException("answer-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
                     using JsonDocument parsed = JsonDocument.Parse(canonical);
                     snapshot.Add(key, parsed.RootElement.Clone());
                 }
@@ -69,28 +69,28 @@ public sealed class AnswerSnapshot
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (suppressed.Count == Composition.CompositionLimits.DefaultSequenceEntries)
-                    throw new DefinitionException("answer-limit");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
                 ArgumentNullException.ThrowIfNull(path);
                 budget.Scalar(path.ToPointer());
                 bytes += JsonSerializer.SerializeToUtf8Bytes(path.ToPointer(), CoreJsonContext.Default.String).Length + 1;
                 if (bytes > Composition.CompositionLimits.DefaultAggregateSourceBytes)
-                    throw new DefinitionException("answer-limit");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
                 if (!suppressed.Add(path) || HasSuppliedValue(path))
-                    throw new DefinitionException("answer-omission");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AnswerOmission);
             }
             foreach (DefinitionPath path in suppressed)
             {
                 string reference = path.ToPointer();
                 for (int position = 1; position < reference.Length; position++)
                     if (reference[position] == '/' && suppressed.Contains(DefinitionPath.Parse(reference[..position])))
-                        throw new DefinitionException("answer-omission");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.AnswerOmission);
             }
             cancellationToken.ThrowIfCancellationRequested();
             return (inputRevision, snapshot, suppressed.ToFrozenSet());
         }
         catch (Composition.CompositionException)
         {
-            throw new DefinitionException("answer-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
         }
         bool HasSuppliedValue(DefinitionPath path)
         {

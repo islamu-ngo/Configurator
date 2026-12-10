@@ -45,17 +45,17 @@ public static class CliCommandSchemaMetadata
         {
             ["envSchemaLoss"] = ObjectSchema(["classification", "code", "count"], new()
             {
-                ["classification"] = String(1, 64, "^[a-z-]+$"),
-                ["code"] = String(1, 96, "^[a-z0-9-]+$"),
-                ["count"] = Integer(1, int.MaxValue)
+                ["classification"] = String(minimum: 1, maximum: 64, "^[a-z-]+$"),
+                ["code"] = String(minimum: 1, maximum: 96, "^[a-z0-9-]+$"),
+                ["count"] = Integer(minimum: 1, maximum: int.MaxValue)
             }),
             ["localOrigin"] = ObjectSchema(["profile", "dialect", "losses", "uninitializedManualInputs", "artifactIds", "draftRequested"], new()
             {
                 ["profile"] = Enum(["env-spec"]),
                 ["dialect"] = Enum(["compose", "docker-run"]),
                 ["losses"] = BoundedArray("envSchemaLoss", 256),
-                ["uninitializedManualInputs"] = Integer(0, 1024),
-                ["artifactIds"] = new JsonObject { ["type"] = "array", ["maxItems"] = 64, ["items"] = String(1, 128, "^[A-Za-z0-9._-]+$") },
+                ["uninitializedManualInputs"] = Integer(minimum: 0, maximum: 1024),
+                ["artifactIds"] = new JsonObject { ["type"] = "array", ["maxItems"] = 64, ["items"] = String(minimum: 1, maximum: 128, "^[A-Za-z0-9._-]+$") },
                 ["draftRequested"] = new JsonObject { ["type"] = "boolean" }
             }),
             ["invocation"] = ObjectSchema(["commandFamily", "operation", "mode"], new()
@@ -71,56 +71,56 @@ public static class CliCommandSchemaMetadata
                 {
                     ["type"] = "array",
                     ["maxItems"] = 2,
-                    ["items"] = String(1, 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+                    ["items"] = String(minimum: 1, maximum: 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
                 },
                 ["commands"] = new JsonObject
                 {
                     ["type"] = "array",
                     ["maxItems"] = 32,
                     ["uniqueItems"] = true,
-                    ["items"] = String(1, 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+                    ["items"] = String(minimum: 1, maximum: 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
                 },
                 ["options"] = BoundedArray("helpOption", 64)
             }),
             ["helpOption"] = ObjectSchema(["name", "requiresValue", "repeatable"], new()
             {
-                ["name"] = String(3, 64, "^--[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["name"] = String(minimum: 3, maximum: 64, "^--[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
                 ["requiresValue"] = new JsonObject { ["type"] = "boolean" },
                 ["repeatable"] = new JsonObject { ["type"] = "boolean" }
             }),
             ["diagnostic"] = ObjectSchema(["code", "path", "severity"], new()
             {
-                ["code"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
-                ["path"] = String(0, 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
+                ["code"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["path"] = String(minimum: 0, maximum: 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
                 ["severity"] = Enum(["info", "warning", "error"]),
-                ["line"] = Integer(1, int.MaxValue),
-                ["column"] = Integer(1, int.MaxValue),
-                ["byteOffset"] = Integer(0, long.MaxValue),
+                ["line"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["column"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["byteOffset"] = Integer(minimum: 0, maximum: long.MaxValue),
                 ["source"] = Ref("source"),
                 ["correction"] = Ref("correction"),
-                ["constraintId"] = String(1, 64, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                ["constraintId"] = String(minimum: 1, maximum: 64, "^[A-Za-z][A-Za-z0-9._-]*$"),
                 ["targets"] = BoundedArray("correction", 16)
             }),
             ["source"] = ObjectSchema(["schemaPath", "documentIndex", "startLine", "startColumn", "endLine", "endColumn"], new()
             {
-                ["schemaPath"] = String(0, 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
-                ["documentIndex"] = Integer(0, int.MaxValue),
-                ["startLine"] = Integer(1, int.MaxValue),
-                ["startColumn"] = Integer(1, int.MaxValue),
-                ["endLine"] = Integer(1, int.MaxValue),
-                ["endColumn"] = Integer(1, int.MaxValue)
+                ["schemaPath"] = String(minimum: 0, maximum: 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
+                ["documentIndex"] = Integer(minimum: 0, maximum: int.MaxValue),
+                ["startLine"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["startColumn"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["endLine"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["endColumn"] = Integer(minimum: 1, maximum: int.MaxValue)
             }),
             ["correction"] = ObjectSchema(["inputRevision", "fieldId", "segments"], new()
             {
-                ["inputRevision"] = Integer(0, long.MaxValue),
-                ["fieldId"] = String(0, 128, "^(?:[A-Za-z][A-Za-z0-9._-]*)?$"),
+                ["inputRevision"] = Integer(minimum: 0, maximum: long.MaxValue),
+                ["fieldId"] = String(minimum: 0, maximum: 128, "^(?:[A-Za-z][A-Za-z0-9._-]*)?$"),
                 ["segments"] = BoundedArray("correctionSegment", 32)
             }),
             ["correctionSegment"] = ObjectSchema(["kind"], new()
             {
                 ["kind"] = Enum(["property", "arrayRow", "mapEntry"]),
-                ["propertyName"] = String(0, 65536, "^[\\s\\S]*$"),
-                ["index"] = Integer(0, 4095)
+                ["propertyName"] = String(minimum: 0, maximum: 65536, "^[\\s\\S]*$"),
+                ["index"] = Integer(minimum: 0, maximum: 4095)
             }),
             ["schema"] = ObjectSchema(["kind", "id", "digest", "profile", "authoringContractVersion",
                 "runtimeSchemaVersion", "answerContractVersion", "capabilities", "document"], new()
@@ -134,7 +134,7 @@ public static class CliCommandSchemaMetadata
                         "urn:islamu:configurator:setup-definition:v0.0.1",
                         CliDiscoveryHandlers.StoreCurationSchemaId
                     ]),
-                    ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
+                    ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
                     ["profile"] = new JsonObject { ["const"] = "bounded-v0.0.1" },
                     ["authoringContractVersion"] = new JsonObject { ["const"] = ConfiguratorVersion.Current },
                     ["runtimeSchemaVersion"] = new JsonObject { ["const"] = ConfiguratorVersion.Current },
@@ -163,8 +163,8 @@ public static class CliCommandSchemaMetadata
                     "urn:islamu:configurator:setup-definition:v0.0.1",
                     CliDiscoveryHandlers.StoreCurationSchemaId
                 ]),
-                ["fileName"] = String(1, 128, "^[a-z0-9][a-z0-9.-]*\\.schema\\.json$"),
-                ["digest"] = String(null, null, "^[0-9a-f]{64}$")
+                ["fileName"] = String(minimum: 1, maximum: 128, "^[a-z0-9][a-z0-9.-]*\\.schema\\.json$"),
+                ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$")
             }),
             ["schemaCatalog"] = ObjectSchema(["schemas"], new()
             {
@@ -175,7 +175,7 @@ public static class CliCommandSchemaMetadata
                 "protectedWriteAvailable", "schemas", "capabilities"], new()
                 {
                     ["application"] = new JsonObject { ["const"] = CliExecutableMarker.ExecutableName },
-                    ["version"] = String(1, 128, "^[^\\s\\x00-\\x1F\\x7F]+$"),
+                    ["version"] = String(minimum: 1, maximum: 128, "^[^\\s\\x00-\\x1F\\x7F]+$"),
                     ["profile"] = new JsonObject { ["const"] = "bounded-v0.0.1" },
                     ["authoringContractVersion"] = new JsonObject { ["const"] = ConfiguratorVersion.Current },
                     ["runtimeSchemaVersion"] = new JsonObject { ["const"] = ConfiguratorVersion.Current },
@@ -195,8 +195,8 @@ public static class CliCommandSchemaMetadata
             ["fieldDescription"] = ObjectSchema(["id", "schemaPointer", "kind", "nullable", "required", "sensitivity",
                 "detail", "policyDeclared", "conditionalActivation", "conditionalRequirement", "hasChoices", "outputReach"], new()
                 {
-                    ["id"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
-                    ["schemaPointer"] = String(1, 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)+$"),
+                    ["id"] = String(minimum: 1, maximum: 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                    ["schemaPointer"] = String(minimum: 1, maximum: 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)+$"),
                     ["kind"] = Enum(["string", "boolean", "integer", "number", "object", "array"]),
                     ["nullable"] = new JsonObject { ["type"] = "boolean" },
                     ["required"] = new JsonObject { ["type"] = "boolean" },
@@ -213,10 +213,10 @@ public static class CliCommandSchemaMetadata
                 "profile", "requiredCapabilities", "artifactIds", "locales", "applicationVersions", "entryPoints",
                 "offset", "limit", "total", "retainedCount", "returnedCount", "terminal", "nextOffset", "digest", "fields"], new()
                 {
-                    ["familyId"] = String(36, 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
-                    ["revision"] = Integer(1, long.MaxValue),
-                    ["definitionDigest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["applicationId"] = String(1, 256, "^[^\\x00-\\x1F\\x7F]+$"),
+                    ["familyId"] = String(minimum: 36, maximum: 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+                    ["revision"] = Integer(minimum: 1, maximum: long.MaxValue),
+                    ["definitionDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["applicationId"] = String(minimum: 1, maximum: 256, "^[^\\x00-\\x1F\\x7F]+$"),
                     ["profile"] = new JsonObject { ["const"] = "bounded-v0.0.1" },
                     ["requiredCapabilities"] = new JsonObject
                     {
@@ -229,44 +229,44 @@ public static class CliCommandSchemaMetadata
                     {
                         ["type"] = "array",
                         ["maxItems"] = 64,
-                        ["items"] = String(1, 128, "^[A-Za-z0-9._-]+$")
+                        ["items"] = String(minimum: 1, maximum: 128, "^[A-Za-z0-9._-]+$")
                     },
                     ["locales"] = new JsonObject
                     {
                         ["type"] = "array",
                         ["maxItems"] = 128,
-                        ["items"] = String(1, 128, "^[^\\x00-\\x1F\\x7F]+$")
+                        ["items"] = String(minimum: 1, maximum: 128, "^[^\\x00-\\x1F\\x7F]+$")
                     },
                     ["applicationVersions"] = new JsonObject
                     {
                         ["type"] = "array",
                         ["maxItems"] = 128,
-                        ["items"] = String(1, 128, "^[^\\x00-\\x1F\\x7F]+$")
+                        ["items"] = String(minimum: 1, maximum: 128, "^[^\\x00-\\x1F\\x7F]+$")
                     },
                     ["entryPoints"] = new JsonObject
                     {
                         ["type"] = "array",
                         ["maxItems"] = 128,
-                        ["items"] = String(1, 128, "^[^\\x00-\\x1F\\x7F]+$")
+                        ["items"] = String(minimum: 1, maximum: 128, "^[^\\x00-\\x1F\\x7F]+$")
                     },
-                    ["offset"] = Integer(0, int.MaxValue),
-                    ["limit"] = Integer(1, 16),
-                    ["total"] = Integer(0, int.MaxValue),
-                    ["retainedCount"] = Integer(0, int.MaxValue),
-                    ["returnedCount"] = Integer(0, 16),
+                    ["offset"] = Integer(minimum: 0, maximum: int.MaxValue),
+                    ["limit"] = Integer(minimum: 1, maximum: 16),
+                    ["total"] = Integer(minimum: 0, maximum: int.MaxValue),
+                    ["retainedCount"] = Integer(minimum: 0, maximum: int.MaxValue),
+                    ["returnedCount"] = Integer(minimum: 0, maximum: 16),
                     ["terminal"] = new JsonObject { ["type"] = "boolean" },
-                    ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(0, int.MaxValue), new JsonObject { ["type"] = "null" }) },
-                    ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["tag"] = String(1, Configurator.Core.Definitions.DefinitionTags.MaximumLength,
+                    ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(minimum: 0, maximum: int.MaxValue), new JsonObject { ["type"] = "null" }) },
+                    ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["tag"] = String(minimum: 1, maximum: Configurator.Core.Definitions.DefinitionTags.MaximumLength,
                         Configurator.Core.Definitions.DefinitionTags.Pattern),
                     ["fields"] = BoundedArray("fieldDescription", 16)
                 }),
             ["artifact"] = ObjectSchema(["id", "kind", "mediaType", "sensitivity", "pathIntent", "writeStatus", "installation", "verification"], new()
             {
-                ["id"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                ["id"] = String(minimum: 1, maximum: 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
                 ["kind"] = Enum(["catalogue", "definition-artifact", "answer-snapshot", "generated-password", "doctor-report", "authoring-source", "compiled-definition", "logical-id-map", "answer-schema", "schema-document", "encrypted-profile", "comparison-profile"]),
-                ["mediaType"] = String(1, 128, "^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*(?:;v=[a-z0-9.-]+)?$"),
-                ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
+                ["mediaType"] = String(minimum: 1, maximum: 128, "^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*(?:;v=[a-z0-9.-]+)?$"),
+                ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
                 ["sensitivity"] = Enum(["public", "restricted"]),
                 ["pathIntent"] = Enum(["none", "input", "output", "stdout"]),
                 ["writeStatus"] = Enum(["none", "planned", "written", "not-attempted",
@@ -274,70 +274,70 @@ public static class CliCommandSchemaMetadata
                 ["installation"] = Enum(["not-applicable", "not-attempted", "not-established", "established", "unknown"]),
                 ["verification"] = Enum(["not-applicable", "not-attempted", "succeeded", "failed", "unknown"]),
                 ["completeness"] = Enum(["complete", "deferred"]),
-                ["deferredFieldCount"] = Integer(0, 4096)
+                ["deferredFieldCount"] = Integer(minimum: 0, maximum: 4096)
             }),
             ["revisionChange"] = ObjectSchema(["impact", "category", "schemaPath"], new()
             {
                 ["impact"] = Enum(["behavioral", "display-only"]),
-                ["category"] = String(1, 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
-                ["schemaPath"] = String(0, 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
-                ["detail"] = String(1, 96, "^[^\\x00-\\x1F\\x7F]+$")
+                ["category"] = String(minimum: 1, maximum: 64, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["schemaPath"] = String(minimum: 0, maximum: 256, "^(?:/(?:[^~/\\x00-\\x1F\\x7F]|~[01])*)*$"),
+                ["detail"] = String(minimum: 1, maximum: 96, "^[^\\x00-\\x1F\\x7F]+$")
             }),
             ["revisionDiff"] = ObjectSchema(["baselineFamilyId", "baselineRevision", "baselineDigest",
                 "candidateFamilyId", "candidateRevision", "candidateDigest", "sameFamily", "canonicalIdentical",
                 "hasBehavioralChanges", "hasDisplayOnlyChanges", "behavioralCount", "displayOnlyCount",
                 "totalChanges", "truncated", "changes"], new()
                 {
-                    ["baselineFamilyId"] = String(36, 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
-                    ["baselineRevision"] = Integer(1, long.MaxValue),
-                    ["baselineDigest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["candidateFamilyId"] = String(36, 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
-                    ["candidateRevision"] = Integer(1, long.MaxValue),
-                    ["candidateDigest"] = String(null, null, "^[0-9a-f]{64}$"),
+                    ["baselineFamilyId"] = String(minimum: 36, maximum: 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+                    ["baselineRevision"] = Integer(minimum: 1, maximum: long.MaxValue),
+                    ["baselineDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["candidateFamilyId"] = String(minimum: 36, maximum: 36, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+                    ["candidateRevision"] = Integer(minimum: 1, maximum: long.MaxValue),
+                    ["candidateDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
                     ["sameFamily"] = new JsonObject { ["type"] = "boolean" },
                     ["canonicalIdentical"] = new JsonObject { ["type"] = "boolean" },
                     ["hasBehavioralChanges"] = new JsonObject { ["type"] = "boolean" },
                     ["hasDisplayOnlyChanges"] = new JsonObject { ["type"] = "boolean" },
-                    ["behavioralCount"] = Integer(0, int.MaxValue),
-                    ["displayOnlyCount"] = Integer(0, int.MaxValue),
-                    ["totalChanges"] = Integer(0, int.MaxValue),
+                    ["behavioralCount"] = Integer(minimum: 0, maximum: int.MaxValue),
+                    ["displayOnlyCount"] = Integer(minimum: 0, maximum: int.MaxValue),
+                    ["totalChanges"] = Integer(minimum: 0, maximum: int.MaxValue),
                     ["truncated"] = new JsonObject { ["type"] = "boolean" },
                     ["changes"] = BoundedArray("revisionChange", 256)
                 }),
             ["fixtureCase"] = ObjectSchema(["caseId", "kind", "outcome", "expectedRefusal",
                 "observedDiagnosticCodes", "observedArtifactIds"], new()
                 {
-                    ["caseId"] = String(1, 128, "^[A-Za-z0-9._-]+$"),
+                    ["caseId"] = String(minimum: 1, maximum: 128, "^[A-Za-z0-9._-]+$"),
                     ["kind"] = Enum(["prepare", "import"]),
                     ["outcome"] = Enum(["passed", "passed-expected-refusal", "failed"]),
                     ["expectedRefusal"] = new JsonObject { ["type"] = "boolean" },
-                    ["failureCode"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                    ["failureCode"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
                     ["observedDiagnosticCodes"] = new JsonObject
                     {
                         ["type"] = "array",
                         ["maxItems"] = 32,
-                        ["items"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+                        ["items"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
                     },
                     ["observedArtifactIds"] = new JsonObject
                     {
                         ["type"] = "array",
                         ["maxItems"] = 64,
-                        ["items"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$")
+                        ["items"] = String(minimum: 1, maximum: 128, "^[A-Za-z][A-Za-z0-9._-]*$")
                     }
                 }),
             ["fixtureReport"] = ObjectSchema(["definitionDigest", "fixtureDigest", "engineVersion", "scope",
                 "claimBoundary", "passed", "totalCases", "passedCases", "failedCases", "expectedRefusalCases", "cases"], new()
                 {
-                    ["definitionDigest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["fixtureDigest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["engineVersion"] = String(1, 64, "^[^\\x00-\\x1F\\x7F]+$"),
-                    ["scope"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
-                    ["claimBoundary"] = String(1, 256, "^[^\\x00-\\x1F\\x7F]+$"),
+                    ["definitionDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["fixtureDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["engineVersion"] = String(minimum: 1, maximum: 64, "^[^\\x00-\\x1F\\x7F]+$"),
+                    ["scope"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                    ["claimBoundary"] = String(minimum: 1, maximum: 256, "^[^\\x00-\\x1F\\x7F]+$"),
                     ["passed"] = new JsonObject { ["type"] = "boolean" },
-                    ["totalCases"] = Integer(0, 64),
-                    ["passedCases"] = Integer(0, 64),
-                    ["failedCases"] = Integer(0, 64),
-                    ["expectedRefusalCases"] = Integer(0, 64),
+                    ["totalCases"] = Integer(minimum: 0, maximum: 64),
+                    ["passedCases"] = Integer(minimum: 0, maximum: 64),
+                    ["failedCases"] = Integer(minimum: 0, maximum: 64),
+                    ["expectedRefusalCases"] = Integer(minimum: 0, maximum: 64),
                     ["cases"] = BoundedArray("fixtureCase", 64)
                 }),
             ["envSchemaReport"] = ObjectSchema(["dialect", "transformations"], new()
@@ -347,81 +347,81 @@ public static class CliCommandSchemaMetadata
             }),
             ["envSchemaTransformation"] = ObjectSchema(["code", "classification", "location", "origin"], new()
             {
-                ["code"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["code"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
                 ["classification"] = Enum(["retained", "converted", "advisory", "discarded", "unsupported"]),
-                ["location"] = String(1, 17, "^/(?:header|items/[1-9][0-9]{0,9})$"),
+                ["location"] = String(minimum: 1, maximum: 17, "^/(?:header|items/[1-9][0-9]{0,9})$"),
                 ["origin"] = Ref("envSchemaOrigin")
             }),
             ["envSchemaOrigin"] = ObjectSchema(["documentOrdinal", "line", "column", "endColumn"], new()
             {
-                ["documentOrdinal"] = Integer(0, 0),
-                ["line"] = Integer(1, int.MaxValue),
-                ["column"] = Integer(1, int.MaxValue),
-                ["endColumn"] = Integer(2, int.MaxValue)
+                ["documentOrdinal"] = Integer(minimum: 0, maximum: 0),
+                ["line"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["column"] = Integer(minimum: 1, maximum: int.MaxValue),
+                ["endColumn"] = Integer(minimum: 2, maximum: int.MaxValue)
             }),
             ["coverage"] = ObjectSchema(["coveredCount", "missingCount", "detailDigest"], new()
             {
-                ["coveredCount"] = Integer(0, 4096),
-                ["missingCount"] = Integer(0, 4096),
-                ["detailDigest"] = String(null, null, "^[0-9a-f]{64}$")
+                ["coveredCount"] = Integer(minimum: 0, maximum: 4096),
+                ["missingCount"] = Integer(minimum: 0, maximum: 4096),
+                ["detailDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$")
             }),
             ["readiness"] = ObjectSchema(["state", "missingCount", "blockedCount"], new()
             {
                 ["state"] = Enum(["ready", "incomplete", "blocked", "unassessed"]),
-                ["missingCount"] = Integer(0, 4096),
-                ["blockedCount"] = Integer(0, 4096)
+                ["missingCount"] = Integer(minimum: 0, maximum: 4096),
+                ["blockedCount"] = Integer(minimum: 0, maximum: 4096)
             }),
             ["coverageEntry"] = ObjectSchema(["id", "state"], new()
             {
-                ["id"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                ["id"] = String(minimum: 1, maximum: 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
                 ["state"] = Enum(["covered", "missing"])
             }),
             ["assessment"] = ObjectSchema(["definitionDigest", "artifactId", "compatibility", "coverage", "inventory",
                 "autofill", "retainedCount"], new()
                 {
-                    ["definitionDigest"] = String(null, null, "^[0-9a-f]{64}$"),
-                    ["artifactId"] = String(1, 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
+                    ["definitionDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                    ["artifactId"] = String(minimum: 1, maximum: 128, "^[A-Za-z][A-Za-z0-9._-]*$"),
                     ["compatibility"] = Enum(["compatible", "changes-required", "incomplete", "unsupported", "invalid-input"]),
                     ["coverage"] = Enum(["complete", "incomplete"]),
                     ["inventory"] = Enum(["complete", "stopped"]),
                     ["autofill"] = Enum(["eligible", "ineligible"]),
-                    ["retainedCount"] = Integer(0, 4096),
-                    ["total"] = Integer(0, 4096)
+                    ["retainedCount"] = Integer(minimum: 0, maximum: 4096),
+                    ["total"] = Integer(minimum: 0, maximum: 4096)
                 }),
             ["finding"] = ObjectSchema(["classification", "code"], new()
             {
                 ["classification"] = Enum(["missing-required", "invalid-supplied-value", "unrecognized-input",
                     "structural-output-change", "unassessed", "context-derived-value", "advisory"]),
-                ["code"] = String(1, 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
+                ["code"] = String(minimum: 1, maximum: 96, "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"),
                 ["source"] = Ref("findingSource"),
                 ["schema"] = Ref("findingSchema")
             }),
             ["findingSource"] = ObjectSchema(["ordinals"], new()
             {
-                ["ordinals"] = new JsonObject { ["type"] = "array", ["maxItems"] = 32, ["items"] = Integer(0, 4095) }
+                ["ordinals"] = new JsonObject { ["type"] = "array", ["maxItems"] = 32, ["items"] = Integer(minimum: 0, maximum: 4095) }
             }),
             ["findingSchema"] = ObjectSchema(["fieldId", "relativePath"], new()
             {
-                ["fieldId"] = String(0, 128, "^(?:[A-Za-z][A-Za-z0-9._-]*)?$"),
+                ["fieldId"] = String(minimum: 0, maximum: 128, "^(?:[A-Za-z][A-Za-z0-9._-]*)?$"),
                 ["relativePath"] = new JsonObject
                 {
                     ["type"] = "array",
                     ["maxItems"] = 32,
-                    ["items"] = String(0, 256, "^[\\s\\S]*$")
+                    ["items"] = String(minimum: 0, maximum: 256, "^[\\s\\S]*$")
                 }
             }),
             ["detail"] = ObjectSchema(["kind", "offset", "limit", "retainedCount", "returnedCount", "nextOffset", "terminal",
                 "digest", "diagnostics", "coverage", "findings"], new()
                 {
                     ["kind"] = Enum(["diagnostics", "coverage", "findings"]),
-                    ["offset"] = Integer(0, 4096),
-                    ["limit"] = Integer(1, 32),
-                    ["retainedCount"] = Integer(0, 4096),
-                    ["returnedCount"] = Integer(0, 32),
-                    ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(0, 4096), new JsonObject { ["type"] = "null" }) },
+                    ["offset"] = Integer(minimum: 0, maximum: 4096),
+                    ["limit"] = Integer(minimum: 1, maximum: 32),
+                    ["retainedCount"] = Integer(minimum: 0, maximum: 4096),
+                    ["returnedCount"] = Integer(minimum: 0, maximum: 32),
+                    ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(minimum: 0, maximum: 4096), new JsonObject { ["type"] = "null" }) },
                     ["terminal"] = new JsonObject { ["type"] = "boolean" },
-                    ["total"] = Integer(0, 4096),
-                    ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
+                    ["total"] = Integer(minimum: 0, maximum: 4096),
+                    ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
                     ["diagnostics"] = BoundedArray("diagnostic", 32),
                     ["coverage"] = BoundedArray("coverageEntry", 32),
                     ["findings"] = BoundedArray("finding", 32)
@@ -430,31 +430,31 @@ public static class CliCommandSchemaMetadata
         definitions["workflow"] = ObjectSchema(["offset", "limit", "total", "digest", "optionCount",
             "nextActionCount", "suggestionCount", "items", "retainedCount", "returnedCount", "terminal", "nextOffset"], new()
             {
-                ["offset"] = Integer(0, int.MaxValue),
-                ["limit"] = Integer(1, 32),
-                ["total"] = Integer(0, int.MaxValue),
-                ["digest"] = String(null, null, "^[0-9a-f]{64}$"),
-                ["optionCount"] = Integer(0, 64),
-                ["nextActionCount"] = Integer(0, 4032),
-                ["suggestionCount"] = Integer(0, int.MaxValue),
+                ["offset"] = Integer(minimum: 0, maximum: int.MaxValue),
+                ["limit"] = Integer(minimum: 1, maximum: 32),
+                ["total"] = Integer(minimum: 0, maximum: int.MaxValue),
+                ["digest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
+                ["optionCount"] = Integer(minimum: 0, maximum: 64),
+                ["nextActionCount"] = Integer(minimum: 0, maximum: 4032),
+                ["suggestionCount"] = Integer(minimum: 0, maximum: int.MaxValue),
                 ["items"] = BoundedArray("workflowItem", 32),
-                ["retainedCount"] = Integer(0, int.MaxValue),
-                ["returnedCount"] = Integer(0, 32),
+                ["retainedCount"] = Integer(minimum: 0, maximum: int.MaxValue),
+                ["returnedCount"] = Integer(minimum: 0, maximum: 32),
                 ["terminal"] = new JsonObject { ["type"] = "boolean" },
-                ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(0, int.MaxValue), new JsonObject { ["type"] = "null" }) }
+                ["nextOffset"] = new JsonObject { ["oneOf"] = new JsonArray(Integer(minimum: 0, maximum: int.MaxValue), new JsonObject { ["type"] = "null" }) }
             });
         definitions["workflowItem"] = ObjectSchema(["kind", "id", "schemaPointer", "conditional"], new()
         {
             ["kind"] = Enum(["option", "next-action", "suggestion"]),
-            ["id"] = String(1, 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
-            ["schemaPointer"] = String(1, 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
+            ["id"] = String(minimum: 1, maximum: 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
+            ["schemaPointer"] = String(minimum: 1, maximum: 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
             ["conditional"] = new JsonObject { ["type"] = "boolean" },
-            ["optionId"] = String(0, 65536, "^[\\s\\S]*$"),
-            ["targetOption"] = String(0, 65536, "^[\\s\\S]*$"),
-            ["sourcePointer"] = String(1, 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
-            ["targetPointer"] = String(1, 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
+            ["optionId"] = String(minimum: 0, maximum: 65536, "^[\\s\\S]*$"),
+            ["targetOption"] = String(minimum: 0, maximum: 65536, "^[\\s\\S]*$"),
+            ["sourcePointer"] = String(minimum: 1, maximum: 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
+            ["targetPointer"] = String(minimum: 1, maximum: 65536, "^(?:/(?:[^~/]|~[01])*)+$"),
             ["priority"] = Enum(["recommended", "available", "optional"]),
-            ["artifactCount"] = Integer(1, 64)
+            ["artifactCount"] = Integer(minimum: 1, maximum: 64)
         });
         definitions["workflowItem"]!["oneOf"] = JsonNode.Parse("""
             [{"properties":{"kind":{"const":"option"},"conditional":{"const":false}},
@@ -495,8 +495,8 @@ public static class CliCommandSchemaMetadata
                 ["properties"] = new JsonObject
                 {
                     ["terminal"] = new JsonObject { ["const"] = false },
-                    ["nextOffset"] = Integer(1, 4096),
-                    ["returnedCount"] = Integer(1, 32)
+                    ["nextOffset"] = Integer(minimum: 1, maximum: 4096),
+                    ["returnedCount"] = Integer(minimum: 1, maximum: 32)
                 }
             });
         definitions["diagnostic"]!["not"] = new JsonObject { ["required"] = Array(["source", "correction"]) };
@@ -583,9 +583,9 @@ public static class CliCommandSchemaMetadata
                 ["targetAcceptance"] = new JsonObject { ["const"] = "unassessed" },
                 ["cleanup"] = Enum(["not-required", "completed", "failed", "unknown"]),
                 ["delivery"] = new JsonObject { ["const"] = "attempt" },
-                ["diagnosticsTotal"] = Integer(0, 4096),
-                ["diagnosticsOmitted"] = Integer(0, 4096),
-                ["detailDigest"] = String(null, null, "^[0-9a-f]{64}$"),
+                ["diagnosticsTotal"] = Integer(minimum: 0, maximum: 4096),
+                ["diagnosticsOmitted"] = Integer(minimum: 0, maximum: 4096),
+                ["detailDigest"] = String(minimum: null, maximum: null, "^[0-9a-f]{64}$"),
                 ["detail"] = Ref("detail"),
                 ["assessment"] = Ref("assessment"),
                 ["localOrigin"] = Ref("localOrigin"),
@@ -646,7 +646,7 @@ public static class CliCommandSchemaMetadata
               "then":{"properties":{"artifacts":{"items":{"not":{"required":["digest"]}}}}},
               "else":{"properties":{"artifacts":{"items":{"required":["digest"]}}}}}]
             """);
-        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal) + "\n";
         return Encoding.UTF8.GetBytes(json);
     }
 

@@ -21,8 +21,8 @@ public sealed class BrowserDefinitionRegistry
 
     internal BrowserDefinitionRegistry(IEnumerable<Definition> definitions, int maximumTotalCanonicalBytes)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maximumTotalCanonicalBytes, 0);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumTotalCanonicalBytes, MaximumTotalCanonicalBytes);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value: maximumTotalCanonicalBytes, other: 0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value: maximumTotalCanonicalBytes, other: MaximumTotalCanonicalBytes);
         _maximumTotalCanonicalBytes = maximumTotalCanonicalBytes;
 
         var initial = new DefinitionRegistry(definitions);

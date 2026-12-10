@@ -85,7 +85,7 @@ public partial class ConfigurationSettingRow
     private string FieldKey => string.Join('.', Path);
     private string ControlId => string.IsNullOrEmpty(Identity) ? "row-" + FieldKey : Identity;
     private DefinitionPath EditorPath => Location;
-    private string Ui(string key) => BrowserStrings.Get(key, Form.Locale);
+    private string Ui(string key) => BrowserStrings.Get(key: key, locale: Form.Locale);
     private string UiFormat(string key, params object[] values) =>
         string.Format(CultureInfo.GetCultureInfo(Form.Locale), Ui(key), values);
     private Func<(IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys)> GetBindingsDelegate =>
@@ -156,7 +156,7 @@ public partial class ConfigurationSettingRow
             int index = 0;
             foreach (JsonElement choice in Choices.EnumerateArray())
             {
-                if (JsonElement.DeepEquals(choice, value)) return ChoiceIdentity(index);
+                if (JsonElement.DeepEquals(element1: choice, element2: value)) return ChoiceIdentity(index);
                 index++;
             }
             return string.Empty;
@@ -285,25 +285,25 @@ public partial class ConfigurationSettingRow
     public override Task SetParametersAsync(ParameterView parameters)
     {
         bool Changed<T>(string name, T current) =>
-            parameters.TryGetValue<T>(name, out var supplied) && !EqualityComparer<T>.Default.Equals(current, supplied);
+            parameters.TryGetValue<T>(name, out var supplied) && !EqualityComparer<T>.Default.Equals(x: current, y: supplied);
         bool PathChanged(string name, IReadOnlyList<string> current) =>
             parameters.TryGetValue<IReadOnlyList<string>>(name, out var supplied) && !current.SequenceEqual(supplied);
 
         DefinitionFormModel form = parameters.TryGetValue<DefinitionFormModel>(nameof(Form), out var suppliedForm)
             ? suppliedForm : Form;
-        _suppressParameterRender = ReferenceEquals(_parameterForm, form)
+        _suppressParameterRender = ReferenceEquals(objA: _parameterForm, objB: form)
             && _parameterInputRevision == form.InputRevision
             && _parameterLocale == form.Locale
-            && ReferenceEquals(_parameterProjection, form.Projection)
-            && !Changed(nameof(Identity), Identity)
-            && !(parameters.TryGetValue<DefinitionNode>(nameof(Schema), out var suppliedSchema) && !ReferenceEquals(Schema, suppliedSchema))
+            && ReferenceEquals(objA: _parameterProjection, objB: form.Projection)
+            && !Changed(name: nameof(Identity), current: Identity)
+            && !(parameters.TryGetValue<DefinitionNode>(nameof(Schema), out var suppliedSchema) && !ReferenceEquals(objA: Schema, objB: suppliedSchema))
             && !PathChanged(nameof(Path), Path)
             && !Changed(nameof(Location), Location)
             && !Changed(nameof(Validation), Validation)
             && !Changed(nameof(RequiredOverride), RequiredOverride)
             && !Changed(nameof(SectionAllRequired), SectionAllRequired)
             && !Changed(nameof(InheritedSecret), InheritedSecret)
-            && !Changed(nameof(TitleOverride), TitleOverride)
+            && !Changed(name: nameof(TitleOverride), current: TitleOverride)
             && !Changed(nameof(FocusFirstControl), FocusFirstControl)
             && !Changed(nameof(FocusGeneration), FocusGeneration)
             && !PathChanged(nameof(FocusPath), FocusPath);
@@ -338,7 +338,7 @@ public partial class ConfigurationSettingRow
         }
         _scalarRenderSuppressed = false;
 
-        if (!ReferenceEquals(_renderedForm, Form) || _lastPrivacy != Form.SessionPrivacy)
+        if (!ReferenceEquals(objA: _renderedForm, objB: Form) || _lastPrivacy != Form.SessionPrivacy)
         {
             ++_controlGeneration;
             ++_actionGeneration;
@@ -361,14 +361,14 @@ public partial class ConfigurationSettingRow
     {
         if (!_renderedScalarStamp.SupportsSkip || _selfRenderRequested || Path.Count == 0 ||
             Schema.Secret is not null ||
-            !ReferenceEquals(_renderedForm, Form) ||
-            !ReferenceEquals(_renderedSchema, Schema) ||
+            !ReferenceEquals(objA: _renderedForm, objB: Form) ||
+            !ReferenceEquals(objA: _renderedSchema, objB: Schema) ||
             _renderedIdentity != Identity ||
-            !Equals(_renderedLocation, Location) ||
+            !Equals(objA: _renderedLocation, objB: Location) ||
             _renderedRequiredOverride != RequiredOverride ||
             _renderedSectionAllRequired != SectionAllRequired ||
             _renderedInheritedSecret != InheritedSecret ||
-            !string.Equals(_renderedTitleOverride, TitleOverride, StringComparison.Ordinal) ||
+            !string.Equals(a: _renderedTitleOverride, b: TitleOverride, StringComparison.Ordinal) ||
             _renderedFocusFirstControl != FocusFirstControl ||
             ConfigurationField.PathChangedFrom(_renderedPath, Path))
             return false;
@@ -378,15 +378,15 @@ public partial class ConfigurationSettingRow
             _verifiedScalarForm = null;
             return false;
         }
-        if (ReferenceEquals(_verifiedScalarForm, Form) && ReferenceEquals(_verifiedValidation, Validation))
+        if (ReferenceEquals(objA: _verifiedScalarForm, objB: Form) && ReferenceEquals(objA: _verifiedValidation, objB: Validation))
         {
             if (Path.Count == 1 && _verifiedRootScalarEpoch > 0 && Form.GetRootScalarEpoch(Path[0]) == _verifiedRootScalarEpoch)
                 return true;
             if (Form.ScalarStampEpoch == _verifiedScalarStampEpoch && Form.InputRevision == _verifiedScalarInputRevision)
                 return true;
         }
-        if (!ReferenceEquals(_renderedValidation, Validation) &&
-            !ConfigurationField.SameDiagnosticsForField(Path[0], _renderedValidation, Validation))
+        if (!ReferenceEquals(objA: _renderedValidation, objB: Validation) &&
+            !ConfigurationField.SameDiagnosticsForField(Path[0], previous: _renderedValidation, current: Validation))
         {
             _verifiedScalarForm = null;
             return false;
@@ -465,13 +465,13 @@ public partial class ConfigurationSettingRow
         (_scalarRenderSuppressed && expectedRevision == _renderedInputRevision && Form.InputRevision == _scalarSynchronizedRevision);
 
     private bool IsCurrentAction(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation, bool requiresEdit = true) =>
-        !_disposed && generation == _actionGeneration && ReferenceEquals(Form, form) &&
+        !_disposed && generation == _actionGeneration && ReferenceEquals(objA: Form, objB: form) &&
         IsSynchronizedRevision(revision) && Path.SequenceEqual(path) && (!requiresEdit || CanEdit);
 
     private void EditScalarText(string? text, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
         long expectedRevision, long expectedControlGeneration, bool changeOnly)
     {
-        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(Form, expectedForm) ||
+        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm) ||
             !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath) || !CanEdit)
             return;
         string normalized = text ?? string.Empty;
@@ -486,7 +486,7 @@ public partial class ConfigurationSettingRow
     private void EditSelect(ChangeEventArgs args, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
         long expectedRevision, long expectedControlGeneration)
     {
-        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(Form, expectedForm) ||
+        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm) ||
             !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath) || !CanEdit)
             return;
         string selection = args.Value?.ToString() ?? string.Empty;
@@ -515,7 +515,7 @@ public partial class ConfigurationSettingRow
     private void ToggleSwitch(DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
         long expectedRevision, long expectedControlGeneration)
     {
-        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(Form, expectedForm) ||
+        if (_disposed || expectedControlGeneration != _controlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm) ||
             !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath) || !CanEdit)
             return;
         string next = Value is { ValueKind: JsonValueKind.True } ? "false" : "true";
@@ -525,7 +525,7 @@ public partial class ConfigurationSettingRow
 
     private void OmitCurrent(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation)) return;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation)) return;
         if (!Form.EditValue(EditorPath, null)) return;
         _selfRenderRequested = true;
         _invalid = false;
@@ -534,7 +534,7 @@ public partial class ConfigurationSettingRow
 
     private void Reset(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation, requiresEdit: false) || !CorrectionFacts.CanReset) return;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation, requiresEdit: false) || !CorrectionFacts.CanReset) return;
         Form.ResetValue(EditorPath);
         _selfRenderRequested = true;
         _invalid = false;
@@ -542,7 +542,7 @@ public partial class ConfigurationSettingRow
 
     private Task Suggest(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation) || !CorrectionFacts.CanApplySuggestion) return Task.CompletedTask;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation) || !CorrectionFacts.CanApplySuggestion) return Task.CompletedTask;
         if (Schema.PresentationMetadata.SuggestedSource is not null)
         {
             if (!SuggestionReviewRequested.HasDelegate) throw new InvalidOperationException("suggestion-review-owner-missing");
@@ -556,7 +556,7 @@ public partial class ConfigurationSettingRow
 
     private void SupplyNull(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation) || !CorrectionFacts.CanSetNull) return;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation) || !CorrectionFacts.CanSetNull) return;
         Form.SetNull(EditorPath);
         _selfRenderRequested = true;
         _invalid = false;

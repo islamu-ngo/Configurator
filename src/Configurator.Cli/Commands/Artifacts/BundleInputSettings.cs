@@ -24,7 +24,7 @@ internal class BundleInputSettings : DefinitionSettings
         ?? ValidateInputRevision(InputRevision);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { Artifacts = Artifacts, Input = Input, InputRevision = InputRevision };
 }
 

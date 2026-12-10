@@ -145,7 +145,7 @@ public sealed partial class DefinitionFormModel
         bool found = literal
             ? TryRootMetadata(path, out DefinitionFormIndex.Node node, out bool inheritedSecret, out bool inheritedProtected)
             : TryMetadataNode(path, out node, out inheritedSecret, out inheritedProtected);
-        if (!found) return new(false, false, false, false, false, true, true, [], [], []);
+        if (!found) return new(CanEdit: false, CanApplySuggestion: false, CanSetNull: false, CanReset: false, CanOmit: false, RequiresMasking: true, HasProtectedDescendants: true, [], [], []);
         DefinitionNode schema = node.Schema;
         DefinitionPath dataPath = literal ? DefinitionPath.FromSegments(path) : DataPath(path);
         DefinitionNodeState? state = Facts.EditorState(dataPath);
@@ -179,12 +179,13 @@ public sealed partial class DefinitionFormModel
                 && extension.TryGetProperty("suggestedValue", out _));
         // Reset removes an override/omission; it never supplies an inactive value or seeds an absent container.
         bool arrayItem = node.Parent?.Schema.Type == DefinitionNodeType.Sequence;
-        return new(editable, suggestion, editable && schema.IsNullable, writable && !arrayItem,
-            editable && dataPath.Segments.Count > 0 && !arrayItem,
-            masking, masking,
+        return new(CanEdit: editable, CanApplySuggestion: suggestion, CanSetNull: editable && schema.IsNullable, CanReset: writable && !arrayItem,
+            CanOmit: editable && dataPath.Segments.Count > 0 && !arrayItem,
+            RequiresMasking: masking, HasProtectedDescendants: masking,
             reasons.Count == 0 ? [] : Array.AsReadOnly(reasons.Distinct().ToArray()),
             bounds.Count == 0 ? [] : bounds.AsReadOnly(),
-            allowed) { Constraints = LocalizeConstraints(Facts.FieldConstraints(dataPath)) };
+            allowed)
+        { Constraints = LocalizeConstraints(Facts.FieldConstraints(dataPath)) };
     }
 
     private bool RevealsRequiredCorrection(DefinitionPath path) =>

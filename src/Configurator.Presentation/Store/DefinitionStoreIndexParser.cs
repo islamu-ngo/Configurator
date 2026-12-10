@@ -81,14 +81,14 @@ public static class DefinitionStoreIndexParser
             {
                 DefinitionStoreProject entry = ParseProject(project, projectIds, revisions, ref totalRevisions);
                 foreach (DefinitionStoreRevision revision in entry.Revisions)
-                foreach (string version in revision.CompatibleVersions)
-                {
-                    if ((targets.TryGetValue((entry.ApplicationId, version), out string? digest) && digest != revision.Digest)
-                        || (familyTargets.TryGetValue((entry.FamilyId, version), out digest) && digest != revision.Digest))
-                        throw InvalidIndex();
-                    targets[(entry.ApplicationId, version)] = revision.Digest;
-                    familyTargets[(entry.FamilyId, version)] = revision.Digest;
-                }
+                    foreach (string version in revision.CompatibleVersions)
+                    {
+                        if ((targets.TryGetValue((entry.ApplicationId, version), out string? digest) && digest != revision.Digest)
+                            || (familyTargets.TryGetValue((entry.FamilyId, version), out digest) && digest != revision.Digest))
+                            throw InvalidIndex();
+                        targets[(entry.ApplicationId, version)] = revision.Digest;
+                        familyTargets[(entry.FamilyId, version)] = revision.Digest;
+                    }
                 result.Add(entry);
             }
 
@@ -126,7 +126,7 @@ public static class DefinitionStoreIndexParser
         var projectRevisions = ParseRevisions(project, projectId, family, revisions, ref totalRevisions);
         DefinitionStoreRevision[] orderedRevisions = projectRevisions.OrderByDescending(item => item.Revision).ToArray();
 
-        ReadOnlyCollection<string> tags = ReadStringArray(project, "tags", 16, 32, allowEmpty: true, trimmed: true);
+        ReadOnlyCollection<string> tags = ReadStringArray(project, "tags", maximumCount: 16, maximumLength: 32, allowEmpty: true, trimmed: true);
         if (tags.Any(tag => !IsSlug(tag)))
             throw InvalidIndex();
 
@@ -183,7 +183,7 @@ public static class DefinitionStoreIndexParser
         string definitionDigest = ReadStringProperty(element, "definitionDigest", 64, trimmed: true);
         if (!ArtifactDigest.TryParse(definitionDigest, out ArtifactDigest parsedDefDigest)
             || parsedDefDigest.Value != definitionDigest
-            || !string.Equals(definitionDigest, latestRevisionDigest, StringComparison.Ordinal))
+            || !string.Equals(a: definitionDigest, b: latestRevisionDigest, StringComparison.Ordinal))
             throw InvalidIndex();
 
         string? fixtureDigest = null;
@@ -201,8 +201,8 @@ public static class DefinitionStoreIndexParser
 
         string engineVersion = ReadStringProperty(element, "engineVersion", 64, trimmed: true);
         string recordedAt = ReadStringProperty(element, "recordedAt", 32, trimmed: true);
-        if (!DateOnly.TryParseExact(recordedAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-            && !DateTimeOffset.TryParseExact(recordedAt, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _))
+        if (!DateOnly.TryParseExact(s: recordedAt, format: "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            && !DateTimeOffset.TryParseExact(input: recordedAt, format: "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _))
             throw InvalidIndex();
 
         string claimBoundary = ReadStringProperty(element, "claimBoundary", 512, trimmed: true);
@@ -264,8 +264,8 @@ public static class DefinitionStoreIndexParser
 
             string softwareVersion = ReadStringProperty(item, "softwareVersion", 64);
             JsonElement development = item.GetProperty("development");
-            ReadOnlyCollection<string> canonicalVersions = ReadStringArray(item, "applicationVersions", 128, 64, allowEmpty: false);
-            ReadOnlyCollection<string> compatibleVersions = ReadStringArray(item, "compatibleVersions", 128, 64, allowEmpty: false);
+            ReadOnlyCollection<string> canonicalVersions = ReadStringArray(item, "applicationVersions", maximumCount: 128, maximumLength: 64, allowEmpty: false);
+            ReadOnlyCollection<string> compatibleVersions = ReadStringArray(item, "compatibleVersions", maximumCount: 128, maximumLength: 64, allowEmpty: false);
             if (canonicalVersions[0] != softwareVersion
                 || development.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !canonicalVersions.All(version => compatibleVersions.Contains(version, StringComparer.Ordinal))
@@ -291,9 +291,9 @@ public static class DefinitionStoreIndexParser
                 Development = isDevelopment,
                 CompatibleVersions = compatibleVersions,
                 ApplicationVersions = canonicalVersions,
-                EntryPoints = ReadStringArray(item, "entryPoints", 128, 128, allowEmpty: false),
-                Locales = ReadStringArray(item, "locales", 128, 128, allowEmpty: false),
-                OutputNames = ReadStringArray(item, "outputNames", 64, 128, allowEmpty: false),
+                EntryPoints = ReadStringArray(item, "entryPoints", maximumCount: 128, maximumLength: 128, allowEmpty: false),
+                Locales = ReadStringArray(item, "locales", maximumCount: 128, maximumLength: 128, allowEmpty: false),
+                OutputNames = ReadStringArray(item, "outputNames", maximumCount: 64, maximumLength: 128, allowEmpty: false),
                 SnapshotPath = path
             });
         }
@@ -303,7 +303,7 @@ public static class DefinitionStoreIndexParser
 
     private static Guid ParseCanonicalGuid(string familyId)
     {
-        if (!Guid.TryParseExact(familyId, "D", out Guid family)
+        if (!Guid.TryParseExact(input: familyId, format: "D", out Guid family)
             || family == Guid.Empty
             || family.ToString("D") != familyId)
             throw InvalidIndex();
@@ -326,7 +326,7 @@ public static class DefinitionStoreIndexParser
     }
 
     private static void RequireExactMembers(JsonElement element, params string[] names) =>
-        RequireMembers(element, names, []);
+        RequireMembers(element, requiredNames: names, optionalNames: []);
 
     private static void RequireMembers(JsonElement element, string[] requiredNames, string[] optionalNames)
     {

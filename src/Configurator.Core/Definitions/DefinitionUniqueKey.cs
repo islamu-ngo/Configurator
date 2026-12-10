@@ -16,16 +16,16 @@ internal static class DefinitionUniqueKey
         {
             JsonValueKind.String => [uniqueBy],
             JsonValueKind.Array when uniqueBy.GetArrayLength() is >= 1 and <= MaximumComponents => uniqueBy.EnumerateArray(),
-            _ => throw new DefinitionException("unique-key-invalid")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.UniqueKeyInvalid)
         };
         var paths = new List<DefinitionPath>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement pointer in pointers)
         {
             if (pointer.ValueKind != JsonValueKind.String || !seen.Add(pointer.GetString()!))
-                throw new DefinitionException("unique-key-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.UniqueKeyInvalid);
             DefinitionPath path = DefinitionPath.Parse(pointer.GetString()!);
-            if (path.Segments.Count == 0) throw new DefinitionException("unique-key-invalid");
+            if (path.Segments.Count == 0) throw new DefinitionException(DefinitionDiagnosticCodes.UniqueKeyInvalid);
             paths.Add(path);
         }
         return paths.AsReadOnly();

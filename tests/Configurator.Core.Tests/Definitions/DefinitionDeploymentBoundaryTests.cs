@@ -78,7 +78,9 @@ public sealed class DefinitionDeploymentBoundaryTests
         });
         AnswerSnapshot answers = Snapshot(new JsonObject
         {
-            ["scope"] = "dashboard", ["endpoint"] = "synthetic-retained", ["enabled"] = active
+            ["scope"] = "dashboard",
+            ["endpoint"] = "synthetic-retained",
+            ["enabled"] = active
         });
         DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, answers);
         await Assert.That(result.IsReady).IsEqualTo(!active);
@@ -198,7 +200,9 @@ public sealed class DefinitionDeploymentBoundaryTests
         });
         AnswerSnapshot answers = Snapshot(new JsonObject
         {
-            ["scope"] = "dashboard", ["endpoint"] = "synthetic", ["mode"] = new JsonObject(),
+            ["scope"] = "dashboard",
+            ["endpoint"] = "synthetic",
+            ["mode"] = new JsonObject(),
             ["workerSecret"] = "synthetic-retained-admin"
         });
         using DefinitionBundleResult result = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
@@ -214,7 +218,8 @@ public sealed class DefinitionDeploymentBoundaryTests
         Definition definition = DefinitionDeploymentScopeTests.Create();
         DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation, Snapshot(new JsonObject
         {
-            ["scope"] = "synthetic-private-unadmitted-selection", ["endpoint"] = "synthetic"
+            ["scope"] = "synthetic-private-unadmitted-selection",
+            ["endpoint"] = "synthetic"
         }));
         await Assert.That(result.IsReady).IsFalse();
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain("synthetic-private-unadmitted-selection");

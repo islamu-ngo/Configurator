@@ -22,7 +22,7 @@ public static class CompareBaselineCodec
             using ProfileSecretCommitment? key = ProfileSecretCommitment.ReadPayload(root.GetProperty("comparisonKey"));
             answerBytes = JsonSerializer.SerializeToUtf8Bytes(root.GetProperty("answers"), CoreJsonContext.Default.JsonElement);
             AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(answerBytes);
-            CompareBaselineSnapshot comparison = Create(profile.Definition, answers, profile.ProfileId, profile.SnapshotId,
+            CompareBaselineSnapshot comparison = Create(profile.Definition, answers, profileId: profile.ProfileId, snapshotId: profile.SnapshotId,
                 root.GetProperty("environmentContext").GetString()!, key);
             profile.EnsureAlive();
             return comparison;
@@ -39,6 +39,7 @@ public static class CompareBaselineCodec
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(answers);
+        ArgumentNullException.ThrowIfNull(environmentContext);
         if (profileId == Guid.Empty || snapshotId == Guid.Empty || environmentContext.Length is 0 or > 256)
             throw new ProfileException(ProfileFailureCode.InvalidPayload);
         byte[] boundedAnswers = AnswerSnapshotCodec.Serialize(answers);
@@ -46,7 +47,7 @@ public static class CompareBaselineCodec
         {
             if (boundedAnswers.Length > ProfileContainerPolicy.MaximumPayloadBytes)
                 throw new ProfileException(ProfileFailureCode.LimitExceeded);
-            var projection = new Projection(profileId, definition.FamilyId, environmentContext, commitment);
+            var projection = new Projection(profileId: profileId, familyId: definition.FamilyId, environmentContext, commitment);
             using JsonDocument document = JsonDocument.Parse(boundedAnswers, ProfilePayloadCodec.DocumentOptions);
             _ = projection.Project(definition.Preparation.Configuration, document.RootElement.GetProperty("values"),
                 DefinitionPath.Parse(""), out JsonNode? projected);
@@ -63,7 +64,7 @@ public static class CompareBaselineCodec
                 ["structure"] = Structure(definition.Preparation.Configuration),
                 ["values"] = values,
                 ["keyId"] = commitment is null ? null : JsonValue.Create(commitment.KeyId),
-                ["contextTag"] = commitment?.Compute(profileId, definition.FamilyId, environmentContext, null),
+                ["contextTag"] = commitment?.Compute(profileId: profileId, familyId: definition.FamilyId, environmentContext: environmentContext, @field: null),
                 ["commitments"] = projection.Commitments
             };
             return ParseJson(JsonSerializer.SerializeToUtf8Bytes(root, CoreJsonContext.Default.JsonObject));
@@ -132,7 +133,7 @@ public static class CompareBaselineCodec
         {
             if (stableField && commitment is not null)
                 Commitments[path.ToPointer()] =
-                    commitment.Compute(profileId, familyId, environmentContext, path.ToPointer(), supplied);
+                    commitment.Compute(profileId: profileId, familyId: familyId, environmentContext: environmentContext, @field: path.ToPointer(), supplied);
         }
     }
 
@@ -174,7 +175,7 @@ public static class CompareBaselineCodec
             JsonElement values = root.GetProperty("values");
             if (structure.GetProperty("type").GetString() != "object" ||
                 (structure.GetProperty("public").GetBoolean()
-                    ? !ValuesValid(structure, values, budget, 1)
+                    ? !ValuesValid(structure: structure, value: values, budget, 1)
                     : values.EnumerateObject().Any()))
                 throw new ProfileException(ProfileFailureCode.InvalidPayload);
             JsonElement key = root.GetProperty("keyId");
@@ -200,6 +201,7 @@ public static class CompareBaselineCodec
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or FormatException or DefinitionException or OverflowException)
         {
+            // Containment reason: Reject malformed comparison snapshots without disclosing their member data.
             throw new ProfileException(ProfileFailureCode.InvalidPayload);
         }
     }
@@ -249,7 +251,7 @@ public static class CompareBaselineCodec
         if (!structure.GetProperty("public").GetBoolean()) return false;
         if (value.ValueKind == JsonValueKind.Null) return structure.GetProperty("nullable").GetBoolean();
         if (structure.TryGetProperty("variants", out JsonElement variants))
-            return variants.EnumerateArray().Any(branch => ValuesValid(branch, value, budget, depth + 1));
+            return variants.EnumerateArray().Any(branch => ValuesValid(structure: branch, value: value, budget, depth + 1));
         switch (structure.GetProperty("type").GetString())
         {
             case "object":
@@ -260,7 +262,7 @@ public static class CompareBaselineCodec
                     budget.Scalar(property.Name);
                     if (!structure.TryGetProperty("properties", out JsonElement properties) ||
                         !properties.TryGetProperty(property.Name, out JsonElement child) ||
-                        !ValuesValid(child, property.Value, budget, depth + 1)) return false;
+                        !ValuesValid(structure: child, value: property.Value, budget, depth + 1)) return false;
                 }
                 return true;
             case "array":
@@ -268,7 +270,7 @@ public static class CompareBaselineCodec
                     value.GetArrayLength() > CompositionLimits.DefaultSequenceEntries) return false;
                 JsonElement item = structure.GetProperty("items");
                 if (ContainsProtected(item)) return false;
-                return value.EnumerateArray().All(element => ValuesValid(item, element, budget, depth + 1));
+                return value.EnumerateArray().All(element => ValuesValid(structure: item, value: element, budget, depth + 1));
             case "string":
                 if (value.ValueKind != JsonValueKind.String) return false;
                 budget.Scalar(value.GetString());
@@ -291,10 +293,15 @@ public static class CompareBaselineCodec
     public static ProfileComparisonResult CompareProtected(CompareBaselineSnapshot before, CompareBaselineSnapshot after,
         string fieldIdentity, string environmentContext, ProfileSecretCommitment? heldKey)
     {
-        if (heldKey is null || before.KeyId != heldKey.KeyId || after.KeyId != heldKey.KeyId ||
+        if (heldKey is null)
+            return ProfileComparisonResult.Unavailable;
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        if (before.KeyId != heldKey.KeyId || after.KeyId != heldKey.KeyId ||
             before.ProfileId != after.ProfileId || before.FamilyId != after.FamilyId)
             return ProfileComparisonResult.Unavailable;
-        string context = heldKey.Compute(before.ProfileId, before.FamilyId, environmentContext, null);
+        ArgumentNullException.ThrowIfNull(environmentContext);
+        string context = heldKey.Compute(profileId: before.ProfileId, familyId: before.FamilyId, environmentContext: environmentContext, @field: null);
         if (before.ContextTag != context || after.ContextTag != context ||
             !before.Commitments.TryGetValue(fieldIdentity, out string? left) ||
             !after.Commitments.TryGetValue(fieldIdentity, out string? right))

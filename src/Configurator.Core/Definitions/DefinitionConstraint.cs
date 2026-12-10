@@ -4,8 +4,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Composition;
 
-internal sealed record DefinitionConstraint(string Id, JsonElement Assertion, JsonElement? When,
-    DefinitionDiagnosticSeverity Severity, IReadOnlyList<DefinitionPath> Targets);
+internal sealed record DefinitionConstraint
+{
+    internal required string Id { get; init; }
+    internal required JsonElement Assertion { get; init; }
+    internal required JsonElement? When { get; init; }
+    internal required DefinitionDiagnosticSeverity Severity { get; init; }
+    internal required IReadOnlyList<DefinitionPath> Targets { get; init; }
+}
 
 internal static class DefinitionConstraintReader
 {
@@ -16,8 +22,8 @@ internal static class DefinitionConstraintReader
     {
         if (!metadata.TryGetProperty("constraints", out JsonElement declarations)) return [];
         if (type != DefinitionNodeType.Mapping || declarations.ValueKind != JsonValueKind.Array)
-            throw new DefinitionException("constraint-context");
-        if (declarations.GetArrayLength() > MaximumPerObject) throw new DefinitionException("constraint-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintContext);
+        if (declarations.GetArrayLength() > MaximumPerObject) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintLimit);
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<DefinitionConstraint>(declarations.GetArrayLength());
@@ -26,12 +32,12 @@ internal static class DefinitionConstraintReader
             DefinitionAdmission.Only(declaration, "id", "assert", "when", "targets", "severity", "title", "message");
             string id = DefinitionAdmission.Text(declaration.GetProperty("id"), 64);
             if (!char.IsAsciiLetter(id[0]) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
-                throw new DefinitionException("constraint-id");
-            if (!ids.Add(id)) throw new DefinitionException("constraint-duplicate");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintId);
+            if (!ids.Add(id)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintDuplicate);
             JsonElement assertion = declaration.GetProperty("assert");
             JsonElement? when = declaration.TryGetProperty("when", out var guard) ? guard : null;
             if (assertion.ValueKind != JsonValueKind.Object || when is { ValueKind: not JsonValueKind.Object })
-                throw new DefinitionException("constraint-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
             if (declaration.TryGetProperty("title", out var title)) DefinitionAdmission.Text(title, 256);
             if (declaration.TryGetProperty("message", out var message)) DefinitionAdmission.Text(message, 2048);
             DefinitionDiagnosticSeverity severity = !declaration.TryGetProperty("severity", out var level)
@@ -39,23 +45,30 @@ internal static class DefinitionConstraintReader
                 {
                     "error" => DefinitionDiagnosticSeverity.Error,
                     "warning" => DefinitionDiagnosticSeverity.Warning,
-                    _ => throw new DefinitionException("constraint-invalid")
+                    _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid)
                 };
             IReadOnlyList<DefinitionPath> targets = [];
             if (declaration.TryGetProperty("targets", out var pointers))
             {
                 if (pointers.ValueKind != JsonValueKind.Array || pointers.GetArrayLength() is < 1 or > 16)
-                    throw new DefinitionException("constraint-targets");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
                 var paths = new List<DefinitionPath>();
                 foreach (JsonElement pointer in pointers.EnumerateArray())
                 {
                     DefinitionPath path = DefinitionPath.Parse(pointer.GetString()!);
-                    if (path.Segments.Count == 0 || paths.Contains(path)) throw new DefinitionException("constraint-targets");
+                    if (path.Segments.Count == 0 || paths.Contains(path)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
                     paths.Add(path);
                 }
                 targets = paths.AsReadOnly();
             }
-            result.Add(new(id, assertion, when, severity, targets));
+            result.Add(new()
+            {
+                Id = id,
+                Assertion = assertion,
+                When = when,
+                Severity = severity,
+                Targets = targets
+            });
         }
         return result.AsReadOnly();
     }
@@ -63,8 +76,8 @@ internal static class DefinitionConstraintReader
     internal static JsonArray Merge(JsonNode? template, JsonNode? site)
     {
         if (template is not JsonArray inherited || site is not JsonArray local)
-            throw new DefinitionException("constraint-invalid");
-        if (inherited.Count + local.Count > MaximumPerObject) throw new DefinitionException("constraint-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
+        if (inherited.Count + local.Count > MaximumPerObject) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintLimit);
         return new JsonArray(inherited.Concat(local).Select(value => value?.DeepClone()).ToArray());
     }
 
@@ -77,7 +90,7 @@ internal static class DefinitionConstraintReader
         void ChargePredicate(JsonElement predicate, int depth)
         {
             budget.Node(depth);
-            if (predicate.ValueKind != JsonValueKind.Object) throw new DefinitionException("condition-operation");
+            if (predicate.ValueKind != JsonValueKind.Object) throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperation);
             if (predicate.TryGetProperty("operands", out var operands))
                 foreach (JsonElement operand in operands.EnumerateArray())
                     ChargePredicate(operand, depth + 1);

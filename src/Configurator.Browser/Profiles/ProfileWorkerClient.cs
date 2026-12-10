@@ -22,13 +22,13 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
     public Task<ProfileWorkerReply> OpenAsync(ReadOnlyMemory<byte> container, int recipientIndex,
         ReadOnlyMemory<byte> passphraseUtf8, Func<ProfileWorkerReply, bool> admitHistoricalIdentity,
         CancellationToken cancellationToken = default) =>
-        RunAsync(new(Capture(), 0, "unlock") { RecipientIndex = recipientIndex }, container, passphraseUtf8,
-            null, null, [], null, cancellationToken, historicalAdmission: admitHistoricalIdentity);
+        RunAsync(new(Capture(), 0, "unlock") { RecipientIndex = recipientIndex }, payload: container, credential: passphraseUtf8,
+            null, null, recipients: [], confirmations: null, cancellationToken, historicalAdmission: admitHistoricalIdentity);
 
     public Task<ProfileWorkerReply> PlanAsync(Guid profileReference, Definition admittedTarget,
         CancellationToken cancellationToken = default) =>
-        RunAsync(new(Capture(), 0, "plan") { ProfileReference = profileReference }, default, default,
-            admittedTarget, null, [], null, cancellationToken);
+        RunAsync(new(Capture(), 0, "plan") { ProfileReference = profileReference }, payload: default, credential: default,
+            admittedTarget, null, recipients: [], confirmations: null, cancellationToken);
 
     /// <summary>Retires the worker's whole retained root before an ordinary replacement can be accepted.</summary>
     public async Task<ProfileWorkerReply> RetireAsync(Guid profileReference, DefinitionPath path,
@@ -40,11 +40,13 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
         {
             return await RunAsync(new(Capture(), 0, "retire-field")
             {
-                ProfileReference = profileReference, ExcludedPaths = [path.ToPointer()]
-            }, default, default, null, null, [], null, cancellationToken).ConfigureAwait(false);
+                ProfileReference = profileReference,
+                ExcludedPaths = [path.ToPointer()]
+            }, payload: default, credential: default, null, null, recipients: [], confirmations: null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch
         {
+            // Containment reason: Retire the channel if field retirement fails so the worker cannot retain authority over that field.
             Retire();
             throw;
         }
@@ -55,9 +57,10 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
         IReadOnlySet<DefinitionPath>? excludedRetainedPaths = null, CancellationToken cancellationToken = default) =>
         RunAsync(new(Capture(), 0, "download")
         {
-            ProfileReference = profileReference, ArtifactId = artifactId,
+            ProfileReference = profileReference,
+            ArtifactId = artifactId,
             ExcludedPaths = Paths(excludedRetainedPaths)
-        }, default, default, admittedTarget, ordinaryPublicAndReplacementAnswers, [], null, cancellationToken);
+        }, payload: default, credential: default, admittedTarget, ordinaryPublicAndReplacementAnswers, recipients: [], confirmations: null, cancellationToken);
 
     public Task<ProfileWorkerReply> SealAsync(Guid profileReference, Definition admittedTarget,
         AnswerSnapshot ordinaryPublicAndReplacementAnswers, Guid newSnapshotId,
@@ -65,9 +68,11 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
         IReadOnlySet<DefinitionPath>? excludedRetainedPaths = null, CancellationToken cancellationToken = default) =>
         RunAsync(new(Capture(), 0, "seal")
         {
-            ProfileReference = profileReference, SnapshotId = newSnapshotId, ExcludedPaths = Paths(excludedRetainedPaths)
-        }, default, default, admittedTarget, ordinaryPublicAndReplacementAnswers,
-            passphrases, confirmations, cancellationToken);
+            ProfileReference = profileReference,
+            SnapshotId = newSnapshotId,
+            ExcludedPaths = Paths(excludedRetainedPaths)
+        }, payload: default, credential: default, admittedTarget, ordinaryPublicAndReplacementAnswers,
+            recipients: passphrases, confirmations: confirmations, cancellationToken);
 
     public Task<ProfileWorkerReply> CreateAsync(Definition admittedDefinition, AnswerSnapshot answers,
         ProfileProtectionMode mode, Guid profileId, Guid snapshotId, string definitionSource, string environmentContext,
@@ -75,9 +80,12 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
         CancellationToken cancellationToken = default) =>
         RunAsync(new(Capture(), 0, "create")
         {
-            ProfileId = profileId, SnapshotId = snapshotId, Mode = mode.ToString(),
-            DefinitionSource = definitionSource, EnvironmentContext = environmentContext
-        }, default, default, admittedDefinition, answers, passphrases, confirmations, cancellationToken);
+            ProfileId = profileId,
+            SnapshotId = snapshotId,
+            Mode = mode.ToString(),
+            DefinitionSource = definitionSource,
+            EnvironmentContext = environmentContext
+        }, payload: default, credential: default, admittedDefinition, answers, recipients: passphrases, confirmations: confirmations, cancellationToken);
 
     public Task<ProfileWorkerReply> VerifyRecoveryAsync(ProfileRecoveryReference trustedReference,
         ReadOnlyMemory<byte> exactContainer, int recipientIndex, ReadOnlyMemory<byte> passphraseUtf8,
@@ -88,22 +96,24 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
             throw new ProfileException(ProfileFailureCode.ModeRestricted);
         return RunAsync(new(Capture(), 0, "recover")
         {
-            ProfileId = trustedReference.ProfileId, SnapshotId = trustedReference.SnapshotId,
-            TrustedDigest = trustedReference.Digest.Value, RecipientIndex = recipientIndex,
+            ProfileId = trustedReference.ProfileId,
+            SnapshotId = trustedReference.SnapshotId,
+            TrustedDigest = trustedReference.Digest.Value,
+            RecipientIndex = recipientIndex,
             DeviceRecipientId = trustedReference.DeviceRecipientId,
             PortableRecoveryConfigured = trustedReference.PortableRecoveryConfigured
-        }, exactContainer, passphraseUtf8, null, null, [], null, cancellationToken);
+        }, payload: exactContainer, credential: passphraseUtf8, null, null, recipients: [], confirmations: null, cancellationToken);
     }
 
     /// <summary>Explicit inspectable-mode disclosure into the caller's consented editable answer flow.</summary>
     public async Task<AnswerSnapshot> InspectAsync(Guid profileReference, CancellationToken cancellationToken = default)
     {
         AnswerSnapshot? disclosed = null;
-        await RunAsync(new(Capture(), 0, "inspect") { ProfileReference = profileReference }, default, default,
-            null, null, [], null, cancellationToken, bytes =>
+        await RunAsync(new(Capture(), 0, "inspect") { ProfileReference = profileReference }, payload: default, credential: default,
+            null, null, recipients: [], confirmations: null, cancellationToken, bytes =>
             {
                 disclosed = AnswerSnapshotCodec.ParseJson(bytes, currentAuthority().AnswerRevision);
-            }).ConfigureAwait(false);
+            }).ConfigureAwait(continueOnCapturedContext: false);
         return disclosed ?? throw new ProfileException(ProfileFailureCode.ModeRestricted);
     }
 
@@ -133,7 +143,7 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
         Func<ProfileWorkerReply, bool>? historicalAdmission = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (Interlocked.CompareExchange(ref _admittedOperation, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref _admittedOperation, value: 1, comparand: 0) != 0)
             throw new ProfileException(ProfileFailureCode.Busy);
         string channel = _channel;
         bool opening = command.Operation == "unlock";
@@ -175,7 +185,7 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
                     try
                     {
                         ProfileContainerPolicy.ValidatePassphrase(snapshot, creating: true);
-                        if (!CryptographicOperations.FixedTimeEquals(snapshot, confirmed))
+                        if (!CryptographicOperations.FixedTimeEquals(left: snapshot, right: confirmed))
                             throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
                     }
                     finally { CryptographicOperations.ZeroMemory(confirmed); }
@@ -189,7 +199,7 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
             if (_bridge is null)
             {
                 using IJSInProcessObjectReference module = await javascript.InvokeAsync<IJSInProcessObjectReference>("import",
-                    "./js/profile-worker-host.js").ConfigureAwait(false);
+                    "./js/profile-worker-host.js").ConfigureAwait(continueOnCapturedContext: false);
                 CheckCurrent(command.Authority, channel, cancellationToken);
                 _bridge = module.Invoke<IJSInProcessObjectReference>("createBridge");
             }
@@ -198,11 +208,11 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
             {
                 if (_channel == channel) Retire();
             });
-            await _bridge.InvokeVoidAsync("open", channel).ConfigureAwait(false);
+            await _bridge.InvokeVoidAsync("open", channel).ConfigureAwait(continueOnCapturedContext: false);
             CheckCurrent(command.Authority, channel, cancellationToken);
             string response = await _bridge.InvokeAsync<string>("execute", channel,
                 JsonSerializer.Serialize(command, ProfileWorkerJsonContext.Default.ProfileWorkerRequest),
-                data, password, schema, values, materials.ToArray()).ConfigureAwait(false);
+                data, password, schema, values, materials.ToArray()).ConfigureAwait(continueOnCapturedContext: false);
             CheckCurrent(command.Authority, channel, cancellationToken);
             if (response.Length > ProfileContainerPolicy.MaximumContainerBytes)
                 throw new ProfileException(ProfileFailureCode.LimitExceeded);
@@ -225,7 +235,7 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
                     response = await _bridge.InvokeAsync<string>("execute", channel,
                         JsonSerializer.Serialize(command, ProfileWorkerJsonContext.Default.ProfileWorkerRequest),
                         Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>(),
-                        Array.Empty<byte[]>()).ConfigureAwait(false);
+                        Array.Empty<byte[]>()).ConfigureAwait(continueOnCapturedContext: false);
                     CheckCurrent(command.Authority, channel, cancellationToken);
                     if (response.Length > ProfileContainerPolicy.MaximumContainerBytes)
                         throw new ProfileException(ProfileFailureCode.LimitExceeded);
@@ -238,6 +248,7 @@ public sealed class ProfileWorkerClient(IJSInProcessRuntime javascript, Func<Pro
                 }
                 catch
                 {
+                    // Containment reason: Retire the still-current channel if adoption cannot be verified, then propagate the original failure.
                     if (_channel == channel) Retire();
                     throw;
                 }

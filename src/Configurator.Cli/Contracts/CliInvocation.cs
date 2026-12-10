@@ -11,7 +11,7 @@ public sealed record CliInvocation
         _arguments = arguments.ToArray();
         if (_arguments.Any(argument => argument is null || argument.Length > 4096) || _arguments.Length > 256
             || _arguments.Sum(argument => System.Text.Encoding.UTF8.GetByteCount(argument) + 1) > 32_768)
-            throw new ArgumentException("argument-bound-exceeded", nameof(arguments));
+            throw new ArgumentException(message: "argument-bound-exceeded", paramName: nameof(arguments));
         Mode = mode;
         Io = io ?? throw new ArgumentNullException(nameof(io));
         Culture = CultureInfo.ReadOnly((CultureInfo)(culture ?? CultureInfo.CurrentUICulture).Clone());

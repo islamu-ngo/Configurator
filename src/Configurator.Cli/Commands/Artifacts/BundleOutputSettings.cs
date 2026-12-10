@@ -18,6 +18,6 @@ internal sealed class BundleOutputSettings : BundleInputSettings, IEnvSchemaLoca
     protected override string? ValidateValues() => base.ValidateValues() ?? ValidateOutput(Output, !DryRun);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Output = Output, DryRun = DryRun, Draft = Draft };
+        base.Bind(family: family, operation: operation, invocationMode) with { Output = Output, DryRun = DryRun, Draft = Draft };
 }
 

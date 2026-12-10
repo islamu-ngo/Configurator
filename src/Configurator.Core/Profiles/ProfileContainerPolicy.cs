@@ -68,7 +68,7 @@ public static class ProfileContainerPolicy
             Exact(root, general
                 ? ["protected", "recipients", "iv", "ciphertext", "tag"]
                 : ["protected", "header", "encrypted_key", "iv", "ciphertext", "tag"]);
-            byte[] protectedBytes = Decode(root.GetProperty("protected"), 2, 2048);
+            byte[] protectedBytes = Decode(root.GetProperty("protected"), minimum: 2, maximum: 2048);
             using JsonDocument headerDocument = JsonDocument.Parse(protectedBytes, new JsonDocumentOptions
             {
                 AllowDuplicateProperties = false,
@@ -81,9 +81,9 @@ public static class ProfileContainerPolicy
                 header.GetProperty("enc").GetString() != ContentAlgorithm ||
                 header.GetProperty("typ").GetString() != "cfgvault")
                 throw new ProfileException(ProfileFailureCode.InvalidContainer);
-            _ = Decode(root.GetProperty("iv"), 12, 12);
-            _ = Decode(root.GetProperty("tag"), 16, 16);
-            _ = Decode(root.GetProperty("ciphertext"), 1, MaximumPayloadBytes);
+            _ = Decode(root.GetProperty("iv"), minimum: 12, maximum: 12);
+            _ = Decode(root.GetProperty("tag"), minimum: 16, maximum: 16);
+            _ = Decode(root.GetProperty("ciphertext"), minimum: 1, maximum: MaximumPayloadBytes);
             JsonElement recipients = general ? root.GetProperty("recipients") : default;
             if (general && (recipients.ValueKind != JsonValueKind.Array ||
                 recipients.GetArrayLength() is < 1 or > MaximumRecipients))
@@ -93,7 +93,7 @@ public static class ProfileContainerPolicy
             {
                 JsonElement recipient = general ? recipients[index] : root;
                 if (general) Exact(recipient, ["header", "encrypted_key"]);
-                _ = Decode(recipient.GetProperty("encrypted_key"), 40, 40);
+                _ = Decode(recipient.GetProperty("encrypted_key"), minimum: 40, maximum: 40);
                 JsonElement local = recipient.GetProperty("header");
                 if (local.ValueKind != JsonValueKind.Object)
                     throw new ProfileException(ProfileFailureCode.InvalidContainer);
@@ -110,7 +110,7 @@ public static class ProfileContainerPolicy
                     (merged.TryGetValue("kid", out JsonElement kid) &&
                         (kid.ValueKind != JsonValueKind.String || kid.GetString()!.Length > 64)))
                     throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                _ = Decode(merged["p2s"], 12, 64);
+                _ = Decode(merged["p2s"], minimum: 12, maximum: 64);
             }
             return count;
         }
@@ -118,6 +118,7 @@ public static class ProfileContainerPolicy
         catch (Exception exception) when (exception is JsonException or FormatException or InvalidOperationException
             or KeyNotFoundException or ArgumentException)
         {
+            // Containment reason: Treat malformed container headers as InvalidContainer without exposing parser details.
             throw new ProfileException(ProfileFailureCode.InvalidContainer);
         }
     }

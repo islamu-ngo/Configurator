@@ -18,7 +18,7 @@ public static class SecretDerivation
     private const string InvalidCost = "secret-cost-out-of-range";
     private const string InvalidInput = "secret-input-invalid";
     private const string BcryptAlphabet = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static string Derive(DefinitionSecretSpecification specification, ReadOnlySpan<char> input,
         RandomNumberGenerator? entropy = null)
@@ -62,6 +62,7 @@ public static class SecretDerivation
         }
         catch (Exception exception) when (exception is JsonException or FormatException or InvalidOperationException or OverflowException)
         {
+            // Containment reason: Return InvalidFormat for malformed encoded verifier data without disclosing the supplied value.
             return InvalidFormat;
         }
     }
@@ -76,10 +77,10 @@ public static class SecretDerivation
         if (specification.Kind != DefinitionSecretKind.PasswordHash) return "secret-profile-unavailable";
         return specification.Algorithm switch
         {
-            DefinitionSecretAlgorithm.Argon2id => ArgonCostAllowed(policy.MemoryKiB, policy.Iterations, policy.Parallelism) &&
-                LengthsAllowed(policy.SaltBytes, policy.DerivedBytes) ? null : InvalidCost,
+            DefinitionSecretAlgorithm.Argon2id => ArgonCostAllowed(memory: policy.MemoryKiB, iterations: policy.Iterations, parallelism: policy.Parallelism) &&
+                LengthsAllowed(salt: policy.SaltBytes, derived: policy.DerivedBytes) ? null : InvalidCost,
             DefinitionSecretAlgorithm.Pbkdf2Sha256 or DefinitionSecretAlgorithm.Pbkdf2Sha512 => PbkdfCostAllowed(specification.Algorithm, policy.Iterations) &&
-                LengthsAllowed(policy.SaltBytes, policy.DerivedBytes) ? null : InvalidCost,
+                LengthsAllowed(salt: policy.SaltBytes, derived: policy.DerivedBytes) ? null : InvalidCost,
             DefinitionSecretAlgorithm.Bcrypt => policy.Cost is >= 10 and <= 14 ? null : InvalidCost,
             DefinitionSecretAlgorithm.AspNetIdentityV3 => null,
             _ => "secret-profile-unavailable",
@@ -96,7 +97,11 @@ public static class SecretDerivation
             if (length > 65536) throw new ArgumentException(InvalidInput);
             byte[] bytes = new byte[length];
             try { StrictUtf8.GetBytes(input, bytes); return bytes; }
-            catch { CryptographicOperations.ZeroMemory(bytes); throw; }
+            catch
+            {
+                // Containment reason: Wipe any partially encoded UTF-8 secret before propagating the encoding failure.
+                CryptographicOperations.ZeroMemory(bytes); throw;
+            }
         }
         byte[] decoded = encoding switch
         {
@@ -116,7 +121,7 @@ public static class SecretDerivation
         try
         {
             if (!Convert.TryFromBase64Chars(input, buffer, out int count)) throw new ArgumentException(InvalidInput);
-            return buffer.AsSpan(0, count).ToArray();
+            return buffer.AsSpan(start: 0, length: count).ToArray();
         }
         finally { CryptographicOperations.ZeroMemory(buffer); }
     }
@@ -146,17 +151,17 @@ public static class SecretDerivation
             switch (specification.Algorithm)
             {
                 case DefinitionSecretAlgorithm.Bcrypt:
-                    return DeriveBcrypt(input, salt, policy.Cost);
+                    return DeriveBcrypt(input: input, salt: salt, policy.Cost);
                 case DefinitionSecretAlgorithm.Argon2id:
-                    return DeriveArgon(policy, input, salt, derived);
+                    return DeriveArgon(policy, input: input, salt: salt, derived: derived);
                 case DefinitionSecretAlgorithm.AspNetIdentityV3:
-                    Rfc2898DeriveBytes.Pbkdf2(input, salt, derived, 210000, HashAlgorithmName.SHA512);
-                    return EncodeIdentity(salt, derived);
+                    Rfc2898DeriveBytes.Pbkdf2(password: input, salt: salt, derived, 210000, HashAlgorithmName.SHA512);
+                    return EncodeIdentity(salt: salt, derived: derived);
                 default:
-                    Rfc2898DeriveBytes.Pbkdf2(input, salt, derived, policy.Iterations,
+                    Rfc2898DeriveBytes.Pbkdf2(password: input, salt: salt, derived, policy.Iterations,
                         specification.Algorithm == DefinitionSecretAlgorithm.Pbkdf2Sha256 ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA512);
                     return PbkdfEnvelope(specification.Algorithm!, policy.Iterations,
-                        Convert.ToBase64String(salt), Convert.ToBase64String(derived));
+                        salt: Convert.ToBase64String(salt), derived: Convert.ToBase64String(derived));
             }
         }
         finally { CryptographicOperations.ZeroMemory(salt); CryptographicOperations.ZeroMemory(derived); }
@@ -179,7 +184,7 @@ public static class SecretDerivation
         {
             var generator = new Argon2BytesGenerator();
             generator.Init(parameters);
-            generator.GenerateBytes(input, derived);
+            generator.GenerateBytes(password: input, output: derived);
             return FormattableString.Invariant($"$argon2id$v=19$m={policy.MemoryKiB},t={policy.Iterations},p={policy.Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(derived).TrimEnd('=')}");
         }
         finally { parameters.Clear(); builder.Clear(); }
@@ -205,9 +210,9 @@ public static class SecretDerivation
         string[] pieces = value.Split('$');
         if (pieces.Length != 6 || pieces[0].Length != 0 || pieces[1] != "argon2id" || pieces[2] != "v=19") return InvalidFormat;
         string[] costs = pieces[3].Split(',');
-        if (costs.Length != 3 || !ReadParameter(costs[0], "m=", out int memory) ||
-            !ReadParameter(costs[1], "t=", out int iterations) || !ReadParameter(costs[2], "p=", out int parallelism)) return InvalidFormat;
-        if (!ArgonCostAllowed(memory, iterations, parallelism) || memory != policy.MemoryKiB ||
+        if (costs.Length != 3 || !ReadParameter(value: costs[0], prefix: "m=", out int memory) ||
+            !ReadParameter(value: costs[1], prefix: "t=", out int iterations) || !ReadParameter(value: costs[2], prefix: "p=", out int parallelism)) return InvalidFormat;
+        if (!ArgonCostAllowed(memory: memory, iterations: iterations, parallelism: parallelism) || memory != policy.MemoryKiB ||
             iterations != policy.Iterations || parallelism != policy.Parallelism) return InvalidCost;
         return CanonicalBase64(pieces[4], policy.SaltBytes, unpadded: true) &&
             CanonicalBase64(pieces[5], policy.DerivedBytes, unpadded: true) ? null : InvalidFormat;
@@ -216,11 +221,13 @@ public static class SecretDerivation
     private static string? ValidateBcrypt(DefinitionSecretConstraints policy, string value)
     {
         if (value.Length != 60 || !value.StartsWith("$2b$", StringComparison.Ordinal) || value[6] != '$' ||
-            !int.TryParse(value.AsSpan(4, 2), NumberStyles.None, CultureInfo.InvariantCulture, out int cost)) return InvalidFormat;
+            !int.TryParse(value.AsSpan(start: 4, length: 2), NumberStyles.None, CultureInfo.InvariantCulture, out int cost)) return InvalidFormat;
         if (cost is < 10 or > 14 || cost != policy.Cost) return InvalidCost;
-        foreach (char character in value.AsSpan(7)) if (!BcryptAlphabet.Contains(character)) return InvalidFormat;
+        foreach (char character in value.AsSpan(7))
+            if (!BcryptAlphabet.Contains(character, StringComparison.Ordinal)) return InvalidFormat;
         // Radix64 encodes 16 salt bytes and 23 hash bytes; unused low bits must be zero.
-        return BcryptAlphabet.IndexOf(value[28]) % 16 == 0 && BcryptAlphabet.IndexOf(value[59]) % 4 == 0 ? null : InvalidFormat;
+        return BcryptAlphabet.IndexOf(value[28], StringComparison.Ordinal) % 16 == 0 &&
+            BcryptAlphabet.IndexOf(value[59], StringComparison.Ordinal) % 4 == 0 ? null : InvalidFormat;
     }
 
     private static string? ValidateIdentity(string value)
@@ -253,7 +260,7 @@ public static class SecretDerivation
         string? derived = root.GetProperty("derivedKey").GetString();
         if (salt is null || derived is null || !CanonicalBase64(salt, specification.Constraints.SaltBytes) ||
             !CanonicalBase64(derived, specification.Constraints.DerivedBytes)) return InvalidFormat;
-        return value == PbkdfEnvelope(specification.Algorithm!, iterations, salt, derived) ? null : InvalidFormat;
+        return value == PbkdfEnvelope(specification.Algorithm!, iterations, salt: salt, derived: derived) ? null : InvalidFormat;
     }
 
     private static string? ValidateDigest(DefinitionSecretSpecification specification, string value)

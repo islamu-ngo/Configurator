@@ -327,7 +327,7 @@
             var projection = Form.Projection;
             var relevant = new HashSet<DefinitionDiscoveryEntry>(projection.RelevantEntries, ReferenceEqualityComparer.Instance);
             string? selectorField = Definition.Presentation?.OutputSelector is { } selector
-                ? DefinitionProfile.FieldId(selector.Location.Segments[0]) : null;
+                ? DefinitionProfile.FieldId(selector.Location.Segments[0]).ToString() : null;
             _entries = projection.Entries.Where(entry =>
                 ((relevant.Contains(entry) && entry.FieldId != selectorField) || (entry.IsActive ? _includeOmitted : _includeInactive))
                 && (_originFilter is null || entry.Origin == _originFilter.Value)).ToArray();

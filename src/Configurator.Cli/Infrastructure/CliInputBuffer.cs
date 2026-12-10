@@ -19,7 +19,7 @@ public sealed class CliInputBuffer : IDisposable
     }
 
     public ReadOnlyMemory<byte> Bytes =>
-        (Volatile.Read(ref _ownedBytes) ?? throw new ObjectDisposedException(nameof(CliInputBuffer))).AsMemory(0, _length);
+        (Volatile.Read(ref _ownedBytes) ?? throw new ObjectDisposedException(nameof(CliInputBuffer))).AsMemory(start: 0, length: _length);
 
     public void Dispose()
     {

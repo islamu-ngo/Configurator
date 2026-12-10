@@ -58,7 +58,7 @@ public partial class ConfigurationEditor
     }
     private void ClearComparison(DefinitionImportFacts report)
     {
-        if (ReferenceEquals(_form?.ImportComparison, report)) ClearComparison();
+        if (ReferenceEquals(objA: _form?.ImportComparison, objB: report)) ClearComparison();
     }
     private void CancelComparison(long generation)
     {
@@ -76,7 +76,7 @@ public partial class ConfigurationEditor
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         finally
         {
-            if (ReferenceEquals(_readCancellation, cancellation))
+            if (ReferenceEquals(objA: _readCancellation, objB: cancellation))
             {
                 _readCancellation = null;
                 _importPending = false;
@@ -88,13 +88,13 @@ public partial class ConfigurationEditor
     }
     private async Task AdoptComparisonAsync(DefinitionImportFacts report, CancellationToken cancellationToken)
     {
-        if (_disposed || !_ready || !ReferenceEquals(_form!.ImportComparison, report)) return;
+        if (_disposed || !_ready || !ReferenceEquals(objA: _form!.ImportComparison, objB: report)) return;
         DefinitionFormModel form = _form!;
         long generation = _generation;
         long revision = form.InputRevision;
         await YieldComparisonAsync(cancellationToken);
         DefinitionImportResult result = await form.AdoptImportComparisonAsync(YieldComparisonAsync, cancellationToken);
-        if (_disposed || !_ready || !ReferenceEquals(form, _form)) return;
+        if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form)) return;
         // Adoption itself raises InputChanged, retiring this operation exactly once.
         if (result.Succeeded
             ? _generation != generation + 1 || form.InputRevision != revision + 1
@@ -235,7 +235,7 @@ public partial class ConfigurationEditor
                     tooLarge = true;
                     throw new IOException();
                 }
-                return buffer.AsMemory(0, length);
+                return buffer.AsMemory(start: 0, length: length);
             }, YieldComparisonAsync, cancellation.Token);
 #if CONFIGURATOR_IMPORT_OWNERSHIP_PROBE
             Configurator.Engineering.ImportComparisonOwnershipProbe.ObserveTask(comparison, handler: false);
@@ -243,7 +243,7 @@ public partial class ConfigurationEditor
             var result = await comparison;
             // Paint the detached report before remounting the file control and restoring focus.
             if (result.Succeeded) await YieldComparisonAsync(cancellation.Token);
-            if (_disposed || !_ready || !ReferenceEquals(form, _form) || generation != _generation ||
+            if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form) || generation != _generation ||
                 cancellation.IsCancellationRequested) return;
             if (tooLarge)
             {
@@ -260,8 +260,9 @@ public partial class ConfigurationEditor
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or InvalidOperationException or DefinitionException or JSException)
         {
+            // Containment reason: Clear an import comparison that failed to read or render only if its form still owns the current generation.
             if (_comparisonRendering?.IsFaulted == true) _comparisonRendering = null;
-            if (generation == _generation && ReferenceEquals(form, _form))
+            if (generation == _generation && ReferenceEquals(objA: form, objB: _form))
             {
                 form.ClearImportComparison();
                 SetStatus("ImportReadFailedStatus");
@@ -271,8 +272,8 @@ public partial class ConfigurationEditor
         finally
         {
             CryptographicOperations.ZeroMemory(buffer);
-            if (ReferenceEquals(_readBuffer, buffer)) _readBuffer = null;
-            if (ReferenceEquals(_readCancellation, cancellation))
+            if (ReferenceEquals(objA: _readBuffer, objB: buffer)) _readBuffer = null;
+            if (ReferenceEquals(objA: _readCancellation, objB: cancellation))
             {
                 _readCancellation = null;
                 _importPending = false;

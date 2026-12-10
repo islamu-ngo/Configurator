@@ -29,10 +29,11 @@ public sealed class LocalStorageDockLayoutPersistence(IJSRuntime jsRuntime) : ID
         {
             IJSObjectReference module = await GetJsModuleAsync(cancellationToken);
             string? json = await module.InvokeAsync<string?>("get", cancellationToken, layoutKey);
-            return Deserialize(layoutKey, json);
+            return Deserialize(layoutKey: layoutKey, json: json);
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
         {
+            // Containment reason: Return no saved layout when browser storage cannot complete the read, leaving the caller free to use defaults.
             return null;
         }
     }
@@ -54,6 +55,7 @@ public sealed class LocalStorageDockLayoutPersistence(IJSRuntime jsRuntime) : ID
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
         {
+            // Containment reason: Report that the layout did not save when storage interop fails or is interrupted.
             return false;
         }
     }
@@ -70,6 +72,7 @@ public sealed class LocalStorageDockLayoutPersistence(IJSRuntime jsRuntime) : ID
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
         {
+            // Containment reason: Report that removal did not complete when storage interop fails or is interrupted.
             return false;
         }
     }
@@ -95,8 +98,8 @@ public sealed class LocalStorageDockLayoutPersistence(IJSRuntime jsRuntime) : ID
             DockLayoutStorageEnvelope? envelope = JsonSerializer.Deserialize<DockLayoutStorageEnvelope>(json, JsonOptions);
             if (envelope is null
                 || envelope.SchemaVersion != CurrentSchemaVersion
-                || !string.Equals(envelope.LayoutKey, layoutKey, StringComparison.Ordinal)
-                || !string.Equals(envelope.Snapshot.LayoutKey, layoutKey, StringComparison.Ordinal))
+                || !string.Equals(a: envelope.LayoutKey, b: layoutKey, StringComparison.Ordinal)
+                || !string.Equals(a: envelope.Snapshot.LayoutKey, b: layoutKey, StringComparison.Ordinal))
             {
                 return null;
             }

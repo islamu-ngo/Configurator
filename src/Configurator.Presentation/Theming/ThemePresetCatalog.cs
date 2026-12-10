@@ -57,8 +57,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#3F3F46",
             Divider = "#2E2E2E"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#F5F5F7", "#18181B"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#1A1A1A", "#93C5FD")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#F5F5F7", brandHex: "#18181B"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#1A1A1A", brandHex: "#93C5FD")
     };
 
     private static readonly ThemePreset EmeraldGreen = new()
@@ -110,8 +110,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#3F3F46",
             Divider = "#27272A"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#F5F5F7", "#16A34A"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#121212", "#22C55E")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#F5F5F7", brandHex: "#16A34A"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#121212", brandHex: "#22C55E")
     };
 
     private static readonly ThemePreset AbyssalDark = new()
@@ -163,8 +163,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#27272A",
             Divider = "#27272A"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#F5F5F7", "#0F62FE"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#09090B", "#60A5FA")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#F5F5F7", brandHex: "#0F62FE"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#09090B", brandHex: "#60A5FA")
     };
 
     private static readonly ThemePreset PureWhite = new()
@@ -216,8 +216,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#3F3F46",
             Divider = "#3F3F46"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#FFFFFF", "#3B82F6"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#121212", "#60A5FA")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#FFFFFF", brandHex: "#3B82F6"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#121212", brandHex: "#60A5FA")
     };
 
     private static readonly ThemePreset ClassicWhite = new()
@@ -269,8 +269,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#3F3F46",
             Divider = "#27272A"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#FFFFFF", "#2563EB"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#121212", "#60A5FA")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#FFFFFF", brandHex: "#2563EB"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#121212", brandHex: "#60A5FA")
     };
 
     private static readonly ThemePreset ClassicDark = new()
@@ -322,8 +322,8 @@ public static class ThemePresetCatalog
             LinesDefault = "#27272A",
             Divider = "#27272A"
         },
-        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette("#F8FAFC", "#2563EB"),
-        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#09090B", "#818CF8")
+        LightHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#F8FAFC", brandHex: "#2563EB"),
+        DarkHighContrastPalette = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#09090B", brandHex: "#818CF8")
     };
 
     private static readonly ThemePalette LightHighContrastBasePalette = new()
@@ -457,7 +457,7 @@ public static class ThemePresetCatalog
         ThemePreset preset = preference.ThemeKey == CustomThemeKey
             && HslColor.TryParseHex(preference.CustomNaturalHex, out _)
             && HslColor.TryParseHex(preference.CustomBrandHex, out _)
-            ? ThemePaletteGenerator.CreateCustomPreset(preference.CustomNaturalHex, preference.CustomBrandHex)
+            ? ThemePaletteGenerator.CreateCustomPreset(naturalHex: preference.CustomNaturalHex, brandHex: preference.CustomBrandHex)
             : GetPresetOrDefault(preference.ThemeKey);
 
         return preference.ThemeMode switch
@@ -466,7 +466,7 @@ public static class ThemePresetCatalog
             "darkhighcontrast" => preset.DarkHighContrastPalette,
             "light" => preset.ThemeKey == "light-hc" ? preset.LightHighContrastPalette : preset.LightPalette,
             "dark" => preset.ThemeKey == "dark-hc" ? preset.DarkHighContrastPalette : preset.DarkPalette,
-            _ => ResolveSystemPalette(preset, systemDark, systemHighContrast)
+            _ => ResolveSystemPalette(preset, systemDark: systemDark, systemHighContrast: systemHighContrast)
         };
     }
 

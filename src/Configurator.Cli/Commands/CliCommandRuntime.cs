@@ -16,11 +16,11 @@ internal sealed class CliCommandRuntime(CliApplication application, CliInvocatio
     {
         if (settings is CliCommandSettings typed && invocation.Mode == CliMode.Machine)
             typed.Machine = true;
-        CliCommand bound = settings.Bind(family, operation, invocation.Mode);
+        CliCommand bound = settings.Bind(family: family, operation: operation, invocation.Mode);
         string? error = remaining.Raw.Count > 0 || remaining.Parsed.Count > 0 ? "arguments-invalid" : settings.ValidateInput();
         Command = error is null ? bound
-            : new CliCommand(family, operation, bound.Machine,
-                false, false, null, null, null, null, null, null);
+            : new CliCommand(Family: family, Operation: operation, bound.Machine,
+                DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
         Result = error is not null ? CliResults.Failure(CliExitCode.Usage, error)
             : await application.ExecuteAsync(Command, invocation, ledger, cancellationToken);
         return (int)Result.Exit;

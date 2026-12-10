@@ -66,10 +66,15 @@ internal sealed class ProfileSaveSettings : ProfileCredentialSettings
             ? "device-only-acknowledgement-required" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
-            Store = Store, Definition = Definition, Input = Input, ProfileMode = Mode,
-            Artifact = Artifact, Output = Output, AcknowledgeDeviceOnly = AcknowledgeDeviceOnly,
+            Store = Store,
+            Definition = Definition,
+            Input = Input,
+            ProfileMode = Mode,
+            Artifact = Artifact,
+            Output = Output,
+            AcknowledgeDeviceOnly = AcknowledgeDeviceOnly,
             EnvironmentContext = EnvironmentContext,
             PassphraseConfirmationInput = ConfirmPassphraseStdin ? "-" : ConfirmPassphraseFile
         };

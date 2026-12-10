@@ -15,7 +15,7 @@ public sealed class DefinitionOutputReachIndex
     {
         var root = new Builder();
         foreach (ArtifactDefinition artifact in artifacts)
-            Collect(artifact.Data.GetProperty("projection"), artifact.Id, [], [], false, root);
+            Collect(artifact.Data.GetProperty("projection"), artifact.Id, itemPath: [], outputKeys: [], conditional: false, root);
         _root = new Node(root);
     }
 
@@ -23,7 +23,7 @@ public sealed class DefinitionOutputReachIndex
     public DefinitionOutputReach GetReach(DefinitionPath path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Visit(_root, path, 0, null, null);
+        return Visit(_root, path, 0, artifacts: null, keys: null);
     }
 
     /// <summary>Gets declared output IDs and member keys for the same data routes as <see cref="GetReach"/>.</summary>
@@ -34,7 +34,7 @@ public sealed class DefinitionOutputReachIndex
         if (GetReach(path) == DefinitionOutputReach.Never) return (DefinitionOutputReach.Never, [], []);
         var artifacts = new SortedSet<string>(StringComparer.Ordinal);
         var keys = new SortedSet<string>(StringComparer.Ordinal);
-        DefinitionOutputReach reach = Visit(_root, path, 0, artifacts, keys);
+        DefinitionOutputReach reach = Visit(_root, path, 0, artifacts: artifacts, keys: keys);
         return (reach, Array.AsReadOnly(artifacts.ToArray()), Array.AsReadOnly(keys.ToArray()));
     }
 
@@ -51,17 +51,17 @@ public sealed class DefinitionOutputReachIndex
         DefinitionOutputReach reach = node.DirectReach;
         if (artifacts is null && reach == DefinitionOutputReach.Always) return reach;
         if (node.Children.TryGetValue(path.Segments[offset], out Node? child))
-            reach = Stronger(reach, Visit(child, path, offset + 1, artifacts, keys));
+            reach = Stronger(left: reach, right: Visit(child, path, offset + 1, artifacts: artifacts, keys: keys));
         if (node.AnyItem is { } item && path.TryGetArrayIndex(offset, out _))
-            reach = Stronger(reach, Visit(item, path, offset + 1, artifacts, keys));
+            reach = Stronger(left: reach, right: Visit(item, path, offset + 1, artifacts: artifacts, keys: keys));
         return reach;
     }
 
     private static void AddSubtree(Node node, SortedSet<string> artifacts, SortedSet<string> keys)
     {
-        AddRoutes(node.Routes, artifacts, keys);
-        foreach (Node child in node.Children.Values) AddSubtree(child, artifacts, keys);
-        if (node.AnyItem is { } item) AddSubtree(item, artifacts, keys);
+        AddRoutes(node.Routes, artifacts: artifacts, keys: keys);
+        foreach (Node child in node.Children.Values) AddSubtree(child, artifacts: artifacts, keys: keys);
+        if (node.AnyItem is { } item) AddSubtree(item, artifacts: artifacts, keys: keys);
     }
 
     private static void AddRoutes(Route[] routes, SortedSet<string> artifacts, SortedSet<string> keys)
@@ -88,16 +88,16 @@ public sealed class DefinitionOutputReachIndex
                 break;
             case "object":
                 foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
-                    Collect(member.Value, artifact, itemPath, [.. outputKeys, member.Name], conditional, root);
+                    Collect(member.Value, artifact, itemPath: itemPath, outputKeys: [.. outputKeys, member.Name], conditional, root);
                 break;
             case "list":
                 foreach (JsonElement entry in projection.GetProperty("items").EnumerateArray())
-                    Collect(entry, artifact, itemPath, outputKeys, conditional, root);
+                    Collect(entry, artifact, itemPath: itemPath, outputKeys: outputKeys, conditional, root);
                 break;
             case "repeat":
                 // The source establishes item scope; it is not a copy of the complete array.
                 string?[] source = Resolve(projection.GetProperty("reference"), itemPath);
-                Collect(projection.GetProperty("item"), artifact, [.. source, null], outputKeys, conditional, root);
+                Collect(projection.GetProperty("item"), artifact, itemPath: [.. source, null], outputKeys: outputKeys, conditional, root);
                 break;
             case "omit" or "literal" or "index":
                 break;
@@ -144,9 +144,9 @@ public sealed class DefinitionOutputReachIndex
             Routes = builder.Routes.ToArray();
             Children = builder.Children.ToFrozenDictionary(pair => pair.Key, pair => new Node(pair.Value), StringComparer.Ordinal);
             AnyItem = builder.AnyItem is { } item ? new Node(item) : null;
-            foreach (Route route in Routes) DirectReach = Stronger(DirectReach, route.Reach);
-            SubtreeReach = Stronger(DirectReach, AnyItem?.SubtreeReach ?? DefinitionOutputReach.Never);
-            foreach (Node child in Children.Values) SubtreeReach = Stronger(SubtreeReach, child.SubtreeReach);
+            foreach (Route route in Routes) DirectReach = Stronger(left: DirectReach, right: route.Reach);
+            SubtreeReach = Stronger(left: DirectReach, right: AnyItem?.SubtreeReach ?? DefinitionOutputReach.Never);
+            foreach (Node child in Children.Values) SubtreeReach = Stronger(left: SubtreeReach, right: child.SubtreeReach);
         }
 
         internal Route[] Routes { get; }

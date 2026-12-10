@@ -45,12 +45,12 @@ public sealed class ArtifactDefinition
             foreach (string key in path.Segments)
             {
                 budget.ParserEvent();
-                if (!node.Properties.TryGetValue(key, out node!)) throw new DefinitionException("expression-reference");
-                floor = (FieldSensitivity)Math.Max((int)floor, (int)DefinitionSensitivityPolicy.SensitivityOf(node));
+                if (!node.Properties.TryGetValue(key, out node!)) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
+                floor = (FieldSensitivity)Math.Max(val1: (int)floor, val2: (int)DefinitionSensitivityPolicy.SensitivityOf(node));
                 foreach (JsonElement condition in DefinitionValidator.NodeConditions(node)) Guard(condition);
             }
             if (node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
-                throw new DefinitionException("expression-reference");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
             if (floor == FieldSensitivity.Secret) protectedReads.Add(path);
         }
         return Array.AsReadOnly(protectedReads.ToArray());
@@ -60,7 +60,7 @@ public sealed class ArtifactDefinition
             foreach (var reference in DefinitionValidator.EnumerateConditionReferences(guard))
             {
                 budget.ParserEvent();
-                if (!reference.GetProperty("scope").ValueEquals("root")) throw new DefinitionException("expression-reference");
+                if (!reference.GetProperty("scope").ValueEquals("root")) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
                 pending.Enqueue(DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
             }
         }
@@ -77,7 +77,7 @@ public sealed class ArtifactDefinition
                 case "repeat":
                     // The repeated collection controls cardinality; refuse derived descendants
                     // until item/collection provenance is representable, never treat it as public.
-                    if (IncludesDerivation(node.GetProperty("item"))) throw new DefinitionException("expression-reference");
+                    if (IncludesDerivation(node.GetProperty("item"))) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
                     break;
                 case "object": foreach (var child in node.GetProperty("members").EnumerateObject()) Gather(child.Value, parents); break;
                 case "list": foreach (var child in node.GetProperty("items").EnumerateArray()) Gather(child, parents); break;

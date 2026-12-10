@@ -2,7 +2,7 @@ namespace Configurator.Core.Composition;
 
 using Configurator.Core;
 
-public sealed class CompositionScaleProfiles
+internal sealed class CompositionScaleProfiles
 {
     public const string DisabledExpandedProfileName = "expanded";
 
@@ -15,7 +15,7 @@ public sealed class CompositionScaleProfiles
         if (_profiles.Length > 4 || _profiles.Any(profile => profile is null)
             || _profiles.Select(profile => profile.Id).Distinct().Count() != _profiles.Length
             || _profiles.Select(profile => profile.Name).Distinct(StringComparer.Ordinal).Count() != _profiles.Length)
-            throw new ArgumentException("Scale profiles must have unique identities.", nameof(profiles));
+            throw new ArgumentException(message: "Scale profiles must have unique identities.", paramName: nameof(profiles));
     }
 
     public IReadOnlyList<CompositionScaleProfile> All => Array.AsReadOnly(_profiles);
@@ -26,12 +26,12 @@ public sealed class CompositionScaleProfiles
         int targetMaximumArtifactBytes)
     {
         if (string.Equals(
-                profileName, DisabledExpandedProfileName, StringComparison.Ordinal))
+                a: profileName, b: DisabledExpandedProfileName, StringComparison.Ordinal))
             return CompositionScaleAdmission.Rejected(
                 CompositionScaleAdmissionCode.ProfileDisabled);
 
         CompositionScaleProfile? profile = _profiles.FirstOrDefault(item =>
-            string.Equals(item.Name, profileName, StringComparison.Ordinal));
+            string.Equals(a: item.Name, b: profileName, StringComparison.Ordinal));
         if (profile is null)
             return CompositionScaleAdmission.Rejected(
                 CompositionScaleAdmissionCode.UnknownProfile);

@@ -15,7 +15,7 @@ public static class SecretGenerator
     }
     public static SecretGenerationResult Generate(DefinitionSecretSpecification specification, ReadOnlySpan<char> input = default,
         RandomNumberGenerator? entropy = null) =>
-        GenerateCore(specification, options: null, input, entropy);
+        GenerateCore(specification, null, input, entropy);
 
     public static SecretGenerationResult Generate(DefinitionSecretSpecification specification, SecretGenerationOptions options,
         ReadOnlySpan<char> input = default, RandomNumberGenerator? entropy = null)
@@ -54,7 +54,7 @@ public static class SecretGenerator
                     {
                         if (!input.IsEmpty || specification.Generation.Password is not { Kind: DefinitionSecretKind.Password } password)
                             return Denied("secret-input-invalid");
-                        using var generated = GenerateCore(password, options, input: default, entropy: entropy);
+                        using var generated = GenerateCore(password, options, default, entropy);
                         if (!generated.Succeeded) return Denied(generated.ErrorCode!);
                         original = new SecretValue(generated.Output!.Characters);
                         input = original.Characters;
@@ -66,7 +66,7 @@ public static class SecretGenerator
             }
             IReadOnlyList<string> failures = SecretValueValidator.Validate(specification, value);
             if (failures.Count != 0) return Denied(failures[0]);
-            var result = new SecretGenerationResult(new SecretValue(value), original);
+            var result = new SecretGenerationResult(output: new SecretValue(value), generatedPassword: original);
             original = null;
             return result;
         }
@@ -167,7 +167,7 @@ public static class SecretGenerator
     /// <summary>Uniform index sampling via 32-bit rejection sampling to eliminate modulo bias.</summary>
     private static int SampleIndex(int exclusiveUpperBound, RandomNumberGenerator? entropy)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(exclusiveUpperBound, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value: exclusiveUpperBound, other: 0);
         if (exclusiveUpperBound == 1) return 0;
         uint bound = (uint)exclusiveUpperBound;
         ulong fullRange = 1UL << 32;

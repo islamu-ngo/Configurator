@@ -7,14 +7,14 @@ using Configurator.Core.Definitions;
 
 internal static class CompositionNormalizer
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     internal static CompositionMap ParseJson(
         ReadOnlyMemory<byte> bytes, CompositionLimits limits, CancellationToken cancellationToken,
         CompositionBudget? sharedBudget = null, CompositionKeyPolicy keyPolicy = CompositionKeyPolicy.CollisionSafe)
     {
         if (bytes.IsEmpty)
-            throw new CompositionException(CompositionFailureCode.InvalidDocument, new CompositionSourceLocation(1, 1, 0));
+            throw new CompositionException(CompositionFailureCode.InvalidDocument, new CompositionSourceLocation(line: 1, column: 1, 0));
         if (bytes.Length > limits.AggregateSourceBytes)
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
 
@@ -69,7 +69,7 @@ internal static class CompositionNormalizer
             throw new CompositionException(
                 CompositionFailureCode.InvalidDocument,
                 CompositionSourceLocation.FromJsonLineAndBytePosition(
-                    originalBytes, bomBytes, exception.LineNumber, exception.BytePositionInLine, lastContentOffset));
+                    originalBytes, bomBytes, zeroBasedLine: exception.LineNumber, zeroBasedBytePositionInLine: exception.BytePositionInLine, lastContentOffset));
         }
         catch (DecoderFallbackException)
         {
@@ -201,7 +201,7 @@ internal static class CompositionNormalizer
                     CompositionSourceLocation.FromUtf8ByteOffset(originalBytes, bomBytes, tokenStartIndex, standaloneCrBreaksLine: false));
         }
         int end = checked((int)reader.BytesConsumed);
-        return result with { SourceSpan = source.Span(start, source.CharacterOffset(bytes, end)) };
+        return result with { SourceSpan = source.Span(start: start, end: source.CharacterOffset(bytes, end)) };
     }
 
     private static void AddJsonKey(
@@ -229,7 +229,7 @@ internal static class CompositionNormalizer
             throw new CompositionException(
                 CompositionFailureCode.KeyCollision,
                 CompositionSourceLocation.FromUtf8ByteOffset(originalBytes, bomBytes, keyByteOffset, standaloneCrBreaksLine: false));
-        identities.Add(normalized, key);
+        identities.Add(key: normalized, value: key);
         entries.Add(key, value);
     }
 
@@ -256,7 +256,7 @@ internal static class CompositionNormalizer
             throw new CompositionException(CompositionFailureCode.DuplicateKey, ResolveYamlLocation(yamlText, bomBytes, yamlCharIndex));
         if (keyPolicy == CompositionKeyPolicy.Exact)
         {
-            ValidateExactText(key, yamlText, bomBytes, yamlCharIndex);
+            ValidateExactText(text: key, yamlText: yamlText, bomBytes, yamlCharIndex);
             entries.Add(key, value);
             return;
         }
@@ -264,7 +264,7 @@ internal static class CompositionNormalizer
         string normalized = key.Normalize(NormalizationForm.FormC);
         if (identities.TryGetValue(normalized, out _))
             throw new CompositionException(CompositionFailureCode.KeyCollision, ResolveYamlLocation(yamlText, bomBytes, yamlCharIndex));
-        identities.Add(normalized, key);
+        identities.Add(key: normalized, value: key);
         entries.Add(key, value);
     }
 
@@ -302,7 +302,7 @@ internal static class CompositionNormalizer
                 foreach ((string nestedKey, CompositionNode nestedValue) in existingMap.Entries)
                     nested.Add(nestedKey, nestedValue);
                 var nestedIdentities = nested.Keys.ToDictionary(
-                    static key => key.Normalize(NormalizationForm.FormC), static key => key,
+                    keySelector: static key => key.Normalize(NormalizationForm.FormC), elementSelector: static key => key,
                     StringComparer.OrdinalIgnoreCase);
                 MergeInto(nested, nestedIdentities, incomingMap.Entries, limits, cancellationToken);
                 if (nested.Count > limits.MappingEntries)
@@ -342,7 +342,7 @@ internal static class CompositionNormalizer
                 writer.WriteRawValue(scalar.Value!, skipInputValidation: false);
                 break;
             case CompositionScalar { Kind: CompositionScalarKind.Boolean } scalar:
-                writer.WriteBooleanValue(string.Equals(scalar.Value, "true", StringComparison.Ordinal));
+                writer.WriteBooleanValue(string.Equals(a: scalar.Value, b: "true", StringComparison.Ordinal));
                 break;
             case CompositionScalar { Kind: CompositionScalarKind.Null }:
                 writer.WriteNullValue();

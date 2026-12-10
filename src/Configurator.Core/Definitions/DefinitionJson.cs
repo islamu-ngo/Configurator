@@ -23,8 +23,8 @@ internal sealed class ZeroingByteBufferWriter : IBufferWriter<byte>, IDisposable
     }
 
     internal int WrittenCount => _index;
-    internal ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _index);
-    internal ReadOnlyMemory<byte> WrittenMemory => _buffer.AsMemory(0, _index);
+    internal ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(start: 0, length: _index);
+    internal ReadOnlyMemory<byte> WrittenMemory => _buffer.AsMemory(start: 0, length: _index);
 
     public void Advance(int count)
     {
@@ -62,15 +62,15 @@ internal sealed class ZeroingByteBufferWriter : IBufferWriter<byte>, IDisposable
         }
 
         byte[] next = new byte[nextSize];
-        _buffer.AsSpan(0, _index).CopyTo(next);
-        CryptographicOperations.ZeroMemory(_buffer.AsSpan(0, _index));
+        _buffer.AsSpan(start: 0, length: _index).CopyTo(next);
+        CryptographicOperations.ZeroMemory(_buffer.AsSpan(start: 0, length: _index));
         _buffer = next;
     }
 
     public void Dispose()
     {
         if (_disposed) return;
-        CryptographicOperations.ZeroMemory(_buffer.AsSpan(0, _index));
+        CryptographicOperations.ZeroMemory(_buffer.AsSpan(start: 0, length: _index));
         _index = 0;
         _disposed = true;
     }
@@ -105,19 +105,19 @@ internal static class DefinitionJson
         int normalizedNodes = 0;
         using var buffer = new ZeroingByteBufferWriter();
         using (var writer = new Utf8JsonWriter(buffer))
-            await WriteAsync(writer, value, initialDepth);
+            await WriteAsync(writer, value, initialDepth).ConfigureAwait(continueOnCapturedContext: false);
         if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-            throw new DefinitionException("document-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
         return buffer.WrittenSpan.ToArray();
 
         async ValueTask WriteAsync(Utf8JsonWriter writer, JsonElement element, int depth)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try { budget.Node(depth); }
-            catch (CompositionException) { throw new DefinitionException("document-limit"); }
+            catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit); }
             if (++normalizedNodes % 1024 == 0 && cooperativeYield is not null)
             {
-                await cooperativeYield(cancellationToken);
+                await cooperativeYield(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
             switch (element.ValueKind)
@@ -126,20 +126,20 @@ internal static class DefinitionJson
                     if (keyPolicy == CompositionKeyPolicy.Exact && IsStrictlyOrdinalSorted(element, out int propertyCount))
                     {
                         if (propertyCount > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException("document-limit");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         writer.WriteStartObject();
                         foreach (JsonProperty property in element.EnumerateObject())
                         {
                             Scalar(property.Name, budget);
                             writer.WritePropertyName(property.Name);
-                            await WriteAsync(writer, property.Value, depth + 1);
+                            await WriteAsync(writer, property.Value, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
                         }
                         writer.WriteEndObject();
                         break;
                     }
                     JsonProperty[] properties = element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
                     if (properties.Length > CompositionLimits.DefaultMappingEntries)
-                        throw new DefinitionException("document-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                     var keys = new HashSet<string>(keyPolicy == CompositionKeyPolicy.Exact
                         ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
                     writer.WriteStartObject();
@@ -147,18 +147,19 @@ internal static class DefinitionJson
                     {
                         if (!keys.Add(keyPolicy == CompositionKeyPolicy.Exact
                             ? property.Name : property.Name.Normalize(NormalizationForm.FormC)))
-                            throw new DefinitionException("duplicate-member");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DuplicateMember);
                         Scalar(property.Name, budget);
                         writer.WritePropertyName(property.Name);
-                        await WriteAsync(writer, property.Value, depth + 1);
+                        await WriteAsync(writer, property.Value, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
                     }
                     writer.WriteEndObject();
                     break;
                 case JsonValueKind.Array:
                     if (element.GetArrayLength() > CompositionLimits.DefaultSequenceEntries)
-                        throw new DefinitionException("document-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                     writer.WriteStartArray();
-                    foreach (JsonElement item in element.EnumerateArray()) await WriteAsync(writer, item, depth + 1);
+                    foreach (JsonElement item in element.EnumerateArray())
+                        await WriteAsync(writer, item, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
                     writer.WriteEndArray();
                     break;
                 case JsonValueKind.String:
@@ -169,10 +170,10 @@ internal static class DefinitionJson
                 case JsonValueKind.Number:
                     writer.WriteRawValue(CanonicalizeNumber(element, keyPolicy));
                     break;
-                case JsonValueKind.True: writer.WriteBooleanValue(true); break;
-                case JsonValueKind.False: writer.WriteBooleanValue(false); break;
+                case JsonValueKind.True: writer.WriteBooleanValue(value: true); break;
+                case JsonValueKind.False: writer.WriteBooleanValue(value: false); break;
                 case JsonValueKind.Null: writer.WriteNullValue(); break;
-                default: throw new DefinitionException("value-invalid");
+                default: throw new DefinitionException(DefinitionDiagnosticCodes.ValueInvalid);
             }
         }
     }
@@ -184,7 +185,7 @@ internal static class DefinitionJson
         foreach (JsonProperty property in objectElement.EnumerateObject())
         {
             count++;
-            if (previous is not null && string.CompareOrdinal(previous, property.Name) >= 0)
+            if (previous is not null && string.CompareOrdinal(strA: previous, strB: property.Name) >= 0)
                 return false;
             previous = property.Name;
         }
@@ -195,18 +196,18 @@ internal static class DefinitionJson
     {
         string text = value.GetRawText();
         string[] parts = text.Split(['e', 'E']);
-        string digits = parts[0].Replace(".", "", StringComparison.Ordinal).TrimStart('-').TrimStart('0').TrimEnd('0');
+        string digits = parts[0].Replace(oldValue: ".", newValue: "", StringComparison.Ordinal).TrimStart('-').TrimStart('0').TrimEnd('0');
         if (digits.Length > 28 || parts.Length > 1 &&
             (!int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int exponent)
              || exponent is < -28 or > 28)
             || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number))
-            throw new DefinitionException("number-range");
+            throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
         // Refuse precision loss at the decimal scale boundary, including underflow.
         int decimalPoint = parts[0].IndexOf('.', StringComparison.Ordinal);
         int scale = decimalPoint < 0 ? 0 : parts[0].TrimEnd('0').Length - decimalPoint - 1;
         int power = parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0;
         if (scale - power > 28 && digits.Length > 0)
-            throw new DefinitionException("number-range");
+            throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
         return number == 0 ? "0" : number.ToString(keyPolicy == CompositionKeyPolicy.Exact
             ? "0.############################" : "G29", CultureInfo.InvariantCulture);
     }
@@ -219,7 +220,7 @@ internal static class DefinitionJson
         }
         catch (EncoderFallbackException)
         {
-            throw new DefinitionException("scalar-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ScalarInvalid);
         }
     }
 
@@ -232,7 +233,8 @@ internal static class DefinitionJson
         }
         catch (Exception exception) when (exception is EncoderFallbackException or CompositionException)
         {
-            throw new DefinitionException("scalar-invalid");
+            // Containment reason: Report scalars that cannot be counted or encoded with one code rather than echoing the scalar.
+            throw new DefinitionException(DefinitionDiagnosticCodes.ScalarInvalid);
         }
     }
 }

@@ -71,20 +71,20 @@ public partial class ConfigurationDeveloper
             if (!ModelCurrent(generation, session, version, token)) return;
             DefinitionDocumentParseResult parsed = await session.ParseAsync(
                 cancellation => ReadEditorAsync(generation, session, version, bridge, cancellation), _mode,
-                cooperativeYield: cancellation => rendering.InvokeVoidAsync("nextTask", cancellation),
-                cancellationToken: token);
+                cancellation => rendering.InvokeVoidAsync("nextTask", cancellation),
+                token);
             if (!ModelCurrent(generation, session, version, token)) { parsed.Dispose(); return; }
             _preview = parsed;
             _diagnostics = parsed.Diagnostics;
             _diagnosticsTruncated = parsed.DiagnosticsTruncated;
-            SetStatus(parsed.Succeeded ? "PreviewReady" : "Invalid", parsed.Succeeded ? "developer-preview" : "developer-invalid");
+            SetStatus(status: parsed.Succeeded ? "PreviewReady" : "Invalid", code: parsed.Succeeded ? "developer-preview" : "developer-invalid");
             await bridge.InvokeVoidAsync("diagnostics", generation, version, _diagnostics);
             if (!ModelCurrent(generation, session, version, token)) return;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (JSException)
         {
-            if (ModelCurrent(generation, session, version, token)) SetStatus("Unavailable", "developer-unavailable");
+            if (ModelCurrent(generation, session, version, token)) SetStatus(status: "Unavailable", code: "developer-unavailable");
         }
         finally
         {
@@ -108,9 +108,9 @@ public partial class ConfigurationDeveloper
         try
         {
             await rendering.InvokeVoidAsync("nextFrame", token);
-            if (!ModelCurrent(generation, session, version, token) || !ReferenceEquals(_preview, preview)) return false;
+            if (!ModelCurrent(generation, session, version, token) || !ReferenceEquals(objA: _preview, objB: preview)) return false;
             bool frozen = await bridge.InvokeAsync<bool>("freeze", generation, version, true);
-            if (!frozen || !ModelCurrent(generation, session, version, token) || !ReferenceEquals(_preview, preview)) return false;
+            if (!frozen || !ModelCurrent(generation, session, version, token) || !ReferenceEquals(objA: _preview, objB: preview)) return false;
             DefinitionDocumentApplyResult result;
             _applying = true;
             _applyingRevision = checked(session.InputRevision + 1);
@@ -121,12 +121,12 @@ public partial class ConfigurationDeveloper
             {
                 preview.Dispose();
                 _preview = null;
-                SetStatus("Invalid", "developer-rejected");
+                SetStatus(status: "Invalid", code: "developer-rejected");
                 return false;
             }
             preview.Dispose();
             _preview = null;
-            if (_disposed || generation != _generation || !ReferenceEquals(Form, _observedForm)
+            if (_disposed || generation != _generation || !ReferenceEquals(objA: Form, objB: _observedForm)
                 || !Permitted || Form.InputRevision != result.InputRevision)
             {
                 await RetireAsync();
@@ -134,10 +134,10 @@ public partial class ConfigurationDeveloper
             }
             OpenMetadata();
             DefinitionDocumentSession reopened = _session!;
-            SetStatus(result.ObserverFailed ? "AppliedObserverFailed" : "Applied", "developer-applied");
+            SetStatus(status: result.ObserverFailed ? "AppliedObserverFailed" : "Applied", code: "developer-applied");
             bool marked = await bridge.InvokeAsync<bool>("markApplied", generation, version);
             if (!marked || !ModelCurrent(generation, reopened, version, token)) return true;
-            await SetDirtyAsync(false);
+            await SetDirtyAsync(value: false);
             if (!ModelCurrent(generation, reopened, version, token)) return true;
             return true;
         }
@@ -147,9 +147,9 @@ public partial class ConfigurationDeveloper
             if (committed)
             {
                 await RetireAsync();
-                if (!_disposed) SetStatus("AppliedEditorUnavailable", "developer-applied");
+                if (!_disposed) SetStatus(status: "AppliedEditorUnavailable", code: "developer-applied");
             }
-            else if (ModelCurrent(generation, session, version, token)) SetStatus("Unavailable", "developer-unavailable");
+            else if (ModelCurrent(generation, session, version, token)) SetStatus(status: "Unavailable", code: "developer-unavailable");
             return committed;
         }
         finally
@@ -160,8 +160,8 @@ public partial class ConfigurationDeveloper
                 catch (JSException)
                 {
                     if (!_disposed && generation == _generation && version == _version && !token.IsCancellationRequested)
-                        SetStatus(committed ? "AppliedEditorUnavailable" : "Unavailable",
-                            committed ? "developer-applied" : "developer-unavailable");
+                        SetStatus(status: committed ? "AppliedEditorUnavailable" : "Unavailable",
+                            code: committed ? "developer-applied" : "developer-unavailable");
                 }
                 if (!_disposed && generation == _generation && version == _version && !token.IsCancellationRequested)
                 {
@@ -188,7 +188,10 @@ public partial class ConfigurationDeveloper
                 byte[] source = await ReadEditorAsync(generation, session, version, bridge, cancellation);
                 try { _formatSource = formatted = FormatSource(source, session.Representation); }
                 catch (Exception exception) when (exception is DefinitionException or JsonException or InvalidOperationException)
-                { /* The owning session returns the value-free diagnostic; invalid text remains untouched. */ }
+                {
+                    // Containment reason: Leave the text unchanged on formatting failure and let the session parse it for safe diagnostics.
+                    /* The owning session returns the value-free diagnostic; invalid text remains untouched. */
+                }
                 return source;
             }, _mode, cancellationToken: token);
             if (!ModelCurrent(generation, session, version, token)) return;
@@ -196,7 +199,7 @@ public partial class ConfigurationDeveloper
             {
                 _diagnostics = parsed.Diagnostics;
                 _diagnosticsTruncated = parsed.DiagnosticsTruncated;
-                SetStatus("Invalid", "developer-invalid");
+                SetStatus(status: "Invalid", code: "developer-invalid");
                 await bridge.InvokeVoidAsync("diagnostics", generation, version, _diagnostics);
                 if (!ModelCurrent(generation, session, version, token)) return;
                 return;
@@ -206,19 +209,19 @@ public partial class ConfigurationDeveloper
             if (!LeaseCurrent(generation, session, token) || state.Version < _version) return;
             _version = state.Version;
             _historyLimited = state.HistoryLimited;
-            SetStatus("Formatted", "developer-formatted");
+            SetStatus(status: "Formatted", code: "developer-formatted");
             await SetDirtyAsync(state.Dirty);
             if (!ModelCurrent(generation, session, state.Version, token)) return;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (JSException)
         {
-            if (LeaseCurrent(generation, session, token)) SetStatus("Unavailable", "developer-unavailable");
+            if (LeaseCurrent(generation, session, token)) SetStatus(status: "Unavailable", code: "developer-unavailable");
         }
         finally
         {
             if (formatted is not null) CryptographicOperations.ZeroMemory(formatted);
-            if (ReferenceEquals(_formatSource, formatted)) _formatSource = null;
+            if (ReferenceEquals(objA: _formatSource, objB: formatted)) _formatSource = null;
             if (LeaseCurrent(generation, session, token)) _busy = false;
         }
     }
@@ -229,7 +232,7 @@ public partial class ConfigurationDeveloper
         {
             DotenvParseResult parsed = DotenvCodec.Parse(source, DotenvPurpose.EditableValues);
             if (!parsed.Succeeded) return null;
-            DotenvRenderResult rendered = DotenvCodec.Render(parsed.Document!, true, DotenvPurpose.EditableValues);
+            DotenvRenderResult rendered = DotenvCodec.Render(parsed.Document!, finalNewline: true, DotenvPurpose.EditableValues);
             return rendered.Succeeded ? rendered.Bytes.ToArray() : null;
         }
         byte[] canonical = AnswerSnapshotCodec.Serialize(AnswerSnapshotCodec.ParseJson(source));

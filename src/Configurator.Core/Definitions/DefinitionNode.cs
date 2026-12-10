@@ -23,17 +23,17 @@ public sealed record DefinitionNode
         DefinitionNode? additionalProperties = null, IEnumerable<DefinitionNode>? variants = null,
         JsonElement? keywords = null)
     {
-        if (!Enum.IsDefined(type)) throw new DefinitionException("schema-type");
+        if (!Enum.IsDefined(type)) throw new DefinitionException(DefinitionDiagnosticCodes.SchemaType);
         Type = type;
         IsNullable = nullable;
         JsonElement metadata = keywords ?? EmptyKeywords;
-        if (metadata.ValueKind != JsonValueKind.Object) throw new DefinitionException("schema-keywords");
+        if (metadata.ValueKind != JsonValueKind.Object) throw new DefinitionException(DefinitionDiagnosticCodes.SchemaKeywords);
         byte[] canonicalKeywords = DefinitionProfile.CanonicalizeJson(Encoding.UTF8.GetBytes(metadata.GetRawText()));
         using JsonDocument keywordDocument = JsonDocument.Parse(canonicalKeywords);
         Keywords = keywordDocument.RootElement.Clone();
         Secret = Keywords.TryGetProperty("x-configurator", out JsonElement extension)
             && extension.TryGetProperty("secret", out JsonElement secret)
-            ? DefinitionSecretAdmission.Read(secret, Keywords) : null;
+            ? DefinitionSecretAdmission.Read(secret: secret, schema: Keywords) : null;
         Constraints = extension.ValueKind == JsonValueKind.Object ? DefinitionConstraintReader.Read(extension, type) : [];
         if (extension.ValueKind == JsonValueKind.Object)
         {
@@ -41,7 +41,7 @@ public sealed record DefinitionNode
             EndsWith = Affix("endsWith");
             if (extension.TryGetProperty("urlOptions", out JsonElement urlOptions))
             {
-                if (type != DefinitionNodeType.Text) throw new DefinitionException("constraint-context");
+                if (type != DefinitionNodeType.Text) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintContext);
                 UrlOptions = DefinitionFormatValidator.UrlOptions.Read(urlOptions,
                     Keywords.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String
                         ? format.GetString() : null);
@@ -50,10 +50,10 @@ public sealed record DefinitionNode
         string? Affix(string name)
         {
             if (!extension.TryGetProperty(name, out JsonElement literal)) return null;
-            if (type != DefinitionNodeType.Text) throw new DefinitionException("constraint-context");
+            if (type != DefinitionNodeType.Text) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintContext);
             if (literal.ValueKind != JsonValueKind.String || literal.GetString() is not { } text
                 || text.EnumerateRunes().Count() is < 1 or > MaximumAffixScalars)
-                throw new DefinitionException("constraint-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
             return text;
         }
         _keywordIdentity = Encoding.UTF8.GetString(canonicalKeywords);
@@ -61,29 +61,29 @@ public sealed record DefinitionNode
         foreach ((string name, DefinitionNode child) in properties ?? [])
         {
             if (propertySnapshot.Count == CompositionLimits.DefaultMappingEntries)
-                throw new DefinitionException("schema-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.SchemaLimit);
             ArgumentNullException.ThrowIfNull(name);
             ArgumentNullException.ThrowIfNull(child);
             DefinitionProfile.ValidateScalar(name);
-            if (!propertySnapshot.TryAdd(name, child)) throw new DefinitionException("schema-duplicate");
+            if (!propertySnapshot.TryAdd(name, child)) throw new DefinitionException(DefinitionDiagnosticCodes.SchemaDuplicate);
         }
         var requiredSnapshot = new SortedSet<string>(StringComparer.Ordinal);
         foreach (string name in required ?? [])
             if (!propertySnapshot.ContainsKey(name) || !requiredSnapshot.Add(name))
-                throw new DefinitionException("schema-required");
+                throw new DefinitionException(DefinitionDiagnosticCodes.SchemaRequired);
         var variantSnapshot = new List<DefinitionNode>();
         foreach (DefinitionNode variant in variants ?? [])
         {
             ArgumentNullException.ThrowIfNull(variant);
             if (variantSnapshot.Count == CompositionLimits.DefaultSequenceEntries)
-                throw new DefinitionException("schema-limit");
-            if (variant.Type != DefinitionNodeType.Mapping) throw new DefinitionException("schema-variant");
+                throw new DefinitionException(DefinitionDiagnosticCodes.SchemaLimit);
+            if (variant.Type != DefinitionNodeType.Mapping) throw new DefinitionException(DefinitionDiagnosticCodes.SchemaVariant);
             variantSnapshot.Add(variant);
         }
         if (type == DefinitionNodeType.Sequence != (items is not null)
             || type != DefinitionNodeType.Mapping && (propertySnapshot.Count != 0 || requiredSnapshot.Count != 0
                 || additionalProperties is not null || variantSnapshot.Count != 0))
-            throw new DefinitionException("schema-shape");
+            throw new DefinitionException(DefinitionDiagnosticCodes.SchemaShape);
         Properties = new ReadOnlyDictionary<string, DefinitionNode>(propertySnapshot);
         OrderedPropertyNames = DefinitionPropertyOrder.Resolve(Keywords, propertySnapshot);
         OptionMetadata = DefinitionChoice.From(Keywords);
@@ -96,7 +96,7 @@ public sealed record DefinitionNode
             bool isBasic = child.Keywords.TryGetProperty("x-configurator", out JsonElement childExtension)
                 && childExtension.TryGetProperty("detail", out JsonElement detail)
                 && detail.ValueKind == JsonValueKind.String
-                && string.Equals(detail.GetString(), "basic", StringComparison.Ordinal);
+                && string.Equals(a: detail.GetString(), b: "basic", StringComparison.Ordinal);
             if ((!RequiredSet.Contains(name) && !isBasic) || child.HasOptionalDescendant)
             {
                 hasOptionalDescendant = true;
@@ -110,7 +110,7 @@ public sealed record DefinitionNode
         if (variantSnapshot.Count > 0)
         {
             if (variantSnapshot.Count is < 2 or > 16 || propertySnapshot.Count != 0 || additionalProperties is not null)
-                throw new DefinitionException("schema-variant");
+                throw new DefinitionException(DefinitionDiagnosticCodes.SchemaVariant);
             string[] candidates = variantSnapshot[0].Required.Where(name =>
             {
                 var constants = new HashSet<string>(StringComparer.Ordinal);
@@ -128,7 +128,7 @@ public sealed record DefinitionNode
                 }
                 return true;
             }).ToArray();
-            if (candidates.Length != 1) throw new DefinitionException("schema-discriminator");
+            if (candidates.Length != 1) throw new DefinitionException(DefinitionDiagnosticCodes.SchemaDiscriminator);
             Discriminator = candidates[0];
         }
         ExpandedNodes = 1;
@@ -140,14 +140,14 @@ public sealed record DefinitionNode
         {
             ExpandedNodes += child.ExpandedNodes;
             ScalarCharacters += child.ScalarCharacters;
-            Depth = Math.Max(Depth, child.Depth + 1);
+            Depth = Math.Max(val1: Depth, val2: child.Depth + 1);
             if (ExpandedNodes > CompositionLimits.DefaultNormalizedNodes
                 || ScalarCharacters > CompositionLimits.DefaultAggregateScalarCharacters
                 || Depth > CompositionLimits.DefaultNestingDepth)
-                throw new DefinitionException("schema-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.SchemaLimit);
         }
         if (ScalarCharacters > CompositionLimits.DefaultAggregateScalarCharacters)
-            throw new DefinitionException("schema-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.SchemaLimit);
     }
 
     internal IReadOnlyList<DefinitionConstraint> Constraints { get; }
@@ -213,9 +213,9 @@ public sealed record DefinitionNode
 
     public bool Equals(DefinitionNode? other) => other is not null
         && Type == other.Type && IsNullable == other.IsNullable
-        && StringComparer.Ordinal.Equals(_keywordIdentity, other._keywordIdentity)
+        && StringComparer.Ordinal.Equals(x: _keywordIdentity, y: other._keywordIdentity)
         && Properties.SequenceEqual(other.Properties) && Required.SequenceEqual(other.Required, StringComparer.Ordinal)
-        && Equals(Items, other.Items) && Equals(AdditionalProperties, other.AdditionalProperties)
+        && Equals(objA: Items, objB: other.Items) && Equals(objA: AdditionalProperties, objB: other.AdditionalProperties)
         && Variants.SequenceEqual(other.Variants);
 
     public override int GetHashCode()

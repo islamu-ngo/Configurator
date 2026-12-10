@@ -87,8 +87,8 @@ public sealed record SecretGenerationBounds
                 DefinitionSecretAlgorithm.Aes256 => 32,
                 _ => 0
             };
-            int minBytes = Math.Clamp(Math.Max(floor, specification.Constraints.MinBytes), AbsoluteMinBytes, AbsoluteMaxBytes);
-            int maxBytes = Math.Min(AbsoluteMaxBytes, specification.Constraints.MaxBytes);
+            int minBytes = Math.Clamp(value: Math.Max(val1: floor, val2: specification.Constraints.MinBytes), min: AbsoluteMinBytes, max: AbsoluteMaxBytes);
+            int maxBytes = Math.Min(val1: AbsoluteMaxBytes, val2: specification.Constraints.MaxBytes);
             if (exact != 0)
             {
                 bool exactValid = exact >= minBytes && exact <= maxBytes;
@@ -106,7 +106,7 @@ public sealed record SecretGenerationBounds
 
             bool feasible = minBytes <= maxBytes;
             int defaultBytes = feasible
-                ? Math.Clamp(specification.Generation.Bytes, minBytes, maxBytes)
+                ? Math.Clamp(value: specification.Generation.Bytes, min: minBytes, max: maxBytes)
                 : minBytes;
             return new SecretGenerationBounds
             {
@@ -128,8 +128,8 @@ public sealed record SecretGenerationBounds
         if (!SupportsOptions)
         {
             if (ExactByteCount != 0)
-                return new(true, true, true, true, ExactByteCount * 8.0, 256, null);
-            return new(false, false, false, false, 0, 0, "secret-generation-unavailable");
+                return new(IsValid: true, MeetsSchemaBounds: true, MeetsCategoryPolicy: true, MeetsEntropyFloor: true, ExactByteCount * 8.0, 256, null);
+            return new(IsValid: false, MeetsSchemaBounds: false, MeetsCategoryPolicy: false, MeetsEntropyFloor: false, 0, 0, "secret-generation-unavailable");
         }
 
         if (IsByteTokenBased)
@@ -141,7 +141,7 @@ public sealed record SecretGenerationBounds
             string? byteError = !inBounds ? "secret-options-out-of-bounds"
                 : !meetsByteEntropy ? "secret-generation-entropy-insufficient"
                 : null;
-            return new(byteError is null, inBounds, true, meetsByteEntropy, bytesEntropyBits, 256, byteError);
+            return new(IsValid: byteError is null, MeetsSchemaBounds: inBounds, MeetsCategoryPolicy: true, meetsByteEntropy, bytesEntropyBits, 256, byteError);
         }
 
         DefinitionSecretSpecification spec = PasswordSpecification!;
@@ -150,7 +150,7 @@ public sealed record SecretGenerationBounds
 
         if (resolved.AdditionalForbiddenCharacters.Length > MaxAdditionalForbiddenCharacters ||
             resolved.AdditionalForbiddenCharacters.Any(c => char.IsControl(c)))
-            return new(false, false, false, false, 0, 0, "secret-options-out-of-bounds");
+            return new(IsValid: false, MeetsSchemaBounds: false, MeetsCategoryPolicy: false, MeetsEntropyFloor: false, 0, 0, "secret-options-out-of-bounds");
 
         bool useLower = resolved.IncludeLowercase ?? (LowerPool.Length > 0);
         bool useUpper = resolved.IncludeUppercase ?? (UpperPool.Length > 0);
@@ -162,14 +162,14 @@ public sealed record SecretGenerationBounds
             !useDigits && RequireDigits ||
             !useSymbols && RequireSymbols)
         {
-            return new(false, true, false, false, 0, 0, "secret-generation-policy-invalid");
+            return new(IsValid: false, MeetsSchemaBounds: true, MeetsCategoryPolicy: false, MeetsEntropyFloor: false, 0, 0, "secret-generation-policy-invalid");
         }
 
         string extraExcluded = resolved.AdditionalForbiddenCharacters;
-        string lower = useLower ? FilterExtra(LowerPool, extraExcluded) : "";
-        string upper = useUpper ? FilterExtra(UpperPool, extraExcluded) : "";
-        string digits = useDigits ? FilterExtra(DigitPool, extraExcluded) : "";
-        string symbols = useSymbols ? FilterExtra(SymbolPool, extraExcluded) : "";
+        string lower = useLower ? FilterExtra(pool: LowerPool, extraForbidden: extraExcluded) : "";
+        string upper = useUpper ? FilterExtra(pool: UpperPool, extraForbidden: extraExcluded) : "";
+        string digits = useDigits ? FilterExtra(pool: DigitPool, extraForbidden: extraExcluded) : "";
+        string symbols = useSymbols ? FilterExtra(pool: SymbolPool, extraForbidden: extraExcluded) : "";
 
         bool categoryValid =
             (!RequireLowercase || lower.Length > 0) &&
@@ -177,23 +177,23 @@ public sealed record SecretGenerationBounds
             (!RequireDigits || digits.Length > 0) &&
             (!RequireSymbols || symbols.Length > 0);
         if (!categoryValid)
-            return new(false, true, false, false, 0, 0, "secret-generation-policy-invalid");
+            return new(IsValid: false, MeetsSchemaBounds: true, MeetsCategoryPolicy: false, MeetsEntropyFloor: false, 0, 0, "secret-generation-policy-invalid");
 
         int alphabetSize = lower.Length + upper.Length + digits.Length + symbols.Length;
         int targetLength = resolved.Length ?? DefaultLength;
-        int schemaMinLength = Math.Max(AbsoluteMinPasswordLength, Math.Max(spec.MinLength, RequiredCharacterCount));
-        int schemaMaxLength = Math.Min(spec.MaxLength ?? AbsoluteMaxPasswordLength,
-            Math.Min(AbsoluteMaxPasswordLength, policy.MaxUtf8Bytes ?? AbsoluteMaxPasswordLength));
+        int schemaMinLength = Math.Max(val1: AbsoluteMinPasswordLength, val2: Math.Max(val1: spec.MinLength, val2: RequiredCharacterCount));
+        int schemaMaxLength = Math.Min(val1: spec.MaxLength ?? AbsoluteMaxPasswordLength,
+            val2: Math.Min(val1: AbsoluteMaxPasswordLength, val2: policy.MaxUtf8Bytes ?? AbsoluteMaxPasswordLength));
         bool inSchemaBounds = targetLength >= schemaMinLength && targetLength <= schemaMaxLength;
 
-        int freePositions = Math.Max(0, targetLength - RequiredCharacterCount);
+        int freePositions = Math.Max(val1: 0, val2: targetLength - RequiredCharacterCount);
         double entropy = alphabetSize < 2 ? 0.0 : freePositions * Math.Log2(alphabetSize);
         bool meetsEntropy = alphabetSize >= 2 && targetLength >= MinLength && entropy >= MinimumEntropyBits;
 
         string? code = !inSchemaBounds ? "secret-options-out-of-bounds"
             : !meetsEntropy ? "secret-generation-entropy-insufficient"
             : null;
-        return new(code is null, inSchemaBounds, categoryValid, meetsEntropy, entropy, alphabetSize, code);
+        return new(IsValid: code is null, MeetsSchemaBounds: inSchemaBounds, MeetsCategoryPolicy: categoryValid, MeetsEntropyFloor: meetsEntropy, entropy, alphabetSize, code);
     }
 
     private static SecretGenerationBounds FromPassword(DefinitionSecretKind kind, DefinitionSecretSpecification specification)
@@ -202,16 +202,16 @@ public sealed record SecretGenerationBounds
         if (!SecretValueValidator.IsPasswordPolicyValid(policy))
             return new SecretGenerationBounds { Kind = kind, SupportsOptions = false };
 
-        string lower = FilterPool(LowercaseAlphabet, policy.ForbiddenCharacters, symbolsOnly: false);
-        string upper = FilterPool(UppercaseAlphabet, policy.ForbiddenCharacters, symbolsOnly: false);
-        string digits = FilterPool(DigitAlphabet, policy.ForbiddenCharacters, symbolsOnly: false);
-        string symbols = FilterPool(policy.AllowedSymbols, policy.ForbiddenCharacters, symbolsOnly: true);
+        string lower = FilterPool(source: LowercaseAlphabet, forbidden: policy.ForbiddenCharacters, symbolsOnly: false);
+        string upper = FilterPool(source: UppercaseAlphabet, forbidden: policy.ForbiddenCharacters, symbolsOnly: false);
+        string digits = FilterPool(source: DigitAlphabet, forbidden: policy.ForbiddenCharacters, symbolsOnly: false);
+        string symbols = FilterPool(source: policy.AllowedSymbols, forbidden: policy.ForbiddenCharacters, symbolsOnly: true);
 
         int requiredCount = policy.MinLowercase + policy.MinUppercase + policy.MinDigits + policy.MinSymbols;
         int allAlphabetSize = lower.Length + upper.Length + digits.Length + symbols.Length;
-        int maxLength = Math.Min(specification.MaxLength ?? AbsoluteMaxPasswordLength,
-            Math.Min(AbsoluteMaxPasswordLength, policy.MaxUtf8Bytes ?? AbsoluteMaxPasswordLength));
-        int schemaMinLength = Math.Max(AbsoluteMinPasswordLength, Math.Max(specification.MinLength, requiredCount));
+        int maxLength = Math.Min(val1: specification.MaxLength ?? AbsoluteMaxPasswordLength,
+            val2: Math.Min(val1: AbsoluteMaxPasswordLength, val2: policy.MaxUtf8Bytes ?? AbsoluteMaxPasswordLength));
+        int schemaMinLength = Math.Max(val1: AbsoluteMinPasswordLength, val2: Math.Max(val1: specification.MinLength, val2: requiredCount));
 
         bool categoriesSatisfiable =
             (policy.MinLowercase == 0 || lower.Length > 0) &&
@@ -229,7 +229,7 @@ public sealed record SecretGenerationBounds
 
         bool feasible = entropyFloorLength <= maxLength;
         int defaultLength = feasible
-            ? Math.Clamp(specification.Generation?.Length ?? 32, entropyFloorLength, maxLength)
+            ? Math.Clamp(value: specification.Generation?.Length ?? 32, min: entropyFloorLength, max: maxLength)
             : entropyFloorLength;
 
         return new SecretGenerationBounds

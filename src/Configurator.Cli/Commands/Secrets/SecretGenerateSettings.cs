@@ -12,6 +12,6 @@ internal sealed class SecretGenerateSettings : SecretSettings
         ?? (GeneratedPasswordOutput is "" or "-" ? "generated-password-output-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { GeneratedPasswordOutput = GeneratedPasswordOutput };
+        base.Bind(family: family, operation: operation, invocationMode) with { GeneratedPasswordOutput = GeneratedPasswordOutput };
 }
 

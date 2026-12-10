@@ -9,14 +9,14 @@ internal static partial class CompositionYamlParser
 {
     [GeneratedRegex("^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex JsonNumberPattern();
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     internal static CompositionMap Parse(
         ReadOnlyMemory<byte> bytes, CompositionLimits limits, CancellationToken cancellationToken,
         CompositionBudget? sharedBudget = null, CompositionKeyPolicy keyPolicy = CompositionKeyPolicy.CollisionSafe)
     {
         if (bytes.IsEmpty)
-            throw new CompositionException(CompositionFailureCode.InvalidDocument, new CompositionSourceLocation(1, 1, 0));
+            throw new CompositionException(CompositionFailureCode.InvalidDocument, new CompositionSourceLocation(line: 1, column: 1, 0));
         if (bytes.Length > limits.AggregateSourceBytes)
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
 
@@ -148,7 +148,7 @@ internal static partial class CompositionYamlParser
             }
             int end = checked((int)reader.Current.End.Index);
             reader.Advance();
-            return new CompositionMap(entries) { SourceSpan = source.Span(start, end) };
+            return new CompositionMap(entries) { SourceSpan = source.Span(start: start, end: end) };
         }
 
         if (reader.Current is SequenceStart)
@@ -165,7 +165,7 @@ internal static partial class CompositionYamlParser
             }
             int end = checked((int)reader.Current.End.Index);
             reader.Advance();
-            return new CompositionSequence(entries.AsReadOnly()) { SourceSpan = source.Span(start, end) };
+            return new CompositionSequence(entries.AsReadOnly()) { SourceSpan = source.Span(start: start, end: end) };
         }
 
         if (reader.Current is Scalar scalar)

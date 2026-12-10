@@ -36,13 +36,13 @@ internal sealed class DefinitionOutputLowering
     internal static JsonArray Lower(JsonObject outputs, JsonObject configuration, CompositionBudget? sharedBudget = null,
         IReadOnlyDictionary<string, HashSet<string>>? projectTargets = null)
     {
-        if (outputs.Count is < 1 or > 64) throw new DefinitionException("artifact-limit");
-        var lowering = new DefinitionOutputLowering(outputs, configuration, projectTargets);
+        if (outputs.Count is < 1 or > 64) throw new DefinitionException(DefinitionDiagnosticCodes.ArtifactLimit);
+        var lowering = new DefinitionOutputLowering(outputs: outputs, configuration: configuration, projectTargets);
         var artifacts = new JsonArray();
         var budget = sharedBudget ?? new CompositionBudget(CompositionLimits.Default);
         foreach ((string fileName, JsonNode? value) in outputs.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            JsonObject artifact = lowering.Artifact(fileName, value as JsonObject ?? throw new DefinitionException("authoring-mapping"));
+            JsonObject artifact = lowering.Artifact(fileName, value as JsonObject ?? throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping));
             Charge(artifact, budget, 3);
             artifacts.Add(artifact);
         }
@@ -54,19 +54,19 @@ internal sealed class DefinitionOutputLowering
     private JsonObject Artifact(string fileName, JsonObject output)
     {
         if (output.Any(pair => !OutputMembers.Contains(pair.Key, StringComparer.Ordinal)))
-            throw new DefinitionException("authoring-member");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMember);
         string format = output["format"]!.GetValue<string>();
         bool bound = output.ContainsKey("bindings") || output.ContainsKey("includeBindings") || output.ContainsKey("bindObject");
         JsonNode projection;
         if (output.ContainsKey("projection"))
         {
-            if (bound) throw new DefinitionException("authoring-mapping");
+            if (bound) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
             projection = output["projection"]!.DeepClone();
         }
         else if (bound) projection = Project(format, Bindings(fileName));
         else
         {
-            if (format is not ("json" or "yaml")) throw new DefinitionException("authoring-mapping");
+            if (format is not ("json" or "yaml")) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
             projection = Copy(new JsonObject { ["scope"] = "root", ["path"] = "" });
         }
         if (output["when"] is { } when) Guard(projection.AsObject(), when);
@@ -96,16 +96,16 @@ internal sealed class DefinitionOutputLowering
     private SortedDictionary<string, JsonNode> Bindings(string fileName)
     {
         if (_resolved.TryGetValue(fileName, out SortedDictionary<string, JsonNode>? done)) return done;
-        if (!_resolving.Add(fileName)) throw new DefinitionException("authoring-include-cycle");
-        if (_outputs[fileName] is not JsonObject output) throw new DefinitionException("authoring-mapping");
+        if (!_resolving.Add(fileName)) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringIncludeCycle);
+        if (_outputs[fileName] is not JsonObject output) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         string format = output["format"]!.GetValue<string>();
         var bindings = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
         if (output["includeBindings"] is { } includes)
             foreach (JsonNode? include in includes.AsArray())
             {
                 string included = include!.GetValue<string>();
-                if (!_outputs.ContainsKey(included) || !SameTargets(_outputs[included]!["format"]!.GetValue<string>(), format))
-                    throw new DefinitionException("authoring-mapping");
+                if (!_outputs.ContainsKey(included) || !SameTargets(left: _outputs[included]!["format"]!.GetValue<string>(), right: format))
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
                 foreach ((string target, JsonNode node) in Bindings(included)) bindings[target] = node.DeepClone();
             }
         if (output["bindObject"] is { } objects)
@@ -113,16 +113,16 @@ internal sealed class DefinitionOutputLowering
                 foreach ((string target, JsonNode node) in ObjectBindings(format, entry!)) bindings[target] = node;
         if (output["bindings"] is JsonObject explicitBindings)
         {
-            if (explicitBindings.Count == 0) throw new DefinitionException("authoring-mapping");
+            if (explicitBindings.Count == 0) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
             foreach ((string target, JsonNode? value) in explicitBindings)
             {
                 if (_projectTargets?.TryGetValue(fileName, out var fromFragment) == true &&
                     fromFragment.Contains(target) && bindings.ContainsKey(target))
-                    throw new DefinitionException("authoring-target-overlap");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringTargetOverlap);
                 bindings[target] = Binding(value);
             }
         }
-        if (bindings.Count is < 1 or > MaximumBindings) throw new DefinitionException("authoring-mapping");
+        if (bindings.Count is < 1 or > MaximumBindings) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         _resolving.Remove(fileName);
         _resolved[fileName] = bindings;
         return bindings;
@@ -135,7 +135,7 @@ internal sealed class DefinitionOutputLowering
     {
         if (value is JsonValue pointer && pointer.TryGetValue(out string? path))
             return Copy(new JsonObject { ["scope"] = "root", ["path"] = path });
-        if (value is not JsonObject declaration) throw new DefinitionException("authoring-mapping");
+        if (value is not JsonObject declaration) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
 
         JsonObject members = declaration.DeepClone().AsObject();
         bool guarded = members.TryGetPropertyValue("when", out JsonNode? guard);
@@ -154,9 +154,9 @@ internal sealed class DefinitionOutputLowering
                 EncodedCopy(members, encodedFrom),
             { Count: 1 } when members["reference"] is JsonObject reference => Copy(reference.DeepClone().AsObject()),
             { Count: 2 } when members.ContainsKey("scope") && members.ContainsKey("path") => Copy(members),
-            _ => throw new DefinitionException("authoring-mapping")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping)
         };
-        if (guarded) Guard(projection, guard ?? throw new DefinitionException("predicate-invalid"));
+        if (guarded) Guard(projection, guard ?? throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid));
         return projection;
     }
 
@@ -172,19 +172,19 @@ internal sealed class DefinitionOutputLowering
     private List<KeyValuePair<string, JsonNode>> ObjectBindings(string format, JsonNode entry)
     {
         JsonObject declaration = entry is JsonValue shorthand && shorthand.TryGetValue(out string? sourcePath)
-            ? new JsonObject { ["source"] = sourcePath } : entry as JsonObject ?? throw new DefinitionException("authoring-mapping");
+            ? new JsonObject { ["source"] = sourcePath } : entry as JsonObject ?? throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         if (declaration.Any(pair => pair.Key is not ("source" or "target" or "only" or "except")))
-            throw new DefinitionException("authoring-member");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMember);
         string source = declaration["source"]!.GetValue<string>();
         string? target = declaration["target"]?.GetValue<string>();
         if (format == "dotenv" && target is not null || format is not ("dotenv" or "json" or "yaml"))
-            throw new DefinitionException("authoring-mapping");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         string[] members = ObjectMembers(source);
         var only = Names(declaration["only"]);
         var except = Names(declaration["except"]);
         if (only?.Any(name => !members.Contains(name, StringComparer.Ordinal)) == true
             || except?.Any(name => !members.Contains(name, StringComparer.Ordinal)) == true)
-            throw new DefinitionException("authoring-mapping");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         DefinitionPath sourceRoot = DefinitionPath.Parse(source);
         DefinitionPath targetRoot = DefinitionPath.Parse(target ?? "");
         var bindings = new List<KeyValuePair<string, JsonNode>>();
@@ -209,7 +209,7 @@ internal sealed class DefinitionOutputLowering
             schema = Dereference(Dereference(schema)?["properties"]?[segment] as JsonObject);
         schema = Dereference(schema);
         if (schema?["properties"] is not JsonObject properties || properties.Count == 0)
-            throw new DefinitionException("authoring-mapping");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         return properties.Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray();
     }
 
@@ -228,7 +228,7 @@ internal sealed class DefinitionOutputLowering
 
     private static JsonNode Project(string format, SortedDictionary<string, JsonNode> bindings)
     {
-        if (format == "markdown") throw new DefinitionException("authoring-mapping");
+        if (format == "markdown") throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         var members = new JsonObject();
         var paths = new List<IReadOnlyList<string>>();
         JsonNode? rootProjection = null;
@@ -236,16 +236,16 @@ internal sealed class DefinitionOutputLowering
         {
             if (format == "dotenv")
             {
-                if (!IsDotenvKey(target)) throw new DefinitionException("authoring-mapping");
+                if (!IsDotenvKey(target)) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
                 members.Add(target, value.DeepClone());
                 continue;
             }
-            if (format is not ("json" or "yaml")) throw new DefinitionException("authoring-mapping");
+            if (format is not ("json" or "yaml")) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
             IReadOnlyList<string> segments = DefinitionPath.Parse(target).Segments;
             foreach (IReadOnlyList<string> previous in paths)
-                if (previous.Take(Math.Min(previous.Count, segments.Count))
-                    .SequenceEqual(segments.Take(Math.Min(previous.Count, segments.Count)), StringComparer.Ordinal))
-                    throw new DefinitionException("authoring-target-overlap");
+                if (previous.Take(Math.Min(val1: previous.Count, val2: segments.Count))
+                    .SequenceEqual(segments.Take(Math.Min(val1: previous.Count, val2: segments.Count)), StringComparer.Ordinal))
+                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringTargetOverlap);
             paths.Add(segments);
             if (segments.Count == 0) { rootProjection = value.DeepClone(); continue; }
             JsonObject current = members;

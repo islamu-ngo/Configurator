@@ -14,7 +14,7 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
     private const string ResourcePrefix = "Configurator.Store.";
 
     private readonly Func<string, Stream?> _openResource;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _gate = new(initialCount: 1, maxCount: 1);
     private volatile IReadOnlyList<DefinitionStoreProject>? _projects;
     private bool _disposed;
 
@@ -93,6 +93,7 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
         catch (Exception exception) when (exception is DefinitionStoreException or DefinitionException or JsonException
             or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // Containment reason: Reject the embedded asset as corrupt if reading or admission fails, without exposing asset or parser details.
             return new DefinitionStoreResult.CorruptAsset();
         }
     }
@@ -118,10 +119,10 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
             {
                 while (output.Length <= maximumBytes)
                 {
-                    int count = (int)Math.Min(buffer.Length, maximumBytes + 1L - output.Length);
-                    int read = await stream.ReadAsync(buffer.AsMemory(0, count), cancellationToken);
+                    int count = (int)Math.Min(val1: buffer.Length, val2: maximumBytes + 1L - output.Length);
+                    int read = await stream.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken);
                     if (read == 0) break;
-                    output.Write(buffer, 0, read);
+                    output.Write(buffer, offset: 0, count: read);
                 }
                 if (output.Length is 0 || output.Length > maximumBytes)
                     throw new DefinitionStoreException("store-index-invalid");

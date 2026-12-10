@@ -22,7 +22,7 @@ public static class DefinitionBundleComposer
         (_, IReadOnlyList<DefinitionArtifact> artifacts, IReadOnlyList<DefinitionDiagnostic> diagnostics, _) =
             DefinitionImportWork.CompleteSynchronously(
                 DefinitionPreparationSession.PreparePartsAsync(definition, artifactIds, answers, draft: false,
-                    skipOmitted, cooperativeYield: null, cancellationToken));
+                    skipOmitted, null, cancellationToken));
         return new(artifacts, diagnostics);
     }
 }

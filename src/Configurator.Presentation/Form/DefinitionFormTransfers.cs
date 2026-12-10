@@ -17,7 +17,7 @@ public sealed partial class DefinitionFormModel
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Definition.Presentation?.OutputSelector is not { } selector
             || !selector.Options.Any(option => option.Value == targetOption))
-            throw new ArgumentException("transfer-option-invalid", nameof(targetOption));
+            throw new ArgumentException(message: "transfer-option-invalid", paramName: nameof(targetOption));
         return CaptureTransferReview(targetOption, null);
     }
 
@@ -46,17 +46,17 @@ public sealed partial class DefinitionFormModel
             {
                 DefinitionPath? source = suggestion.RetainedLocation;
                 bool provided = DefinitionDocumentEditing.TryRead(original.Values, current.Path, out _)
-                    || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(omission, current.Path))
+                    || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(prefix: omission, path: current.Path))
                     || HasTransferDraft(current.Path);
-                candidates.Add(new(candidates.Count, source, current.Path,
-                    source is null ? string.Join(", ", suggestion.Expression!.References.Select(TransferTitle)) : TransferTitle(source),
-                    TransferTitle(current.Path), masking, provided, !provided));
+                candidates.Add(new(candidates.Count, Source: source, Target: current.Path,
+                    SourceTitle: source is null ? string.Join(", ", suggestion.Expression!.References.Select(TransferTitle)) : TransferTitle(source),
+                    TargetTitle: TransferTitle(current.Path), RequiresMasking: masking, DestinationProvided: provided, SelectedByDefault: !provided));
             }
             foreach (string name in current.Node.OrderedPropertyNames.Reverse())
                 pending.Push((current.Node.Properties[name], DefinitionPath.FromSegments([.. current.Path.Segments, name])));
         }
-        return _transferReview = new(_transferReviewOwner, _transferReviewGeneration,
-            InputRevision, targetOption, candidates);
+        return _transferReview = new(_transferReviewOwner, generation: _transferReviewGeneration,
+            inputRevision: InputRevision, targetOption, candidates);
     }
 
     /// <summary>Reads only an unmasked source for the exact current review, without retaining it in the descriptor.</summary>
@@ -83,17 +83,17 @@ public sealed partial class DefinitionFormModel
         DefinitionAcceptedEditingState? replacement = null;
         try
         {
-            using var mutation = BeginMutation(PresentationStrings.Get("UndoActionTransfer", Locale));
-            if (!TransferReviewIsCurrent(review)) return new(false, "transfer-stale", InputRevision);
+            using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionTransfer", locale: Locale));
+            if (!TransferReviewIsCurrent(review)) return new(Succeeded: false, "transfer-stale", InputRevision);
             int[] selected = candidateIds.Take(review.Candidates.Count + 1).ToArray();
             if (selected.Length != selected.Distinct().Count()
                 || selected.Any(id => !review.Candidates.Any(candidate => candidate.Id == id)))
             {
                 RetireTransferReviews();
-                return new(false, "transfer-invalid-selection", InputRevision);
+                return new(Succeeded: false, "transfer-invalid-selection", InputRevision);
             }
             if (selected.Length == 0 && review.TargetOption is null)
-                return new(false, "transfer-no-selection", InputRevision);
+                return new(Succeeded: false, "transfer-no-selection", InputRevision);
 
             AnswerSnapshot original = Snapshot();
             DefinitionValidationResult live = Validate();
@@ -110,17 +110,17 @@ public sealed partial class DefinitionFormModel
                 if (!TryTransferValue(candidate.Target, review.TargetOption, original, live, budget, out JsonElement value, out _))
                 {
                     RetireTransferReviews();
-                    return new(false, "transfer-unavailable", InputRevision);
+                    return new(Succeeded: false, "transfer-unavailable", InputRevision);
                 }
                 // A leaf overwrite may replace that leaf's draft, but cannot discard an ancestor's unrelated edits.
                 for (int length = 0; length < candidate.Target.Segments.Count; length++)
                     if (HasInputError(DefinitionPath.FromSegments(candidate.Target.Segments.Take(length))))
                     {
                         RetireTransferReviews();
-                        return new(false, "transfer-draft-conflict", InputRevision);
+                        return new(Succeeded: false, "transfer-draft-conflict", InputRevision);
                     }
                 DefinitionDocumentEditing.Set(staged, candidate.Target, value);
-                omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(omission, candidate.Target));
+                omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(left: omission, right: candidate.Target));
                 transfers.Add((candidate, value));
                 changed.Add(candidate.Target);
             }
@@ -129,10 +129,10 @@ public sealed partial class DefinitionFormModel
             foreach (var transfer in transfers)
                 if (validation.ConfigurationContext is { } context && !context.RelevantLocations.Contains(transfer.Candidate.Target)
                     || !validation.TryGetEffectiveValue(transfer.Candidate.Target, out JsonElement effective)
-                    || !JsonElement.DeepEquals(effective, transfer.Value))
+                    || !JsonElement.DeepEquals(element1: effective, element2: transfer.Value))
                 {
                     RetireTransferReviews();
-                    return new(false, "transfer-inactive", InputRevision);
+                    return new(Succeeded: false, "transfer-inactive", InputRevision);
                 }
 
             replacement = _editing.Capture();
@@ -148,9 +148,9 @@ public sealed partial class DefinitionFormModel
                 changedFields.Add(position);
                 DefinitionFieldState input = replacement.Inputs[position];
                 string[] ordinary = [Fields[position].Definition.Id, .. path.Segments.Skip(1)];
-                input.DraftTexts.RemoveAll(draft => HasPrefix(ordinary, draft.Path));
-                input.InvalidPaths.RemoveAll(invalid => HasPrefix(ordinary, invalid));
-                input.Origins.RemoveAll(origin => HasPrefix(ordinary, origin.Path));
+                input.DraftTexts.RemoveAll(draft => HasPrefix(prefix: ordinary, path: draft.Path));
+                input.InvalidPaths.RemoveAll(invalid => HasPrefix(prefix: ordinary, path: invalid));
+                input.Origins.RemoveAll(origin => HasPrefix(prefix: ordinary, path: origin.Path));
                 input.Origins.Add((ordinary, DefinitionAnswerOrigin.Explicit));
                 if (ordinary.Length == 1)
                 {
@@ -161,11 +161,11 @@ public sealed partial class DefinitionFormModel
                 if (input.Text.Length > 65_536)
                 {
                     RetireTransferReviews();
-                    return new(false, "answer-budget-exceeded", InputRevision);
+                    return new(Succeeded: false, "answer-budget-exceeded", InputRevision);
                 }
-                replacement.RootInput.DraftTexts.RemoveAll(draft => HasPrefix(path.Segments, draft.Path));
-                replacement.RootInput.InvalidPaths.RemoveAll(invalid => HasPrefix(path.Segments, invalid));
-                replacement.RootInput.Origins.RemoveAll(origin => HasPrefix(path.Segments, origin.Path));
+                replacement.RootInput.DraftTexts.RemoveAll(draft => HasPrefix(prefix: path.Segments, path: draft.Path));
+                replacement.RootInput.InvalidPaths.RemoveAll(invalid => HasPrefix(prefix: path.Segments, path: invalid));
+                replacement.RootInput.Origins.RemoveAll(origin => HasPrefix(prefix: path.Segments, path: origin.Path));
                 replacement.RootInput.Origins.Add((path.Segments.ToArray(), DefinitionAnswerOrigin.Explicit));
             }
             DefinitionFieldState[] retired = changedFields.Select(_editing.Input).ToArray();
@@ -177,24 +177,25 @@ public sealed partial class DefinitionFormModel
             foreach (DefinitionFieldState previous in retired) previous.Retire();
             OnInputChanged();
             foreach (int position in changedFields) Fields[position].NotifyDocumentChanged();
-            return new(true, "transfer-applied", acceptedRevision);
+            return new(Succeeded: true, "transfer-applied", acceptedRevision);
         }
         catch (Exception) when (committed)
         {
+            // Containment reason: Report observer failure without undoing the already committed transfer revision.
             // Notification failures and reentrant edits cannot roll back the already accepted state.
-            return new(true, "transfer-applied", acceptedRevision) { ObserverFailed = true };
+            return new(Succeeded: true, "transfer-applied", acceptedRevision) { ObserverFailed = true };
         }
         catch (DefinitionException)
         {
             using var mutation = BeginMutation();
-            if (ReferenceEquals(_transferReview, review)) RetireTransferReviews();
-            return new(false, "transfer-invalid-value", InputRevision);
+            if (ReferenceEquals(objA: _transferReview, objB: review)) RetireTransferReviews();
+            return new(Succeeded: false, "transfer-invalid-value", InputRevision);
         }
         catch (InvalidOperationException exception) when (exception.Message == "document-container-conflict")
         {
             using var mutation = BeginMutation();
-            if (ReferenceEquals(_transferReview, review)) RetireTransferReviews();
-            return new(false, "transfer-container-conflict", InputRevision);
+            if (ReferenceEquals(objA: _transferReview, objB: review)) RetireTransferReviews();
+            return new(Succeeded: false, "transfer-container-conflict", InputRevision);
         }
         finally { replacement?.Retire(); }
 
@@ -209,8 +210,8 @@ public sealed partial class DefinitionFormModel
     }
 
     private bool TransferReviewIsCurrent(DefinitionTransitionTransferPlan review) =>
-        !_disposed && ReferenceEquals(review, _transferReview)
-        && ReferenceEquals(review.Owner, _transferReviewOwner)
+        !_disposed && ReferenceEquals(objA: review, objB: _transferReview)
+        && ReferenceEquals(objA: review.Owner, objB: _transferReviewOwner)
         && review.Generation == _transferReviewGeneration && review.InputRevision == InputRevision;
 
     private bool TryTransferValue(DefinitionPath target, string? targetOption, AnswerSnapshot original,
@@ -228,7 +229,7 @@ public sealed partial class DefinitionFormModel
         foreach (var path in suggestion.Expression?.References ?? [suggestion.Location])
         {
             if (!TryTransferMetadata(path, out DefinitionNode source, out _, out _) || HasTransferDraft(path)
-                || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(omission, path))
+                || original.Omitted.Any(omission => DefinitionDocumentEditing.Prefix(prefix: omission, path: path))
                 || !DefinitionDocumentEditing.TryRead(original.Values, path, out JsonElement operand)
                 || !DefinitionValidator.ValueValid(source, operand)) return false;
             inputs.Add(path, operand);
@@ -251,11 +252,11 @@ public sealed partial class DefinitionFormModel
             var omitted = original.Omitted.ToHashSet();
             StageTransferSelector(probe, omitted, targetOption);
             DefinitionDocumentEditing.Set(probe, target, supplied);
-            omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(omission, target));
+            omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(left: omission, right: target));
             var snapshot = new AnswerSnapshot(InputRevision, DefinitionDocumentEditing.Values(probe), omitted);
             DefinitionValidationResult validation = DefinitionValidator.Validate(Definition, snapshot);
             if (validation.ConfigurationContext is { } context && !context.RelevantLocations.Contains(target)
-                || !validation.TryGetEffectiveValue(target, out JsonElement effective) || !JsonElement.DeepEquals(effective, supplied))
+                || !validation.TryGetEffectiveValue(target, out JsonElement effective) || !JsonElement.DeepEquals(element1: effective, element2: supplied))
                 return false;
         }
         catch (DefinitionException) { return false; }
@@ -269,7 +270,7 @@ public sealed partial class DefinitionFormModel
         if (targetOption is null) return;
         DefinitionPath selector = Definition.Presentation!.OutputSelector!.Location;
         DefinitionDocumentEditing.Set(values, selector, JsonSerializer.SerializeToElement(targetOption));
-        omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(omission, selector));
+        omitted.RemoveWhere(omission => DefinitionDocumentEditing.Overlaps(left: omission, right: selector));
     }
 
     private bool HasTransferDraft(DefinitionPath path)
@@ -290,7 +291,7 @@ public sealed partial class DefinitionFormModel
             if (node.Type != DefinitionNodeType.Mapping || node.Variants.Count != 0
                 || !node.Properties.TryGetValue(segment, out DefinitionNode? child)) return false;
             node = child;
-            sensitivity = (FieldSensitivity)Math.Max((int)sensitivity, (int)DefinitionSensitivityPolicy.SensitivityOf(node));
+            sensitivity = (FieldSensitivity)Math.Max(val1: (int)sensitivity, val2: (int)DefinitionSensitivityPolicy.SensitivityOf(node));
             readOnly |= node.Keywords.TryGetProperty("readOnly", out JsonElement flag) && flag.GetBoolean();
         }
         return node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
@@ -301,8 +302,8 @@ public sealed partial class DefinitionFormModel
         TryTransferMetadata(path, out DefinitionNode node, out _, out _);
         string? title = node.Keywords.TryGetProperty("title", out JsonElement authored) ? authored.GetString() : null;
         string schemaPath = "/configuration" + string.Concat(path.Segments.Select(segment => "/properties/"
-            + segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)));
-        return _localization.Text(Locale, schemaPath + "/title",
-            DefinitionDisplayText.Resolve(title, path.Segments[^1]))!;
+            + segment.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal)));
+        return _localization.Text(locale: Locale, schemaPath: schemaPath + "/title",
+            baseText: DefinitionDisplayText.Resolve(explicitText: title, identifier: path.Segments[^1]))!;
     }
 }

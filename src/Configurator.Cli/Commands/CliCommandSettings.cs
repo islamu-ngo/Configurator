@@ -20,8 +20,8 @@ internal abstract class CliCommandSettings : CommandSettings, ICliCommandSetting
     protected virtual string? ValidateValues() => Machine && Text ? "mode-conflict" : null;
 
     public virtual CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        new(family, operation, Machine || invocationMode == CliMode.Machine,
-            false, false, null, null, null, null, null, null)
+        new(Family: family, Operation: operation, Machine || invocationMode == CliMode.Machine,
+            DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null)
         {
             SourceFormat = (this as IEnvSchemaLocalSettings)?.SourceFormat,
             EnvironmentDialect = (this as IEnvSchemaLocalSettings)?.EnvironmentDialect

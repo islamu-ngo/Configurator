@@ -21,7 +21,7 @@ internal static class DefinitionSecretSchema
                 _ => [null]
             };
             foreach (string? algorithm in algorithms)
-                variants.Add(SecretVariant(kind, algorithm, passwordInput));
+                variants.Add(SecretVariant(kind: kind, algorithm: algorithm, passwordInput));
         }
         return new JsonObject { ["oneOf"] = variants };
     }
@@ -51,9 +51,9 @@ internal static class DefinitionSecretSchema
             constraints["allowWhitespace"] = new JsonObject { ["type"] = "boolean" };
             constraints["allowedSymbols"] = new JsonObject { ["type"] = "string", ["maxLength"] = 94 };
             constraints["forbiddenCharacters"] = new JsonObject { ["type"] = "string", ["maxLength"] = 1024 };
-            constraints["maxUtf8Bytes"] = Integer(1, 65536);
+            constraints["maxUtf8Bytes"] = Integer(minimum: 1, maximum: 65536);
             foreach (string key in new[] { "minLowercase", "minUppercase", "minDigits", "minSymbols" })
-                constraints[key] = Integer(0, 1024);
+                constraints[key] = Integer(minimum: 0, maximum: 1024);
         }
         if (kind is "opaque-token" or "symmetric-key")
         {
@@ -67,8 +67,8 @@ internal static class DefinitionSecretSchema
                 _ => 0
             };
             int maximum = algorithm is "AES128" or "AES192" or "AES256" ? minimum : 4096;
-            constraints["minBytes"] = Integer(minimum, maximum);
-            constraints["maxBytes"] = Integer(minimum, maximum);
+            constraints["minBytes"] = Integer(minimum: minimum, maximum: maximum);
+            constraints["maxBytes"] = Integer(minimum: minimum, maximum: maximum);
         }
         if (kind == "private-key")
         {
@@ -80,24 +80,24 @@ internal static class DefinitionSecretSchema
         {
             if (algorithm is "argon2id" or "pbkdf2-sha256" or "pbkdf2-sha512")
             {
-                constraints["saltBytes"] = Integer(16, 64);
-                constraints["derivedBytes"] = Integer(16, 64);
-                constraints["iterations"] = algorithm == "argon2id" ? Integer(2, 6)
-                    : Integer(algorithm == "pbkdf2-sha256" ? 600000 : 210000, 2000000);
+                constraints["saltBytes"] = Integer(minimum: 16, maximum: 64);
+                constraints["derivedBytes"] = Integer(minimum: 16, maximum: 64);
+                constraints["iterations"] = algorithm == "argon2id" ? Integer(minimum: 2, maximum: 6)
+                    : Integer(minimum: algorithm == "pbkdf2-sha256" ? 600000 : 210000, maximum: 2000000);
             }
             if (algorithm == "argon2id")
             {
-                constraints["memoryKiB"] = Integer(19456, 65536);
-                constraints["parallelism"] = Integer(1, 4);
+                constraints["memoryKiB"] = Integer(minimum: 19456, maximum: 65536);
+                constraints["parallelism"] = Integer(minimum: 1, maximum: 4);
             }
-            if (algorithm == "bcrypt") constraints["cost"] = Integer(10, 14);
+            if (algorithm == "bcrypt") constraints["cost"] = Integer(minimum: 10, maximum: 14);
         }
         properties["constraints"] = Closed(constraints);
         if (kind != "connection-string")
         {
             var generation = new JsonObject();
-            if (kind == "password") generation["length"] = Integer(1, 1024);
-            if (kind is "opaque-token" or "symmetric-key") generation["bytes"] = Integer(16, 4096);
+            if (kind == "password") generation["length"] = Integer(minimum: 1, maximum: 1024);
+            if (kind is "opaque-token" or "symmetric-key") generation["bytes"] = Integer(minimum: 16, maximum: 4096);
             if (kind is "password-hash" or "digest")
             {
                 generation["input"] = Choice("entered", "generated");

@@ -112,7 +112,10 @@ public sealed class AuthoringProjectMergeTests
         var actual = DefinitionAuthoringCompiler.Merge(new([
             Discover(0, AuthoringProjectKind.Json, root.ToJsonString(), budget),
             Discover(1, AuthoringProjectKind.Yaml, fragment, budget)],
-            [new(0, 0, 1, AuthoringProjectSelection.Default, new(0, 1, 1, 1, 2))]), budget, default);
+            [new AuthoringProjectEdge
+            {
+                From = 0, Slot = 0, To = 1, Selection = AuthoringProjectSelection.Default, Span = new(0, 1, 1, 1, 2)
+            }]), budget, default);
         await Assert.That(actual.CanonicalBytes.Span.SequenceEqual(expected.CanonicalBytes.Span)).IsTrue();
         await Assert.That(actual.Preparation.SourceMap.TryGetSpan("/configuration/properties/zebra", out var span)).IsTrue();
         await Assert.That(span.DocumentIndex).IsEqualTo(1);
@@ -152,7 +155,8 @@ public sealed class AuthoringProjectMergeTests
             Discover(2, AuthoringProjectKind.EnvSpec, env, budget)];
         var span = new DefinitionSourceSpan(0, 1, 1, 1, 2);
         return DefinitionAuthoringCompiler.Merge(new(sources, [
-            new(0, 0, 1, AuthoringProjectSelection.Default, span), new(0, 1, 2, options, span)]), budget, default);
+            new AuthoringProjectEdge { From = 0, Slot = 0, To = 1, Selection = AuthoringProjectSelection.Default, Span = span },
+            new AuthoringProjectEdge { From = 0, Slot = 1, To = 2, Selection = options, Span = span }]), budget, default);
     }
 
     private static AuthoringProjectSource Discover(int ordinal, AuthoringProjectKind kind, string text, CompositionBudget budget) =>

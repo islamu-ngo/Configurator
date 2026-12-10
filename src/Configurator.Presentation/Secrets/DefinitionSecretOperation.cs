@@ -21,7 +21,7 @@ public sealed partial class DefinitionFormModel
     private long _secretGeneration;
     private bool _secretRunning;
     private SecretGenerationResult? _secretResult;
-    private DefinitionSecretOperation _secretOperation = new(false, "secret-idle", false);
+    private DefinitionSecretOperation _secretOperation = new(IsRunning: false, "secret-idle", HasGeneratedPassword: false);
     private readonly List<DefinitionSecretGeneratorSession> _secretSessions = [];
 
     internal object SyncGate => _gate;
@@ -72,7 +72,7 @@ public sealed partial class DefinitionFormModel
     {
         if (_secretSessions.Count == 0) return;
         foreach (DefinitionSecretGeneratorSession session in _secretSessions.ToArray())
-            session.RetireFromForm(consentChanged, formDisposed);
+            session.RetireFromForm(consentChanged: consentChanged, formDisposed: formDisposed);
     }
 
     public bool CanGenerateSecret(IReadOnlyList<string> path)
@@ -106,17 +106,17 @@ public sealed partial class DefinitionFormModel
         DefinitionPath location;
         lock (_gate)
         {
-            if (_disposed) return Task.FromResult(new DefinitionSecretOperationResult(false, "secret-operation-unavailable"));
+            if (_disposed) return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-operation-unavailable"));
             location = DataPath(path);
         }
-        return GenerateSecretAsync(location, options: null, input, cooperativeYield, cancellationToken);
+        return GenerateSecretAsync(location, null, input, cooperativeYield, cancellationToken);
     }
 
     /// <summary>Generates through the same custody and revision fence at literal configuration coordinates.</summary>
     public Task<DefinitionSecretOperationResult> GenerateSecretAsync(DefinitionPath location,
         ReadOnlyMemory<char> input = default, Func<CancellationToken, ValueTask>? cooperativeYield = null,
         CancellationToken cancellationToken = default) =>
-        GenerateSecretAsync(location, options: null, input, cooperativeYield, cancellationToken);
+        GenerateSecretAsync(location, null, input, cooperativeYield, cancellationToken);
 
     /// <summary>Generates using validated <see cref="SecretGenerationOptions"/> through the same custody and revision fence.</summary>
     public Task<DefinitionSecretOperationResult> GenerateSecretAsync(IReadOnlyList<string> path,
@@ -128,7 +128,7 @@ public sealed partial class DefinitionFormModel
         DefinitionPath location;
         lock (_gate)
         {
-            if (_disposed) return Task.FromResult(new DefinitionSecretOperationResult(false, "secret-operation-unavailable"));
+            if (_disposed) return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-operation-unavailable"));
             location = DataPath(path);
         }
         return GenerateSecretAsync(location, options, input, cooperativeYield, cancellationToken);
@@ -150,17 +150,17 @@ public sealed partial class DefinitionFormModel
         DefinitionSecretOperationResult Reject(string code)
         {
             terminalCode = code;
-            return new(false, code);
+            return new(Succeeded: false, code);
         }
         try
         {
             using (BeginMutation())
             {
-                if (_secretRunning) return new(false, "secret-busy");
-                if (!SecretEligible(location)) return new(false, "secret-operation-unavailable");
-                if (cancellationToken.IsCancellationRequested) return new(false, "secret-cancelled");
+                if (_secretRunning) return new(Succeeded: false, "secret-busy");
+                if (!SecretEligible(location)) return new(Succeeded: false, "secret-operation-unavailable");
+                if (cancellationToken.IsCancellationRequested) return new(Succeeded: false, "secret-cancelled");
                 if (input.Length > 65536 || Encoding.UTF8.GetByteCount(input.Span) > 65536)
-                    return new(false, "secret-input-limit");
+                    return new(Succeeded: false, "secret-input-limit");
                 RetireSecretResult();
                 specification = GetEditorSchema(location)!.Secret!;
                 identity = GetEditorIdentity(location);
@@ -168,7 +168,7 @@ public sealed partial class DefinitionFormModel
                 generation = _secretGeneration;
                 ownedInput = input.ToArray();
                 _secretRunning = started = true;
-                _secretOperation = new(true, "secret-running", false, identity);
+                _secretOperation = new(IsRunning: true, "secret-running", HasGeneratedPassword: false, identity);
                 OnPropertyChanged(nameof(SecretOperation));
                 OnViewChanged();
             }
@@ -178,7 +178,7 @@ public sealed partial class DefinitionFormModel
                 ? SecretGenerator.Generate(specification, options, ownedInput)
                 : SecretGenerator.Generate(specification, ownedInput), cancellationToken);
             if (cooperativeYield is not null) await cooperativeYield(cancellationToken);
-            using (BeginMutation(PresentationStrings.Get("UndoActionGenerateSecret", Locale)))
+            using (BeginMutation(PresentationStrings.Get(key: "UndoActionGenerateSecret", locale: Locale)))
             {
                 if (cancellationToken.IsCancellationRequested) return Reject("secret-cancelled");
                 if (_disposed || generation != _secretGeneration || revision != InputRevision ||
@@ -195,9 +195,13 @@ public sealed partial class DefinitionFormModel
         {
             terminalCode = "secret-observer-failed";
             return committed is not null ? committed with { ObserverFailed = true }
-                : new(false, "secret-observer-failed", ObserverFailed: true);
+                : new(Succeeded: false, "secret-observer-failed", ObserverFailed: true);
         }
-        catch (Exception) { return committed ?? Reject("secret-generation-failed"); }
+        catch (Exception)
+        {
+            // Containment reason: Preserve a committed secret result or return a fixed failure code without exposing generator details.
+            return committed ?? Reject("secret-generation-failed");
+        }
         finally
         {
             if (ownedInput is not null) CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(ownedInput.AsSpan()));
@@ -209,7 +213,7 @@ public sealed partial class DefinitionFormModel
                     using (BeginMutation())
                     {
                         _secretRunning = false;
-                        if (_secretOperation.IsRunning) _secretOperation = new(false, terminalCode, false, identity);
+                        if (_secretOperation.IsRunning) _secretOperation = new(IsRunning: false, terminalCode, HasGeneratedPassword: false, identity);
                         if (!_disposed)
                         {
                             OnPropertyChanged(nameof(SecretOperation));
@@ -241,17 +245,17 @@ public sealed partial class DefinitionFormModel
         ref SecretGenerationResult? result, CancellationToken cancellationToken)
     {
         if (result is null || !result.Succeeded || result.Output is null)
-            return new(false, result?.ErrorCode ?? "secret-generation-failed");
+            return new(Succeeded: false, result?.ErrorCode ?? "secret-generation-failed");
         JsonElement value = JsonSerializer.SerializeToElement(result.Output.CopyValue());
         DefinitionNode? schema = GetEditorSchema(location.Segments);
         if (schema is null || !DefinitionValidator.ValueValid(schema, value))
-            return new(false, "secret-generated-value-invalid");
+            return new(Succeeded: false, "secret-generated-value-invalid");
         AnswerSnapshot candidate = DefinitionSecretOperations.Replace(Snapshot(), Facts.Validation, location, value);
         DefinitionValidationResult candidateValidation = DefinitionValidator.Validate(Definition, candidate, cancellationToken);
         if (DefinitionSecretOperations.Resolve(Definition, candidate.Omitted, candidateValidation, location, out _) is null)
-            return new(false, "secret-generated-value-invalid");
+            return new(Succeeded: false, "secret-generated-value-invalid");
         if (!SetValue(location, value))
-            return new(false, "secret-apply-failed");
+            return new(Succeeded: false, "secret-apply-failed");
         if (TryOrdinaryRootPath(location.Segments, out string[] ordinary))
             Fields[_index!.FieldPositions[ordinary[0]]].RecordOrigin(ordinary, DefinitionAnswerOrigin.Generated);
         else RecordRootOrigin(location.Segments, DefinitionAnswerOrigin.Generated);
@@ -262,10 +266,10 @@ public sealed partial class DefinitionFormModel
         else
             result.Dispose();
         result = null;
-        _secretOperation = new(false, "secret-generated", hasGeneratedPassword, identity);
+        _secretOperation = new(IsRunning: false, "secret-generated", hasGeneratedPassword, identity);
         OnPropertyChanged(nameof(SecretOperation));
         OnViewChanged();
-        return new(true, "secret-generated", hasGeneratedPassword);
+        return new(Succeeded: true, "secret-generated", hasGeneratedPassword);
     }
 
     private void RetireSecretResult()
@@ -273,7 +277,7 @@ public sealed partial class DefinitionFormModel
         _secretGeneration = checked(_secretGeneration + 1);
         _secretResult?.Dispose();
         _secretResult = null;
-        _secretOperation = new(_secretRunning, "secret-retired", false);
+        _secretOperation = new(_secretRunning, "secret-retired", HasGeneratedPassword: false);
         NotifySecretSessions(consentChanged: false, formDisposed: false);
         OnPropertyChanged(nameof(SecretOperation));
     }

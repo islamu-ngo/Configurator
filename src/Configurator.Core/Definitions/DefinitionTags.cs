@@ -25,12 +25,12 @@ public static class DefinitionTags
     internal static IReadOnlyList<string> Read(JsonElement tags)
     {
         if (tags.ValueKind != JsonValueKind.Array || tags.GetArrayLength() > MaximumCount)
-            throw new DefinitionException("tags-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.TagsInvalid);
         var normalized = new SortedSet<string>(StringComparer.Ordinal);
         foreach (JsonElement element in tags.EnumerateArray())
             if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } tag
                 || !IsSlug(tag) || !normalized.Add(tag))
-                throw new DefinitionException("tags-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.TagsInvalid);
         return Array.AsReadOnly(normalized.ToArray());
     }
 

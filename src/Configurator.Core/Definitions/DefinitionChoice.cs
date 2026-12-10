@@ -63,7 +63,7 @@ public sealed class DefinitionChoice
                 foreach (JsonElement entry in declared.EnumerateArray())
                 {
                     if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("value", out JsonElement token)
-                        && JsonElement.DeepEquals(token, value))
+                        && JsonElement.DeepEquals(element1: token, element2: value))
                     {
                         index = position;
                         metadata = entry;

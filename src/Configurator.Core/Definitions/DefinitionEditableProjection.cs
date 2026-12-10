@@ -43,13 +43,13 @@ public sealed class DefinitionEditableProjection
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(answers);
         cancellationToken.ThrowIfCancellationRequested();
-        return ReferenceEquals(definition, _preparation) && answers.InputRevision == InputRevision
+        return ReferenceEquals(objA: definition, objB: _preparation) && answers.InputRevision == InputRevision
             && Coverage.SequenceEqual(Capture(definition, ArtifactId, answers, cancellationToken).Coverage);
     }
 
     /// <summary>Converts only captured editable keys through their declared encoding and constraints.</summary>
     public bool TryConvertValue(string key, string text, out JsonElement value) =>
-        TryConvertValue(key, text, new(CompositionLimits.Default), default, out value);
+        TryConvertValue(key: key, text: text, new(CompositionLimits.Default), default, out value);
 
     /// <summary>Converts editable entries under one work limit; omitted results were invalid or outside the scope.</summary>
     public IReadOnlyDictionary<string, JsonElement> ConvertValues(IEnumerable<KeyValuePair<string, string>> entries,
@@ -61,7 +61,7 @@ public sealed class DefinitionEditableProjection
         foreach (var (key, text) in entries.Take(DotenvCodec.MaximumEntryCount))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (TryConvertValue(key, text, budget, cancellationToken, out JsonElement value))
+            if (TryConvertValue(key: key, text: text, budget, cancellationToken, out JsonElement value))
                 values.TryAdd(key, value);
         }
         return new System.Collections.ObjectModel.ReadOnlyDictionary<string, JsonElement>(values);
@@ -86,7 +86,7 @@ public sealed class DefinitionEditableProjection
                 if (DotenvCompoundValue.IsEncoded(binding))
                 {
                     if (!DefinitionValidator.ValueValid(schema, value))
-                        throw new DefinitionException("dotenv-value");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DotenvValue);
                     byte[] canonical = DefinitionJson.Canonicalize(value, budget, CompositionKeyPolicy.Exact);
                     try
                     {
@@ -96,11 +96,12 @@ public sealed class DefinitionEditableProjection
                     finally { CryptographicOperations.ZeroMemory(canonical); }
                 }
                 else text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
-                entries.Add(mapping.Key, text);
+                entries.Add(key: mapping.Key, value: text);
             }
         }
         catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException)
         {
+            // Containment reason: Reject the dotenv projection as a whole if a source value cannot be encoded; do not return a partial mapping.
             throw new InvalidOperationException("document-source-invalid");
         }
         return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(entries);
@@ -125,7 +126,10 @@ public sealed class DefinitionEditableProjection
         }
         catch (Exception exception) when (exception is DefinitionException or CompositionException or JsonException
             or InvalidOperationException or System.Text.EncoderFallbackException)
-        { return false; }
+        {
+            // Containment reason: Leave the output value unset when editable dotenv text cannot be decoded into a valid field value.
+            return false;
+        }
     }
 
     public override string ToString() =>
@@ -257,7 +261,7 @@ public sealed class DefinitionEditableProjection
                 if (collisions.Contains(candidate.Key) || candidate.Path is { } source && aliases.Contains(source))
                     kind = DefinitionEditableCoverageKind.Ambiguous;
                 else if (candidate.Path is { } path && controllers.Any(controller =>
-                    DefinitionImportProjection.IsPrefix(controller, path) || DefinitionImportProjection.IsPrefix(path, controller)))
+                    DefinitionImportProjection.IsPrefix(prefix: controller, path: path) || DefinitionImportProjection.IsPrefix(prefix: path, path: controller)))
                     kind = DefinitionEditableCoverageKind.Controller;
             }
             coverage.Add(new(candidate.Key, candidate.Path, kind));

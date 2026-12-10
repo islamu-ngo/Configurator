@@ -42,7 +42,7 @@ public sealed class BrowserDefinitionSource(BrowserDefinitionRegistry registry, 
                     throw new BrowserLaunchException("source-cancelled");
                 }
                 if (_module is null) _module = module;
-                else if (!ReferenceEquals(_module, module)) await module.DisposeAsync();
+                else if (!ReferenceEquals(objA: _module, objB: module)) await module.DisposeAsync();
             }
             CheckCurrent(generation, cancellation.Token);
             using CancellationTokenRegistration registration = cancellation.Token.Register(() => { _ = AbortRemoteAsync(); });
@@ -82,8 +82,8 @@ public sealed class BrowserDefinitionSource(BrowserDefinitionRegistry registry, 
                 length += read;
             }
             if (length is 0 or > MaximumDocumentBytes) throw new BrowserLaunchException("source-size-invalid");
-            Definition definition = yaml ? DefinitionSourceCodec.ParseYaml(bytes.AsMemory(0, length))
-                : DefinitionSourceCodec.ParseJson(bytes.AsMemory(0, length));
+            Definition definition = yaml ? DefinitionSourceCodec.ParseYaml(bytes.AsMemory(start: 0, length: length))
+                : DefinitionSourceCodec.ParseJson(bytes.AsMemory(start: 0, length: length));
             CheckCurrent(generation, cancellation.Token);
             registry.Admit(definition);
             return definition;
@@ -101,7 +101,7 @@ public sealed class BrowserDefinitionSource(BrowserDefinitionRegistry registry, 
     }
 
     private static BrowserLaunchSelection Select(Definition definition, BrowserDefinitionPointer request) =>
-        BrowserLaunchSelection.Resolve(new DefinitionRegistry([definition]), definition.FamilyId.ToString("D"), Selectors(request).TrimStart('&'));
+        BrowserLaunchSelection.Resolve(new DefinitionRegistry([definition]), familyId: definition.FamilyId.ToString("D"), query: Selectors(request).TrimStart('&'));
 
     private long Begin(CancellationToken token, out CancellationTokenSource cancellation)
     {
@@ -121,7 +121,7 @@ public sealed class BrowserDefinitionSource(BrowserDefinitionRegistry registry, 
 
     private void Finish(CancellationTokenSource cancellation)
     {
-        if (ReferenceEquals(_pending, cancellation)) _pending = null;
+        if (ReferenceEquals(objA: _pending, objB: cancellation)) _pending = null;
         cancellation.Dispose();
     }
 

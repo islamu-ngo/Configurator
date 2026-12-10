@@ -2,7 +2,7 @@ namespace Configurator.Core.Composition;
 
 using Configurator.Core;
 
-public enum CompositionScaleProfileId
+internal enum CompositionScaleProfileId
 {
     Small,
     Medium,

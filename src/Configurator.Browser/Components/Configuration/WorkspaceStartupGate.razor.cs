@@ -43,5 +43,5 @@ public partial class WorkspaceStartupGate
         (false, false) => "online-incomplete"
     };
 
-    private string T(string key) => BrowserStrings.Get(key, Locale);
+    private string T(string key) => BrowserStrings.Get(key: key, locale: Locale);
 }

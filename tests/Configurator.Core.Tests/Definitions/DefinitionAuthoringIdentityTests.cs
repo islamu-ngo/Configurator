@@ -60,8 +60,6 @@ public sealed class DefinitionAuthoringIdentityTests
         Definition changed = DefinitionAuthoringTests.Compile(inserted);
         await Assert.That(changed.Preparation.Fields.Single(field => field.Id == "SERVICE_PORT").Id).IsEqualTo(original.Preparation.Fields[0].Id);
         await Assert.That(changed.Preparation.Artifacts.Single().Id).IsEqualTo("out-.env");
-        await Assert.That(DefinitionProfile.FieldId("service.port")).IsEqualTo("service.port");
-        await Assert.That(DefinitionProfile.FieldId("/service/port").Length).IsEqualTo(66);
     }
 
     [Test]

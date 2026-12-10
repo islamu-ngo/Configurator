@@ -32,15 +32,15 @@ internal sealed class DefinitionScopeIndex
             {
                 case "derive":
                     foreach (var path in DefinitionStringExpression.Read(node.GetProperty("expression")).References)
-                        references.Add(new(Array.AsReadOnly(path.Segments.Select(key => new DefinitionScopeSegment(key)).ToArray()), true));
+                        references.Add(new(Array.AsReadOnly(path.Segments.Select(key => new DefinitionScopeSegment(key)).ToArray()), Descendants: true));
                     break;
                 case "copy":
-                    references.Add(new(Reference(node.GetProperty("reference"), item), true));
+                    references.Add(new(Reference(node.GetProperty("reference"), item), Descendants: true));
                     break;
                 case "repeat":
                     IReadOnlyList<DefinitionScopeSegment> source = Reference(node.GetProperty("reference"), item);
-                    references.Add(new(source, false));
-                    Visit(node.GetProperty("item"), Array.AsReadOnly(source.Append(new DefinitionScopeSegment("", true)).ToArray()));
+                    references.Add(new(source, Descendants: false));
+                    Visit(node.GetProperty("item"), Array.AsReadOnly(source.Append(new DefinitionScopeSegment("", Repeated: true)).ToArray()));
                     break;
                 case "object":
                     foreach (JsonProperty member in node.GetProperty("members").EnumerateObject()) Visit(member.Value, item);
@@ -57,7 +57,7 @@ internal sealed class DefinitionScopeIndex
                 foreach (JsonElement operand in operands.EnumerateArray()) Predicate(operand, item);
             else
                 foreach (var reference in DefinitionValidator.EnumerateConditionReferences(condition))
-                    references.Add(new(Reference(reference, item), true));
+                    references.Add(new(Reference(reference, item), Descendants: true));
         }
 
         static ReadOnlyCollection<DefinitionScopeSegment> Reference(JsonElement reference, IReadOnlyList<DefinitionScopeSegment> item)

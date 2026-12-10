@@ -30,7 +30,7 @@ public sealed record DefinitionLocationSegment
     private static DefinitionLocationSegment Indexed(DefinitionLocationSegmentKind kind, int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, kind == DefinitionLocationSegmentKind.MapEntry
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value: index, other: kind == DefinitionLocationSegmentKind.MapEntry
             ? CompositionLimits.DefaultMappingEntries : CompositionLimits.DefaultSequenceEntries);
         return new(kind, null, index);
     }

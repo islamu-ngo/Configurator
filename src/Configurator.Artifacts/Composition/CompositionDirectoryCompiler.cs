@@ -18,7 +18,7 @@ public sealed class CompositionDirectoryCompiler
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await CompositionDirectoryReader.ReadAsync(
-                rootDirectory, new CompositionDirectoryLimits(), barrier, cancellationToken).ConfigureAwait(false);
+                rootDirectory, new CompositionDirectoryLimits(), barrier, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (OperationCanceledException)
         {
@@ -30,11 +30,13 @@ public sealed class CompositionDirectoryCompiler
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
+            // Containment reason: Return UnsupportedFilesystem when the native reader or its entry point cannot load.
             return CompositionResult.Failed(CompositionFailureCode.UnsupportedFilesystem);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException or System.Runtime.InteropServices.ExternalException)
         {
+            // Containment reason: Convert filesystem and interop failures into InvalidSource without exposing directory details.
             return CompositionResult.Failed(CompositionFailureCode.InvalidSource);
         }
         catch (OverflowException)

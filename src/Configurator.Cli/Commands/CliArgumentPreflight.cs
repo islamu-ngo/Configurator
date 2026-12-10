@@ -34,18 +34,18 @@ internal static class CliArgumentPreflight
         if (versionFlag)
         {
             if (machine && text)
-                return Failure(machine, "mode-conflict", "cli", "version");
+                return Failure(machine, error: "mode-conflict", family: "cli", operation: "version");
             if (arguments.Any(argument => argument is not ("--version" or "--machine" or "--text")))
-                return Failure(machine, "command-unknown", "cli", "version");
+                return Failure(machine, error: "command-unknown", family: "cli", operation: "version");
             if (arguments.Count(argument => argument == "--version") > 1
                 || arguments.Count(argument => argument == "--machine") > 1
                 || arguments.Count(argument => argument == "--text") > 1)
-                return Failure(machine, "option-duplicate", "cli", "version");
-            CliCommand versionCommand = new("cli", "version", machine, false, false, null, null, null, null, null, null)
+                return Failure(machine, error: "option-duplicate", family: "cli", operation: "version");
+            CliCommand versionCommand = new(Family: "cli", Operation: "version", machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null)
             {
                 Version = true
             };
-            return new(versionCommand, [], true, null);
+            return new(versionCommand, [], RunSpectre: true, null);
         }
 
         if (arguments.Length > 0 && !arguments[0].StartsWith('-'))
@@ -64,8 +64,8 @@ internal static class CliArgumentPreflight
             else if (arguments.Length > 1 && !arguments[1].StartsWith('-'))
             {
                 operation = arguments[1];
-                if (!CliCommandRegistry.TryResolve(family, operation, out CliOperationDescriptor? descriptor))
-                    return Failure(machine, "operation-unknown", family);
+                if (!CliCommandRegistry.TryResolve(family: family, operation: operation, out CliOperationDescriptor? descriptor))
+                    return Failure(machine, error: "operation-unknown", family: family);
                 options = descriptor!.Options;
                 optionStart = 2;
             }
@@ -77,12 +77,12 @@ internal static class CliArgumentPreflight
         {
             // Root and branch admission must not expose framework-owned diagnostic/export routes.
             if (arguments.Skip(optionStart).Any(argument => argument is not ("--help" or "-h" or "--machine" or "--text")))
-                return Failure(machine, "command-unknown", family);
+                return Failure(machine, error: "command-unknown", family: family);
             help = true;
         }
 
         if (machine && text)
-            return Failure(machine, "mode-conflict", family, operation);
+            return Failure(machine, error: "mode-conflict", family: family, operation: operation);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string token in tokens)
         {
@@ -91,11 +91,11 @@ internal static class CliArgumentPreflight
             bool singleton = name is "--machine" or "--text" or "--help" or "--version"
                 || options?.Any(option => option.Name == name && !option.Repeatable) == true;
             if (singleton && !seen.Add(name))
-                return Failure(machine, "option-duplicate", family, operation);
+                return Failure(machine, error: "option-duplicate", family: family, operation: operation);
         }
 
-        var command = new CliCommand(family, operation, machine, false, help, null, null, null, null, null, null);
-        return new(command, NormalizeStandardIo(arguments, options), true, null);
+        var command = new CliCommand(Family: family, Operation: operation, machine, DryRun: false, help, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
+        return new(command, NormalizeStandardIo(arguments, options), RunSpectre: true, null);
     }
 
     private static IEnumerable<string> OptionTokens(IReadOnlyList<string> arguments)
@@ -154,5 +154,5 @@ internal static class CliArgumentPreflight
     }
 
     private static CliPreflight Failure(bool machine, string error, string family = "cli", string operation = "help") =>
-        new(new CliCommand(family, operation, machine, false, false, null, null, null, null, null, null), [], false, error);
+        new(new CliCommand(Family: family, Operation: operation, machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null), [], RunSpectre: false, error);
 }

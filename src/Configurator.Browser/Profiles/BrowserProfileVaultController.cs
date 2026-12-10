@@ -232,7 +232,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                     {
                         if (!_profiles.AdoptBrowserProfile(captured.AnswerRevision, opened.ProfileReference, mode,
                             publicValues, opened.RetainedPaths.Select(DefinitionPath.Parse).ToArray(),
-                            RetireWorkers, DiscardWorkerOutput))
+                            retire: RetireWorkers, discardOutput: DiscardWorkerOutput))
                             throw new ProfileException(ProfileFailureCode.ModeRestricted);
                     }
                     finally { _adopting = false; }
@@ -243,6 +243,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                 }
                 catch
                 {
+                    // Containment reason: Retire workers before propagating a failed profile open so no partially adopted profile remains usable.
                     RetireWorkers();
                     throw;
                 }
@@ -272,7 +273,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         if (_replacement != path || Form.BrowserProfile is not { } profile) return;
         try
         {
-            bool replaced = await Form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse(path), null, true,
+            bool replaced = await Form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse(path), null, confirmed: true,
                 async (requested, cancellation) =>
                 {
                     ProfileWorkerReply reply = await Worker.RetireAsync(profile.Reference, requested, cancellation);
@@ -286,6 +287,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         }
         catch
         {
+            // Containment reason: Close the browser profile and retire its workers if replacement fails before returning control to the caller.
             Form.CloseBrowserProfile();
             RetireWorkers();
             throw;
@@ -343,20 +345,20 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
             {
                 if (Form.HasInputErrors || Form.HasAnswerBudgetError ||
                     Form.RequiresBrowserProfileComposition && Form.BrowserProfile is null) return;
-                if (materials.Count >= 2 && CryptographicOperations.FixedTimeEquals(materials[0], materials[1]))
+                if (materials.Count >= 2 && CryptographicOperations.FixedTimeEquals(left: materials[0], right: materials[1]))
                     throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
 
                 ReadOnlyMemory<byte>[] recipients = materials.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
                 ReadOnlyMemory<byte>[] confirmed = confirmations.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
                 ProfileWorkerReply reply = Form.BrowserProfile is { } profile
                     ? await Worker.SealAsync(profile.Reference, _profiles.Target, Form.Snapshot(), Guid.NewGuid(),
-                        recipients, confirmed, cancellationToken: token)
-                    : await Worker.CreateAsync(_profiles.Target, Form.Snapshot(), _mode, Guid.NewGuid(), Guid.NewGuid(),
-                        "browser-catalogue", "browser-workspace", recipients, confirmed, token);
+                        passphrases: recipients, confirmations: confirmed, cancellationToken: token)
+                    : await Worker.CreateAsync(_profiles.Target, Form.Snapshot(), _mode, profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(),
+                        definitionSource: "browser-catalogue", environmentContext: "browser-workspace", passphrases: recipients, confirmations: confirmed, token);
                 if (!IsCurrent(captured) || reply.Status != "ok" ||
                     !ArtifactDigest.TryParse(reply.CiphertextDigest, out ArtifactDigest digest))
                     throw new ProfileException(ProfileFailureCode.InvalidPayload);
-                _recoveryReference = new(reply.ProfileId, reply.SnapshotId, digest, null, portableRecoveryConfigured: true);
+                _recoveryReference = new(profileId: reply.ProfileId, snapshotId: reply.SnapshotId, digest, null, portableRecoveryConfigured: true);
                 _recoveryIndex = materials.Count >= 2 ? 1 : 0;
                 _status = "ProfileSavedUnverified";
             });
@@ -425,12 +427,12 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
                     definition.FamilyId == baseline.FamilyId && definition.Revision == baseline.DefinitionRevision &&
                     definition.Digest == baseline.DefinitionDigest);
                 CompareBaselineSnapshot current = CompareBaselineCodec.Create(_profiles.Target, Form.Snapshot(),
-                    baseline.ProfileId, Guid.NewGuid(), "browser-workspace");
-                ProfileUpgradePlan comparison = ProfileUpgradePlanner.Compare(baseline, current, source,
-                    _profiles.Target, "browser-workspace");
+                    profileId: baseline.ProfileId, snapshotId: Guid.NewGuid(), "browser-workspace");
+                ProfileUpgradePlan comparison = ProfileUpgradePlanner.Compare(before: baseline, after: current, source: source,
+                    target: _profiles.Target, "browser-workspace");
                 if (!IsCurrent(captured)) return;
                 _fields = comparison.Fields.Select(field =>
-                    new ProfileWorkerField(field.FieldPath, field.Eligibility.ToString(), field.Comparison.ToString())).ToArray();
+                    new ProfileWorkerField(Path: field.FieldPath, Eligibility: field.Eligibility.ToString(), Comparison: field.Comparison.ToString())).ToArray();
                 _status = "ProfileComparisonReady";
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -441,14 +443,14 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
     {
         token.ThrowIfCancellationRequested();
         CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(_profiles.Target, Form.Snapshot(),
-            Guid.NewGuid(), Guid.NewGuid(), "browser-workspace");
+            profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), "browser-workspace");
         byte[] bytes = CompareBaselineCodec.Serialize(baseline);
         try
         {
             await using var export = new BrowserArtifactExport(_javascript);
             _comparisonExport = export;
             export.SetOutput(bytes);
-            bool downloaded = await export.DownloadAsync("configuration.cfgcompare.json", "application/json");
+            bool downloaded = await export.DownloadAsync(fileName: "configuration.cfgcompare.json", mediaType: "application/json");
             if (IsCurrent(captured)) _status = downloaded ? "ProfileComparisonDownloaded" : "ProfileRejected";
         }
         finally
@@ -520,7 +522,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         _inspectConfirmed = false;
         string? previousArtifact = _artifactId;
         SyncEligibleArtifacts();
-        bool artifactChanged = !string.Equals(previousArtifact, _artifactId, StringComparison.Ordinal);
+        bool artifactChanged = !string.Equals(a: previousArtifact, b: _artifactId, StringComparison.Ordinal);
         if (consentRevoked)
             _recoveryReference = null;
 
@@ -588,6 +590,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         catch (Exception exception) when (exception is ProfileException or ProfileRecoveryException or
             DefinitionException or IOException or JSException or JsonException or ArgumentException)
         {
+            // Containment reason: Report a value-free profile rejection for known operation faults, without updating a retired controller.
             if (!_disposed && !_retired)
             {
                 _status = "ProfileRejected";
@@ -602,7 +605,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         }
         finally
         {
-            if (ReferenceEquals(_operation, operation)) _operation = null;
+            if (ReferenceEquals(objA: _operation, objB: operation)) _operation = null;
             NotifyCredentialsCleared();
             if (!_disposed && !_retired) NotifyChanged();
         }
@@ -621,6 +624,7 @@ public sealed class BrowserProfileVaultController : IAsyncDisposable
         }
         catch
         {
+            // Containment reason: Wipe a partially read profile container before propagating the read failure.
             CryptographicOperations.ZeroMemory(bytes);
             throw;
         }

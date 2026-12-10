@@ -53,9 +53,9 @@ public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFact
             cancellationToken.ThrowIfCancellationRequested();
         }
         if (evidence is null || definition is null || _refusal is not null)
-            return new(false, null, _refusal ?? Report.Code);
+            return new(Succeeded: false, null, _refusal ?? Report.Code);
         if (_inputRevision is { } revision && current.InputRevision != revision)
-            return new(false, null, "context-stale");
+            return new(Succeeded: false, null, "context-stale");
         return await DefinitionImport.MergeAsync(definition, evidence, current, replaceableDefaults, cancellationToken,
             cooperativeYield: cooperativeYield);
     }

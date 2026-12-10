@@ -20,7 +20,7 @@ internal sealed class DefinitionTestSettings : CliCommandSettings
         ?? (Fixtures == "-" || Source == "-" || Root == "-" ? "stdin-not-supported" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Fixtures = Fixtures,
             Source = Source,

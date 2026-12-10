@@ -36,9 +36,10 @@ internal sealed class ProfileSlotsSettings : ProfileInputSettings
             ? "passphrase-confirmation-required" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
-            ProfileAction = Action, NewPassphraseInput = NewPassphraseStdin ? "-" : NewPassphraseFile,
+            ProfileAction = Action,
+            NewPassphraseInput = NewPassphraseStdin ? "-" : NewPassphraseFile,
             AcknowledgeDeviceOnly = AcknowledgeDeviceOnly,
             PassphraseConfirmationInput = ConfirmPassphraseStdin ? "-" : ConfirmPassphraseFile
         };

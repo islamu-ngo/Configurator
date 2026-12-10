@@ -13,7 +13,7 @@ public partial class ConfigurationEditor
     {
         DefinitionFormModel? owner = _form;
         if (owner is null || !_ready || !await ResolvePendingAsync()
-            || _disposed || !ReferenceEquals(owner, _form)) return false;
+            || _disposed || !ReferenceEquals(objA: owner, objB: _form)) return false;
         RetireDeveloper();
         RetireView();
         DefinitionTransitionTransferPlan review = owner.ReviewOutputTransition(targetOption);
@@ -35,7 +35,7 @@ public partial class ConfigurationEditor
     {
         DefinitionFormModel? owner = _form;
         if (owner is null || !_ready || !await ResolvePendingAsync()
-            || _disposed || !ReferenceEquals(owner, _form)) return;
+            || _disposed || !ReferenceEquals(objA: owner, objB: _form)) return;
         RetireDeveloper();
         RetireView();
         _transferReview = owner.ReviewSuggestion(target);
@@ -45,9 +45,9 @@ public partial class ConfigurationEditor
     private Task ApplyReviewedTransferAsync(ConfigurationNextActionsPanel.TransferSelection selection)
     {
         DefinitionFormModel? owner = _form;
-        if (_disposed || owner is null || !ReferenceEquals(selection.Review, _transferReview)) return Task.CompletedTask;
+        if (_disposed || owner is null || !ReferenceEquals(objA: selection.Review, objB: _transferReview)) return Task.CompletedTask;
         DefinitionTransferResult result = owner.ApplyTransfer(selection.Review, selection.SelectedIds);
-        if (_disposed || !ReferenceEquals(owner, _form)) return Task.CompletedTask;
+        if (_disposed || !ReferenceEquals(objA: owner, objB: _form)) return Task.CompletedTask;
         if (result.Succeeded)
         {
             // The accepted revision remains authoritative even if a notification observer failed.
@@ -71,7 +71,7 @@ public partial class ConfigurationEditor
 
     private void CancelTransferReview(DefinitionTransitionTransferPlan review)
     {
-        if (!ReferenceEquals(review, _transferReview)) return;
+        if (!ReferenceEquals(objA: review, objB: _transferReview)) return;
         RetireView();
         RequestFocus(CurrentStageFocus);
     }

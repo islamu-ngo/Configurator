@@ -17,7 +17,7 @@ public sealed class PublicDefinitionFiles : ICliAuthoringFiles
         AuthoringProjectCompiler.OpenAsync(Path.GetFullPath(path), observedRoot, maximumBytes, _projectBarrier, token);
 
     public ValueTask<string> DiscoverSourceAsync(string root, string? source, CancellationToken cancellationToken) =>
-        new(Task.Run(() => DefinitionSourceFiles.Discover(root, source), cancellationToken));
+        new(Task.Run(() => DefinitionSourceFiles.Discover(root: root, source: source), cancellationToken));
 
     public async ValueTask<CliInputBuffer> ReadAsync(string path, int maximumBytes, CancellationToken cancellationToken)
     {
@@ -26,7 +26,7 @@ public sealed class PublicDefinitionFiles : ICliAuthoringFiles
         try
         {
             using BoundedFileInput input = await BoundedFileInput.ReadAsync(path,
-                Math.Min(maximumBytes, DefinitionSourceFiles.MaximumBytes), cancellationToken).ConfigureAwait(false);
+                Math.Min(val1: maximumBytes, val2: DefinitionSourceFiles.MaximumBytes), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             return new(input.Bytes.ToArray());
         }
@@ -38,7 +38,7 @@ public sealed class PublicDefinitionFiles : ICliAuthoringFiles
 
     public ICliPublicFilePreparation PrepareCreate(string path, ReadOnlyMemory<byte> bytes, int maximumBytes, bool acceptIdentical)
     {
-        if (bytes.Length < 1 || bytes.Length > Math.Min(maximumBytes, DefinitionSourceFiles.MaximumBytes))
+        if (bytes.Length < 1 || bytes.Length > Math.Min(val1: maximumBytes, val2: DefinitionSourceFiles.MaximumBytes))
             throw new DefinitionFileException("definition-source-bound");
         return new Preparation(this, path, bytes, maximumBytes, acceptIdentical);
     }
@@ -54,7 +54,7 @@ public sealed class PublicDefinitionFiles : ICliAuthoringFiles
         public async ValueTask StageAsync(CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            await _prepared.StageAsync(cancellationToken).ConfigureAwait(false);
+            await _prepared.StageAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             _staged = true;
         }
 
@@ -63,13 +63,13 @@ public sealed class PublicDefinitionFiles : ICliAuthoringFiles
             cancellationToken.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_staged) throw new InvalidOperationException("definition-not-staged");
-            if (acceptIdentical && await files.ExistsAsync(path, cancellationToken).ConfigureAwait(false))
+            if (acceptIdentical && await files.ExistsAsync(path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false))
             {
-                using CliInputBuffer existing = await files.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(false);
+                using CliInputBuffer existing = await files.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (existing.Bytes.Span.SequenceEqual(bytes.Span)) return false;
             }
-            return await _prepared.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return await _prepared.CommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         public void Dispose()

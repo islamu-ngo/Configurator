@@ -48,15 +48,15 @@ public static class ProfilePayloadCodec
             using (var writer = new Utf8JsonWriter(buffer))
             {
                 writer.WriteStartObject();
-                writer.WriteString("profileContractVersion", ConfiguratorVersion.Current);
-                writer.WriteString("purpose", "configuration-profile");
-                writer.WriteString("mode", mode.ToString());
+                writer.WriteString(propertyName: "profileContractVersion", value: ConfiguratorVersion.Current);
+                writer.WriteString(propertyName: "purpose", value: "configuration-profile");
+                writer.WriteString(propertyName: "mode", value: mode.ToString());
                 writer.WriteString("profileId", profileId);
                 writer.WriteString("snapshotId", snapshotId);
                 writer.WritePropertyName("definition");
                 writer.WriteRawValue(definitionBytes, skipInputValidation: true);
-                writer.WriteString("definitionSource", definitionSource);
-                writer.WriteString("environmentContext", environmentContext);
+                writer.WriteString(propertyName: "definitionSource", value: definitionSource);
+                writer.WriteString(propertyName: "environmentContext", value: environmentContext);
                 writer.WritePropertyName("comparisonKey");
                 if (comparisonKey is null) writer.WriteNullValue();
                 else comparisonKey.WritePayload(writer);
@@ -146,7 +146,7 @@ public static class ProfilePayloadCodec
                     writer.Flush();
                     int answerStart = buffer.WrittenCount;
                     writer.WriteStartObject();
-                    writer.WriteString("answerContractVersion", AnswerSnapshotCodec.ContractVersion);
+                    writer.WriteString(propertyName: "answerContractVersion", value: AnswerSnapshotCodec.ContractVersion);
                     writer.WriteStartObject("values");
                     foreach (JsonProperty value in values.EnumerateObject())
                         if (!roots.Contains(value.Name)) value.WriteTo(writer);
@@ -166,8 +166,8 @@ public static class ProfilePayloadCodec
             if (buffer.WrittenCount > ProfileContainerPolicy.MaximumPayloadBytes)
                 throw new ProfileException(ProfileFailureCode.LimitExceeded);
             successorPayload = buffer.WrittenSpan.ToArray();
-            var successor = new UnlockedProfile(successorPayload, profile.Definition, profile.ProfileId,
-                profile.SnapshotId, profile.Mode, isSourceSubset: true);
+            var successor = new UnlockedProfile(successorPayload, profile.Definition, profileId: profile.ProfileId,
+                snapshotId: profile.SnapshotId, profile.Mode, isSourceSubset: true);
             successorPayload = null;
             return successor;
         }
@@ -212,10 +212,11 @@ public static class ProfilePayloadCodec
         try
         {
             var state = Read(owned);
-            return new UnlockedProfile(owned, state.Definition, state.ProfileId, state.SnapshotId, state.Mode);
+            return new UnlockedProfile(owned, state.Definition, profileId: state.ProfileId, snapshotId: state.SnapshotId, state.Mode);
         }
         catch
         {
+            // Containment reason: Wipe the owned plaintext copy if admission cannot hand it off to an unlocked profile.
             CryptographicOperations.ZeroMemory(owned);
             throw;
         }
@@ -270,6 +271,7 @@ public static class ProfilePayloadCodec
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or FormatException or OverflowException or DefinitionException)
         {
+            // Containment reason: Report malformed authenticated payloads without exposing decoded definition or answer details.
             throw new ProfileException(ProfileFailureCode.InvalidPayload);
         }
     }

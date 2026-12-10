@@ -74,7 +74,7 @@ public sealed class ProfileWorkerSession(IProfileContainerCodec codec) : IDispos
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(input);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (Interlocked.CompareExchange(ref _active, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref _active, value: 1, comparand: 0) != 0)
             throw new ProfileException(ProfileFailureCode.Busy);
         byte[]? output = null;
         try
@@ -85,146 +85,157 @@ public sealed class ProfileWorkerSession(IProfileContainerCodec codec) : IDispos
             switch (request.Operation)
             {
                 case "unlock":
-                {
-                    if (_profile is not null) throw new ProfileException(ProfileFailureCode.ModeRestricted);
-                    UnlockedProfile opened = await codec.OpenAsync(input.Payload, request.RecipientIndex,
-                        input.Credential, cancellationToken).ConfigureAwait(false);
-                    try
                     {
-                        EnsureAlive(cancellationToken);
-                        _reference = Guid.NewGuid();
-                        reply = Describe(reply, opened);
-                        _profile = opened;
+                        if (_profile is not null) throw new ProfileException(ProfileFailureCode.ModeRestricted);
+                        UnlockedProfile opened = await codec.OpenAsync(input.Payload, request.RecipientIndex,
+                            input.Credential, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                        try
+                        {
+                            EnsureAlive(cancellationToken);
+                            _reference = Guid.NewGuid();
+                            reply = Describe(reply, opened);
+                            _profile = opened;
+                        }
+                        catch
+                        {
+                            // Containment reason: Dispose the unlocked profile if the session cannot take ownership, then propagate the original failure.
+                            opened.Dispose(); throw;
+                        }
+                        break;
                     }
-                    catch { opened.Dispose(); throw; }
-                    break;
-                }
                 case "adopt":
-                {
-                    if (_adopted || _profile is null || request.ProfileReference == Guid.Empty ||
-                        request.ProfileReference != _reference)
-                        throw new ProfileException(ProfileFailureCode.ModeRestricted);
-                    // The real catalogue checks safe historical identity before the client sends this command.
-                    CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(_profile);
-                    _adopted = true;
-                    reply = Describe(reply, _profile) with { PublicValues = baseline.PublicValues };
-                    break;
-                }
-                case "plan":
-                {
-                    UnlockedProfile profile = RequireProfile(request);
-                    Definition target = DefinitionCodec.ParseJson(input.Definition);
-                    ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(profile, target);
-                    reply = Describe(reply, profile) with
                     {
-                        Fields = plan.Fields.Select(field => new ProfileWorkerField(field.FieldPath,
-                            field.Eligibility.ToString(), field.Comparison.ToString())).ToArray()
-                    };
-                    break;
-                }
+                        if (_adopted || _profile is null || request.ProfileReference == Guid.Empty ||
+                            request.ProfileReference != _reference)
+                            throw new ProfileException(ProfileFailureCode.ModeRestricted);
+                        // The real catalogue checks safe historical identity before the client sends this command.
+                        CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(_profile);
+                        _adopted = true;
+                        reply = Describe(reply, _profile) with { PublicValues = baseline.PublicValues };
+                        break;
+                    }
+                case "plan":
+                    {
+                        UnlockedProfile profile = RequireProfile(request);
+                        Definition target = DefinitionCodec.ParseJson(input.Definition);
+                        ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(profile, target);
+                        reply = Describe(reply, profile) with
+                        {
+                            Fields = plan.Fields.Select(field => new ProfileWorkerField(Path: field.FieldPath,
+                                Eligibility: field.Eligibility.ToString(), Comparison: field.Comparison.ToString())).ToArray()
+                        };
+                        break;
+                    }
                 case "inspect":
-                {
-                    UnlockedProfile profile = RequireProfile(request);
-                    output = AnswerSnapshotCodec.Serialize(ProfilePayloadCodec.InspectAnswers(profile));
-                    reply = Describe(reply, profile) with { OutputKind = "inspect" };
-                    break;
-                }
+                    {
+                        UnlockedProfile profile = RequireProfile(request);
+                        output = AnswerSnapshotCodec.Serialize(ProfilePayloadCodec.InspectAnswers(profile));
+                        reply = Describe(reply, profile) with { OutputKind = "inspect" };
+                        break;
+                    }
                 case "retire-field":
-                {
-                    _ = RequireProfile(request);
-                    if (request.ExcludedPaths.Length != 1)
-                        throw new ProfileException(ProfileFailureCode.InvalidPayload);
-                    RetireFields(request.ExcludedPaths);
-                    reply = Describe(reply, RequireProfile(request));
-                    break;
-                }
+                    {
+                        _ = RequireProfile(request);
+                        if (request.ExcludedPaths.Length != 1)
+                            throw new ProfileException(ProfileFailureCode.InvalidPayload);
+                        RetireFields(request.ExcludedPaths);
+                        reply = Describe(reply, RequireProfile(request));
+                        break;
+                    }
                 case "download":
                 case "seal":
-                {
-                    _ = RequireProfile(request);
-                    RetireFields(request.ExcludedPaths);
-                    UnlockedProfile profile = RequireProfile(request);
-                    Definition target = DefinitionCodec.ParseJson(input.Definition);
-                    AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(input.Answers, request.Authority.AnswerRevision);
-                    using var scope = new ProfileCompositionInput(profile, target, answers, _excluded);
-                    reply = Describe(reply, profile);
-                    if (request.Operation == "download")
                     {
-                        ProfileArtifactResult prepared = ProfileArtifactComposer.Compose(scope,
-                            request.ArtifactId ?? throw new ProfileException(ProfileFailureCode.InvalidPayload),
-                            cancellationToken);
-                        using ProfileArtifact? artifact = prepared.Artifact;
-                        if (artifact is null)
+                        _ = RequireProfile(request);
+                        RetireFields(request.ExcludedPaths);
+                        UnlockedProfile profile = RequireProfile(request);
+                        Definition target = DefinitionCodec.ParseJson(input.Definition);
+                        AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(input.Answers, request.Authority.AnswerRevision);
+                        using var scope = new ProfileCompositionInput(profile, target, answers, _excluded);
+                        reply = Describe(reply, profile);
+                        if (request.Operation == "download")
                         {
-                            reply = reply with { Status = "not-ready", Codes = prepared.Diagnostics.Select(d => d.Code).Distinct().ToArray() };
-                            break;
+                            ProfileArtifactResult prepared = ProfileArtifactComposer.Compose(scope,
+                                request.ArtifactId ?? throw new ProfileException(ProfileFailureCode.InvalidPayload),
+                                cancellationToken);
+                            using ProfileArtifact? artifact = prepared.Artifact;
+                            if (artifact is null)
+                            {
+                                reply = reply with { Status = "not-ready", Codes = prepared.Diagnostics.Select(d => d.Code).Distinct().ToArray() };
+                                break;
+                            }
+                            await artifact.WriteToBrowserDownloadAsync((bytes, token) =>
+                            {
+                                EnsureAlive(token);
+                                output = bytes.ToArray();
+                                return ValueTask.CompletedTask;
+                            }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                            reply = reply with { OutputKind = "artifact" };
                         }
-                        await artifact.WriteToBrowserDownloadAsync((bytes, token) =>
+                        else
                         {
-                            EnsureAlive(token);
-                            output = bytes.ToArray();
-                            return ValueTask.CompletedTask;
-                        }, cancellationToken).ConfigureAwait(false);
-                        reply = reply with { OutputKind = "artifact" };
+                            using ProfileSealedSnapshot sealedProfile = await ProfileArtifactComposer.SealAsync(scope,
+                                codec, request.SnapshotId, Materials(input), cancellationToken: cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                            output = sealedProfile.CopyContainer();
+                            reply = reply with
+                            {
+                                SnapshotId = sealedProfile.Reference.SnapshotId,
+                                OutputKind = "profile",
+                                CiphertextDigest = sealedProfile.Reference.Digest.Value
+                            };
+                        }
+                        break;
                     }
-                    else
+                case "create":
                     {
-                        using ProfileSealedSnapshot sealedProfile = await ProfileArtifactComposer.SealAsync(scope,
-                            codec, request.SnapshotId, Materials(input), cancellationToken: cancellationToken).ConfigureAwait(false);
-                        output = sealedProfile.CopyContainer();
+                        Definition definition = DefinitionCodec.ParseJson(input.Definition);
+                        AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(input.Answers, request.Authority.AnswerRevision);
+                        if (!DefinitionValidator.Validate(definition.Preparation, answers, cancellationToken).IsReady)
+                            throw new ProfileException(ProfileFailureCode.InvalidPayload);
+                        ProfileProtectionMode mode = request.Mode switch
+                        {
+                            nameof(ProfileProtectionMode.ImportUpgradeOnly) => ProfileProtectionMode.ImportUpgradeOnly,
+                            nameof(ProfileProtectionMode.InspectableEncrypted) => ProfileProtectionMode.InspectableEncrypted,
+                            _ => throw new ProfileException(ProfileFailureCode.ModeRestricted)
+                        };
+                        byte[] payload = ProfilePayloadCodec.Serialize(definition, answers, mode, profileId: request.ProfileId,
+                            snapshotId: request.SnapshotId, definitionSource: request.DefinitionSource ?? "", environmentContext: request.EnvironmentContext ?? "");
+                        try { output = await codec.SealAsync(payload, Materials(input), cancellationToken).ConfigureAwait(continueOnCapturedContext: false); }
+                        finally { CryptographicOperations.ZeroMemory(payload); }
                         reply = reply with
                         {
-                            SnapshotId = sealedProfile.Reference.SnapshotId, OutputKind = "profile",
-                            CiphertextDigest = sealedProfile.Reference.Digest.Value
+                            ProfileId = request.ProfileId,
+                            SnapshotId = request.SnapshotId,
+                            Mode = request.Mode,
+                            FamilyId = definition.FamilyId,
+                            DefinitionRevision = definition.Revision,
+                            DefinitionDigest = definition.Digest.Value,
+                            OutputKind = "profile",
+                            CiphertextDigest = ArtifactDigest.Compute(output).Value
                         };
+                        break;
                     }
-                    break;
-                }
-                case "create":
-                {
-                    Definition definition = DefinitionCodec.ParseJson(input.Definition);
-                    AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(input.Answers, request.Authority.AnswerRevision);
-                    if (!DefinitionValidator.Validate(definition.Preparation, answers, cancellationToken: cancellationToken).IsReady)
-                        throw new ProfileException(ProfileFailureCode.InvalidPayload);
-                    ProfileProtectionMode mode = request.Mode switch
-                    {
-                        nameof(ProfileProtectionMode.ImportUpgradeOnly) => ProfileProtectionMode.ImportUpgradeOnly,
-                        nameof(ProfileProtectionMode.InspectableEncrypted) => ProfileProtectionMode.InspectableEncrypted,
-                        _ => throw new ProfileException(ProfileFailureCode.ModeRestricted)
-                    };
-                    byte[] payload = ProfilePayloadCodec.Serialize(definition, answers, mode, request.ProfileId,
-                        request.SnapshotId, request.DefinitionSource ?? "", request.EnvironmentContext ?? "");
-                    try { output = await codec.SealAsync(payload, Materials(input), cancellationToken).ConfigureAwait(false); }
-                    finally { CryptographicOperations.ZeroMemory(payload); }
-                    reply = reply with
-                    {
-                        ProfileId = request.ProfileId, SnapshotId = request.SnapshotId, Mode = request.Mode,
-                        FamilyId = definition.FamilyId, DefinitionRevision = definition.Revision,
-                        DefinitionDigest = definition.Digest.Value, OutputKind = "profile",
-                        CiphertextDigest = ArtifactDigest.Compute(output).Value
-                    };
-                    break;
-                }
                 case "recover":
-                {
-                    if (!request.PortableRecoveryConfigured ||
-                        request.RecipientIndex < (request.DeviceRecipientId is null ? 0 : 1))
-                        throw new ProfileRecoveryException(ProfileRecoveryFailure.NotPortableRecipient);
-                    if (request.ProfileId == Guid.Empty || request.SnapshotId == Guid.Empty ||
-                        !ArtifactDigest.TryParse(request.TrustedDigest, out ArtifactDigest expected) ||
-                        ArtifactDigest.Compute(input.Payload) != expected)
-                        throw new ProfileRecoveryException(ProfileRecoveryFailure.CiphertextMismatch);
-                    using UnlockedProfile recovered = await codec.OpenAsync(input.Payload, request.RecipientIndex,
-                        input.Credential, cancellationToken).ConfigureAwait(false);
-                    if (recovered.ProfileId != request.ProfileId || recovered.SnapshotId != request.SnapshotId)
-                        throw new ProfileRecoveryException(ProfileRecoveryFailure.IdentityMismatch);
-                    reply = reply with
                     {
-                        ProfileId = recovered.ProfileId, SnapshotId = recovered.SnapshotId,
-                        CiphertextDigest = expected.Value, Status = "verified-for-snapshot"
-                    };
-                    break;
-                }
+                        if (!request.PortableRecoveryConfigured ||
+                            request.RecipientIndex < (request.DeviceRecipientId is null ? 0 : 1))
+                            throw new ProfileRecoveryException(ProfileRecoveryFailure.NotPortableRecipient);
+                        if (request.ProfileId == Guid.Empty || request.SnapshotId == Guid.Empty ||
+                            !ArtifactDigest.TryParse(request.TrustedDigest, out ArtifactDigest expected) ||
+                            ArtifactDigest.Compute(input.Payload) != expected)
+                            throw new ProfileRecoveryException(ProfileRecoveryFailure.CiphertextMismatch);
+                        using UnlockedProfile recovered = await codec.OpenAsync(input.Payload, request.RecipientIndex,
+                            input.Credential, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                        if (recovered.ProfileId != request.ProfileId || recovered.SnapshotId != request.SnapshotId)
+                            throw new ProfileRecoveryException(ProfileRecoveryFailure.IdentityMismatch);
+                        reply = reply with
+                        {
+                            ProfileId = recovered.ProfileId,
+                            SnapshotId = recovered.SnapshotId,
+                            CiphertextDigest = expected.Value,
+                            Status = "verified-for-snapshot"
+                        };
+                        break;
+                    }
                 default: throw new ProfileException(ProfileFailureCode.InvalidPayload);
             }
             EnsureAlive(cancellationToken);
@@ -274,8 +285,12 @@ public sealed class ProfileWorkerSession(IProfileContainerCodec codec) : IDispos
 
     private ProfileWorkerReply Describe(ProfileWorkerReply reply, UnlockedProfile profile) => reply with
     {
-        ProfileReference = _reference, ProfileId = profile.ProfileId, SnapshotId = profile.SnapshotId,
-        Mode = profile.Mode.ToString(), FamilyId = profile.FamilyId, DefinitionRevision = profile.DefinitionRevision,
+        ProfileReference = _reference,
+        ProfileId = profile.ProfileId,
+        SnapshotId = profile.SnapshotId,
+        Mode = profile.Mode.ToString(),
+        FamilyId = profile.FamilyId,
+        DefinitionRevision = profile.DefinitionRevision,
         DefinitionDigest = profile.DefinitionDigest.Value,
         RetainedPaths = ProfileUpgradePlanner.RetainedFieldPaths(profile)
             .Where(path => !_excluded.Contains(path))

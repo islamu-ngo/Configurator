@@ -13,7 +13,7 @@ public sealed class DefinitionCorrectionLocation : IEquatable<DefinitionCorrecti
         if (segments.Count > CompositionLimits.DefaultNestingDepth)
             throw new ArgumentOutOfRangeException(nameof(segments));
         if (segments.Any(segment => segment is null))
-            throw new ArgumentException("Location segments must be present.", nameof(segments));
+            throw new ArgumentException(message: "Location segments must be present.", paramName: nameof(segments));
         InputRevision = inputRevision;
         Segments = Array.AsReadOnly(segments.ToArray());
     }

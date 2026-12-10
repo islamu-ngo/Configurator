@@ -18,7 +18,7 @@ internal sealed class SchemaExportSettings : CliCommandSettings
         ?? ValidateOutput(Output, required: false);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             SchemaKind = Kind,
             Output = Output,

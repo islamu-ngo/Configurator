@@ -16,9 +16,9 @@ public static class DefinitionScopeResolver
         cancellationToken.ThrowIfCancellationRequested();
         if (definition.Deployment is null) return null;
         try { return Resolve(definition, new DefinitionEvaluationInput(answers), new(CompositionLimits.Default), cancellationToken); }
-        catch (CompositionException) { throw new DefinitionException("validation-limit"); }
+        catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.ValidationLimit); }
         catch (DefinitionException exception) when (exception.Code == "path-limit")
-        { throw new DefinitionException("validation-limit"); }
+        { throw new DefinitionException(DefinitionDiagnosticCodes.ValidationLimit); }
     }
 
     internal static DefinitionConfigurationContext? Resolve(PreparationDefinition definition, DefinitionEvaluationInput answers,
@@ -50,8 +50,8 @@ public static class DefinitionScopeResolver
                 root.Add(name, JsonNode.Parse(supplied.GetRawText()));
             Index(definition.Configuration, DefinitionPath.Parse(""),
                 JsonSerializer.SerializeToElement(root, CoreJsonContext.Default.JsonObject));
-            Add(DefinitionPath.Parse(deployment.RecipePointer), false);
-            Add(DefinitionPath.Parse(deployment.ScopePointer), false);
+            Add(DefinitionPath.Parse(deployment.RecipePointer), descendants: false);
+            Add(DefinitionPath.Parse(deployment.ScopePointer), descendants: false);
             bool? applicable = true;
             if (deployment.When is { } when)
             {
@@ -66,8 +66,8 @@ public static class DefinitionScopeResolver
             DefinitionDeploymentRecipe? recipe = deployment.Recipes.SingleOrDefault(item => item.Id == recipeId);
             DefinitionDeploymentScope? scope = recipe?.Scopes.SingleOrDefault(item => item.Id == scopeId);
             if (applicable is null || scope is null)
-                return new(recipe?.Id, scope?.Id, false, [], _included);
-            foreach (string pointer in scope.PrerequisitePointers) Add(DefinitionPath.Parse(pointer), true);
+                return new(recipeId: recipe?.Id, scopeId: scope?.Id, ready: false, [], _included);
+            foreach (string pointer in scope.PrerequisitePointers) Add(DefinitionPath.Parse(pointer), descendants: true);
             foreach (string artifactId in scope.ArtifactIds)
                 foreach (DefinitionScopeReference reference in definition.ScopeIndex.ArtifactReferences(artifactId))
                     ExpandReference(reference, 0, []);
@@ -85,12 +85,12 @@ public static class DefinitionScopeResolver
                     foreach (JsonElement condition in DefinitionValidator.NodeConditions(schema))
                         IncludeReferences(condition, ItemLocation(path));
                     if (schema.Discriminator is { } discriminator)
-                        Add(DefinitionPath.FromSegments(path.Segments.Append(discriminator)), true);
+                        Add(DefinitionPath.FromSegments(path.Segments.Append(discriminator)), descendants: true);
                     if (schema.Type == DefinitionNodeType.Mapping) CloseRelationships(path, schema);
                 }
                 changed = _included.Count != before;
             } while (changed);
-            return new(recipeId, scopeId, true, scope.ArtifactIds, _included, scope.PrimaryArtifactId, _unresolvedDependencies);
+            return new(recipeId: recipeId, scopeId: scopeId, ready: true, scope.ArtifactIds, _included, scope.PrimaryArtifactId, _unresolvedDependencies);
         }
 
         private string? Selection(string pointer) => _values.TryGetValue(DefinitionPath.Parse(pointer), out var value)
@@ -140,7 +140,7 @@ public static class DefinitionScopeResolver
             else
             {
                 DefinitionPath parent = DefinitionPath.FromSegments(prefix);
-                Add(parent, false);
+                Add(parent, descendants: false);
                 if (_sourceValues.TryGetValue(parent, out var sequence) && sequence.ValueKind == JsonValueKind.Array)
                     for (int row = 0; row < sequence.GetArrayLength(); row++)
                         ExpandReference(reference, index + 1, [.. prefix, row.ToString(CultureInfo.InvariantCulture)]);
@@ -176,10 +176,10 @@ public static class DefinitionScopeResolver
             DefinitionPath path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
             if (reference.GetProperty("scope").GetString() == "item")
             {
-                if (itemLocation is null) throw new DefinitionException("reference-context");
+                if (itemLocation is null) throw new DefinitionException(DefinitionDiagnosticCodes.ReferenceContext);
                 path = DefinitionPath.FromSegments(itemLocation.Segments.Concat(path.Segments));
             }
-            Add(path, true);
+            Add(path, descendants: true);
         }
 
         private DefinitionPath? ItemLocation(DefinitionPath path)
@@ -204,7 +204,7 @@ public static class DefinitionScopeResolver
                     if (Uncertain(trigger)) { _unresolvedDependencies = true; continue; }
                     if (!Effective(trigger)) continue;
                     foreach (JsonElement target in dependency.Value.EnumerateArray())
-                        Add(DefinitionPath.FromSegments(path.Segments.Append(target.GetString()!)), true);
+                        Add(DefinitionPath.FromSegments(path.Segments.Append(target.GetString()!)), descendants: true);
                 }
             if (!keywords.TryGetProperty("if", out var guard)) return;
             var controllers = new HashSet<string>(StringComparer.Ordinal);
@@ -215,7 +215,7 @@ public static class DefinitionScopeResolver
                 .Concat(keywords.TryGetProperty("else", out var alternative)
                     ? alternative.GetProperty("required").EnumerateArray().Select(item => item.GetString()!) : []).ToArray();
             if (!controllers.Concat(targets).Any(name => _included.Contains(DefinitionPath.FromSegments(path.Segments.Append(name))))) return;
-            foreach (string name in controllers) Add(DefinitionPath.FromSegments(path.Segments.Append(name)), true);
+            foreach (string name in controllers) Add(DefinitionPath.FromSegments(path.Segments.Append(name)), descendants: true);
             if (controllers.Any(name => !_observed.Contains(DefinitionPath.FromSegments(path.Segments.Append(name))))) return;
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             var unknown = new HashSet<string>(StringComparer.Ordinal);
@@ -234,7 +234,7 @@ public static class DefinitionScopeResolver
                 : keywords.TryGetProperty("else", out var otherwise) ? otherwise : null;
             if (branch is { } selected)
                 foreach (JsonElement name in selected.GetProperty("required").EnumerateArray())
-                    Add(DefinitionPath.FromSegments(path.Segments.Append(name.GetString()!)), true);
+                    Add(DefinitionPath.FromSegments(path.Segments.Append(name.GetString()!)), descendants: true);
         }
 
         private bool Effective(DefinitionPath path)
@@ -247,8 +247,8 @@ public static class DefinitionScopeResolver
             foreach (DefinitionPath uncertain in _uncertain)
             {
                 Charge(uncertain);
-                if (DefinitionImportProjection.IsPrefix(uncertain, path)
-                    || DefinitionImportProjection.IsPrefix(path, uncertain)) return true;
+                if (DefinitionImportProjection.IsPrefix(prefix: uncertain, path: path)
+                    || DefinitionImportProjection.IsPrefix(prefix: path, path: uncertain)) return true;
             }
             return false;
         }

@@ -18,7 +18,7 @@ internal static class DefinitionSchemaLowering
         InferFixedSecretSize(schema);
         if (schema["properties"] is JsonObject properties)
         {
-            PreserveAuthoredOrder(schema, properties, schemaPath, sourceMap);
+            PreserveAuthoredOrder(schema: schema, properties: properties, schemaPath, sourceMap);
             foreach ((string name, JsonNode? child) in properties)
                 if (child is JsonObject property) Lower(property, schemaPath + "/properties/" + Escape(name), sourceMap);
         }
@@ -37,14 +37,14 @@ internal static class DefinitionSchemaLowering
     {
         if (schema.ContainsKey("enum") || schema[Extension] is not JsonObject metadata
             || metadata["choices"] is not JsonArray choices) return;
-        if (!IsScalar(schema["type"]) || choices.Count is < 1 or > 256) throw new DefinitionException("choices-invalid");
+        if (!IsScalar(schema["type"]) || choices.Count is < 1 or > 256) throw new DefinitionException(DefinitionDiagnosticCodes.ChoicesInvalid);
         var values = new JsonArray();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonNode? choice in choices)
         {
             if (choice is not JsonObject entry || !entry.TryGetPropertyValue("value", out JsonNode? value)
                 || !seen.Add(value?.ToJsonString() ?? "null"))
-                throw new DefinitionException("choices-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ChoicesInvalid);
             values.Add(value?.DeepClone());
         }
         schema["enum"] = values;
@@ -58,7 +58,7 @@ internal static class DefinitionSchemaLowering
     {
         if (schema["format"] is JsonValue format && format.TryGetValue(out string? token)
             && !DefinitionFormatValidator.IsKnown(token))
-            throw new DefinitionException("format-unsupported");
+            throw new DefinitionException(DefinitionDiagnosticCodes.FormatUnsupported);
     }
 
     /// <summary>
@@ -121,5 +121,5 @@ internal static class DefinitionSchemaLowering
     }
 
     private static string Escape(string name) =>
-        name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+        name.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 }

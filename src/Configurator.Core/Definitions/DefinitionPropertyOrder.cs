@@ -27,14 +27,14 @@ internal static class DefinitionPropertyOrder
             return Array.AsReadOnly(rest);
         if (declared.ValueKind != JsonValueKind.Array || declared.GetArrayLength() == 0
             || declared.GetArrayLength() > properties.Count + 1)
-            throw new DefinitionException("property-order-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
         var listed = new List<string>(declared.GetArrayLength());
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement entry in declared.EnumerateArray())
         {
             string? name = entry.ValueKind == JsonValueKind.String ? entry.GetString() : null;
             if (name is null || !seen.Add(name) || name != Rest && !properties.ContainsKey(name))
-                throw new DefinitionException("property-order-invalid");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
             listed.Add(name);
         }
         string[] remaining = rest.Where(name => !seen.Contains(name)).ToArray();

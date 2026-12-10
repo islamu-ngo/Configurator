@@ -12,7 +12,7 @@ public partial class ConfigurationEditor
     private const int DesktopUtilityRailCompactWidthPx = 44;
 
     private int ActiveDesktopUtilityRailWidthPx =>
-        string.Equals(Appearance.Current.ToolbarLabels, "icons-only", StringComparison.Ordinal)
+        string.Equals(a: Appearance.Current.ToolbarLabels, b: "icons-only", StringComparison.Ordinal)
             ? DesktopUtilityRailCompactWidthPx
             : DesktopUtilityRailLabeledWidthPx;
 
@@ -100,7 +100,7 @@ public partial class ConfigurationEditor
         if (_form is null) return;
         string locale = _form.Locale;
         bool importAvailable = ImportArtifacts.Length > 0;
-        if (string.Equals(_registeredUtilityLocale, locale, StringComparison.Ordinal)
+        if (string.Equals(a: _registeredUtilityLocale, b: locale, StringComparison.Ordinal)
             && _registeredImportAvailable == importAvailable)
         {
             return;
@@ -158,7 +158,7 @@ public partial class ConfigurationEditor
         {
             _utilityFocusSaved = true;
             await AccessibilityFocus.SaveFocusAsync(UtilityFocusScope);
-            if (_disposed || !_ready || !ReferenceEquals(form, _form))
+            if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form))
             {
                 _utilityFocusSaved = false;
                 return false;
@@ -166,7 +166,7 @@ public partial class ConfigurationEditor
         }
 
         bool opened = await _utilityDock.OpenAsync(kind, DockLayoutChangeReason.UserAction);
-        if (!opened || _disposed || !_ready || !ReferenceEquals(form, _form))
+        if (!opened || _disposed || !_ready || !ReferenceEquals(objA: form, objB: _form))
         {
             if (!IsAnyUtilityOpen)
                 _utilityFocusSaved = false;
@@ -214,7 +214,7 @@ public partial class ConfigurationEditor
             string fallbackSelector = closing is { } kind
                 ? $"[data-utility-rail-action='{WorkspaceUtilities.Get(kind).ActionToken}']"
                 : "header.workspace-header [data-action='toggle-advanced-options']";
-            await AccessibilityFocus.RestoreFocusAsync(fallbackSelector, preventScroll: true, scope: UtilityFocusScope);
+            await AccessibilityFocus.RestoreFocusAsync(fallbackSelector, preventScroll: true, UtilityFocusScope);
         }
 
         return true;
@@ -243,24 +243,24 @@ public partial class ConfigurationEditor
         if (ImportArtifacts.Length > 0)
         {
             commands.Add(new BrowserWorkspaceCommand(
-                "browser.open-import",
-                BrowserStrings.Get("CommandOpenImportTitle", locale),
-                null,
+                Id: "browser.open-import",
+                Title: BrowserStrings.Get(key: "CommandOpenImportTitle", locale: locale),
+                ShortcutHint: null,
                 IsEnabled: true,
                 () => ExecuteBrowserWorkspaceCommandAsync(form, lease, WorkspaceUtilityKind.Import)));
         }
 
         commands.Add(new BrowserWorkspaceCommand(
-            "browser.open-profiles",
-            BrowserStrings.Get("CommandOpenProfilesTitle", locale),
-            null,
+            Id: "browser.open-profiles",
+            Title: BrowserStrings.Get(key: "CommandOpenProfilesTitle", locale: locale),
+            ShortcutHint: null,
             IsEnabled: true,
             () => ExecuteBrowserWorkspaceCommandAsync(form, lease, WorkspaceUtilityKind.Profiles)));
 
         commands.Add(new BrowserWorkspaceCommand(
-            "browser.open-trust-privacy",
-            BrowserStrings.Get("CommandOpenTrustPrivacyTitle", locale),
-            null,
+            Id: "browser.open-trust-privacy",
+            Title: BrowserStrings.Get(key: "CommandOpenTrustPrivacyTitle", locale: locale),
+            ShortcutHint: null,
             IsEnabled: true,
             () => ExecuteBrowserWorkspaceCommandAsync(form, lease, WorkspaceUtilityKind.TrustPrivacy)));
 
@@ -269,7 +269,7 @@ public partial class ConfigurationEditor
 
     private async Task ExecuteBrowserWorkspaceCommandAsync(DefinitionFormModel form, long lease, WorkspaceUtilityKind kind)
     {
-        if (_disposed || !_ready || !ReferenceEquals(form, _form) || _search is null || lease != _search.Generation)
+        if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form) || _search is null || lease != _search.Generation)
             return;
         _search.CompleteNavigation(this, lease);
         await OpenWorkspaceUtilityAsync(kind);

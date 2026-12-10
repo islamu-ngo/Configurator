@@ -1,12 +1,12 @@
 namespace Configurator.Browser.Tests;
 
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using Configurator.Browser.Models;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;

@@ -75,7 +75,7 @@ internal sealed class DefinitionEditingState
         if (!_accepted.Rows.TryGetValue(identity, out List<long>? rows))
             _accepted.Rows.Add(identity, rows = []);
         while (rows.Count < count) rows.Add(checked(++_accepted.NextRow));
-        if (rows.Count > count) rows.RemoveRange(count, rows.Count - count);
+        if (rows.Count > count) rows.RemoveRange(index: count, count: rows.Count - count);
         return rows[index];
     }
 
@@ -256,7 +256,7 @@ internal sealed class DefinitionFieldState
         {
             (string[] path, string text) a = left._draftTexts![index];
             (string[] path, string text) b = right._draftTexts![index];
-            if (!string.Equals(a.text, b.text, StringComparison.Ordinal) || !a.path.SequenceEqual(b.path))
+            if (!string.Equals(a: a.text, b: b.text, StringComparison.Ordinal) || !a.path.SequenceEqual(b.path))
                 return false;
         }
         for (int index = 0; index < leftInvalid; index++)

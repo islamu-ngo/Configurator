@@ -1,8 +1,8 @@
 namespace Configurator.Presentation;
 
 using System.Text.Json;
-using Configurator.Core.Profiles;
 using Configurator.Core.Definitions;
+using Configurator.Core.Profiles;
 
 public sealed partial class DefinitionFormModel
 {
@@ -24,7 +24,7 @@ public sealed partial class DefinitionFormModel
         {
             ArgumentNullException.ThrowIfNull(target);
             ArgumentNullException.ThrowIfNull(form);
-            if (!ReferenceEquals(target.Preparation, form.Definition)) throw new ArgumentException("profile-target-mismatch", nameof(target));
+            if (!ReferenceEquals(objA: target.Preparation, objB: form.Definition)) throw new ArgumentException(message: "profile-target-mismatch", paramName: nameof(target));
             Target = target;
             _form = form;
         }
@@ -34,14 +34,18 @@ public sealed partial class DefinitionFormModel
             ArgumentNullException.ThrowIfNull(unlock);
             return _form.OpenProfileAsync(async token =>
             {
-                UnlockedProfile profile = await unlock(token).ConfigureAwait(false);
+                UnlockedProfile profile = await unlock(token).ConfigureAwait(continueOnCapturedContext: false);
                 try { return new ProfileWorkspaceSession(profile, Target); }
-                catch { profile.Dispose(); throw; }
+                catch
+                {
+                    // Containment reason: Dispose the unlocked profile if workspace construction fails before ownership transfers.
+                    profile.Dispose(); throw;
+                }
             }, cancellationToken);
         }
         public bool AdoptBrowserProfile(long expectedRevision, Guid reference, ProfileProtectionMode mode,
             JsonElement publicValues, IReadOnlyList<DefinitionPath> retainedPaths, Action retire, Action discardOutput) =>
-            _form.AdoptBrowserProfile(expectedRevision, reference, mode, publicValues, retainedPaths, retire, discardOutput);
+            _form.AdoptBrowserProfile(expectedRevision, reference, mode, publicValues, retainedPaths, retire: retire, discardOutput: discardOutput);
     }
 
     /// <summary>
@@ -65,11 +69,11 @@ public sealed partial class DefinitionFormModel
         ProfileWorkspaceSession? candidate = null;
         try
         {
-            candidate = await unlock(cancellationToken).ConfigureAwait(false);
+            candidate = await unlock(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             using (BeginMutation())
             {
-                if (!ImportIsCurrent(generation, revision, cancellationToken)) return false;
+                if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken)) return false;
                 IReadOnlyDictionary<string, JsonElement> answers = candidate.OpeningAnswers();
                 RetireProfileSession();
                 _undoHistory.Clear();
@@ -101,7 +105,7 @@ public sealed partial class DefinitionFormModel
     public bool ReplaceRetainedProfileValue(DefinitionPath path, JsonElement? value, bool confirmed)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get("ProfileReplace", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "ProfileReplace", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!confirmed || _profileSession is null || !_profileSession.Blocks(path)) return false;
         RetireProfilePreparation();
@@ -134,21 +138,21 @@ public sealed partial class DefinitionFormModel
         try
         {
             result = await Task.Run(() => ProfileArtifactComposer.Compose(input, artifactId, cancellationToken),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (ObjectDisposedException) when (!ProfileInputIsCurrent(input, generation, revision, cancellationToken))
+        catch (ObjectDisposedException) when (!ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken))
         {
             return ["profile-stale"];
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             using var mutation = BeginMutation();
-            if (ReferenceEquals(input, _profileComposition)) RetireProfilePreparation();
+            if (ReferenceEquals(objA: input, objB: _profileComposition)) RetireProfilePreparation();
             return ["profile-cancelled"];
         }
         using (BeginMutation())
         {
-            if (!ProfileInputIsCurrent(input, generation, revision, cancellationToken))
+            if (!ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken))
             {
                 result.Artifact?.Dispose();
                 return ["profile-stale"];
@@ -179,21 +183,21 @@ public sealed partial class DefinitionFormModel
         try
         {
             result = await ProfileArtifactComposer.SealAsync(input, codec, newSnapshotId,
-                portableRecipientMaterials, deviceBoundAcknowledgement, cancellationToken).ConfigureAwait(false);
+                portableRecipientMaterials, deviceBoundAcknowledgement, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (ObjectDisposedException) when (!ProfileInputIsCurrent(input, generation, revision, cancellationToken))
+        catch (ObjectDisposedException) when (!ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken))
         {
             return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             using var mutation = BeginMutation();
-            if (ReferenceEquals(input, _profileComposition)) RetireProfilePreparation();
+            if (ReferenceEquals(objA: input, objB: _profileComposition)) RetireProfilePreparation();
             return null;
         }
         using (BeginMutation())
         {
-            if (ProfileInputIsCurrent(input, generation, revision, cancellationToken)) return result;
+            if (ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken)) return result;
             result.Dispose();
             return null;
         }
@@ -222,11 +226,11 @@ public sealed partial class DefinitionFormModel
         }
         try
         {
-            await artifact.WriteToNativeSaveAsync(save, cancellationToken).ConfigureAwait(false);
-            return input is not null && ProfileInputIsCurrent(input, generation, revision, cancellationToken);
+            await artifact.WriteToNativeSaveAsync(save, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            return input is not null && ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken);
         }
         catch (ObjectDisposedException) when (input is null ||
-            !ProfileInputIsCurrent(input, generation, revision, cancellationToken))
+            !ProfileInputIsCurrent(input, generation: generation, revision: revision, cancellationToken))
         {
             return false;
         }
@@ -253,8 +257,8 @@ public sealed partial class DefinitionFormModel
     private bool ProfileInputIsCurrent(ProfileCompositionInput input, long generation, long revision,
         CancellationToken cancellationToken)
     {
-        lock (_gate) return ReferenceEquals(input, _profileComposition) &&
-            ImportIsCurrent(generation, revision, cancellationToken);
+        lock (_gate) return ReferenceEquals(objA: input, objB: _profileComposition) &&
+            ImportIsCurrent(generation: generation, revision: revision, cancellationToken);
     }
 
     private void RetireProfilePreparation()

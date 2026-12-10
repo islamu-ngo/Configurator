@@ -15,8 +15,8 @@ public sealed record DefinitionAuthoringDiagnostic
         DefinitionSourceSpan? sourceSpan = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
-        if (line is { } l) ArgumentOutOfRangeException.ThrowIfLessThan(l, 1);
-        if (column is { } c) ArgumentOutOfRangeException.ThrowIfLessThan(c, 1);
+        if (line is { } l) ArgumentOutOfRangeException.ThrowIfLessThan(value: l, other: 1);
+        if (column is { } c) ArgumentOutOfRangeException.ThrowIfLessThan(value: c, other: 1);
         if (byteOffset is { } b) ArgumentOutOfRangeException.ThrowIfNegative(b);
 
         Code = code;
@@ -40,10 +40,10 @@ public sealed record DefinitionAuthoringDiagnostic
         int? line = exception.Line ?? exception.SourceSpan?.StartLine;
         int? column = exception.Column ?? exception.SourceSpan?.StartColumn;
         return new DefinitionAuthoringDiagnostic(
-            exception.Code,
-            exception.SchemaPath,
-            line,
-            column,
+            code: exception.Code,
+            schemaPath: exception.SchemaPath,
+            line: line,
+            column: column,
             exception.ByteOffset,
             exception.SourceSpan);
     }

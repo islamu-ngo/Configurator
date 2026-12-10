@@ -159,22 +159,31 @@ public sealed class BrowserWorkspaceLifecycleTests
     }
 
     [Test]
-    [Arguments("invalid")]
-    [Arguments("same-value")]
-    [Arguments("denial")]
-    public async Task EditOrDenialFencesSecretBearingReadCompletion(string transition)
+    [Arguments("invalid", false)]
+    [Arguments("same-value", false)]
+    [Arguments("denial", false)]
+    [Arguments("denial", true)]
+    public async Task EditOrDenialFencesSecretBearingReadCompletion(string transition, bool hasInFlightPrefix)
     {
         await using var context = BrowserFixture.Context();
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         component.Find("[data-field='hostname'] input").Input("retained.test");
         await BrowserFixture.SetSecretConsentAsync(component, true);
-        using var stream = new HeldReadStream("{\"mode\":\"single\",\"hostname\":\"retained.test\",\"credential\":\"late-import-canary\"}"u8.ToArray());
+        byte[] input = """{"mode":"single","hostname":"retained.test","credential":"late-import-canary"}"""u8.ToArray();
+        using var stream = new HeldReadStream(input, firstReadLength: hasInFlightPrefix ? input.Length - 2 : 0);
         Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
-        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
+            await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (hasInFlightPrefix)
+                await Assert.That(stream.Captured.Span.IndexOf("late-import-canary"u8)).IsGreaterThanOrEqualTo(0);
             if (transition == "denial") await BrowserFixture.SetSecretConsentAsync(component, false);
             else component.Find("[data-field='hostname'] input").Input(transition == "invalid" ? "invalid host" : "retained.test");
+            if (hasInFlightPrefix)
+            {
+                // The held read has not reached its final cleanup.
+                await Assert.That(stream.Captured.Span.IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
+            }
         }
         finally { stream.Release.TrySetResult(); }
         await reading.WaitAsync(TimeSpan.FromSeconds(5));
@@ -182,7 +191,7 @@ public sealed class BrowserWorkspaceLifecycleTests
         else await Assert.That(component.Find("[data-field='credential'] input").GetAttribute("value")).IsEqualTo("");
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsEqualTo(transition == "invalid" ? "invalid host" : "retained.test");
         await Assert.That(component.Markup).DoesNotContain("late-import-canary");
-        await Assert.That(stream.Captured.ToArray().All(value => value == 0)).IsTrue();
+        await Assert.That(stream.Captured.Span.IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
     }
 
     [Test]
@@ -528,14 +537,18 @@ public sealed class BrowserWorkspaceLifecycleTests
         await Assert.That(component.Markup).DoesNotContain("synthetic-first-secret");
     }
 
-    private sealed class HeldReadStream(byte[] bytes) : MemoryStream(bytes)
+    private sealed class HeldReadStream(byte[] bytes, int firstReadLength = 0) : MemoryStream(bytes)
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Memory<byte> Captured { get; private set; }
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (Captured.IsEmpty) Captured = buffer;
+            if (Captured.IsEmpty)
+            {
+                Captured = buffer;
+                if (firstReadLength > 0) return await base.ReadAsync(buffer[..firstReadLength], CancellationToken.None);
+            }
             Started.TrySetResult();
             await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             return await base.ReadAsync(buffer, CancellationToken.None);

@@ -31,7 +31,7 @@ internal sealed class DefinitionDescribeSettings : CliCommandSettings
             : ExpectedDetailDigest is not null && !IsDigest(ExpectedDetailDigest) ? "describe-digest-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Source = Source,
             Root = Root,

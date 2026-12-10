@@ -22,7 +22,7 @@ internal sealed class DefinitionInspectSettings : CliCommandSettings
             : ExpectedDetailDigest is not null && !IsDigest(ExpectedDetailDigest) ? "workflow-digest-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Source = Source,
             Root = Root,

@@ -429,9 +429,11 @@ retired values; compound public field reads take the form's existing gate.
 `DefinitionViewState` holds experience,
 editor visibility policy, disclosure, expansion, promotion and discovery bookkeeping. Neither collaborator
 has a lock, sends notifications or duplicates answers. `DefinitionFormModel`
-retains the sole mutation gate and notification transaction, together with its
-index, facts and projection lifetimes. View-only changes preserve input revision,
-drafts, origins and row identity; observers run after the gate releases.
+retains the sole mutation gate and decides when the outermost mutation is
+settled. `DefinitionFormNotificationBatch` queues callbacks and detaches the
+batch under that gate; the form delivers it after releasing the gate. The form
+also owns index, facts and projection lifetimes. View-only changes preserve
+input revision, drafts, origins and row identity.
 
 The former workspace `PublicInput`, `SetPublicInput` and `MaxPublicInputLength`
 scaffold is removed. Embedders edit the real form through literal-path APIs and

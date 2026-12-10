@@ -67,7 +67,7 @@ public sealed class EnvironmentCatalogue
         HashSet<string> featurePath) => expression.Kind switch
         {
             EnvironmentActivationKind.Topology => string.Equals(
-                expression.Identifier, context.Topology, StringComparison.Ordinal),
+                a: expression.Identifier, b: context.Topology, StringComparison.Ordinal),
             EnvironmentActivationKind.Capability => context.HasCapability(expression.Identifier!),
             EnvironmentActivationKind.Provider => context.HasProvider(expression.Identifier!),
             EnvironmentActivationKind.All => expression.Operands.All(item => Evaluate(
@@ -108,34 +108,34 @@ public sealed class EnvironmentCatalogue
         {
             EnvironmentVariableDefinition item = definitions[index];
             string path = $"$.definitions[{index}]";
-            if (!IsValidEnvironmentKey(item.Key)) Add("catalogue-key-invalid", path, item, diagnostics);
-            if (!exactKeys.Add(item.Key)) Add("catalogue-duplicate-key", path, item, diagnostics);
-            else if (!foldedKeys.Add(item.Key)) Add("catalogue-key-case-collision", path, item, diagnostics);
+            if (!IsValidEnvironmentKey(item.Key)) Add(code: "catalogue-key-invalid", path: path, item, diagnostics);
+            if (!exactKeys.Add(item.Key)) Add(code: "catalogue-duplicate-key", path: path, item, diagnostics);
+            else if (!foldedKeys.Add(item.Key)) Add(code: "catalogue-key-case-collision", path: path, item, diagnostics);
             if (item.Order < 0 || !orders.Add(item.Order))
-                Add("catalogue-order-collision", path, item, diagnostics);
+                Add(code: "catalogue-order-collision", path: path, item, diagnostics);
             if (!Enum.IsDefined(item.Category) || !Enum.IsDefined(item.Sensitivity)
                 || !Enum.IsDefined(item.Requirement) || !Enum.IsDefined(item.RestartBehavior))
-                Add("catalogue-enum-invalid", path, item, diagnostics);
+                Add(code: "catalogue-enum-invalid", path: path, item, diagnostics);
             if (item.Requirement == EnvironmentVariableRequirement.Defaulted && item.SafeDefault is null)
-                Add("catalogue-default-missing", path, item, diagnostics);
+                Add(code: "catalogue-default-missing", path: path, item, diagnostics);
             if (item.Requirement != EnvironmentVariableRequirement.Defaulted && item.SafeDefault is not null)
-                Add("catalogue-default-classification", path, item, diagnostics);
+                Add(code: "catalogue-default-classification", path: path, item, diagnostics);
             if (item.SafeDefault is not null
                 && item.Sensitivity != EnvironmentVariableSensitivity.Public)
-                Add("catalogue-default-sensitive", path, item, diagnostics);
+                Add(code: "catalogue-default-sensitive", path: path, item, diagnostics);
             if (item.SafeDefault is not null && !IsSafeDefault(item.SafeDefault))
-                Add("catalogue-default-unsafe", path, item, diagnostics);
+                Add(code: "catalogue-default-unsafe", path: path, item, diagnostics);
             bool registrySecret = registrySecrets.Contains(item.Key);
             if (registrySecret != (item.Sensitivity == EnvironmentVariableSensitivity.Secret))
-                Add("catalogue-secret-classification-mismatch", path, item, diagnostics);
-            ValidateGeneration(item, path, dotenvOrders, composeOrders, diagnostics);
+                Add(code: "catalogue-secret-classification-mismatch", path: path, item, diagnostics);
+            ValidateGeneration(item, path, dotenvOrders: dotenvOrders, composeOrders: composeOrders, diagnostics);
             if (!IsIdentifier(item.ValidatorId) || !IsDocumentation(item.Documentation))
-                Add("catalogue-identifier-invalid", path, item, diagnostics);
+                Add(code: "catalogue-identifier-invalid", path: path, item, diagnostics);
         }
 
         foreach (string fake in secretKeys.Where(key => !knownKeys.Contains(key)))
             diagnostics.Add(new EnvironmentDiagnostic(
-                "catalogue-secret-key-missing", "$.secretBindingEnvironmentKeys", fake, "secret"));
+                Code: "catalogue-secret-key-missing", Path: "$.secretBindingEnvironmentKeys", Key: fake, Category: "secret"));
     }
 
     private static void ValidateGeneration(
@@ -150,19 +150,19 @@ public sealed class EnvironmentCatalogue
             | EnvironmentGenerationSurface.Compose | EnvironmentGenerationSurface.Startup;
         if (generation.Surfaces == EnvironmentGenerationSurface.None
             || (generation.Surfaces & ~allSurfaces) != 0)
-            Add("catalogue-generation-surface-invalid", path, item, diagnostics);
+            Add(code: "catalogue-generation-surface-invalid", path: path, item, diagnostics);
         bool dotenv = generation.Surfaces.HasFlag(EnvironmentGenerationSurface.Dotenv);
         bool compose = generation.Surfaces.HasFlag(EnvironmentGenerationSurface.Compose);
         if (dotenv != generation.DotenvOrder.HasValue
             || generation.DotenvOrder is < 0
             || generation.DotenvOrder.HasValue && !dotenvOrders.Add(generation.DotenvOrder.Value))
-            Add("catalogue-dotenv-order-invalid", path, item, diagnostics);
+            Add(code: "catalogue-dotenv-order-invalid", path: path, item, diagnostics);
         if (compose != generation.ComposeOrder.HasValue
             || generation.ComposeOrder is < 0
             || generation.ComposeOrder.HasValue && !composeOrders.Add(generation.ComposeOrder.Value))
-            Add("catalogue-compose-order-invalid", path, item, diagnostics);
+            Add(code: "catalogue-compose-order-invalid", path: path, item, diagnostics);
         if (generation.ComposeRequired && !compose)
-            Add("catalogue-compose-required-invalid", path, item, diagnostics);
+            Add(code: "catalogue-compose-required-invalid", path: path, item, diagnostics);
     }
 
     private static void ValidateGraph(
@@ -172,15 +172,15 @@ public sealed class EnvironmentCatalogue
     {
         foreach (string duplicate in graph.DuplicateFeatureKeys)
             diagnostics.Add(new EnvironmentDiagnostic(
-                "activation-feature-duplicate", "$.features", duplicate, "activation"));
+                Code: "activation-feature-duplicate", Path: "$.features", Key: duplicate, Category: "activation"));
         foreach ((string feature, EnvironmentActivationExpression expression) in graph.Features)
         {
-            ValidateExpression(expression, graph, $"$.features.{feature}", feature, diagnostics);
-            DetectCycle(feature, feature, graph, [], diagnostics);
+            ValidateExpression(expression, graph, path: $"$.features.{feature}", owner: feature, diagnostics);
+            DetectCycle(origin: feature, current: feature, graph, [], diagnostics);
         }
         for (int index = 0; index < definitions.Length; index++)
             ValidateExpression(definitions[index].Activation, graph,
-                $"$.definitions[{index}].activation", definitions[index].Key, diagnostics);
+                path: $"$.definitions[{index}].activation", owner: definitions[index].Key, diagnostics);
     }
 
     private static void ValidateExpression(
@@ -201,21 +201,21 @@ public sealed class EnvironmentCatalogue
             _ => expression.Operands.Count == 0,
         };
         if (identifierNode != identifierValid || !arityValid)
-            diagnostics.Add(new EnvironmentDiagnostic("activation-shape-invalid", path, owner, "activation"));
+            diagnostics.Add(new EnvironmentDiagnostic(Code: "activation-shape-invalid", Path: path, Key: owner, Category: "activation"));
         if (expression.Kind == EnvironmentActivationKind.Topology
             && expression.Identifier is not null && !graph.HasTopology(expression.Identifier))
-            diagnostics.Add(new EnvironmentDiagnostic("activation-topology-unknown", path, owner, "activation"));
+            diagnostics.Add(new EnvironmentDiagnostic(Code: "activation-topology-unknown", Path: path, Key: owner, Category: "activation"));
         if (expression.Kind == EnvironmentActivationKind.Capability
             && expression.Identifier is not null && !graph.HasCapability(expression.Identifier))
-            diagnostics.Add(new EnvironmentDiagnostic("activation-capability-unknown", path, owner, "activation"));
+            diagnostics.Add(new EnvironmentDiagnostic(Code: "activation-capability-unknown", Path: path, Key: owner, Category: "activation"));
         if (expression.Kind == EnvironmentActivationKind.Provider
             && expression.Identifier is not null && !graph.HasProvider(expression.Identifier))
-            diagnostics.Add(new EnvironmentDiagnostic("activation-provider-unknown", path, owner, "activation"));
+            diagnostics.Add(new EnvironmentDiagnostic(Code: "activation-provider-unknown", Path: path, Key: owner, Category: "activation"));
         if (expression.Kind == EnvironmentActivationKind.Feature
             && expression.Identifier is not null && !graph.Features.ContainsKey(expression.Identifier))
-            diagnostics.Add(new EnvironmentDiagnostic("activation-feature-unknown", path, owner, "activation"));
+            diagnostics.Add(new EnvironmentDiagnostic(Code: "activation-feature-unknown", Path: path, Key: owner, Category: "activation"));
         foreach (EnvironmentActivationExpression operand in expression.Operands)
-            ValidateExpression(operand, graph, path, owner, diagnostics);
+            ValidateExpression(operand, graph, path: path, owner: owner, diagnostics);
     }
 
     private static void DetectCycle(
@@ -227,14 +227,14 @@ public sealed class EnvironmentCatalogue
     {
         if (!path.Add(current))
         {
-            if (string.Equals(current, origin, StringComparison.Ordinal))
+            if (string.Equals(a: current, b: origin, StringComparison.Ordinal))
                 diagnostics.Add(new EnvironmentDiagnostic(
-                    "activation-cycle", "$.features", origin, "activation"));
+                    Code: "activation-cycle", Path: "$.features", Key: origin, Category: "activation"));
             return;
         }
         if (!graph.TryFeature(current, out EnvironmentActivationExpression? expression)) return;
         foreach (string reference in FeatureReferences(expression!))
-            DetectCycle(origin, reference, graph, new HashSet<string>(path, StringComparer.Ordinal), diagnostics);
+            DetectCycle(origin: origin, current: reference, graph, new HashSet<string>(path, StringComparer.Ordinal), diagnostics);
     }
 
     private static IEnumerable<string> FeatureReferences(EnvironmentActivationExpression expression) =>
@@ -247,7 +247,7 @@ public sealed class EnvironmentCatalogue
         string path,
         EnvironmentVariableDefinition definition,
         ICollection<EnvironmentDiagnostic> diagnostics) =>
-        diagnostics.Add(new EnvironmentDiagnostic(code, path, definition.Key, "catalogue"));
+        diagnostics.Add(new EnvironmentDiagnostic(Code: code, Path: path, Key: definition.Key, Category: "catalogue"));
 
     private static bool IsValidEnvironmentKey(string key)
     {

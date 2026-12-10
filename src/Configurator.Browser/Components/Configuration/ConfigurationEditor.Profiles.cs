@@ -11,8 +11,8 @@ public partial class ConfigurationEditor
     private bool _profileRenderPending;
 
     private ProfileWorkerAuthority CaptureProfileAuthority() => new(
-        Guid.ParseExact(_workspaceLifetime, "N"), _generation, _form?.InputRevision ?? 0,
-        _profileConsentEpoch, !_disposed && _ready &&
+        Guid.ParseExact(input: _workspaceLifetime, format: "N"), Generation: _generation, AnswerRevision: _form?.InputRevision ?? 0,
+        ConsentEpoch: _profileConsentEpoch, !_disposed && _ready &&
             _form?.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled);
 
     private BrowserProfileVaultController CreateProfileVaultController(DefinitionFormModel form)
@@ -22,7 +22,7 @@ public partial class ConfigurationEditor
             Javascript,
             Registry,
             CaptureProfileAuthority,
-            () => !_disposed && _ready && ReferenceEquals(_form, form));
+            () => !_disposed && _ready && ReferenceEquals(objA: _form, objB: form));
         controller.Changed += OnProfileVaultChanged;
         return controller;
     }

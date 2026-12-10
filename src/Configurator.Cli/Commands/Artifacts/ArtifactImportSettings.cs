@@ -19,7 +19,7 @@ internal sealed class ArtifactImportSettings : ArtifactOutputSettings
         ?? (ExpectedRevision is not null && ExpectedRevision != "absent" && !IsDigest(ExpectedRevision) ? "revision-required" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { ExpectedRevision = ExpectedRevision, RevisionField = RevisionField };
 }
 

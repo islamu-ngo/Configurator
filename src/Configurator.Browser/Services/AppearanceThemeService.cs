@@ -84,32 +84,32 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
 
     public ValueTask SetDensityAsync(string density) =>
         ThemePreference.IsDensity(density)
-            ? SetAsync(Current.ThemeMode, Current.Direction, density: density)
+            ? SetAsync(mode: Current.ThemeMode, direction: Current.Direction, density: density)
             : ValueTask.CompletedTask;
 
     public ValueTask SetNamingModeAsync(string namingMode) =>
         ThemePreference.IsNamingMode(namingMode)
-            ? SetAsync(Current.ThemeMode, Current.Direction, namingMode: namingMode)
+            ? SetAsync(mode: Current.ThemeMode, direction: Current.Direction, namingMode: namingMode)
             : ValueTask.CompletedTask;
 
     public ValueTask SetToolbarLabelsAsync(string toolbarLabels) =>
         ThemePreference.IsToolbarLabels(toolbarLabels)
-            ? SetAsync(Current.ThemeMode, Current.Direction, toolbarLabels: toolbarLabels)
+            ? SetAsync(mode: Current.ThemeMode, direction: Current.Direction, toolbarLabels: toolbarLabels)
             : ValueTask.CompletedTask;
 
     public ValueTask SetModeAsync(string mode) =>
         ThemePreference.IsThemeMode(mode)
-            ? SetAsync(mode, Current.Direction)
+            ? SetAsync(mode: mode, direction: Current.Direction)
             : ValueTask.CompletedTask;
 
     public ValueTask SetDirectionAsync(string direction) =>
         ThemePreference.IsDirection(direction)
-            ? SetAsync(Current.ThemeMode, direction)
+            ? SetAsync(mode: Current.ThemeMode, direction: direction)
             : ValueTask.CompletedTask;
 
     public ValueTask SetThemePresetAsync(string themeKey) =>
         ThemePresetCatalog.IsValidPresetKey(themeKey)
-            ? SetAsync(Current.ThemeMode, Current.Direction, themeKey: themeKey)
+            ? SetAsync(mode: Current.ThemeMode, direction: Current.Direction, themeKey: themeKey)
             : ValueTask.CompletedTask;
 
     public ValueTask SetCustomThemeAsync(string naturalHex, string brandHex, string? baseMode = null)
@@ -122,8 +122,8 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
 
         string targetMode = baseMode is not null && ThemePreference.IsThemeMode(baseMode) ? baseMode : Current.ThemeMode;
         return SetAsync(
-            targetMode,
-            Current.Direction,
+            mode: targetMode,
+            direction: Current.Direction,
             themeKey: ThemePresetCatalog.CustomThemeKey,
             customNaturalHex: normalizedNatural,
             customBrandHex: normalizedBrand);
@@ -187,7 +187,7 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
 
     [JSInvokable]
     public void SystemPreferencesChanged(bool dark, bool rtl) =>
-        SystemPreferencesWithContrastChanged(dark, rtl, _systemHighContrast);
+        SystemPreferencesWithContrastChanged(dark: dark, rtl: rtl, highContrast: _systemHighContrast);
 
     [JSInvokable]
     public void SystemPreferencesWithContrastChanged(bool dark, bool rtl, bool highContrast)
@@ -204,7 +204,7 @@ public sealed class AppearanceThemeService(IJSRuntime javascript) : IAsyncDispos
         ThemePreset preset = Current.ThemeKey == ThemePresetCatalog.CustomThemeKey
             && HslColor.TryParseHex(Current.CustomNaturalHex, out _)
             && HslColor.TryParseHex(Current.CustomBrandHex, out _)
-            ? ThemePaletteGenerator.CreateCustomPreset(Current.CustomNaturalHex, Current.CustomBrandHex)
+            ? ThemePaletteGenerator.CreateCustomPreset(naturalHex: Current.CustomNaturalHex, brandHex: Current.CustomBrandHex)
             : ThemePresetCatalog.GetPresetOrDefault(Current.ThemeKey);
 
         bool highContrastLight = Current.ThemeMode == "lighthighcontrast"

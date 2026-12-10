@@ -10,5 +10,5 @@ internal sealed class DefinitionCandidateSettings : DefinitionSourceSettings
     protected override string? ValidateValues() => base.ValidateValues() ?? ValidateOutput(Output);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Output = Output };
+        base.Bind(family: family, operation: operation, invocationMode) with { Output = Output };
 }

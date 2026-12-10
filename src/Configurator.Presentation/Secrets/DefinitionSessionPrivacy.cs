@@ -85,7 +85,7 @@ internal static class DefinitionSecretPolicy
             {
                 node = RemoveSecrets(branch, node);
                 if (node is JsonObject variantMapping)
-                    foreach (DefinitionNode other in schema.Variants.Where(candidate => !ReferenceEquals(candidate, branch)))
+                    foreach (DefinitionNode other in schema.Variants.Where(candidate => !ReferenceEquals(objA: candidate, objB: branch)))
                         foreach (string name in variantMapping.Select(property => property.Key).Where(key => !branch.Properties.ContainsKey(key)).ToArray())
                             if (other.Properties.TryGetValue(name, out DefinitionNode? inactiveChild) &&
                                 (IsSecret(inactiveChild) || variantMapping[name] is not null && RemoveSecrets(inactiveChild, variantMapping[name]) is null))
@@ -102,7 +102,7 @@ internal static class DefinitionSecretPolicy
             {
                 JsonNode? current = rows[index];
                 JsonNode? retained = RemoveSecrets(items, current);
-                if (!ReferenceEquals(retained, current)) rows[index] = retained;
+                if (!ReferenceEquals(objA: retained, objB: current)) rows[index] = retained;
             }
         }
         else if (node is JsonObject mapping)

@@ -15,6 +15,34 @@ public sealed class CompareBaselineCodecTests
     private const string Context = "synthetic-environment";
 
     [Test]
+    public async Task CreatingBaselineRejectsMissingEnvironmentContext()
+    {
+        Definition definition = DefinitionAuthoringCompiler.Compile(
+            DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(Source)));
+        var answers = new AnswerSnapshot(0, new Dictionary<string, JsonElement>());
+
+        await Assert.That(() => CompareBaselineCodec.Create(definition, answers, ProfileId, SnapshotId,
+            environmentContext: null!)).Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    [Arguments("before")]
+    [Arguments("after")]
+    [Arguments("environmentContext")]
+    public async Task ProtectedComparisonWithHeldKeyRejectsMissingRequiredInputs(string missing)
+    {
+        using var key = Key();
+        CompareBaselineSnapshot snapshot = Create(key: key);
+
+        await Assert.That(() => CompareBaselineCodec.CompareProtected(
+            before: missing == "before" ? null! : snapshot,
+            after: missing == "after" ? null! : snapshot,
+            fieldIdentity: "/token",
+            environmentContext: missing == "environmentContext" ? null! : Context,
+            heldKey: key)).Throws<ArgumentNullException>();
+    }
+
+    [Test]
     [Arguments("synthetic-secret-sentinel")]
     [Arguments("synthetic-default-sentinel")]
     [Arguments("synthetic-ancestor-sentinel")]

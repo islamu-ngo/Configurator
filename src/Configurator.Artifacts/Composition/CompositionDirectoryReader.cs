@@ -19,7 +19,7 @@ internal static class CompositionDirectoryReader
         if (!Path.IsPathFullyQualified(root))
             throw new CompositionException(CompositionFailureCode.UnsafePath);
 
-        DirectorySnapshot first = await CaptureAsync(root, limits, cancellationToken).ConfigureAwait(false);
+        DirectorySnapshot first = await CaptureAsync(root, limits, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         var fragments = new List<CompositionSource>(first.Files.Count);
         foreach (SnapshotFile file in first.Files)
         {
@@ -30,15 +30,15 @@ internal static class CompositionDirectoryReader
         }
 
         CompositionResult candidate = await new CompositionCompiler().CompileAsync(
-            fragments, cancellationToken).ConfigureAwait(false);
+            fragments, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         if (!candidate.Succeeded) return candidate;
         cancellationToken.ThrowIfCancellationRequested();
-        await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(false);
+        await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         cancellationToken.ThrowIfCancellationRequested();
         DirectorySnapshot second;
         try
         {
-            second = await CaptureAsync(root, limits, cancellationToken).ConfigureAwait(false);
+            second = await CaptureAsync(root, limits, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (CompositionException)
         {
@@ -75,7 +75,7 @@ internal static class CompositionDirectoryReader
             cancellationToken.ThrowIfCancellationRequested();
             string relativeDirectory = pending.Dequeue();
             string absoluteDirectory = relativeDirectory.Length == 0
-                ? root : Path.Combine(root, relativeDirectory);
+                ? root : Path.Combine(path1: root, path2: relativeDirectory);
             string[] entries;
             try
             {
@@ -84,6 +84,7 @@ internal static class CompositionDirectoryReader
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                // Containment reason: Reject a directory whose entries cannot be enumerated as an unsafe entry, without disclosing its path.
                 throw new CompositionException(CompositionFailureCode.UnsafeEntry);
             }
 
@@ -99,7 +100,7 @@ internal static class CompositionDirectoryReader
             foreach (string entry in entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string relative = Path.GetRelativePath(root, entry);
+                string relative = Path.GetRelativePath(relativeTo: root, path: entry);
                 ValidateRelativePath(relative, limits, pathIdentities);
                 string name = Path.GetFileName(relative);
                 if (IsRejectedName(name))
@@ -123,7 +124,7 @@ internal static class CompositionDirectoryReader
 
                 FragmentFormat format = Extension(relative);
                 SnapshotFile file = await ReadFileAsync(
-                    rootHandle, relative, format, pathIdentity, limits, cancellationToken).ConfigureAwait(false);
+                    rootHandle, relative, format, pathIdentity, limits, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 try { aggregateBytes = checked(aggregateBytes + file.Bytes.Length); }
                 catch (OverflowException) { throw new CompositionException(CompositionFailureCode.LimitExceeded); }
                 if (aggregateBytes > limits.AggregateDirectoryBytes
@@ -155,9 +156,9 @@ internal static class CompositionDirectoryReader
 
         byte[] bytes = new byte[(int)before.Size];
         NativeIdentity after;
-        using (var stream = new FileStream(handle, FileAccess.Read, bufferSize: 16_384, isAsync: false))
+        using (var stream = new FileStream(handle, FileAccess.Read, 16_384, isAsync: false))
         {
-            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (stream.ReadByte() != -1)
                 throw new CompositionException(CompositionFailureCode.SourceChanged);
             after = NativeIdentity.ReadHandle(handle);
@@ -166,7 +167,7 @@ internal static class CompositionDirectoryReader
         if (!before.StableEquals(after))
             throw new CompositionException(CompositionFailureCode.SourceChanged);
         byte[] digest = SHA256.HashData(bytes);
-        return new SnapshotFile(relative, format, before, bytes, digest);
+        return new SnapshotFile(relative, format, before, Bytes: bytes, Digest: digest);
     }
 
     private static void ValidateRelativePath(
@@ -183,7 +184,7 @@ internal static class CompositionDirectoryReader
         string normalized = relative.Normalize(NormalizationForm.FormC);
         if (identities.TryGetValue(normalized, out _))
             throw new CompositionException(CompositionFailureCode.PathCollision);
-        identities.Add(normalized, relative);
+        identities.Add(key: normalized, value: relative);
     }
 
     private static bool IsRejectedName(string name)

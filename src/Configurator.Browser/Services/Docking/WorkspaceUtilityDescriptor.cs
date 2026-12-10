@@ -34,11 +34,11 @@ public sealed record WorkspaceUtilityDescriptor(
     public const int MinimumPanelWidth = 300;
     public const int MaximumPanelWidth = 620;
 
-    public string GetTitle(string locale) => BrowserStrings.Get(TitleResourceKey, locale);
+    public string GetTitle(string locale) => BrowserStrings.Get(key: TitleResourceKey, locale: locale);
 
-    public string GetRailLabel(string locale) => BrowserStrings.Get(RailLabelResourceKey, locale);
+    public string GetRailLabel(string locale) => BrowserStrings.Get(key: RailLabelResourceKey, locale: locale);
 
-    public string GetAriaLabel(string locale) => BrowserStrings.Get(AriaLabelResourceKey, locale);
+    public string GetAriaLabel(string locale) => BrowserStrings.Get(key: AriaLabelResourceKey, locale: locale);
 
     public DockPanelDescriptor ToDockPanelDescriptor(string title, string ariaLabel) =>
         new DockPanelDescriptor(
@@ -55,13 +55,13 @@ public sealed record WorkspaceUtilityDescriptor(
             IsResizable: true,
             CanClose: true,
             PersistState: false,
-            StackStrategy: DockPanelStackStrategy.Tabbed,
+            DockPanelStackStrategy.Tabbed,
             ResponsivePriority: ResponsivePriority,
             Icon: Icon,
             ShowHostHeader: true).Validate();
 
     public DockPanelDescriptor ToDockPanelDescriptor(string locale) =>
-        ToDockPanelDescriptor(GetTitle(locale), GetAriaLabel(locale));
+        ToDockPanelDescriptor(title: GetTitle(locale), ariaLabel: GetAriaLabel(locale));
 }
 
 /// <summary>Single canonical registry of all Browser workspace utilities.</summary>
@@ -70,11 +70,11 @@ public static class WorkspaceUtilities
     public static WorkspaceUtilityDescriptor Inspector { get; } = new(
         WorkspaceUtilityKind.Inspector,
         new DockPanelId("workspace.inspector"),
-        "inspector",
-        "DockTabInspector",
-        "RailLabelInspect",
-        "InspectorPaneLabel",
-        Icons.Material.Outlined.Info,
+        ActionToken: "inspector",
+        TitleResourceKey: "DockTabInspector",
+        RailLabelResourceKey: "RailLabelInspect",
+        AriaLabelResourceKey: "InspectorPaneLabel",
+        Icon: Icons.Material.Outlined.Info,
         Order: 10,
         ResponsivePriority: 20,
         RequiresImportArtifacts: false);
@@ -82,11 +82,11 @@ public static class WorkspaceUtilities
     public static WorkspaceUtilityDescriptor DocumentJson { get; } = new(
         WorkspaceUtilityKind.DocumentJson,
         new DockPanelId("workspace.document-json"),
-        "document",
-        "DockTabDocumentJson",
-        "RailLabelJson",
-        "DocumentJsonDockLabel",
-        Icons.Material.Outlined.Code,
+        ActionToken: "document",
+        TitleResourceKey: "DockTabDocumentJson",
+        RailLabelResourceKey: "RailLabelJson",
+        AriaLabelResourceKey: "DocumentJsonDockLabel",
+        Icon: Icons.Material.Outlined.Code,
         Order: 20,
         ResponsivePriority: 30,
         RequiresImportArtifacts: false);
@@ -94,11 +94,11 @@ public static class WorkspaceUtilities
     public static WorkspaceUtilityDescriptor Import { get; } = new(
         WorkspaceUtilityKind.Import,
         new DockPanelId("workspace.import"),
-        "import",
-        "UtilityImportTitle",
-        "RailLabelImport",
-        "UtilityImportAriaLabel",
-        Icons.Material.Outlined.UploadFile,
+        ActionToken: "import",
+        TitleResourceKey: "UtilityImportTitle",
+        RailLabelResourceKey: "RailLabelImport",
+        AriaLabelResourceKey: "UtilityImportAriaLabel",
+        Icon: Icons.Material.Outlined.UploadFile,
         Order: 30,
         ResponsivePriority: 20,
         RequiresImportArtifacts: true);
@@ -106,11 +106,11 @@ public static class WorkspaceUtilities
     public static WorkspaceUtilityDescriptor Profiles { get; } = new(
         WorkspaceUtilityKind.Profiles,
         new DockPanelId("workspace.profiles"),
-        "profiles",
-        "UtilityProfilesTitle",
-        "RailLabelProfiles",
-        "UtilityProfilesAriaLabel",
-        Icons.Material.Outlined.Key,
+        ActionToken: "profiles",
+        TitleResourceKey: "UtilityProfilesTitle",
+        RailLabelResourceKey: "RailLabelProfiles",
+        AriaLabelResourceKey: "UtilityProfilesAriaLabel",
+        Icon: Icons.Material.Outlined.Key,
         Order: 40,
         ResponsivePriority: 20,
         RequiresImportArtifacts: false);
@@ -118,11 +118,11 @@ public static class WorkspaceUtilities
     public static WorkspaceUtilityDescriptor TrustPrivacy { get; } = new(
         WorkspaceUtilityKind.TrustPrivacy,
         new DockPanelId("workspace.trust-privacy"),
-        "trust-privacy",
-        "UtilityTrustPrivacyTitle",
-        "RailLabelPrivacy",
-        "UtilityTrustPrivacyAriaLabel",
-        Icons.Material.Outlined.Shield,
+        ActionToken: "trust-privacy",
+        TitleResourceKey: "UtilityTrustPrivacyTitle",
+        RailLabelResourceKey: "RailLabelPrivacy",
+        AriaLabelResourceKey: "UtilityTrustPrivacyAriaLabel",
+        Icon: Icons.Material.Outlined.Shield,
         Order: 50,
         ResponsivePriority: 20,
         RequiresImportArtifacts: false);
@@ -168,7 +168,7 @@ public static class WorkspaceUtilities
         {
             foreach (WorkspaceUtilityDescriptor item in All)
             {
-                if (string.Equals(item.ActionToken, actionToken, StringComparison.Ordinal))
+                if (string.Equals(a: item.ActionToken, b: actionToken, StringComparison.Ordinal))
                 {
                     descriptor = item;
                     return true;

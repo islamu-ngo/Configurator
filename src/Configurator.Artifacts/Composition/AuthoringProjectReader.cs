@@ -26,7 +26,7 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         Func<AuthoringProjectPlan, CompositionBudget, CancellationToken, T> merge,
         ICompositionPublicationCommitBarrier barrier, CancellationToken cancellationToken)
         => await CompileAsync(entry, (plan, budget, _, _, token) => merge(plan, budget, token),
-            barrier, null, null, cancellationToken).ConfigureAwait(false);
+            barrier, null, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 
     internal static async ValueTask<T> CompileAsync<T>(string entry,
         Func<AuthoringProjectPlan, CompositionBudget, AuthoringProjectFiles, ImmutableArray<string>, CancellationToken, T> merge,
@@ -53,14 +53,14 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
             using var files = new AuthoringProjectFiles(Path.GetDirectoryName(entry)!, maximumBytes);
             var reader = new AuthoringProjectReader(files, reservedNames, cancellationToken);
             await reader.VisitAsync(files.Validate("./" + name), kind, AuthoringProjectSelection.Default, 0, null)
-                .ConfigureAwait(false);
+                .ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             var candidate = merge(new([.. reader._sources], [.. reader._edges]), reader._budget,
                 files, [.. reader._visits.Keys.Order(StringComparer.Ordinal)], cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(false);
+            await barrier.AwaitPublicationCommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
-            await RecheckAsync(files, cancellationToken).ConfigureAwait(false);
+            await RecheckAsync(files, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             return candidate;
         }
@@ -68,10 +68,16 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
         catch (Core.Composition.CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-        { throw new AuthoringProjectException(CompositionFailureCode.UnsupportedFilesystem); }
+        {
+            // Containment reason: Report missing native filesystem support without exposing loader details through the authoring API.
+            throw new AuthoringProjectException(CompositionFailureCode.UnsupportedFilesystem);
+        }
         catch (OverflowException) { throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        { throw new AuthoringProjectException(CompositionFailureCode.InvalidSource); }
+        {
+            // Containment reason: Report file and path failures as InvalidSource without exposing the project location.
+            throw new AuthoringProjectException(CompositionFailureCode.InvalidSource);
+        }
     }
 
     private static bool IsEntryStem(string stem)
@@ -83,7 +89,7 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         for (int separator = stem.IndexOf('-'); separator > 0 && separator <= 64;
             separator = stem.IndexOf('-', separator + 1))
         {
-            ReadOnlySpan<char> slug = stem.AsSpan(0, separator);
+            ReadOnlySpan<char> slug = stem.AsSpan(start: 0, length: separator);
             ReadOnlySpan<char> version = stem.AsSpan(separator + 1);
             if (version.Length is < 1 or > 64 || !char.IsAsciiLetterOrDigit(version[0]) ||
                 !char.IsAsciiLetterOrDigit(version[^1]) || version.Contains("..", StringComparison.Ordinal))
@@ -98,9 +104,10 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
 
     internal static async ValueTask RecheckAsync(AuthoringProjectFiles files, CancellationToken token)
     {
-        try { await files.RecheckAsync(token).ConfigureAwait(false); }
+        try { await files.RecheckAsync(token).ConfigureAwait(continueOnCapturedContext: false); }
         catch (Exception ex) when (ex is CompositionException or IOException or UnauthorizedAccessException)
         {
+            // Containment reason: Treat an unreadable recheck as SourceChanged, but give caller cancellation precedence.
             token.ThrowIfCancellationRequested();
             throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
         }
@@ -121,7 +128,7 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         if (depth > DepthLimit || _sources.Count >= FileLimit) throw Limit(declaringSpan);
         int ordinal = _sources.Count;
         _visits.Add(path, new(ordinal, kind, selection, -1));
-        var bytes = await files.CaptureAsync(path, token, isRoot: ordinal == 0).ConfigureAwait(false);
+        var bytes = await files.CaptureAsync(path, token, ordinal == 0).ConfigureAwait(continueOnCapturedContext: false);
         var parsed = AuthoringProjectDeclarations.Discover(ordinal, kind, bytes, _budget, EdgeLimit - _declaredEdges, token);
         // Keep the graph's per-file cap; a standalone root retains the document cap.
         if (ordinal == 0 && parsed.Includes.Length != 0) files.RequireProjectRootSize(bytes.Length);
@@ -138,10 +145,17 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
                 if (reservedNames?.Contains(slash < 0 ? target : target[..slash]) == true)
                     throw new CompositionException(CompositionFailureCode.UnsafePath);
                 int to = _visits.TryGetValue(target, out var visited) ? visited.Ordinal : _sources.Count;
-                _edges.Add(new(ordinal, slot, to, include.Selection, include.Span));
+                _edges.Add(new AuthoringProjectEdge
+                {
+                    From = ordinal,
+                    Slot = slot,
+                    To = to,
+                    Selection = include.Selection,
+                    Span = include.Span
+                });
                 int childHeight = await VisitAsync(target, include.Kind, include.Selection, depth + 1, include.Span)
-                    .ConfigureAwait(false);
-                height = Math.Max(height, 1 + childHeight);
+                    .ConfigureAwait(continueOnCapturedContext: false);
+                height = Math.Max(val1: height, val2: 1 + childHeight);
             }
             catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, include.Span); }
         }

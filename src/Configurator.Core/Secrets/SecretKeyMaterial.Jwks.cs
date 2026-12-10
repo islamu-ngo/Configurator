@@ -20,14 +20,14 @@ public static partial class SecretKeyMaterial
             if (key is RsaKeyParameters rsa)
             {
                 WriteInteger(writer, "e", rsa.Exponent);
-                writer.WriteString("kty", "RSA");
+                writer.WriteString(propertyName: "kty", value: "RSA");
                 WriteInteger(writer, "n", rsa.Modulus);
             }
             else
             {
                 var point = ((ECPublicKeyParameters)key).Q.Normalize();
-                writer.WriteString("crv", DefinitionSecretVocabulary.Token(CurveName(policy)));
-                writer.WriteString("kty", "EC");
+                writer.WriteString(propertyName: "crv", value: DefinitionSecretVocabulary.Token(CurveName(policy)));
+                writer.WriteString(propertyName: "kty", value: "EC");
                 WriteInteger(writer, "x", point.AffineXCoord.ToBigInteger(), CoordinateBytes(policy));
                 WriteInteger(writer, "y", point.AffineYCoord.ToBigInteger(), CoordinateBytes(policy));
             }

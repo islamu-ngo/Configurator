@@ -62,7 +62,7 @@ public partial class ConfigurationSectionFields
     {
         if (string.IsNullOrEmpty(focusField)) return -1;
         for (int index = 0; index < items.Length; index++)
-            if (string.Equals(items[index].Id, focusField, StringComparison.Ordinal))
+            if (string.Equals(a: items[index].Id, b: focusField, StringComparison.Ordinal))
                 return index;
         return -1;
     }
@@ -70,8 +70,8 @@ public partial class ConfigurationSectionFields
     private static ValueTask<ItemsProviderResult<FieldState>> ProvideSlice(
         FieldState[] slice, ItemsProviderRequest request)
     {
-        int start = Math.Clamp(request.StartIndex, 0, slice.Length);
-        int count = Math.Clamp(request.Count, 0, slice.Length - start);
+        int start = Math.Clamp(value: request.StartIndex, min: 0, max: slice.Length);
+        int count = Math.Clamp(value: request.Count, min: 0, max: slice.Length - start);
         FieldState[] page = count == 0 ? [] : slice[start..(start + count)];
         return ValueTask.FromResult(new ItemsProviderResult<FieldState>(page, slice.Length));
     }
@@ -81,12 +81,12 @@ public partial class ConfigurationSectionFields
     private bool Busy => Discovering || PendingCount > 0 || !_renderAcknowledged;
     private bool IsCurrentMount(long generation, CancellationToken cancellation) =>
         !_disposed && !cancellation.IsCancellationRequested && generation == _mountGeneration &&
-        ReferenceEquals(_observedForm, Form) && ReferenceEquals(_observedProjection, Form.Projection) &&
+        ReferenceEquals(objA: _observedForm, objB: Form) && ReferenceEquals(objA: _observedProjection, objB: Form.Projection) &&
         _planRevision == Form.InputRevision;
 
     protected override void OnParametersSet()
     {
-        bool replacement = !ReferenceEquals(_observedForm, Form);
+        bool replacement = !ReferenceEquals(objA: _observedForm, objB: Form);
         if (replacement) _settlementPending = false;
         FieldState[] activeFields = Fields.Where(state => state.IsActive).ToArray();
         bool activeFieldIdsChanged = !_activeFields.Select(field => field.Id).SequenceEqual(activeFields.Select(field => field.Id));
@@ -94,7 +94,7 @@ public partial class ConfigurationSectionFields
         bool viewChanged = _observedLiteralRoot != LiteralRoot ||
             _observedContinuousMode != ContinuousMode ||
             activeFieldIdsChanged ||
-            (projectionTriggerChanged && !ReferenceEquals(_observedProjection, Form.Projection));
+            (projectionTriggerChanged && !ReferenceEquals(objA: _observedProjection, objB: Form.Projection));
         bool discovering = Discovering;
         ConfigurationMountPlan previous = replacement || _observedContinuousMode != ContinuousMode ? ConfigurationMountPlan.Empty : _plan;
         bool reconcile = replacement || viewChanged || _observedRevision != Form.InputRevision ||
@@ -135,11 +135,11 @@ public partial class ConfigurationSectionFields
         }
 
         _planRevision = Form.InputRevision;
-        bool topologyChanged = !ReferenceEquals(previous, _plan);
+        bool topologyChanged = !ReferenceEquals(objA: previous, objB: _plan);
         _settlementPending |= topologyChanged;
         bool focusChanged = FocusField is not null &&
             (_observedFocusField != FocusField || _observedFocusGeneration != FocusGeneration);
-        bool scalarSameTopology = ReferenceEquals(_observedForm, Form) &&
+        bool scalarSameTopology = ReferenceEquals(objA: _observedForm, objB: Form) &&
             !replacement && _observedContinuousMode == ContinuousMode && !discovering &&
             PendingCount == 0 && !viewChanged && !focusChanged &&
             _observedCancellation == MountCancellation && _renderAcknowledged &&

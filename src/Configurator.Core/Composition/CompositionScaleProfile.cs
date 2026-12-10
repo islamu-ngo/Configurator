@@ -2,7 +2,7 @@ namespace Configurator.Core.Composition;
 
 using Configurator.Core;
 
-public sealed class CompositionScaleProfile
+internal sealed class CompositionScaleProfile
 {
     public CompositionScaleProfile(
         CompositionScaleProfileId id,
@@ -16,7 +16,7 @@ public sealed class CompositionScaleProfile
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(serializedArtifactBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(
-            serializedArtifactBytes, CompositionLimits.DefaultAggregateSourceBytes);
+            value: serializedArtifactBytes, other: CompositionLimits.DefaultAggregateSourceBytes);
         Id = id;
         Name = name;
         SourceKind = sourceKind;

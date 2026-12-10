@@ -79,11 +79,11 @@ internal static class BrowserHostApplication
         app.MapMethods("/healthz", HealthMethods, (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Text("""{"status":"ok"}""", "application/json; charset=utf-8");
+            return Results.Text(content: """{"status":"ok"}""", contentType: "application/json; charset=utf-8");
         });
 
         foreach (string route in SpaFallbackRoutes)
-            app.MapFallbackToFile(route, "index.html", publicFiles);
+            app.MapFallbackToFile(pattern: route, filePath: "index.html", publicFiles);
 
         return app;
     }
@@ -109,7 +109,7 @@ internal static class BrowserHostApplication
             _types.Mappings[".md"] = "text/plain";
             _types.Mappings[".zip"] = "application/zip";
 
-            string manifestPath = Path.Combine(webRoot, "service-worker-assets.js");
+            string manifestPath = Path.Combine(path1: webRoot, path2: "service-worker-assets.js");
             const string prefix = "self.assetsManifest = ";
             if (new FileInfo(manifestPath).Length > 4 * 1024 * 1024)
                 throw new InvalidOperationException("Public asset inventory exceeds its limit.");

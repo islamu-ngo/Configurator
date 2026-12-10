@@ -55,7 +55,7 @@ public static class StoreIconValidator
         if (bytesWritten != maximumOutputLength - padding)
             return false;
 
-        ReadOnlySpan<byte> decoded = buffer.AsSpan(0, bytesWritten);
+        ReadOnlySpan<byte> decoded = buffer.AsSpan(start: 0, length: bytesWritten);
         if (!IsValidSquarePngHeader(decoded))
             return false;
 
@@ -72,14 +72,14 @@ public static class StoreIconValidator
         if (!bytes[..8].SequenceEqual(PngSignature))
             return false;
 
-        if (BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(8, 4)) != 13)
+        if (BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(start: 8, length: 4)) != 13)
             return false;
 
         if (bytes[12] != (byte)'I' || bytes[13] != (byte)'H' || bytes[14] != (byte)'D' || bytes[15] != (byte)'R')
             return false;
 
-        int width = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(16, 4));
-        int height = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(20, 4));
+        int width = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(start: 16, length: 4));
+        int height = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(start: 20, length: 4));
         if (width < MinimumDimension || width > MaximumDimension || height != width)
             return false;
 

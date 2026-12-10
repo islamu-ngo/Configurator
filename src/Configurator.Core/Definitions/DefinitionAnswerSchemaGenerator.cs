@@ -68,7 +68,7 @@ public static class DefinitionAnswerSchemaGenerator
             ["type"] = "object",
             ["additionalProperties"] = false,
             ["required"] = new JsonArray("answerContractVersion", "values"),
-            ["properties"] = AnswerProperties(definition, true, null)
+            ["properties"] = AnswerProperties(definition, valueFree: true, null)
         });
     }
 
@@ -89,12 +89,12 @@ public static class DefinitionAnswerSchemaGenerator
         };
 
     private static string Render(JsonObject root) =>
-        root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal) + "\n";
 
     private static JsonObject Node(DefinitionNode node, string? name, FieldSensitivity inherited,
         bool valueFree, IReadOnlySet<string>? included = null)
     {
-        var sensitivity = (FieldSensitivity)Math.Max((int)inherited, (int)FieldDefinition.SensitivityOf(node));
+        var sensitivity = (FieldSensitivity)Math.Max(val1: (int)inherited, val2: (int)FieldDefinition.SensitivityOf(node));
         bool secret = sensitivity == FieldSensitivity.Secret;
         bool exemplarsAllowed = FieldDefinition.EffectiveSensitivity(node, inherited) == FieldSensitivity.Public;
         JsonElement keywords = node.Keywords;
@@ -178,7 +178,7 @@ public static class DefinitionAnswerSchemaGenerator
         return result.Length == 0 ? null : result;
     }
 
-    private static string Cell(string text) => text.Replace("|", "\\|", StringComparison.Ordinal);
+    private static string Cell(string text) => text.Replace(oldValue: "|", newValue: "\\|", StringComparison.Ordinal);
 
     private static string? Text(JsonElement keywords, string name) =>
         keywords.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

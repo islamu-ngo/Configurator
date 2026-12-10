@@ -11,7 +11,7 @@ public sealed partial class DefinitionFormModel
     public bool EditValue(DefinitionPath path, string? text)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get(text is null ? "UndoActionOmit" : "UndoActionEdit", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: text is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         return TryOrdinaryRootPath(path.Segments, out string[] ordinary)
             ? EditValue(ordinary, text) : EditRootValue(path.Segments, text);
@@ -21,7 +21,7 @@ public sealed partial class DefinitionFormModel
     public bool SetValue(DefinitionPath path, JsonElement? value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get(value is null ? "UndoActionOmit" : "UndoActionEdit", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: value is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         bool accepted = ApplyEditorValue(path, value, clearDrafts: true);
         if (accepted)
@@ -36,7 +36,7 @@ public sealed partial class DefinitionFormModel
     public bool ResetValue(DefinitionPath path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionReset", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionReset", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         return TryOrdinaryRootPath(path.Segments, out string[] ordinary)
             ? ResetValue(ordinary) : ResetRootValue(path.Segments);
@@ -48,8 +48,8 @@ public sealed partial class DefinitionFormModel
             SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets &&
                 DefinitionSecretPolicy.IsSecret(node.Schema, inheritedSecret)) return false;
         bool accepted = path.Count == 0
-            ? ApplyRootValue(path, JsonSerializer.SerializeToElement(new Dictionary<string, object>()), true)
-            : ApplyRootValue(path, null, true);
+            ? ApplyRootValue(path, JsonSerializer.SerializeToElement(new Dictionary<string, object>()), clearDrafts: true)
+            : ApplyRootValue(path, null, clearDrafts: true);
         if (!accepted) return false;
         Omitted.RemoveWhere(existing => existing.Segments.Take(path.Count).SequenceEqual(path));
         _editing.RootInput.Origins.RemoveAll(existing => existing.Path.Take(path.Count).SequenceEqual(path));
@@ -61,14 +61,14 @@ public sealed partial class DefinitionFormModel
     public bool SelectVariant(DefinitionPath path, int index)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionChangeVariant", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionChangeVariant", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (TryOrdinaryRootPath(path.Segments, out string[] ordinary)) return SelectVariant(ordinary, index);
         if (!TryRootMetadata(path.Segments, out DefinitionFormIndex.Node node, out _) ||
             index < 0 || index >= node.Variants.Count || node.Schema.Discriminator is not { } discriminator) return false;
         JsonElement value = node.Variants[index].Schema.Properties[discriminator].Keywords.GetProperty("const");
         if (ReadRootValue(path.Segments) is { } current &&
-            ReferenceEquals(DefinitionValidator.SelectVariant(node.Schema, current), node.Variants[index].Schema))
+            ReferenceEquals(objA: DefinitionValidator.SelectVariant(node.Schema, current), objB: node.Variants[index].Schema))
             return SetValue(DefinitionPath.FromSegments([.. path.Segments, discriminator]), value);
         return SetValue(path, JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement> { [discriminator] = value }));
     }
@@ -176,7 +176,7 @@ public sealed partial class DefinitionFormModel
     private string RootEditorIdentity(IReadOnlyList<string> path)
     {
         if (TryOrdinaryRootPath(path, out string[] ordinary)) return GetEditorIdentity(ordinary);
-        if (!TryRootMetadata(path, out _, out _)) throw new ArgumentException("editor-path-invalid", nameof(path));
+        if (!TryRootMetadata(path, out _, out _)) throw new ArgumentException(message: "editor-path-invalid", paramName: nameof(path));
         string identity = "root-" + ViewIdentity;
         var prefix = new List<string>();
         foreach (string segment in path)
@@ -185,8 +185,8 @@ public sealed partial class DefinitionFormModel
             if (hasOwner && owner.Variants.Count > 0)
                 identity += "-branch-" + _editing.BranchIdentity(identity).ToString(CultureInfo.InvariantCulture);
             if (hasOwner && owner.Item is not null && ReadRootValue(prefix) is { ValueKind: JsonValueKind.Array } rows)
-                identity += "-row-" + _editing.RowIdentity(identity, rows.GetArrayLength(),
-                    int.Parse(segment, CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture);
+                identity += "-row-" + _editing.RowIdentity(identity, count: rows.GetArrayLength(),
+                    index: int.Parse(segment, CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture);
             else identity += "-key-" + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(segment));
             prefix.Add(segment);
         }
@@ -200,8 +200,8 @@ public sealed partial class DefinitionFormModel
         IReadOnlyDictionary<string, JsonElement>? original = null)
     {
         var retired = new List<string>();
-        Visit(Definition.Configuration, JsonSerializer.SerializeToElement(original ?? _editing.Root),
-            JsonSerializer.SerializeToElement(replacement), []);
+        Visit(Definition.Configuration, before: JsonSerializer.SerializeToElement(original ?? _editing.Root),
+            after: JsonSerializer.SerializeToElement(replacement), []);
         return retired;
 
         void Visit(DefinitionNode schema, JsonElement? before, JsonElement? after, string[] path)
@@ -210,7 +210,7 @@ public sealed partial class DefinitionFormModel
             {
                 DefinitionNode? old = before is { } previous ? DefinitionValidator.SelectVariant(schema, previous) : null;
                 DefinitionNode? next = after is { } current ? DefinitionValidator.SelectVariant(schema, current) : null;
-                if (!ReferenceEquals(old, next))
+                if (!ReferenceEquals(objA: old, objB: next))
                 {
                     if (old is not null && TryRootMetadata(path, out _, out _)) retired.Add(RootEditorIdentity(path));
                     return;
@@ -223,12 +223,12 @@ public sealed partial class DefinitionFormModel
                 {
                     DefinitionNode? child = schema.Properties.GetValueOrDefault(property.Name) ?? schema.AdditionalProperties;
                     if (child is null) continue;
-                    Visit(child, property.Value, after is { ValueKind: JsonValueKind.Object } next &&
+                    Visit(child, before: property.Value, after: after is { ValueKind: JsonValueKind.Object } next &&
                         next.TryGetProperty(property.Name, out JsonElement value) ? value : null, [.. path, property.Name]);
                 }
             else if (before is { ValueKind: JsonValueKind.Array } rows && schema.Items is { } item)
                 for (int index = 0; index < rows.GetArrayLength(); index++)
-                    Visit(item, rows[index], after is { ValueKind: JsonValueKind.Array } next && index < next.GetArrayLength()
+                    Visit(item, before: rows[index], after: after is { ValueKind: JsonValueKind.Array } next && index < next.GetArrayLength()
                         ? next[index] : null, [.. path, index.ToString(CultureInfo.InvariantCulture)]);
         }
     }
@@ -276,7 +276,7 @@ public sealed partial class DefinitionFormModel
                     : ReadRootValue(prefix, validation);
                 if (value is not { } supplied || DefinitionValidator.SelectVariant(node.Schema, supplied) is not { } branch)
                     return false;
-                node = node.Variants.Single(candidate => ReferenceEquals(candidate.Schema, branch));
+                node = node.Variants.Single(candidate => ReferenceEquals(objA: candidate.Schema, objB: branch));
                 inheritedSecret |= DefinitionSecretPolicy.IsSecret(node.Schema);
                 inheritedProtected |= DefinitionSecretPolicy.DeclaresProtected(node.Schema);
             }
@@ -347,8 +347,8 @@ public sealed partial class DefinitionFormModel
         }
         var values = DefinitionDocumentEditing.Values(root);
         DefinitionPath location = DefinitionPath.FromSegments(path);
-        DefinitionPath[] omissions = (replacementOmissions ?? Omitted).Where(omitted => (!clearDrafts || !DefinitionDocumentEditing.Prefix(location, omitted)) &&
-            !(value is not null && DefinitionDocumentEditing.Prefix(omitted, location))).ToArray();
+        DefinitionPath[] omissions = (replacementOmissions ?? Omitted).Where(omitted => (!clearDrafts || !DefinitionDocumentEditing.Prefix(prefix: location, path: omitted)) &&
+            !(value is not null && DefinitionDocumentEditing.Prefix(prefix: omitted, path: location))).ToArray();
         try { _ = new AnswerSnapshot(InputRevision, values, omissions); }
         catch (DefinitionException) { return false; }
         string identity = RootEditorIdentity(path);
@@ -360,7 +360,7 @@ public sealed partial class DefinitionFormModel
         {
             if (value is not null)
                 foreach (DefinitionPath ancestor in Omitted.Where(omitted =>
-                    DefinitionDocumentEditing.Prefix(omitted, location)).ToArray())
+                    DefinitionDocumentEditing.Prefix(prefix: omitted, path: location)).ToArray())
                     RecordRootOrigin(ancestor.Segments, DefinitionAnswerOrigin.Explicit, clearDescendants: false);
             _editing.RootInput.InvalidPaths.RemoveAll(existing => existing.Take(path.Count).SequenceEqual(path));
             _editing.RootInput.DraftTexts.RemoveAll(existing => existing.Path.Take(path.Count).SequenceEqual(path));
@@ -369,7 +369,7 @@ public sealed partial class DefinitionFormModel
         }
         Omitted.Clear();
         Omitted.UnionWith(omissions);
-        if (value is null && !Omitted.Any(omitted => DefinitionDocumentEditing.Prefix(omitted, location))) Omitted.Add(location);
+        if (value is null && !Omitted.Any(omitted => DefinitionDocumentEditing.Prefix(prefix: omitted, path: location))) Omitted.Add(location);
         OnInputChanged();
         return true;
     }
@@ -380,9 +380,9 @@ public sealed partial class DefinitionFormModel
         if (!TryRootMetadata(path, out DefinitionFormIndex.Node node, out bool inheritedSecret) ||
             SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets &&
                 DefinitionSecretPolicy.IsSecret(node.Schema, inheritedSecret)) return false;
-        if (text is null) return ApplyRootValue(path, null, true);
-        if (DefinitionScalarEditing.TryParse(node.Type, text, node.Metadata, out JsonElement? value) &&
-            ApplyRootValue(path, value, true)) return true;
+        if (text is null) return ApplyRootValue(path, null, clearDrafts: true);
+        if (DefinitionScalarEditing.TryParse(@type: node.Type, text: text, node.Metadata, out JsonElement? value) &&
+            ApplyRootValue(path, value, clearDrafts: true)) return true;
         DefinitionFieldState input = _editing.RootInput;
         input.InvalidPaths.RemoveAll(existing => existing.SequenceEqual(path));
         input.InvalidPaths.Add(path.ToArray());
@@ -431,7 +431,7 @@ public sealed partial class DefinitionFormModel
                 else break;
                 prefix.Add(name);
             }
-            yield return new("input-type-invalid", "", new DefinitionCorrectionLocation(InputRevision, segments));
+            yield return new(code: "input-type-invalid", fieldId: "", new DefinitionCorrectionLocation(InputRevision, segments));
         }
     }
 }

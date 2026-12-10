@@ -89,7 +89,7 @@ public static class DefinitionPreparationSession
     {
         (DefinitionValidationResult? validation, IReadOnlyList<DefinitionArtifact> artifacts,
             IReadOnlyList<DefinitionDiagnostic> diagnostics, IReadOnlyList<DefinitionDraftCompletion> completions) =
-            await PreparePartsAsync(definition, artifactIds, answers, draft, skipOmitted, cooperativeYield, cancellationToken);
+            await PreparePartsAsync(definition, artifactIds, answers, draft: draft, skipOmitted: skipOmitted, cooperativeYield, cancellationToken);
         return new(validation, artifacts, diagnostics, completions, draft);
     }
 
@@ -115,14 +115,14 @@ public static class DefinitionPreparationSession
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (id is null || !selected.Add(id))
-                return (null, [], [new("artifact-duplicate", "")], []);
+                return (null, [], [new(Code: DefinitionDiagnosticCodes.ArtifactDuplicate, FieldId: "")], []);
             if (selected.Count > definition.Artifacts.Count)
-                return (null, [], [new("artifact-limit", "")], []);
+                return (null, [], [new(Code: DefinitionDiagnosticCodes.ArtifactLimit, FieldId: "")], []);
         }
         if (selected.Count == 0)
-            return (null, [], [new("artifact-empty", "")], []);
+            return (null, [], [new(Code: DefinitionDiagnosticCodes.ArtifactEmpty, FieldId: "")], []);
         if (selected.Any(id => definition.Artifacts.All(item => item.Id != id)))
-            return (null, [], [new("artifact-unknown", "")], []);
+            return (null, [], [new(Code: DefinitionDiagnosticCodes.ArtifactUnknown, FieldId: "")], []);
 
         CooperativeYieldGate? yieldGate = cooperativeYield is null
             ? null
@@ -173,14 +173,14 @@ public static class DefinitionPreparationSession
                 composed.Add(output);
                 totalBytes += output.ByteLength;
                 if (totalBytes > CompositionLimits.DefaultAggregateSourceBytes)
-                    return (validation, [], [new("bundle-limit", "")], []);
+                    return (validation, [], [new(Code: DefinitionDiagnosticCodes.BundleLimit, FieldId: "")], []);
                 if (draft)
                     completions!.AddRange(locations);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             if (!draft && composed.Count == 0)
-                return (validation, [], [new("artifact-empty", "")], []);
+                return (validation, [], [new(Code: DefinitionDiagnosticCodes.ArtifactEmpty, FieldId: "")], []);
 
             transferred = true;
             return (validation, composed, diagnostics,

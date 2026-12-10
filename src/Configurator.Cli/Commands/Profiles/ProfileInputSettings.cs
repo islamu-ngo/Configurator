@@ -17,7 +17,7 @@ internal class ProfileCredentialSettings : CliCommandSettings
         ?? (PassphraseFile is "" or "-" ? "passphrase-file-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { PassphraseInput = PassphraseStdin ? "-" : PassphraseFile, Device = Device };
 }
 
@@ -45,7 +45,7 @@ internal class ProfileInputSettings : ProfileCredentialSettings
         ?? (RecipientIndex is < 0 or >= ProfileContainerPolicy.MaximumRecipients ? "recipient-invalid" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { Store = Store, Input = Input, ProfileId = ProfileId, SnapshotId = SnapshotId, RecipientIndex = RecipientIndex };
 }
 
@@ -77,9 +77,11 @@ internal class ProfilePlanSettings : ProfileUnlockSettings
         ?? (Baseline is "" or "-" ? "baseline-local-file-required" : null)
         ?? (Definition == "-" || SourceDefinition is "" or "-" ? "definition-local-file-required" : null);
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
-            Definition = Definition, SourceDefinition = SourceDefinition, Baseline = Baseline,
+            Definition = Definition,
+            SourceDefinition = SourceDefinition,
+            Baseline = Baseline,
             ProfileMode = Comparison ? "compare-only" : null
         };
 }
@@ -103,7 +105,7 @@ internal sealed class ProfileAdoptSettings : ProfilePlanSettings
         ?? (!IsIdentifier(Artifact!) ? "artifact-invalid" : null)
         ?? ValidateStdin(Answers, PassphraseStdin ? "-" : null);
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Artifact = Artifact, Answers = Answers, Output = Output };
+        base.Bind(family: family, operation: operation, invocationMode) with { Artifact = Artifact, Answers = Answers, Output = Output };
 }
 
 internal sealed class ProfileRecoverySettings : ProfileUnlockSettings
@@ -120,7 +122,7 @@ internal sealed class ProfileRecoverySettings : ProfileUnlockSettings
         ?? (DeviceRecipientId == Guid.Empty ? "device-recipient-invalid" : null)
         ?? (!IsDigest(ExpectedDigest!) ? "recovery-digest-invalid" : null);
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { RecoveryDigest = ExpectedDigest, DeviceRecipientId = DeviceRecipientId };
 }
 
@@ -137,6 +139,6 @@ internal sealed class ProfileListSettings : CliCommandSettings
         ?? (Store == "-" ? "store-local-required" : null)
         ?? (Offset is < 0 or > 4096 || Limit is < 1 or > 32 ? "profile-page-invalid" : null);
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         { Store = Store, ProfileListOffset = Offset, ProfileListLimit = Limit };
 }

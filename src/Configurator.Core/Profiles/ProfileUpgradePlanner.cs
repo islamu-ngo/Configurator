@@ -31,7 +31,7 @@ public static class ProfileUpgradePlanner
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(target);
         profile.EnsureAlive();
-        IReadOnlyList<DefinitionSchemaDelta> deltas = DefinitionSchemaDiff.Compare(profile.Definition, target);
+        IReadOnlyList<DefinitionSchemaDelta> deltas = DefinitionSchemaDiff.Compare(source: profile.Definition, target: target);
         byte[] payload = profile.CopyPayload();
         try
         {
@@ -40,7 +40,7 @@ public static class ProfileUpgradePlanner
             try
             {
                 AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(encoded);
-                ProfileUpgradePlan plan = Evaluate(profile.Definition, target, new DefinitionEvaluationInput(answers), deltas);
+                ProfileUpgradePlan plan = Evaluate(source: profile.Definition, target: target, new DefinitionEvaluationInput(answers), deltas);
                 profile.EnsureAlive();
                 return plan;
             }
@@ -57,8 +57,8 @@ public static class ProfileUpgradePlanner
         DefinitionEvaluationInput candidate, CancellationToken cancellationToken)
     {
         profile.EnsureAlive();
-        ProfileUpgradePlan plan = Evaluate(profile.Definition, target, candidate,
-            DefinitionSchemaDiff.Compare(profile.Definition, target), true, cancellationToken);
+        ProfileUpgradePlan plan = Evaluate(source: profile.Definition, target: target, candidate,
+            DefinitionSchemaDiff.Compare(source: profile.Definition, target: target), @scoped: true, cancellationToken);
         profile.EnsureAlive();
         return plan;
     }
@@ -68,8 +68,8 @@ public static class ProfileUpgradePlanner
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(target);
-        CheckIdentity(baseline, source, target);
-        return new(source is not null, source is null ? [] : DefinitionSchemaDiff.Compare(source, target),
+        CheckIdentity(baseline, source: source, target: target);
+        return new(source is not null, source is null ? [] : DefinitionSchemaDiff.Compare(source: source, target: target),
             target.Preparation.Configuration.Properties.Keys.Select(name => new ProfileDeltaSummary("/" + DefinitionSchemaDiff.Escape(name),
                 ProfileCarryEligibility.RevalidationRequired)));
     }
@@ -78,8 +78,11 @@ public static class ProfileUpgradePlanner
     public static ProfileUpgradePlan Compare(CompareBaselineSnapshot before, CompareBaselineSnapshot after,
         Definition? source, Definition target, string environmentContext, ProfileSecretCommitment? heldKey = null)
     {
-        CheckIdentity(before, source, target);
-        CheckIdentity(after, target, target);
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        ArgumentNullException.ThrowIfNull(target);
+        CheckIdentity(before, source: source, target: target);
+        CheckIdentity(after, source: target, target: target);
         var fields = new List<ProfileDeltaSummary>();
         foreach (string name in (source?.Preparation.Configuration.Properties.Keys ?? []).Union(target.Preparation.Configuration.Properties.Keys, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal))
@@ -100,12 +103,12 @@ public static class ProfileUpgradePlanner
                     (left is null || CompleteProjection(left)) && CompleteProjection(right) &&
                     before.PublicValues.TryGetProperty(name, out JsonElement oldValue) &&
                     after.PublicValues.TryGetProperty(name, out JsonElement newValue))
-                    comparison = JsonElement.DeepEquals(oldValue, newValue) ? ProfileComparisonResult.Unchanged : ProfileComparisonResult.Changed;
-                else comparison = CompareBaselineCodec.CompareProtected(before, after, path, environmentContext, heldKey);
+                    comparison = JsonElement.DeepEquals(element1: oldValue, element2: newValue) ? ProfileComparisonResult.Unchanged : ProfileComparisonResult.Changed;
+                else comparison = CompareBaselineCodec.CompareProtected(before: before, after: after, fieldIdentity: path, environmentContext: environmentContext, heldKey);
             }
             fields.Add(new(path, ProfileCarryEligibility.RevalidationRequired, comparison));
         }
-        return new(source is not null, source is null ? [] : DefinitionSchemaDiff.Compare(source, target), fields);
+        return new(source is not null, source is null ? [] : DefinitionSchemaDiff.Compare(source: source, target: target), fields);
 
         static bool CompleteProjection(DefinitionNode node) => node.AdditionalProperties is null &&
             node.Properties.Values.All(CompleteProjection) && node.Variants.All(CompleteProjection) &&
@@ -157,7 +160,7 @@ public static class ProfileUpgradePlanner
             }
             fields.Add(new(path, eligibility));
         }
-        return new(true, deltas, fields);
+        return new(sourceSchemaAvailable: true, deltas, fields);
     }
 
     private static bool Collections(DefinitionNode node) => node.Type == DefinitionNodeType.Sequence ||
@@ -165,15 +168,15 @@ public static class ProfileUpgradePlanner
 
     private static void CheckIdentity(CompareBaselineSnapshot baseline, Definition? source, Definition target)
     {
-        if (baseline.FamilyId != target.FamilyId) throw new DefinitionException("family-mismatch");
+        if (baseline.FamilyId != target.FamilyId) throw new DefinitionException(DefinitionDiagnosticCodes.FamilyMismatch);
         if (source is null)
         {
             if (baseline.DefinitionRevision == target.Revision && baseline.DefinitionDigest != target.Digest)
-                throw new DefinitionException("revision-conflict");
+                throw new DefinitionException(DefinitionDiagnosticCodes.RevisionConflict);
             return;
         }
         if (baseline.FamilyId != source.FamilyId || baseline.DefinitionRevision != source.Revision ||
-            baseline.DefinitionDigest != source.Digest) throw new DefinitionException("source-schema-mismatch");
-        _ = DefinitionSchemaDiff.Compare(source, target);
+            baseline.DefinitionDigest != source.Digest) throw new DefinitionException(DefinitionDiagnosticCodes.SourceSchemaMismatch);
+        _ = DefinitionSchemaDiff.Compare(source: source, target: target);
     }
 }

@@ -10,7 +10,7 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
     private readonly Dictionary<string, HashSet<string>> _envTargets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _layout = new(StringComparer.Ordinal);
     private readonly HashSet<string> _required = new(StringComparer.Ordinal);
-    private DefinitionSourceSpan _at = new(0, 1, 1, 1, 1);
+    private DefinitionSourceSpan _at = new(documentIndex: 0, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
     private int _ordinal;
 
     internal Definition Assemble(AuthoringProjectPlan plan)
@@ -32,7 +32,7 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
             {
                 token.ThrowIfCancellationRequested();
                 var source = plan.Sources[_ordinal];
-                _at = new(_ordinal, 1, 1, 1, 1);
+                _at = new(documentIndex: _ordinal, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
                 if (source.Ordinal != _ordinal || source.Bytes.IsDefault || _ordinal > 0 && incoming[_ordinal] is null)
                     throw Invalid();
                 if (source.Kind == AuthoringProjectKind.EnvSpec)
@@ -117,7 +117,7 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
                     break;
                 case "predicates":
                 case "outputs":
-                    Disjoint(Child(_root, member), input);
+                    Disjoint(target: Child(_root, member), source: input);
                     break;
                 case "presentation":
                     foreach (var (key, items) in input.Entries)
@@ -140,7 +140,7 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
                         {
                             var translation = Child(translations, locale);
                             foreach (var (part, entry) in Map(data).Entries)
-                                if (part == "overrides") Disjoint(Child(translation, part), Map(entry));
+                                if (part == "overrides") Disjoint(target: Child(translation, part), source: Map(entry));
                                 else if (part == "direction") Put(translation, part, entry);
                                 else throw Invalid(entry);
                         }
@@ -180,7 +180,7 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
         token.ThrowIfCancellationRequested();
         budget.Node(depth);
         var s = node.SourceSpan;
-        var span = s is { } p ? new DefinitionSourceSpan(_ordinal, p.StartLine, p.StartColumn, p.EndLine, p.EndColumn) : _at;
+        var span = s is { } p ? new DefinitionSourceSpan(documentIndex: _ordinal, startLine: p.StartLine, startColumn: p.StartColumn, endLine: p.EndLine, endColumn: p.EndColumn) : _at;
         if (node is CompositionMap map)
         {
             var entries = new SortedDictionary<string, CompositionNode>(StringComparer.Ordinal);

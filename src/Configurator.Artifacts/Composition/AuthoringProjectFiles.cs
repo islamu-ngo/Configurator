@@ -20,16 +20,20 @@ internal sealed class AuthoringProjectFiles : IDisposable
     private readonly Dictionary<string, string> _spellings = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<(uint, uint, ulong)> _fileIds = [];
     private readonly List<Observation> _files = [];
-    private int _remaining = Math.Min(CompositionLimits.DefaultAggregateSourceBytes,
-        new CompositionDirectoryLimits().AggregateDirectoryBytes);
+    private int _remaining = Math.Min(val1: CompositionLimits.DefaultAggregateSourceBytes,
+        val2: new CompositionDirectoryLimits().AggregateDirectoryBytes);
 
     internal AuthoringProjectFiles(string rootDirectory, int? maximumBytes = null)
     {
-        if (maximumBytes is { } maximum) _remaining = Math.Min(_remaining, maximum);
+        if (maximumBytes is { } maximum) _remaining = Math.Min(val1: _remaining, val2: maximum);
         _rootDirectory = rootDirectory;
         _root = OpenProjectRoot(rootDirectory);
         try { _rootIdentity = NativeIdentity.ReadHandle(_root); }
-        catch { _root.Dispose(); throw; }
+        catch
+        {
+            // Containment reason: Close the project root if reading its identity fails before the constructor can transfer ownership.
+            _root.Dispose(); throw;
+        }
     }
 
     internal string Validate(string declared)
@@ -67,7 +71,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         _remaining -= checked((int)before.Size);
         byte[] bytes = new byte[checked((int)before.Size)];
         using var stream = new FileStream(file, FileAccess.Read);
-        try { await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false); }
+        try { await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(continueOnCapturedContext: false); }
         catch (EndOfStreamException) { throw Changed(); }
         CheckEnd(stream, directory, name, file, before);
         _files.Add(new(path, before, SHA256.HashData(bytes)));
@@ -82,12 +86,12 @@ internal sealed class AuthoringProjectFiles : IDisposable
 
     internal ImmutableArray<AuthoringProjectFileHash> CaptureHashes() =>
         [.. _files.Select(static file =>
-            new AuthoringProjectFileHash(file.Path, Convert.ToHexStringLower(file.Digest)))];
+            new AuthoringProjectFileHash(LogicalName: file.Path, Sha256: Convert.ToHexStringLower(file.Digest)))];
 
     internal async ValueTask RecheckAsync(CancellationToken token)
     {
         using var root = OpenProjectRoot(_rootDirectory);
-        RequireSameDirectory(_rootIdentity, NativeIdentity.ReadHandle(root));
+        RequireSameDirectory(left: _rootIdentity, right: NativeIdentity.ReadHandle(root));
         byte[] block = new byte[16_384];
         foreach (var observation in _files)
         {
@@ -102,16 +106,16 @@ internal sealed class AuthoringProjectFiles : IDisposable
             long remaining = observation.Identity.Size;
             while (remaining > 0)
             {
-                int count = (int)Math.Min(block.Length, remaining);
-                await stream.ReadExactlyAsync(block.AsMemory(0, count), token).ConfigureAwait(false);
-                digest.AppendData(block, 0, count);
+                int count = (int)Math.Min(val1: block.Length, val2: remaining);
+                await stream.ReadExactlyAsync(block.AsMemory(start: 0, length: count), token).ConfigureAwait(continueOnCapturedContext: false);
+                digest.AppendData(block, offset: 0, count: count);
                 remaining -= count;
             }
             CheckEnd(stream, directory, name, file, identity);
             if (!observation.Digest.AsSpan().SequenceEqual(digest.GetHashAndReset())) throw Changed();
         }
         using var finalRoot = OpenProjectRoot(_rootDirectory);
-        RequireSameDirectory(_rootIdentity, NativeIdentity.ReadHandle(finalRoot));
+        RequireSameDirectory(left: _rootIdentity, right: NativeIdentity.ReadHandle(finalRoot));
     }
 
     private SafeFileHandle? Parent(SafeFileHandle root, string path, bool recheck, CancellationToken token)
@@ -130,7 +134,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
                 current?.Dispose();
                 current = next;
                 var identity = NativeIdentity.ReadHandle(current);
-                if (_directories.TryGetValue(prefix, out var previous)) RequireSameDirectory(previous, identity);
+                if (_directories.TryGetValue(prefix, out var previous)) RequireSameDirectory(left: previous, right: identity);
                 else if (recheck) throw Changed();
                 else if (_directories.Count >= _limits.Directories) throw new CompositionException(CompositionFailureCode.LimitExceeded);
                 else _directories.Add(prefix, identity);
@@ -154,7 +158,11 @@ internal sealed class AuthoringProjectFiles : IDisposable
             if (!identity.StableEquals(named)) throw Changed();
             return file;
         }
-        catch { file.Dispose(); throw; }
+        catch
+        {
+            // Containment reason: Close the opened entry if its identity cannot be verified before returning the handle.
+            file.Dispose(); throw;
+        }
     }
 
     private static void CheckEnd(FileStream stream, SafeFileHandle directory, string name, SafeFileHandle file,

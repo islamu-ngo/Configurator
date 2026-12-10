@@ -14,6 +14,6 @@ public static class DefinitionEditingSupport
     /// <summary>Rejects unsupported root controls before a client can collect answers; nested shapes remain admitted.</summary>
     public static void RequirePropertyRoot(PreparationDefinition definition)
     {
-        if (!HasPropertyRoot(definition)) throw new ArgumentException("consumer-root-unsupported", nameof(definition));
+        if (!HasPropertyRoot(definition)) throw new ArgumentException(message: "consumer-root-unsupported", paramName: nameof(definition));
     }
 }

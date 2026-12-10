@@ -152,7 +152,7 @@ public sealed partial class DefinitionFormModel
     public bool ResetValue(IReadOnlyList<string> path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionReset", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionReset", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!TryMetadataNode(path, out _, out _) || !CanMutate(path)) return false;
         if (IsRootLocation(path))
@@ -193,7 +193,7 @@ public sealed partial class DefinitionFormModel
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryMetadata(path, out _, out _)) throw new ArgumentException("editor-path-invalid", nameof(path));
+            if (!TryMetadata(path, out _, out _)) throw new ArgumentException(message: "editor-path-invalid", paramName: nameof(path));
             static string Encode(string segment) => Convert.ToHexString(Encoding.UTF8.GetBytes(segment));
             bool root = IsRootLocation(path);
             string identity = root ? "root-" + ViewIdentity : _index!.RootIdentities[path[0]];
@@ -205,8 +205,8 @@ public sealed partial class DefinitionFormModel
                     identity += "-branch-" + _editing.BranchIdentity(identity).ToString(CultureInfo.InvariantCulture);
                 if (hasOwner && owner.Item is not null && ReadValue(prefix) is { ValueKind: JsonValueKind.Array } rows)
                 {
-                    identity += "-row-" + _editing.RowIdentity(identity, rows.GetArrayLength(),
-                        int.Parse(segment, CultureInfo.InvariantCulture))
+                    identity += "-row-" + _editing.RowIdentity(identity, count: rows.GetArrayLength(),
+                        index: int.Parse(segment, CultureInfo.InvariantCulture))
                         .ToString(CultureInfo.InvariantCulture);
                 }
                 else identity += "-key-" + Encode(segment);
@@ -304,7 +304,7 @@ public sealed partial class DefinitionFormModel
             else break;
             path.Add(name);
         }
-        return new(diagnostic.Code, diagnostic.FieldId, new DefinitionCorrectionLocation(InputRevision, segments));
+        return new(code: diagnostic.Code, fieldId: diagnostic.FieldId, new DefinitionCorrectionLocation(InputRevision, segments));
     }
 
     internal bool TryCorrectionPath(string fieldId, DefinitionCorrectionLocation location,
@@ -343,7 +343,7 @@ public sealed partial class DefinitionFormModel
                     !validation.TryGetEffectiveValue(DefinitionPath.FromSegments(resolved), out JsonElement mapping) ||
                     mapping.ValueKind != JsonValueKind.Object) return false;
                 if (owner.Variants.Count > 0 && DefinitionValidator.SelectVariant(owner.Schema, mapping) is { } branch)
-                    owner = owner.Variants.Single(candidate => ReferenceEquals(candidate.Schema, branch));
+                    owner = owner.Variants.Single(candidate => ReferenceEquals(objA: candidate.Schema, objB: branch));
                 string[] names = mapping.EnumerateObject().Select(property => property.Name)
                     .Where(name => !owner.Properties.ContainsKey(name)).ToArray();
                 if (segment.Index is not { } index || index >= names.Length) return false;
@@ -410,13 +410,13 @@ public sealed partial class DefinitionFormModel
         if (!preserveDiscovery)
         {
             _view.DiscoverySelection = new();
-            _discovery = null;
+            _display.InvalidateSearch();
             OnPropertyChanged(nameof(DiscoveryQuery));
             OnPropertyChanged(nameof(DiscoverySelection));
         }
         if (section is not null && path.Segments.Count > 0)
         {
-            string rootFieldId = DefinitionProfile.FieldId(path.Segments[0]);
+            string rootFieldId = DefinitionProfile.FieldId(path.Segments[0]).ToString();
             foreach (DefinitionFormSectionGroup group in section.Groups)
                 if (group.Fields.Contains(rootFieldId, StringComparer.Ordinal))
                     _view.GroupExpansion[(section.Id, group.Id)] = true;

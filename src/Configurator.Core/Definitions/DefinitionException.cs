@@ -13,9 +13,9 @@ public sealed class DefinitionException : Exception
     public int? Column { get; private init; }
     public long? ByteOffset { get; private init; }
 
-    public static DefinitionException RegistryLimit() => new("registry-limit");
+    public static DefinitionException RegistryLimit() => new(DefinitionDiagnosticCodes.RegistryLimit);
 
-    public static DefinitionException RevisionConflict() => new("revision-conflict");
+    public static DefinitionException RevisionConflict() => new(DefinitionDiagnosticCodes.RevisionConflict);
 
     public DefinitionAuthoringDiagnostic ToAuthoringDiagnostic() =>
         DefinitionAuthoringDiagnostic.FromException(this);

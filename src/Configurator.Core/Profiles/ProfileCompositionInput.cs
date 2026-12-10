@@ -28,11 +28,11 @@ public sealed class ProfileCompositionInput : IDisposable
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(publicAndReplacementAnswers);
         profile.EnsureAlive();
-        _ = DefinitionSchemaDiff.Compare(profile.Definition, target);
+        _ = DefinitionSchemaDiff.Compare(source: profile.Definition, target: target);
         if (excludedRetainedPaths?.Count > CompositionLimits.DefaultSequenceEntries)
-            throw new DefinitionException("answer-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
         _excluded = excludedRetainedPaths is null ? FrozenSet<DefinitionPath>.Empty : excludedRetainedPaths.ToFrozenSet();
-        if (_excluded.Any(path => path is null)) throw new DefinitionException("answer-omission");
+        if (_excluded.Any(path => path is null)) throw new DefinitionException(DefinitionDiagnosticCodes.AnswerOmission);
         _profile = profile;
         Target = target;
         _answers = publicAndReplacementAnswers;
@@ -104,8 +104,8 @@ public sealed class ProfileCompositionInput : IDisposable
                 {
                     DefinitionPath path = DefinitionPath.Parse(item.GetString()!);
                     if (IsFixedTargetPath(path) && !Replaced(path) &&
-                        !omitted.Any(current => DefinitionImportProjection.IsPrefix(current, path) ||
-                            DefinitionImportProjection.IsPrefix(path, current)))
+                        !omitted.Any(current => DefinitionImportProjection.IsPrefix(prefix: current, path: path) ||
+                            DefinitionImportProjection.IsPrefix(prefix: path, path: current)))
                         omitted.Add(path);
                 }
 
@@ -129,6 +129,7 @@ public sealed class ProfileCompositionInput : IDisposable
         }
         catch
         {
+            // Containment reason: Release partial documents and wipe retained and combined answers if evaluation cannot transfer ownership.
             valuesDocument?.Dispose();
             if (combined is not null) CryptographicOperations.ZeroMemory(combined);
             document?.Dispose();
@@ -146,7 +147,7 @@ public sealed class ProfileCompositionInput : IDisposable
     {
         using Evaluation evaluation = Evaluate(cancellationToken);
         DefinitionValidationResult validation = DefinitionValidator.Validate(Target.Preparation, evaluation.Answers, cancellationToken);
-        if (!validation.IsReady) throw new DefinitionException("profile-not-ready");
+        if (!validation.IsReady) throw new DefinitionException(DefinitionDiagnosticCodes.ProfileNotReady);
         var buffer = new ArrayBufferWriter<byte>();
         try
         {
@@ -164,7 +165,7 @@ public sealed class ProfileCompositionInput : IDisposable
                             break;
                         case "answers":
                             writer.WriteStartObject("answers");
-                            writer.WriteString("answerContractVersion", AnswerSnapshotCodec.ContractVersion);
+                            writer.WriteString(propertyName: "answerContractVersion", value: AnswerSnapshotCodec.ContractVersion);
                             writer.WriteStartObject("values");
                             foreach ((string name, JsonElement value) in evaluation.Answers.Values)
                             {
@@ -198,8 +199,8 @@ public sealed class ProfileCompositionInput : IDisposable
         internal void Write(string name, JsonElement? old, JsonElement? supplied, DefinitionPath path)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (excluded.Any(retired => DefinitionImportProjection.IsPrefix(retired, path)) ||
-                omitted.Any(omission => DefinitionImportProjection.IsPrefix(omission, path)))
+            if (excluded.Any(retired => DefinitionImportProjection.IsPrefix(prefix: retired, path: path)) ||
+                omitted.Any(omission => DefinitionImportProjection.IsPrefix(prefix: omission, path: path)))
                 old = null;
             if (old is null && supplied is null) return;
             writer.WritePropertyName(name);
@@ -213,7 +214,7 @@ public sealed class ProfileCompositionInput : IDisposable
                     JsonElement? oldChild = previous.TryGetProperty(child, out JsonElement oldValue) ? oldValue : null;
                     JsonElement? newChild = supplied is { } next && next.TryGetProperty(child, out JsonElement newValue)
                         ? newValue : null;
-                    Write(child, oldChild, newChild, DefinitionPath.FromSegments(path.Segments.Append(child)));
+                    Write(child, old: oldChild, supplied: newChild, DefinitionPath.FromSegments(path.Segments.Append(child)));
                 }
                 writer.WriteEndObject();
             }
@@ -229,7 +230,7 @@ public sealed class ProfileCompositionInput : IDisposable
         {
             using (var writer = new Utf8JsonWriter(buffer))
             {
-                var combinedWriter = new CombinedWriter(writer, _excluded, omitted, cancellationToken);
+                var combinedWriter = new CombinedWriter(writer, excluded: _excluded, omitted: omitted, cancellationToken);
                 writer.WriteStartObject();
                 foreach (string name in _answers.Values.Keys.Union(retained.EnumerateObject().Select(property => property.Name),
                     StringComparer.Ordinal))
@@ -240,15 +241,15 @@ public sealed class ProfileCompositionInput : IDisposable
                         _profile.Definition.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? source) &&
                         Target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? target) &&
                         Fixed(source) && Fixed(target) && retained.TryGetProperty(name, out JsonElement value) ? value : null;
-                    combinedWriter.Write(name, old, supplied, DefinitionPath.FromSegments([name]));
+                    combinedWriter.Write(name, old: old, supplied: supplied, DefinitionPath.FromSegments([name]));
                 }
                 writer.WriteEndObject();
 
             }
             if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-                throw new DefinitionException("answer-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
             if (omitted.Count > CompositionLimits.DefaultSequenceEntries)
-                throw new DefinitionException("answer-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
             using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory, ProfilePayloadCodec.DocumentOptions);
             var budget = new CompositionBudget(CompositionLimits.Default);
             byte[] canonical = DefinitionJson.Canonicalize(document.RootElement, budget, CompositionKeyPolicy.Exact);
@@ -264,17 +265,18 @@ public sealed class ProfileCompositionInput : IDisposable
                     try { bytes += encoded.Length + 1; }
                     finally { CryptographicOperations.ZeroMemory(encoded); }
                     if (bytes > CompositionLimits.DefaultAggregateSourceBytes)
-                        throw new DefinitionException("answer-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
                 }
                 return canonical;
             }
             catch
             {
+                // Containment reason: Wipe the canonical answer bytes if omission accounting fails before the result is returned.
                 CryptographicOperations.ZeroMemory(canonical);
                 throw;
             }
         }
-        catch (CompositionException) { throw new DefinitionException("answer-limit"); }
+        catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit); }
         finally { buffer.Clear(); }
     }
 

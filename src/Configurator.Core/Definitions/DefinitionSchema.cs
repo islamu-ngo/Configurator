@@ -26,8 +26,8 @@ public static class DefinitionSchema
                 ["items"] = new JsonObject { ["type"] = "string", ["maxLength"] = 65536, ["pattern"] = "^(?:/(?:[^~]|~[01])*)*$" }
             }, "JSON Pointers deliberately left unset even when an initial value exists. Optional; defaults to none.")
         }, "answerContractVersion", "values");
-        Header(schema, "urn:islamu:configurator:answers:v" + ConfiguratorVersion.Current,
-            "Configurator private answers " + ConfiguratorVersion.Current);
+        Header(schema, id: "urn:islamu:configurator:answers:v" + ConfiguratorVersion.Current,
+            title: "Configurator private answers " + ConfiguratorVersion.Current);
         return Render(schema);
     }
 
@@ -51,7 +51,7 @@ public static class DefinitionSchema
             ["restartRequirement"] = Choice(DefinitionVocabulary.RestartRequirements),
             ["title"] = Text(256),
             ["description"] = Text(4096),
-            ["consumerIds"] = Strings(64, 128),
+            ["consumerIds"] = Strings(maximum: 64, length: 128),
             ["surface"] = Choice("process-environment", "compose-input"),
             ["environmentDialect"] = Choice("docker-run", "compose"),
             ["projection"] = Ref("projection")
@@ -59,8 +59,8 @@ public static class DefinitionSchema
         JsonObject properties = new()
         {
             ["project"] = Describe(project, "Display identity of the configured application. Labels are not authentication."),
-            ["applicationVersions"] = Describe(Strings(128, 128), "Target application versions this definition was reviewed against."),
-            ["entryPoints"] = Describe(Strings(128, 128), "Named launch entry points; defaults to `setup` in authoring sources."),
+            ["applicationVersions"] = Describe(Strings(maximum: 128, length: 128), "Target application versions this definition was reviewed against."),
+            ["entryPoints"] = Describe(Strings(maximum: 128, length: 128), "Named launch entry points; defaults to `setup` in authoring sources."),
             ["configuration"] = Describe(Ref("node"), "Root object schema of every answer the definition collects."),
             ["presentation"] = Describe(Presentation(), "Sections, collapsible groups and journeys. Layout never changes validation."),
             ["deployment"] = Describe(Deployment(), "Recipe and scope selectors choosing which components and outputs apply."),
@@ -94,11 +94,15 @@ public static class DefinitionSchema
                         CompoundCopy(source: true, delimiter: false),
                         CompoundCopy(source: true, delimiter: true),
                         Closed(new JsonObject { ["reference"] = Ref("reference"), ["when"] = Ref("predicate") }, "reference"),
-                        Closed(new JsonObject { ["scope"] = Choice("root", "item"), ["path"] = Pointer(),
-                            ["when"] = Ref("predicate") }, "scope", "path"))
+                        Closed(new JsonObject
+                        {
+                            ["scope"] = Choice("root", "item"),
+                            ["path"] = Pointer(),
+                            ["when"] = Ref("predicate")
+                        }, "scope", "path"))
                 }
             }, "Output targets (dotenv keys or JSON Pointers) mapped to configuration paths or literals.");
-            output["properties"]!["includeBindings"] = Describe(Strings(64, 128),
+            output["properties"]!["includeBindings"] = Describe(Strings(maximum: 64, length: 128),
                 "Output file names whose bindings are reused first; explicit bindings override them.");
             output["properties"]!["bindObject"] = Describe(new JsonObject
             {
@@ -111,8 +115,8 @@ public static class DefinitionSchema
                     {
                         ["source"] = Pointer(),
                         ["target"] = Pointer(),
-                        ["only"] = Strings(1024, 4096),
-                        ["except"] = Strings(1024, 4096)
+                        ["only"] = Strings(maximum: 1024, length: 4096),
+                        ["except"] = Strings(maximum: 1024, length: 4096)
                     }, "source"))
                 }
             }, "Binds every member of a configuration object by its key, optionally filtered and nested under a target.");
@@ -136,7 +140,7 @@ public static class DefinitionSchema
                 ["additionalProperties"] = Ref("predicate")
             }, "Reusable named conditions, referenced as {\"op\":\"predicate\",\"name\":...} and inlined at compile time.");
             schema = Closed(properties, "$schema", "identity", "project", "applicationVersions", "configuration", "outputs");
-            Header(schema, DefinitionAuthoringCodec.SchemaId, "Configurator authoring " + ConfiguratorVersion.Current);
+            Header(schema, id: DefinitionAuthoringCodec.SchemaId, title: "Configurator authoring " + ConfiguratorVersion.Current);
         }
         else
         {
@@ -144,7 +148,7 @@ public static class DefinitionSchema
             properties["profile"] = new JsonObject { ["const"] = DefinitionProfile.Id };
             properties["familyId"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" };
             properties["revision"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1 };
-            properties["locales"] = Strings(128, 128);
+            properties["locales"] = Strings(maximum: 128, length: 128);
             properties["requiredCapabilities"] = new JsonObject
             {
                 ["type"] = "array",
@@ -154,8 +158,8 @@ public static class DefinitionSchema
             properties["artifacts"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = 64, ["items"] = artifact };
             schema = Closed(properties, "schemaVersion", "profile", "familyId", "revision", "project", "applicationVersions",
                 "entryPoints", "locales", "configuration", "artifacts", "requiredCapabilities");
-            Header(schema, "urn:islamu:configurator:setup-definition:v" + ConfiguratorVersion.Current,
-                "Configurator SetupDefinition " + ConfiguratorVersion.Current);
+            Header(schema, id: "urn:islamu:configurator:setup-definition:v" + ConfiguratorVersion.Current,
+                title: "Configurator SetupDefinition " + ConfiguratorVersion.Current);
         }
         schema["$defs"] = new JsonObject
         {
@@ -189,10 +193,10 @@ public static class DefinitionSchema
             ["id"] = Text(128),
             ["title"] = Text(256),
             ["description"] = Text(4096),
-            ["componentIds"] = Strings(64, 128),
-            ["artifactIds"] = Strings(64, 128),
+            ["componentIds"] = Strings(maximum: 64, length: 128),
+            ["artifactIds"] = Strings(maximum: 64, length: 128),
             ["primaryArtifactId"] = Text(128),
-            ["prerequisitePointers"] = Strings(1024, 65536, minimum: 0)
+            ["prerequisitePointers"] = Strings(maximum: 1024, length: 65536, minimum: 0)
         }, "id", "title", "componentIds", "artifactIds");
         JsonObject recipe = Closed(new JsonObject
         {
@@ -249,7 +253,7 @@ public static class DefinitionSchema
                 ["minProperties"] = 1,
                 ["properties"] = new JsonObject
                 {
-                    ["required"] = Strings(1024, 65536),
+                    ["required"] = Strings(maximum: 1024, length: 65536),
                     ["properties"] = new JsonObject
                     {
                         ["type"] = "object",
@@ -278,7 +282,7 @@ public static class DefinitionSchema
             {
                 ["type"] = "object",
                 ["maxProperties"] = 1024,
-                ["additionalProperties"] = Strings(1024, 65536)
+                ["additionalProperties"] = Strings(maximum: 1024, length: 65536)
             },
             ["required"] = new JsonObject { ["type"] = "array", ["uniqueItems"] = true, ["items"] = new JsonObject { ["type"] = "string" } },
             ["additionalProperties"] = new JsonObject
@@ -345,7 +349,7 @@ public static class DefinitionSchema
 
     private static JsonObject RequiredAssertion() => Closed(new JsonObject
     {
-        ["required"] = Strings(1024, 65536)
+        ["required"] = Strings(maximum: 1024, length: 65536)
     }, "required");
 
     private static JsonObject Affix() => Text(DefinitionNode.MaximumAffixScalars);
@@ -434,11 +438,17 @@ public static class DefinitionSchema
                     ["severity"] = Choice("error", "warning"),
                     ["title"] = Text(256),
                     ["message"] = Text(2048),
-                    ["targets"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["maxItems"] = 16,
-                        ["uniqueItems"] = true, ["items"] = Pointer() }
+                    ["targets"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["minItems"] = 1,
+                        ["maxItems"] = 16,
+                        ["uniqueItems"] = true,
+                        ["items"] = Pointer()
+                    }
                 }, "id", "assert")
             }, "Data-only relationships checked after the active object has settled. Warning rules do not block preparation."),
-            ["propertyOrder"] = Describe(Strings(1025, 65536),
+            ["propertyOrder"] = Describe(Strings(maximum: 1025, length: 65536),
                 "Display order of object members; `*` places every unlisted member. Never changes canonical identity."),
             ["order"] = Describe(new JsonObject { ["type"] = "integer", ["minimum"] = -1000000, ["maximum"] = 1000000 },
                 "Display rank among sibling members without an explicit `propertyOrder`."),
@@ -468,7 +478,7 @@ public static class DefinitionSchema
                         ["url"] = Text(2048)
                     }, "title", "url")
                 },
-                ["searchTerms"] = Strings(16, 64, minimum: 0)
+                ["searchTerms"] = Strings(maximum: 16, length: 64, minimum: 0)
             }), "Operator instructions, public HTTPS links and search terms."),
             ["choices"] = Describe(new JsonObject
             {
@@ -598,8 +608,12 @@ public static class DefinitionSchema
                 required.Add("reference");
                 if (operation is "in" or "containsAny" or "containsAll")
                 {
-                    properties["values"] = new JsonObject { ["type"] = "array", ["minItems"] = 1,
-                        ["maxItems"] = operation == "in" ? 4096 : 256 };
+                    properties["values"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["minItems"] = 1,
+                        ["maxItems"] = operation == "in" ? 4096 : 256
+                    };
                     required.Add("values");
                 }
                 else if (operation is "equalsRef" or "notEqualsRef" or "ltRef" or "lteRef")
@@ -679,7 +693,7 @@ public static class DefinitionSchema
                                 ["priority"] = Choice("recommended", "available", "optional")
                             }, "targetOption", "title")
                         },
-                        ["artifactIds"] = Strings(64, 128)
+                        ["artifactIds"] = Strings(maximum: 64, length: 128)
                     }, "value", "title", "artifactIds")
                 }
             }, "pointer", "options"), "Public required enum whose value picks the prepared output set."),
@@ -716,7 +730,7 @@ public static class DefinitionSchema
                     ["id"] = Text(64),
                     ["title"] = Text(128),
                     ["description"] = Text(2048),
-                    ["sections"] = Strings(64, 64),
+                    ["sections"] = Strings(maximum: 64, length: 64),
                     ["detail"] = Choice("basic", "standard", "advanced"),
                     ["applicableWhen"] = Ref("predicate")
                 }, "id", "title", "sections")
@@ -774,5 +788,5 @@ public static class DefinitionSchema
         ["required"] = new JsonArray(required.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray())
     };
     internal static string Render(JsonObject schema) => schema.ToJsonString(new JsonSerializerOptions { WriteIndented = true })
-        .Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        .Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal) + "\n";
 }

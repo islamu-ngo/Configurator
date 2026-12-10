@@ -60,11 +60,11 @@ public sealed class DefinitionFieldInput : ObservableObject
         {
             DefinitionFieldState state = State;
             if (state.InputDiagnosticCode is not null)
-                yield return new(state.InputDiagnosticCode, Definition.Id);
+                yield return new(Code: state.InputDiagnosticCode, FieldId: Definition.Id);
             if (!state.HasInvalidPaths) yield break;
             foreach (string[] path in state.InvalidPaths)
                 if (state.InputDiagnosticCode is null || path.Length > 1)
-                    yield return new("input-type-invalid", Definition.Id, path.Skip(1).ToArray());
+                    yield return new(code: "input-type-invalid", fieldId: Definition.Id, path.Skip(1).ToArray());
         }
     }
 
@@ -80,7 +80,7 @@ public sealed class DefinitionFieldInput : ObservableObject
             bool valid = TryValue(value, out JsonElement? parsed);
             if (!_allowsValue(value, valid ? parsed : State.Value))
             {
-                if (!valid) SetDraftValidity([Definition.Id], false);
+                if (!valid) SetDraftValidity([Definition.Id], valid: false);
                 return true;
             }
             SetDraftValidity([Definition.Id], valid);
@@ -112,7 +112,7 @@ public sealed class DefinitionFieldInput : ObservableObject
                 if (recordOrigin) RecordOrigin([Definition.Id],
                     value is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
                 SetInputDiagnostic(null);
-                if (!SetProperty(ref State.Text, text, nameof(Text))) OnPropertyChanged(nameof(Text));
+                if (!SetProperty(ref State.Text, newValue: text, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
                 State.Touch();
             }
             return true;
@@ -132,7 +132,7 @@ public sealed class DefinitionFieldInput : ObservableObject
     internal void RetainValue(JsonElement value)
     {
         State.Value = value.Clone();
-        if (!SetProperty(ref State.Text, Display(value), nameof(Text))) OnPropertyChanged(nameof(Text));
+        if (!SetProperty(ref State.Text, newValue: Display(value), propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
     }
 
     internal IEnumerable<string[]> PrivateStatePaths()
@@ -153,7 +153,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         if (State.HasInvalidPaths) State.InvalidPaths.RemoveAll(path => clearDraft(path));
         if (State.HasOrigins) State.Origins.RemoveAll(origin => forgetOrigin(origin.Path));
         string text = value is { } retained ? Display(retained) : string.Empty;
-        if (!SetProperty(ref State.Text, text, nameof(Text))) OnPropertyChanged(nameof(Text));
+        if (!SetProperty(ref State.Text, newValue: text, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
         if (clearDraft([Definition.Id])) SetInputDiagnostic(null);
     }
 
@@ -169,7 +169,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         if (State.HasInvalidPaths) State.InvalidPaths.Clear();
         if (State.HasDraftTexts) State.DraftTexts.Clear();
         RecordOrigin([Definition.Id], DefinitionAnswerOrigin.Omitted);
-        if (!SetProperty(ref State.Text, string.Empty, nameof(Text))) OnPropertyChanged(nameof(Text));
+        if (!SetProperty(ref State.Text, newValue: string.Empty, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
         SetInputDiagnostic(null);
     }
 
@@ -199,7 +199,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         if (!State.HasInvalidPaths) return false;
         foreach (string[] existing in State.InvalidPaths)
         {
-            if (existing.Length == 1 && string.Equals(existing[0], Definition.Id, StringComparison.Ordinal))
+            if (existing.Length == 1 && string.Equals(a: existing[0], b: Definition.Id, StringComparison.Ordinal))
                 return true;
         }
         return false;
@@ -339,7 +339,7 @@ public sealed class DefinitionFieldInput : ObservableObject
                     return false;
                 }
             default:
-                return DefinitionScalarEditing.TryParse(Definition.Type, text, Definition.Constraints, out value);
+                return DefinitionScalarEditing.TryParse(@type: Definition.Type, text: text, Definition.Constraints, out value);
         }
     }
 

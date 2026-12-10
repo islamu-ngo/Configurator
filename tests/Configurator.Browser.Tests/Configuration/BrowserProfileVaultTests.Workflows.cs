@@ -414,7 +414,9 @@ public sealed partial class BrowserProfileVaultTests
         internal static byte[] Wrap(ReadOnlySpan<byte> payload) => JsonSerializer.SerializeToUtf8Bytes(new
         {
             @protected = Base64Url.EncodeToString("""{"enc":"A256GCM","typ":"cfgvault"}"""u8),
-            iv = "AAAAAAAAAAAAAAAA", ciphertext = Base64Url.EncodeToString(payload), tag = "AAAAAAAAAAAAAAAAAAAAAA",
+            iv = "AAAAAAAAAAAAAAAA",
+            ciphertext = Base64Url.EncodeToString(payload),
+            tag = "AAAAAAAAAAAAAAAAAAAAAA",
             header = new { alg = "PBES2-HS512+A256KW", p2c = 600000, p2s = "AAAAAAAAAAAAAAAA" },
             encrypted_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         });

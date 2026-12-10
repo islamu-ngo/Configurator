@@ -202,10 +202,10 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         : _form is null || _preparing ? WorkspaceStartupStage.Preparing
         : _preparationFailed ? WorkspaceStartupStage.PreparationFailed
         : WorkspaceStartupStage.BeforeEntry;
-    private bool HasWork(DefinitionFormModel form) => !_disposed && _ready && ReferenceEquals(form, _form) &&
+    private bool HasWork(DefinitionFormModel form) => !_disposed && _ready && ReferenceEquals(objA: form, objB: _form) &&
         (form.HasWorkspaceChanges || form.RequiresBrowserProfileComposition || _prepared.Count > 0 || _importPending || form.ImportComparison is not null
-            || _vaultController is { IsBusy: true } vault && ReferenceEquals(vault.Form, form)
-            || _developerPanel is { } developer && ReferenceEquals(developer.Form, form) && developer.HasWork);
+            || _vaultController is { IsBusy: true } vault && ReferenceEquals(objA: vault.Form, objB: form)
+            || _developerPanel is { } developer && ReferenceEquals(objA: developer.Form, objB: form) && developer.HasWork);
     private string PreparationReadiness
     {
         get
@@ -228,7 +228,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
 
     protected override void OnParametersSet()
     {
-        if (_disposed || ReferenceEquals(_pinned, Definition)) return;
+        if (_disposed || ReferenceEquals(objA: _pinned, objB: Definition)) return;
         RetireDeveloper();
         RetireProfileVault();
         UnregisterWorkspaceUtilityPanels();
@@ -258,7 +258,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         _ready = false;
         _preparing = false;
         _preparationFailed = false;
-        QueueStartup(InitialLocale, InitialEntry, begin: true);
+        QueueStartup(initialLocale: InitialLocale, initialEntry: InitialEntry, begin: true);
         _navigation ??= Services.GetService(typeof(BrowserNavigationState)) as BrowserNavigationState;
         StartupRequest startup = _startup!;
         _navigationLease = _navigation?.Register(this, Invalidate, DiscardAsync,
@@ -277,14 +277,14 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         string locale = initialLocale ?? localization.DefaultLocale;
         if (!localization.Locales.Contains(locale, StringComparer.Ordinal))
             throw new InvalidOperationException("locale-unsupported");
-        _startup = new(Definition, locale, localization.Direction(locale), initialEntry,
-            _viewGeneration, _generation, begin, _mountCancellation.Token);
+        _startup = new(Definition, Locale: locale, Direction: localization.Direction(locale), Entry: initialEntry,
+            View: _viewGeneration, Generation: _generation, begin, _mountCancellation.Token);
         _startupScheduled = false;
     }
 
     private bool IsCurrentStartup(StartupRequest startup) => !_disposed
-        && ReferenceEquals(startup, _startup) && ReferenceEquals(startup.Definition, _pinned)
-        && ReferenceEquals(startup.Definition, Definition) && startup.View == _viewGeneration
+        && ReferenceEquals(objA: startup, objB: _startup) && ReferenceEquals(objA: startup.Definition, objB: _pinned)
+        && ReferenceEquals(objA: startup.Definition, objB: Definition) && startup.View == _viewGeneration
         && startup.Generation == _generation && !startup.Cancellation.IsCancellationRequested;
 
     private void InitializeForm(StartupRequest startup)
@@ -331,8 +331,8 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
                 builder.AddAttribute(2, nameof(ConfigurationDiscovery.Navigate),
                     EventCallback.Factory.Create<DefinitionDiagnostic>(this, async diagnostic =>
                     {
-                        if (_disposed || !ReferenceEquals(form, _form) || lease != _search.Generation || inputRevision != form.InputRevision) return;
-                        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(form, _form)
+                        if (_disposed || !ReferenceEquals(objA: form, objB: _form) || lease != _search.Generation || inputRevision != form.InputRevision) return;
+                        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(objA: form, objB: _form)
                             || lease != _search.Generation || inputRevision != form.InputRevision) return;
                         _search.CompleteNavigation(this, lease);
                         await CorrectFieldAsync(diagnostic);
@@ -340,7 +340,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
                 builder.AddAttribute(3, nameof(ConfigurationDiscovery.CommandSelected),
                     EventCallback.Factory.Create<WorkspaceCommandDescriptor>(this, async command =>
                     {
-                        if (_disposed || !ReferenceEquals(form, _form) || lease != _search.Generation) return;
+                        if (_disposed || !ReferenceEquals(objA: form, objB: _form) || lease != _search.Generation) return;
                         _search.CompleteNavigation(this, lease);
                         await ExecuteCommandAsync(command);
                     }));
@@ -352,7 +352,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
 
     private DefinitionFormExperience SelectedExperience => _form!.DisplayExperiences.Single(item => item.Id == _form.SelectedExperienceId);
     private DefinitionOutputSelector? OutputSelector => _form?.Definition.Presentation?.OutputSelector;
-    private string UiText(string key) => BrowserStrings.Get(key, _form!.Locale);
+    private string UiText(string key) => BrowserStrings.Get(key: key, locale: _form!.Locale);
     private string UiFormat(string key, params object?[] arguments) =>
         string.Format(CultureInfo.GetCultureInfo(_form!.Locale), UiText(key), arguments);
     private void SetStatus(string key, params object?[] arguments)
@@ -463,10 +463,10 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         if (_disposed) return false;
         ConfigurationDeveloper? panel = _developerPanel;
         DefinitionFormModel? form = _form;
-        if (panel is null || !ReferenceEquals(panel.Form, form) || !panel.IsDirty) return true;
+        if (panel is null || !ReferenceEquals(objA: panel.Form, objB: form) || !panel.IsDirty) return true;
         bool resolved = await panel.ResolvePendingAsync();
-        return resolved && !_disposed && _ready && ReferenceEquals(form, _form)
-            && ReferenceEquals(panel, _developerPanel);
+        return resolved && !_disposed && _ready && ReferenceEquals(objA: form, objB: _form)
+            && ReferenceEquals(objA: panel, objB: _developerPanel);
     }
 
     private void RetireDeveloper()
@@ -492,7 +492,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     {
         if (_disposed || _form is null) return;
         DefinitionFormModel form = _form;
-        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(form, _form)) return;
+        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(objA: form, objB: _form)) return;
         RevealCorrections();
         if (form.ResolveNextActionableTarget(_selectedSection) is { } target)
         {
@@ -511,7 +511,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             || index < 0 || index >= selector.Options.Count) return;
         if (!await ReviewTransitionAsync(selector.Options[index].Value))
         {
-            if (ReferenceEquals(form, _form))
+            if (ReferenceEquals(objA: form, objB: _form))
             {
                 ++_outputChoiceKey;
                 if (view == _viewGeneration) RequestFocus(FocusTarget.Output);
@@ -694,7 +694,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         OpenWorkspaceUtilityAsync(WorkspaceUtilityKind.TrustPrivacy, FocusTarget.Consent);
     private void ImportComparisonChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !_ready || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !_ready || !ReferenceEquals(objA: sender, objB: _form)) return;
         if (_form!.ImportComparison is null)
         {
             _navigation?.RefreshWork(this, _navigationLease);
@@ -709,13 +709,13 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     {
         DefinitionFormModel form = _form!;
         await ConsentAsync(new ChangeEventArgs { Value = true });
-        if (!_disposed && ReferenceEquals(form, _form) && form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled)
+        if (!_disposed && ReferenceEquals(objA: form, objB: _form) && form.SessionPrivacy == DefinitionSessionPrivacy.BrowserSecretsEnabled)
             SelectWorkflowStage(WorkspaceStage.Configure);
     }
 
     private void InputChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _form)) return;
         RetireView();
         bool keepSettledCompactMounts = _activeWorkflowStage == WorkspaceStage.Configure &&
             LayoutMode == ConfigureLayoutMode.AllSections && !IsDocumentUtilityOpen && _configurePanel?.IsCompactSettled == true;
@@ -735,7 +735,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         _statusCode = "answers-changed";
         _search?.Refresh(this, _searchLease);
         if (!_suppressUndoToast && _form!.CanUndo && _lastToastRevision != _form.InputRevision &&
-            IsUndoToastAction(_form.LastUndoLabel, _form.Locale))
+            IsUndoToastAction(label: _form.LastUndoLabel, locale: _form.Locale))
         {
             _lastToastRevision = _form.InputRevision;
             ShowUndoSnackbar(_form, _form.LastUndoLabel!);
@@ -744,7 +744,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     }
     private void ViewChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _form)) return;
         if (_sectionLocale != _form!.Locale)
         {
             IndexSections();
@@ -753,7 +753,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         }
         _search?.Refresh(this, _searchLease);
         // Discovery owns its input events and rerenders its own query results.
-        if (!ReferenceEquals(_observedDiscoverySelection, _form!.DiscoverySelection))
+        if (!ReferenceEquals(objA: _observedDiscoverySelection, objB: _form!.DiscoverySelection))
         {
             _observedDiscoverySelection = _form.DiscoverySelection;
             if (_form.ConfigureLayoutMode == ConfigureLayoutMode.AllSections && _compactShowMatchesOnly)
@@ -777,7 +777,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         _mountCancellation = new CancellationTokenSource();
     }
     private bool IsCurrentView(DefinitionFormModel form, long generation) =>
-        !_disposed && ReferenceEquals(form, _form) && generation == _viewGeneration;
+        !_disposed && ReferenceEquals(objA: form, objB: _form) && generation == _viewGeneration;
     private void RetireView()
     {
         _transferReview = null;
@@ -794,8 +794,8 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         string lifetime = _workspaceLifetime;
         _consentAction = EventCallback.Factory.Create(this, async () =>
         {
-            if (_disposed || form is null || !ReferenceEquals(form, _form) ||
-                !string.Equals(lifetime, _workspaceLifetime, StringComparison.Ordinal) ||
+            if (_disposed || form is null || !ReferenceEquals(objA: form, objB: _form) ||
+                !string.Equals(a: lifetime, b: _workspaceLifetime, StringComparison.Ordinal) ||
                 _renderedConfigureForm is null || !IsCurrentView(_renderedConfigureForm, _renderedConfigureView))
                 return;
             await OpenWorkspaceUtilityAsync(WorkspaceUtilityKind.TrustPrivacy, FocusTarget.Consent);
@@ -862,7 +862,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     {
         if (_disposed || _form is null) return;
         DefinitionFormModel form = _form;
-        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(form, _form)) return;
+        if (!await ResolvePendingAsync() || _disposed || !ReferenceEquals(objA: form, objB: _form)) return;
         if (IsDocumentUtilityOpen)
             RetireAndCloseDocumentUtility();
         if (layout == ConfigureLayoutMode.AllSections)
@@ -890,25 +890,25 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     {
         if ((args.CtrlKey || args.MetaKey) && !args.AltKey)
         {
-            if (args.ShiftKey && string.Equals(args.Key, "K", StringComparison.OrdinalIgnoreCase))
+            if (args.ShiftKey && string.Equals(a: args.Key, b: "K", StringComparison.OrdinalIgnoreCase))
             {
                 WorkspaceNamingMode next = NamingMode == WorkspaceNamingMode.Technical
                     ? WorkspaceNamingMode.Humanized
                     : WorkspaceNamingMode.Technical;
                 return ChangeNamingModeAsync(next);
             }
-            if (!args.ShiftKey && string.Equals(args.Key, "k", StringComparison.OrdinalIgnoreCase))
+            if (!args.ShiftKey && string.Equals(a: args.Key, b: "k", StringComparison.OrdinalIgnoreCase))
             {
                 _search?.RequestOpen(this, _searchLease);
                 return Task.CompletedTask;
             }
-            if ((args.ShiftKey && string.Equals(args.Key, "z", StringComparison.OrdinalIgnoreCase))
-                || (!args.ShiftKey && string.Equals(args.Key, "y", StringComparison.OrdinalIgnoreCase)))
+            if ((args.ShiftKey && string.Equals(a: args.Key, b: "z", StringComparison.OrdinalIgnoreCase))
+                || (!args.ShiftKey && string.Equals(a: args.Key, b: "y", StringComparison.OrdinalIgnoreCase)))
             {
                 PerformRedo();
                 return Task.CompletedTask;
             }
-            if (!args.ShiftKey && string.Equals(args.Key, "z", StringComparison.OrdinalIgnoreCase))
+            if (!args.ShiftKey && string.Equals(a: args.Key, b: "z", StringComparison.OrdinalIgnoreCase))
             {
                 PerformUndo();
                 return Task.CompletedTask;
@@ -990,7 +990,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     private void OnFieldFocused(DefinitionPath path)
     {
         if (_disposed) return;
-        bool changed = !Equals(_inspectedPath, path);
+        bool changed = !Equals(objA: _inspectedPath, objB: path);
         _inspectedPath = path;
         if (IsInspectorUtilityOpen && changed)
             _ = InvokeAsync(StateHasChanged);
@@ -1021,12 +1021,12 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
     }
 
     private static bool IsUndoToastAction(string? label, string locale) => !string.IsNullOrEmpty(label) && (
-        string.Equals(label, PresentationStrings.Get("UndoActionOmit", locale), StringComparison.Ordinal) ||
-        string.Equals(label, PresentationStrings.Get("UndoActionReset", locale), StringComparison.Ordinal) ||
-        string.Equals(label, PresentationStrings.Get("UndoActionRemoveItem", locale), StringComparison.Ordinal) ||
-        string.Equals(label, PresentationStrings.Get("UndoActionChangeVariant", locale), StringComparison.Ordinal) ||
-        string.Equals(label, PresentationStrings.Get("UndoActionDocument", locale), StringComparison.Ordinal) ||
-        string.Equals(label, PresentationStrings.Get("UndoActionImport", locale), StringComparison.Ordinal));
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionOmit", locale: locale), StringComparison.Ordinal) ||
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionReset", locale: locale), StringComparison.Ordinal) ||
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionRemoveItem", locale: locale), StringComparison.Ordinal) ||
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionChangeVariant", locale: locale), StringComparison.Ordinal) ||
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionDocument", locale: locale), StringComparison.Ordinal) ||
+        string.Equals(a: label, b: PresentationStrings.Get(key: "UndoActionImport", locale: locale), StringComparison.Ordinal));
 
     private void ShowUndoSnackbar(DefinitionFormModel form, string label)
     {
@@ -1035,17 +1035,17 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         Snackbar.Add(builder =>
         {
             builder.OpenElement(0, "div");
-            builder.AddAttribute(1, "class", "workspace-undo-toast");
+            builder.AddAttribute(1, name: "class", value: "workspace-undo-toast");
             builder.OpenElement(2, "span");
             builder.AddContent(3, label);
             builder.CloseElement();
             builder.OpenElement(4, "button");
-            builder.AddAttribute(5, "type", "button");
-            builder.AddAttribute(6, "class", "button button--secondary");
-            builder.AddAttribute(7, "data-snackbar-undo", "");
+            builder.AddAttribute(5, name: "type", value: "button");
+            builder.AddAttribute(6, name: "class", value: "button button--secondary");
+            builder.AddAttribute(7, name: "data-snackbar-undo", value: "");
             builder.AddAttribute(8, "onclick", EventCallback.Factory.Create(this, () =>
             {
-                if (!_disposed && ReferenceEquals(form, _form))
+                if (!_disposed && ReferenceEquals(objA: form, objB: _form))
                     PerformUndo();
             }));
             builder.AddContent(9, undoText);
@@ -1217,7 +1217,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
             _ => null
         };
         if (target is not { } element || string.IsNullOrEmpty(element.Id)) return;
-        await element.FocusAsync(preventScroll: request.Target is FocusTarget.Consent or FocusTarget.Import or FocusTarget.Start);
+        await element.FocusAsync(request.Target is FocusTarget.Consent or FocusTarget.Import or FocusTarget.Start);
         if (!IsCurrentView(request.Form, request.Generation)) return;
     }
     public async Task BeginAsync()
@@ -1334,6 +1334,7 @@ public partial class ConfigurationEditor : IBrowserPendingChanges
         try { await Task.WhenAll(retirements); }
         catch (Exception)
         {
+            // Containment reason: Observe failed retirement tasks and report only a value-free warning for the still-live editor.
             // Cleanup is an external boundary: report failure without values
             // and never let a retired owner mutate current policy or bytes.
             if (!_disposed) await InvokeAsync(() =>

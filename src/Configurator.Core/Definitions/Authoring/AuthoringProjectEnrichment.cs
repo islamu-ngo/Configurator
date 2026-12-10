@@ -35,7 +35,7 @@ internal sealed partial class AuthoringProjectMerge
             _ => throw Invalid()
         };
         var imported = EnvSchemaReader.ImportFragment(source.Bytes.AsMemory(),
-            new(dialect, policy, EnvSchemaMetadata.Direct, opts.Pick, opts.Omit, DocumentOrdinal: source.Ordinal), budget, token);
+            new(dialect, policy, EnvSchemaMetadata.Direct, Pick: opts.Pick, Omit: opts.Omit, DocumentOrdinal: source.Ordinal), budget, token);
         _envLedger = checked(_envLedger + imported.LocatedTransformations.Count);
         if (_envLedger > 4096) throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded, _at);
         if (imported.Candidate is not { } candidate)
@@ -69,7 +69,7 @@ internal sealed partial class AuthoringProjectMerge
     }
 
     private DefinitionSourceSpan Span(EnvSchemaPosition p) =>
-        new(_ordinal, p.Line, p.Column, p.Line, Math.Max(p.Column + 1, p.EndColumn));
+        new(documentIndex: _ordinal, startLine: p.Line, startColumn: p.Column, endLine: p.Line, endColumn: Math.Max(val1: p.Column + 1, val2: p.EndColumn));
 
     private CompositionNode FromElement(JsonElement value, int depth)
     {
@@ -126,7 +126,7 @@ internal sealed partial class AuthoringProjectMerge
             {
                 parent = field;
                 field = Map(Get(Map(Get(parent, "properties")), segment));
-                floor = Math.Max(floor, Floor(field));
+                floor = Math.Max(val1: floor, val2: Floor(field));
             }
             if (field.SourceSpan?.DocumentIndex is not > 0) throw Invalid(delta);
             var patch = Map(delta);
@@ -157,7 +157,7 @@ internal sealed partial class AuthoringProjectMerge
                             Put(ext, key, v); // recipes are atomic; constrained existing recipes cannot be replaced
                             if (Get(extra, "sensitivity") is null) Mutable(ext)["sensitivity"] = String("secret");
                         }
-                        else if (key == "guidance") Disjoint(Child(ext, key), Map(v));
+                        else if (key == "guidance") Disjoint(target: Child(ext, key), source: Map(v));
                         else if (key == "tags")
                         {
                             var tags = Items(ext, key);

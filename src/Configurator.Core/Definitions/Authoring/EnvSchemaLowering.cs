@@ -32,7 +32,7 @@ internal static class EnvSchemaLowering
                     selector = s.Text[1..]; break;
                 default: Reject("env-schema-root-option", d.At); continue;
             }
-            work.Row("converted", "file-policy", d.At);
+            work.Row(classification: "converted", code: "file-policy", d.At);
         }
 
         var classified = new List<(EnvSchemaField Field, JsonObject Schema, JsonObject Binding, HashSet<string> Reads)>();
@@ -98,10 +98,10 @@ internal static class EnvSchemaLowering
                     case "type" when d.Argument is not null: type = d; break;
                     case "when" when d.Argument is not null: guard = d; break;
                     case "docs" or "tag" or "deprecated" or "example" or "placeholder": break;
-                    case "icon": work.Row("discarded", "asset-not-acquired", d.At); break;
+                    case "icon": work.Row(classification: "discarded", code: "asset-not-acquired", d.At); break;
                     case "proxy" or "cache" or "redact" or "encrypt" or "codegen"
                         when d.Argument is null:
-                        work.Row("advisory", "runtime-hint", d.At); break;
+                        work.Row(classification: "advisory", code: "runtime-hint", d.At); break;
                     case "import": Reject("env-schema-import", d.At); break;
                     case "plugin" or "shell" or "exec": Reject("env-schema-execution", d.At); break;
                     case "regex": Reject("env-schema-constraint", d.At); break;
@@ -123,15 +123,15 @@ internal static class EnvSchemaLowering
                         if (options.Unsupported == EnvSchemaUnsupportedPolicy.ManualSecret)
                         {
                             manual = true;
-                            work.Row("converted", "manual-application-value", item.At);
+                            work.Row(classification: "converted", code: "manual-application-value", item.At);
                         }
                         else Reject("env-schema-resolver", item.At);
                     }
                     else if (function is "randomHex" or "randomString" or "uuidv4" or "md5")
                     {
-                        generation = Generator(function, args);
+                        generation = Generator(function: function, args: args);
                         if (generation is null) Reject("env-schema-generator", item.At);
-                        else work.Row("converted", "local-generation", item.At);
+                        else work.Row(classification: "converted", code: "local-generation", item.At);
                     }
                     else if (item.Formula is { } formula)
                         derived = StaticExpression(formula);
@@ -168,7 +168,7 @@ internal static class EnvSchemaLowering
                 when = predicate is null ? null : StaticPredicate(predicate, selector);
                 if (when is null || isSensitive && ContainsTextLiteral(when))
                     Reject("env-schema-condition", guard.At);
-                else work.Row("converted", "condition", guard.At);
+                else work.Row(classification: "converted", code: "condition", guard.At);
             }
             if (derived is not null)
             {
@@ -177,7 +177,7 @@ internal static class EnvSchemaLowering
                     Reject("env-schema-expression", item.At);
                 binding = new() { ["derive"] = derived };
                 isRequired = false;
-                work.Row("converted", "derived-binding", item.At);
+                work.Row(classification: "converted", code: "derived-binding", item.At);
             }
             if (when is not null)
             {
@@ -186,14 +186,14 @@ internal static class EnvSchemaLowering
             }
             if (type is not null)
             {
-                bool valid = ApplyProjectedType(type.Argument!, node, ext, binding, out bool narrow);
+                bool valid = ApplyProjectedType(type.Argument!, schema: node, @extension: ext, binding: binding, out bool narrow);
                 if (!valid || isSensitive && (node.ContainsKey("enum") || ext.ContainsKey("startsWith")
                     || ext.ContainsKey("endsWith") || ext.ContainsKey("urlOptions")))
                     Reject("env-schema-constraint", type.At);
                 else
                 {
-                    work.Row("converted", "type-constraint", type.At);
-                    if (narrow) work.Row("advisory", "narrow-format", type.At);
+                    work.Row(classification: "converted", code: "type-constraint", type.At);
+                    if (narrow) work.Row(classification: "advisory", code: "narrow-format", type.At);
                 }
             }
             string valueType = node["type"]!.GetValue<string>();
@@ -211,18 +211,18 @@ internal static class EnvSchemaLowering
                 {
                     publicDefault = sourceDefault;
                     if (sourceDefault.Length != 0) ext["defaultText"] = sourceDefault;
-                    work.Row("retained", "descriptive-default", item.At);
+                    work.Row(classification: "retained", code: "descriptive-default", item.At);
                 }
-                else work.Row("discarded", "default-not-public", item.At);
+                else work.Row(classification: "discarded", code: "default-not-public", item.At);
             }
             if (item.Description is { Length: > 0 } description)
             {
                 if (isReviewedPublic && SafeText(description, 1024))
                 {
                     node["description"] = description;
-                    work.Row("retained", "description", item.At);
+                    work.Row(classification: "retained", code: "description", item.At);
                 }
-                else work.Row("discarded", "description-not-public", item.At);
+                else work.Row(classification: "discarded", code: "description-not-public", item.At);
             }
             JsonArray links = new(), tags = new(), examples = new();
             foreach (Directive d in item.Directives)
@@ -234,8 +234,8 @@ internal static class EnvSchemaLowering
                         node["deprecated"] = true;
                         if (isReviewedPublic && OneText(d.Argument, out string message) && SafeText(message, 2048))
                             ext["deprecationMessage"] = message;
-                        else if (d.Argument is not null) work.Row("discarded", "deprecation-text", d.At);
-                        work.Row("retained", "deprecation", d.At);
+                        else if (d.Argument is not null) work.Row(classification: "discarded", code: "deprecation-text", d.At);
+                        work.Row(classification: "retained", code: "deprecation", d.At);
                         break;
                     case "docs":
                         if (isReviewedPublic && links.Count < 4 &&
@@ -244,9 +244,9 @@ internal static class EnvSchemaLowering
                             SafeText(title.Text, 128) && SafeLink(url.Text))
                         {
                             links.Add(new JsonObject { ["title"] = title.Text, ["url"] = url.Text });
-                            work.Row("retained", "docs-link", d.At);
+                            work.Row(classification: "retained", code: "docs-link", d.At);
                         }
-                        else work.Row("discarded", "docs-link", d.At);
+                        else work.Row(classification: "discarded", code: "docs-link", d.At);
                         break;
                     case "tag":
                         if (d.Argument?.Members is { Count: > 0 } members)
@@ -257,18 +257,18 @@ internal static class EnvSchemaLowering
                                     tags.Add(atom.Text);
                                 else Reject("env-schema-tag", d.At);
                         else Reject("env-schema-tag", d.At);
-                        work.Row(isReviewedPublic ? "retained" : "discarded", "tag", d.At);
+                        work.Row(classification: isReviewedPublic ? "retained" : "discarded", code: "tag", d.At);
                         break;
                     case "placeholder":
                         if (isReviewedPublic && valueType != "boolean" && OneText(d.Argument, out string hint) && SafeText(hint, 256))
-                        { ext["placeholder"] = hint; work.Row("retained", "placeholder", d.At); }
-                        else work.Row("discarded", "placeholder", d.At);
+                        { ext["placeholder"] = hint; work.Row(classification: "retained", code: "placeholder", d.At); }
+                        else work.Row(classification: "discarded", code: "placeholder", d.At);
                         break;
                     case "example":
                         if (isReviewedPublic && examples.Count < 16 && OneText(d.Argument, out string example)
-                            && SafeText(example, 1024) && Example(valueType, example) is { } typed)
-                        { examples.Add(typed); work.Row("retained", "example", d.At); }
-                        else work.Row("discarded", "example", d.At);
+                            && SafeText(example, 1024) && Example(@type: valueType, text: example) is { } typed)
+                        { examples.Add(typed); work.Row(classification: "retained", code: "example", d.At); }
+                        else work.Row(classification: "discarded", code: "example", d.At);
                         break;
                 }
             }
@@ -286,12 +286,12 @@ internal static class EnvSchemaLowering
                 {
                     using var proof = JsonDocument.Parse(node.ToJsonString());
                     _ = DefinitionNodeReader.Read(proof.RootElement, new SortedSet<string>(StringComparer.Ordinal),
-                        true, false, proof.RootElement, [], work.Budget, 2);
+                        publicAncestors: true, secretAncestors: false, proof.RootElement, [], work.Budget, 2);
                 }
                 catch (DefinitionException) { Reject("env-schema-admission", type?.At ?? item.At); }
             }
-            work.Row("retained", "field", item.At);
-            classified.Add((new(item.Key, item.At, valueType, isRequired, isSensitive, internalField, manual,
+            work.Row(classification: "retained", code: "field", item.At);
+            classified.Add((new(item.Key, item.At, valueType, @required: isRequired, sensitive: isSensitive, internalField: internalField, requiresManualInput: manual,
                 literal, publicDefault, project || isReviewedPublic ? [.. tags.Select(t => t!.GetValue<string>())] : [],
                 derived is not null), node, binding, Reads(item)));
         }
@@ -319,7 +319,7 @@ internal static class EnvSchemaLowering
                     ["properties"] = proofProperties
                 }.ToJsonString());
                 var capabilities = new SortedSet<string>(StringComparer.Ordinal);
-                var compiled = DefinitionNodeReader.Read(proof.RootElement, capabilities, true, false,
+                var compiled = DefinitionNodeReader.Read(proof.RootElement, capabilities, publicAncestors: true, secretAncestors: false,
                     proof.RootElement, [], work.Budget, 1);
                 DefinitionAdmission.ValidateApplicability(compiled, capabilities);
                 foreach (var (field, _, intent, _) in classified)
@@ -335,7 +335,7 @@ internal static class EnvSchemaLowering
                     catch (DefinitionException) { Reject("env-schema-expression", field.Position); }
                 }
             }
-            catch (DefinitionException) { Reject("env-schema-condition", new(1, 1)); }
+            catch (DefinitionException) { Reject("env-schema-condition", new(Line: 1, Column: 1)); }
         }
 
         if (work.Errors.Count != 0) return work.Finish(null);
@@ -349,7 +349,7 @@ internal static class EnvSchemaLowering
             }
         var pick = Selection(options.Pick, keys, project);
         var omit = Selection(options.Omit, keys, project);
-        var bind = Selection(options.Bind, keys, false);
+        var bind = Selection(options.Bind, keys, allowTags: false);
         if (work.Errors.Count != 0) return work.Finish(null);
         var properties = new JsonObject();
         var must = new JsonArray();
@@ -361,7 +361,7 @@ internal static class EnvSchemaLowering
         {
             if (!Selected(field))
             {
-                work.Row("discarded", field.Internal ? "internal" : "selection", field.Position);
+                work.Row(classification: "discarded", code: field.Internal ? "internal" : "selection", field.Position);
                 continue;
             }
             if (reads.Any(read => !Selected(all[read].Field)))
@@ -387,16 +387,16 @@ internal static class EnvSchemaLowering
             {
                 using var proof = JsonDocument.Parse(configuration.ToJsonString());
                 _ = DefinitionNodeReader.Read(proof.RootElement, new SortedSet<string>(StringComparer.Ordinal),
-                    true, false, proof.RootElement, new HashSet<string>(StringComparer.Ordinal),
+                    publicAncestors: true, secretAncestors: false, proof.RootElement, new HashSet<string>(StringComparer.Ordinal),
                     work.Budget, 1);
             }
-            catch (DefinitionException) { Reject("env-schema-admission", new(1, 1)); }
+            catch (DefinitionException) { Reject("env-schema-admission", new(Line: 1, Column: 1)); }
         return work.Finish(new(configuration, fields.ToImmutable(), bindings, options));
 
         void Reject(string code, EnvSchemaPosition at)
         {
             work.Error(code, at);
-            work.Row("unsupported", code, at);
+            work.Row(classification: "unsupported", code: code, at);
         }
         HashSet<string>? Selection(IReadOnlyList<string>? selection, HashSet<string> declared, bool allowTags)
         {
@@ -406,12 +406,12 @@ internal static class EnvSchemaLowering
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string key in selection)
             {
-                if (!seen.Add(key)) Reject("env-schema-selection", new(1, 1));
+                if (!seen.Add(key)) Reject("env-schema-selection", new(Line: 1, Column: 1));
                 else if (allowTags && key == "*" && selection.Count == 1) result.UnionWith(declared);
                 else if (allowTags && key.StartsWith('#') && tagIndex.TryGetValue(key[1..], out var matches))
                     result.UnionWith(matches);
                 else if (declared.Contains(key)) result.Add(key);
-                else Reject("env-schema-selection", new(1, 1));
+                else Reject("env-schema-selection", new(Line: 1, Column: 1));
             }
             return result;
         }
@@ -507,7 +507,7 @@ internal static class EnvSchemaLowering
     }
 
     private static JsonValue? Scalar(Value v) => v.Form != '\0' ? null :
-        v.Quoted && SafeText(v.Text, 1024, true) ? JsonValue.Create(v.Text) :
+        v.Quoted && SafeText(v.Text, 1024, empty: true) ? JsonValue.Create(v.Text) :
         Flag(v, out bool b) ? JsonValue.Create(b) :
         Number(v, out decimal amount) ? JsonValue.Create(amount) : null;
 
@@ -523,7 +523,7 @@ internal static class EnvSchemaLowering
     private static bool ApplyProjectedType(Value type, JsonObject schema, JsonObject extension, JsonObject binding,
         out bool narrow)
     {
-        if (type.Text is not ("array" or "record")) return ApplyType(type, schema, extension, out narrow);
+        if (type.Text is not ("array" or "record")) return ApplyType(type, node: schema, ext: extension, out narrow);
         narrow = false;
         bool array = type.Text == "array";
         if (type.Quoted || type.Form != '(' || type.Members is not { Count: > 0 } args) return false;
@@ -548,7 +548,7 @@ internal static class EnvSchemaLowering
             encoding == "delimiter" && (!array || !DotenvCompoundValue.IsSeparator(separator))) return false;
         var nested = new JsonObject { ["type"] = "string" };
         var metadata = new JsonObject { ["sensitivity"] = extension["sensitivity"]!.DeepClone() };
-        if (!ApplyType(child, nested, metadata, out narrow)) return false;
+        if (!ApplyType(child, node: nested, ext: metadata, out narrow)) return false;
         if (metadata["sensitivity"]!.GetValue<string>() == "secret" &&
             (nested.ContainsKey("enum") || metadata.ContainsKey("startsWith") ||
                 metadata.ContainsKey("endsWith") || metadata.ContainsKey("urlOptions"))) return false;
@@ -601,7 +601,7 @@ internal static class EnvSchemaLowering
                 return args.Count == 0;
             case "enum":
                 if (args.Count == 0 || args.Any(a => a.Name is not null || a.Value.Form != '\0'
-                    || !SafeText(a.Value.Text, 1024, empty: true) || a.Value.Text.Contains('$'))) return false;
+                    || !SafeText(a.Value.Text, 1024, empty: true) || a.Value.Text.Contains('$', StringComparison.Ordinal))) return false;
                 if (args.Select(a => a.Value.Text).Distinct(StringComparer.Ordinal).Count() != args.Count) return false;
                 node["enum"] = new JsonArray(args.Select(a => (JsonNode?)JsonValue.Create(a.Value.Text)).ToArray());
                 return true;
@@ -650,12 +650,13 @@ internal static class EnvSchemaLowering
     }
     private static bool HasExecutableShape(Value? value, bool outermost = false) => value is not null &&
         ((!outermost && value.Form == '(' && value.Text.Length != 0) ||
-            (!value.Quoted && (value.Text.Contains('`') || value.Text.Contains('$'))) ||
+            (!value.Quoted && (value.Text.Contains('`', StringComparison.Ordinal) || value.Text.Contains('$', StringComparison.Ordinal))) ||
             value.Members?.Any(member => HasExecutableShape(member.Value)) == true);
     private static bool SafeText(string text, int limit, bool empty = false) => text.Length <= limit
         && (empty || !string.IsNullOrWhiteSpace(text)) && !text.Any(char.IsControl)
         && !text.Contains("${", StringComparison.Ordinal) && !text.Contains("{{", StringComparison.Ordinal)
-        && !text.Contains("}}", StringComparison.Ordinal) && !text.Contains('<') && !text.Contains('>');
+        && !text.Contains("}}", StringComparison.Ordinal) && !text.Contains('<', StringComparison.Ordinal)
+        && !text.Contains('>', StringComparison.Ordinal);
     private static bool SafeLink(string text) => SafeText(text, 2048) && !text.Any(char.IsWhiteSpace)
         && Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) && uri.Scheme == "https"
         && uri.Host.Length > 0 && uri.UserInfo.Length == 0 && uri.Query.Length == 0;
@@ -686,7 +687,7 @@ internal static class EnvSchemaLowering
     };
     private static bool Calls(string expression, out string function, out string args)
     {
-        int paren = expression.IndexOf('(');
+        int paren = expression.IndexOf('(', StringComparison.Ordinal);
         function = paren > 0 ? expression[..paren] : "";
         args = paren > 0 && expression.EndsWith(')') ? expression[(paren + 1)..^1].Trim() : "";
         return paren > 0 && expression.EndsWith(')') && function.All(char.IsAsciiLetterOrDigit);
@@ -694,7 +695,7 @@ internal static class EnvSchemaLowering
     private static bool SingleArgument(string args)
     {
         if (args.Length < 3 || args[0] is not ('\'' or '"') || args[^1] != args[0]) return false;
-        return args.AsSpan(1, args.Length - 2).IndexOfAny(args[0], '\\', '`') < 0
+        return args.AsSpan(start: 1, length: args.Length - 2).IndexOfAny(value0: args[0], value1: '\\', value2: '`') < 0
             && !args.Contains("${", StringComparison.Ordinal) && !args.Contains("$(", StringComparison.Ordinal);
     }
     private static JsonObject? Generator(string function, string args)

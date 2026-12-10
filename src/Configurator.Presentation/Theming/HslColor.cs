@@ -15,7 +15,7 @@ public readonly record struct HslColor
         H = h;
         S = s;
         L = l;
-        A = Math.Clamp(a, 0.0, 1.0);
+        A = Math.Clamp(value: a, min: 0.0, max: 1.0);
     }
 
     public static bool TryNormalizeHex(string? hex, out string normalized)
@@ -71,7 +71,7 @@ public readonly record struct HslColor
         double r = int.Parse(digits[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
         double g = int.Parse(digits[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
         double b = int.Parse(digits[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
-        color = FromRgb(r, g, b);
+        color = FromRgb(r: r, g: g, b: b);
         return true;
     }
 
@@ -79,22 +79,22 @@ public readonly record struct HslColor
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hex);
         if (!TryParseHex(hex, out HslColor color))
-            throw new ArgumentException("Value must be a valid 3-digit or 6-digit hexadecimal color.", nameof(hex));
+            throw new ArgumentException(message: "Value must be a valid 3-digit or 6-digit hexadecimal color.", paramName: nameof(hex));
         return color;
     }
 
     public static HslColor FromRgb(double r, double g, double b)
     {
-        r = Math.Clamp(r, 0.0, 1.0);
-        g = Math.Clamp(g, 0.0, 1.0);
-        b = Math.Clamp(b, 0.0, 1.0);
+        r = Math.Clamp(value: r, min: 0.0, max: 1.0);
+        g = Math.Clamp(value: g, min: 0.0, max: 1.0);
+        b = Math.Clamp(value: b, min: 0.0, max: 1.0);
 
-        double max = Math.Max(r, Math.Max(g, b));
-        double min = Math.Min(r, Math.Min(g, b));
+        double max = Math.Max(val1: r, val2: Math.Max(val1: g, val2: b));
+        double min = Math.Min(val1: r, val2: Math.Min(val1: g, val2: b));
         double l = (max + min) / 2.0;
 
         if (Math.Abs(max - min) < 1e-12)
-            return new HslColor(0.0, 0.0, l * 100.0);
+            return new HslColor(h: 0.0, s: 0.0, l: l * 100.0);
 
         double d = max - min;
         double s = l > 0.5 ? d / (2.0 - max - min) : d / (max + min);
@@ -108,19 +108,19 @@ public readonly record struct HslColor
             h = (r - g) / d + 4.0;
 
         h /= 6.0;
-        return new HslColor(h * 360.0, s * 100.0, l * 100.0);
+        return new HslColor(h: h * 360.0, s: s * 100.0, l: l * 100.0);
     }
 
     public static HslColor FromHsl(double h, double s, double l, double a = 1.0) =>
-        new((h % 360.0 + 360.0) % 360.0, Math.Clamp(s, 0.0, 100.0), Math.Clamp(l, 0.0, 100.0), a);
+        new(h: (h % 360.0 + 360.0) % 360.0, s: Math.Clamp(value: s, min: 0.0, max: 100.0), l: Math.Clamp(value: l, min: 0.0, max: 100.0), a: a);
 
-    public HslColor AdjustHue(double newH) => new((newH % 360.0 + 360.0) % 360.0, S, L, A);
+    public HslColor AdjustHue(double newH) => new(h: (newH % 360.0 + 360.0) % 360.0, s: S, l: L, a: A);
 
-    public HslColor AdjustLightness(double newL) => new(H, S, Math.Clamp(newL, 0.0, 100.0), A);
+    public HslColor AdjustLightness(double newL) => new(h: H, s: S, l: Math.Clamp(value: newL, min: 0.0, max: 100.0), a: A);
 
-    public HslColor AdjustSaturation(double newS) => new(H, Math.Clamp(newS, 0.0, 100.0), L, A);
+    public HslColor AdjustSaturation(double newS) => new(h: H, s: Math.Clamp(value: newS, min: 0.0, max: 100.0), l: L, a: A);
 
-    public HslColor WithAlpha(double alpha) => new(H, S, L, Math.Clamp(alpha, 0.0, 1.0));
+    public HslColor WithAlpha(double alpha) => new(h: H, s: S, l: L, a: Math.Clamp(value: alpha, min: 0.0, max: 1.0));
 
     public (double R, double G, double B) ToRgb()
     {
@@ -134,15 +134,15 @@ public readonly record struct HslColor
         double q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
         double p = 2.0 * l - q;
 
-        return (HueToRgb(p, q, h + 1.0 / 3.0), HueToRgb(p, q, h), HueToRgb(p, q, h - 1.0 / 3.0));
+        return (HueToRgb(p: p, q: q, t: h + 1.0 / 3.0), HueToRgb(p: p, q: q, t: h), HueToRgb(p: p, q: q, t: h - 1.0 / 3.0));
     }
 
     public string ToHex()
     {
         (double r, double g, double b) = ToRgb();
-        int red = Math.Clamp((int)Math.Round(r * 255.0), 0, 255);
-        int green = Math.Clamp((int)Math.Round(g * 255.0), 0, 255);
-        int blue = Math.Clamp((int)Math.Round(b * 255.0), 0, 255);
+        int red = Math.Clamp(value: (int)Math.Round(r * 255.0), min: 0, max: 255);
+        int green = Math.Clamp(value: (int)Math.Round(g * 255.0), min: 0, max: 255);
+        int blue = Math.Clamp(value: (int)Math.Round(b * 255.0), min: 0, max: 255);
         if (A < 1.0)
             return string.Create(CultureInfo.InvariantCulture, $"rgba({red},{green},{blue},{A:F2})");
 
@@ -166,13 +166,13 @@ public readonly record struct HslColor
     {
         double lumA = first.RelativeLuminance();
         double lumB = second.RelativeLuminance();
-        double lighter = Math.Max(lumA, lumB);
-        double darker = Math.Min(lumA, lumB);
+        double lighter = Math.Max(val1: lumA, val2: lumB);
+        double darker = Math.Min(val1: lumA, val2: lumB);
         return (lighter + 0.05) / (darker + 0.05);
     }
 
     public static double ContrastRatio(string hexA, string hexB) =>
-        ContrastRatio(FromHex(hexA), FromHex(hexB));
+        ContrastRatio(first: FromHex(hexA), second: FromHex(hexB));
 
     private static double HueToRgb(double p, double q, double t)
     {
@@ -185,7 +185,7 @@ public readonly record struct HslColor
     }
 
     private static double Linearize(double channel) =>
-        channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+        channel <= 0.04045 ? channel / 12.92 : Math.Pow(x: (channel + 0.055) / 1.055, y: 2.4);
 
     private static bool IsHexDigit(char value) =>
         value is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';

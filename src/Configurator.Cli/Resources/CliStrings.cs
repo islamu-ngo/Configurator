@@ -11,7 +11,7 @@ internal static class CliStrings
         Resources.GetString(key, culture) ?? throw new InvalidOperationException("cli-resource-missing");
 
     internal static string State(string token, CultureInfo culture) =>
-        Resources.GetString("State_" + token.Replace('-', '_'), culture) ?? token;
+        Resources.GetString("State_" + token.Replace(oldChar: '-', newChar: '_'), culture) ?? token;
 
     internal static string Format(string key, CultureInfo culture, params object[] values) =>
         string.Format(culture, Get(key, culture), values);

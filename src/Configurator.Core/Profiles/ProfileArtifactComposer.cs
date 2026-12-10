@@ -29,6 +29,7 @@ public static class ProfileArtifactComposer
         }
         catch
         {
+            // Containment reason: Dispose the composed artifact if no output wrapper has taken ownership before the failure propagates.
             if (output is null) result.Artifact?.Dispose();
             throw;
         }
@@ -77,10 +78,10 @@ public static class ProfileArtifactComposer
             }
             payload = input.CreateSealingPayload(newSnapshotId, cancellationToken);
             input.EnsureAlive();
-            encrypted = await codec.SealAsync(payload, materials, cancellationToken).ConfigureAwait(false);
+            encrypted = await codec.SealAsync(payload, materials, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             input.EnsureAlive();
-            var reference = new ProfileRecoveryReference(input.ProfileId, newSnapshotId,
+            var reference = new ProfileRecoveryReference(profileId: input.ProfileId, snapshotId: newSnapshotId,
                 ArtifactDigest.Compute(encrypted), deviceId, portableCount != 0);
             output = new ProfileSealedSnapshot(reference, encrypted);
             encrypted = null;
@@ -175,7 +176,7 @@ public sealed class ProfileArtifact : IDisposable
             copy = artifact.CopyBytes();
             cancellationToken.ThrowIfCancellationRequested();
             _input.EnsureAlive();
-            await sink(copy, cancellationToken).ConfigureAwait(false);
+            await sink(copy, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         finally
         {

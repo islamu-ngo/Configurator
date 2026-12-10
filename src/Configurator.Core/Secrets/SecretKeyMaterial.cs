@@ -38,7 +38,7 @@ public static partial class SecretKeyMaterial
         if (IsRsa(specification))
         {
             var generator = new RsaKeyPairGenerator();
-            generator.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(65537), random, specification.Constraints.KeySize, 100));
+            generator.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(65537), random, strength: specification.Constraints.KeySize, certainty: 100));
             pair = generator.GenerateKeyPair();
         }
         else
@@ -75,6 +75,7 @@ public static partial class SecretKeyMaterial
             InvalidOperationException or JsonException or AsnContentException or KeyNotFoundException or
             IOException or CryptoException or FormatException)
         {
+            // Containment reason: Collapse key parser failures into InvalidFormat without echoing encoded key material.
             return InvalidFormat;
         }
     }
@@ -125,12 +126,12 @@ public static partial class SecretKeyMaterial
                     writer.WriteStartArray("keys");
                 }
                 writer.WriteStartObject();
-                writer.WriteString("kty", IsRsa(specification) ? "RSA" : "EC");
-                writer.WriteString("alg", DefinitionSecretVocabulary.Token(specification.Algorithm!.Value));
+                writer.WriteString(propertyName: "kty", value: IsRsa(specification) ? "RSA" : "EC");
+                writer.WriteString(propertyName: "alg", value: DefinitionSecretVocabulary.Token(specification.Algorithm!.Value));
                 if (set)
                 {
-                    writer.WriteString("use", "sig");
-                    writer.WriteString("kid", Thumbprint(specification, pair.Public));
+                    writer.WriteString(propertyName: "use", value: "sig");
+                    writer.WriteString(propertyName: "kid", value: Thumbprint(specification, pair.Public));
                 }
                 if (pair.Private is RsaPrivateCrtKeyParameters rsa)
                 {
@@ -148,7 +149,7 @@ public static partial class SecretKeyMaterial
                     var key = (ECPrivateKeyParameters)pair.Private;
                     var point = ((ECPublicKeyParameters)pair.Public).Q.Normalize();
                     int width = CoordinateBytes(specification);
-                    writer.WriteString("crv", DefinitionSecretVocabulary.Token(CurveName(specification)));
+                    writer.WriteString(propertyName: "crv", value: DefinitionSecretVocabulary.Token(CurveName(specification)));
                     WriteInteger(writer, "x", point.AffineXCoord.ToBigInteger(), width);
                     WriteInteger(writer, "y", point.AffineYCoord.ToBigInteger(), width);
                     WriteInteger(writer, "d", key.D, width);
@@ -172,7 +173,7 @@ public static partial class SecretKeyMaterial
     private static void WriteInteger(Utf8JsonWriter writer, string name, BigInteger integer, int width = 0)
     {
         byte[] bytes = width == 0 ? BigIntegers.AsUnsignedByteArray(integer) : BigIntegers.AsUnsignedByteArray(width, integer);
-        try { writer.WriteString(name, Base64Url.EncodeToString(bytes)); }
+        try { writer.WriteString(propertyName: name, value: Base64Url.EncodeToString(bytes)); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
@@ -202,13 +203,13 @@ public static partial class SecretKeyMaterial
         if (IsRsa(specification))
         {
             if (key.GetProperty("kty").GetString() != "RSA" || names.Overlaps(["crv", "x", "y", "oth"])) return false;
-            return ValidateRsa(specification, ReadInteger(key, "n"), ReadInteger(key, "e"), ReadInteger(key, "d"),
-                ReadInteger(key, "p"), ReadInteger(key, "q"), ReadInteger(key, "dp"), ReadInteger(key, "dq"), ReadInteger(key, "qi"));
+            return ValidateRsa(specification, n: ReadInteger(key, "n"), e: ReadInteger(key, "e"), d: ReadInteger(key, "d"),
+                p: ReadInteger(key, "p"), q: ReadInteger(key, "q"), dp: ReadInteger(key, "dp"), dq: ReadInteger(key, "dq"), qi: ReadInteger(key, "qi"));
         }
         if (key.GetProperty("kty").GetString() != "EC" || key.GetProperty("crv").GetString() != DefinitionSecretVocabulary.Token(CurveName(specification))
             || names.Overlaps(["n", "e", "p", "q", "dp", "dq", "qi", "oth"])) return false;
         int width = CoordinateBytes(specification);
-        return ValidateEc(specification, ReadInteger(key, "d", width), ReadInteger(key, "x", width), ReadInteger(key, "y", width));
+        return ValidateEc(specification, d: ReadInteger(key, "d", width), x: ReadInteger(key, "x", width), y: ReadInteger(key, "y", width));
     }
 
     private static BigInteger ReadInteger(JsonElement root, string name, int width = 0)
@@ -259,7 +260,7 @@ public static partial class SecretKeyMaterial
                 BigInteger n = ReadDerInteger(key), e = ReadDerInteger(key), d = ReadDerInteger(key);
                 BigInteger p = ReadDerInteger(key), q = ReadDerInteger(key), dp = ReadDerInteger(key), dq = ReadDerInteger(key), qi = ReadDerInteger(key);
                 key.ThrowIfNotEmpty();
-                return ValidateRsa(specification, n, e, d, p, q, dp, dq, qi);
+                return ValidateRsa(specification, n: n, e: e, d: d, p: p, q: q, dp: dp, dq: dq, qi: qi);
             }
             if (key.ReadInteger() != 1) return false;
             byte[] scalar = key.ReadOctetString();
@@ -267,15 +268,15 @@ public static partial class SecretKeyMaterial
             {
                 if (scalar.Length != CoordinateBytes(specification)) return false;
                 var d = new BigInteger(1, scalar);
-                var curveTag = new Asn1Tag(TagClass.ContextSpecific, 0, true);
+                var curveTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
                 if (key.HasData && key.PeekTag().HasSameClassAndValue(curveTag))
                 {
                     AsnReader curve = key.ReadSequence(curveTag);
                     if (curve.ReadObjectIdentifier() != CurveOid(specification).Id) return false;
                     curve.ThrowIfNotEmpty();
                 }
-                if (!key.HasData) return ValidateEc(specification, d, null, null);
-                AsnReader publicKey = key.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 1, true));
+                if (!key.HasData) return ValidateEc(specification, d: d, x: null, y: null);
+                AsnReader publicKey = key.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true));
                 byte[] pointBytes = publicKey.ReadBitString(out int unusedBits);
                 try
                 {
@@ -283,7 +284,7 @@ public static partial class SecretKeyMaterial
                     key.ThrowIfNotEmpty();
                     int width = CoordinateBytes(specification);
                     if (unusedBits != 0 || pointBytes.Length != 1 + 2 * width || pointBytes[0] != 4) return false;
-                    return ValidateEc(specification, d, FromBytes(pointBytes.AsSpan(1, width)), FromBytes(pointBytes.AsSpan(1 + width, width)));
+                    return ValidateEc(specification, d: d, x: FromBytes(pointBytes.AsSpan(1, width)), y: FromBytes(pointBytes.AsSpan(start: 1 + width, length: width)));
                 }
                 finally { CryptographicOperations.ZeroMemory(pointBytes); }
             }
@@ -331,7 +332,7 @@ public static partial class SecretKeyMaterial
         X9ECParameters parameters = ECNamedCurveTable.GetByOid(CurveOid(specification));
         if (d.SignValue <= 0 || d.CompareTo(parameters.N) >= 0) return false;
         if (x is null || y is null) return true;
-        var supplied = parameters.Curve.ValidatePoint(x, y).Normalize();
+        var supplied = parameters.Curve.ValidatePoint(x: x, y: y).Normalize();
         return !supplied.IsInfinity && supplied.Equals(parameters.G.Multiply(d).Normalize());
     }
 
@@ -342,7 +343,7 @@ public static partial class SecretKeyMaterial
         public void AddSeedMaterial(long seed) { }
         public void AddSeedMaterial(ReadOnlySpan<byte> seed) { }
         public void NextBytes(byte[] bytes) => SecretGenerator.FillRandom(bytes);
-        public void NextBytes(byte[] bytes, int start, int len) => SecretGenerator.FillRandom(bytes.AsSpan(start, len));
+        public void NextBytes(byte[] bytes, int start, int len) => SecretGenerator.FillRandom(bytes.AsSpan(start: start, length: len));
         public void NextBytes(Span<byte> bytes) => SecretGenerator.FillRandom(bytes);
     }
 }

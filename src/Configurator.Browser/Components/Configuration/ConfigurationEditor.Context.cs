@@ -14,13 +14,13 @@ public partial class ConfigurationEditor
     private async Task ChangeRecipeAsync(ChangeEventArgs args)
     {
         if (args.Value is string recipe && _form?.ConfigurationContext?.ScopeId is { } scope)
-            await SelectContextAsync(recipe, scope);
+            await SelectContextAsync(recipe: recipe, scope: scope);
     }
 
     private async Task ChangeScopeAsync(ChangeEventArgs args)
     {
         if (args.Value is string scope && _form?.ConfigurationContext?.RecipeId is { } recipe)
-            await SelectContextAsync(recipe, scope);
+            await SelectContextAsync(recipe: recipe, scope: scope);
     }
 
     private async Task SelectContextAsync(string recipe, string scope)
@@ -29,9 +29,9 @@ public partial class ConfigurationEditor
         if (_disposed || !_ready || form is null) return;
         bool resolved = await ResolvePendingAsync();
         ++_contextChoiceKey;
-        if (_disposed || !_ready || !ReferenceEquals(form, _form)) return;
+        if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form)) return;
         if (!resolved) { RequestFocus(FocusTarget.Context); return; }
-        if (!form.SelectConfigurationContext(recipe, scope))
+        if (!form.SelectConfigurationContext(recipeId: recipe, scopeId: scope))
         {
             SetStatus("ContextSelectionRejectedStatus");
             _statusCode = "deployment-context-invalid";
@@ -93,7 +93,7 @@ public partial class ConfigurationEditor
         if (args.Value is not string id || _disposed || !_ready || form is null) return;
         bool resolved = await ResolvePendingAsync();
         ++_developerDestinationKey;
-        if (_disposed || !_ready || !ReferenceEquals(form, _form)) return;
+        if (_disposed || !_ready || !ReferenceEquals(objA: form, objB: _form)) return;
         RequestFocus(FocusTarget.DeveloperDestination);
         if (!resolved || !DeveloperArtifacts.Any(artifact => artifact.Id == id)) return;
         RetireDeveloper();

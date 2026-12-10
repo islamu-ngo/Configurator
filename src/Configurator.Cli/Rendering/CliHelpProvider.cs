@@ -24,18 +24,18 @@ internal sealed class CliHelpProvider : IHelpProvider
         CliHelpOption[] options = [];
         if (command is { IsBranch: false })
         {
-            CliCommandRegistry.TryResolve(commandPath[0], command.Name, out CliOperationDescriptor? descriptor);
+            CliCommandRegistry.TryResolve(family: commandPath[0], operation: command.Name, out CliOperationDescriptor? descriptor);
             options = chain.SelectMany(item => item.Parameters).OfType<ICommandOption>()
                 .Where(option => !option.IsHidden)
                 .SelectMany(option => option.LongNames.Select(name => new CliHelpOption("--" + name,
-                    option.ValueName is not null && !option.ValueIsOptional,
-                    descriptor?.Options.Any(item => item.Name == "--" + name && item.Repeatable) == true)))
-                .Append(new("--help", false, false))
+                    RequiresValue: option.ValueName is not null && !option.ValueIsOptional,
+                    Repeatable: descriptor?.Options.Any(item => item.Name == "--" + name && item.Repeatable) == true)))
+                .Append(new("--help", RequiresValue: false, Repeatable: false))
                 .DistinctBy(option => option.Name, StringComparer.Ordinal)
                 .OrderBy(option => option.Name, StringComparer.Ordinal).ToArray();
         }
         View = new(command is null ? "root" : command.IsBranch ? "branch" : "leaf",
-            Array.AsReadOnly(commandPath), Array.AsReadOnly(commands), Array.AsReadOnly(options));
+            CommandPath: Array.AsReadOnly(commandPath), Commands: Array.AsReadOnly(commands), Array.AsReadOnly(options));
         return [];
     }
 }

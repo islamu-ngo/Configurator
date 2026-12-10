@@ -79,8 +79,8 @@ public static class ProfileRecipientLifecycle
                 writer.WriteEndObject();
             }
             rewritten = buffer.WrittenSpan.ToArray();
-            encrypted = await codec.SealAsync(rewritten, materials, cancellationToken).ConfigureAwait(false);
-            var reference = new ProfileRecoveryReference(profile.ProfileId, snapshotId,
+            encrypted = await codec.SealAsync(rewritten, materials, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            var reference = new ProfileRecoveryReference(profileId: profile.ProfileId, snapshotId: snapshotId,
                 ArtifactDigest.Compute(encrypted), deviceId, portableCount != 0);
             cancellationToken.ThrowIfCancellationRequested();
             profile.EnsureAlive();

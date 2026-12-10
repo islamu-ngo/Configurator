@@ -20,7 +20,7 @@ public static class DefinitionSecretVocabulary
         "password-hash" => DefinitionSecretKind.PasswordHash,
         "digest" => DefinitionSecretKind.Digest,
         "connection-string" => DefinitionSecretKind.ConnectionString,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretKind value) => value switch
@@ -32,7 +32,7 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretKind.PasswordHash => "password-hash",
         DefinitionSecretKind.Digest => "digest",
         DefinitionSecretKind.ConnectionString => "connection-string",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretAcquisition ParseAcquisition(string token) => token switch
@@ -40,7 +40,7 @@ public static class DefinitionSecretVocabulary
         "local" => DefinitionSecretAcquisition.Local,
         "existing" => DefinitionSecretAcquisition.Existing,
         "issuer" => DefinitionSecretAcquisition.Issuer,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretAcquisition value) => value switch
@@ -48,7 +48,7 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretAcquisition.Local => "local",
         DefinitionSecretAcquisition.Existing => "existing",
         DefinitionSecretAcquisition.Issuer => "issuer",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretAlgorithm ParseAlgorithm(string token) => token switch
@@ -72,7 +72,7 @@ public static class DefinitionSecretVocabulary
         "SHA256" => DefinitionSecretAlgorithm.Sha256,
         "SHA384" => DefinitionSecretAlgorithm.Sha384,
         "SHA512" => DefinitionSecretAlgorithm.Sha512,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretAlgorithm value) => value switch
@@ -96,7 +96,7 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretAlgorithm.Sha256 => "SHA256",
         DefinitionSecretAlgorithm.Sha384 => "SHA384",
         DefinitionSecretAlgorithm.Sha512 => "SHA512",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretEncoding ParseEncoding(string token) => token switch
@@ -108,7 +108,7 @@ public static class DefinitionSecretVocabulary
         "pkcs8-pem" => DefinitionSecretEncoding.Pkcs8Pem,
         "jwk" => DefinitionSecretEncoding.Jwk,
         "jwks" => DefinitionSecretEncoding.Jwks,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretEncoding value) => value switch
@@ -120,35 +120,35 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretEncoding.Pkcs8Pem => "pkcs8-pem",
         DefinitionSecretEncoding.Jwk => "jwk",
         DefinitionSecretEncoding.Jwks => "jwks",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretInput ParseInput(string token) => token switch
     {
         "entered" => DefinitionSecretInput.Entered,
         "generated" => DefinitionSecretInput.Generated,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretInput value) => value switch
     {
         DefinitionSecretInput.Entered => "entered",
         DefinitionSecretInput.Generated => "generated",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretCharacterSet ParseCharacterSet(string token) => token switch
     {
         "unicode" => DefinitionSecretCharacterSet.Unicode,
         "ascii-printable" => DefinitionSecretCharacterSet.AsciiPrintable,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretCharacterSet value) => value switch
     {
         DefinitionSecretCharacterSet.Unicode => "unicode",
         DefinitionSecretCharacterSet.AsciiPrintable => "ascii-printable",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static DefinitionSecretCurve ParseCurve(string token) => token switch
@@ -156,7 +156,7 @@ public static class DefinitionSecretVocabulary
         "P-256" => DefinitionSecretCurve.P256,
         "P-384" => DefinitionSecretCurve.P384,
         "P-521" => DefinitionSecretCurve.P521,
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
     public static string Token(DefinitionSecretCurve value) => value switch
@@ -164,7 +164,7 @@ public static class DefinitionSecretVocabulary
         DefinitionSecretCurve.P256 => "P-256",
         DefinitionSecretCurve.P384 => "P-384",
         DefinitionSecretCurve.P521 => "P-521",
-        _ => throw new DefinitionException("secret-policy-invalid"),
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.SecretPolicyInvalid),
     };
 
 }

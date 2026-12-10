@@ -14,7 +14,7 @@ internal static class CliCatalogueEnvironmentHandlers
             ? definition.Preparation.Fields.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray()
             : definition.Preparation.Fields.Where(item => item.Id == command.Key).ToArray();
         if (command.Operation != "list" && fields.Length == 0)
-            return CliResults.Failure(CliExitCode.Validation, "catalogue-key-unknown", "/key");
+            return CliResults.Failure(CliExitCode.Validation, code: "catalogue-key-unknown", path: "/key");
 
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -24,11 +24,11 @@ internal static class CliCatalogueEnvironmentHandlers
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 writer.WriteStartObject();
-                writer.WriteString("id", field.Id);
-                writer.WriteString("type", field.Type);
-                writer.WriteString("sensitivity", CliResults.Lower(field.Sensitivity));
+                writer.WriteString(propertyName: "id", value: field.Id);
+                writer.WriteString(propertyName: "type", value: field.Type);
+                writer.WriteString(propertyName: "sensitivity", value: CliResults.Lower(field.Sensitivity));
                 writer.WriteBoolean("required", field.Required);
-                writer.WriteString("disclosure", CliResults.Lower(field.Disclosure));
+                writer.WriteString(propertyName: "disclosure", value: CliResults.Lower(field.Disclosure));
                 if (command.Operation == "describe")
                 {
                     using JsonDocument constraints = JsonDocument.Parse(field.Constraints.GetRawText());
@@ -45,8 +45,8 @@ internal static class CliCatalogueEnvironmentHandlers
             if (command.Operation == "list") writer.WriteEndArray();
         }
         byte[] bytes = stream.ToArray();
-        CliCommandResult result = CliResults.Success([CliResults.Artifact("catalogue", "application/json", bytes, "public",
-            CliResults.PathIntent(command.Output), command.DryRun ? "planned" : "not-attempted")]);
+        CliCommandResult result = CliResults.Success([CliResults.Artifact(kind: "catalogue", mediaType: "application/json", bytes, sensitivity: "public",
+            pathIntent: CliResults.PathIntent(command.Output), writeStatus: command.DryRun ? "planned" : "not-attempted")]);
         if (command.DryRun) return result;
         ledger.Plan(invocation, command, result);
         cancellationToken.ThrowIfCancellationRequested();

@@ -34,7 +34,7 @@ public sealed record WorkspaceNavigationProjection(
         IReadOnlyDictionary<string, SectionStatusProjection> statuses,
         string? currentSectionId)
     {
-        bool isWizard = string.Equals(experience.Navigation, "wizard", StringComparison.OrdinalIgnoreCase);
+        bool isWizard = string.Equals(a: experience.Navigation, b: "wizard", StringComparison.OrdinalIgnoreCase);
         var activeSteps = orderedSections
             .Select(section => statuses[section.Id])
             .Where(status => status.ConfigurationStatus != SectionConfigurationStatus.OutsideSelectedScope)
@@ -46,7 +46,7 @@ public sealed record WorkspaceNavigationProjection(
         if (activeSteps.Length > 0)
         {
             if (currentSectionId is not null)
-                stepIndex = Array.FindIndex(activeSteps, step => string.Equals(step.SectionId, currentSectionId, StringComparison.Ordinal));
+                stepIndex = Array.FindIndex(activeSteps, step => string.Equals(a: step.SectionId, b: currentSectionId, StringComparison.Ordinal));
             if (stepIndex < 0) stepIndex = 0;
         }
 
@@ -68,17 +68,17 @@ public sealed record WorkspaceNavigationProjection(
         return new WorkspaceNavigationProjection(
             isWizard,
             resolvedCurrentId,
-            stepIndex,
-            activeSteps.Length,
-            canNext,
-            canBack,
-            nextId,
-            nextTitle,
-            prevId,
-            prevTitle,
-            nextRequired,
-            nextError,
-            nextUnvisited,
+            WizardStepIndex: stepIndex,
+            WizardStepCount: activeSteps.Length,
+            CanAdvanceWizardStep: canNext,
+            CanMoveBackWizardStep: canBack,
+            NextStepSectionId: nextId,
+            NextStepTitle: nextTitle,
+            PreviousStepSectionId: prevId,
+            PreviousStepTitle: prevTitle,
+            NextRequiredSectionId: nextRequired,
+            NextErrorSectionId: nextError,
+            NextUnvisitedSectionId: nextUnvisited,
             Array.AsReadOnly(activeSteps));
     }
 

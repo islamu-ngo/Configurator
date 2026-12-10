@@ -122,8 +122,8 @@ public sealed class DefinitionSourceMap
                 if (!Add(memberPath, child)) continue;
                 if (name is "properties" or "$defs" && child is CompositionMap children)
                     foreach ((string declaredName, CompositionNode schema) in children.Entries)
-                        Schema(memberPath + "/" + declaredName.Replace("~", "~0", StringComparison.Ordinal)
-                            .Replace("/", "~1", StringComparison.Ordinal), schema);
+                        Schema(memberPath + "/" + declaredName.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal)
+                            .Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal), schema);
                 else if (name is "items" or "additionalProperties" or "if" or "then" or "else")
                     Schema(memberPath, child);
                 else if (name == "oneOf" && child is CompositionSequence variants)

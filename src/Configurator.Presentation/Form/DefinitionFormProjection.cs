@@ -93,7 +93,7 @@ public sealed class DefinitionEditorPresentation
         Widget = widget;
         Rows = rows;
         Syntax = syntax;
-        BooleanLabels = booleanLabels ?? new DefinitionBooleanLabels("Yes", "No");
+        BooleanLabels = booleanLabels ?? new DefinitionBooleanLabels(TrueLabel: "Yes", FalseLabel: "No");
         ItemTitlePointer = itemTitlePointer;
         UniqueBy = uniqueBy ?? Array.Empty<DefinitionPath>();
         OrderedPropertyNames = orderedPropertyNames ?? schema.OrderedPropertyNames;
@@ -139,10 +139,10 @@ public sealed class DefinitionEditorPresentation
         bool technical = NamingMode == WorkspaceNamingMode.Technical;
         return Array.AsReadOnly(new DefinitionChoicePresentation[]
         {
-            new(JsonSerializer.SerializeToElement(false), technical ? "false" : BooleanLabels.FalseLabel, null,
-                BooleanLabels.FalseLabel, "false", hasCopyableWireToken: HasCopyableWireToken),
-            new(JsonSerializer.SerializeToElement(true), technical ? "true" : BooleanLabels.TrueLabel, null,
-                BooleanLabels.TrueLabel, "true", hasCopyableWireToken: HasCopyableWireToken)
+            new(JsonSerializer.SerializeToElement(value: false), label: technical ? "false" : BooleanLabels.FalseLabel, explanation: null,
+                displayLabel: BooleanLabels.FalseLabel, wireToken: "false", hasCopyableWireToken: HasCopyableWireToken),
+            new(JsonSerializer.SerializeToElement(value: true), label: technical ? "true" : BooleanLabels.TrueLabel, explanation: null,
+                displayLabel: BooleanLabels.TrueLabel, wireToken: "true", hasCopyableWireToken: HasCopyableWireToken)
         });
     }
 }
@@ -361,11 +361,11 @@ public sealed class DefinitionFormProjection
         for (int s = 0; s < Sections.Count; s++)
         {
             DefinitionFormSection section = Sections[s];
-            if (!string.Equals(section.Id, sectionId, StringComparison.Ordinal)) continue;
+            if (!string.Equals(a: section.Id, b: sectionId, StringComparison.Ordinal)) continue;
             for (int g = 0; g < section.Groups.Count; g++)
             {
                 DefinitionFormSectionGroup group = section.Groups[g];
-                if (!string.Equals(group.Id, groupId, StringComparison.Ordinal)) continue;
+                if (!string.Equals(a: group.Id, b: groupId, StringComparison.Ordinal)) continue;
                 bool targetExpanded = group.HasBlockingIssue || expanded;
                 if (group.IsExpanded == targetExpanded) return this;
                 var nextGroups = new DefinitionFormSectionGroup[section.Groups.Count];
@@ -376,9 +376,9 @@ public sealed class DefinitionFormProjection
                 {
                     nextSections[k] = k == s
                         ? new DefinitionFormSection(
-                            section.Id,
-                            section.Title,
-                            section.Description,
+                            id: section.Id,
+                            title: section.Title,
+                            description: section.Description,
                             section.Fields,
                             section.Disclosure,
                             section.Pointers,
@@ -425,7 +425,7 @@ public sealed class DefinitionFormProjection
         if (facts.Validation.ConfigurationContext is not null && form.Definition.Deployment is not null)
         {
             baseSections = Array.AsReadOnly(baseSections.Select(section => new DefinitionFormSection(
-                section.Id, section.Title, section.Description,
+                id: section.Id, title: section.Title, description: section.Description,
                 section.Fields.Where(fieldId => !form.IsConfigurationSelectorRoot(fieldId, facts.Validation)),
                 section.Disclosure, section.Pointers, section.Groups, section.IsApplicable))
                 .Where(section => section.Fields.Count > 0 || section.Pointers.Count > 0).ToArray());
@@ -478,16 +478,16 @@ public sealed class DefinitionFormProjection
         }
 
         var progressSummary = new WorkspaceProgressSummary(
-            facts.Progress.Ready,
-            facts.Progress.Required,
-            facts.Progress.Missing,
-            facts.Progress.Invalid,
-            facts.Progress.Deferred,
-            activeSections,
-            openedSections,
-            reviewedSections,
-            facts.OptionalInvalidCount,
-            facts.OptionalMissingCount);
+            ReadyRequired: facts.Progress.Ready,
+            TotalRequired: facts.Progress.Required,
+            MissingRequired: facts.Progress.Missing,
+            InvalidCount: facts.Progress.Invalid,
+            DeferredSecretCount: facts.Progress.Deferred,
+            ActiveSections: activeSections,
+            OpenedSections: openedSections,
+            ReviewedSections: reviewedSections,
+            OptionalInvalidCount: facts.OptionalInvalidCount,
+            OptionalMissing: facts.OptionalMissingCount);
 
         DefinitionFormExperience activeExperience = form.Experiences.Single(item => item.Id == form.SelectedExperienceId);
         WorkspaceNavigationProjection navigation = WorkspaceNavigationProjection.Create(
@@ -511,8 +511,8 @@ public sealed class DefinitionFormProjection
         return new DefinitionFormProjection(
             facts.Progress,
             form.CurrentDiscovery,
-            form.OrderedEntries,
-            form.CurrentRelevantEntries,
+            entries: form.OrderedEntries,
+            relevantEntries: form.CurrentRelevantEntries,
             Array.AsReadOnly(enrichedSections),
             visibleFields,
             facts.SectionProgress,
@@ -588,12 +588,12 @@ public sealed class DefinitionFormProjection
 
         string[] artifactFileNames = eligibleArtifacts.Select(artifact => artifact.FileName).ToArray();
         return new WorkspaceContextProjection(
-            recipeId,
-            recipeTitle,
-            scopeId,
-            scopeTitle,
-            Array.AsReadOnly(componentTitles.ToArray()),
-            Array.AsReadOnly(artifactFileNames));
+            RecipeId: recipeId,
+            RecipeTitle: recipeTitle,
+            ScopeId: scopeId,
+            ScopeTitle: scopeTitle,
+            ComponentTitles: Array.AsReadOnly(componentTitles.ToArray()),
+            ArtifactFileNames: Array.AsReadOnly(artifactFileNames));
     }
 
     private static DefinitionFormSection EnrichSection(
@@ -612,7 +612,7 @@ public sealed class DefinitionFormProjection
         {
             DefinitionSectionGroup? authoredGroup = authored?.Groups.FirstOrDefault(g => g.Id == group.Id);
             bool groupApplicable = authoredGroup?.IsApplicable(facts.Validation) ?? group.IsApplicable;
-            DefinitionPath[] groupPaths = form.GetGroupPointerPaths(section.Id, group.Id);
+            DefinitionPath[] groupPaths = form.GetGroupPointerPaths(sectionId: section.Id, groupId: group.Id);
             bool hasBlocking = false;
             foreach (DefinitionPath prefix in groupPaths)
             {
@@ -633,7 +633,7 @@ public sealed class DefinitionFormProjection
                     }
                 }
             }
-            bool? userExpanded = form.TryGetGroupExpansion(section.Id, group.Id);
+            bool? userExpanded = form.TryGetGroupExpansion(sectionId: section.Id, groupId: group.Id);
             bool isExpanded = hasBlocking || (userExpanded ?? !group.InitiallyCollapsed);
             enrichedGroups.Add(group with
             {
@@ -644,9 +644,9 @@ public sealed class DefinitionFormProjection
         }
 
         return new DefinitionFormSection(
-            section.Id,
-            section.Title,
-            section.Description,
+            id: section.Id,
+            title: section.Title,
+            description: section.Description,
             section.Fields,
             section.Disclosure,
             section.Pointers,
@@ -659,7 +659,7 @@ public sealed class DefinitionFormProjection
         DefinitionFormFacts facts,
         DefinitionFormSection section)
     {
-        DefinitionFormProgress progress = facts.SectionProgress.GetValueOrDefault(section.Id) ?? new(0, 0, 0, 0, 0);
+        DefinitionFormProgress progress = facts.SectionProgress.GetValueOrDefault(section.Id) ?? new(Ready: 0, Required: 0, Missing: 0, Invalid: 0, Deferred: 0);
         DefinitionSection? authored = form.FindAuthoredSection(section.Id);
         bool? applicability = authored?.EvaluateApplicability(facts.Validation);
         bool isApplicable = applicability ?? true;
@@ -701,7 +701,7 @@ public sealed class DefinitionFormProjection
                 foreach (DefinitionPath path in activePaths)
                 {
                     bool visible = continuous
-                        ? form.IsContinuousActivePathVisibleLocked(path, section.Id, isApplicable, sectionCollapsed)
+                        ? form.IsContinuousActivePathVisibleLocked(path, section.Id, sectionApplicable: isApplicable, sectionCollapsed: sectionCollapsed)
                         : form.IsEditorVisible(path);
                     if (visible) continue;
                     string? label = form.GetEditorPresentation(path)?.DisplayLabel ?? (path.Segments.Count > 0 ? path.Segments[^1] : null);
@@ -717,7 +717,7 @@ public sealed class DefinitionFormProjection
         }
         else
         {
-            hiddenCandidates.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.PathKey, b.PathKey));
+            hiddenCandidates.Sort(static (a, b) => StringComparer.Ordinal.Compare(x: a.PathKey, y: b.PathKey));
             var distinctTitles = new List<string>(hiddenCandidates.Count);
             foreach (var (_, label) in hiddenCandidates)
                 if (!distinctTitles.Contains(label, StringComparer.Ordinal))
@@ -726,17 +726,18 @@ public sealed class DefinitionFormProjection
         }
 
         return new SectionStatusProjection(
-            section.Id,
-            section.Title,
+            SectionId: section.Id,
+            Title: section.Title,
             progress,
             status,
             coverage,
-            hasNewlyRelevant,
-            isApplicable,
+            HasNewlyRelevantSettings: hasNewlyRelevant,
+            IsApplicable: isApplicable,
             hiddenTitles.Count,
             hiddenTitles,
-            activeCount,
-            suppliedOptional) { Constraints = form.LocalizeConstraints(facts.SectionConstraints(section.Id)) };
+            ActiveFieldCount: activeCount,
+            SuppliedOptionalCount: suppliedOptional)
+        { Constraints = form.LocalizeConstraints(facts.SectionConstraints(section.Id)) };
     }
 
     private static bool SectionHasUnresolvedApplicability(
@@ -755,7 +756,7 @@ public sealed class DefinitionFormProjection
             bool match = true;
             for (int index = 0; index < prefix.Segments.Count; index++)
             {
-                if (!string.Equals(path.Segments[index], prefix.Segments[index], StringComparison.Ordinal))
+                if (!string.Equals(a: path.Segments[index], b: prefix.Segments[index], StringComparison.Ordinal))
                 {
                     match = false;
                     break;

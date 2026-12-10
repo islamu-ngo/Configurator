@@ -1,7 +1,7 @@
 namespace Configurator.Browser.Tests.Profiles;
 
-using System.Security.Cryptography;
 using System.Buffers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Configurator.Browser.Profiles;
@@ -230,7 +230,9 @@ public sealed class ProfileWorkerClientTests
         await Assert.That(opened.Reply.PublicValues).IsNull();
         await Assert.That(async () => await worker.ExecuteAsync(request with
         {
-            RequestId = 2, Operation = "plan", ProfileReference = opened.Reply.ProfileReference
+            RequestId = 2,
+            Operation = "plan",
+            ProfileReference = opened.Reply.ProfileReference
         }, input)).Throws<ProfileException>();
     }
 
@@ -300,13 +302,17 @@ public sealed class ProfileWorkerClientTests
         await Assert.That(opened.Output.Length).IsEqualTo(0);
         using ProfileWorkerResult adopted = await worker.ExecuteAsync(request with
         {
-            RequestId = 2, Operation = "adopt", ProfileReference = opened.Reply.ProfileReference
+            RequestId = 2,
+            Operation = "adopt",
+            ProfileReference = opened.Reply.ProfileReference
         }, input);
         using var compose = new ProfileWorkerInput(definition: definition.CanonicalBytes,
             answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"new"},"omitted":[]}"""u8.ToArray());
         using ProfileWorkerResult download = await worker.ExecuteAsync(request with
         {
-            RequestId = 3, Operation = "download", ProfileReference = opened.Reply.ProfileReference,
+            RequestId = 3,
+            Operation = "download",
+            ProfileReference = opened.Reply.ProfileReference,
             ArtifactId = definition.Preparation.Artifacts[0].Id
         }, compose);
         await Assert.That(Encoding.UTF8.GetString(download.Output.Span))
@@ -328,11 +334,15 @@ public sealed class ProfileWorkerClientTests
         using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
         using ProfileWorkerResult adopted = await worker.ExecuteAsync(request with
         {
-            RequestId = 2, Operation = "adopt", ProfileReference = opened.Reply.ProfileReference
+            RequestId = 2,
+            Operation = "adopt",
+            ProfileReference = opened.Reply.ProfileReference
         }, input);
         await Assert.That(async () => await worker.ExecuteAsync(request with
         {
-            RequestId = 3, Operation = "inspect", ProfileReference = opened.Reply.ProfileReference
+            RequestId = 3,
+            Operation = "inspect",
+            ProfileReference = opened.Reply.ProfileReference
         }, input)).Throws<ProfileException>();
     }
 
@@ -352,7 +362,9 @@ public sealed class ProfileWorkerClientTests
         await Assert.That(adopted.Reply.RetainedPaths).IsEquivalentTo(["/token"]);
         using ProfileWorkerResult retired = await worker.ExecuteAsync(request with
         {
-            RequestId = 3, Operation = "retire-field", ExcludedPaths = ["/token"]
+            RequestId = 3,
+            Operation = "retire-field",
+            ExcludedPaths = ["/token"]
         }, input);
         await Assert.That(retired.Reply.Status).IsEqualTo("ok");
         await Assert.That(retired.Reply.RetainedPaths).IsEmpty();
@@ -362,7 +374,9 @@ public sealed class ProfileWorkerClientTests
             answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"new"},"omitted":[]}"""u8.ToArray());
         using ProfileWorkerResult refused = await worker.ExecuteAsync(request with
         {
-            RequestId = 4, Operation = "download", ArtifactId = definition.Preparation.Artifacts[0].Id
+            RequestId = 4,
+            Operation = "download",
+            ArtifactId = definition.Preparation.Artifacts[0].Id
         }, compose);
         await Assert.That(refused.Reply.Status).IsEqualTo("not-ready");
         await Assert.That(refused.Output.Length).IsEqualTo(0);
@@ -380,7 +394,9 @@ public sealed class ProfileWorkerClientTests
         using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
         await Assert.That(async () => await worker.ExecuteAsync(request with
         {
-            RequestId = 2, Operation = "plan", ProfileReference = opened.Reply.ProfileReference,
+            RequestId = 2,
+            Operation = "plan",
+            ProfileReference = opened.Reply.ProfileReference,
             Authority = request.Authority with { ConsentEpoch = 2 }
         }, input)).Throws<ProfileException>();
     }
@@ -393,7 +409,9 @@ public sealed class ProfileWorkerClientTests
     private static byte[] Shape() => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
     {
         @protected = Convert.ToBase64String("""{"enc":"A256GCM","typ":"cfgvault"}"""u8).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
-        iv = "AAAAAAAAAAAAAAAA", ciphertext = "AA", tag = "AAAAAAAAAAAAAAAAAAAAAA",
+        iv = "AAAAAAAAAAAAAAAA",
+        ciphertext = "AA",
+        tag = "AAAAAAAAAAAAAAAAAAAAAA",
         header = new { alg = "PBES2-HS512+A256KW", p2c = 600000, p2s = "AAAAAAAAAAAAAAAA" },
         encrypted_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }));
@@ -404,8 +422,10 @@ public sealed class ProfileWorkerClientTests
         JsonElement source = flat.RootElement;
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            @protected = source.GetProperty("protected"), iv = source.GetProperty("iv"),
-            ciphertext = source.GetProperty("ciphertext"), tag = source.GetProperty("tag"),
+            @protected = source.GetProperty("protected"),
+            iv = source.GetProperty("iv"),
+            ciphertext = source.GetProperty("ciphertext"),
+            tag = source.GetProperty("tag"),
             recipients = new[]
             {
                 new { header = source.GetProperty("header"), encrypted_key = source.GetProperty("encrypted_key") },
@@ -559,7 +579,8 @@ public sealed class ProfileWorkerClientTests
             string reply = JsonSerializer.Serialize(new ProfileWorkerReply(request.Authority, request.RequestId,
                 Succeed || OutputKind is not null ? "ok" : "invalid")
             {
-                ProfileReference = Guid.Parse("00cb46cd-e3c0-401b-919b-0c9d31414be9"), OutputKind = OutputKind
+                ProfileReference = Guid.Parse("00cb46cd-e3c0-401b-919b-0c9d31414be9"),
+                OutputKind = OutputKind
             },
                 ProfileWorkerJsonContext.Default.ProfileWorkerReply);
             return (TValue)(object)reply;

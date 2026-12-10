@@ -24,28 +24,28 @@ public static class BrowserDockPanels
         IsResizable: true,
         CanClose: true,
         PersistState: true,
-        StackStrategy: DockPanelStackStrategy.Tabbed,
+        DockPanelStackStrategy.Tabbed,
         ResponsivePriority: 10).Validate();
 
-    public static DockPanelDescriptor Inspector { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Inspector, "Inspector (F2)", "Field inspector");
+    public static DockPanelDescriptor Inspector { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Inspector, title: "Inspector (F2)", ariaLabel: "Field inspector");
 
-    public static DockPanelDescriptor DocumentJson { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.DocumentJson, "Document (JSON)", "Document JSON editor");
+    public static DockPanelDescriptor DocumentJson { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.DocumentJson, title: "Document (JSON)", ariaLabel: "Document JSON editor");
 
-    public static DockPanelDescriptor Import { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Import, "Import", "Import existing configuration");
+    public static DockPanelDescriptor Import { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Import, title: "Import", ariaLabel: "Import existing configuration");
 
-    public static DockPanelDescriptor Profiles { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Profiles, "Profiles", "Portable saved profiles");
+    public static DockPanelDescriptor Profiles { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.Profiles, title: "Profiles", ariaLabel: "Portable saved profiles");
 
-    public static DockPanelDescriptor TrustPrivacy { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.TrustPrivacy, "Trust & Privacy", "Workspace secret consent and privacy limits");
+    public static DockPanelDescriptor TrustPrivacy { get; } = CreateWorkspaceUtility(WorkspaceUtilityKind.TrustPrivacy, title: "Trust & Privacy", ariaLabel: "Workspace secret consent and privacy limits");
 
     public static DockPanelDescriptor CreateWorkspaceUtility(WorkspaceUtilityKind kind, string title, string ariaLabel) =>
-        WorkspaceUtilities.Get(kind).ToDockPanelDescriptor(title, ariaLabel);
+        WorkspaceUtilities.Get(kind).ToDockPanelDescriptor(title: title, ariaLabel: ariaLabel);
 
     public static DockPanelDescriptor CreateWorkspaceUtility(WorkspaceUtilityKind kind, string locale) =>
         WorkspaceUtilities.Get(kind).ToDockPanelDescriptor(locale);
 
     public static DockPanelDescriptor CreateInspector(string title, string ariaLabel) =>
-        CreateWorkspaceUtility(WorkspaceUtilityKind.Inspector, title, ariaLabel);
+        CreateWorkspaceUtility(WorkspaceUtilityKind.Inspector, title: title, ariaLabel: ariaLabel);
 
     public static DockPanelDescriptor CreateDocumentJson(string title, string ariaLabel) =>
-        CreateWorkspaceUtility(WorkspaceUtilityKind.DocumentJson, title, ariaLabel);
+        CreateWorkspaceUtility(WorkspaceUtilityKind.DocumentJson, title: title, ariaLabel: ariaLabel);
 }

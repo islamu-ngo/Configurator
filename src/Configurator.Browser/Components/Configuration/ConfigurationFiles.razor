@@ -31,7 +31,7 @@
             {
                 var path = DefinitionPath.Parse(item.FieldPath).Segments;
                 var entry = path.Count > 0
-                    ? completionEntries.GetValueOrDefault((DefinitionProfile.FieldId(path[0]), string.Join('\0', path.Skip(1))))
+                    ? completionEntries.GetValueOrDefault((DefinitionProfile.FieldId(path[0]).ToString(), string.Join('\0', path.Skip(1))))
                     : null;
                 <li data-completion-field="@item.FieldPath" data-completion-output="@item.OutputPath"
                     data-completion-required="@(entry?.IsRequired.ToString().ToLowerInvariant() ?? "unknown")">

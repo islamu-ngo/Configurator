@@ -153,7 +153,7 @@ else
                     <div class="configuration-editor__ribbon-field configuration-editor__output-task">
                         <label for="configuration-output">@UiText("OutputTask")</label>
                         <select @key="_outputChoiceKey" @ref="_outputControl" id="configuration-output" value="@OutputSelection"
-                                data-output-field="@DefinitionProfile.FieldId(outputTaskSelector.Location.Segments[0])"
+                                data-output-field="@(DefinitionProfile.FieldId(outputTaskSelector.Location.Segments[0]).ToString())"
                                 @onchange="args => IsCurrentView(actionForm, actionView) ? RequestOutputChangeAsync(args) : Task.CompletedTask">
                             <option value="-1" disabled>@UiText("NotSupplied")</option>
                             @for (int index = 0; index < outputTaskSelector.Options.Count; ++index)

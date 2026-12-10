@@ -26,7 +26,7 @@ public static class DefinitionAuthoringCompiler
             Only(root, "$schema", "identity", "project", "applicationVersions", "entryPoints", "configuration",
                 "outputs", "presentation", "localization", "annotations", "deployment", "predicates");
             if (root["$schema"]!.GetValue<string>() != DefinitionAuthoringCodec.SchemaId)
-                throw new DefinitionException("authoring-schema");
+                throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringSchema);
             DefinitionPredicateLowering.Lower(root, budget);
             JsonObject identity = root["identity"]!.AsObject();
             Only(identity, "familyId", "revision");
@@ -53,7 +53,7 @@ public static class DefinitionAuthoringCompiler
             foreach (string name in new[] { "presentation", "localization", "annotations", "deployment" })
                 if (root.ContainsKey(name)) runtime[name] = root[name]!.DeepClone();
             DefinitionLocalizationLowering.Lower(runtime);
-            runtime["artifacts"] = DefinitionOutputLowering.Lower(root["outputs"]!.AsObject(), runtime["configuration"]!.AsObject(),
+            runtime["artifacts"] = DefinitionOutputLowering.Lower(outputs: root["outputs"]!.AsObject(), configuration: runtime["configuration"]!.AsObject(),
                 budget, projectTargets);
             return DefinitionCodec.AdmitCompiled(runtime, document.SourceMap);
         }
@@ -63,12 +63,13 @@ public static class DefinitionAuthoringCompiler
         }
         catch (CompositionException)
         {
-            throw new DefinitionException("document-limit").WithLocation(document.SourceMap, "");
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit).WithLocation(document.SourceMap, "");
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or NullReferenceException or FormatException or OverflowException)
         {
-            throw new DefinitionException("authoring-invalid").WithLocation(document.SourceMap, "");
+            // Containment reason: Treat missing required members and malformed node shapes during lowering as an invalid authored document.
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringInvalid).WithLocation(document.SourceMap, "");
         }
     }
 
@@ -84,6 +85,6 @@ public static class DefinitionAuthoringCompiler
     private static void Only(JsonObject node, params string[] allowed)
     {
         if (node.Any(pair => !allowed.Contains(pair.Key, StringComparer.Ordinal)))
-            throw new DefinitionException("authoring-member");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMember);
     }
 }

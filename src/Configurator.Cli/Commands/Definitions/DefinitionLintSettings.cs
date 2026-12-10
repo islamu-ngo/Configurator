@@ -12,5 +12,5 @@ internal sealed class DefinitionLintSettings : DefinitionSourceSettings
     public bool Strict { get; set; }
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Quality = Quality, Strict = Strict };
+        base.Bind(family: family, operation: operation, invocationMode) with { Quality = Quality, Strict = Strict };
 }

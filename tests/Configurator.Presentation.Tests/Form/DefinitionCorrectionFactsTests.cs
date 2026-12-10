@@ -1,7 +1,7 @@
 namespace Configurator.Presentation.Tests;
 
-using System.Text.Json;
 using System.Diagnostics;
+using System.Text.Json;
 using Configurator.Core.Definitions;
 
 public sealed class DefinitionCorrectionFactsTests

@@ -13,20 +13,17 @@ using Configurator.Core.Definitions;
 public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 {
     private readonly object _gate = new();
-    private List<Action> _notifications = [];
+    private readonly DefinitionFormNotificationBatch _notifications = new();
     private int _mutationDepth;
     private readonly DefinitionEditingState _editing;
     private readonly DefinitionViewState _view;
+    private readonly DefinitionFormDisplay _display;
+    private readonly DefinitionEditorDisplay _editorDisplay;
     private readonly DefinitionLocalization _localization;
     private HashSet<DefinitionPath> Omitted => _editing.Omitted;
     private DefinitionFormIndex? _index;
     private DefinitionFormFacts? _facts;
     private AnswerSnapshot? _snapshot;
-    private IReadOnlyList<DefinitionFormSection>? _displaySections;
-    private IReadOnlyList<DefinitionFormExperience>? _displayExperiences;
-    private Lazy<IReadOnlyList<DefinitionDiscoveryEntry>>? _orderedEntries;
-    private Lazy<IReadOnlyList<DefinitionDiscoveryEntry>>? _relevantEntries;
-    private Lazy<DefinitionDiscoverySnapshot>? _discovery;
     private bool _promotionPending;
     private long _bulkStateEpoch;
     private DefinitionFormProjection? _projection;
@@ -51,60 +48,14 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         if (!Enum.IsDefined(sessionPrivacy)) throw new ArgumentOutOfRangeException(nameof(sessionPrivacy));
         if (!Enum.IsDefined(editorVisibility)) throw new ArgumentOutOfRangeException(nameof(editorVisibility));
         if (supportedCapabilities is not null && definition.RequiredCapabilities.Any(capability => !supportedCapabilities.Contains(capability)))
-            throw new ArgumentException("consumer-capability-unsupported", nameof(supportedCapabilities));
+            throw new ArgumentException(message: "consumer-capability-unsupported", paramName: nameof(supportedCapabilities));
         Definition = definition;
         _localization = definition.Localization;
+        _editorDisplay = new(_localization);
         _editing = new(definition.Fields, sessionPrivacy, (field, readState) =>
             new DefinitionFieldInput(field, _gate, readState, Edit, (text, value) => AllowsValue(field, text, value),
                 () => _disposed ? null : ReadValue([field.Id]), RecordOverride, Notify));
-        var assigned = new HashSet<string>(StringComparer.Ordinal);
-        var assignedPointers = new HashSet<string>(StringComparer.Ordinal);
-        var sections = new List<DefinitionFormSection>();
-        if (definition.Presentation is { } authored)
-            foreach (DefinitionSection section in authored.Sections)
-            {
-                string[] ownedPointers = section.Pointers.Where(assignedPointers.Add).ToArray();
-                string[] sectionFields = ownedPointers
-                    .Select(pointer => DefinitionPath.Parse(pointer).Segments)
-                    .Where(segments => segments.Count > 0)
-                    .Select(segments => DefinitionProfile.FieldId(segments[0]))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-                foreach (string fieldId in sectionFields)
-                    assigned.Add(fieldId);
-                DefinitionFormSectionGroup[] groups = section.Groups.Select(group =>
-                    new DefinitionFormSectionGroup(
-                        group.Id,
-                        group.Title,
-                        group.Description,
-                        group.Disclosure,
-                        group.InitiallyCollapsed,
-                        IsApplicable: true,
-                        HasBlockingIssue: false,
-                        IsExpanded: !group.InitiallyCollapsed,
-                        group.Pointers,
-                        SectionFieldIdsFromPointers(group.Pointers))).ToArray();
-                sections.Add(new(section.Id, section.Title, section.Description,
-                    sectionFields, section.Disclosure, ownedPointers, groups));
-            }
-        string[] unlisted = definition.Fields.Select(field => field.Id).Where(id => !assigned.Contains(id)).ToArray();
-        string? fallback = null;
-        if (unlisted.Length > 0 || sections.Count == 0)
-        {
-            fallback = "configure";
-            for (int suffix = 1; sections.Any(section => section.Id == fallback); suffix++)
-                fallback = "configure-" + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            sections.Add(new(fallback, "Configure", null, unlisted,
-                pointers: unlisted.Select(id => "/" + definition.Fields.First(f => f.Id == id).Name)));
-        }
-        Sections = Array.AsReadOnly(sections.ToArray());
-        Experiences = Array.AsReadOnly(definition.Presentation is { } presentation
-            ? presentation.Experiences.Select(experience => new DefinitionFormExperience(experience.Id,
-                experience.Title, experience.InitialDisclosure, experience.Navigation,
-                fallback is null ? experience.Sections : experience.Sections.Append(fallback),
-                experience.Description)).ToArray()
-            : [new DefinitionFormExperience("configure", "Configure", FieldDisclosure.Guided,
-                "sections", Sections.Select(section => section.Id), null)]);
+        _display = new(definition);
         _view = new(definition.Presentation?.DefaultExperience ?? "configure")
         {
             Locale = _localization.DefaultLocale,
@@ -115,18 +66,11 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         _workspaceBaseline = _editing.Capture();
     }
 
-    private static string[] SectionFieldIdsFromPointers(IReadOnlyList<string> pointers) =>
-        pointers.Select(pointer => DefinitionPath.Parse(pointer).Segments)
-            .Where(segments => segments.Count > 0)
-            .Select(segments => DefinitionProfile.FieldId(segments[0]))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
     internal string ViewIdentity { get; } = Guid.NewGuid().ToString("N");
 
     public PreparationDefinition Definition { get; }
-    public IReadOnlyList<DefinitionFormExperience> Experiences { get; }
-    public IReadOnlyList<DefinitionFormSection> Sections { get; }
+    public IReadOnlyList<DefinitionFormExperience> Experiences => _display.Experiences;
+    public IReadOnlyList<DefinitionFormSection> Sections => _display.Sections;
     public IReadOnlyList<DefinitionFormSection> DisplaySections
     {
         get
@@ -134,41 +78,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_displaySections is not null) return _displaySections;
-                IReadOnlyList<DefinitionSection>? authored = Definition.Presentation?.Sections;
-                var indices = authored is null ? null : new Dictionary<string, int>(authored.Count, StringComparer.Ordinal);
-                if (authored is not null && indices is not null)
-                    for (int i = 0; i < authored.Count; i++)
-                        indices.TryAdd(authored[i].Id, i);
-                var result = new DefinitionFormSection[Sections.Count];
-                for (int s = 0; s < Sections.Count; s++)
-                {
-                    DefinitionFormSection section = Sections[s];
-                    int index = indices is not null && indices.TryGetValue(section.Id, out int found) ? found : -1;
-                    string prefix = "/presentation/sections/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if (index < 0)
-                    {
-                        result[s] = new DefinitionFormSection(section.Id, PresentationStrings.Get("Configure", Locale),
-                            section.Description, section.Fields, section.Disclosure, section.Pointers, section.Groups, section.IsApplicable);
-                        continue;
-                    }
-                    DefinitionFormSectionGroup[] localizedGroups = new DefinitionFormSectionGroup[section.Groups.Count];
-                    for (int g = 0; g < section.Groups.Count; g++)
-                    {
-                        DefinitionFormSectionGroup group = section.Groups[g];
-                        string gPrefix = prefix + "/groups/" + g.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        localizedGroups[g] = group with
-                        {
-                            Title = _localization.Text(Locale, gPrefix + "/title", group.Title)!,
-                            Description = _localization.Text(Locale, gPrefix + "/description", group.Description)
-                        };
-                    }
-                    result[s] = new DefinitionFormSection(section.Id,
-                        _localization.Text(Locale, prefix + "/title", section.Title)!,
-                        _localization.Text(Locale, prefix + "/description", section.Description),
-                        section.Fields, section.Disclosure, section.Pointers, localizedGroups, section.IsApplicable);
-                }
-                return _displaySections = Array.AsReadOnly(result);
+                return _display.LocalizedSections(Locale);
             }
         }
     }
@@ -179,24 +89,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_displayExperiences is not null) return _displayExperiences;
-                IReadOnlyList<DefinitionExperience>? authored = Definition.Presentation?.Experiences;
-                var indices = authored is null ? null : new Dictionary<string, int>(authored.Count, StringComparer.Ordinal);
-                if (authored is not null && indices is not null)
-                    for (int i = 0; i < authored.Count; i++)
-                        indices.TryAdd(authored[i].Id, i);
-                var result = new DefinitionFormExperience[Experiences.Count];
-                for (int e = 0; e < Experiences.Count; e++)
-                {
-                    DefinitionFormExperience experience = Experiences[e];
-                    int index = indices is not null && indices.TryGetValue(experience.Id, out int found) ? found : -1;
-                    string prefix = "/presentation/journeys/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    result[e] = index < 0 ? new DefinitionFormExperience(experience.Id, PresentationStrings.Get("Configure", Locale),
-                        experience.InitialDisclosure, experience.Navigation, experience.Sections, experience.Description) : new DefinitionFormExperience(experience.Id,
-                        _localization.Text(Locale, prefix + "/title", experience.Title)!, experience.InitialDisclosure,
-                        experience.Navigation, experience.Sections, _localization.Text(Locale, prefix + "/description", experience.Description));
-                }
-                return _displayExperiences = Array.AsReadOnly(result);
+                return _display.LocalizedExperiences(Locale);
             }
         }
     }
@@ -223,11 +116,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         if (!_localization.Locales.Contains(locale, StringComparer.Ordinal)) return false;
         if (Locale == locale) return true;
         _view.Locale = locale;
-        _displaySections = null;
-        _displayExperiences = null;
-        _orderedEntries = null;
-        _relevantEntries = null;
-        _discovery = null;
+        _display.InvalidateLocalizedLayout();
         OnPropertyChanged(nameof(Locale));
         OnPropertyChanged(nameof(Direction));
         OnPropertyChanged(nameof(DisplaySections));
@@ -242,7 +131,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ArgumentNullException.ThrowIfNull(location);
-            return _localization.Text(Locale, location.ToPointer(), baseText);
+            return _localization.Text(locale: Locale, schemaPath: location.ToPointer(), baseText: baseText);
         }
     }
     public bool OptionalEditorsExpanded => _view.OptionalEditorsExpanded;
@@ -275,9 +164,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         if (!Experiences.Any(experience => experience.Id == id)) return false;
         if (SelectedExperienceId == id) return true;
         _view.SelectedExperienceId = id;
-        _orderedEntries = null;
-        _relevantEntries = null;
-        _discovery = null;
+        _display.InvalidateEntries();
         _view.OptionalEditorsExpanded = false;
         _view.ResetExpansion(clearPromotions: true);
         OnPropertyChanged(nameof(SelectedExperienceId));
@@ -465,60 +352,13 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     internal DefinitionFormFacts Facts => _facts ??= new DefinitionFormFacts(this, _index!,
         DefinitionValidator.Validate(Definition, Snapshot()));
 
-    internal IReadOnlyList<DefinitionFormSection> OrderedSections
-    {
-        get
-        {
-            if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Continuous)
-                return DisplaySections;
-            var display = DisplaySections.ToDictionary(section => section.Id, StringComparer.Ordinal);
-            return Array.AsReadOnly(_index!.ExperienceSections[SelectedExperienceId]
-                .Select(section => display[section.Id]).ToArray());
-        }
-    }
-
+    internal IReadOnlyList<DefinitionFormSection> OrderedSections => _display.OrderedSections(_index!, _view);
     internal Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> OrderedEntries =>
-        _orderedEntries ??= OrderEntries(Facts.Entries, OrderedSections);
-
-    private Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> OrderEntries(
-        Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> entries, IReadOnlyList<DefinitionFormSection> sections)
-    {
-        var order = sections.Select((section, position) => (section.Id, position))
-            .ToDictionary(item => item.Id, item => item.position, StringComparer.Ordinal);
-        string locale = Locale;
-        return new(() => Array.AsReadOnly(entries.Value
-            .Select(entry => entry.WithDisplay(_localization, locale,
-                sections[order[entry.SectionId]].Title, order[entry.SectionId])).ToArray()));
-    }
-
+        _display.OrderedEntries(Facts, _index!, _view);
     internal Lazy<DefinitionDiscoverySnapshot> CurrentDiscovery =>
-        _discovery ??= CreateDiscovery(OrderedEntries, DiscoverySelection);
-
-    private static Lazy<DefinitionDiscoverySnapshot> CreateDiscovery(
-        Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> entries, DefinitionDiscoverySelection selection) =>
-        new(() => DefinitionDiscovery.Search(entries.Value, selection));
-
+        _display.Discovery(Facts, _index!, _view);
     internal Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> CurrentRelevantEntries =>
-        _relevantEntries ??= SelectRelevantEntries(OrderedEntries, Facts.RelevantPaths, _index!);
-
-    private static Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> SelectRelevantEntries(
-        Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> entries, Lazy<IReadOnlySet<DefinitionPath>> paths, DefinitionFormIndex index) =>
-        new(() =>
-        {
-            IReadOnlyList<DefinitionDiscoveryEntry> all = entries.Value;
-            IReadOnlySet<DefinitionPath> relevant = paths.Value;
-            if (relevant.Count == 0) return Array.Empty<DefinitionDiscoveryEntry>();
-            var selected = new List<DefinitionDiscoveryEntry>(Math.Min(all.Count, relevant.Count));
-            foreach (DefinitionDiscoveryEntry entry in all)
-            {
-                DefinitionPath key = entry.RelativePath.Count == 0
-                    ? index.PathKey(index.RootPaths.TryGetValue(entry.FieldId, out IReadOnlyList<string>? root) ? root : [entry.FieldId])
-                    : index.PathKey([entry.FieldId, .. entry.RelativePath]);
-                if (relevant.Contains(key))
-                    selected.Add(entry);
-            }
-            return Array.AsReadOnly(selected.ToArray());
-        });
+        _display.RelevantEntries(Facts, _index!, _view);
 
     public DefinitionFormProjection Projection
     {
@@ -590,9 +430,9 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     node.Schema.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence),
                 FieldVersion: fieldInput.Version,
                 BulkEpoch: _bulkStateEpoch,
-                Locale: Locale,
-                NamingMode: WorkspaceNamingMode,
-                SessionPrivacy: SessionPrivacy,
+                Locale,
+                WorkspaceNamingMode,
+                SessionPrivacy,
                 OptionalEditorsExpanded: OptionalEditorsExpanded,
                 IsVisible: IsEditorVisible(dataPath),
                 HasNodeState: nodeState is not null,
@@ -604,13 +444,13 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 NodeObligation: nodeState?.IsObligation ?? false,
                 NodeObligationReady: nodeState?.IsObligationReady ?? false,
                 NodeMissing: nodeState?.IsMissing ?? false,
-                NodeSensitivity: nodeState?.Sensitivity ?? FieldSensitivity.Public,
-                Origin: AnswerOrigin(path, facts.Validation),
+                nodeState?.Sensitivity ?? FieldSensitivity.Public,
+                AnswerOrigin(path, facts.Validation),
                 HasInputError: HasInputError(path),
                 IsSecretBlocked: SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets && isSecret,
                 ProfileBlocks: ProfileBlocks(dataPath),
                 RequiresMasking: masking,
-                BrowserProfile: BrowserProfile)
+                BrowserProfile)
             {
                 ShowsRequiredCorrection = nodeState is { IsActive: true, IsRequired: true, IsMissing: true }
                     && RevealsRequiredCorrection(dataPath),
@@ -633,7 +473,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _view.DiscoverySelection = selection;
-            _discovery = null;
+            _display.InvalidateSearch();
             OnPropertyChanged(nameof(DiscoverySelection));
             OnPropertyChanged(nameof(DiscoveryQuery));
             OnViewChanged(discoveryOnly: true);
@@ -677,7 +517,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 Dictionary<string, JsonElement>? originalBranches = _index!.Root.HasVariants ? _editing.Root.ToDictionary() : null;
                 bool hasProtectedRoots = DefinitionSecretPolicy.IsProtected(Definition.Configuration);
                 bool configurationProtected = DefinitionSecretPolicy.DeclaresProtected(Definition.Configuration);
-                var retiredOmissions = new HashSet<string[]>(SegmentPathComparer.Instance);
+                HashSet<string[]> retiredOmissions = DefinitionFormRetiredPaths.CreateSet();
                 foreach (DefinitionFieldInput field in Fields)
                 {
                     FieldDefinition definition = field.Definition;
@@ -697,18 +537,19 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                         continue;
                     }
                     // Location and omission checks resolve rows and branches against the current value, so they run before pruning.
-                    (HashSet<string[]> drafts, HashSet<string[]> origins) = DiscardedPaths(field.PrivateStatePaths(),
-                        path => RequiresMaskingAt(path, literal: false), original, retained, skip: 1);
+                    (HashSet<string[]> drafts, HashSet<string[]> origins) = DefinitionFormRetiredPaths.FindDiscarded(field.PrivateStatePaths(),
+                        path => RequiresMaskingAt(path, literal: false), original: original, retained: retained, 1);
                     foreach (DefinitionPath omitted in Omitted.Where(path =>
-                                 path.Segments.Count > 1 && string.Equals(path.Segments[0], definition.Id, StringComparison.Ordinal)))
+                                 path.Segments.Count > 1 && string.Equals(a: path.Segments[0], b: definition.Id, StringComparison.Ordinal)))
                     {
                         string[] segments = omitted.Segments.ToArray();
-                        if (Vanished(original, retained, segments, skip: 1) || RequiresMaskingAt(segments, literal: false))
+                        if (DefinitionFormRetiredPaths.Vanished(original: original, retained: retained, segments, 1) ||
+                            RequiresMaskingAt(segments, literal: false))
                             retiredOmissions.Add(segments);
                     }
                     JsonElement? retainedElement = field.Value is { ValueKind: JsonValueKind.Null } nullable ? nullable :
                         retained is null ? null : JsonSerializer.SerializeToElement(retained);
-                    field.RetainPublic(retainedElement, drafts.Contains, origins.Contains);
+                    field.RetainPublic(retainedElement, clearDraft: drafts.Contains, forgetOrigin: origins.Contains);
                 }
                 DefinitionFieldState rootInput = _editing.RootInput;
                 JsonObject rootOriginal = JsonSerializer.SerializeToNode(_editing.Root)!.AsObject();
@@ -719,16 +560,16 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     if (!resolved || inheritedProtected || DefinitionSecretPolicy.RemoveProtected(node.Schema, rootRetained[name]))
                         rootRetained.Remove(name);
                 }
-                (HashSet<string[]> rootDrafts, HashSet<string[]> rootOrigins) = DiscardedPaths(
+                (HashSet<string[]> rootDrafts, HashSet<string[]> rootOrigins) = DefinitionFormRetiredPaths.FindDiscarded(
                     rootInput.DraftTexts.Select(draft => draft.Path).Concat(rootInput.InvalidPaths)
                         .Concat(rootInput.Origins.Select(origin => origin.Path)),
-                    path => RequiresMaskingAt(path, literal: true), rootOriginal, rootRetained, skip: 0);
+                    path => RequiresMaskingAt(path, literal: true), original: rootOriginal, retained: rootRetained, 0);
                 foreach (DefinitionPath omitted in Omitted.Where(path =>
                              path.Segments.Count > 0 && !Fields.Any(field => field.Definition.Id == path.Segments[0])))
                 {
                     string[] segments = omitted.Segments.ToArray();
                     if (RequiresMaskingAt(segments, literal: true) ||
-                        segments.Length > 1 && Vanished(rootOriginal, rootRetained, segments, skip: 0) ||
+                        segments.Length > 1 && DefinitionFormRetiredPaths.Vanished(original: rootOriginal, retained: rootRetained, segments, 0) ||
                         !TryRootMetadata([segments[0]], out _, out _, out _))
                         retiredOmissions.Add(segments);
                 }
@@ -740,7 +581,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 foreach ((string name, JsonNode? value) in rootRetained)
                     _editing.Root.Add(name, JsonSerializer.SerializeToElement(value));
                 if (originalBranches is not null)
-                    foreach (string identity in ChangedBranchIdentities(_editing.Root, originalBranches))
+                    foreach (string identity in ChangedBranchIdentities(replacement: _editing.Root, original: originalBranches))
                         _editing.RetireBranch(identity);
                 _undoHistory.PurgeProtected(Definition, Fields, IsProtectedPathForUndo);
                 DefinitionFormUndoHistory.ScrubSnapshot(_workspaceBaseline, Definition, Fields,
@@ -764,39 +605,6 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>
-    /// Drafts and invalid markers are discarded where masked or where pruning removed their value; origins only where
-    /// pruning removed their value, so public descendants keep the origin recorded on a container.
-    /// </summary>
-    private static (HashSet<string[]> Drafts, HashSet<string[]> Origins) DiscardedPaths(IEnumerable<string[]> paths,
-        Func<IReadOnlyList<string>, bool> masked, JsonNode? original, JsonNode? retained, int skip)
-    {
-        var drafts = new HashSet<string[]>(SegmentPathComparer.Instance);
-        var origins = new HashSet<string[]>(SegmentPathComparer.Instance);
-        foreach (string[] path in paths)
-        {
-            bool vanished = Vanished(original, retained, path, skip);
-            if (vanished) origins.Add(path);
-            if (vanished || masked(path)) drafts.Add(path);
-        }
-        return (drafts, origins);
-    }
-
-    private sealed class SegmentPathComparer : IEqualityComparer<string[]>
-    {
-        public static readonly SegmentPathComparer Instance = new();
-
-        public bool Equals(string[]? x, string[]? y) =>
-            ReferenceEquals(x, y) || x is not null && y is not null && x.AsSpan().SequenceEqual(y, StringComparer.Ordinal);
-
-        public int GetHashCode(string[] obj)
-        {
-            var hash = new HashCode();
-            foreach (string segment in obj) hash.Add(segment, StringComparer.Ordinal);
-            return hash.ToHashCode();
-        }
-    }
-
     /// <summary>Unresolved locations fail closed; a public value is masked when its whole value can hold a protected one.</summary>
     private bool RequiresMaskingAt(IReadOnlyList<string> path, bool literal)
     {
@@ -804,26 +612,6 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             ? TryRootMetadata(path, out DefinitionFormIndex.Node node, out _, out bool inheritedProtected)
             : TryMetadataNode(path, out node, out _, out inheritedProtected);
         return !found || inheritedProtected || node.IsProtected;
-    }
-
-    /// <summary>Whether a location, or a container above it, held a value before pruning and holds none afterwards.</summary>
-    private static bool Vanished(JsonNode? original, JsonNode? retained, string[] path, int skip)
-    {
-        for (int length = skip + 1; length <= path.Length; length++)
-            if (TryLocate(original, path, skip, length) && !TryLocate(retained, path, skip, length)) return true;
-        return false;
-
-        static bool TryLocate(JsonNode? node, string[] path, int skip, int length)
-        {
-            for (int index = skip; index < length; index++)
-            {
-                if (node is JsonObject mapping && mapping.TryGetPropertyValue(path[index], out JsonNode? child)) node = child;
-                else if (node is JsonArray rows && int.TryParse(path[index], System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out int row) && row < rows.Count) node = rows[row];
-                else return false;
-            }
-            return true;
-        }
     }
 
     public DefinitionSessionPrivacy SessionPrivacy => _editing.Privacy;
@@ -940,8 +728,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             JsonElement discriminator = branch.Properties[node.Schema.Discriminator!].Keywords.GetProperty("const");
             string fallback = branch.Keywords.TryGetProperty("title", out JsonElement title) ? title.GetString()!
                 : discriminator.ValueKind == JsonValueKind.String ? discriminator.GetString()! : discriminator.GetRawText();
-            return _localization.Text(Locale, node.SchemaPath + "/oneOf/" +
-                index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/title", fallback);
+            return _localization.Text(locale: Locale, schemaPath: node.SchemaPath + "/oneOf/" +
+                index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/title", baseText: fallback);
         }
     }
 
@@ -954,129 +742,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _)) return null;
-            JsonElement metadata = node.Metadata;
-            JsonElement extension = metadata.TryGetProperty("x-configurator", out JsonElement configured) ? configured : default;
-            DefinitionFieldPresentationMetadata schemaMeta = node.Schema.PresentationMetadata;
-            bool requiresMasking = RequiresMaskingAt(path.Segments, literal: true);
-            bool isDynamicMapEntry = node.SchemaPath.EndsWith("/additionalProperties", StringComparison.Ordinal);
-            bool hasCopyableWireToken = path.Segments.Count > 0 && !(isDynamicMapEntry && requiresMasking);
-            string wireToken = path.Segments.Count == 0
-                ? string.Empty
-                : (isDynamicMapEntry && requiresMasking ? string.Empty : path.Segments[^1]);
-
-            string? explicitTitle = Text("title", node.Title);
-            bool hasExplicitTitle = node.Title is not null;
-            string inferred = path.Segments.Count == 0
-                ? PresentationStrings.Get("Configure", Locale)
-                : schemaMeta.DisplayRawKey
-                    ? wireToken
-                    : DefinitionDisplayText.Humanize(wireToken.Length > 0 ? wireToken : "entry");
-            string displayLabel = explicitTitle ?? inferred;
-
-            WorkspaceNamingMode namingMode = _view.PresentationOptions.NamingMode;
-            string activeTitle = namingMode == WorkspaceNamingMode.Technical && !string.IsNullOrEmpty(wireToken) && path.Segments.Count > 0
-                ? wireToken
-                : displayLabel;
-            string secondaryLabel = namingMode == WorkspaceNamingMode.Technical
-                ? displayLabel
-                : (hasCopyableWireToken ? wireToken : string.Empty);
-
-            var choices = new List<DefinitionChoicePresentation>();
-            foreach (DefinitionChoice choice in node.Schema.OptionMetadata)
-            {
-                string choiceDisplay = choice.DisplayLabel;
-                string? explanation = choice.Explanation;
-                string? choiceDeprecation = choice.DeprecationGuidance;
-                if (choice.MetadataIndex is { } index)
-                {
-                    string prefix = "x-configurator/choices/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if (choice.HasExplicitLabel) choiceDisplay = Text(prefix + "/label", choiceDisplay) ?? choiceDisplay;
-                    explanation = Text(prefix + "/explanation", explanation);
-                    choiceDeprecation = Text(prefix + "/deprecationMessage", choiceDeprecation);
-                }
-                bool choiceDeprecated = choice.Deprecated || choiceDeprecation is not null;
-                string choiceWire = choice.WireToken;
-                string choiceActive = namingMode == WorkspaceNamingMode.Technical && !string.IsNullOrEmpty(choiceWire)
-                    ? choiceWire
-                    : choiceDisplay;
-                choices.Add(new(choice.Value, choiceActive, explanation, choiceDisplay, choiceWire,
-                    choiceDeprecated, choiceDeprecation, !requiresMasking));
-            }
-
-            string? units = Text("x-configurator/units", schemaMeta.Units);
-            string? placeholder = null;
-            if (!requiresMasking)
-            {
-                placeholder = Text("x-configurator/placeholder", schemaMeta.Placeholder);
-                if (placeholder is null && metadata.TryGetProperty("examples", out JsonElement examples) &&
-                    examples.ValueKind == JsonValueKind.Array && examples.GetArrayLength() > 0)
-                {
-                    JsonElement firstExample = examples[0];
-                    placeholder = firstExample.ValueKind == JsonValueKind.String
-                        ? firstExample.GetString()
-                        : firstExample.GetRawText();
-                }
-            }
-            string? defaultText = Text("x-configurator/defaultText", schemaMeta.DefaultText);
-            string? ifOmittedDisplay = string.IsNullOrEmpty(defaultText)
-                ? null
-                : PresentationStrings.Format("IfOmittedFormat", Locale, defaultText);
-            string? deprecationGuidance = Text("x-configurator/deprecationMessage", schemaMeta.DeprecationGuidance);
-            bool isDeprecated = (metadata.TryGetProperty("deprecated", out JsonElement dep) && dep.ValueKind == JsonValueKind.True) ||
-                deprecationGuidance is not null;
-            string trueLabel = Text("x-configurator/booleanLabels/true", schemaMeta.TrueLabel)
-                ?? PresentationStrings.Get("BooleanTrueDefault", Locale);
-            string falseLabel = Text("x-configurator/booleanLabels/false", schemaMeta.FalseLabel)
-                ?? PresentationStrings.Get("BooleanFalseDefault", Locale);
-
-            IReadOnlyList<DefinitionGuidanceLink> links = extension.ValueKind == JsonValueKind.Object &&
-                extension.TryGetProperty("guidance", out JsonElement declaredHelp) &&
-                declaredHelp.TryGetProperty("links", out JsonElement declaredLinks)
-                    ? Array.AsReadOnly(declaredLinks.EnumerateArray().Select((link, index) =>
-                        new DefinitionGuidanceLink(Text("x-configurator/guidance/links/" +
-                            index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/title",
-                            link.GetProperty("title").GetString())!, link.GetProperty("url").GetString()!)).ToArray())
-                    : Array.Empty<DefinitionGuidanceLink>();
-
-            (int controlledFields, int controlledSections) = path.Segments.Count > 0 &&
-                _index!.DependentsByController.TryGetValue(DataPath(path.Segments), out var counts)
-                    ? (counts.Fields.Count, counts.SectionCount)
-                    : (0, 0);
-            string? controllerSummary = controlledFields > 0
-                ? PresentationStrings.FormatControllerImpact(Locale, controlledFields, controlledSections)
-                : null;
-
-            return new(
-                node.Schema,
-                activeTitle,
-                Text("description", node.Help),
-                Text("x-configurator/guidance/instructions", node.Instructions),
-                units,
-                choices.AsReadOnly(),
-                links,
-                namingMode,
-                displayLabel,
-                wireToken,
-                secondaryLabel,
-                hasExplicitTitle,
-                hasCopyableWireToken,
-                placeholder,
-                defaultText,
-                ifOmittedDisplay,
-                isDeprecated,
-                deprecationGuidance,
-                schemaMeta.Widget,
-                schemaMeta.Rows,
-                schemaMeta.Syntax,
-                new DefinitionBooleanLabels(trueLabel, falseLabel),
-                schemaMeta.ItemTitlePointer,
-                node.Schema.UniqueBy,
-                node.Schema.OrderedPropertyNames,
-                controlledFields,
-                controlledSections,
-                controllerSummary);
-
-            string? Text(string suffix, string? fallback) => _localization.Text(Locale, node.SchemaPath + "/" + suffix, fallback);
+            return _editorDisplay.Create(node, path, _index!, locale: Locale, namingMode: _view.PresentationOptions.NamingMode,
+                requiresMasking: RequiresMaskingAt(path.Segments, literal: true));
         }
     }
 
@@ -1085,7 +752,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     public bool SelectChoice(DefinitionPath path, int index)
     {
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionSelectOption", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionSelectOption", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         return TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) &&
             node.Metadata.TryGetProperty("enum", out JsonElement choices) &&
@@ -1096,7 +763,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     public bool SetNull(DefinitionPath path)
     {
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionEdit", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         return TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) && node.Schema.IsNullable &&
             SetValue(path, JsonSerializer.SerializeToElement<object?>(null));
@@ -1105,14 +772,14 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     /// <summary>Explicitly replaces a branch with its discriminator only; Core resolves declared initialization.</summary>
     public bool SelectVariant(IReadOnlyList<string> path, int index)
     {
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionChangeVariant", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionChangeVariant", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!TryMetadataNode(path, out DefinitionFormIndex.Node node, out _) ||
             index < 0 || index >= node.Schema.Variants.Count || node.Schema.Discriminator is not { } discriminator)
             return false;
         JsonElement value = node.Schema.Variants[index].Properties[discriminator].Keywords.GetProperty("const");
         if (ReadValue(path) is { } current &&
-            ReferenceEquals(DefinitionValidator.SelectVariant(node.Schema, current), node.Schema.Variants[index]))
+            ReferenceEquals(objA: DefinitionValidator.SelectVariant(node.Schema, current), objB: node.Schema.Variants[index]))
             return SetValue([.. path, discriminator], value);
         return SetValue(path, JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>
         { [discriminator] = value }));
@@ -1123,7 +790,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     public bool ApplySuggestion(DefinitionPath path)
     {
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionEdit", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (TryEditorMetadata(path, out DefinitionFormIndex.Node linked, out _)
             && linked.Schema.PresentationMetadata.SuggestedSource is not null)
@@ -1138,7 +805,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     private bool ApplyValue(IReadOnlyList<string> path, JsonElement? value, bool clearDrafts)
     {
-        using (BeginMutation(PresentationStrings.Get(value is null ? "UndoActionOmit" : "UndoActionEdit", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: value is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (ProfileBlocks(DataPath(path))) return false;
@@ -1147,7 +814,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             DefinitionFieldInput field = Fields[_index!.FieldPositions[path[0]]];
             if (path.Count == 1)
             {
-                bool accepted = field.TrySetValue(value, recordOrigin: clearDrafts);
+                bool accepted = field.TrySetValue(value, clearDrafts);
                 if (accepted && clearDrafts)
                 {
                     field.ClearDrafts(path);
@@ -1238,7 +905,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     /// <summary>Records one deliberate draft edit or omission (null), including rejected or unchanged input, before notifying observers.</summary>
     public bool EditValue(IReadOnlyList<string> path, string? text)
     {
-        using (BeginMutation(PresentationStrings.Get(text is null ? "UndoActionOmit" : "UndoActionEdit", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: text is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (IsRootLocation(path)) return EditRootValue(path, text);
@@ -1259,8 +926,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 field.Text = text;
                 return field.InputDiagnosticCode is null && field.TryValue(out _);
             }
-            bool accepted = DefinitionScalarEditing.TryParse(node.Type,
-                text, node.Metadata, out JsonElement? value) && SetValue(path, value);
+            bool accepted = DefinitionScalarEditing.TryParse(@type: node.Type,
+                text: text, node.Metadata, out JsonElement? value) && SetValue(path, value);
             field.SetDraftValidity(path, accepted);
             field.RetainDraft(path, accepted ? null : text);
             if (InputRevision == before) OnInputChanged();
@@ -1326,7 +993,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             {
                 if (ReadValue(prefix, validation) is not { } supplied ||
                     DefinitionValidator.SelectVariant(node.Schema, supplied) is not { } branch) return false;
-                node = node.Variants.Single(variant => ReferenceEquals(variant.Schema, branch));
+                node = node.Variants.Single(variant => ReferenceEquals(objA: variant.Schema, objB: branch));
                 inheritedSecret |= DefinitionSecretPolicy.IsSecret(node.Schema);
                 inheritedProtected |= DefinitionSecretPolicy.DeclaresProtected(node.Schema);
             }
@@ -1405,7 +1072,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_index!.FieldPositions.TryGetValue(fieldId, out int position))
-                throw new ArgumentException("field-invalid", nameof(fieldId));
+                throw new ArgumentException(message: "field-invalid", paramName: nameof(fieldId));
             return (Fields[position], _index.Roots[fieldId].Schema);
         }
     }
@@ -1422,7 +1089,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) || node.Item is null)
-                throw new ArgumentException("field-invalid", nameof(path));
+                throw new ArgumentException(message: "field-invalid", paramName: nameof(path));
             return node.Item.Schema;
         }
     }
@@ -1557,25 +1224,25 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             RetireImportComparison();
             if (SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                return new(false, null, "import-secret-consent-required");
+                return new(Succeeded: false, null, "import-secret-consent-required");
             original = Snapshot();
             generation = _importGeneration;
             replaceableDefaults = ReplaceableImportDefaults();
         }
         if (cancellationToken.IsCancellationRequested)
-            return new(false, null, "import-cancelled");
+            return new(Succeeded: false, null, "import-cancelled");
         ReadOnlyMemory<byte> bytes;
         try { bytes = await read(cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new(false, null, "import-cancelled");
+            return new(Succeeded: false, null, "import-cancelled");
         }
         try
         {
-            if (cancellationToken.IsCancellationRequested) return new(false, null, "import-cancelled");
+            if (cancellationToken.IsCancellationRequested) return new(Succeeded: false, null, "import-cancelled");
             DefinitionImportResult result = DefinitionImport.Assess(Definition, artifactId, bytes, original, replaceableDefaults);
             if (!result.Succeeded) return result;
-            return AdoptImportedResult(result, original.InputRevision, generation, cancellationToken);
+            return AdoptImportedResult(result, revision: original.InputRevision, generation: generation, cancellationToken);
         }
         finally
         {
@@ -1587,23 +1254,23 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     private DefinitionImportResult AdoptImportedResult(DefinitionImportResult result, long revision,
         long generation, CancellationToken cancellationToken)
     {
-        using (BeginMutation(PresentationStrings.Get("UndoActionImport", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionImport", locale: Locale)))
         {
-            if (!ImportIsCurrent(generation, revision, cancellationToken))
-                return new(false, null, "import-stale");
+            if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken))
+                return new(Succeeded: false, null, "import-stale");
             if (!HasImportStorage(result.Answers!))
-                return new(false, null, "import-workspace-unsupported");
+                return new(Succeeded: false, null, "import-workspace-unsupported");
             if (result.Answers!.Values.Keys.Any(name => ProfileBlocks(DefinitionPath.FromSegments([name])))
                 || result.Answers.Omitted.Any(ProfileBlocks))
-                return new(false, null, "profile-replacement-required");
+                return new(Succeeded: false, null, "profile-replacement-required");
             if (_editing.RootInput.InvalidPaths.Count > 0)
-                return new(false, null, "answer-conflict") { Diagnostic = new("answer-conflict", "") };
+                return new(Succeeded: false, null, "answer-conflict") { Diagnostic = new(Code: "answer-conflict", FieldId: "") };
             DefinitionFieldInput? pendingDraft = Fields.FirstOrDefault(field =>
                 result.ProvidedFields.Contains(field.Definition.Id) && field.InputDiagnosticCode is not null);
             if (pendingDraft is not null)
-                return new(false, null, "answer-conflict")
+                return new(Succeeded: false, null, "answer-conflict")
                 {
-                    Diagnostic = new("answer-conflict", pendingDraft.Definition.Id)
+                    Diagnostic = new(Code: "answer-conflict", FieldId: pendingDraft.Definition.Id)
                 };
             IReadOnlyList<string> retiredBranches = ChangedBranchIdentities(result.Answers!.Values);
             foreach (DefinitionFieldInput field in Fields.Where(field => result.ProvidedFields.Contains(field.Definition.Id)))
@@ -1629,14 +1296,14 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     private void Edit(Func<bool> edit)
     {
-        using (BeginMutation(PresentationStrings.Get("UndoActionEdit", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale)))
         {
             if (_disposed) return;
             bool hadAdmissionError = Fields.Any(input => input.InputDiagnosticCode is not null);
             Dictionary<string, JsonElement>? original = _index!.Root.HasVariants ? _editing.Root.ToDictionary() : null;
             bool changed = edit();
             if (original is not null)
-                foreach (string identity in ChangedBranchIdentities(_editing.Root, original))
+                foreach (string identity in ChangedBranchIdentities(replacement: _editing.Root, original: original))
                     _editing.RetireBranch(identity);
             if (changed || hadAdmissionError != Fields.Any(input => input.InputDiagnosticCode is not null)) OnInputChanged();
         }
@@ -1654,9 +1321,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         RetireImportComparison();
         _snapshot = null;
         _facts = null;
-        _orderedEntries = null;
-        _relevantEntries = null;
-        _discovery = null;
+        _display.InvalidateEntries();
         _projection = null;
         _workspaceChanges = null;
         _promotionPending = true;
@@ -1680,7 +1345,11 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         foreach (EventHandler subscriber in InputChanged?.GetInvocationList() ?? [])
         {
             try { subscriber(this, EventArgs.Empty); }
-            catch (Exception exception) { (failures ??= []).Add(exception); }
+            catch (Exception exception)
+            {
+                // Containment reason: Let every input-change subscriber run before propagating the collected observer failures.
+                (failures ??= []).Add(exception);
+            }
         }
         if (failures is not null) throw new AggregateException(failures);
     }
@@ -1706,13 +1375,9 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             _editing.Clear();
             Omitted.Clear();
             _snapshot = null;
-            _displaySections = null;
-            _displayExperiences = null;
+            _display.InvalidateLocalizedLayout();
             _facts = null;
             _index = null;
-            _orderedEntries = null;
-            _relevantEntries = null;
-            _discovery = null;
             _projection = null;
             _promotionPending = false;
             _view.Clear();
@@ -1730,7 +1395,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 
     private void Notify(Action notification)
     {
-        if (Monitor.IsEntered(_gate)) _notifications.Add(notification);
+        if (Monitor.IsEntered(_gate)) _notifications.Enqueue(notification);
         else notification();
     }
 
@@ -1758,7 +1423,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     if (_inputChangedInUndoScope && !_disposed && !_undoReplayActive && !_privacyClearingActive)
                     {
                         DefinitionAcceptedEditingState after = _editing.Capture();
-                        _undoHistory.Record(_pendingUndoLabel ?? "Edit", _undoBaseline, after, Definition, Fields, IsSecretPathForUndo);
+                        _undoHistory.Record(_pendingUndoLabel ?? "Edit", before: _undoBaseline, after: after, Definition, Fields, IsSecretPathForUndo);
                         NotifyUndoPropertiesChanged();
                     }
                     else
@@ -1777,19 +1442,11 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                         if (TryEditorMetadata(path, out _, out _)) _view.PromotedPaths.Add(GetEditorIdentity(path));
                     ReconcileReviewSignatures(facts);
                 }
-                notifications = _notifications;
-                _notifications = [];
+                notifications = _notifications.TakePending();
             }
         }
         finally { Monitor.Exit(_gate); }
-        if (notifications is null) return;
-        List<Exception>? failures = null;
-        foreach (Action notification in notifications)
-        {
-            try { notification(); }
-            catch (Exception exception) { (failures ??= []).Add(exception); }
-        }
-        if (failures is not null) throw new AggregateException(failures);
+        if (notifications is not null) DefinitionFormNotificationBatch.Deliver(notifications);
     }
 
     public bool CanUndo { get { lock (_gate) return !_disposed && _undoHistory.CanUndo; } }
@@ -1836,7 +1493,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             ++_bulkStateEpoch;
             DefinitionAcceptedEditingState previous = _editing.Capture();
             target.InputRevision = previous.InputRevision;
-            target.NextRow = Math.Max(target.NextRow, previous.NextRow);
+            target.NextRow = Math.Max(val1: target.NextRow, val2: previous.NextRow);
             _editing.Adopt(target);
             previous.Retire();
             OnInputChanged();
@@ -1921,9 +1578,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             if (visibilityChanged)
             {
                 _view.EditorVisibility = targetVisibility;
-                _orderedEntries = null;
-                _relevantEntries = null;
-                _discovery = null;
+                _display.InvalidateEntries();
                 OnPropertyChanged(nameof(EditorVisibility));
             }
             OnViewChanged();
@@ -1948,7 +1603,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             return Facts.ResolveNextActionableTarget(this, preferredSectionId ?? _view.CurrentSectionId,
-                errorsOnly, preferMissingRequired);
+                errorsOnly: errorsOnly, preferMissingRequired: preferMissingRequired);
         }
     }
 
@@ -1990,7 +1645,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_index!.SectionsById.ContainsKey(sectionId)) return false;
-            bool changed = !string.Equals(_view.CurrentSectionId, sectionId, StringComparison.Ordinal);
+            bool changed = !string.Equals(a: _view.CurrentSectionId, b: sectionId, StringComparison.Ordinal);
             changed |= _view.OpenedSections.Add(sectionId);
             if (acknowledgeNewlyRelevant)
                 changed |= _view.DowngradedSections.Remove(sectionId);
@@ -2041,7 +1696,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             if (_view.GroupExpansion.TryGetValue((sectionId, groupId), out bool current) && current == expanded)
                 return true;
             _view.GroupExpansion[(sectionId, groupId)] = expanded;
-            OnViewChanged(_projection?.WithGroupExpansion(sectionId, groupId, expanded));
+            OnViewChanged(_projection?.WithGroupExpansion(sectionId: sectionId, groupId: groupId, expanded));
             return true;
         }
     }
@@ -2064,7 +1719,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             string identity = GetEditorIdentity(path);
             var ids = new long[count];
             for (int index = 0; index < count; index++)
-                ids[index] = _editing.RowIdentity(identity, count, index);
+                ids[index] = _editing.RowIdentity(identity, count: count, index: index);
             return Array.AsReadOnly(ids);
         }
     }
@@ -2099,35 +1754,35 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             WorkspaceNavigationProjection nav = Projection.Navigation;
             WorkspaceCommandDescriptor[] all =
             [
-                new(WorkspaceCommandId.Undo, PresentationStrings.Get("CommandUndoTitle", Locale),
-                    PresentationStrings.Get("CommandUndoSubtitle", Locale), "Ctrl+Z", CanUndo),
-                new(WorkspaceCommandId.Redo, PresentationStrings.Get("CommandRedoTitle", Locale),
-                    PresentationStrings.Get("CommandRedoSubtitle", Locale), "Ctrl+Shift+Z", CanRedo),
-                new(WorkspaceCommandId.SwitchToSectionBySection, PresentationStrings.Get("CommandSectionBySectionTitle", Locale),
-                    PresentationStrings.Get("CommandSectionBySectionSubtitle", Locale), "Alt+1", true),
-                new(WorkspaceCommandId.SwitchToAllSections, PresentationStrings.Get("CommandAllSectionsTitle", Locale),
-                    PresentationStrings.Get("CommandAllSectionsSubtitle", Locale), "Alt+2", true),
-                new(WorkspaceCommandId.SwitchToReview, PresentationStrings.Get("CommandReviewTitle", Locale),
-                    PresentationStrings.Get("CommandReviewSubtitle", Locale), "Alt+3", true),
-                new(WorkspaceCommandId.SwitchToFiles, PresentationStrings.Get("CommandFilesTitle", Locale),
-                    PresentationStrings.Get("CommandFilesSubtitle", Locale), "Alt+4", true),
-                new(WorkspaceCommandId.ToggleNamingMode, PresentationStrings.Get("CommandToggleNamingTitle", Locale),
-                    PresentationStrings.Get("CommandToggleNamingSubtitle", Locale), "Ctrl+Shift+K", true),
-                new(WorkspaceCommandId.ToggleInspector, PresentationStrings.Get("CommandToggleInspectorTitle", Locale),
-                    PresentationStrings.Get("CommandToggleInspectorSubtitle", Locale), "F2", true),
-                new(WorkspaceCommandId.OpenDocumentEditor, PresentationStrings.Get("CommandDocumentTitle", Locale),
-                    PresentationStrings.Get("CommandDocumentSubtitle", Locale), "Ctrl+Shift+E",
+                new(WorkspaceCommandId.Undo, Title: PresentationStrings.Get(key: "CommandUndoTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandUndoSubtitle", locale: Locale), ShortcutHint: "Ctrl+Z", CanUndo),
+                new(WorkspaceCommandId.Redo, Title: PresentationStrings.Get(key: "CommandRedoTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandRedoSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+Z", CanRedo),
+                new(WorkspaceCommandId.SwitchToSectionBySection, Title: PresentationStrings.Get(key: "CommandSectionBySectionTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandSectionBySectionSubtitle", locale: Locale), ShortcutHint: "Alt+1", IsEnabled: true),
+                new(WorkspaceCommandId.SwitchToAllSections, Title: PresentationStrings.Get(key: "CommandAllSectionsTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandAllSectionsSubtitle", locale: Locale), ShortcutHint: "Alt+2", IsEnabled: true),
+                new(WorkspaceCommandId.SwitchToReview, Title: PresentationStrings.Get(key: "CommandReviewTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandReviewSubtitle", locale: Locale), ShortcutHint: "Alt+3", IsEnabled: true),
+                new(WorkspaceCommandId.SwitchToFiles, Title: PresentationStrings.Get(key: "CommandFilesTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandFilesSubtitle", locale: Locale), ShortcutHint: "Alt+4", IsEnabled: true),
+                new(WorkspaceCommandId.ToggleNamingMode, Title: PresentationStrings.Get(key: "CommandToggleNamingTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandToggleNamingSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+K", IsEnabled: true),
+                new(WorkspaceCommandId.ToggleInspector, Title: PresentationStrings.Get(key: "CommandToggleInspectorTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandToggleInspectorSubtitle", locale: Locale), ShortcutHint: "F2", IsEnabled: true),
+                new(WorkspaceCommandId.OpenDocumentEditor, Title: PresentationStrings.Get(key: "CommandDocumentTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandDocumentSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+E",
                     SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets),
-                new(WorkspaceCommandId.OpenShortcutsHelp, PresentationStrings.Get("CommandShortcutsTitle", Locale),
-                    PresentationStrings.Get("CommandShortcutsSubtitle", Locale), "?", true),
-                new(WorkspaceCommandId.JumpToNextError, PresentationStrings.Get("CommandNextErrorTitle", Locale),
-                    PresentationStrings.Get("CommandNextErrorSubtitle", Locale), "F8",
+                new(WorkspaceCommandId.OpenShortcutsHelp, Title: PresentationStrings.Get(key: "CommandShortcutsTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandShortcutsSubtitle", locale: Locale), ShortcutHint: "?", IsEnabled: true),
+                new(WorkspaceCommandId.JumpToNextError, Title: PresentationStrings.Get(key: "CommandNextErrorTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandNextErrorSubtitle", locale: Locale), ShortcutHint: "F8",
                     nav.NextErrorSectionId is not null, nav.NextErrorSectionId),
-                new(WorkspaceCommandId.JumpToNextRequired, PresentationStrings.Get("CommandNextRequiredTitle", Locale),
-                    PresentationStrings.Get("CommandNextRequiredSubtitle", Locale), "F9",
+                new(WorkspaceCommandId.JumpToNextRequired, Title: PresentationStrings.Get(key: "CommandNextRequiredTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandNextRequiredSubtitle", locale: Locale), ShortcutHint: "F9",
                     nav.NextRequiredSectionId is not null, nav.NextRequiredSectionId),
-                new(WorkspaceCommandId.JumpToNextUnvisited, PresentationStrings.Get("CommandNextUnvisitedTitle", Locale),
-                    PresentationStrings.Get("CommandNextUnvisitedSubtitle", Locale), "F7",
+                new(WorkspaceCommandId.JumpToNextUnvisited, Title: PresentationStrings.Get(key: "CommandNextUnvisitedTitle", locale: Locale),
+                    Subtitle: PresentationStrings.Get(key: "CommandNextUnvisitedSubtitle", locale: Locale), ShortcutHint: "F7",
                     nav.NextUnvisitedSectionId is not null, nav.NextUnvisitedSectionId)
             ];
             if (string.IsNullOrWhiteSpace(query)) return Array.AsReadOnly(all);

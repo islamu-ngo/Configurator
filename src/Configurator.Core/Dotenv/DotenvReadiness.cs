@@ -28,7 +28,7 @@ public static class DotenvReadiness
             if (entry is null)
             {
                 diagnostics.Add(new EnvironmentDiagnostic(
-                    "dotenv-entry-state-invalid", "$.readiness", null, "dotenv-readiness"));
+                    Code: "dotenv-entry-state-invalid", Path: "$.readiness", Key: null, Category: "dotenv-readiness"));
                 continue;
             }
             if (!entries.TryAdd(entry.Key, entry)) entries[entry.Key] = null;
@@ -45,14 +45,14 @@ public static class DotenvReadiness
             if (present) continue;
             if (entry is not null && entry.Kind != DotenvEntryKind.EmptyPlaceholder)
                 diagnostics.Add(new EnvironmentDiagnostic(
-                    "dotenv-entry-state-invalid", "$.readiness", definition.Key, "dotenv-readiness"));
+                    Code: "dotenv-entry-state-invalid", Path: "$.readiness", Key: definition.Key, Category: "dotenv-readiness"));
             if (isProtected) blocked.Add(definition.Key);
             else missing.Add(definition.Key);
         }
         DotenvReadinessState state = blocked.Count > 0
             ? DotenvReadinessState.Blocked
             : missing.Count > 0 ? DotenvReadinessState.Incomplete : DotenvReadinessState.Ready;
-        return new DotenvReadinessResult(state, missing, blocked, diagnostics);
+        return new DotenvReadinessResult(state, missing: missing, blocked: blocked, diagnostics);
     }
 
     private static bool ValidRequiredState(DotenvEntry? entry, bool isProtected)

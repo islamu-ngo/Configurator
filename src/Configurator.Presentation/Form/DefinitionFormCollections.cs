@@ -13,7 +13,7 @@ public sealed partial class DefinitionFormModel
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(key);
-        using (BeginMutation(PresentationStrings.Get("UndoActionAddMapEntry", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionAddMapEntry", locale: Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             DefinitionPath entryPath;
@@ -27,7 +27,7 @@ public sealed partial class DefinitionFormModel
             JsonElement initial = entry.Type switch
             {
                 DefinitionNodeType.Text => JsonSerializer.SerializeToElement(""),
-                DefinitionNodeType.Boolean => JsonSerializer.SerializeToElement(false),
+                DefinitionNodeType.Boolean => JsonSerializer.SerializeToElement(value: false),
                 DefinitionNodeType.WholeNumber or DefinitionNodeType.Number => JsonSerializer.SerializeToElement(0),
                 DefinitionNodeType.Sequence => JsonSerializer.SerializeToElement(Array.Empty<object>()),
                 _ => JsonSerializer.SerializeToElement(new Dictionary<string, object>())
@@ -72,7 +72,7 @@ public sealed partial class DefinitionFormModel
 
     public bool AddListItem(DefinitionPath path)
     {
-        using (BeginMutation(PresentationStrings.Get("UndoActionAddItem", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionAddItem", locale: Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) ||
@@ -81,7 +81,7 @@ public sealed partial class DefinitionFormModel
                 ? JsonNode.Parse(value.GetRawText())!.AsArray() : [];
             int maximum = node.Metadata.TryGetProperty("maxItems", out JsonElement limit) ? limit.GetInt32() : 4096;
             if (items.Count >= maximum) return false;
-            DefinitionAnswerOrigin[] origins = Enumerable.Range(0, items.Count)
+            DefinitionAnswerOrigin[] origins = Enumerable.Range(start: 0, count: items.Count)
                 .Select(index => AnswerOrigin(DefinitionPath.FromSegments([.. path.Segments,
                     index.ToString(System.Globalization.CultureInfo.InvariantCulture)]))).ToArray();
             RecordMaterializedOrigins(path);
@@ -91,7 +91,7 @@ public sealed partial class DefinitionFormModel
                 DefinitionNodeType.Mapping => new JsonObject(),
                 DefinitionNodeType.Sequence => new JsonArray(),
                 DefinitionNodeType.Text => JsonValue.Create(string.Empty),
-                DefinitionNodeType.Boolean => JsonValue.Create(false),
+                DefinitionNodeType.Boolean => JsonValue.Create(value: false),
                 _ => JsonValue.Create(0)
             });
             if (!ApplyEditorValue(path, JsonSerializer.SerializeToElement(items), clearDrafts: false)) return false;
@@ -109,13 +109,13 @@ public sealed partial class DefinitionFormModel
 
     public bool RemoveListItem(DefinitionPath path, int index)
     {
-        using (BeginMutation(PresentationStrings.Get("UndoActionRemoveItem", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionRemoveItem", locale: Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (ReadEditorValue(path) is not { ValueKind: JsonValueKind.Array } value ||
                 index < 0 || index >= value.GetArrayLength()) return false;
             JsonArray items = JsonNode.Parse(value.GetRawText())!.AsArray();
-            DefinitionAnswerOrigin[] origins = Enumerable.Range(0, items.Count)
+            DefinitionAnswerOrigin[] origins = Enumerable.Range(start: 0, count: items.Count)
                 .Select(row => AnswerOrigin(DefinitionPath.FromSegments([.. path.Segments,
                     row.ToString(System.Globalization.CultureInfo.InvariantCulture)]))).ToArray();
             var omissions = new List<DefinitionPath>();
@@ -137,7 +137,7 @@ public sealed partial class DefinitionFormModel
             RecordMaterializedOrigins(path);
             string identity = GetEditorIdentity(path);
             string removedIdentity = identity + "-row-" +
-                _editing.RowIdentity(identity, items.Count, index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                _editing.RowIdentity(identity, count: items.Count, index: index).ToString(System.Globalization.CultureInfo.InvariantCulture);
             items.RemoveAt(index);
             if (!ApplyEditorValue(path, JsonSerializer.SerializeToElement(items), clearDrafts: false, omissions)) return false;
             RetainRowOrigins(path, origins);

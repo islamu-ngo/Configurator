@@ -20,7 +20,7 @@ public sealed record BrowserDefinitionPointer(Uri Source, string? Digest, string
             string name = Uri.UnescapeDataString(part[..separator]);
             string value = Uri.UnescapeDataString(part[(separator + 1)..]);
             int maximum = name switch { "src" => 2048, "digest" => 64, "appVersion" => 64, "entry" => 128, "locale" => 35, _ => 0 };
-            if (value.Length == 0 || value.Length > maximum || !values.TryAdd(name, value)
+            if (value.Length == 0 || value.Length > maximum || !values.TryAdd(key: name, value: value)
                 || name != "src" && !value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))
                 throw new BrowserLaunchException("source-invalid");
         }
@@ -33,7 +33,7 @@ public sealed record BrowserDefinitionPointer(Uri Source, string? Digest, string
             if (!ArtifactDigest.TryParse(digest, out ArtifactDigest parsed)) throw new BrowserLaunchException("digest-invalid");
             digest = parsed.Value;
         }
-        return new(uri, digest, values.GetValueOrDefault("appVersion"), values.GetValueOrDefault("entry"), values.GetValueOrDefault("locale"));
+        return new(uri, Digest: digest, AppVersion: values.GetValueOrDefault("appVersion"), Entry: values.GetValueOrDefault("entry"), Locale: values.GetValueOrDefault("locale"));
     }
 
     internal static void ValidateSource(Uri source)

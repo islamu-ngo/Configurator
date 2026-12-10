@@ -114,33 +114,33 @@ public static class DefinitionRevisionComparison
         cancellationToken.ThrowIfCancellationRequested();
 
         if (baseline.Digest == candidate.Digest)
-            return new DefinitionRevisionComparisonReport(baseline, candidate, Array.Empty<DefinitionRevisionChange>());
+            return new DefinitionRevisionComparisonReport(baseline: baseline, candidate: candidate, Array.Empty<DefinitionRevisionChange>());
 
         var changes = new List<DefinitionRevisionChange>();
 
         CompareNodes(
-            baseline.Preparation.Configuration,
-            candidate.Preparation.Configuration,
+            baseline: baseline.Preparation.Configuration,
+            candidate: candidate.Preparation.Configuration,
             "/configuration",
-            FieldSensitivity.Public,
-            FieldSensitivity.Public,
+            baselineInherited: FieldSensitivity.Public,
+            candidateInherited: FieldSensitivity.Public,
             changes,
             cancellationToken);
 
-        CompareArtifacts(baseline, candidate, changes, cancellationToken);
-        CompareRootDocuments(baseline.Document, candidate.Document, changes);
+        CompareArtifacts(baseline: baseline, candidate: candidate, changes, cancellationToken);
+        CompareRootDocuments(baseline: baseline.Document, candidate: candidate.Document, changes);
 
         changes.Sort(static (left, right) =>
         {
             int impact = left.Impact.CompareTo(right.Impact);
             if (impact != 0) return impact;
-            int path = StringComparer.Ordinal.Compare(left.Path, right.Path);
+            int path = StringComparer.Ordinal.Compare(x: left.Path, y: right.Path);
             if (path != 0) return path;
-            int category = StringComparer.Ordinal.Compare(left.Category, right.Category);
-            return category != 0 ? category : StringComparer.Ordinal.Compare(left.Detail, right.Detail);
+            int category = StringComparer.Ordinal.Compare(x: left.Category, y: right.Category);
+            return category != 0 ? category : StringComparer.Ordinal.Compare(x: left.Detail, y: right.Detail);
         });
 
-        return new DefinitionRevisionComparisonReport(baseline, candidate, changes.AsReadOnly());
+        return new DefinitionRevisionComparisonReport(baseline: baseline, candidate: candidate, changes.AsReadOnly());
     }
 
     private static void CompareNodes(
@@ -160,67 +160,67 @@ public static class DefinitionRevisionComparison
         if (baseline.Type != candidate.Type || baseline.IsNullable != candidate.IsNullable)
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.TypeChanged,
-                path,
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.TypeChanged,
+                Path: path,
+                Detail: "modified"));
 
         if (baselineSensitivity != candidateSensitivity)
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.SensitivityChanged,
-                path,
-                SensitivityName(baselineSensitivity) + "->" + SensitivityName(candidateSensitivity)));
+                Category: DefinitionRevisionChangeCategory.SensitivityChanged,
+                Path: path,
+                Detail: SensitivityName(baselineSensitivity) + "->" + SensitivityName(candidateSensitivity)));
 
         ComparePresenceProperty(
-            ExtensionMember(baseline.Keywords, "applicableWhen"),
-            ExtensionMember(candidate.Keywords, "applicableWhen"),
-            DefinitionRevisionChangeCategory.ActivationChanged,
-            path,
+            baseline: ExtensionMember(baseline.Keywords, "applicableWhen"),
+            candidate: ExtensionMember(candidate.Keywords, "applicableWhen"),
+            category: DefinitionRevisionChangeCategory.ActivationChanged,
+            path: path,
             changes);
 
         ComparePresenceProperty(
-            ExtensionMember(baseline.Keywords, "requiredWhen"),
-            ExtensionMember(candidate.Keywords, "requiredWhen"),
-            DefinitionRevisionChangeCategory.RequirednessChanged,
-            path,
+            baseline: ExtensionMember(baseline.Keywords, "requiredWhen"),
+            candidate: ExtensionMember(candidate.Keywords, "requiredWhen"),
+            category: DefinitionRevisionChangeCategory.RequirednessChanged,
+            path: path,
             changes);
 
-        if (!OptionalElementEquals(Property(baseline.Keywords, "if"), Property(candidate.Keywords, "if"))
-            || !OptionalElementEquals(Property(baseline.Keywords, "then"), Property(candidate.Keywords, "then"))
-            || !OptionalElementEquals(Property(baseline.Keywords, "else"), Property(candidate.Keywords, "else"))
-            || !OptionalElementEquals(Property(baseline.Keywords, "dependentRequired"), Property(candidate.Keywords, "dependentRequired")))
+        if (!OptionalElementEquals(left: Property(baseline.Keywords, "if"), right: Property(candidate.Keywords, "if"))
+            || !OptionalElementEquals(left: Property(baseline.Keywords, "then"), right: Property(candidate.Keywords, "then"))
+            || !OptionalElementEquals(left: Property(baseline.Keywords, "else"), right: Property(candidate.Keywords, "else"))
+            || !OptionalElementEquals(left: Property(baseline.Keywords, "dependentRequired"), right: Property(candidate.Keywords, "dependentRequired")))
         {
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.RequirednessChanged,
-                path,
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.RequirednessChanged,
+                Path: path,
+                Detail: "modified"));
         }
 
-        if (HasConstraintDifference(baseline.Keywords, candidate.Keywords)
-            || !OptionalElementEquals(ExtensionMember(baseline.Keywords, "constraints"),
-                ExtensionMember(candidate.Keywords, "constraints")))
+        if (HasConstraintDifference(baseline: baseline.Keywords, candidate: candidate.Keywords)
+            || !OptionalElementEquals(left: ExtensionMember(baseline.Keywords, "constraints"),
+                right: ExtensionMember(candidate.Keywords, "constraints")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.ConstraintChanged,
-                path,
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.ConstraintChanged,
+                Path: path,
+                Detail: "modified"));
 
-        if (HasInitialValueDifference(baseline.Keywords, candidate.Keywords))
+        if (HasInitialValueDifference(baseline: baseline.Keywords, candidate: candidate.Keywords))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.InitialValueChanged,
-                path,
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.InitialValueChanged,
+                Path: path,
+                Detail: "modified"));
 
-        CompareSecretPolicy(baseline.Keywords, candidate.Keywords, path, changes);
+        CompareSecretPolicy(baseline: baseline.Keywords, candidate: candidate.Keywords, path, changes);
 
-        if (HasDisplayDifference(baseline.Keywords, candidate.Keywords))
+        if (HasDisplayDifference(baseline: baseline.Keywords, candidate: candidate.Keywords))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.DisplayOnly,
-                DefinitionRevisionChangeCategory.DisplayTextChanged,
-                path,
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.DisplayTextChanged,
+                Path: path,
+                Detail: "modified"));
 
         // Compare declared properties by exact key only (never guess renames).
         var propertyNames = new SortedSet<string>(baseline.Properties.Keys, StringComparer.Ordinal);
@@ -236,9 +236,9 @@ public static class DefinitionRevisionComparison
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.FieldAdded,
-                    childPath,
-                    "added"));
+                    Category: DefinitionRevisionChangeCategory.FieldAdded,
+                    Path: childPath,
+                    Detail: "added"));
                 continue;
             }
 
@@ -246,9 +246,9 @@ public static class DefinitionRevisionComparison
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.FieldRemoved,
-                    childPath,
-                    "removed"));
+                    Category: DefinitionRevisionChangeCategory.FieldRemoved,
+                    Path: childPath,
+                    Detail: "removed"));
                 continue;
             }
 
@@ -257,64 +257,64 @@ public static class DefinitionRevisionComparison
             if (baseRequired != candRequired)
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.RequirednessChanged,
-                    childPath,
-                    candRequired ? "added" : "removed"));
+                    Category: DefinitionRevisionChangeCategory.RequirednessChanged,
+                    Path: childPath,
+                    Detail: candRequired ? "added" : "removed"));
 
-            CompareNodes(baseChild!, candChild!, childPath, baselineSensitivity, candidateSensitivity, changes, cancellationToken);
+            CompareNodes(baseChild!, candChild!, childPath, baselineInherited: baselineSensitivity, candidateInherited: candidateSensitivity, changes, cancellationToken);
         }
 
         // Compare array items
         if (baseline.Items is not null && candidate.Items is not null)
         {
-            CompareNodes(baseline.Items, candidate.Items, path + "/items", baselineSensitivity, candidateSensitivity, changes, cancellationToken);
+            CompareNodes(baseline: baseline.Items, candidate: candidate.Items, path + "/items", baselineInherited: baselineSensitivity, candidateInherited: candidateSensitivity, changes, cancellationToken);
         }
         else if (baseline.Items is not null || candidate.Items is not null)
         {
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.ConstraintChanged,
-                path + "/items",
-                candidate.Items is not null ? "added" : "removed"));
+                Category: DefinitionRevisionChangeCategory.ConstraintChanged,
+                Path: path + "/items",
+                Detail: candidate.Items is not null ? "added" : "removed"));
         }
 
         // Compare typed map additionalProperties
         if (baseline.AdditionalProperties is not null && candidate.AdditionalProperties is not null)
         {
-            CompareNodes(baseline.AdditionalProperties, candidate.AdditionalProperties, path + "/additionalProperties",
-                baselineSensitivity, candidateSensitivity, changes, cancellationToken);
+            CompareNodes(baseline: baseline.AdditionalProperties, candidate: candidate.AdditionalProperties, path + "/additionalProperties",
+                baselineInherited: baselineSensitivity, candidateInherited: candidateSensitivity, changes, cancellationToken);
         }
         else if (baseline.AdditionalProperties is not null || candidate.AdditionalProperties is not null)
         {
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.ConstraintChanged,
-                path + "/additionalProperties",
-                candidate.AdditionalProperties is not null ? "added" : "removed"));
+                Category: DefinitionRevisionChangeCategory.ConstraintChanged,
+                Path: path + "/additionalProperties",
+                Detail: candidate.AdditionalProperties is not null ? "added" : "removed"));
         }
 
         // Compare discriminated oneOf branches
         if (baseline.Variants.Count > 0 || candidate.Variants.Count > 0)
         {
-            int shared = Math.Min(baseline.Variants.Count, candidate.Variants.Count);
+            int shared = Math.Min(val1: baseline.Variants.Count, val2: candidate.Variants.Count);
             if (baseline.Variants.Count != candidate.Variants.Count
-                || !string.Equals(baseline.Discriminator, candidate.Discriminator, StringComparison.Ordinal))
+                || !string.Equals(a: baseline.Discriminator, b: candidate.Discriminator, StringComparison.Ordinal))
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.ConstraintChanged,
-                    path + "/oneOf",
-                    "modified"));
+                    Category: DefinitionRevisionChangeCategory.ConstraintChanged,
+                    Path: path + "/oneOf",
+                    Detail: "modified"));
             }
 
             for (int index = 0; index < shared; index++)
             {
                 CompareNodes(
-                    baseline.Variants[index],
-                    candidate.Variants[index],
+                    baseline: baseline.Variants[index],
+                    candidate: candidate.Variants[index],
                     path + "/oneOf/" + index.ToString(CultureInfo.InvariantCulture),
-                    baselineSensitivity,
-                    candidateSensitivity,
+                    baselineInherited: baselineSensitivity,
+                    candidateInherited: candidateSensitivity,
                     changes,
                     cancellationToken);
             }
@@ -347,9 +347,9 @@ public static class DefinitionRevisionComparison
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.OutputAdded,
-                    path,
-                    "added"));
+                    Category: DefinitionRevisionChangeCategory.OutputAdded,
+                    Path: path,
+                    Detail: "added"));
                 continue;
             }
 
@@ -357,36 +357,36 @@ public static class DefinitionRevisionComparison
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.OutputRemoved,
-                    path,
-                    "removed"));
+                    Category: DefinitionRevisionChangeCategory.OutputRemoved,
+                    Path: path,
+                    Detail: "removed"));
                 continue;
             }
 
-            if (!string.Equals(baseArtifact!.FileName, candArtifact!.FileName, StringComparison.Ordinal)
+            if (!string.Equals(a: baseArtifact!.FileName, b: candArtifact!.FileName, StringComparison.Ordinal)
                 || baseArtifact.Format != candArtifact.Format
                 || baseArtifact.ApplySemantics != candArtifact.ApplySemantics
                 || baseArtifact.Restart != candArtifact.Restart
                 || baseArtifact.EnvironmentDialect != candArtifact.EnvironmentDialect
-                || !string.Equals(baseArtifact.Surface, candArtifact.Surface, StringComparison.Ordinal)
+                || !string.Equals(a: baseArtifact.Surface, b: candArtifact.Surface, StringComparison.Ordinal)
                 || !baseArtifact.ConsumerIds.SequenceEqual(candArtifact.ConsumerIds, StringComparer.Ordinal)
-                || !JsonElement.DeepEquals(baseArtifact.Projection, candArtifact.Projection))
+                || !JsonElement.DeepEquals(element1: baseArtifact.Projection, element2: candArtifact.Projection))
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.OutputMappingChanged,
-                    path,
-                    "modified"));
+                    Category: DefinitionRevisionChangeCategory.OutputMappingChanged,
+                    Path: path,
+                    Detail: "modified"));
             }
 
-            if (!string.Equals(baseArtifact.Title, candArtifact.Title, StringComparison.Ordinal)
-                || !string.Equals(baseArtifact.Description, candArtifact.Description, StringComparison.Ordinal))
+            if (!string.Equals(a: baseArtifact.Title, b: candArtifact.Title, StringComparison.Ordinal)
+                || !string.Equals(a: baseArtifact.Description, b: candArtifact.Description, StringComparison.Ordinal))
             {
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.DisplayOnly,
-                    DefinitionRevisionChangeCategory.DisplayTextChanged,
-                    path,
-                    "modified"));
+                    Category: DefinitionRevisionChangeCategory.DisplayTextChanged,
+                    Path: path,
+                    Detail: "modified"));
             }
         }
     }
@@ -396,51 +396,51 @@ public static class DefinitionRevisionComparison
         JsonElement candidate,
         List<DefinitionRevisionChange> changes)
     {
-        if (!OptionalElementEquals(Property(baseline, "deployment"), Property(candidate, "deployment")))
+        if (!OptionalElementEquals(left: Property(baseline, "deployment"), right: Property(candidate, "deployment")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.DeploymentChanged,
-                "/deployment",
-                TransitionDetail(Property(baseline, "deployment"), Property(candidate, "deployment"))));
+                Category: DefinitionRevisionChangeCategory.DeploymentChanged,
+                Path: "/deployment",
+                Detail: TransitionDetail(baseline: Property(baseline, "deployment"), candidate: Property(candidate, "deployment"))));
 
         foreach (string member in new[] { "requiredCapabilities", "applicationVersions", "entryPoints" })
         {
-            if (!OptionalElementEquals(Property(baseline, member), Property(candidate, member)))
+            if (!OptionalElementEquals(left: Property(baseline, member), right: Property(candidate, member)))
                 changes.Add(new DefinitionRevisionChange(
                     DefinitionRevisionImpactKind.Behavioral,
-                    DefinitionRevisionChangeCategory.CapabilityChanged,
-                    "/" + member,
-                    "modified"));
+                    Category: DefinitionRevisionChangeCategory.CapabilityChanged,
+                    Path: "/" + member,
+                    Detail: "modified"));
         }
 
-        if (!OptionalElementEquals(Property(baseline, "project"), Property(candidate, "project")))
+        if (!OptionalElementEquals(left: Property(baseline, "project"), right: Property(candidate, "project")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.DisplayOnly,
-                DefinitionRevisionChangeCategory.DisplayTextChanged,
-                "/project",
-                "modified"));
+                Category: DefinitionRevisionChangeCategory.DisplayTextChanged,
+                Path: "/project",
+                Detail: "modified"));
 
-        if (!OptionalElementEquals(Property(baseline, "presentation"), Property(candidate, "presentation")))
+        if (!OptionalElementEquals(left: Property(baseline, "presentation"), right: Property(candidate, "presentation")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.DisplayOnly,
-                DefinitionRevisionChangeCategory.PresentationChanged,
-                "/presentation",
-                TransitionDetail(Property(baseline, "presentation"), Property(candidate, "presentation"))));
+                Category: DefinitionRevisionChangeCategory.PresentationChanged,
+                Path: "/presentation",
+                Detail: TransitionDetail(baseline: Property(baseline, "presentation"), candidate: Property(candidate, "presentation"))));
 
-        if (!OptionalElementEquals(Property(baseline, "locales"), Property(candidate, "locales"))
-            || !OptionalElementEquals(Property(baseline, "localization"), Property(candidate, "localization")))
+        if (!OptionalElementEquals(left: Property(baseline, "locales"), right: Property(candidate, "locales"))
+            || !OptionalElementEquals(left: Property(baseline, "localization"), right: Property(candidate, "localization")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.DisplayOnly,
-                DefinitionRevisionChangeCategory.LocalizationChanged,
-                "/localization",
-                TransitionDetail(Property(baseline, "localization"), Property(candidate, "localization"))));
+                Category: DefinitionRevisionChangeCategory.LocalizationChanged,
+                Path: "/localization",
+                Detail: TransitionDetail(baseline: Property(baseline, "localization"), candidate: Property(candidate, "localization"))));
 
-        if (!OptionalElementEquals(Property(baseline, "annotations"), Property(candidate, "annotations")))
+        if (!OptionalElementEquals(left: Property(baseline, "annotations"), right: Property(candidate, "annotations")))
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.DisplayOnly,
-                DefinitionRevisionChangeCategory.AnnotationsChanged,
-                "/annotations",
-                TransitionDetail(Property(baseline, "annotations"), Property(candidate, "annotations"))));
+                Category: DefinitionRevisionChangeCategory.AnnotationsChanged,
+                Path: "/annotations",
+                Detail: TransitionDetail(baseline: Property(baseline, "annotations"), candidate: Property(candidate, "annotations"))));
     }
 
     private static void CompareSecretPolicy(
@@ -454,21 +454,21 @@ public static class DefinitionRevisionComparison
         JsonElement? baseWriteOnly = Property(baseline, "writeOnly");
         JsonElement? candWriteOnly = Property(candidate, "writeOnly");
 
-        if (!OptionalElementEquals(baseSecret, candSecret))
+        if (!OptionalElementEquals(left: baseSecret, right: candSecret))
         {
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.SecretPolicyChanged,
-                path,
-                TransitionDetail(baseSecret, candSecret)));
+                Category: DefinitionRevisionChangeCategory.SecretPolicyChanged,
+                Path: path,
+                Detail: TransitionDetail(baseline: baseSecret, candidate: candSecret)));
         }
-        else if (!OptionalElementEquals(baseWriteOnly, candWriteOnly))
+        else if (!OptionalElementEquals(left: baseWriteOnly, right: candWriteOnly))
         {
             changes.Add(new DefinitionRevisionChange(
                 DefinitionRevisionImpactKind.Behavioral,
-                DefinitionRevisionChangeCategory.SecretPolicyChanged,
-                path,
-                TransitionDetail(baseWriteOnly, candWriteOnly)));
+                Category: DefinitionRevisionChangeCategory.SecretPolicyChanged,
+                Path: path,
+                Detail: TransitionDetail(baseline: baseWriteOnly, candidate: candWriteOnly)));
         }
     }
 
@@ -479,31 +479,31 @@ public static class DefinitionRevisionComparison
         string path,
         List<DefinitionRevisionChange> changes)
     {
-        if (OptionalElementEquals(baseline, candidate)) return;
+        if (OptionalElementEquals(left: baseline, right: candidate)) return;
         changes.Add(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            category,
-            path,
-            TransitionDetail(baseline, candidate)));
+            Category: category,
+            Path: path,
+            Detail: TransitionDetail(baseline: baseline, candidate: candidate)));
     }
 
     private static bool HasConstraintDifference(JsonElement baseline, JsonElement candidate)
     {
         foreach (string keyword in ConstraintKeywords)
-            if (!OptionalElementEquals(Property(baseline, keyword), Property(candidate, keyword)))
+            if (!OptionalElementEquals(left: Property(baseline, keyword), right: Property(candidate, keyword)))
                 return true;
         foreach (string keyword in ExtensionConstraintKeywords)
-            if (!OptionalElementEquals(ExtensionMember(baseline, keyword), ExtensionMember(candidate, keyword)))
+            if (!OptionalElementEquals(left: ExtensionMember(baseline, keyword), right: ExtensionMember(candidate, keyword)))
                 return true;
         return false;
     }
 
     private static bool HasInitialValueDifference(JsonElement baseline, JsonElement candidate)
     {
-        if (!OptionalElementEquals(Property(baseline, "default"), Property(candidate, "default")))
+        if (!OptionalElementEquals(left: Property(baseline, "default"), right: Property(candidate, "default")))
             return true;
         foreach (string keyword in ExtensionValueKeywords)
-            if (!OptionalElementEquals(ExtensionMember(baseline, keyword), ExtensionMember(candidate, keyword)))
+            if (!OptionalElementEquals(left: ExtensionMember(baseline, keyword), right: ExtensionMember(candidate, keyword)))
                 return true;
         return false;
     }
@@ -511,16 +511,16 @@ public static class DefinitionRevisionComparison
     private static bool HasDisplayDifference(JsonElement baseline, JsonElement candidate)
     {
         foreach (string keyword in DisplayKeywords)
-            if (!OptionalElementEquals(Property(baseline, keyword), Property(candidate, keyword)))
+            if (!OptionalElementEquals(left: Property(baseline, keyword), right: Property(candidate, keyword)))
                 return true;
         foreach (string keyword in ExtensionDisplayKeywords)
-            if (!OptionalElementEquals(ExtensionMember(baseline, keyword), ExtensionMember(candidate, keyword)))
+            if (!OptionalElementEquals(left: ExtensionMember(baseline, keyword), right: ExtensionMember(candidate, keyword)))
                 return true;
         return false;
     }
 
     private static FieldSensitivity EffectiveSensitivity(DefinitionNode node, FieldSensitivity inherited) =>
-        (FieldSensitivity)Math.Max((int)inherited, (int)FieldDefinition.SensitivityOf(node));
+        DefinitionSensitivityPolicy.MostRestrictive(left: inherited, right: DefinitionSensitivityPolicy.SensitivityOf(node));
 
     private static string SensitivityName(FieldSensitivity sensitivity) => sensitivity switch
     {
@@ -553,10 +553,10 @@ public static class DefinitionRevisionComparison
         (left, right) switch
         {
             (null, null) => true,
-            (JsonElement a, JsonElement b) => JsonElement.DeepEquals(a, b),
+            (JsonElement a, JsonElement b) => JsonElement.DeepEquals(element1: a, element2: b),
             _ => false
         };
 
     private static string Escape(string segment) =>
-        segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+        segment.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 }

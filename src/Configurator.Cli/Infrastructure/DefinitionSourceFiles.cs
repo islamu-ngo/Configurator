@@ -10,7 +10,7 @@ internal static class DefinitionSourceFiles
     {
         if (source is not null) return SafePath(source);
         string directory = SafePath(root);
-        string[] found = Candidates.Select(name => Path.Combine(directory, name))
+        string[] found = Candidates.Select(name => Path.Combine(path1: directory, path2: name))
             .Where(path => File.Exists(path) || new FileInfo(path).LinkTarget is not null).ToArray();
         if (found.Length != 1)
             throw new DefinitionFileException(found.Length == 0 ? "definition-source-missing" : "definition-source-ambiguous");
@@ -44,7 +44,7 @@ internal static class DefinitionSourceFiles
             string directory = Path.GetDirectoryName(_path)!;
             Directory.CreateDirectory(directory);
             SafePath(directory);
-            await WriteTemporaryAsync(_temporary, _bytes, cancellationToken).ConfigureAwait(false);
+            await WriteTemporaryAsync(_temporary, _bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             _staged = true;
         }
 
@@ -56,12 +56,12 @@ internal static class DefinitionSourceFiles
             if (File.Exists(_path)) throw new DefinitionFileException("definition-output-conflict");
             SafePath(_path);
             cancellationToken.ThrowIfCancellationRequested();
-            try { File.Move(_temporary, _path); }
+            try { File.Move(sourceFileName: _temporary, destFileName: _path); }
             catch (IOException) when (File.Exists(_path))
             {
                 throw new DefinitionFileException("definition-output-conflict");
             }
-            return ValueTask.FromResult(true);
+            return ValueTask.FromResult(result: true);
         }
 
         public void Dispose()
@@ -95,7 +95,7 @@ internal static class DefinitionSourceFiles
         cancellationToken.ThrowIfCancellationRequested();
         await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
-        await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
     }
 }

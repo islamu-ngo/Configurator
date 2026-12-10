@@ -5,12 +5,14 @@ public enum DefinitionDiagnosticSeverity { Error, Warning }
 public sealed record DefinitionDiagnostic(string Code, string FieldId)
 {
     public DefinitionDiagnostic(string code, string fieldId, DefinitionCorrectionLocation location)
-        : this(code, fieldId, location.Segments.SelectMany(segment =>
+        : this(code, fieldId)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        RelativePath = Array.AsReadOnly(location.Segments.SelectMany(segment =>
             segment.Kind == DefinitionLocationSegmentKind.MapEntry
                 ? new[] { "@entry", segment.Index!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 : new[] { segment.PropertyName
-                    ?? segment.Index!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray())
-    {
+                    ?? segment.Index!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray());
         Location = location;
     }
 
@@ -28,7 +30,7 @@ public sealed record DefinitionDiagnostic(string Code, string FieldId)
     public IReadOnlyList<DefinitionCorrectionLocation> Targets { get; internal init; } = [];
     public bool Equals(DefinitionDiagnostic? other) => other is not null &&
         Code == other.Code && FieldId == other.FieldId && RelativePath.SequenceEqual(other.RelativePath)
-        && Equals(Location, other.Location) && Severity == other.Severity && ConstraintId == other.ConstraintId
+        && Equals(objA: Location, objB: other.Location) && Severity == other.Severity && ConstraintId == other.ConstraintId
         && Targets.SequenceEqual(other.Targets);
     public override int GetHashCode()
     {

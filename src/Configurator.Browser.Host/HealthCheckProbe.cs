@@ -17,8 +17,8 @@ internal static class HealthCheckProbe
     internal static async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         if (!TryResolveTargetUri(
-                Environment.GetEnvironmentVariable("CONFIGURATOR_HEALTHCHECK_URL"),
-                Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"),
+                configuredUrl: Environment.GetEnvironmentVariable("CONFIGURATOR_HEALTHCHECK_URL"),
+                httpPorts: Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"),
                 out Uri? targetUri))
         {
             return 1;
@@ -53,6 +53,7 @@ internal static class HealthCheckProbe
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or IOException)
         {
+            // Containment reason: Return an unhealthy exit code on transport, deadline, or payload failures without printing probe details.
             return 1;
         }
     }
@@ -81,7 +82,7 @@ internal static class HealthCheckProbe
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? parsed))
             return false;
 
-        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(a: parsed.Scheme, b: Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
             return false;
 
         if (!parsed.IsLoopback)
@@ -90,7 +91,7 @@ internal static class HealthCheckProbe
         if (parsed.Port is < 1 or > 65535)
             return false;
 
-        if (!string.Equals(parsed.AbsolutePath, "/healthz", StringComparison.Ordinal))
+        if (!string.Equals(a: parsed.AbsolutePath, b: "/healthz", StringComparison.Ordinal))
             return false;
 
         if (!string.IsNullOrEmpty(parsed.UserInfo)
@@ -139,7 +140,7 @@ internal static class HealthCheckProbe
         int totalRead = 0;
         while (totalRead < buffer.Length)
         {
-            int read = await stream.ReadAsync(buffer.AsMemory(totalRead, buffer.Length - totalRead), cancellationToken);
+            int read = await stream.ReadAsync(buffer.AsMemory(start: totalRead, length: buffer.Length - totalRead), cancellationToken);
             if (read == 0)
                 break;
 
@@ -157,6 +158,6 @@ internal static class HealthCheckProbe
         return document.RootElement.ValueKind == JsonValueKind.Object
             && document.RootElement.TryGetProperty("status", out JsonElement status)
             && status.ValueKind == JsonValueKind.String
-            && string.Equals(status.GetString(), "ok", StringComparison.Ordinal);
+            && string.Equals(a: status.GetString(), b: "ok", StringComparison.Ordinal);
     }
 }

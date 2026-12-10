@@ -36,7 +36,7 @@ public sealed partial class DefinitionFormModel
     {
         ArgumentNullException.ThrowIfNull(recipeId);
         ArgumentNullException.ThrowIfNull(scopeId);
-        using var mutation = BeginMutation(PresentationStrings.Get("UndoActionSelectContext", Locale));
+        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionSelectContext", locale: Locale));
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (expectedInputRevision is { } expected && expected != InputRevision)
             return false;
@@ -57,7 +57,7 @@ public sealed partial class DefinitionFormModel
         try
         {
             var candidate = new AnswerSnapshot(InputRevision, values,
-                original.Omitted.Where(path => !IsContextPrefix(path, recipePath) && !IsContextPrefix(path, scopePath)));
+                original.Omitted.Where(path => !IsContextPrefix(omitted: path, target: recipePath) && !IsContextPrefix(omitted: path, target: scopePath)));
             if (DefinitionScopeResolver.Resolve(Definition, candidate) is not { IsReady: true }) return false;
         }
         catch (DefinitionException) { return false; }
@@ -91,7 +91,7 @@ public sealed partial class DefinitionFormModel
                 RecordContextSelectionOrigin(input, field.Definition.Id, recipePath);
             if (scopePath.Segments[0] == rootName)
                 RecordContextSelectionOrigin(input, field.Definition.Id, scopePath);
-            replacement.Omitted.RemoveWhere(path => IsContextPrefix(path, recipePath) || IsContextPrefix(path, scopePath));
+            replacement.Omitted.RemoveWhere(path => IsContextPrefix(omitted: path, target: recipePath) || IsContextPrefix(omitted: path, target: scopePath));
         }
         DefinitionFieldState[] retired = changed.Select(_editing.Input).ToArray();
         _editing.Adopt(replacement);

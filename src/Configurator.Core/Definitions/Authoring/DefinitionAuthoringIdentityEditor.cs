@@ -12,26 +12,26 @@ public static class DefinitionAuthoringIdentityEditor
 {
     public static byte[] UpdateRevision(ReadOnlyMemory<byte> bytes, bool yaml, long revision)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(revision, 1);
-        return Edit(bytes, yaml, "revision", revision.ToString(CultureInfo.InvariantCulture));
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: revision, other: 1);
+        return Edit(bytes, yaml, member: "revision", replacement: revision.ToString(CultureInfo.InvariantCulture));
     }
 
     public static byte[] Fork(ReadOnlyMemory<byte> bytes, bool yaml, Guid familyId)
     {
-        if (familyId == Guid.Empty) throw new ArgumentException("A nonempty identity is required.", nameof(familyId));
-        byte[] changed = Edit(bytes, yaml, "familyId", familyId.ToString("D"));
+        if (familyId == Guid.Empty) throw new ArgumentException(message: "A nonempty identity is required.", paramName: nameof(familyId));
+        byte[] changed = Edit(bytes, yaml, member: "familyId", replacement: familyId.ToString("D"));
         return UpdateRevision(changed, yaml, 1);
     }
 
     /// <summary>Edits only the retained root token. The result is a draft until the entire revised plan compiles.</summary>
     internal static ImmutableArray<byte> ReviseRoot(AuthoringProjectPlan plan, long revision)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(revision, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: revision, other: 1);
         if (plan.Sources.IsDefaultOrEmpty || plan.Sources[0] is not
             { Ordinal: 0, Kind: AuthoringProjectKind.Json or AuthoringProjectKind.Yaml, Body: not null } root)
-            throw new DefinitionException("authoring-identity-span");
-        return [.. PatchToken(root.Bytes.ToArray(), root.Kind == AuthoringProjectKind.Yaml, "revision",
-            revision.ToString(CultureInfo.InvariantCulture))];
+            throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringIdentitySpan);
+        return [.. PatchToken(root.Bytes.ToArray(), root.Kind == AuthoringProjectKind.Yaml, member: "revision",
+            replacement: revision.ToString(CultureInfo.InvariantCulture))];
     }
 
     private static byte[] Edit(ReadOnlyMemory<byte> bytes, bool yaml, string member, string replacement)
@@ -39,7 +39,7 @@ public static class DefinitionAuthoringIdentityEditor
         byte[] original = bytes.ToArray();
         DefinitionAuthoringDocument document = yaml ? DefinitionAuthoringCodec.ParseYaml(original) : DefinitionAuthoringCodec.ParseJson(original);
         _ = DefinitionAuthoringCompiler.Compile(document);
-        byte[] changed = PatchToken(original, yaml, member, replacement);
+        byte[] changed = PatchToken(original, yaml, member: member, replacement: replacement);
         _ = DefinitionAuthoringCompiler.Compile(yaml ? DefinitionAuthoringCodec.ParseYaml(changed) : DefinitionAuthoringCodec.ParseJson(changed));
         return changed;
     }
@@ -49,12 +49,12 @@ public static class DefinitionAuthoringIdentityEditor
         byte[] changed;
         if (yaml)
         {
-            string source = new UTF8Encoding(false, true).GetString(original);
-            (int start, int end, ScalarStyle style) = YamlSpan(source, member);
+            string source = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(original);
+            (int start, int end, ScalarStyle style) = YamlSpan(source: source, member: member);
             string token = member == "familyId"
                 ? style == ScalarStyle.SingleQuoted ? "'" + replacement + "'" : JsonSerializer.Serialize(replacement)
                 : replacement;
-            changed = Encoding.UTF8.GetBytes(string.Concat(source.AsSpan(0, start), token, source.AsSpan(end)));
+            changed = Encoding.UTF8.GetBytes(string.Concat(str0: source.AsSpan(0, start), str1: token, str2: source.AsSpan(end)));
         }
         else
         {
@@ -62,7 +62,7 @@ public static class DefinitionAuthoringIdentityEditor
             (int start, int end) = JsonSpan(original.AsSpan(bom), member);
             byte[] token = Encoding.UTF8.GetBytes(member == "familyId" ? JsonSerializer.Serialize(replacement) : replacement);
             changed = new byte[original.Length - (end - start) + token.Length];
-            original.AsSpan(0, start + bom).CopyTo(changed);
+            original.AsSpan(start: 0, length: start + bom).CopyTo(changed);
             token.CopyTo(changed.AsSpan(start + bom));
             original.AsSpan(end + bom).CopyTo(changed.AsSpan(start + bom + token.Length));
         }
@@ -83,7 +83,7 @@ public static class DefinitionAuthoringIdentityEditor
                 return (checked((int)reader.TokenStartIndex), checked((int)reader.BytesConsumed));
             }
         }
-        throw new DefinitionException("authoring-identity-span");
+        throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringIdentitySpan);
     }
 
     private static (int Start, int End, ScalarStyle Style) YamlSpan(string source, string member)
@@ -120,6 +120,6 @@ public static class DefinitionAuthoringIdentityEditor
                     break;
             }
         }
-        throw new DefinitionException("authoring-identity-span");
+        throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringIdentitySpan);
     }
 }

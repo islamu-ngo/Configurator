@@ -77,33 +77,33 @@ public static class DefinitionFormatValidator
         internal static UrlOptions Read(JsonElement options, string? format)
         {
             if (format is not ("uri" or "http-url" or "https-url"))
-                throw new DefinitionException("constraint-context");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintContext);
             DefinitionAdmission.Only(options, "allowedSchemes", "noTrailingSlash", "allowNoHost");
             FrozenSet<string>? schemes = null;
             if (options.TryGetProperty("allowedSchemes", out JsonElement list))
             {
                 if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() is < 1 or > MaximumSchemes)
-                    throw new DefinitionException("constraint-invalid");
-                var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
+                var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (JsonElement entry in list.EnumerateArray())
                 {
                     if (entry.ValueKind != JsonValueKind.String || entry.GetString() is not { } scheme ||
-                        !IsScheme(scheme) || !normalized.Add(scheme.ToLowerInvariant()))
-                        throw new DefinitionException("constraint-invalid");
+                        !IsScheme(scheme) || !allowed.Add(scheme))
+                        throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
                 }
-                schemes = normalized.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+                schemes = allowed.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
             }
             bool noTrailingSlash = Flag("noTrailingSlash");
             bool allowNoHost = Flag("allowNoHost");
             if (allowNoHost && (format != "uri" || schemes is null))
-                throw new DefinitionException("constraint-context");
-            return new(schemes, noTrailingSlash, allowNoHost);
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintContext);
+            return new(schemes, NoTrailingSlash: noTrailingSlash, AllowNoHost: allowNoHost);
 
             bool Flag(string name) => options.TryGetProperty(name, out JsonElement value) ? value.ValueKind switch
             {
                 JsonValueKind.True => true,
                 JsonValueKind.False => false,
-                _ => throw new DefinitionException("constraint-invalid")
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid)
             } : false;
         }
 
@@ -116,10 +116,10 @@ public static class DefinitionFormatValidator
         {
             int colon = SchemeLength(value);
             if (colon < 0) return false;
-            ReadOnlySpan<char> scheme = value.AsSpan(0, colon);
+            ReadOnlySpan<char> scheme = value.AsSpan(start: 0, length: colon);
             if (AllowedSchemes is not null && !AllowedSchemes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(scheme))
                 return false;
-            ReadOnlySpan<char> path = Before(value.AsSpan(colon + 1), "?#");
+            ReadOnlySpan<char> path = Before(text: value.AsSpan(colon + 1), delimiters: "?#");
             bool hostOptional = AllowNoHost
                 && !scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
                 && !scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
@@ -128,7 +128,7 @@ public static class DefinitionFormatValidator
                 && !scheme.Equals("ftp", StringComparison.OrdinalIgnoreCase);
             if (path.StartsWith("//", StringComparison.Ordinal))
             {
-                ReadOnlySpan<char> authority = Before(path[2..], "/");
+                ReadOnlySpan<char> authority = Before(text: path[2..], delimiters: "/");
                 if (authority.IsEmpty ? !hostOptional : !HostAndPort(authority)) return false;
                 path = path[(2 + authority.Length)..];
             }
@@ -170,10 +170,10 @@ public static class DefinitionFormatValidator
     private static bool IsoDateTime(string text)
     {
         if (text.Length is < 20 or > 35 || text[10] != 'T' || text[13] != ':' || text[16] != ':'
-            || !IsoDate(text.AsSpan(0, 10))
-            || !TryAsciiNumber(text.AsSpan(11, 2), out int hour) || hour > 23
-            || !TryAsciiNumber(text.AsSpan(14, 2), out int minute) || minute > 59
-            || !TryAsciiNumber(text.AsSpan(17, 2), out int second) || second > 59)
+            || !IsoDate(text.AsSpan(start: 0, length: 10))
+            || !TryAsciiNumber(text.AsSpan(start: 11, length: 2), out int hour) || hour > 23
+            || !TryAsciiNumber(text.AsSpan(start: 14, length: 2), out int minute) || minute > 59
+            || !TryAsciiNumber(text.AsSpan(start: 17, length: 2), out int second) || second > 59)
             return false;
         ReadOnlySpan<char> zone = text.AsSpan(19);
         if (zone[0] == '.')
@@ -279,14 +279,14 @@ public static class DefinitionFormatValidator
 
     private static bool Cidr(string value)
     {
-        int slash = value.IndexOf('/');
+        int slash = value.IndexOf('/', StringComparison.Ordinal);
         if (slash < 0 || value.IndexOf('/', slash + 1) >= 0) return false;
         ReadOnlySpan<char> prefix = value.AsSpan(slash + 1);
         if (prefix.Length is 0 or > 3 || prefix.Length > 1 && prefix[0] == '0') return false;
         foreach (char character in prefix)
             if (!char.IsAsciiDigit(character)) return false;
         int bits = Number(prefix);
-        ReadOnlySpan<char> address = value.AsSpan(0, slash);
+        ReadOnlySpan<char> address = value.AsSpan(start: 0, length: slash);
         return IPv4(address) ? bits <= 32 : IPv6(address) && bits <= 128;
     }
 
@@ -328,7 +328,7 @@ public static class DefinitionFormatValidator
                 index += 2;
                 continue;
             }
-            if (!char.IsAsciiLetterOrDigit(character) && "-._~:/?#[]@!$&'()*+,;=".IndexOf(character) < 0) return false;
+            if (!char.IsAsciiLetterOrDigit(character) && "-._~:/?#[]@!$&'()*+,;=".IndexOf(character, StringComparison.Ordinal) < 0) return false;
         }
         return true;
     }
@@ -351,7 +351,7 @@ public static class DefinitionFormatValidator
         if (start < 0) return false;
         int stop = value.AsSpan(start).IndexOfAny("/?#");
         stop = stop < 0 ? value.Length : start + stop;
-        if (!HostAndPort(value.AsSpan(start, stop - start))) return false;
+        if (!HostAndPort(value.AsSpan(start: start, length: stop - start))) return false;
         end = stop;
         return true;
     }
@@ -393,12 +393,12 @@ public static class DefinitionFormatValidator
 
     private static bool EmailAddress(string value)
     {
-        int separator = value.IndexOf('@');
+        int separator = value.IndexOf('@', StringComparison.Ordinal);
         if (separator is < 1 or > 64 || separator != value.LastIndexOf('@') || value.Length > 254) return false;
-        ReadOnlySpan<char> local = value.AsSpan(0, separator);
+        ReadOnlySpan<char> local = value.AsSpan(start: 0, length: separator);
         if (local[0] == '.' || local[^1] == '.' || local.Contains("..", StringComparison.Ordinal)) return false;
         foreach (char character in local)
-            if (!char.IsAsciiLetterOrDigit(character) && ".!#$%&'*+-/=?^_`{|}~".IndexOf(character) < 0) return false;
+            if (!char.IsAsciiLetterOrDigit(character) && ".!#$%&'*+-/=?^_`{|}~".IndexOf(character, StringComparison.Ordinal) < 0) return false;
         string domain = value[(separator + 1)..];
         return !domain.EndsWith('.') && Hostname(domain);
     }
@@ -453,10 +453,10 @@ public static class DefinitionFormatValidator
     /// <summary>Semantic Versioning 2.0.0 without a leading <c>v</c>.</summary>
     private static bool SemanticVersion(string value)
     {
-        int build = value.IndexOf('+');
+        int build = value.IndexOf('+', StringComparison.Ordinal);
         string core = build < 0 ? value : value[..build];
         if (build >= 0 && !Identifiers(value[(build + 1)..], numericLeadingZero: true)) return false;
-        int release = core.IndexOf('-');
+        int release = core.IndexOf('-', StringComparison.Ordinal);
         if (release >= 0 && !Identifiers(core[(release + 1)..], numericLeadingZero: false)) return false;
         string[] numbers = (release < 0 ? core : core[..release]).Split('.');
         return numbers.Length == 3 && numbers.All(number => Numeric(number) && (number.Length == 1 || number[0] != '0'));
@@ -471,12 +471,12 @@ public static class DefinitionFormatValidator
     private static bool Duration(string value)
     {
         if (value.Length < 3 || value[0] != 'P') return false;
-        if (value[^1] == 'W') return value.Length > 2 && value.AsSpan(1, value.Length - 2).ToArray().All(char.IsAsciiDigit);
-        int time = value.IndexOf('T');
+        if (value[^1] == 'W') return value.Length > 2 && value.AsSpan(start: 1, length: value.Length - 2).ToArray().All(char.IsAsciiDigit);
+        int time = value.IndexOf('T', StringComparison.Ordinal);
         if (time == value.Length - 1) return false;
         string date = time < 0 ? value[1..] : value[1..time];
         string clock = time < 0 ? "" : value[(time + 1)..];
-        return (date.Length > 0 || clock.Length > 0) && Components(date, "YMD") && Components(clock, "HMS");
+        return (date.Length > 0 || clock.Length > 0) && Components(text: date, units: "YMD") && Components(text: clock, units: "HMS");
 
         static bool Components(string text, string units)
         {
@@ -510,11 +510,11 @@ public static class DefinitionFormatValidator
     }
 
     private static bool UnixPath(string value) => value.Length is > 0 and <= 4096 && value[0] == '/'
-        && (value.Length == 1 || Segments(value.AsSpan(1, value[^1] == '/' ? value.Length - 2 : value.Length - 1), allowDot: false));
+        && (value.Length == 1 || Segments(value.AsSpan(start: 1, length: value[^1] == '/' ? value.Length - 2 : value.Length - 1), allowDot: false));
 
     private static bool RelativePath(string value) => value.Length is > 0 and <= 4096 && value[0] != '/'
         && !(value.Length >= 2 && char.IsAsciiLetter(value[0]) && value[1] == ':')
-        && Segments(value.AsSpan(0, value[^1] == '/' && value.Length > 1 ? value.Length - 1 : value.Length), allowDot: true);
+        && Segments(value.AsSpan(start: 0, length: value[^1] == '/' && value.Length > 1 ? value.Length - 1 : value.Length), allowDot: true);
 
     private static bool Segments(ReadOnlySpan<char> path, bool allowDot)
     {
@@ -538,11 +538,11 @@ public static class DefinitionFormatValidator
     {
         if (value.Length is 0 or > 4096) return false;
         string remainder = value;
-        int at = remainder.IndexOf('@');
+        int at = remainder.IndexOf('@', StringComparison.Ordinal);
         if (at >= 0)
         {
             string digest = remainder[(at + 1)..];
-            int colon = digest.IndexOf(':');
+            int colon = digest.IndexOf(':', StringComparison.Ordinal);
             if (colon <= 0 || !digest[..colon].All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)
                     || character is '+' or '.' or '_' or '-')
                 || digest.Length - colon - 1 < 32 || !digest[(colon + 1)..].All(char.IsAsciiHexDigitLower))
@@ -561,10 +561,11 @@ public static class DefinitionFormatValidator
         }
         string[] components = remainder.Split('/');
         int first = 0;
-        if (components.Length > 1 && (components[0].Contains('.') || components[0].Contains(':') || components[0] == "localhost"))
+        if (components.Length > 1 && (components[0].Contains('.', StringComparison.Ordinal)
+            || components[0].Contains(':', StringComparison.Ordinal) || components[0] == "localhost"))
         {
             string registry = components[0];
-            int port = registry.IndexOf(':');
+            int port = registry.IndexOf(':', StringComparison.Ordinal);
             if (port >= 0 && (port == registry.Length - 1 || !Port(registry.AsSpan(port + 1)))) return false;
             if (!Hostname(port < 0 ? registry : registry[..port])) return false;
             first = 1;
@@ -605,12 +606,12 @@ public static class DefinitionFormatValidator
             (int minimum, int maximum, string[] names) = CronFields[index];
             foreach (string item in fields[index].Split(','))
             {
-                int slash = item.IndexOf('/');
+                int slash = item.IndexOf('/', StringComparison.Ordinal);
                 string range = slash < 0 ? item : item[..slash];
                 if (slash >= 0 && (!int.TryParse(item.AsSpan(slash + 1), System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out int step) || step < 1 || step > maximum + 1)) return false;
                 if (range == "*") continue;
-                int dash = range.IndexOf('-');
+                int dash = range.IndexOf('-', StringComparison.Ordinal);
                 if (dash < 0 ? !Value(range, out _) : !Value(range[..dash], out int low) || !Value(range[(dash + 1)..], out int high) || low > high)
                     return false;
             }
@@ -638,10 +639,10 @@ internal static partial class IanaZoneNames
         {
             int middle = low + (high - low) / 2;
             // Search whole lines; the first/last intervals may not have a surrounding newline.
-            int start = low + Names.AsSpan(low, middle - low).LastIndexOf('\n') + 1;
-            int delimiter = Names.AsSpan(middle, high - middle).IndexOf('\n');
+            int start = low + Names.AsSpan(start: low, length: middle - low).LastIndexOf('\n') + 1;
+            int delimiter = Names.AsSpan(start: middle, length: high - middle).IndexOf('\n');
             int end = delimiter < 0 ? high : middle + delimiter;
-            int comparison = value.AsSpan().SequenceCompareTo(Names.AsSpan(start, end - start));
+            int comparison = value.AsSpan().SequenceCompareTo(Names.AsSpan(start: start, length: end - start));
             if (comparison == 0) return true;
             if (comparison < 0) high = start == low ? low : start - 1;
             else low = end + 1;

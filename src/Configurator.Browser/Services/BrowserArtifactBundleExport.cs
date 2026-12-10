@@ -42,7 +42,7 @@ public sealed class BrowserArtifactBundleExport(IJSRuntime javascript) : IAsyncD
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         ZipArchiveEntry file = zip.CreateEntry(entry.FileName, CompressionLevel.Fastest);
-                        file.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                        file.LastWriteTime = new DateTimeOffset(year: 1980, month: 1, day: 1, hour: 0, minute: 0, second: 0, TimeSpan.Zero);
                         file.ExternalAttributes = 0;
                         using Stream target = file.Open();
                         target.Write(entry.Bytes.Span);
@@ -89,7 +89,7 @@ public sealed class BrowserArtifactBundleExport(IJSRuntime javascript) : IAsyncD
         {
             if (count < 0 || Position + count > Capacity) throw new DeliveryLimitException();
         }
-        public override void Write(byte[] buffer, int offset, int count) { Check(count); base.Write(buffer, offset, count); }
+        public override void Write(byte[] buffer, int offset, int count) { Check(count); base.Write(buffer, offset: offset, count: count); }
         public override void Write(ReadOnlySpan<byte> buffer) { Check(buffer.Length); base.Write(buffer); }
         public override void WriteByte(byte value) { Check(1); base.WriteByte(value); }
         public override void SetLength(long value)
@@ -99,7 +99,7 @@ public sealed class BrowserArtifactBundleExport(IJSRuntime javascript) : IAsyncD
         }
     }
     public Task<bool> CopyAsync() => _export.CopyAsync();
-    public Task<bool> DownloadAsync() => _export.DownloadAsync("configuration.zip", "application/zip");
+    public Task<bool> DownloadAsync() => _export.DownloadAsync(fileName: "configuration.zip", mediaType: "application/zip");
     public ValueTask InvalidateAsync() => _export.InvalidateAsync();
     public ValueTask DisposeAsync() => _export.DisposeAsync();
 }

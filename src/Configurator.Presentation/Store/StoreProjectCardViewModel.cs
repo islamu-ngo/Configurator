@@ -20,7 +20,7 @@ public sealed class StoreProjectCardViewModel
             && StoreIconValidator.TryDecodePngDataUri(project.IconDataUri, out byte[]? decoded)
             ? decoded
             : [];
-        Monogram = ComputeMonogram(project.Name, project.ProjectId);
+        Monogram = ComputeMonogram(name: project.Name, projectId: project.ProjectId);
     }
 
     public DefinitionStoreProject Project { get; }

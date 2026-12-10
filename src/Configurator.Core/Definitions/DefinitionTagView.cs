@@ -9,10 +9,10 @@ public static class DefinitionTagView
     public static IReadOnlySet<string> Select(PreparationDefinition definition, string tag)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if (!DefinitionTags.IsSlug(tag)) throw new DefinitionException("tag-invalid");
+        if (!DefinitionTags.IsSlug(tag)) throw new DefinitionException(DefinitionDiagnosticCodes.TagInvalid);
         DefinitionNode root = definition.Configuration;
         if (root.Variants.Count != 0 && ContainsTag(root, tag))
-            throw new DefinitionException("tag-view-incoherent");
+            throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent);
         bool all = root.PresentationMetadata.Tags.Contains(tag, StringComparer.Ordinal);
         return root.Properties.Where(property => all || ContainsTag(property.Value, tag))
             .Select(property => property.Key).ToHashSet(StringComparer.Ordinal);
@@ -47,14 +47,14 @@ public static class DefinitionTagView
             while (descendants.TryPop(out DefinitionNode? node))
             {
                 if (node.Variants.Count != 0)
-                    throw new DefinitionException("tag-view-incoherent"); // Variant identity requires discriminator literals.
+                    throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent); // Variant identity requires discriminator literals.
                 IncludeRootReferences(node);
                 PushChildren(node, descendants);
             }
         }
 
         if (keywords.TryGetProperty("minProperties", out JsonElement minimum) && included.Count < minimum.GetInt32())
-            throw new DefinitionException("tag-view-incoherent");
+            throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent);
         return included;
 
         void Include(string name)

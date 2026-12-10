@@ -11,25 +11,25 @@ public static class DefinitionValidator
 {
     public static DefinitionValidationResult Validate(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default) =>
-        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken));
+        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, draft: false, cancellationToken));
 
     internal static DefinitionValidationResult Validate(PreparationDefinition definition, DefinitionEvaluationInput answers,
         CancellationToken cancellationToken = default) =>
-        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken));
+        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, draft: false, cancellationToken));
 
     /// <summary>Defers missing secret leaves only. Supplied invalid values remain blocking.</summary>
     public static DefinitionValidationResult ValidateDraft(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default) =>
-        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, true, cancellationToken));
+        DefinitionImportWork.CompleteSynchronously(DefinitionValidationSession.RunAsync(definition, answers, draft: true, cancellationToken));
 
     internal static ValueTask<DefinitionValidationResult> ValidateSuppliedAsync(PreparationDefinition definition,
         DefinitionImportEvidence evidence, DefinitionImportWork work, Func<DefinitionDiagnostic, ValueTask> diagnosticObserved,
         CancellationToken cancellationToken) =>
-        DefinitionValidationSession.RunAsync(definition, evidence.Answers, false, cancellationToken, evidence, work, diagnosticObserved);
+        DefinitionValidationSession.RunAsync(definition, evidence.Answers, draft: false, cancellationToken, evidence, work, diagnosticObserved);
 
     internal static ValueTask<DefinitionValidationResult> ValidateImportAsync(PreparationDefinition definition, AnswerSnapshot answers,
         DefinitionImportWork work, CancellationToken cancellationToken) =>
-        DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken, work: work);
+        DefinitionValidationSession.RunAsync(definition, answers, draft: false, cancellationToken, work: work);
 
     internal static ValueTask<DefinitionValidationResult> ValidateCooperativeAsync(PreparationDefinition definition, AnswerSnapshot answers,
         bool draft, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken) =>
@@ -39,9 +39,9 @@ public static class DefinitionValidator
     internal static DefinitionValidationResult ObserveScope(PreparationDefinition definition, DefinitionEvaluationInput answers,
         IEnumerable<DefinitionPath> locations, CompositionBudget budget, CancellationToken cancellationToken)
     {
-        var observation = new DefinitionConfigurationContext(null, null, true, [], locations);
+        var observation = new DefinitionConfigurationContext(recipeId: null, scopeId: null, ready: true, [], locations);
         DefinitionValidationResult result = DefinitionImportWork.CompleteSynchronously(
-            DefinitionValidationSession.RunAsync(definition, answers, false, cancellationToken,
+            DefinitionValidationSession.RunAsync(definition, answers, draft: false, cancellationToken,
                 scopeObservation: observation, sharedBudget: budget));
         if (result.Diagnostics.Any(diagnostic => diagnostic.Code == "validation-limit"))
             throw new CompositionException(CompositionFailureCode.LimitExceeded);
@@ -100,7 +100,11 @@ public static class DefinitionValidator
     }
 
     /// <summary>Checks a supplied value against an already admitted node, including local constraints and secret policy.</summary>
-    public static bool ValueValid(DefinitionNode schema, JsonElement value) => ValueValid(schema, value, requireMembers: true);
+    public static bool ValueValid(DefinitionNode schema, JsonElement value)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        return ValueValid(schema, value, requireMembers: true);
+    }
 
     /// <summary>
     /// Checks a value against an admitted node. With <paramref name="requireMembers"/> false, an object may omit its
@@ -142,7 +146,7 @@ public static class DefinitionValidator
 
     internal static DefinitionNode? DiscriminatedBranch(DefinitionNode schema, JsonElement discriminator) =>
         schema.Variants.FirstOrDefault(branch =>
-            JsonElement.DeepEquals(branch.Properties[schema.Discriminator!].Keywords.GetProperty("const"), discriminator));
+            JsonElement.DeepEquals(element1: branch.Properties[schema.Discriminator!].Keywords.GetProperty("const"), element2: discriminator));
 
     internal static async ValueTask<bool> LocalValueValidAsync(DefinitionNode schema, JsonElement value, bool complete = true,
         DefinitionImportWork? work = null)
@@ -152,21 +156,21 @@ public static class DefinitionValidator
             return LocalScalarValueValid(schema, value);
         if (!IsNodeValueTypeCompatible(schema, value)) return false;
         JsonElement keywords = schema.Keywords;
-        if (keywords.TryGetProperty("const", out JsonElement fixedValue) && !JsonElement.DeepEquals(value, fixedValue)) return false;
+        if (keywords.TryGetProperty("const", out JsonElement fixedValue) && !JsonElement.DeepEquals(element1: value, element2: fixedValue)) return false;
         if (keywords.TryGetProperty("enum", out JsonElement choices))
         {
             bool found = false;
             foreach (JsonElement choice in choices.EnumerateArray())
             {
                 if (work is not null) await work.VisitAsync();
-                if (!JsonElement.DeepEquals(value, choice)) continue;
+                if (!JsonElement.DeepEquals(element1: value, element2: choice)) continue;
                 found = true;
                 break;
             }
             if (!found) return false;
         }
-        if (value.ValueKind == JsonValueKind.String && StringValueInvalid(schema, value, keywords)) return false;
-        if (value.ValueKind == JsonValueKind.Number && NumberValueInvalid(value, keywords)) return false;
+        if (value.ValueKind == JsonValueKind.String && StringValueInvalid(schema, value: value, keywords: keywords)) return false;
+        if (value.ValueKind == JsonValueKind.Number && NumberValueInvalid(value: value, keywords: keywords)) return false;
         if (value.ValueKind == JsonValueKind.Array && keywords.TryGetProperty("uniqueItems", out JsonElement unique) &&
             unique.GetBoolean())
         {
@@ -179,7 +183,7 @@ public static class DefinitionValidator
                 try { identity = Convert.ToHexString(SHA256.HashData(canonical)); }
                 finally { CryptographicOperations.ZeroMemory(canonical); }
                 if (!seen.TryGetValue(identity, out List<JsonElement>? bucket)) seen.Add(identity, bucket = []);
-                if (bucket.Any(previous => JsonElement.DeepEquals(previous, item))) return false;
+                if (bucket.Any(previous => JsonElement.DeepEquals(element1: previous, element2: item))) return false;
                 bucket.Add(item);
             }
         }
@@ -195,20 +199,20 @@ public static class DefinitionValidator
     {
         if (!IsNodeValueTypeCompatible(schema, value)) return false;
         JsonElement keywords = schema.Keywords;
-        if (keywords.TryGetProperty("const", out JsonElement fixedValue) && !JsonElement.DeepEquals(value, fixedValue)) return false;
+        if (keywords.TryGetProperty("const", out JsonElement fixedValue) && !JsonElement.DeepEquals(element1: value, element2: fixedValue)) return false;
         if (keywords.TryGetProperty("enum", out JsonElement choices))
         {
             bool found = false;
             foreach (JsonElement choice in choices.EnumerateArray())
             {
-                if (!JsonElement.DeepEquals(value, choice)) continue;
+                if (!JsonElement.DeepEquals(element1: value, element2: choice)) continue;
                 found = true;
                 break;
             }
             if (!found) return false;
         }
-        if (value.ValueKind == JsonValueKind.String && StringValueInvalid(schema, value, keywords)) return false;
-        if (value.ValueKind == JsonValueKind.Number && NumberValueInvalid(value, keywords)) return false;
+        if (value.ValueKind == JsonValueKind.String && StringValueInvalid(schema, value: value, keywords: keywords)) return false;
+        if (value.ValueKind == JsonValueKind.Number && NumberValueInvalid(value: value, keywords: keywords)) return false;
         return true;
     }
 
@@ -321,7 +325,7 @@ public static class DefinitionValidator
             foreach (JsonElement operand in condition.GetProperty("operands").EnumerateArray())
             {
                 bool? result = await EvaluateConditionAsync(operand, values, unresolved, item, itemUnknown,
-                    deferredLocations, itemLocation, observations, work, observationBase, invalidLocations, unresolvedLocations, budget);
+                    deferredLocations, itemLocation, observations, work, observationBase, invalidLocations: invalidLocations, unresolvedLocations: unresolvedLocations, budget);
                 if (operation == "not") return !result;
                 combined = operation == "all" ? combined & result : combined | result;
                 if (combined == (operation == "any")) break;
@@ -339,22 +343,22 @@ public static class DefinitionValidator
             if (present != true || otherPresent != true) return false;
             return operation switch
             {
-                "equalsRef" => JsonElement.DeepEquals(value, other),
-                "notEqualsRef" => !JsonElement.DeepEquals(value, other),
-                "ltRef" or "lteRef" => Compare(value, other, operation),
-                _ => throw new DefinitionException("condition-operation")
+                "equalsRef" => JsonElement.DeepEquals(element1: value, element2: other),
+                "notEqualsRef" => !JsonElement.DeepEquals(element1: value, element2: other),
+                "ltRef" or "lteRef" => Compare(left: value, right: other, operation),
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperation)
             };
         }
         if (present != true) return false;
         return operation switch
         {
-            "equals" => JsonElement.DeepEquals(value, condition.GetProperty("value")),
-            "notEquals" => !JsonElement.DeepEquals(value, condition.GetProperty("value")),
-            "in" => await Contains(condition.GetProperty("values"), value),
-            "gt" or "gte" or "lt" or "lte" => Compare(value, condition.GetProperty("value"), operation),
-            "contains" => await Contains(value, condition.GetProperty("value")),
+            "equals" => JsonElement.DeepEquals(element1: value, element2: condition.GetProperty("value")),
+            "notEquals" => !JsonElement.DeepEquals(element1: value, element2: condition.GetProperty("value")),
+            "in" => await Contains(sequence: condition.GetProperty("values"), literal: value),
+            "gt" or "gte" or "lt" or "lte" => Compare(left: value, right: condition.GetProperty("value"), operation),
+            "contains" => await Contains(sequence: value, literal: condition.GetProperty("value")),
             "containsAny" or "containsAll" => await CompareMembership(),
-            _ => throw new DefinitionException("condition-operation")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperation)
         };
 
         bool? Read(JsonElement operand, out JsonElement resolved)
@@ -377,8 +381,8 @@ public static class DefinitionValidator
         }
 
         static bool Overlaps(IReadOnlySet<DefinitionPath>? paths, DefinitionPath path) =>
-            paths?.Any(candidate => DefinitionImportProjection.IsPrefix(candidate, path)
-                || DefinitionImportProjection.IsPrefix(path, candidate)) == true;
+            paths?.Any(candidate => DefinitionImportProjection.IsPrefix(prefix: candidate, path: path)
+                || DefinitionImportProjection.IsPrefix(prefix: path, path: candidate)) == true;
 
         async ValueTask Charge()
         {
@@ -392,7 +396,7 @@ public static class DefinitionValidator
             foreach (JsonElement candidate in sequence.EnumerateArray())
             {
                 await Charge();
-                if (JsonElement.DeepEquals(candidate, literal)) return true;
+                if (JsonElement.DeepEquals(element1: candidate, element2: literal)) return true;
             }
             return false;
         }
@@ -404,7 +408,7 @@ public static class DefinitionValidator
             foreach (JsonElement literal in condition.GetProperty("values").EnumerateArray())
             {
                 await Charge();
-                if (await Contains(value, literal) != all) return !all;
+                if (await Contains(sequence: value, literal: literal) != all) return !all;
             }
             return all;
         }
@@ -414,8 +418,11 @@ public static class DefinitionValidator
             && left.TryGetDecimal(out decimal a) && right.TryGetDecimal(out decimal b)
             && operation switch
             {
-                "gt" => a > b, "gte" => a >= b, "lt" or "ltRef" => a < b, "lte" or "lteRef" => a <= b,
-                _ => throw new DefinitionException("condition-operation")
+                "gt" => a > b,
+                "gte" => a >= b,
+                "lt" or "ltRef" => a < b,
+                "lte" or "lteRef" => a <= b,
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperation)
             };
     }
 

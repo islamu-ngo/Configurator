@@ -37,7 +37,7 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
     private long _observedFileKey;
     private bool _disposed;
 
-    private string Text(string key) => BrowserStrings.Get(key, Controller.Form.Locale);
+    private string Text(string key) => BrowserStrings.Get(key: key, locale: Controller.Form.Locale);
 
     private string Format(string key, params object?[] arguments) =>
         string.Format(CultureInfo.GetCultureInfo(Controller.Form.Locale), Text(key), arguments);
@@ -54,7 +54,7 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(_subscribed, Controller))
+        if (!ReferenceEquals(objA: _subscribed, objB: Controller))
         {
             Unsubscribe();
             _subscribed = Controller;
@@ -177,7 +177,7 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
 
             ReadOnlyMemory<byte>[] recipients = materials.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
             ReadOnlyMemory<byte>[] confirmed = confirmations.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray();
-            await Controller.SaveAsync(captured, recipients, confirmed);
+            await Controller.SaveAsync(captured, passphrasesUtf8: recipients, confirmationsUtf8: confirmed);
         }
         finally
         {
@@ -218,7 +218,7 @@ public partial class ConfigurationVaultPanel : ComponentBase, IDisposable
 
     private static byte[] EncodeCredential(string text)
     {
-        var encoding = new UTF8Encoding(false, true);
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
         if (encoding.GetByteCount(text) > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
             throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
         return encoding.GetBytes(text);

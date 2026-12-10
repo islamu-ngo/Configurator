@@ -79,7 +79,7 @@ public sealed class DefinitionFieldPresentationMetadata
         "slider" => DefinitionFieldWidget.Slider,
         "choice-cards" => DefinitionFieldWidget.ChoiceCards,
         "checkbox-group" => DefinitionFieldWidget.CheckboxGroup,
-        _ => throw new DefinitionException("widget-invalid")
+        _ => throw new DefinitionException(DefinitionDiagnosticCodes.WidgetInvalid)
     };
 
     private static string? Text(JsonElement element, string name) =>

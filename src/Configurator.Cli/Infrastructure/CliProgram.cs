@@ -45,7 +45,7 @@ internal static class CliProgram
             using Stream standardError = OpenStandardStream(2, errorHandle, errorFileHandle);
             var writer = new SystemWriter(standardOutput);
             var error = new SystemWriter(standardError);
-            var io = new CliIo(new SystemInput(inputHandle), writer, error, new PublicDefinitionFiles(), 65_536, 4 * 1024 * 1024);
+            var io = new CliIo(new SystemInput(inputHandle), output: writer, error: error, new PublicDefinitionFiles(), maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024);
             CliInvocation invocation;
             try
             {
@@ -63,10 +63,12 @@ internal static class CliProgram
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // Containment reason: Return the I/O exit code if startup cannot open or use the process streams.
             return (int)CliExitCode.Io;
         }
         catch (Exception)
         {
+            // Containment reason: Keep unexpected startup faults from reaching the process console as raw exceptions.
             return (int)CliExitCode.Internal;
         }
         finally { if (OperatingSystem.IsWindows()) Console.CancelKeyPress -= cancel; }
@@ -85,7 +87,7 @@ internal static class CliProgram
             {
                 // Console output streams also initialize the terminal driver on their first write.
                 if (fileHandle is not null) return new FileStream(fileHandle, FileAccess.Write,
-                    bufferSize: 1, isAsync: false);
+                    1, isAsync: false);
             }
         }
         return descriptor switch
@@ -113,7 +115,7 @@ internal static class CliProgram
                 int total = 0;
                 while (true)
                 {
-                    int read = await stream.ReadAsync(bytes.AsMemory(total, Math.Min(8192, bytes.Length - total)), cancellationToken);
+                    int read = await stream.ReadAsync(bytes.AsMemory(start: total, length: Math.Min(val1: 8192, val2: bytes.Length - total)), cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (read == 0) return new CliInputBuffer(bytes, total);
                     total += read;
@@ -122,6 +124,7 @@ internal static class CliProgram
             }
             catch
             {
+                // Containment reason: Wipe the partial input buffer before propagating a failed read, size check, or cancellation.
                 CryptographicOperations.ZeroMemory(bytes);
                 throw;
             }
@@ -180,14 +183,23 @@ internal static class CliProgram
                 result = preparation.EstablishedResult;
                 cancelled = true;
             }
-            catch (Exception) { result = preparation.EstablishedResult; unknown = result is null; }
+            catch (Exception)
+            {
+                // Containment reason: Preserve any established publication receipt; if none exists, report the exceptional commit as unknown.
+                result = preparation.EstablishedResult; unknown = result is null;
+            }
             finally
             {
-                try { preparation.Dispose(); } catch (Exception) { cleanupFailed = true; }
+                try { preparation.Dispose(); }
+                catch (Exception)
+                {
+                    // Containment reason: Record disposal failure without replacing the publication receipt or cancellation outcome.
+                    cleanupFailed = true;
+                }
                 cleanupFailed |= preparation.CleanupFailed;
             }
-            return new([new(result, unknown)], cleanupFailed || result?.CleanupFailed == true,
-                cancelled || cancellationToken.IsCancellationRequested);
+            return new([new(result, unknown)], CleanupFailed: cleanupFailed || result?.CleanupFailed == true,
+                Cancelled: cancelled || cancellationToken.IsCancellationRequested);
         }
 
         public async ValueTask<CliPublicationResult> WriteBundleAsync(
@@ -201,7 +213,7 @@ internal static class CliProgram
                 _protectedWriter, artifacts, directory,
                 outcome => outcomeObserver(outcome.ArtifactId, new(outcome.Result)), cancellationToken);
             return new(result.Outcomes.Select(item => new CliPublicationOutcome(item.Result)).ToArray(),
-                result.CleanupFailed, result.CompletionCode == ProtectedArtifactBundleCompletionCode.Cancelled);
+                CleanupFailed: result.CleanupFailed, Cancelled: result.CompletionCode == ProtectedArtifactBundleCompletionCode.Cancelled);
         }
     }
 }

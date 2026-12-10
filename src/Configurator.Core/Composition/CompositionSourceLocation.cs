@@ -10,8 +10,8 @@ internal readonly record struct CompositionSourceLocation
 
     internal CompositionSourceLocation(int line, int column, long byteOffset)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(line, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(column, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: line, other: 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: column, other: 1);
         ArgumentOutOfRangeException.ThrowIfNegative(byteOffset);
         Line = line;
         Column = column;
@@ -28,7 +28,7 @@ internal readonly record struct CompositionSourceLocation
     internal static CompositionSourceLocation FromUtf8ByteOffset(
         ReadOnlySpan<byte> originalBytes, int bomBytes, long contentByteOffset, bool standaloneCrBreaksLine)
     {
-        int clampedContent = (int)Math.Clamp(contentByteOffset, 0, Math.Max(0, originalBytes.Length - bomBytes));
+        int clampedContent = (int)Math.Clamp(value: contentByteOffset, min: 0, max: Math.Max(val1: 0, val2: originalBytes.Length - bomBytes));
         int target = bomBytes + clampedContent;
         int line = 1;
         int column = 1;
@@ -88,7 +88,7 @@ internal readonly record struct CompositionSourceLocation
             }
         }
 
-        return new CompositionSourceLocation(line, column, target);
+        return new CompositionSourceLocation(line: line, column: column, target);
     }
 
     internal static CompositionSourceLocation FromJsonLineAndBytePosition(
@@ -111,7 +111,7 @@ internal readonly record struct CompositionSourceLocation
 
             if (currentLine == targetLine)
             {
-                long contentOffset = Math.Min((long)lineStart + byteInLine, content.Length);
+                long contentOffset = Math.Min(val1: (long)lineStart + byteInLine, val2: content.Length);
                 return FromUtf8ByteOffset(originalBytes, bomBytes, contentOffset, standaloneCrBreaksLine: false);
             }
         }
@@ -121,7 +121,7 @@ internal readonly record struct CompositionSourceLocation
 
     internal static CompositionSourceLocation FromTextCharIndex(string textWithoutBom, int bomBytes, long charIndex)
     {
-        int target = (int)Math.Clamp(charIndex, 0, textWithoutBom.Length);
+        int target = (int)Math.Clamp(value: charIndex, min: 0, max: textWithoutBom.Length);
         int line = 1;
         int column = 1;
         long byteOffset = bomBytes;
@@ -165,7 +165,7 @@ internal readonly record struct CompositionSourceLocation
                 continue;
             }
 
-            OperationStatus status = Rune.DecodeFromUtf16(textWithoutBom.AsSpan(index, target - index), out Rune rune, out int charsConsumed);
+            OperationStatus status = Rune.DecodeFromUtf16(textWithoutBom.AsSpan(start: index, length: target - index), out Rune rune, out int charsConsumed);
             if (status == OperationStatus.Done && charsConsumed > 0)
             {
                 column++;
@@ -180,7 +180,7 @@ internal readonly record struct CompositionSourceLocation
             }
         }
 
-        return new CompositionSourceLocation(line, column, byteOffset);
+        return new CompositionSourceLocation(line: line, column: column, byteOffset);
     }
 
     internal static CompositionSourceLocation FromInvalidUtf8(
@@ -226,12 +226,12 @@ internal readonly record struct CompositionSourceLocation
 
             OperationStatus status = Rune.DecodeFromUtf8(originalBytes[index..], out _, out int bytesConsumed);
             if (status != OperationStatus.Done || bytesConsumed <= 0)
-                return new CompositionSourceLocation(line, column, index);
+                return new CompositionSourceLocation(line: line, column: column, index);
 
             column++;
             index += bytesConsumed;
         }
 
-        return new CompositionSourceLocation(line, column, originalBytes.Length);
+        return new CompositionSourceLocation(line: line, column: column, originalBytes.Length);
     }
 }

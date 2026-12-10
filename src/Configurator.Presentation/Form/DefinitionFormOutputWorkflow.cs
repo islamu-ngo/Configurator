@@ -24,7 +24,7 @@ public sealed partial class DefinitionFormModel
         string[] eligible = EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
         if (artifacts.Length == 0 || artifacts.Length != artifacts.Distinct(StringComparer.Ordinal).Count()
             || !artifacts.ToHashSet(StringComparer.Ordinal).SetEquals(eligible))
-            throw new ArgumentException("export-artifacts-invalid", nameof(eligibleArtifactIds));
+            throw new ArgumentException(message: "export-artifacts-invalid", paramName: nameof(eligibleArtifactIds));
         _outputExportGeneration = checked(_outputExportGeneration + 1);
         return _outputExportContext = new(_outputWorkflowOwner, _outputExportGeneration,
             SelectedOutputOption(), preparedInputRevision, artifacts);
@@ -37,8 +37,8 @@ public sealed partial class DefinitionFormModel
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(successfulArtifactIds);
         using var mutation = BeginMutation();
-        if (_disposed || !Enum.IsDefined(deliveryKind) || !ReferenceEquals(context.Owner, _outputWorkflowOwner)
-            || !ReferenceEquals(context, _outputExportContext) || context.Generation != _outputExportGeneration
+        if (_disposed || !Enum.IsDefined(deliveryKind) || !ReferenceEquals(objA: context.Owner, objB: _outputWorkflowOwner)
+            || !ReferenceEquals(objA: context, objB: _outputExportContext) || context.Generation != _outputExportGeneration
             || context.InputRevision != InputRevision
             || context.Option != SelectedOutputOption())
             return false;
@@ -129,8 +129,8 @@ public sealed partial class DefinitionFormModel
                         string prefix = "/presentation/outputSelector/options/" + optionIndex.ToString(CultureInfo.InvariantCulture)
                             + "/nextActions/" + item.Index.ToString(CultureInfo.InvariantCulture);
                         proposals.Add(new(action.TargetOption,
-                            _localization.Text(Locale, prefix + "/title", action.Title)!,
-                            _localization.Text(Locale, prefix + "/description", action.Description), action.Priority));
+                            _localization.Text(locale: Locale, schemaPath: prefix + "/title", baseText: action.Title)!,
+                            Description: _localization.Text(locale: Locale, schemaPath: prefix + "/description", baseText: action.Description), Priority: action.Priority));
                     }
                 }
                 return new(tasks.AsReadOnly(), proposals.AsReadOnly());

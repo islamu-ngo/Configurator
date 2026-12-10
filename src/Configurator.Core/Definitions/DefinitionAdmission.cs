@@ -17,10 +17,10 @@ internal static partial class DefinitionAdmission
         if (document.GetProperty("schemaVersion").ValueKind != JsonValueKind.String
             || document.GetProperty("schemaVersion").GetString() != DefinitionProfile.RuntimeSchemaVersion
             || document.GetProperty("profile").GetString() != DefinitionProfile.Id)
-            throw new DefinitionException("definition-version");
-        if (!Guid.TryParseExact(document.GetProperty("familyId").GetString(), "D", out Guid family)
+            throw new DefinitionException(DefinitionDiagnosticCodes.DefinitionVersion);
+        if (!Guid.TryParseExact(input: document.GetProperty("familyId").GetString(), format: "D", out Guid family)
             || family == Guid.Empty || document.GetProperty("revision").GetInt64() < 1)
-            throw new DefinitionException("identity-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.IdentityInvalid);
         JsonElement project = document.GetProperty("project");
         Only(project, "id", "name", "publisher", "description", "repository", "definitionLicense");
         foreach (string name in new[] { "id", "name", "publisher" }) Text(project.GetProperty(name), 256);
@@ -28,28 +28,28 @@ internal static partial class DefinitionAdmission
             if (project.TryGetProperty(name, out var text)) Text(text, name == "description" ? 4096 : 256);
         if (project.TryGetProperty("repository", out var repository)) PublicUrl(repository, fragment: false);
         foreach (string name in new[] { "applicationVersions", "entryPoints" })
-            Strings(document.GetProperty(name), 128, 128, nonempty: true);
+            Strings(document.GetProperty(name), maximum: 128, textMaximum: 128, nonempty: true);
     }
 
     internal static PreparationDefinition AdmitSemantics(JsonElement document, DefinitionSourceMap sourceMap)
     {
         var capabilities = new SortedSet<string>(StringComparer.Ordinal);
-        Strings(document.GetProperty("locales"), 128, 128, nonempty: true);
+        Strings(document.GetProperty("locales"), maximum: 128, textMaximum: 128, nonempty: true);
         JsonElement configurationSource = document.GetProperty("configuration");
         var budget = new CompositionBudget(CompositionLimits.Default);
-        DefinitionNode configuration = DefinitionNodeReader.Read(configurationSource, capabilities, true, false,
+        DefinitionNode configuration = DefinitionNodeReader.Read(configurationSource, capabilities, publicAncestors: true, secretAncestors: false,
             configurationSource, new(StringComparer.Ordinal), budget, 1);
         if (configuration.Type != DefinitionNodeType.Mapping || configuration.IsNullable)
-            throw new DefinitionException("configuration-object-required");
-        if (configuration.Properties.Count > 1024) throw new DefinitionException("document-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConfigurationObjectRequired);
+        if (configuration.Properties.Count > 1024) throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
         ValidateApplicability(configuration, capabilities);
         ValidateConstraints(configuration, capabilities, budget);
         ValidateSuggestions(configuration, capabilities);
         if (document.TryGetProperty("annotations", out var annotations) && annotations.ValueKind != JsonValueKind.Object)
-            throw new DefinitionException("annotations-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnnotationsInvalid);
         ValidateLocalization(document);
         JsonElement artifacts = document.GetProperty("artifacts");
-        if (artifacts.GetArrayLength() is < 1 or > 64) throw new DefinitionException("artifact-limit");
+        if (artifacts.GetArrayLength() is < 1 or > 64) throw new DefinitionException(DefinitionDiagnosticCodes.ArtifactLimit);
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (JsonElement artifact in artifacts.EnumerateArray())
@@ -58,7 +58,7 @@ internal static partial class DefinitionAdmission
                 "title", "description", "consumerIds", "surface", "environmentDialect");
             string id = Text(artifact.GetProperty("id"), 128);
             if (!char.IsAsciiLetter(id[0]) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
-                || !ids.Add(id)) throw new DefinitionException("artifact-identifier");
+                || !ids.Add(id)) throw new DefinitionException(DefinitionDiagnosticCodes.ArtifactIdentifier);
             Choice(artifact, "format", DefinitionVocabulary.Formats);
             Choice(artifact, "targetUpdateMode", DefinitionVocabulary.TargetUpdateModes);
             Choice(artifact, "restartRequirement", DefinitionVocabulary.RestartRequirements);
@@ -70,10 +70,10 @@ internal static partial class DefinitionAdmission
                 || stem.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"
                 || stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
                     || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && char.IsAsciiDigit(stem[3])
-                || !files.Add(file)) throw new DefinitionException("filename-invalid");
+                || !files.Add(file)) throw new DefinitionException(DefinitionDiagnosticCodes.FilenameInvalid);
             bool dotenv = artifact.GetProperty("format").GetString() == "dotenv";
-            ValidateProjection(artifact.GetProperty("projection"), configuration, null, capabilities, 0,
-                dotenvRoot: dotenv);
+            ValidateProjection(artifact.GetProperty("projection"), root: configuration, item: null, capabilities, 0,
+                dotenv);
             if (dotenv)
                 ValidateDotenv(artifact.GetProperty("projection"), configuration);
             if (artifact.GetProperty("format").GetString() == "markdown")
@@ -84,7 +84,7 @@ internal static partial class DefinitionAdmission
         if (document.TryGetProperty("presentation", out var presentation))
             ValidatePresentation(presentation, configuration, artifacts, capabilities);
         return new(configuration, artifacts, sourceMap, document.GetProperty("locales"), capabilities,
-            Optional("presentation"), Optional("deployment"), Optional("localization"));
+            presentation: Optional("presentation"), deployment: Optional("deployment"), localization: Optional("localization"));
 
         JsonElement? Optional(string name) => document.TryGetProperty(name, out var item) ? item : null;
     }
@@ -98,15 +98,15 @@ internal static partial class DefinitionAdmission
         pending.Push((root, "", "/configuration", FieldSensitivity.Public));
         while (pending.TryPop(out var current))
         {
-            FieldSensitivity sensitivity = (FieldSensitivity)Math.Max((int)current.Inherited,
-                (int)FieldDefinition.SensitivityOf(current.Node));
+            FieldSensitivity sensitivity = (FieldSensitivity)Math.Max(val1: (int)current.Inherited,
+                val2: (int)FieldDefinition.SensitivityOf(current.Node));
             if (current.Location is not null)
                 endpoints.Add(current.Location, (current.Node, sensitivity));
             if (current.Node.PresentationMetadata.SuggestedSource is not null)
                 links.Add((current.Node, current.Location, current.SchemaPath + "/x-configurator/suggestedFrom"));
             foreach ((string name, DefinitionNode child) in current.Node.Properties)
             {
-                string escaped = name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+                string escaped = name.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
                 pending.Push((child, current.Location is null ? null : current.Location + "/" + escaped,
                     current.SchemaPath + "/properties/" + escaped, sensitivity));
             }
@@ -126,7 +126,7 @@ internal static partial class DefinitionAdmission
                 DefinitionSuggestedSource suggestion = link.Node.PresentationMetadata.SuggestedSource!;
                 if (link.Location is not { Length: > 0 } destination
                     || link.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
-                    throw new DefinitionException("suggestion-endpoint");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionEndpoint);
                 var inputs = new HashSet<string>(StringComparer.Ordinal);
                 foreach (DefinitionPath path in suggestion.Expression?.References ?? [suggestion.Location])
                 {
@@ -135,20 +135,20 @@ internal static partial class DefinitionAdmission
                         || source.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence
                         || read == destination || read.StartsWith(destination + "/", StringComparison.Ordinal)
                         || destination.StartsWith(read + "/", StringComparison.Ordinal))
-                        throw new DefinitionException("suggestion-endpoint");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionEndpoint);
                     if (source.Node.Secret?.Generation is not null || source.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
-                        throw new DefinitionException("suggestion-generated");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionGenerated);
                     if (link.Node.Secret?.Generation is not null || link.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
-                        throw new DefinitionException("suggestion-generated");
-                    if (suggestion.RetainedLocation is not null && !SuggestionCompatible(source.Node, link.Node))
-                        throw new DefinitionException("suggestion-incompatible");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionGenerated);
+                    if (suggestion.RetainedLocation is not null && !SuggestionCompatible(source: source.Node, destination: link.Node))
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionIncompatible);
                     inputs.Add(read);
                 }
                 if (link.Node.Secret?.Generation is not null || link.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
-                    throw new DefinitionException("suggestion-generated");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionGenerated);
                 if (suggestion.Expression is { } expression)
                 {
-                    if (link.Node.Type != DefinitionNodeType.Text) throw new DefinitionException("suggestion-incompatible");
+                    if (link.Node.Type != DefinitionNodeType.Text) throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionIncompatible);
                     expression.Bind(root);
                 }
                 if (suggestion.When is { } condition) ValidateCondition(condition, root, capabilities);
@@ -156,7 +156,7 @@ internal static partial class DefinitionAdmission
                     foreach (DefinitionPath path in DefinitionValidator.ConditionReferencePaths(guard, "root"))
                         inputs.Add(path.ToPointer());
                 edges.Add(destination, inputs);
-                paths.Add(destination, link.SchemaPath);
+                paths.Add(key: destination, value: link.SchemaPath);
             }
             catch (DefinitionException exception) { throw exception.AtSchemaPath(link.SchemaPath); }
         }
@@ -178,9 +178,9 @@ internal static partial class DefinitionAdmission
                     // A suggestion may not depend on dynamically addressed data whose complete
                     // custody cannot be proved from the fixed schema coordinates.
                     if (!endpoints.TryGetValue(path, out var read))
-                        throw new DefinitionException("suggestion-endpoint");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionEndpoint);
                     if (read.Node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
-                        throw new DefinitionException("suggestion-endpoint");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionEndpoint);
                     for (string ancestor = path; ancestor.Length != 0; ancestor = ancestor[..ancestor.LastIndexOf('/')])
                     {
                         budget.ParserEvent();
@@ -193,7 +193,7 @@ internal static partial class DefinitionAdmission
                             }
                     }
                     if (read.Node.Secret?.Generation is not null || read.Node.Secret?.Acquisition == DefinitionSecretAcquisition.Local)
-                        throw new DefinitionException("suggestion-generated");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionGenerated);
                 }
                 int count = 0;
                 foreach (string read in inputs.Where(edges.ContainsKey))
@@ -214,19 +214,19 @@ internal static partial class DefinitionAdmission
             foreach (string path in edges[target])
             {
                 var input = endpoints[path];
-                floor = (FieldSensitivity)Math.Max((int)floor,
-                    Math.Max((int)input.Sensitivity, (int)DefinitionSensitivityPolicy.SensitivityOf(input.Node)));
+                floor = (FieldSensitivity)Math.Max(val1: (int)floor,
+                    val2: Math.Max(val1: (int)input.Sensitivity, val2: (int)DefinitionSensitivityPolicy.SensitivityOf(input.Node)));
             }
             if (floor > destination.Sensitivity &&
                 destination.Node.Keywords.GetProperty("x-configurator").TryGetProperty("sensitivity", out _))
-                throw new DefinitionException("suggestion-sensitivity").AtSchemaPath(paths[target]);
+                throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionSensitivity).AtSchemaPath(paths[target]);
             destination.Node.PresentationMetadata.SuggestedSource!.DependencyFloor = floor;
             counts.Remove(target);
             if (uses.TryGetValue(target, out var consumers))
                 foreach (string consumer in consumers)
                     if (--counts[consumer] == 0) ready.Enqueue(consumer);
         }
-        if (counts.Count != 0) throw new DefinitionException("suggestion-cycle").AtSchemaPath(paths[counts.Keys.First()]);
+        if (counts.Count != 0) throw new DefinitionException(DefinitionDiagnosticCodes.SuggestionCycle).AtSchemaPath(paths[counts.Keys.First()]);
     }
 
     private static bool SuggestionCompatible(DefinitionNode source, DefinitionNode destination)
@@ -311,13 +311,13 @@ internal static partial class DefinitionAdmission
     {
         if (root.Keywords.TryGetProperty("x-configurator", out var rootMetadata)
             && (rootMetadata.TryGetProperty("applicableWhen", out _) || rootMetadata.TryGetProperty("requiredWhen", out _)))
-            throw new DefinitionException("condition-context");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConditionContext);
         if (root.Variants.Count > 0)
         {
             foreach (DefinitionNode branch in root.Variants) ValidateApplicability(branch, capabilities);
             return;
         }
-        ValidateScope(root, null, [], []);
+        ValidateScope(scope: root, item: null, location: [], enclosing: []);
 
         // location is the addressable root path of scope, or null inside list items and map entries;
         // enclosing is the deepest addressable ancestor, used to reject references into the own collection.
@@ -329,9 +329,9 @@ internal static partial class DefinitionAdmission
                     .Concat(scope.AdditionalProperties is null ? [] : [scope.AdditionalProperties])
                     .Any(child => child.Keywords.TryGetProperty("x-configurator", out JsonElement extension)
                         && extension.TryGetProperty("requiredWhen", out _)))
-                throw new DefinitionException("condition-context");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConditionContext);
             foreach (DefinitionNode branch in scope.Variants)
-                ValidateScope(branch, ReferenceEquals(scope, item) ? branch : item, location, enclosing);
+                ValidateScope(scope: branch, item: ReferenceEquals(objA: scope, objB: item) ? branch : item, location: location, enclosing: enclosing);
             var dependencies = new Dictionary<string, string[]>(StringComparer.Ordinal);
             foreach ((string name, DefinitionNode node) in scope.Properties)
             {
@@ -341,20 +341,20 @@ internal static partial class DefinitionAdmission
                 {
                     ValidateCondition(condition, root, capabilities, item);
                     foreach (DefinitionPath reference in DefinitionValidator.ConditionReferencePaths(condition, "root"))
-                        if (Related(reference.Segments, childEnclosing)) throw new DefinitionException("activation-cycle");
+                        if (Related(reference: reference.Segments, location: childEnclosing)) throw new DefinitionException(DefinitionDiagnosticCodes.ActivationCycle);
                 }
                 string[] references = [];
-                if (ReferenceEquals(scope, item))
+                if (ReferenceEquals(objA: scope, objB: item))
                     references = DefinitionValidator.SchemaReferences(node, "item").Where(scope.Properties.ContainsKey).ToArray();
                 else if (location is not null)
                     references = DefinitionValidator.SiblingDependencies(
                         DefinitionImportWork.CompleteSynchronously(DefinitionValidator.SchemaReferencePathsAsync(node)),
                         location, name, scope).ToArray();
                 dependencies.Add(name, references);
-                ValidateScope(node, item, childLocation, childEnclosing);
+                ValidateScope(scope: node, item: item, location: childLocation, enclosing: childEnclosing);
             }
-            if (scope.Items is { } row) ValidateScope(row, row, null, location ?? enclosing);
-            if (scope.AdditionalProperties is { } map) ValidateScope(map, item, null, location ?? enclosing);
+            if (scope.Items is { } row) ValidateScope(scope: row, item: row, location: null, enclosing: location ?? enclosing);
+            if (scope.AdditionalProperties is { } map) ValidateScope(scope: map, item: item, location: null, enclosing: location ?? enclosing);
             var visited = new HashSet<string>(StringComparer.Ordinal);
             var visiting = new HashSet<string>(StringComparer.Ordinal);
             foreach (string name in scope.Properties.Keys) Visit(name);
@@ -362,7 +362,7 @@ internal static partial class DefinitionAdmission
             void Visit(string name)
             {
                 if (visited.Contains(name)) return;
-                if (!visiting.Add(name)) throw new DefinitionException("activation-cycle");
+                if (!visiting.Add(name)) throw new DefinitionException(DefinitionDiagnosticCodes.ActivationCycle);
                 foreach (string reference in dependencies[name]) Visit(reference);
                 visiting.Remove(name);
                 visited.Add(name);
@@ -372,7 +372,7 @@ internal static partial class DefinitionAdmission
         // A reference is self-referential when it targets the node itself, an ancestor or a descendant.
         static bool Related(IReadOnlyList<string> reference, IReadOnlyList<string> location)
         {
-            int shared = Math.Min(reference.Count, location.Count);
+            int shared = Math.Min(val1: reference.Count, val2: location.Count);
             return shared > 0 && reference.Take(shared).SequenceEqual(location.Take(shared), StringComparer.Ordinal);
         }
     }
@@ -380,36 +380,36 @@ internal static partial class DefinitionAdmission
     private static void ValidateConstraints(DefinitionNode configuration, SortedSet<string> capabilities, CompositionBudget budget)
     {
         int count = 0;
-        if (configuration.Variants.Count == 0) Visit(configuration, configuration, null);
+        if (configuration.Variants.Count == 0) Visit(node: configuration, root: configuration, item: null);
         else
         {
             Register(configuration);
             foreach (DefinitionNode branch in configuration.Variants)
             {
-                Validate(configuration, branch, null);
-                Visit(branch, branch, null);
+                Validate(node: configuration, root: branch, item: null);
+                Visit(node: branch, root: branch, item: null);
             }
         }
 
         void Visit(DefinitionNode node, DefinitionNode root, DefinitionNode? item)
         {
             Register(node);
-            if (node.Variants.Count == 0) Validate(node, root, item);
+            if (node.Variants.Count == 0) Validate(node: node, root: root, item: item);
             foreach (DefinitionNode branch in node.Variants)
             {
-                DefinitionNode? scopedItem = ReferenceEquals(node, item) ? branch : item;
-                Validate(node, root, scopedItem);
-                Visit(branch, root, scopedItem);
+                DefinitionNode? scopedItem = ReferenceEquals(objA: node, objB: item) ? branch : item;
+                Validate(node: node, root: root, item: scopedItem);
+                Visit(node: branch, root: root, item: scopedItem);
             }
-            foreach (DefinitionNode child in node.Properties.Values) Visit(child, root, item);
-            if (node.Items is { } rows) Visit(rows, root, rows);
-            if (node.AdditionalProperties is { } entries) Visit(entries, root, entries);
+            foreach (DefinitionNode child in node.Properties.Values) Visit(node: child, root: root, item: item);
+            if (node.Items is { } rows) Visit(node: rows, root: root, item: rows);
+            if (node.AdditionalProperties is { } entries) Visit(node: entries, root: root, item: entries);
         }
 
         void Register(DefinitionNode node)
         {
             count += node.Constraints.Count;
-            if (count > DefinitionConstraintReader.MaximumPerDefinition) throw new DefinitionException("constraint-limit");
+            if (count > DefinitionConstraintReader.MaximumPerDefinition) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintLimit);
         }
 
         void Validate(DefinitionNode node, DefinitionNode root, DefinitionNode? item)
@@ -435,7 +435,7 @@ internal static partial class DefinitionAdmission
             Only(condition, "op", "operands");
             JsonElement operands = condition.GetProperty("operands");
             if (operands.GetArrayLength() < 1 || operation == "not" && operands.GetArrayLength() != 1)
-                throw new DefinitionException("condition-operands");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperands);
             foreach (JsonElement child in operands.EnumerateArray()) ValidateCondition(child, root, capabilities, item);
             return;
         }
@@ -444,7 +444,7 @@ internal static partial class DefinitionAdmission
         bool binary = operation is "equalsRef" or "notEqualsRef" or "ltRef" or "lteRef";
         bool multipleValues = operation is "in" or "containsAny" or "containsAll";
         if (!(membership || comparison || binary || operation is "exists" or "equals" or "notEquals" or "in"))
-            throw new DefinitionException("condition-operation");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperation);
         Only(condition, operation == "exists" ? ["op", "reference"]
             : binary ? ["op", "reference", "otherReference"]
             : multipleValues ? ["op", "reference", "values"] : ["op", "reference", "value"]);
@@ -454,20 +454,20 @@ internal static partial class DefinitionAdmission
             DefinitionNode other = Controller(condition.GetProperty("otherReference"));
             if (controller.Type != other.Type
                 || (operation is "ltRef" or "lteRef" ? !Numeric(controller) : !Scalar(controller)))
-                throw new DefinitionException("condition-type");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConditionType);
             capabilities.Add("predicate.reference");
             return;
         }
         if (operation == "exists") return;
         if (comparison)
         {
-            if (!Numeric(controller)) throw new DefinitionException("condition-type");
+            if (!Numeric(controller)) throw new DefinitionException(DefinitionDiagnosticCodes.ConditionType);
             capabilities.Add("predicate.compare");
         }
         DefinitionNode operand = controller;
         if (membership)
         {
-            if (controller.Items is not { } items || !Scalar(items)) throw new DefinitionException("condition-type");
+            if (controller.Items is not { } items || !Scalar(items)) throw new DefinitionException(DefinitionDiagnosticCodes.ConditionType);
             operand = items;
             capabilities.Add("predicate.contains");
         }
@@ -475,7 +475,7 @@ internal static partial class DefinitionAdmission
         {
             JsonElement literals = condition.GetProperty("values");
             int count = literals.GetArrayLength();
-            if (count < 1 || membership && count > 256) throw new DefinitionException("condition-operands");
+            if (count < 1 || membership && count > 256) throw new DefinitionException(DefinitionDiagnosticCodes.ConditionOperands);
             foreach (JsonElement literal in literals.EnumerateArray()) RequireCompatible(literal);
         }
         else RequireCompatible(condition.GetProperty("value"));
@@ -483,8 +483,8 @@ internal static partial class DefinitionAdmission
         DefinitionNode Controller(JsonElement reference)
         {
             if (DefinitionPath.Parse(reference.GetProperty("path").GetString()!).Segments.Count == 0)
-                throw new DefinitionException("condition-context");
-            DefinitionNode target = Reference(reference, root, item);
+                throw new DefinitionException(DefinitionDiagnosticCodes.ConditionContext);
+            DefinitionNode target = Reference(reference, root: root, item: item);
             capabilities.Add(reference.GetProperty("scope").GetString() == "item" ? "predicate.item" : "predicate.root");
             return target;
         }
@@ -502,7 +502,7 @@ internal static partial class DefinitionAdmission
                 DefinitionNodeType.Sequence => expected.ValueKind == JsonValueKind.Array,
                 _ => false
             };
-            if (!compatible) throw new DefinitionException("condition-type");
+            if (!compatible) throw new DefinitionException(DefinitionDiagnosticCodes.ConditionType);
         }
 
         static bool Numeric(DefinitionNode node) => node.Type is DefinitionNodeType.WholeNumber or DefinitionNodeType.Number;
@@ -512,7 +512,7 @@ internal static partial class DefinitionAdmission
     private static void ValidateProjection(JsonElement projection, DefinitionNode root, DefinitionNode? item,
         SortedSet<string> capabilities, int depth, bool dotenvRoot = false, bool dotenvMember = false)
     {
-        if (depth > CompositionLimits.DefaultNestingDepth) throw new DefinitionException("projection-limit");
+        if (depth > CompositionLimits.DefaultNestingDepth) throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionLimit);
         string op = projection.GetProperty("op").GetString()!;
         string[] members = op switch
         {
@@ -524,7 +524,7 @@ internal static partial class DefinitionAdmission
             "object" => ["op", "members"],
             "list" => ["op", "items"],
             "repeat" => ["op", "reference", "item"],
-            _ => throw new DefinitionException("projection-operation")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionOperation)
         };
         Only(projection, [.. members, "when"]);
         if (projection.TryGetProperty("when", out var condition)) ValidateCondition(condition, root, capabilities, item);
@@ -537,21 +537,21 @@ internal static partial class DefinitionAdmission
                 capabilities.Add("values.expression");
                 break;
             case "literal": _ = projection.GetProperty("value"); break;
-            case "copy": _ = Reference(projection.GetProperty("reference"), root, item); break;
-            case "index": if (item is null) throw new DefinitionException("index-context"); break;
+            case "copy": _ = Reference(projection.GetProperty("reference"), root: root, item: item); break;
+            case "index": if (item is null) throw new DefinitionException(DefinitionDiagnosticCodes.IndexContext); break;
             case "object":
                 foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
-                    ValidateProjection(member.Value, root, item, capabilities, depth + 1, dotenvMember: dotenvRoot);
+                    ValidateProjection(member.Value, root: root, item: item, capabilities, depth + 1, dotenvMember: dotenvRoot);
                 break;
             case "list":
                 foreach (JsonElement child in projection.GetProperty("items").EnumerateArray())
-                    ValidateProjection(child, root, item, capabilities, depth + 1);
+                    ValidateProjection(child, root: root, item: item, capabilities, depth + 1);
                 break;
             case "repeat":
-                DefinitionNode source = Reference(projection.GetProperty("reference"), root, item);
+                DefinitionNode source = Reference(projection.GetProperty("reference"), root: root, item: item);
                 if (source.Type != DefinitionNodeType.Sequence || source.IsNullable)
-                    throw new DefinitionException("repeat-source");
-                ValidateProjection(projection.GetProperty("item"), root, source.Items, capabilities, depth + 1);
+                    throw new DefinitionException(DefinitionDiagnosticCodes.RepeatSource);
+                ValidateProjection(projection.GetProperty("item"), root: root, item: source.Items, capabilities, depth + 1);
                 break;
         }
     }
@@ -562,8 +562,8 @@ internal static partial class DefinitionAdmission
         DefinitionNode node = reference.GetProperty("scope").GetString() switch
         {
             "root" => root,
-            "item" => item ?? throw new DefinitionException("reference-context"),
-            _ => throw new DefinitionException("reference-scope")
+            "item" => item ?? throw new DefinitionException(DefinitionDiagnosticCodes.ReferenceContext),
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ReferenceScope)
         };
         return ResolveReferencePath(node, DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
     }
@@ -575,7 +575,7 @@ internal static partial class DefinitionAdmission
             if (node.Type == DefinitionNodeType.Mapping && node.Properties.TryGetValue(segment, out var property)) node = property;
             else if (node.Type == DefinitionNodeType.Sequence && int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
                 && index >= 0 && segment == index.ToString(CultureInfo.InvariantCulture)) node = node.Items!;
-            else throw new DefinitionException("reference-invalid");
+            else throw new DefinitionException(DefinitionDiagnosticCodes.ReferenceInvalid);
         }
         return node;
     }
@@ -583,11 +583,11 @@ internal static partial class DefinitionAdmission
     private static void ValidateDotenv(JsonElement projection, DefinitionNode root)
     {
         if (projection.GetProperty("op").GetString() == "omit") return;
-        if (projection.GetProperty("op").GetString() != "object") throw new DefinitionException("dotenv-shape");
+        if (projection.GetProperty("op").GetString() != "object") throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
         foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
         {
             string key = member.Name;
-            if (!DotenvCodec.IsEnvironmentKey(key)) throw new DefinitionException("dotenv-key");
+            if (!DotenvCodec.IsEnvironmentKey(key)) throw new DefinitionException(DefinitionDiagnosticCodes.DotenvKey);
             JsonElement value = member.Value;
             switch (value.GetProperty("op").GetString())
             {
@@ -595,13 +595,13 @@ internal static partial class DefinitionAdmission
                 case "omit": break;
                 case "copy":
                     JsonElement reference = value.GetProperty("reference");
-                    DefinitionNode source = Reference(reference, root, null);
+                    DefinitionNode source = Reference(reference, root: root, item: null);
                     if (value.TryGetProperty("encoding", out JsonElement encoding))
                     {
                         var path = DefinitionPath.Parse(reference.GetProperty("path").GetString()!);
                         if (source.IsNullable || path.Segments.Count == 0 ||
                             DefinitionImportProjection.SourceNode(root, path, out _, out _) is null)
-                            throw new DefinitionException("dotenv-shape");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
                         string mode = Text(encoding, 9);
                         bool hasSeparator = value.TryGetProperty("separator", out JsonElement separator);
                         if (mode == "json" && !hasSeparator &&
@@ -615,17 +615,17 @@ internal static partial class DefinitionAdmission
                             } &&
                             hasSeparator && separator.ValueKind == JsonValueKind.String &&
                             DotenvCompoundValue.IsSeparator(separator.GetString())) break;
-                        throw new DefinitionException("dotenv-shape");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
                     }
                     if (value.TryGetProperty("separator", out _) || source.IsNullable ||
                         source.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
-                        throw new DefinitionException("dotenv-shape");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
                     break;
                 case "literal":
                     if (value.GetProperty("value").ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
-                        throw new DefinitionException("dotenv-shape");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
                     break;
-                default: throw new DefinitionException("dotenv-shape");
+                default: throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
             }
         }
     }
@@ -638,12 +638,12 @@ internal static partial class DefinitionAdmission
             "literal" => projection.GetProperty("value").ValueKind == JsonValueKind.Array &&
                 projection.GetProperty("value").EnumerateArray().All(value => value.ValueKind == JsonValueKind.String),
             "list" => projection.GetProperty("items").EnumerateArray().All(value => TextResult(value, null)),
-            "copy" => TextSequence(Reference(projection.GetProperty("reference"), root, null)),
+            "copy" => TextSequence(Reference(projection.GetProperty("reference"), root: root, item: null)),
             "repeat" => TextResult(projection.GetProperty("item"),
-                Reference(projection.GetProperty("reference"), root, null).Items),
+                Reference(projection.GetProperty("reference"), root: root, item: null).Items),
             _ => false
         };
-        if (!valid) throw new DefinitionException("markdown-shape");
+        if (!valid) throw new DefinitionException(DefinitionDiagnosticCodes.MarkdownShape);
 
         static bool TextSequence(DefinitionNode node) => !node.IsNullable && node.Type == DefinitionNodeType.Sequence
             && node.Items is { Type: DefinitionNodeType.Text, IsNullable: false };
@@ -653,7 +653,7 @@ internal static partial class DefinitionAdmission
             "derive" => true,
             "omit" => true,
             "literal" => value.GetProperty("value").ValueKind == JsonValueKind.String,
-            "copy" => Reference(value.GetProperty("reference"), root, item)
+            "copy" => Reference(value.GetProperty("reference"), root: root, item: item)
                 is { Type: DefinitionNodeType.Text, IsNullable: false },
             _ => false
         };
@@ -668,37 +668,37 @@ internal static partial class DefinitionAdmission
         foreach (JsonElement section in presentation.GetProperty("sections").EnumerateArray())
         {
             Only(section, "id", "title", "description", "pointers", "detail", "applicableWhen", "groups");
-            if (!sections.Add(Text(section.GetProperty("id"), 64))) throw new DefinitionException("presentation-duplicate");
+            if (!sections.Add(Text(section.GetProperty("id"), 64))) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationDuplicate);
             PresentationText(section, root, capabilities);
             List<DefinitionPath> pointers = PresentationPointers(section.GetProperty("pointers"), root, nonempty: false);
             if (!section.TryGetProperty("groups", out JsonElement groups)) continue;
             if (groups.ValueKind != JsonValueKind.Array || groups.GetArrayLength() > 32)
-                throw new DefinitionException("presentation-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PresentationLimit);
             var groupIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonElement group in groups.EnumerateArray())
             {
                 Only(group, "id", "title", "description", "pointers", "detail", "applicableWhen", "collapsed");
-                if (!groupIds.Add(Text(group.GetProperty("id"), 64))) throw new DefinitionException("presentation-duplicate");
+                if (!groupIds.Add(Text(group.GetProperty("id"), 64))) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationDuplicate);
                 PresentationText(group, root, capabilities);
                 if (group.TryGetProperty("collapsed", out JsonElement collapsed)) _ = collapsed.GetBoolean();
                 foreach (DefinitionPath pointer in PresentationPointers(group.GetProperty("pointers"), root, nonempty: true))
-                    if (!pointers.Any(owner => DefinitionImportProjection.IsPrefix(owner, pointer)))
-                        throw new DefinitionException("presentation-reference");
+                    if (!pointers.Any(owner => DefinitionImportProjection.IsPrefix(prefix: owner, path: pointer)))
+                        throw new DefinitionException(DefinitionDiagnosticCodes.PresentationReference);
             }
         }
-        if (sections.Count is < 1 or > 64) throw new DefinitionException("presentation-limit");
+        if (sections.Count is < 1 or > 64) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationLimit);
         var journeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement journey in presentation.GetProperty("journeys").EnumerateArray())
         {
             Only(journey, "id", "title", "description", "sections", "detail", "applicableWhen");
-            if (!journeys.Add(Text(journey.GetProperty("id"), 64))) throw new DefinitionException("presentation-duplicate");
+            if (!journeys.Add(Text(journey.GetProperty("id"), 64))) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationDuplicate);
             PresentationText(journey, root, capabilities);
-            Strings(journey.GetProperty("sections"), 64, 64, true);
+            Strings(journey.GetProperty("sections"), maximum: 64, textMaximum: 64, nonempty: true);
             foreach (JsonElement section in journey.GetProperty("sections").EnumerateArray())
-                if (!sections.Contains(section.GetString()!)) throw new DefinitionException("presentation-reference");
+                if (!sections.Contains(section.GetString()!)) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationReference);
         }
         if (journeys.Count is < 1 or > 16 || !journeys.Contains(presentation.GetProperty("defaultJourney").GetString()!))
-            throw new DefinitionException("presentation-default");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PresentationDefault);
         if (presentation.TryGetProperty("outputSelector", out var selector))
             ValidateOutputSelector(selector, root, artifacts, capabilities);
     }
@@ -716,15 +716,15 @@ internal static partial class DefinitionAdmission
     private static List<DefinitionPath> PresentationPointers(JsonElement values, DefinitionNode root, bool nonempty)
     {
         if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() > 1024 || nonempty && values.GetArrayLength() == 0)
-            throw new DefinitionException("presentation-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PresentationLimit);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var paths = new List<DefinitionPath>();
         foreach (JsonElement pointer in values.EnumerateArray())
         {
-            if (!seen.Add(pointer.GetString()!)) throw new DefinitionException("presentation-duplicate");
+            if (!seen.Add(pointer.GetString()!)) throw new DefinitionException(DefinitionDiagnosticCodes.PresentationDuplicate);
             _ = Reference(JsonSerializer.SerializeToElement(
                 new JsonObject { ["scope"] = "root", ["path"] = pointer.GetString() },
-                CoreJsonContext.Default.JsonObject), root, null);
+                CoreJsonContext.Default.JsonObject), root: root, item: null);
             paths.Add(DefinitionPath.Parse(pointer.GetString()!));
         }
         return paths;
@@ -737,12 +737,12 @@ internal static partial class DefinitionAdmission
         DefinitionPath pointer = DefinitionPath.Parse(selector.GetProperty("pointer").GetString()!);
         if (!TryStableSelector(root, pointer, out DefinitionNode? field)
             || !field.Keywords.TryGetProperty("enum", out JsonElement enumeration))
-            throw new DefinitionException("output-selector-field");
+            throw new DefinitionException(DefinitionDiagnosticCodes.OutputSelectorField);
         var remaining = enumeration.EnumerateArray().Select(value => value.GetString()!)
             .ToHashSet(StringComparer.Ordinal);
         JsonElement options = selector.GetProperty("options");
         if (remaining.Count is < 1 or > 64 || options.GetArrayLength() is < 1 or > 64)
-            throw new DefinitionException("output-selector-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.OutputSelectorLimit);
         var optionValues = options.EnumerateArray().Select(option => option.GetProperty("value").GetString()!)
             .ToHashSet(StringComparer.Ordinal);
         int optionIndex = 0;
@@ -750,12 +750,12 @@ internal static partial class DefinitionAdmission
         {
             Only(option, "value", "title", "description", "artifactIds", "nextActions");
             string value = option.GetProperty("value").GetString()!;
-            if (!remaining.Remove(value)) throw new DefinitionException("output-selector-value");
+            if (!remaining.Remove(value)) throw new DefinitionException(DefinitionDiagnosticCodes.OutputSelectorValue);
             Text(option.GetProperty("title"), 128);
             if (option.TryGetProperty("description", out var description)) Text(description, 2048);
             if (option.TryGetProperty("nextActions", out var actions))
             {
-                if (actions.GetArrayLength() > 63) throw new DefinitionException("next-action-limit");
+                if (actions.GetArrayLength() > 63) throw new DefinitionException(DefinitionDiagnosticCodes.NextActionLimit);
                 if (actions.GetArrayLength() > 0) capabilities.Add("presentation.next-actions");
                 var targets = new HashSet<string>(StringComparer.Ordinal);
                 int actionIndex = 0;
@@ -766,8 +766,8 @@ internal static partial class DefinitionAdmission
                         Only(action, "targetOption", "title", "description", "proposedWhen", "priority");
                         string target = action.GetProperty("targetOption").GetString()!;
                         if (!optionValues.Contains(target) || target == value)
-                            throw new DefinitionException("next-action-target");
-                        if (!targets.Add(target)) throw new DefinitionException("next-action-duplicate");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.NextActionTarget);
+                        if (!targets.Add(target)) throw new DefinitionException(DefinitionDiagnosticCodes.NextActionDuplicate);
                         Text(action.GetProperty("title"), 128);
                         if (action.TryGetProperty("description", out var actionDescription)) Text(actionDescription, 2048);
                         if (action.TryGetProperty("priority", out _)) Choice(action, "priority", "recommended", "available", "optional");
@@ -783,7 +783,7 @@ internal static partial class DefinitionAdmission
                 }
             }
             JsonElement artifactIds = option.GetProperty("artifactIds");
-            Strings(artifactIds, 64, 128, nonempty: true);
+            Strings(artifactIds, maximum: 64, textMaximum: 128, nonempty: true);
             foreach (JsonElement id in artifactIds.EnumerateArray())
             {
                 JsonElement artifact = artifacts.EnumerateArray().FirstOrDefault(
@@ -795,11 +795,11 @@ internal static partial class DefinitionAdmission
                     || guard.GetProperty("reference").GetProperty("path").GetString() != pointer.ToPointer()
                     || guard.GetProperty("value").ValueKind != JsonValueKind.String
                     || guard.GetProperty("value").GetString() != value)
-                    throw new DefinitionException("output-selector-artifact");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.OutputSelectorArtifact);
             }
             optionIndex++;
         }
-        if (remaining.Count != 0) throw new DefinitionException("output-selector-value");
+        if (remaining.Count != 0) throw new DefinitionException(DefinitionDiagnosticCodes.OutputSelectorValue);
     }
 
     /// <summary>
@@ -857,7 +857,7 @@ internal static partial class DefinitionAdmission
                             or "label" or "explanation" or "units" or "placeholder" or "defaultText" or "deprecationMessage"
                             or "message")
                             && !(segments[^1] is "true" or "false" && segments.Count > 1 && segments[^2] == "booleanLabels"))
-                            throw new DefinitionException("localization-target");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
                         JsonElement target = document;
                         foreach (string segment in segments)
                         {
@@ -866,15 +866,15 @@ internal static partial class DefinitionAdmission
                                 && int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
                                 && index >= 0 && index < target.GetArrayLength()
                                 && segment == index.ToString(CultureInfo.InvariantCulture)) target = target[index];
-                            else throw new DefinitionException("localization-target");
+                            else throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
                         }
-                        if (target.ValueKind != JsonValueKind.String) throw new DefinitionException("localization-target");
+                        if (target.ValueKind != JsonValueKind.String) throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
                         Text(entry.Value, 4096);
                     }
             }
         }
         if (!document.GetProperty("locales").EnumerateArray().Select(value => value.GetString()).SequenceEqual(locales, StringComparer.Ordinal))
-            throw new DefinitionException("locales-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.LocalesInvalid);
     }
 
     internal static void ValidateGuidance(JsonElement guidance)
@@ -886,11 +886,11 @@ internal static partial class DefinitionAdmission
             if (string.IsNullOrWhiteSpace(text) || text.Length > 4096
                 || text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t'))
                 || text.Contains("${", StringComparison.Ordinal) || text.Contains("{{", StringComparison.Ordinal)
-                || text.Contains("}}", StringComparison.Ordinal)) throw new DefinitionException("guidance-invalid");
+                || text.Contains("}}", StringComparison.Ordinal)) throw new DefinitionException(DefinitionDiagnosticCodes.GuidanceInvalid);
         }
         if (guidance.TryGetProperty("links", out var links))
         {
-            if (links.GetArrayLength() > 4) throw new DefinitionException("guidance-limit");
+            if (links.GetArrayLength() > 4) throw new DefinitionException(DefinitionDiagnosticCodes.GuidanceLimit);
             foreach (JsonElement link in links.EnumerateArray())
             {
                 Only(link, "title", "url");
@@ -898,7 +898,7 @@ internal static partial class DefinitionAdmission
                 PublicUrl(link.GetProperty("url"), fragment: true);
             }
         }
-        if (guidance.TryGetProperty("searchTerms", out var terms)) Strings(terms, 16, 64, false);
+        if (guidance.TryGetProperty("searchTerms", out var terms)) Strings(terms, maximum: 16, textMaximum: 64, nonempty: false);
     }
 
     private static void PublicUrl(JsonElement value, bool fragment)
@@ -908,36 +908,36 @@ internal static partial class DefinitionAdmission
             || url.Contains("}}", StringComparison.Ordinal) || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
             || uri.Scheme != Uri.UriSchemeHttps || uri.Host.Length == 0 || uri.UserInfo.Length != 0
             || uri.Query.Length != 0 || !fragment && uri.Fragment.Length != 0)
-            throw new DefinitionException("public-url-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PublicUrlInvalid);
     }
 
     private static void Strings(JsonElement array, int maximum, int textMaximum, bool nonempty)
     {
         if (array.GetArrayLength() > maximum || nonempty && array.GetArrayLength() == 0)
-            throw new DefinitionException("metadata-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.MetadataLimit);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement value in array.EnumerateArray())
-            if (!seen.Add(Text(value, textMaximum))) throw new DefinitionException("metadata-duplicate");
+            if (!seen.Add(Text(value, textMaximum))) throw new DefinitionException(DefinitionDiagnosticCodes.MetadataDuplicate);
     }
 
     internal static string Text(JsonElement value, int maximum)
     {
-        string text = value.GetString() ?? throw new DefinitionException("text-invalid");
+        string text = value.GetString() ?? throw new DefinitionException(DefinitionDiagnosticCodes.TextInvalid);
         if (string.IsNullOrWhiteSpace(text) || text.Length > maximum || text.Any(char.IsControl)
             || text.Contains('<', StringComparison.Ordinal) || text.Contains('>', StringComparison.Ordinal))
-            throw new DefinitionException("text-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.TextInvalid);
         return text;
     }
 
     internal static void Choice(JsonElement value, string name, params string[] allowed)
     {
         if (!allowed.Contains(value.GetProperty(name).GetString(), StringComparer.Ordinal))
-            throw new DefinitionException("vocabulary-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.VocabularyInvalid);
     }
 
     internal static void Only(JsonElement value, params string[] allowed)
     {
         if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Any(property => !allowed.Contains(property.Name, StringComparer.Ordinal)))
-            throw new DefinitionException("member-unsupported");
+            throw new DefinitionException(DefinitionDiagnosticCodes.MemberUnsupported);
     }
 }

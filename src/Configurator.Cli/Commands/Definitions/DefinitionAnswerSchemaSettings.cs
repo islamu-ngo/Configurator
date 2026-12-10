@@ -24,5 +24,5 @@ internal sealed class DefinitionAnswerSchemaSettings : DefinitionSettings, IEnvS
         ?? (Tag is not null && !DefinitionTags.IsSlug(Tag) ? "tag-invalid" : ValidateOutput(Output, !DryRun));
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { Output = Output, DryRun = DryRun, Tag = Tag };
+        base.Bind(family: family, operation: operation, invocationMode) with { Output = Output, DryRun = DryRun, Tag = Tag };
 }

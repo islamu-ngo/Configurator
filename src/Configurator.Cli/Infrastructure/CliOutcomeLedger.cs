@@ -112,14 +112,14 @@ internal sealed class CliOutcomeLedger
                     }))
                     ? CliExitCode.Blocked : CliExitCode.Io,
                 Completion = "failed",
-                Diagnostics = [new(cleanupFailed ? "publication-cleanup-failed" : "publication-failed", "/output", "error")]
+                Diagnostics = [new(Code: cleanupFailed ? "publication-cleanup-failed" : "publication-failed", Path: "/output", Severity: "error")]
             };
         else if (publication.Cancelled)
             result = result with
             {
                 Exit = CliExitCode.Cancelled,
                 Completion = "cancelled",
-                Diagnostics = [new("cancelled", "", "error")]
+                Diagnostics = [new(Code: "cancelled", Path: "", Severity: "error")]
             };
         return Preserve(result);
     }
@@ -134,7 +134,7 @@ internal sealed class CliOutcomeLedger
             {
                 Exit = CliExitCode.Io,
                 Completion = "failed",
-                Diagnostics = [new(cleanupFailed ? "publication-cleanup-failed" : "publication-failed", "/output", "error")]
+                Diagnostics = [new(Code: cleanupFailed ? "publication-cleanup-failed" : "publication-failed", Path: "/output", Severity: "error")]
             };
         return result with
         {

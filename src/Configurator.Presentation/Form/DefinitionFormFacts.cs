@@ -125,10 +125,10 @@ internal sealed class DefinitionFormFacts
                         DefinitionFormSection? fallbackSection = singleFastPath ? singleSection : index.ResolveSection(fallbackLiteral);
                         bool hasErr = HasExactInputError(node.FieldId, node.RelativePath, fallbackSection?.Id, inputByField);
                         bool deferredObl = !hasErr && IsDeferredLeafPath(node, fallbackLiteral.Segments, validation);
-                        totalBucket.AddObligation(node, hasErr, deferredObl);
+                        totalBucket.AddObligation(node, hasInputError: hasErr, isDeferredLeaf: deferredObl);
                         if (fallbackSection is not null && sectionBuckets is not null &&
                             sectionBuckets.TryGetValue(fallbackSection.Id, out ProgressAccumulator? fallbackBucket))
-                            fallbackBucket.AddObligation(node, hasErr, deferredObl);
+                            fallbackBucket.AddObligation(node, hasInputError: hasErr, isDeferredLeaf: deferredObl);
                     }
                     continue;
                 }
@@ -155,10 +155,10 @@ internal sealed class DefinitionFormFacts
                     DefinitionFormSection? unresolvedMetaSection = singleFastPath ? singleSection : index.ResolveSection(literal);
                     bool hasErr = HasExactInputError(node.FieldId, node.RelativePath, unresolvedMetaSection?.Id, inputByField);
                     bool deferredObl = !hasErr && IsDeferredLeafPath(node, literal.Segments, validation);
-                    totalBucket.AddObligation(node, hasErr, deferredObl);
+                    totalBucket.AddObligation(node, hasInputError: hasErr, isDeferredLeaf: deferredObl);
                     if (unresolvedMetaSection is not null && sectionBuckets is not null &&
                         sectionBuckets.TryGetValue(unresolvedMetaSection.Id, out ProgressAccumulator? bucket))
-                        bucket.AddObligation(node, hasErr, deferredObl);
+                        bucket.AddObligation(node, hasInputError: hasErr, isDeferredLeaf: deferredObl);
                 }
                 continue;
             }
@@ -187,15 +187,15 @@ internal sealed class DefinitionFormFacts
             {
                 bool exactInputError = HasExactInputError(node.FieldId, node.RelativePath, section.Id, inputByField);
                 bool obligationDeferred = exactInputError ? false : deferred;
-                totalBucket.AddObligation(node, exactInputError, obligationDeferred);
+                totalBucket.AddObligation(node, hasInputError: exactInputError, isDeferredLeaf: obligationDeferred);
                 if (sectionBuckets is not null && sectionBuckets.TryGetValue(section.Id, out ProgressAccumulator? secBucket))
-                    secBucket.AddObligation(node, exactInputError, obligationDeferred);
+                    secBucket.AddObligation(node, hasInputError: exactInputError, isDeferredLeaf: obligationDeferred);
             }
             if (node.IsActive && !node.IsRequired && !node.IsProvided)
                 optionalMissingCount++;
             var binding = index.OutputReach.GetBindings(literal);
-            entries.Add(new(metadata, section, node, literal, inputError, deferred, origin,
-                binding.Reach, binding.ArtifactIds, binding.BindingKeys));
+            entries.Add(new(metadata, section, node, literal, InputError: inputError, Deferred: deferred, origin,
+                binding.Reach, Artifacts: binding.ArtifactIds, BindingKeys: binding.BindingKeys));
         }
 
         OptionalMissingCount = optionalMissingCount;
@@ -370,7 +370,7 @@ internal sealed class DefinitionFormFacts
                 bool match = true;
                 for (int j = 0; j < relativePath.Count; j++)
                 {
-                    if (!string.Equals(diagRel[j], relativePath[j], StringComparison.Ordinal))
+                    if (!string.Equals(a: diagRel[j], b: relativePath[j], StringComparison.Ordinal))
                     {
                         match = false;
                         break;
@@ -388,12 +388,12 @@ internal sealed class DefinitionFormFacts
             for (int i = 0; i < list.Count; i++)
             {
                 var (diag, secId) = list[i];
-                if (!singleFastPath && !string.Equals(secId, expectedSectionId, StringComparison.Ordinal)) continue;
+                if (!singleFastPath && !string.Equals(a: secId, b: expectedSectionId, StringComparison.Ordinal)) continue;
                 if (diag.RelativePath.Count != relativePath.Count) continue;
                 bool match = true;
                 for (int j = 0; j < relativePath.Count; j++)
                 {
-                    if (!string.Equals(diag.RelativePath[j], relativePath[j], StringComparison.Ordinal))
+                    if (!string.Equals(a: diag.RelativePath[j], b: relativePath[j], StringComparison.Ordinal))
                     {
                         match = false;
                         break;
@@ -458,7 +458,7 @@ internal sealed class DefinitionFormFacts
         public IEnumerable<DefinitionPath> InvalidPaths => _invalidPaths ?? Enumerable.Empty<DefinitionPath>();
 
         public DefinitionFormProgress ToProgress() =>
-            new(_ready, _required, _missing, _invalidPaths?.Count ?? 0, _deferred);
+            new(Ready: _ready, Required: _required, Missing: _missing, Invalid: _invalidPaths?.Count ?? 0, Deferred: _deferred);
     }
 
     private int CountOptionalInvalidPaths(IEnumerable<DefinitionPath> invalidPaths)
@@ -497,8 +497,8 @@ internal sealed class DefinitionFormFacts
             {
                 EntryState entry = entries[i];
                 var item = new DefinitionDiscoveryEntry(
-                    entry.Metadata, entry.Section, entry.Node, entry.InputError, entry.Deferred, entry.Origin,
-                    entry.Reach, entry.Artifacts, entry.BindingKeys, entry.Node.IsActive ? [] :
+                    entry.Metadata, entry.Section, entry.Node, inputError: entry.InputError, deferred: entry.Deferred, entry.Origin,
+                    entry.Reach, artifacts: entry.Artifacts, bindingKeys: entry.BindingKeys, controllers: entry.Node.IsActive ? [] :
                         ActiveControllers(entry.Metadata, index, activeFields));
                 list[i] = item;
                 paths[SafePathKey(entry.Node.FieldId, entry.Node.RelativePath)] = entry.LiteralPath;
@@ -595,7 +595,7 @@ internal sealed class DefinitionFormFacts
             }
             if (first is not null) return first;
         }
-        DefinitionDiagnostic? diagnostic = SelectNextDiagnostic(form, preferredSectionId, includeRequired: !errorsOnly);
+        DefinitionDiagnostic? diagnostic = SelectNextDiagnostic(form, preferredSectionId, !errorsOnly);
         return diagnostic is null ? null : ResolveActionableTarget(form, diagnostic);
     }
 
@@ -609,7 +609,7 @@ internal sealed class DefinitionFormFacts
         bool isBlockingError = diagnostic.Severity == DefinitionDiagnosticSeverity.Error
             && (diagnostic.Code != "value-required" || InputDiagnostics.Contains(diagnostic));
         bool canEdit = form.CanEdit(literalPath);
-        return new WorkspaceActionableTarget(sectionId, literalPath, fieldId, diagnostic, isBlockingError, canEdit);
+        return new WorkspaceActionableTarget(sectionId, literalPath, fieldId, diagnostic, IsBlockingError: isBlockingError, CanEdit: canEdit);
     }
 
     private DefinitionPath DiagnosticLiteralPath(DefinitionFormModel form, DefinitionDiagnostic diagnostic)
@@ -646,7 +646,7 @@ internal sealed class DefinitionFormFacts
         {
             foreach (DefinitionDiagnostic diagnostic in InputDiagnostics)
             {
-                if (string.Equals(SectionOf(diagnostic), preferredSectionId, StringComparison.Ordinal))
+                if (string.Equals(a: SectionOf(diagnostic), b: preferredSectionId, StringComparison.Ordinal))
                     return diagnostic;
             }
             foreach (DefinitionDiagnostic diagnostic in Validation.Diagnostics)
@@ -658,7 +658,7 @@ internal sealed class DefinitionFormFacts
                     continue;
                 }
                 firstNonRequired ??= diagnostic;
-                if (string.Equals(SectionOf(diagnostic), preferredSectionId, StringComparison.Ordinal))
+                if (string.Equals(a: SectionOf(diagnostic), b: preferredSectionId, StringComparison.Ordinal))
                     return diagnostic;
             }
             if (includeRequired && firstRequired is not null)
@@ -666,7 +666,7 @@ internal sealed class DefinitionFormFacts
                 foreach (DefinitionDiagnostic diagnostic in Validation.Diagnostics)
                 {
                     if (diagnostic.Code == "value-required" &&
-                        string.Equals(SectionOf(diagnostic), preferredSectionId, StringComparison.Ordinal))
+                        string.Equals(a: SectionOf(diagnostic), b: preferredSectionId, StringComparison.Ordinal))
                         return diagnostic;
                 }
             }

@@ -38,9 +38,10 @@ public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfi
             Enter();
             entered = true;
             cancellationToken.ThrowIfCancellationRequested();
-            try { plaintext = await crypto.DecryptAsync(owned, recipientIndex, credential).ConfigureAwait(false); }
+            try { plaintext = await crypto.DecryptAsync(owned, recipientIndex, credential).ConfigureAwait(continueOnCapturedContext: false); }
             catch (Exception exception) when (exception is not OperationCanceledException and not ProfileException)
             {
+                // Containment reason: Translate unexpected decryption-provider faults into AuthenticationFailed while preserving cancellation and typed profile failures.
                 throw new ProfileException(ProfileFailureCode.AuthenticationFailed);
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -86,9 +87,10 @@ public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfi
             Enter();
             entered = true;
             cancellationToken.ThrowIfCancellationRequested();
-            try { encrypted = await crypto.EncryptAsync(owned, recipients).ConfigureAwait(false); }
+            try { encrypted = await crypto.EncryptAsync(owned, recipients).ConfigureAwait(continueOnCapturedContext: false); }
             catch (Exception exception) when (exception is not OperationCanceledException and not ProfileException)
             {
+                // Containment reason: Keep encryption-provider exception details out of the worker result without remapping cancellation or typed profile failures.
                 throw new ProfileException(ProfileFailureCode.AuthenticationFailed);
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -113,7 +115,7 @@ public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfi
 
     private static void Enter()
     {
-        if (Interlocked.CompareExchange(ref _active, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref _active, value: 1, comparand: 0) != 0)
             throw new ProfileException(ProfileFailureCode.Busy);
     }
 }

@@ -79,19 +79,19 @@ public partial class ConfigurationField
     public override Task SetParametersAsync(ParameterView parameters)
     {
         bool Changed<T>(string name, T current) =>
-            parameters.TryGetValue<T>(name, out var supplied) && !EqualityComparer<T>.Default.Equals(current, supplied);
+            parameters.TryGetValue<T>(name, out var supplied) && !EqualityComparer<T>.Default.Equals(x: current, y: supplied);
         bool PathChanged(string name, IReadOnlyList<string> current) =>
             parameters.TryGetValue<IReadOnlyList<string>>(name, out var supplied) && !current.SequenceEqual(supplied);
 
         DefinitionFormModel form = parameters.TryGetValue<DefinitionFormModel>(nameof(Form), out var suppliedForm)
             ? suppliedForm : Form;
-        _suppressParameterRender = ReferenceEquals(_parameterForm, form)
+        _suppressParameterRender = ReferenceEquals(objA: _parameterForm, objB: form)
             && _parameterInputRevision == form.InputRevision
             && _parameterLocale == form.Locale
-            && ReferenceEquals(_parameterProjection, form.Projection)
+            && ReferenceEquals(objA: _parameterProjection, objB: form.Projection)
             && !Changed(nameof(MountNode), MountNode)
             && !Changed(nameof(MountRevision), MountRevision)
-            && !(parameters.TryGetValue<DefinitionNode>(nameof(Schema), out var suppliedSchema) && !ReferenceEquals(Schema, suppliedSchema))
+            && !(parameters.TryGetValue<DefinitionNode>(nameof(Schema), out var suppliedSchema) && !ReferenceEquals(objA: Schema, objB: suppliedSchema))
             && !PathChanged(nameof(Path), Path)
             && !Changed(nameof(LiteralPath), LiteralPath)
             && !Changed(nameof(Validation), Validation)
@@ -99,7 +99,7 @@ public partial class ConfigurationField
             && !Changed(nameof(RequestSecretConsent), RequestSecretConsent)
             && !Changed(nameof(InheritedSecret), InheritedSecret)
             && !Changed(nameof(RequiredOverride), RequiredOverride)
-            && !Changed(nameof(TitleOverride), TitleOverride)
+            && !Changed(name: nameof(TitleOverride), current: TitleOverride)
             && !Changed(nameof(FocusFirstControl), FocusFirstControl)
             && !Changed(nameof(FocusGeneration), FocusGeneration)
             && !Changed(nameof(FocusRow), FocusRow)
@@ -177,7 +177,7 @@ public partial class ConfigurationField
             diagnostic.RelativePath.Take(state.RelativePath.Count).SequenceEqual(state.RelativePath);
     }
     private string ControlId => MountNode.Identity;
-    private string Ui(string key) => BrowserStrings.Get(key, Form.Locale);
+    private string Ui(string key) => BrowserStrings.Get(key: key, locale: Form.Locale);
     private string UiFormat(string key, params object[] values) =>
         string.Format(System.Globalization.CultureInfo.GetCultureInfo(Form.Locale), Ui(key), values);
     private string Type => Schema.JsonType;
@@ -191,7 +191,7 @@ public partial class ConfigurationField
         {
             if (Value is not { } value || DefinitionValidator.SelectVariant(Schema, value) is not { } selected) return "";
             for (int index = 0; index < Schema.Variants.Count; index++)
-                if (ReferenceEquals(Schema.Variants[index], selected)) return ChoiceIdentity(index);
+                if (ReferenceEquals(objA: Schema.Variants[index], objB: selected)) return ChoiceIdentity(index);
             return "";
         }
     }
@@ -210,7 +210,7 @@ public partial class ConfigurationField
     private bool Required => Path.Count == 0 || (Form.GetEditorState(EditorPath)?.IsRequired ?? RequiredOverride ?? false);
     private bool HasOptionalChildren => ObjectSchema.HasOptionalDescendant;
     private bool OptionalEditorsExpanded => Form.IsEditorExpanded(EditorPath);
-    private void ExpandEditor() => Form.SetEditorExpanded(EditorPath, true);
+    private void ExpandEditor() => Form.SetEditorExpanded(EditorPath, expanded: true);
     private void ToggleOptionalEditors() => Form.SetEditorExpanded(EditorPath, !OptionalEditorsExpanded);
     private bool HasChoices => Schema.Keywords.TryGetProperty("enum", out _);
     private JsonElement Choices => Schema.Keywords.GetProperty("enum");
@@ -224,8 +224,8 @@ public partial class ConfigurationField
     private bool UseCheckboxGroup => !IsMasked && Type == "array"
         && _presentation?.Widget == DefinitionFieldWidget.CheckboxGroup && ItemSchema.Keywords.TryGetProperty("enum", out _);
     private IReadOnlyList<ChoiceFieldOption> ChoiceOptions => Choices.EnumerateArray().Select((choice, index) =>
-        new ChoiceFieldOption(ChoiceIdentity(index), Display(choice), ChoiceLabel(index, choice),
-            _presentation?.Choices.ElementAtOrDefault(index)?.Explanation)).ToArray();
+        new ChoiceFieldOption(Identity: ChoiceIdentity(index), Value: Display(choice), Title: ChoiceLabel(index, choice),
+            Explanation: _presentation?.Choices.ElementAtOrDefault(index)?.Explanation)).ToArray();
     private IReadOnlyList<ChoiceFieldOption> ItemChoiceOptions
     {
         get
@@ -235,8 +235,8 @@ public partial class ConfigurationField
             {
                 DefinitionChoice? metadata = item.OptionMetadata.ElementAtOrDefault(index);
                 string label = metadata?.DisplayLabel is { Length: > 0 } declared ? declared : Display(choice);
-                return new ChoiceFieldOption(ChoiceIdentity(index), Display(choice), label.Length == 0 ? Ui("EmptyString") : label,
-                    metadata?.Explanation);
+                return new ChoiceFieldOption(Identity: ChoiceIdentity(index), Value: Display(choice), Title: label.Length == 0 ? Ui("EmptyString") : label,
+                    Explanation: metadata?.Explanation);
             }).ToArray();
         }
     }
@@ -249,7 +249,7 @@ public partial class ConfigurationField
             int index = 0;
             foreach (JsonElement choice in ItemSchema.Keywords.GetProperty("enum").EnumerateArray())
             {
-                if (items.EnumerateArray().Any(item => JsonElement.DeepEquals(item, choice))) selected.Add(ChoiceIdentity(index));
+                if (items.EnumerateArray().Any(item => JsonElement.DeepEquals(element1: item, element2: choice))) selected.Add(ChoiceIdentity(index));
                 index++;
             }
             return selected;
@@ -324,7 +324,7 @@ public partial class ConfigurationField
         if (target is null) return false;
         int matches = 0;
         for (int i = 0; i < len; i++)
-            if (string.Equals(KeyFor(i), target, StringComparison.Ordinal) && ++matches > 1) return true;
+            if (string.Equals(a: KeyFor(i), b: target, StringComparison.Ordinal) && ++matches > 1) return true;
         return false;
     }
     private void NotifyFocused() => OnFieldFocused?.Invoke(EditorPath);
@@ -392,7 +392,7 @@ public partial class ConfigurationField
             int index = 0;
             foreach (JsonElement choice in Choices.EnumerateArray())
             {
-                if (JsonElement.DeepEquals(choice, value)) return ChoiceIdentity(index);
+                if (JsonElement.DeepEquals(element1: choice, element2: value)) return ChoiceIdentity(index);
                 index++;
             }
             return "";
@@ -501,15 +501,15 @@ public partial class ConfigurationField
         if (!_renderedScalarStamp.SupportsSkip || _selfRenderRequested || LiteralPath || Path.Count == 0 ||
             Schema.Secret is not null || HasChoices ||
             MountNode is null || !MountNode.Admitted || MountNode.Children.Count > 0 ||
-            !ReferenceEquals(_renderedScalarForm, Form) ||
-            !ReferenceEquals(_renderedSchema, Schema) ||
+            !ReferenceEquals(objA: _renderedScalarForm, objB: Form) ||
+            !ReferenceEquals(objA: _renderedSchema, objB: Schema) ||
             _renderedMountIdentity != MountNode.Identity ||
             _renderedMountAdmitted != MountNode.Admitted ||
-            !Equals(_renderedMountLocation, MountNode.Location) ||
+            !Equals(objA: _renderedMountLocation, objB: MountNode.Location) ||
             _renderedSectionAllRequired != SectionAllRequired ||
             _renderedRequiredOverride != RequiredOverride ||
             _renderedInheritedSecret != InheritedSecret ||
-            !string.Equals(_renderedTitleOverride, TitleOverride, StringComparison.Ordinal) ||
+            !string.Equals(a: _renderedTitleOverride, b: TitleOverride, StringComparison.Ordinal) ||
             _renderedFocusFirstControl != FocusFirstControl ||
             PathChangedFrom(_renderedPath, Path))
             return false;
@@ -523,8 +523,8 @@ public partial class ConfigurationField
             _verifiedScalarForm = null;
             return false;
         }
-        if (ReferenceEquals(_verifiedScalarForm, Form) &&
-            ReferenceEquals(_verifiedScalarValidation, Validation))
+        if (ReferenceEquals(objA: _verifiedScalarForm, objB: Form) &&
+            ReferenceEquals(objA: _verifiedScalarValidation, objB: Validation))
         {
             if (Path.Count == 1 && _verifiedRootScalarEpoch > 0 && Form.GetRootScalarEpoch(Path[0]) == _verifiedRootScalarEpoch)
                 return true;
@@ -532,8 +532,8 @@ public partial class ConfigurationField
                 Form.InputRevision == _verifiedScalarInputRevision)
                 return true;
         }
-        if (!ReferenceEquals(_renderedValidation, Validation) &&
-            !SameDiagnosticsForField(Path[0], _renderedValidation, Validation))
+        if (!ReferenceEquals(objA: _renderedValidation, objB: Validation) &&
+            !SameDiagnosticsForField(Path[0], previous: _renderedValidation, current: Validation))
         {
             _verifiedScalarForm = null;
             return false;
@@ -556,7 +556,7 @@ public partial class ConfigurationField
     {
         if (previous.Length != current.Count) return true;
         for (int i = 0; i < previous.Length; i++)
-            if (!string.Equals(previous[i], current[i], StringComparison.Ordinal)) return true;
+            if (!string.Equals(a: previous[i], b: current[i], StringComparison.Ordinal)) return true;
         return false;
     }
 
@@ -569,10 +569,10 @@ public partial class ConfigurationField
         {
             DefinitionDiagnostic left = a[i];
             DefinitionDiagnostic right = b[i];
-            if (!string.Equals(left.Code, right.Code, StringComparison.Ordinal) ||
-                !string.Equals(left.FieldId, right.FieldId, StringComparison.Ordinal) ||
-                !SameStringList(left.RelativePath, right.RelativePath) ||
-                !SameLocationSegments(left.Location, right.Location))
+            if (!string.Equals(a: left.Code, b: right.Code, StringComparison.Ordinal) ||
+                !string.Equals(a: left.FieldId, b: right.FieldId, StringComparison.Ordinal) ||
+                !SameStringList(left: left.RelativePath, right: right.RelativePath) ||
+                !SameLocationSegments(left: left.Location, right: right.Location))
                 return false;
         }
         return true;
@@ -580,11 +580,11 @@ public partial class ConfigurationField
 
     private static bool SameStringList(IReadOnlyList<string> left, IReadOnlyList<string> right)
     {
-        if (ReferenceEquals(left, right)) return true;
+        if (ReferenceEquals(objA: left, objB: right)) return true;
         if (left.Count != right.Count) return false;
         for (int i = 0; i < left.Count; i++)
         {
-            if (!string.Equals(left[i], right[i], StringComparison.Ordinal))
+            if (!string.Equals(a: left[i], b: right[i], StringComparison.Ordinal))
                 return false;
         }
         return true;
@@ -592,7 +592,7 @@ public partial class ConfigurationField
 
     private static bool SameLocationSegments(DefinitionCorrectionLocation? left, DefinitionCorrectionLocation? right)
     {
-        if (ReferenceEquals(left, right)) return true;
+        if (ReferenceEquals(objA: left, objB: right)) return true;
         if (left is null || right is null) return false;
         IReadOnlyList<DefinitionLocationSegment> a = left.Segments;
         IReadOnlyList<DefinitionLocationSegment> b = right.Segments;
@@ -629,11 +629,11 @@ public partial class ConfigurationField
         }
         _scalarRenderSuppressed = false;
         if (_pendingFocusIdentity is not null && (_pendingFocusRevision != Form.InputRevision ||
-            !ReferenceEquals(_rootForm, Form) || _lastPrivacy != Form.SessionPrivacy ||
+            !ReferenceEquals(objA: _rootForm, objB: Form) || _lastPrivacy != Form.SessionPrivacy ||
             !ConfigurationMountPlan.Descendants([MountNode]).Any(node => node.Identity == _pendingFocusIdentity)))
             ClearPendingFocus();
-        if (!ReferenceEquals(_rootForm, Form) || _lastPrivacy != Form.SessionPrivacy) _blurred = false;
-        if (!ReferenceEquals(_rootForm, Form) || _secretRevision != Form.InputRevision || _lastPrivacy != Form.SessionPrivacy)
+        if (!ReferenceEquals(objA: _rootForm, objB: Form) || _lastPrivacy != Form.SessionPrivacy) _blurred = false;
+        if (!ReferenceEquals(objA: _rootForm, objB: Form) || _secretRevision != Form.InputRevision || _lastPrivacy != Form.SessionPrivacy)
         {
             if (_secretRevealed && IsMultilineSecret) ++_controlGeneration;
             _secretRevealed = false;
@@ -649,7 +649,7 @@ public partial class ConfigurationField
             _actionsMounted = actionsMounted;
             ++_actionGeneration;
         }
-        if (!actionsMounted || !ReferenceEquals(_rootForm, Form) || _lastPrivacy != Form.SessionPrivacy)
+        if (!actionsMounted || !ReferenceEquals(objA: _rootForm, objB: Form) || _lastPrivacy != Form.SessionPrivacy)
         {
             _newMapKey = "";
             _focusMapEntry = null;
@@ -664,7 +664,7 @@ public partial class ConfigurationField
             _radiosMounted = radiosMounted;
             ++_controlGeneration;
         }
-        if (!LiteralPath && (!ReferenceEquals(_rootForm, Form) || _rootInput?.Definition.Id != Path[0]))
+        if (!LiteralPath && (!ReferenceEquals(objA: _rootForm, objB: Form) || _rootInput?.Definition.Id != Path[0]))
         {
             _rootForm = Form;
             _rootInput = Form.GetFieldEditor(Path[0]).Input;
@@ -712,7 +712,7 @@ public partial class ConfigurationField
     private bool Edit(ChangeEventArgs args, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
         long expectedRevision, long expectedControlGeneration)
     {
-        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(Form, expectedForm)
+        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm)
             || !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath)) return false;
         string selection = args.Value?.ToString() ?? "";
         if (selection.Length == 0) { Omit(); return true; }
@@ -735,17 +735,17 @@ public partial class ConfigurationField
     private bool ToggleItem(string identity, bool selected, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath,
         long expectedRevision, long expectedControlGeneration)
     {
-        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(Form, expectedForm)
+        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm)
             || !IsSynchronizedRevision(expectedRevision) || !Path.SequenceEqual(expectedPath) || !UseCheckboxGroup) return false;
         JsonElement choices = ItemSchema.Keywords.GetProperty("enum");
         if (!int.TryParse(identity, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index)
             || index >= choices.GetArrayLength()) return false;
         JsonElement choice = choices[index];
         List<JsonElement> items = Value is { ValueKind: JsonValueKind.Array } current ? [.. current.EnumerateArray()] : [];
-        bool present = items.Any(item => JsonElement.DeepEquals(item, choice));
+        bool present = items.Any(item => JsonElement.DeepEquals(element1: item, element2: choice));
         if (present == selected) return false;
         if (selected) items.Add(choice);
-        else items.RemoveAll(item => JsonElement.DeepEquals(item, choice));
+        else items.RemoveAll(item => JsonElement.DeepEquals(element1: item, element2: choice));
         _selfRenderRequested = true;
         _invalid = !Form.SetValue(EditorPath, JsonSerializer.SerializeToElement(items));
         _ = NotifyValidityAsync();
@@ -762,7 +762,7 @@ public partial class ConfigurationField
     private bool EditText(string? text, DefinitionFormModel expectedForm, IReadOnlyList<string> expectedPath, long expectedRevision,
         long expectedControlGeneration, bool changeOnly = false)
     {
-        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(Form, expectedForm) || !IsSynchronizedRevision(expectedRevision)
+        if (_disposed || !_controlMounted || _controlGeneration != expectedControlGeneration || !ReferenceEquals(objA: Form, objB: expectedForm) || !IsSynchronizedRevision(expectedRevision)
             || !Path.SequenceEqual(expectedPath)) return false;
         if (changeOnly && _lastInputRevision == expectedRevision && Text == text) return false;
         bool keepMultilineVisible = IsMultilineSecret && _secretRevealed;
@@ -806,23 +806,23 @@ public partial class ConfigurationField
             _focusNewRow.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
     }
     private bool IsCurrentAction(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation, bool requiresEdit = true) =>
-        !_disposed && _actionsMounted && generation == _actionGeneration && ReferenceEquals(Form, form) &&
+        !_disposed && _actionsMounted && generation == _actionGeneration && ReferenceEquals(objA: Form, objB: form) &&
         IsSynchronizedRevision(revision) && Path.SequenceEqual(path) && (!requiresEdit || CanEdit);
 
     private void OmitCurrent(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (IsCurrentAction(form, path, revision, generation)) Omit();
+        if (IsCurrentAction(form, path, revision: revision, generation: generation)) Omit();
     }
     private void UpdateMapKey(string? key, DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation)) return;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation)) return;
         _newMapKey = key ?? "";
         _invalidMapKey = false;
     }
 
     private void Reset(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (IsCurrentAction(form, path, revision, generation, requiresEdit: false) && CorrectionFacts.CanReset)
+        if (IsCurrentAction(form, path, revision: revision, generation: generation, requiresEdit: false) && CorrectionFacts.CanReset)
         {
             Form.ResetValue(EditorPath);
             _selfRenderRequested = true;
@@ -832,7 +832,7 @@ public partial class ConfigurationField
     }
     private Task Suggest(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation) || !CorrectionFacts.CanApplySuggestion) return Task.CompletedTask;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation) || !CorrectionFacts.CanApplySuggestion) return Task.CompletedTask;
         if (Schema.PresentationMetadata.SuggestedSource is not null)
         {
             if (!SuggestionReviewRequested.HasDelegate) throw new InvalidOperationException("suggestion-review-owner-missing");
@@ -846,7 +846,7 @@ public partial class ConfigurationField
     }
     private void SupplyNull(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (IsCurrentAction(form, path, revision, generation) && CorrectionFacts.CanSetNull)
+        if (IsCurrentAction(form, path, revision: revision, generation: generation) && CorrectionFacts.CanSetNull)
         {
             Form.SetNull(EditorPath);
             _selfRenderRequested = true;
@@ -856,7 +856,7 @@ public partial class ConfigurationField
     }
     private void ChooseVariant(string? choice, DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (IsCurrentAction(form, path, revision, generation) &&
+        if (IsCurrentAction(form, path, revision: revision, generation: generation) &&
             int.TryParse(choice, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index))
         {
             Form.SelectVariant(EditorPath, index);
@@ -865,7 +865,7 @@ public partial class ConfigurationField
     }
     private void AddMapEntry(DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (!IsCurrentAction(form, path, revision, generation)) return;
+        if (!IsCurrentAction(form, path, revision: revision, generation: generation)) return;
         _invalidMapKey = !Form.AddMapEntry(EditorPath, _newMapKey);
         if (!_invalidMapKey)
         {
@@ -878,7 +878,7 @@ public partial class ConfigurationField
     }
     private void RemoveMapEntry(string name, DefinitionFormModel form, IReadOnlyList<string> path, long revision, long generation)
     {
-        if (IsCurrentAction(form, path, revision, generation))
+        if (IsCurrentAction(form, path, revision: revision, generation: generation))
         {
             Form.EditValue(DefinitionPath.FromSegments([.. EditorPath.Segments, name]), null);
             _focusMapEntry = null;
@@ -942,7 +942,7 @@ public partial class ConfigurationField
             await using IJSObjectReference module =
                 await Javascript.InvokeAsync<IJSObjectReference>("import", "./js/configuration-rendering.js");
             if (_disposed || !_controlMounted || generation != _controlGeneration || focusGeneration != FocusGeneration
-                || !ReferenceEquals(form, Form) || revision != form.InputRevision || ControlId != controlId || ChoiceGroup is null
+                || !ReferenceEquals(objA: form, objB: Form) || revision != form.InputRevision || ControlId != controlId || ChoiceGroup is null
                 || !IsVisible || !CanEdit) return;
             await module.InvokeVoidAsync("focusChoice", element, preventScroll);
         }

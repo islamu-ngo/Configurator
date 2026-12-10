@@ -40,12 +40,12 @@ public sealed class DefinitionFormPerformanceInvariantTests
 
         await Assert.That(ReferenceEquals(first, second)).IsTrue();
         await Assert.That(first.Count).IsEqualTo(30);
-        await Assert.That(first[DefinitionProfile.FieldId("req0000")].IsRequired).IsTrue();
-        await Assert.That(first[DefinitionProfile.FieldId("opt0000")].IsRequired).IsFalse();
-        await Assert.That(first[DefinitionProfile.FieldId("opt0000")].IsProvided).IsFalse();
+        await Assert.That(first[DefinitionProfile.FieldId("req0000").ToString()].IsRequired).IsTrue();
+        await Assert.That(first[DefinitionProfile.FieldId("opt0000").ToString()].IsRequired).IsFalse();
+        await Assert.That(first[DefinitionProfile.FieldId("opt0000").ToString()].IsProvided).IsFalse();
 
         form.EditValue(["opt0000"], "supplied");
-        await Assert.That(form.Projection.FieldStatesById[DefinitionProfile.FieldId("opt0000")].IsProvided).IsTrue();
+        await Assert.That(form.Projection.FieldStatesById[DefinitionProfile.FieldId("opt0000").ToString()].IsProvided).IsTrue();
     }
 
     private static Definition CreateMixedRequiredOptionalDefinition(int requiredCount, int optionalCount)

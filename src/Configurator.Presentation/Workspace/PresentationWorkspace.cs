@@ -96,13 +96,22 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         {
             observeLate = pending is not null;
             try { Invalidate(OperationInvalidationReason.Cancelled, preserveResult: true, current); }
-            catch (Exception notificationFailure) { failure = notificationFailure; }
+            catch (Exception notificationFailure)
+            {
+                // Containment reason: Keep invalidation observer failure for the caller while still arranging retirement of the cancelled operation.
+                failure = notificationFailure;
+            }
         }
         catch (Exception operationFailure)
         {
+            // Containment reason: Invalidate the faulted operation before rethrowing, rather than leaving its result or busy state current.
             failure = operationFailure;
             try { Invalidate(OperationInvalidationReason.Faulted, preserveResult: false, current); }
-            catch (Exception notificationFailure) { failure = new AggregateException(operationFailure, notificationFailure); }
+            catch (Exception notificationFailure)
+            {
+                // Containment reason: Keep invalidation observer failure alongside the operation failure rather than replacing it.
+                failure = new AggregateException(operationFailure, notificationFailure);
+            }
         }
         finally
         {
@@ -112,6 +121,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
                 try { await RetireAsync(current); }
                 catch (Exception retirementFailure)
                 {
+                    // Containment reason: Include retirement failure in the reported outcome without hiding an earlier operation or observer failure.
                     failure = failure is null ? retirementFailure : new AggregateException(failure, retirementFailure);
                 }
             }
@@ -189,7 +199,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             RaiseDiscarded(operation);
             return;
         }
-        if (!ReferenceEquals(previous, outcome)) previous?.Dispose();
+        if (!ReferenceEquals(objA: previous, objB: outcome)) previous?.Dispose();
         NotifyState(notifications);
         _sessionMessenger.Send(new OperationSettledMessage(_session.SessionId, WorkspaceId,
             operation.OperationId, operation.Generation, OperationStatus.Succeeded));
@@ -208,7 +218,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         lock (_gate)
         {
             bool matchesActive = matching is null || Matches(matching);
-            if (!matchesActive && !ReferenceEquals(_ownedOperation, matching)) return;
+            if (!matchesActive && !ReferenceEquals(objA: _ownedOperation, objB: matching)) return;
             if (terminate && _isTerminated) return;
             State before = CaptureState();
             if (terminate) _isTerminated = true;
@@ -249,6 +259,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             try { (await pending).Dispose(); }
             catch (Exception) when (pending.IsFaulted || pending.IsCanceled)
             {
+                // Containment reason: Consume the retired worker's cancellation or fault after its caller has stopped waiting, then retire its lifetime.
                 // The cancelled caller no longer owns a result; observing the worker still retires its resources.
             }
         }
@@ -262,10 +273,17 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         finally { lock (_gate) _pending.Remove(operation); }
     }
 
-    private State CaptureState() => new(_result, _output, _isBusy, _isTerminated, IsActive);
+    private State CaptureState() => new()
+    {
+        Result = _result,
+        Output = _output,
+        IsBusy = _isBusy,
+        IsTerminated = _isTerminated,
+        IsActive = IsActive
+    };
 
     private Notifications ChangesSince(State previous) =>
-        (ReferenceEquals(previous.Result, _result) ? Notifications.None : Notifications.Result) |
+        (ReferenceEquals(objA: previous.Result, objB: _result) ? Notifications.None : Notifications.Result) |
         (previous.Output.Equals(_output) ? Notifications.None : Notifications.Output) |
         (previous.IsBusy == _isBusy ? Notifications.None : Notifications.IsBusy) |
         (previous.IsTerminated == _isTerminated ? Notifications.None : Notifications.IsTerminated) |
@@ -313,7 +331,11 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         foreach (Action notification in notifications)
         {
             try { notification(); }
-            catch (Exception exception) { (failures ??= []).Add(exception); }
+            catch (Exception exception)
+            {
+                // Containment reason: Let all workspace callbacks run before rethrowing their failures to the owner.
+                (failures ??= []).Add(exception);
+            }
         }
         if (failures is { Count: 1 }) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failures[0]);
         if (failures is not null) throw new AggregateException(failures);
@@ -377,6 +399,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             }
             catch (Exception exception)
             {
+                // Containment reason: Dispose the cancellation source and fault the shared retirement task so other waiters observe the same failure.
                 _source.Dispose();
                 _completion.TrySetException(exception);
                 throw;
@@ -384,7 +407,14 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         }
     }
 
-    private readonly record struct State(object? Result, ReadOnlyMemory<byte> Output, bool IsBusy, bool IsTerminated, bool IsActive);
+    private readonly record struct State
+    {
+        public required object? Result { get; init; }
+        public required ReadOnlyMemory<byte> Output { get; init; }
+        public required bool IsBusy { get; init; }
+        public required bool IsTerminated { get; init; }
+        public required bool IsActive { get; init; }
+    }
 
     [Flags]
     private enum Notifications

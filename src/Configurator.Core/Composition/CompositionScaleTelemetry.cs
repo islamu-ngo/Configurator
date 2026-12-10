@@ -2,7 +2,7 @@ namespace Configurator.Core.Composition;
 
 using Configurator.Core;
 
-public sealed record CompositionScaleTelemetry(
+internal sealed record CompositionScaleTelemetry(
     CompositionSourceKind SourceKind,
     CompositionScaleProfileId Profile,
     CompositionScaleOutcome Outcome,

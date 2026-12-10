@@ -31,8 +31,8 @@ internal sealed record AuthoringProjectDeclarations(
         catch (CompositionException ex)
         {
             var loc = ex.Location;
-            throw new AuthoringProjectException(ex.Code, new(ordinal, loc?.Line ?? 1, loc?.Column ?? 1,
-                loc?.Line ?? 1, loc?.Column ?? 1));
+            throw new AuthoringProjectException(ex.Code, new(documentIndex: ordinal, startLine: loc?.Line ?? 1, startColumn: loc?.Column ?? 1,
+                endLine: loc?.Line ?? 1, endColumn: loc?.Column ?? 1));
         }
         var includes = ImmutableArray.CreateBuilder<AuthoringProjectInclude>();
         if (root.Entries.TryGetValue("includes", out var node))
@@ -89,7 +89,7 @@ internal sealed record AuthoringProjectDeclarations(
         var output = StringMember("output");
         var onUnsupported = StringMember("onUnsupported") ?? AuthoringProjectSelection.Default.OnUnsupported;
         if (output is "" || onUnsupported is not ("fail" or "manual-secret")) throw Invalid(span);
-        return new(path, kind, new(output, Selectors("pick", ["*"]), Selectors("omit", []), onUnsupported), span);
+        return new(path, kind, new(output, Pick: Selectors("pick", ["*"]), Omit: Selectors("omit", []), onUnsupported), span);
 
         string? StringMember(string name) => !map.Entries.TryGetValue(name, out var value) ? null
             : value is CompositionScalar { Kind: CompositionScalarKind.String, Value: { } s } ? s : throw Invalid(span);
@@ -115,5 +115,5 @@ internal sealed record AuthoringProjectDeclarations(
         new(CompositionFailureCode.InvalidDocument, span);
 
     private static DefinitionSourceSpan At(int ordinal, CompositionNode node) => node.SourceSpan is { } s
-        ? new(ordinal, s.StartLine, s.StartColumn, s.EndLine, s.EndColumn) : new(ordinal, 1, 1, 1, 1);
+        ? new(documentIndex: ordinal, startLine: s.StartLine, startColumn: s.StartColumn, endLine: s.EndLine, endColumn: s.EndColumn) : new(documentIndex: ordinal, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
 }

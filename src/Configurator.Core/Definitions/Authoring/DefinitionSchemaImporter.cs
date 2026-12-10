@@ -44,7 +44,7 @@ public static class DefinitionSchemaImporter
                 try { _ = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source))); }
                 catch (DefinitionException)
                 {
-                    importer.Report("unsupported", "schema-profile-unsupported", "", "");
+                    importer.Report(classification: "unsupported", code: "schema-profile-unsupported", document: "", location: "");
                     throw new DefinitionSchemaImportException("schema-profile-unsupported");
                 }
                 if (!acceptBoundedSemantics && importer.Transformations.Any(item =>
@@ -56,12 +56,13 @@ public static class DefinitionSchemaImporter
             {
                 if (exception.Code != "schema-bounded-semantics-required"
                     && !importer.Transformations.Any(item => item.Classification == "unsupported"))
-                    importer.Report("unsupported", exception.Code, "", "");
+                    importer.Report(classification: "unsupported", code: exception.Code, document: "", location: "");
                 throw new DefinitionSchemaImportException(exception.Code, importer.Transformations);
             }
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or OverflowException)
         {
+            // Containment reason: Convert parse and document-shape failures before import into a single bounded schema diagnostic.
             throw new DefinitionSchemaImportException("schema-document-invalid");
         }
         catch (DefinitionException) { throw new DefinitionSchemaImportException("schema-document-invalid"); }
@@ -93,8 +94,10 @@ public static class DefinitionSchemaImporter
     }
 
     internal static bool IsLocalName(string name) => name.Length is > 0 and <= 256
-        && !name.StartsWith('/') && !name.Contains('\\') && !name.Contains(':') && !name.Contains('?')
-        && !name.Contains('#') && !name.Contains('%') && name.Split('/').All(part => part is not ("" or "." or "..")
+        && !name.StartsWith('/') && !name.Contains('\\', StringComparison.Ordinal)
+        && !name.Contains(':', StringComparison.Ordinal) && !name.Contains('?', StringComparison.Ordinal)
+        && !name.Contains('#', StringComparison.Ordinal) && !name.Contains('%', StringComparison.Ordinal)
+        && name.Split('/').All(part => part is not ("" or "." or "..")
             && part.All(character => character >= ' ' && character != 0x7f));
 
     private sealed class Importer(IReadOnlyDictionary<string, JsonElement> documents)
@@ -109,13 +112,13 @@ public static class DefinitionSchemaImporter
         {
             if (location.Length > 4096 || Transformations.Count >= 16_384)
                 throw new DefinitionSchemaImportException("schema-transformation-bound");
-            var transformation = new DefinitionSchemaTransformation(classification, code, location,
+            var transformation = new DefinitionSchemaTransformation(Classification: classification, Code: code, Location: location,
                 documents.Keys.TakeWhile(name => name != document).Count());
             if (!Transformations.Contains(transformation)) Transformations.Add(transformation);
         }
 
         private static string At(string location, string token) => location + "/"
-            + token.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+            + token.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 
         internal JsonObject Field(JsonElement schema, string document, int depth, HashSet<string> stack,
             string location = "", bool secretAncestor = false)
@@ -131,7 +134,7 @@ public static class DefinitionSchemaImporter
                 string[] keywords = ["type", "properties", "required", "additionalProperties", "items", "minItems", "maxItems",
                     "uniqueItems", "enum", "const", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum",
                     "exclusiveMaximum", "multipleOf", "minProperties", "maxProperties", "oneOf", "dependentRequired", "if", "then", "else"];
-                Validate(schema, keywords, document, location);
+                Validate(schema, keywords, document: document, location: location);
                 bool secret = secretAncestor || schema.TryGetProperty("writeOnly", out JsonElement writeOnly) && writeOnly.ValueKind == JsonValueKind.True;
                 var result = new JsonObject
                 {
@@ -160,7 +163,7 @@ public static class DefinitionSchemaImporter
                     && (type.ValueKind == JsonValueKind.String && type.GetString() is "integer" or "number"
                         || type.ValueKind == JsonValueKind.Array && type.EnumerateArray().Any(item =>
                             item.ValueKind == JsonValueKind.String && item.GetString() is "integer" or "number")))
-                    Report("converted", "schema-numeric-bounded-domain", document, At(location, "type"));
+                    Report(classification: "converted", code: "schema-numeric-bounded-domain", document: document, location: At(location: location, token: "type"));
                 bool container = schema.TryGetProperty("type", out JsonElement declaredType) &&
                     (declaredType.ValueKind == JsonValueKind.String && declaredType.GetString() is "object" or "array" ||
                      declaredType.ValueKind == JsonValueKind.Array && declaredType.EnumerateArray().Any(item =>
@@ -170,8 +173,8 @@ public static class DefinitionSchemaImporter
                     // Structure and supplied public constants carry no collected answer.
                     // Leaf answers remain sensitive, and writeOnly ancestry never lowers.
                     result["x-configurator"]!["sensitivity"] = "public";
-                    Report("converted", container ? "schema-structure-classified-public" : "schema-constant-classified-public",
-                        document, At(location, container ? "type" : "const"));
+                    Report(classification: "converted", code: container ? "schema-structure-classified-public" : "schema-constant-classified-public",
+                        document: document, location: At(location: location, token: container ? "type" : "const"));
                 }
                 if (declaredType.ValueKind == JsonValueKind.String && declaredType.GetString() == "null")
                 {
@@ -181,18 +184,18 @@ public static class DefinitionSchemaImporter
                         throw new DefinitionSchemaImportException("schema-null-constraint-unsupported");
                     result["type"] = new JsonArray("string", "null");
                     result["enum"] = new JsonArray((JsonNode?)null);
-                    Report("converted", "schema-null-type-converted", document, At(location, "type"));
+                    Report(classification: "converted", code: "schema-null-type-converted", document: document, location: At(location: location, token: "type"));
                 }
                 if (schema.TryGetProperty("oneOf", out _) && declaredType.ValueKind == JsonValueKind.Array &&
                     declaredType.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.GetString() == "null"))
-                    Report("converted", "schema-nullable-variant-domain", document, At(location, "oneOf"));
+                    Report(classification: "converted", code: "schema-nullable-variant-domain", document: document, location: At(location: location, token: "oneOf"));
                 if (schema.TryGetProperty("$defs", out JsonElement definitions))
                 {
                     if (definitions.ValueKind != JsonValueKind.Object) throw new DefinitionSchemaImportException("schema-object-required");
                     var retainedDefinitions = new JsonObject();
                     foreach (JsonProperty definition in definitions.EnumerateObject())
                         retainedDefinitions[definition.Name] = Field(definition.Value, document, depth + 1, stack,
-                            At(At(location, "$defs"), definition.Name), secret);
+                            At(location: At(location, "$defs"), token: definition.Name), secret);
                     result["$defs"] = retainedDefinitions;
                 }
                 if (schema.TryGetProperty("properties", out JsonElement properties))
@@ -204,13 +207,13 @@ public static class DefinitionSchemaImporter
                     {
                         Charge(JsonSerializer.SerializeToUtf8Bytes(property.Name).Length + 1);
                         JsonObject field = Field(property.Value, document, depth + 1, stack,
-                            At(At(location, "properties"), property.Name), secret);
+                            At(location: At(location, "properties"), token: property.Name), secret);
                         // A title that only repeats the key adds noise; the compiler humanizes untitled keys.
                         if (field["title"] is JsonValue title && title.GetValue<string>() == property.Name)
                         {
                             field.Remove("title");
-                            Report("converted", "schema-redundant-title-removed", document,
-                                At(At(At(location, "properties"), property.Name), "title"));
+                            Report(classification: "converted", code: "schema-redundant-title-removed", document: document,
+                                location: At(location: At(location: At(location, "properties"), token: property.Name), token: "title"));
                         }
                         fields[property.Name] = field;
                     }
@@ -220,16 +223,16 @@ public static class DefinitionSchemaImporter
                 {
                     if (additional.ValueKind == JsonValueKind.False) result["additionalProperties"] = false;
                     else if (additional.ValueKind == JsonValueKind.Object)
-                        result["additionalProperties"] = Field(additional, document, depth + 1, stack, At(location, "additionalProperties"), secret);
+                        result["additionalProperties"] = Field(additional, document, depth + 1, stack, At(location: location, token: "additionalProperties"), secret);
                     else
                     {
-                        Report("unsupported", "schema-untyped-map-unsupported", document, At(location, "additionalProperties"));
+                        Report(classification: "unsupported", code: "schema-untyped-map-unsupported", document: document, location: At(location: location, token: "additionalProperties"));
                         throw new DefinitionSchemaImportException("schema-untyped-map-unsupported");
                     }
                 }
                 if (schema.TryGetProperty("items", out JsonElement items))
                 {
-                    JsonObject item = Field(items, document, depth + 1, stack, At(location, "items"), secret);
+                    JsonObject item = Field(items, document, depth + 1, stack, At(location: location, token: "items"), secret);
                     result["items"] = item;
                     if (item["x-configurator"]!["sensitivity"]!.GetValue<string>() == "secret")
                         result["x-configurator"]!["sensitivity"] = "secret";
@@ -238,25 +241,25 @@ public static class DefinitionSchemaImporter
                 {
                     if (branches.ValueKind != JsonValueKind.Array || branches.GetArrayLength() is < 2 or > 16)
                     {
-                        Report("unsupported", "schema-variant-unsupported", document, At(location, "oneOf"));
+                        Report(classification: "unsupported", code: "schema-variant-unsupported", document: document, location: At(location: location, token: "oneOf"));
                         throw new DefinitionSchemaImportException("schema-variant-unsupported");
                     }
                     var variants = new JsonArray();
                     int index = 0;
                     foreach (JsonElement branch in branches.EnumerateArray())
                         variants.Add(Field(branch, document, depth + 1, stack,
-                            At(At(location, "oneOf"), (index++).ToString(System.Globalization.CultureInfo.InvariantCulture)), secret));
+                            At(location: At(location, "oneOf"), token: (index++).ToString(System.Globalization.CultureInfo.InvariantCulture)), secret));
                     result["oneOf"] = variants;
                 }
                 foreach (string name in new[] { "if", "then", "else" })
                     if (schema.TryGetProperty(name, out JsonElement condition))
-                        result[name] = Condition(condition, document, At(location, name), depth + 1);
+                        result[name] = Condition(condition, document: document, location: At(location, name), depth + 1);
                 return result;
             }
             catch (DefinitionSchemaImportException exception)
             {
                 if (!Transformations.Any(item => item.Classification == "unsupported"))
-                    Report("unsupported", exception.Code, document, location);
+                    Report(classification: "unsupported", code: exception.Code, document: document, location: location);
                 throw;
             }
             finally { Release(resolved.Keys, stack); }
@@ -268,8 +271,8 @@ public static class DefinitionSchemaImporter
             var annotations = new List<JsonElement>();
             while (schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("$ref", out JsonElement reference))
             {
-                Validate(schema, [], document, location);
-                Report("converted", "schema-reference-expanded", document, At(location, "$ref"));
+                Validate(schema, [], document: document, location: location);
+                Report(classification: "converted", code: "schema-reference-expanded", document: document, location: At(location: location, token: "$ref"));
                 if (schema.TryGetProperty("$id", out _))
                     throw new DefinitionSchemaImportException("schema-resource-scope-unsupported");
                 if (schema.EnumerateObject().Any(property => ReferenceAnnotations.Contains(property.Name, StringComparer.Ordinal)))
@@ -282,12 +285,14 @@ public static class DefinitionSchemaImporter
                 {
                     if (schema.TryGetProperty("$id", out _) || documents[document].TryGetProperty("$id", out _))
                         throw new DefinitionSchemaImportException("schema-resource-scope-unsupported");
-                    string prefix = document.Contains('/') ? document[..(document.LastIndexOf('/') + 1)] : "";
+                    string prefix = document.Contains('/', StringComparison.Ordinal)
+                        ? document[..(document.LastIndexOf('/') + 1)] : "";
                     document = prefix + parts[0];
                 }
                 if (!documents.TryGetValue(document, out schema)) throw new DefinitionSchemaImportException("schema-reference-missing");
                 string fragment = parts.Length == 2 ? parts[1] : "";
-                if (fragment.Contains('%') || fragment.Length > 0 && !fragment.StartsWith("/$defs/", StringComparison.Ordinal))
+                if (fragment.Contains('%', StringComparison.Ordinal) ||
+                    fragment.Length > 0 && !fragment.StartsWith("/$defs/", StringComparison.Ordinal))
                     throw new DefinitionSchemaImportException("schema-reference-unsupported");
                 string key = document + "#" + fragment;
                 if (!stack.Add(key) || stack.Count > 32) throw new DefinitionSchemaImportException("schema-reference-cycle");
@@ -299,7 +304,7 @@ public static class DefinitionSchemaImporter
                     for (int index = 0; index < token.Length; index++)
                         if (token[index] == '~' && (++index >= token.Length || token[index] is not ('0' or '1')))
                             throw new DefinitionSchemaImportException("schema-reference-unsupported");
-                    string name = token.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+                    string name = token.Replace(oldValue: "~1", newValue: "/", StringComparison.Ordinal).Replace(oldValue: "~0", newValue: "~", StringComparison.Ordinal);
                     if (schema.ValueKind != JsonValueKind.Object || !schema.TryGetProperty(name, out schema))
                         throw new DefinitionSchemaImportException("schema-reference-missing");
                     // Map member names are data; only schema locations introduce resource scopes.
@@ -345,7 +350,7 @@ public static class DefinitionSchemaImporter
         {
             string? text = Text(schema, name);
             if (text is null) return null;
-            text = text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
+            text = text.Replace(oldChar: '\r', newChar: ' ').Replace(oldChar: '\n', newChar: ' ').Replace(oldChar: '\t', newChar: ' ').Trim();
             if (text.Length == 0) return null;
             ValidateText(text, maximum);
             return text;
@@ -360,11 +365,11 @@ public static class DefinitionSchemaImporter
         private JsonObject Condition(JsonElement schema, string document, string location, int depth)
         {
             CheckExpansion(depth);
-            Validate(schema, ["required", "properties", "const", "enum"], document, location);
+            Validate(schema, ["required", "properties", "const", "enum"], document: document, location: location);
             foreach (string name in new[] { "$ref", "$id", "$defs" })
                 if (schema.TryGetProperty(name, out _))
                 {
-                    Report("unsupported", "schema-condition-unsupported", document, At(location, name));
+                    Report(classification: "unsupported", code: "schema-condition-unsupported", document: document, location: At(location: location, token: name));
                     throw new DefinitionSchemaImportException("schema-condition-unsupported");
                 }
             var result = new JsonObject();
@@ -379,7 +384,7 @@ public static class DefinitionSchemaImporter
                 if (properties.ValueKind != JsonValueKind.Object) throw new DefinitionSchemaImportException("schema-object-required");
                 var fields = new JsonObject();
                 foreach (JsonProperty property in properties.EnumerateObject())
-                    fields[property.Name] = Condition(property.Value, document, At(At(location, "properties"), property.Name), depth + 1);
+                    fields[property.Name] = Condition(property.Value, document: document, location: At(At(location, "properties"), property.Name), depth + 1);
                 result["properties"] = fields;
             }
             return result;
@@ -401,7 +406,7 @@ public static class DefinitionSchemaImporter
                 };
                 string code = allowed.Contains(property.Name) ? "schema-" + property.Name.TrimStart('$') + "-" + classification
                     : "schema-keyword-unsupported";
-                Report(classification, code, document, At(location, property.Name));
+                Report(classification: classification, code: code, document: document, location: At(location: location, token: property.Name));
                 unsupported |= classification == "unsupported";
             }
             if (unsupported) throw new DefinitionSchemaImportException("schema-keyword-unsupported");

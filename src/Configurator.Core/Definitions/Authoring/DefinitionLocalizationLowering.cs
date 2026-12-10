@@ -22,7 +22,7 @@ internal static class DefinitionLocalizationLowering
             foreach ((string key, JsonNode? value) in overrides.ToArray())
             {
                 string pointer = key.Contains(Prefix, StringComparison.Ordinal) ? Resolve(runtime, key) : key;
-                if (rewritten.ContainsKey(pointer)) throw new DefinitionException("localization-target");
+                if (rewritten.ContainsKey(pointer)) throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
                 rewritten[pointer] = value?.DeepClone();
             }
             translation["overrides"] = rewritten;
@@ -40,9 +40,9 @@ internal static class DefinitionLocalizationLowering
             string segment = segments[index];
             if (segment.StartsWith(Prefix, StringComparison.Ordinal) && segment.EndsWith(']'))
             {
-                if (current is not JsonObject metadata || schema is null) throw new DefinitionException("localization-target");
+                if (current is not JsonObject metadata || schema is null) throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
                 string token = segment[Prefix.Length..^1];
-                int position = Choice(schema, metadata, token);
+                int position = Choice(schema: schema, metadata: metadata, token);
                 JsonObject entry = metadata["choices"]!.AsArray()[position]!.AsObject();
                 if (index + 1 < segments.Count && segments[index + 1] == "label" && !entry.ContainsKey("label"))
                     entry["label"] = DefinitionDisplayText.Humanize(token);
@@ -69,7 +69,7 @@ internal static class DefinitionLocalizationLowering
     {
         if (schema["enum"] is not JsonArray values
             || !values.Any(value => value is JsonValue member && member.TryGetValue(out string? text) && text == token))
-            throw new DefinitionException("localization-target");
+            throw new DefinitionException(DefinitionDiagnosticCodes.LocalizationTarget);
         if (metadata["choices"] is not JsonArray choices) metadata["choices"] = choices = new JsonArray();
         for (int index = 0; index < choices.Count; index++)
             if (choices[index]?["value"] is JsonValue value && value.TryGetValue(out string? text) && text == token)

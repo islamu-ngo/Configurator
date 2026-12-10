@@ -53,7 +53,7 @@ public sealed class BrowserArtifactExport(IJSRuntime javascript) : IAsyncDisposa
 
     private Task<bool> ExposeAsync(string action, CancellationToken authority, params object[] arguments)
     {
-        if (!HasOutput || authority.IsCancellationRequested) return Task.FromResult(false);
+        if (!HasOutput || authority.IsCancellationRequested) return Task.FromResult(result: false);
         _exposures.RemoveAll(task => task.IsCompleted);
         Task<bool> exposure = ExposeCoreAsync(action, arguments, authority);
         _exposures.Add(exposure);

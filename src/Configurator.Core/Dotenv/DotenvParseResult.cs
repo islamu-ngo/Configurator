@@ -16,9 +16,9 @@ public sealed class DotenvParseResult
         {
             const string prefix = "$.lines[";
             return diagnostic.Path.StartsWith(prefix, StringComparison.Ordinal)
-                && int.TryParse(diagnostic.Path.AsSpan(prefix.Length, diagnostic.Path.Length - prefix.Length - 1),
+                && int.TryParse(diagnostic.Path.AsSpan(start: prefix.Length, length: diagnostic.Path.Length - prefix.Length - 1),
                     System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int line)
-                ? new DotenvSourceLocation(line, 1) : new DotenvSourceLocation(1, 1);
+                ? new DotenvSourceLocation(Line: line, Column: 1) : new DotenvSourceLocation(Line: 1, Column: 1);
         }).ToArray());
         DiagnosticsTruncated = diagnosticsTruncated;
     }

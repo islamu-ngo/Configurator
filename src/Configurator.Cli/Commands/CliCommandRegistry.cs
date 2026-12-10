@@ -64,10 +64,10 @@ internal static class CliCommandRegistry
             DescribeOptions(typeof(TSettings)),
             (branch, family, runtime) => branch.AddAsyncDelegate<TSettings>(
                 name,
-                (context, settings, token) => runtime.ExecuteAsync(family, name, settings, context.Remaining, token)),
+                (context, settings, token) => runtime.ExecuteAsync(family: family, operation: name, settings, context.Remaining, token)),
             (root, family, runtime) => root.AddAsyncDelegate<TSettings>(
                 name,
-                (context, settings, token) => runtime.ExecuteAsync(family, name, settings, context.Remaining, token)));
+                (context, settings, token) => runtime.ExecuteAsync(family: family, operation: name, settings, context.Remaining, token)));
 
     internal static bool TryResolve(string family, string operation, out CliOperationDescriptor? descriptor)
     {
@@ -82,8 +82,8 @@ internal static class CliCommandRegistry
             .Where(item => item.Attribute is not null)
             .SelectMany(item => item.Attribute!.LongNames.Select(name => new CliOptionDescriptor(
                 "--" + name,
-                item.Attribute.ValueName is not null,
-                item.Property.PropertyType == typeof(string[]))))
+                RequiresValue: item.Attribute.ValueName is not null,
+                Repeatable: item.Property.PropertyType == typeof(string[]))))
             .OrderBy(item => item.Name, StringComparer.Ordinal)
             .ToArray();
 

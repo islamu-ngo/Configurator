@@ -57,14 +57,14 @@ public static class DefinitionQualityLinter
             DefinitionPath path = DefinitionPath.FromSegments([field.Name]);
             if (definition.OutputReach.GetReach(path) == DefinitionOutputReach.Never
                 && !(deploymentControls.Count > 0 && Leaves(definition.Configuration, path).All(deploymentControls.Contains)))
-                advisories.Add(new("field-not-written", "/configuration/properties/" + Escape(field.Name)));
+                advisories.Add(new(Code: "field-not-written", SchemaPath: "/configuration/properties/" + Escape(field.Name)));
         }
         var pending = new Stack<(DefinitionNode Node, string? Name, string Path, string DataPointer, bool StaticallyRequired, bool RequiresGuidance, FieldSensitivity Inherited)>();
         pending.Push((definition.Configuration, null, "/configuration", "", true, true, FieldSensitivity.Public));
         while (pending.TryPop(out var current))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Node(current.Node, current.Name, current.Path, current.RequiresGuidance, current.Inherited, advisories);
+            Node(current.Node, name: current.Name, path: current.Path, current.RequiresGuidance, current.Inherited, advisories);
             if (current.Node.Keywords.TryGetProperty("x-configurator", out JsonElement metadata)
                 && metadata.TryGetProperty("constraints", out JsonElement constraints))
             {
@@ -72,7 +72,7 @@ public static class DefinitionQualityLinter
                 foreach (JsonElement constraint in constraints.EnumerateArray())
                 {
                     if (!constraint.TryGetProperty("message", out _))
-                        advisories.Add(new("constraint-missing-message", current.Path + "/x-configurator/constraints/"
+                        advisories.Add(new(Code: "constraint-missing-message", SchemaPath: current.Path + "/x-configurator/constraints/"
                             + index.ToString(CultureInfo.InvariantCulture)));
                     index++;
                 }
@@ -80,7 +80,7 @@ public static class DefinitionQualityLinter
             bool leaf = current.Node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
             if (leaf && current.StaticallyRequired && current.DataPointer.Length > 0)
                 requiredLeaves.Add(current.DataPointer);
-            var sensitivity = (FieldSensitivity)Math.Max((int)current.Inherited, (int)FieldDefinition.SensitivityOf(current.Node));
+            var sensitivity = (FieldSensitivity)Math.Max(val1: (int)current.Inherited, val2: (int)FieldDefinition.SensitivityOf(current.Node));
             HashSet<string>? conditionalTargets = CollectConditionalRequiredTargets(current.Node.Keywords);
             foreach (string name in current.Node.OrderedPropertyNames.Reverse())
             {
@@ -106,23 +106,23 @@ public static class DefinitionQualityLinter
             if (presentation.OutputSelector is { Options.Count: > 1 } selector)
             {
                 if (selector.Options.All(option => option.NextActions.Count == 0))
-                    advisories.Add(new("output-selector-missing-next-actions", "/presentation/outputSelector"));
+                    advisories.Add(new(Code: "output-selector-missing-next-actions", SchemaPath: "/presentation/outputSelector"));
                 for (int index = 0; index < selector.Options.Count; index++)
                     if (selector.Options[index].Description is null)
-                        advisories.Add(new("output-option-missing-description",
-                            "/presentation/outputSelector/options/" + index.ToString(CultureInfo.InvariantCulture)));
+                        advisories.Add(new(Code: "output-option-missing-description",
+                            SchemaPath: "/presentation/outputSelector/options/" + index.ToString(CultureInfo.InvariantCulture)));
             }
             var reachable = presentation.Experiences.SelectMany(journey => journey.Sections).ToHashSet(StringComparer.Ordinal);
             for (int index = 0; index < presentation.Sections.Count; index++)
             {
                 DefinitionSection section = presentation.Sections[index];
                 string path = "/presentation/sections/" + index.ToString(CultureInfo.InvariantCulture);
-                if (section.Description is null) advisories.Add(new("missing-section-description", path));
+                if (section.Description is null) advisories.Add(new(Code: "missing-section-description", SchemaPath: path));
                 if (CountUngroupedRequiredLeaves(section, requiredLeaves) > MaximumUngroupedRequiredLeaves)
-                    advisories.Add(new("section-high-required-density", path));
+                    advisories.Add(new(Code: "section-high-required-density", SchemaPath: path));
                 // Deployment selectors have dedicated recipe and scope controls; a section of only them needs no journey.
                 if (!reachable.Contains(section.Id) && !SelectorsOnly(definition, section))
-                    advisories.Add(new("unreferenced-journey-section", path));
+                    advisories.Add(new(Code: "unreferenced-journey-section", SchemaPath: path));
             }
         }
         return advisories.AsReadOnly();
@@ -133,54 +133,54 @@ public static class DefinitionQualityLinter
     {
         JsonElement keywords = node.Keywords;
         string? title = Text(keywords, "title");
-        if (title is not null && name is not null && RawIdentifier(title)) advisories.Add(new("raw-identifier-title", path + "/title"));
+        if (title is not null && name is not null && RawIdentifier(title)) advisories.Add(new(Code: "raw-identifier-title", SchemaPath: path + "/title"));
         foreach (string member in new[] { "title", "description" })
             if (Text(keywords, member) is { } text)
             {
-                if (JsonPath(text)) advisories.Add(new("jsonpath-description", path + "/" + member));
+                if (JsonPath(text)) advisories.Add(new(Code: "jsonpath-description", SchemaPath: path + "/" + member));
                 if (ExporterPhrases.Any(phrase => text.Contains(phrase, StringComparison.OrdinalIgnoreCase)))
-                    advisories.Add(new("exporter-diagnostic-description", path + "/" + member));
+                    advisories.Add(new(Code: "exporter-diagnostic-description", SchemaPath: path + "/" + member));
             }
         if (keywords.TryGetProperty("deprecated", out JsonElement deprecated) && deprecated.ValueKind == JsonValueKind.True
             && node.PresentationMetadata.DeprecationGuidance is null)
-            advisories.Add(new("missing-deprecation-message", path));
+            advisories.Add(new(Code: "missing-deprecation-message", SchemaPath: path));
         var seenExplanations = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int enumIndex = 0; enumIndex < node.OptionMetadata.Count; enumIndex++)
         {
             DefinitionChoice choice = node.OptionMetadata[enumIndex];
             if (choice.MetadataIndex is not { } index)
             {
-                advisories.Add(new("choice-missing-guidance",
-                    path + "/enum/" + enumIndex.ToString(CultureInfo.InvariantCulture)));
+                advisories.Add(new(Code: "choice-missing-guidance",
+                    SchemaPath: path + "/enum/" + enumIndex.ToString(CultureInfo.InvariantCulture)));
                 continue;
             }
             string choicePath = path + "/x-configurator/choices/" + index.ToString(CultureInfo.InvariantCulture);
             if (choice.HasExplicitLabel && choice.Value.ValueKind == JsonValueKind.String && choice.DisplayLabel == choice.WireToken
                 && DefinitionDisplayText.Humanize(choice.WireToken) != choice.WireToken)
-                advisories.Add(new("verbatim-choice-label", choicePath + "/label"));
+                advisories.Add(new(Code: "verbatim-choice-label", SchemaPath: choicePath + "/label"));
             if (choice.Deprecated && choice.DeprecationGuidance is null)
-                advisories.Add(new("missing-deprecation-message", choicePath));
+                advisories.Add(new(Code: "missing-deprecation-message", SchemaPath: choicePath));
             if (choice.Explanation is null)
-                advisories.Add(new("choice-missing-guidance", choicePath));
+                advisories.Add(new(Code: "choice-missing-guidance", SchemaPath: choicePath));
             else if (choice.Explanation.Trim() is { Length: > 0 } normalizedExplanation
                 && !seenExplanations.TryAdd(normalizedExplanation, index))
-                advisories.Add(new("choice-duplicate-explanation", choicePath));
+                advisories.Add(new(Code: "choice-duplicate-explanation", SchemaPath: choicePath));
         }
-        var sensitivity = (FieldSensitivity)Math.Max((int)inherited, (int)FieldDefinition.SensitivityOf(node));
+        var sensitivity = (FieldSensitivity)Math.Max(val1: (int)inherited, val2: (int)FieldDefinition.SensitivityOf(node));
         bool leaf = node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
         if (required && leaf && !HasGuidance(keywords))
-            advisories.Add(new(sensitivity == FieldSensitivity.Secret
-                ? "required-secret-missing-guidance" : "required-setting-missing-guidance", path));
+            advisories.Add(new(Code: sensitivity == FieldSensitivity.Secret
+                ? "required-secret-missing-guidance" : "required-setting-missing-guidance", SchemaPath: path));
         if (sensitivity == FieldSensitivity.Secret && leaf && !HasSecretAcquisitionGuidance(node, keywords))
-            advisories.Add(new("secret-missing-acquisition-guidance", path));
+            advisories.Add(new(Code: "secret-missing-acquisition-guidance", SchemaPath: path));
         if (sensitivity == FieldSensitivity.Secret && node.Type == DefinitionNodeType.Boolean)
-            advisories.Add(new("weak-secret-boolean", path));
+            advisories.Add(new(Code: "weak-secret-boolean", SchemaPath: path));
         if (sensitivity == FieldSensitivity.Secret && node.Type == DefinitionNodeType.Text
             && keywords.TryGetProperty("maxLength", out JsonElement maximumLength)
             && maximumLength.GetInt32() <= VeryShortSecretMaximumLength)
-            advisories.Add(new("weak-secret-length", path));
+            advisories.Add(new(Code: "weak-secret-length", SchemaPath: path));
         if (leaf && Text(keywords, "format") is not null && !HasFormatHint(keywords))
-            advisories.Add(new("description-missing-format-hint", path));
+            advisories.Add(new(Code: "description-missing-format-hint", SchemaPath: path));
     }
 
     private static HashSet<string>? CollectConditionalRequiredTargets(JsonElement keywords)
@@ -261,16 +261,16 @@ public static class DefinitionQualityLinter
         int ungrouped = 0;
         foreach (string leaf in requiredLeaves)
         {
-            if (!section.Pointers.Any(pointer => PointerCovers(pointer, leaf))) continue;
-            if (groupedPointers.Any(pointer => PointerCovers(pointer, leaf))) continue;
+            if (!section.Pointers.Any(pointer => PointerCovers(scopePointer: pointer, leafPointer: leaf))) continue;
+            if (groupedPointers.Any(pointer => PointerCovers(scopePointer: pointer, leafPointer: leaf))) continue;
             ungrouped++;
         }
         return ungrouped;
     }
 
     private static bool PointerCovers(string scopePointer, string leafPointer) =>
-        string.Equals(scopePointer, "/", StringComparison.Ordinal)
-        || string.Equals(leafPointer, scopePointer, StringComparison.Ordinal)
+        string.Equals(a: scopePointer, b: "/", StringComparison.Ordinal)
+        || string.Equals(a: leafPointer, b: scopePointer, StringComparison.Ordinal)
         || leafPointer.StartsWith(scopePointer + "/", StringComparison.Ordinal);
 
     /// <summary>True when every value a section reaches is a deployment recipe or scope selector.</summary>
@@ -310,5 +310,5 @@ public static class DefinitionQualityLinter
         keywords.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static string Escape(string name) =>
-        name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+        name.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 }

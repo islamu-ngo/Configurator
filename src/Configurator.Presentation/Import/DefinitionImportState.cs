@@ -60,7 +60,7 @@ public sealed partial class DefinitionFormModel
             ObjectDisposedException.ThrowIf(_disposed, this);
             RetireImportComparison();
             if (SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                return new(false, "import-secret-consent-required");
+                return new(Succeeded: false, "import-secret-consent-required");
             revision = InputRevision;
             generation = _importGeneration;
         }
@@ -71,14 +71,14 @@ public sealed partial class DefinitionFormModel
             cancellationToken.ThrowIfCancellationRequested();
             bytes = await read(cancellationToken);
             lock (_gate)
-                if (!ImportIsCurrent(generation, revision, cancellationToken))
-                    return new(false, "import-stale");
+                if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken))
+                    return new(Succeeded: false, "import-stale");
             AnswerSnapshot snapshot;
             HashSet<string> defaults;
             lock (_gate)
             {
-                if (!ImportIsCurrent(generation, revision, cancellationToken))
-                    return new(false, "import-stale");
+                if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken))
+                    return new(Succeeded: false, "import-stale");
                 snapshot = Snapshot();
                 defaults = ReplaceableImportDefaults();
             }
@@ -91,11 +91,11 @@ public sealed partial class DefinitionFormModel
                 : null;
             using (BeginMutation())
             {
-                if (!ImportIsCurrent(generation, revision, cancellationToken))
-                    return new(false, "import-stale");
+                if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken))
+                    return new(Succeeded: false, "import-stale");
                 DefinitionImportFacts report = assessment.Report;
                 if (!report.ExecutionCompleted)
-                    return new(false, report.Code, report);
+                    return new(Succeeded: false, report.Code, report);
                 DefinitionImportResult checkedAutofill = CheckAutofillStorage(autofill!);
                 _importAutofillCode = checkedAutofill.Code;
                 _importAutofillSchema = checkedAutofill.Succeeded ? null : checkedAutofill.Schema;
@@ -103,16 +103,17 @@ public sealed partial class DefinitionFormModel
                 _importComparison = assessment;
                 assessment = null;
                 NotifyImportComparison();
-                return new(true, report.Code, report);
+                return new(Succeeded: true, report.Code, report);
             }
         }
         catch (OperationCanceledException)
         {
-            return new(false, cancellationToken.IsCancellationRequested ? "import-cancelled" : "import-stale");
+            return new(Succeeded: false, cancellationToken.IsCancellationRequested ? "import-cancelled" : "import-stale");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return new(false, "import-read-failed");
+            // Containment reason: Return a value-free read failure rather than exposing the import source or access exception.
+            return new(Succeeded: false, "import-read-failed");
         }
         finally
         {
@@ -125,7 +126,7 @@ public sealed partial class DefinitionFormModel
         {
             await cooperativeYield!(token);
             lock (_gate)
-                if (!ImportIsCurrent(generation, revision, token)) throw new OperationCanceledException();
+                if (!ImportIsCurrent(generation: generation, revision: revision, token)) throw new OperationCanceledException();
         }
     }
 
@@ -137,12 +138,12 @@ public sealed partial class DefinitionFormModel
 
     public DefinitionImportResult AdoptImportComparison()
     {
-        using (BeginMutation(PresentationStrings.Get("UndoActionImport", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionImport", locale: Locale)))
         {
             if (_disposed || _importComparison is null || _importComparisonRevision != InputRevision)
-                return new(false, null, "import-stale");
+                return new(Succeeded: false, null, "import-stale");
             if (SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                return new(false, null, "import-secret-consent-required");
+                return new(Succeeded: false, null, "import-secret-consent-required");
             DefinitionImportResult result = AssessCurrentAutofill(_importComparison);
             if (!result.Succeeded)
             {
@@ -151,7 +152,7 @@ public sealed partial class DefinitionFormModel
                 NotifyImportComparison();
                 return result;
             }
-            return AdoptImportedResult(result, _importComparisonRevision, _importGeneration, CancellationToken.None);
+            return AdoptImportedResult(result, revision: _importComparisonRevision, generation: _importGeneration, CancellationToken.None);
         }
     }
 
@@ -168,9 +169,9 @@ public sealed partial class DefinitionFormModel
         using (BeginMutation())
         {
             if (_disposed || _importComparison is null || _importComparisonRevision != InputRevision)
-                return new(false, null, "import-stale");
+                return new(Succeeded: false, null, "import-stale");
             if (SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                return new(false, null, "import-secret-consent-required");
+                return new(Succeeded: false, null, "import-secret-consent-required");
             assessment = _importComparison;
             revision = InputRevision;
             generation = _importGeneration;
@@ -184,13 +185,13 @@ public sealed partial class DefinitionFormModel
         }
         catch (OperationCanceledException)
         {
-            return new(false, null, cancellationToken.IsCancellationRequested ? "import-cancelled" : "import-stale");
+            return new(Succeeded: false, null, cancellationToken.IsCancellationRequested ? "import-cancelled" : "import-stale");
         }
-        using (BeginMutation(PresentationStrings.Get("UndoActionImport", Locale)))
+        using (BeginMutation(PresentationStrings.Get(key: "UndoActionImport", locale: Locale)))
         {
-            if (!ImportIsCurrent(generation, revision, cancellationToken) ||
-                !ReferenceEquals(assessment, _importComparison))
-                return new(false, null, "import-stale");
+            if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken) ||
+                !ReferenceEquals(objA: assessment, objB: _importComparison))
+                return new(Succeeded: false, null, "import-stale");
             result = CheckAutofillStorage(result);
             if (!result.Succeeded)
             {
@@ -199,15 +200,15 @@ public sealed partial class DefinitionFormModel
                 NotifyImportComparison();
                 return result;
             }
-            return AdoptImportedResult(result, revision, generation, cancellationToken);
+            return AdoptImportedResult(result, revision: revision, generation: generation, cancellationToken);
         }
 
         async ValueTask YieldCurrent(CancellationToken token)
         {
             await cooperativeYield(token);
             lock (_gate)
-                if (!ImportIsCurrent(generation, revision, token) ||
-                    !ReferenceEquals(assessment, _importComparison)) throw new OperationCanceledException();
+                if (!ImportIsCurrent(generation: generation, revision: revision, token) ||
+                    !ReferenceEquals(objA: assessment, objB: _importComparison)) throw new OperationCanceledException();
         }
     }
 
@@ -218,7 +219,7 @@ public sealed partial class DefinitionFormModel
         lock (_gate)
         {
             if (_disposed || _importComparison is null ||
-                !_importComparison.Report.Findings.Any(current => ReferenceEquals(current, finding)) ||
+                !_importComparison.Report.Findings.Any(current => ReferenceEquals(objA: current, objB: finding)) ||
                 finding.Schema is not { } location) return null;
             return ExplainImportSchemaCore(location);
         }
@@ -247,7 +248,7 @@ public sealed partial class DefinitionFormModel
             path.Add(name);
             schema = child;
         }
-        return new(field.Id, field.Title, field.Help, path.AsReadOnly());
+        return new(FieldId: field.Id, Title: field.Title, Help: field.Help, path.AsReadOnly());
     }
 
     private DefinitionImportResult AssessCurrentAutofill(DefinitionImportAssessment<DefinitionImportFacts> assessment)
@@ -260,9 +261,9 @@ public sealed partial class DefinitionFormModel
     {
         if (!result.Succeeded) return result;
         if (!HasImportStorage(result.Answers!))
-            return new(false, null, "import-workspace-unsupported");
+            return new(Succeeded: false, null, "import-workspace-unsupported");
         if (_editing.RootInput.InvalidPaths.Count > 0)
-            return new(false, null, "answer-conflict") { Diagnostic = new("answer-conflict", "") };
+            return new(Succeeded: false, null, "answer-conflict") { Diagnostic = new(Code: "answer-conflict", FieldId: "") };
         DefinitionFieldInput? pending = Fields.FirstOrDefault(field =>
             result.ProvidedFields.Contains(field.Definition.Id) && field.InputDiagnosticCode is not null);
         if (pending is null) return result;

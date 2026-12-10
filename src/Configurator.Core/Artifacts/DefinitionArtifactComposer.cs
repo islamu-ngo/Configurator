@@ -29,7 +29,7 @@ public static class DefinitionArtifactComposer
     public static DefinitionArtifactResult Compose(
         PreparationDefinition definition, string artifactId, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
-        => ComposeCore(definition, artifactId, answers, false, [], cancellationToken);
+        => ComposeCore(definition, artifactId, answers, draft: false, [], cancellationToken);
 
     internal static DefinitionArtifactResult ComposeCore(PreparationDefinition definition, string artifactId,
         AnswerSnapshot answers, bool draft, List<DefinitionDraftCompletion> completions,
@@ -114,10 +114,10 @@ public static class DefinitionArtifactComposer
         ArgumentNullException.ThrowIfNull(artifactId);
         cancellationToken.ThrowIfCancellationRequested();
         ArtifactDefinition? artifact = definition.Artifacts.SingleOrDefault(item => item.Id == artifactId);
-        if (artifact is null) return new(null, [new("artifact-unknown", "")]);
+        if (artifact is null) return new(null, [new(Code: DefinitionDiagnosticCodes.ArtifactUnknown, FieldId: "")]);
         if (!validation.IsReady) return new(null, validation.Diagnostics);
         if (validation.ConfigurationContext is { } context && !context.EligibleArtifactIds.Contains(artifactId, StringComparer.Ordinal))
-            return new(null, [new("artifact-context", "")]);
+            return new(null, [new(Code: DefinitionDiagnosticCodes.ArtifactContext, FieldId: "")]);
         Projection? projection = null;
         try
         {
@@ -125,7 +125,7 @@ public static class DefinitionArtifactComposer
             // undecided protected dependency before evaluating even an ancestor's when.
             foreach (DefinitionPath path in artifact.SecretDependencies)
                 if (validation.IsPathUndecided(path) || !validation.TryGetEffectiveValue(path, out _))
-                    return new(null, [new(draft ? "draft-dependency-unresolved" : "expression-unavailable", "")]);
+                    return new(null, [new(Code: draft ? DefinitionDiagnosticCodes.DraftDependencyUnresolved : DefinitionDiagnosticCodes.ExpressionUnavailable, FieldId: "")]);
             projection = new Projection(definition, artifact, draft, completions, validation,
                 CompositionLimits.Default, expressionBudget, yieldGate, cancellationToken);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -136,8 +136,8 @@ public static class DefinitionArtifactComposer
             using (var writer = new Utf8JsonWriter(buffer))
             {
                 include = await projection.ProjectAsync(artifact.Data.GetProperty("projection"),
-                    null, null, null, "", "", 1, writer, pendingPropertyName: null);
-                if (!include) return new(null, [new("artifact-omitted", "")]);
+                    null, null, null, itemPath: "", outputPath: "", 1, writer, null);
+                if (!include) return new(null, [new(Code: DefinitionDiagnosticCodes.ArtifactOmitted, FieldId: "")]);
                 writer.Flush();
             }
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -148,7 +148,7 @@ public static class DefinitionArtifactComposer
             ObservePreparation("SerializationStarted");
 #endif
             if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-                throw new DefinitionException("artifact-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ArtifactLimit);
 
             if (artifact.Format == DefinitionArtifactFormat.Json)
             {
@@ -170,7 +170,7 @@ public static class DefinitionArtifactComposer
                     DefinitionArtifactFormat.Dotenv => DefinitionArtifactSerializer.WriteDotenv(document.RootElement,
                         artifact, definition.Configuration, draft, completions, cancellationToken),
                     DefinitionArtifactFormat.Markdown => DefinitionArtifactSerializer.WriteMarkdown(document.RootElement),
-                    _ => throw new DefinitionException("format-invalid")
+                    _ => throw new DefinitionException(DefinitionDiagnosticCodes.FormatInvalid)
                 };
                 if (draft && completions.Count > 0 && artifact.Format == DefinitionArtifactFormat.Dotenv)
                 {
@@ -179,7 +179,7 @@ public static class DefinitionArtifactComposer
                     CryptographicOperations.ZeroMemory(original);
                 }
                 if (bytes.Length > CompositionLimits.DefaultAggregateSourceBytes)
-                    throw new DefinitionException("artifact-limit");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ArtifactLimit);
                 cancellationToken.ThrowIfCancellationRequested();
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
                 ObservePreparation("SerializationCompleted");
@@ -193,8 +193,8 @@ public static class DefinitionArtifactComposer
                     CryptographicOperations.ZeroMemory(bytes);
             }
         }
-        catch (DefinitionException exception) { return new(null, [new(exception.Code, projection?.UnresolvedField ?? "")]); }
-        catch (CompositionException) { return new(null, [new("artifact-limit", "")]); }
+        catch (DefinitionException exception) { return new(null, [new(Code: exception.Code, FieldId: projection?.UnresolvedField ?? "")]); }
+        catch (CompositionException) { return new(null, [new(Code: DefinitionDiagnosticCodes.ArtifactLimit, FieldId: "")]); }
     }
 
     /// <summary>One projection streams directly into canonical UTF-8 JSON bytes with bounded yielding and zero intermediate JsonNode allocations.</summary>
@@ -241,7 +241,7 @@ public static class DefinitionArtifactComposer
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (++_operations > _limits.ParserEvents)
-                throw new DefinitionException("projection-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionLimit);
             if (_yieldGate is not null) await _yieldGate.StepAsync();
             if (projection.TryGetProperty("when", out JsonElement condition))
             {
@@ -258,7 +258,7 @@ public static class DefinitionArtifactComposer
                         unresolved = location.Segments.Count > 0 ? location.Segments[0] : null;
                     }
                     UnresolvedField = unresolved is null ? "" : _validation.Fields.FirstOrDefault(field => field.Definition.Name == unresolved)?.Id ?? "";
-                    throw new DefinitionException("draft-dependency-unresolved");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.DraftDependencyUnresolved);
                 }
                 if (matches == false) return false;
             }
@@ -269,11 +269,11 @@ public static class DefinitionArtifactComposer
                     var plan = _artifact.ExpressionAt(projection);
                     foreach (DefinitionPath path in plan.References)
                     {
-                        if (_validation.IsPathUndecided(path)) throw new DefinitionException("draft-dependency-unresolved");
+                        if (_validation.IsPathUndecided(path)) throw new DefinitionException(DefinitionDiagnosticCodes.DraftDependencyUnresolved);
                         if (!_validation.TryGetEffectiveValue(path, out _)) return false;
                     }
                     string derived = plan.Evaluate(path => _validation.TryGetEffectiveValue(path, out var value)
-                        ? value : throw new DefinitionException("expression-unavailable"), _expressions);
+                        ? value : throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionUnavailable), _expressions);
                     WritePendingPropertyName(writer, pendingPropertyName);
                     writer.WriteStringValue(derived);
                     return true;
@@ -291,7 +291,7 @@ public static class DefinitionArtifactComposer
                         bool present = DefinitionValidator.TryResolveReference(reference, _validation.Values, item, out JsonElement value);
                         if (_draft)
                         {
-                            return await CopyFieldAsync(selected.Schema, present ? value : null, selected.Path, outputPath,
+                            return await CopyFieldAsync(selected.Schema, present ? value : null, fieldPath: selected.Path, outputPath: outputPath,
                                 depth, selected.SecretAncestor, writer, pendingPropertyName, _completions);
                         }
                         if (!present) return false;
@@ -315,10 +315,10 @@ public static class DefinitionArtifactComposer
                         {
                             foreach (JsonProperty member in members.EnumerateObject())
                             {
-                                bool included = await ProjectAsync(member.Value, item, index, itemSchema, itemPath,
-                                    outputPath + "/" + Pointer(member.Name), depth + 1, writer, member.Name);
+                                bool included = await ProjectAsync(member.Value, item, index, itemSchema, itemPath: itemPath,
+                                    outputPath: outputPath + "/" + Pointer(member.Name), depth + 1, writer, member.Name);
                                 if (included && ++includedMembers > CompositionLimits.DefaultMappingEntries)
-                                    throw new DefinitionException("document-limit");
+                                    throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                             }
                         }
                         else
@@ -327,13 +327,13 @@ public static class DefinitionArtifactComposer
                             string? previous = null;
                             foreach (JsonProperty member in sorted)
                             {
-                                if (previous is not null && string.Equals(previous, member.Name, StringComparison.Ordinal))
-                                    throw new DefinitionException("duplicate-member");
+                                if (previous is not null && string.Equals(a: previous, b: member.Name, StringComparison.Ordinal))
+                                    throw new DefinitionException(DefinitionDiagnosticCodes.DuplicateMember);
                                 previous = member.Name;
-                                bool included = await ProjectAsync(member.Value, item, index, itemSchema, itemPath,
-                                    outputPath + "/" + Pointer(member.Name), depth + 1, writer, member.Name);
+                                bool included = await ProjectAsync(member.Value, item, index, itemSchema, itemPath: itemPath,
+                                    outputPath: outputPath + "/" + Pointer(member.Name), depth + 1, writer, member.Name);
                                 if (included && ++includedMembers > CompositionLimits.DefaultMappingEntries)
-                                    throw new DefinitionException("document-limit");
+                                    throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                             }
                         }
                         writer.WriteEndObject();
@@ -347,10 +347,10 @@ public static class DefinitionArtifactComposer
                         int count = 0;
                         foreach (JsonElement entry in projection.GetProperty("items").EnumerateArray())
                         {
-                            bool included = await ProjectAsync(entry, item, index, itemSchema, itemPath,
-                                outputPath + "/" + count.ToString(CultureInfo.InvariantCulture), depth + 1, writer, null);
+                            bool included = await ProjectAsync(entry, item, index, itemSchema, itemPath: itemPath,
+                                outputPath: outputPath + "/" + count.ToString(CultureInfo.InvariantCulture), depth + 1, writer, null);
                             if (included && ++count > CompositionLimits.DefaultSequenceEntries)
-                                throw new DefinitionException("document-limit");
+                                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         }
                         writer.WriteEndArray();
                         return true;
@@ -362,7 +362,7 @@ public static class DefinitionArtifactComposer
                         CheckUnknown(selected.Path);
                         if (!DefinitionValidator.TryResolveReference(reference, _validation.Values, item, out JsonElement source))
                             return false;
-                        if (source.ValueKind != JsonValueKind.Array) throw new DefinitionException("repeat-source");
+                        if (source.ValueKind != JsonValueKind.Array) throw new DefinitionException(DefinitionDiagnosticCodes.RepeatSource);
                         WritePendingPropertyName(writer, pendingPropertyName);
                         _budget.Node(depth);
                         writer.WriteStartArray();
@@ -373,16 +373,16 @@ public static class DefinitionArtifactComposer
                         {
                             int itemIndex = position++;
                             bool included = await ProjectAsync(itemProjection, entry, itemIndex, selected.Schema.Items,
-                                selected.Path + "/" + itemIndex.ToString(CultureInfo.InvariantCulture),
-                                outputPath + "/" + count.ToString(CultureInfo.InvariantCulture), depth + 1, writer, null);
+                                itemPath: selected.Path + "/" + itemIndex.ToString(CultureInfo.InvariantCulture),
+                                outputPath: outputPath + "/" + count.ToString(CultureInfo.InvariantCulture), depth + 1, writer, null);
                             if (included && ++count > CompositionLimits.DefaultSequenceEntries)
-                                throw new DefinitionException("document-limit");
+                                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         }
                         writer.WriteEndArray();
                         return true;
                     }
                 default:
-                    throw new DefinitionException("projection-operation");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionOperation);
             }
         }
 
@@ -405,7 +405,7 @@ public static class DefinitionArtifactComposer
                     if (DefinitionJson.IsStrictlyOrdinalSorted(value, out int propertyCount))
                     {
                         if (propertyCount > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException("document-limit");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         writer.WriteStartObject();
                         foreach (JsonProperty property in value.EnumerateObject())
                         {
@@ -420,13 +420,13 @@ public static class DefinitionArtifactComposer
                     {
                         JsonProperty[] sorted = value.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
                         if (sorted.Length > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException("document-limit");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         writer.WriteStartObject();
                         string? previous = null;
                         foreach (JsonProperty property in sorted)
                         {
-                            if (previous is not null && string.Equals(previous, property.Name, StringComparison.Ordinal))
-                                throw new DefinitionException("duplicate-member");
+                            if (previous is not null && string.Equals(a: previous, b: property.Name, StringComparison.Ordinal))
+                                throw new DefinitionException(DefinitionDiagnosticCodes.DuplicateMember);
                             previous = property.Name;
                             _budget.Scalar(property.Name);
                             DefinitionJson.ValidateUtf8Scalar(property.Name);
@@ -438,7 +438,7 @@ public static class DefinitionArtifactComposer
                     break;
                 case JsonValueKind.Array:
                     if (value.GetArrayLength() > CompositionLimits.DefaultSequenceEntries)
-                        throw new DefinitionException("document-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                     writer.WriteStartArray();
                     foreach (JsonElement child in value.EnumerateArray())
                         await WriteCanonicalElementAsync(writer, child, depth + 1);
@@ -457,18 +457,18 @@ public static class DefinitionArtifactComposer
                     break;
                 case JsonValueKind.True:
                     _budget.Scalar("true");
-                    writer.WriteBooleanValue(true);
+                    writer.WriteBooleanValue(value: true);
                     break;
                 case JsonValueKind.False:
                     _budget.Scalar("false");
-                    writer.WriteBooleanValue(false);
+                    writer.WriteBooleanValue(value: false);
                     break;
                 case JsonValueKind.Null:
                     _budget.Scalar("null");
                     writer.WriteNullValue();
                     break;
                 default:
-                    throw new DefinitionException("value-invalid");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ValueInvalid);
             }
         }
 
@@ -504,11 +504,11 @@ public static class DefinitionArtifactComposer
                 : _validation.UnresolvedFields.Contains(path.Segments[0]) ? path.Segments[0] : null;
             // A nested undecided value blocks only copies that read it or contain it.
             unresolved ??= _validation.UnresolvedLocations.FirstOrDefault(location =>
-                DefinitionImportProjection.IsPrefix(location, path) || DefinitionImportProjection.IsPrefix(path, location))
+                DefinitionImportProjection.IsPrefix(prefix: location, path: path) || DefinitionImportProjection.IsPrefix(prefix: path, path: location))
                 ?.Segments[0];
             if (unresolved is null) return;
             UnresolvedField = _validation.Fields.FirstOrDefault(field => field.Definition.Name == unresolved)?.Id ?? "";
-            throw new DefinitionException("draft-dependency-unresolved");
+            throw new DefinitionException(DefinitionDiagnosticCodes.DraftDependencyUnresolved);
         }
 
         private async ValueTask<bool> CopyFieldAsync(DefinitionNode schema, JsonElement? value, string fieldPath,
@@ -529,15 +529,15 @@ public static class DefinitionArtifactComposer
             if (value is { ValueKind: not JsonValueKind.Null } variantValue && schema.Variants.Count > 0)
             {
                 DefinitionNode branch = DefinitionValidator.SelectVariant(schema, variantValue)
-                    ?? throw new DefinitionException("value-variant");
-                return await CopyFieldAsync(branch, value, fieldPath, outputPath, depth, secret,
-                    writer, pendingPropertyName, completions, completionFieldPath, completionOutputPath);
+                    ?? throw new DefinitionException(DefinitionDiagnosticCodes.ValueVariant);
+                return await CopyFieldAsync(branch, value, fieldPath: fieldPath, outputPath: outputPath, depth, secret,
+                    writer, pendingPropertyName, completions, completionFieldPath: completionFieldPath, completionOutputPath: completionOutputPath);
             }
             if (secret && !value.HasValue && _validation.DeferredLocations.Contains(location))
             {
                 WritePendingPropertyName(writer, pendingPropertyName);
                 _budget.Node(depth);
-                completions.Add(new(_artifact.Id, completionFieldPath, completionOutputPath));
+                completions.Add(new(ArtifactId: _artifact.Id, FieldPath: completionFieldPath, OutputPath: completionOutputPath));
                 if (schema.Type == DefinitionNodeType.Text || _artifact.Format is DefinitionArtifactFormat.Dotenv or DefinitionArtifactFormat.Markdown)
                     writer.WriteStringValue("");
                 else
@@ -564,10 +564,10 @@ public static class DefinitionArtifactComposer
                         bool exists = value.Value.TryGetProperty(name, out JsonElement childValue);
                         string escaped = "/" + Pointer(name);
                         bool included = await CopyFieldAsync(property, exists ? childValue : null,
-                            fieldPath + escaped, outputPath + escaped, depth + 1, secret,
-                            writer, name, completions, completionFieldPath + escaped, completionOutputPath + escaped);
+                            fieldPath: fieldPath + escaped, outputPath: outputPath + escaped, depth + 1, secret,
+                            writer, name, completions, completionFieldPath: completionFieldPath + escaped, completionOutputPath: completionOutputPath + escaped);
                         if (included && ++writtenEntries > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException("document-limit");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                     }
                 }
                 else if (schema.Properties.Count == 0 && DefinitionJson.IsStrictlyOrdinalSorted(value.Value, out _))
@@ -578,11 +578,11 @@ public static class DefinitionArtifactComposer
                         string escaped = "/" + Pointer(property.Name);
                         string ordinal = "/@entry/" + entry.ToString(CultureInfo.InvariantCulture);
                         bool included = await CopyFieldAsync(map, property.Value,
-                            fieldPath + escaped, outputPath + escaped, depth + 1, secret,
-                            writer, property.Name, completions, completionFieldPath + ordinal, completionOutputPath + ordinal);
+                            fieldPath: fieldPath + escaped, outputPath: outputPath + escaped, depth + 1, secret,
+                            writer, property.Name, completions, completionFieldPath: completionFieldPath + ordinal, completionOutputPath: completionOutputPath + ordinal);
                         if (!included) _budget.Scalar(property.Name);
                         else if (++writtenEntries > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException("document-limit");
+                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         entry++;
                     }
                 }
@@ -595,13 +595,13 @@ public static class DefinitionArtifactComposer
                     foreach (JsonProperty property in value.Value.EnumerateObject())
                     {
                         if (schema.Properties.ContainsKey(property.Name)) continue;
-                        if (previousMap is not null && string.CompareOrdinal(previousMap, property.Name) >= 0)
+                        if (previousMap is not null && string.CompareOrdinal(strA: previousMap, strB: property.Name) >= 0)
                             mapSorted = false;
                         previousMap = property.Name;
                         mapEntries.Add((property.Name, property.Value, entry++));
                     }
                     if (!mapSorted)
-                        mapEntries.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
+                        mapEntries.Sort(static (left, right) => StringComparer.Ordinal.Compare(x: left.Name, y: right.Name));
 
                     List<DefinitionDraftCompletion>? mapCompletions = schema.Properties.Count > 0 ? [] : null;
                     using IEnumerator<KeyValuePair<string, DefinitionNode>> declaredEnumerator = schema.Properties.GetEnumerator();
@@ -610,7 +610,7 @@ public static class DefinitionArtifactComposer
                     while (hasDeclared || mapIndex < mapEntries.Count)
                     {
                         bool takeDeclared = hasDeclared && (mapIndex >= mapEntries.Count
-                            || StringComparer.Ordinal.Compare(declaredEnumerator.Current.Key, mapEntries[mapIndex].Name) < 0);
+                            || StringComparer.Ordinal.Compare(x: declaredEnumerator.Current.Key, y: mapEntries[mapIndex].Name) < 0);
                         if (takeDeclared)
                         {
                             string name = declaredEnumerator.Current.Key;
@@ -619,10 +619,10 @@ public static class DefinitionArtifactComposer
                             bool exists = value.Value.TryGetProperty(name, out JsonElement childValue);
                             string escaped = "/" + Pointer(name);
                             bool included = await CopyFieldAsync(property, exists ? childValue : null,
-                                fieldPath + escaped, outputPath + escaped, depth + 1, secret,
-                                writer, name, completions, completionFieldPath + escaped, completionOutputPath + escaped);
+                                fieldPath: fieldPath + escaped, outputPath: outputPath + escaped, depth + 1, secret,
+                                writer, name, completions, completionFieldPath: completionFieldPath + escaped, completionOutputPath: completionOutputPath + escaped);
                             if (included && ++writtenEntries > CompositionLimits.DefaultMappingEntries)
-                                throw new DefinitionException("document-limit");
+                                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         }
                         else
                         {
@@ -630,11 +630,11 @@ public static class DefinitionArtifactComposer
                             string escaped = "/" + Pointer(name);
                             string ordinal = "/@entry/" + entryOrdinal.ToString(CultureInfo.InvariantCulture);
                             bool included = await CopyFieldAsync(map, entryValue,
-                                fieldPath + escaped, outputPath + escaped, depth + 1, secret,
-                                writer, name, mapCompletions ?? completions, completionFieldPath + ordinal, completionOutputPath + ordinal);
+                                fieldPath: fieldPath + escaped, outputPath: outputPath + escaped, depth + 1, secret,
+                                writer, name, mapCompletions ?? completions, completionFieldPath: completionFieldPath + ordinal, completionOutputPath: completionOutputPath + ordinal);
                             if (!included) _budget.Scalar(name);
                             else if (++writtenEntries > CompositionLimits.DefaultMappingEntries)
-                                throw new DefinitionException("document-limit");
+                                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                         }
                     }
                     if (mapCompletions is { Count: > 0 })
@@ -652,11 +652,11 @@ public static class DefinitionArtifactComposer
                 foreach (JsonElement row in value.Value.EnumerateArray())
                 {
                     string ordinal = "/" + count.ToString(CultureInfo.InvariantCulture);
-                    bool included = await CopyFieldAsync(schema.Items!, row, fieldPath + ordinal, outputPath + ordinal,
-                        depth + 1, secret, writer, null, completions, completionFieldPath + ordinal, completionOutputPath + ordinal);
+                    bool included = await CopyFieldAsync(schema.Items!, row, fieldPath: fieldPath + ordinal, outputPath: outputPath + ordinal,
+                        depth + 1, secret, writer, null, completions, completionFieldPath: completionFieldPath + ordinal, completionOutputPath: completionOutputPath + ordinal);
                     if (!included) writer.WriteNullValue();
                     if (++count > CompositionLimits.DefaultSequenceEntries)
-                        throw new DefinitionException("document-limit");
+                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
                 }
                 writer.WriteEndArray();
                 return true;
@@ -667,5 +667,5 @@ public static class DefinitionArtifactComposer
         }
     }
 
-    private static string Pointer(string name) => name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+    private static string Pointer(string name) => name.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);
 }

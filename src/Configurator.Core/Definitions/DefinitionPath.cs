@@ -25,18 +25,18 @@ public sealed record DefinitionPath
         ArgumentNullException.ThrowIfNull(jsonPointer);
         DefinitionProfile.ValidateScalar(jsonPointer);
         if (jsonPointer.Length == 0) return s_empty;
-        if (jsonPointer[0] != '/') throw new DefinitionException("path-invalid");
+        if (jsonPointer[0] != '/') throw new DefinitionException(DefinitionDiagnosticCodes.PathInvalid);
         string[] segments = jsonPointer[1..].Split('/');
         if (segments.Length > CompositionLimits.DefaultNestingDepth)
-            throw new DefinitionException("path-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
         for (int index = 0; index < segments.Length; index++)
         {
             string token = segments[index];
             for (int position = 0; position < token.Length; position++)
                 if (token[position] == '~' && (++position >= token.Length || token[position] is not ('0' or '1')))
-                    throw new DefinitionException("path-invalid");
-            segments[index] = token.Replace("~1", "/", StringComparison.Ordinal)
-                .Replace("~0", "~", StringComparison.Ordinal);
+                    throw new DefinitionException(DefinitionDiagnosticCodes.PathInvalid);
+            segments[index] = token.Replace(oldValue: "~1", newValue: "/", StringComparison.Ordinal)
+                .Replace(oldValue: "~0", newValue: "~", StringComparison.Ordinal);
         }
         return new(jsonPointer, segments);
     }
@@ -48,7 +48,7 @@ public sealed record DefinitionPath
         {
             if (list.Count == 0) return s_empty;
             if (list.Count > CompositionLimits.DefaultNestingDepth)
-                throw new DefinitionException("path-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
             string[] copy = new string[list.Count];
             int totalCharacters = 0;
             for (int index = 0; index < list.Count; index++)
@@ -60,7 +60,7 @@ public sealed record DefinitionPath
                 foreach (char character in segment)
                     if (character is '~' or '/') totalCharacters++;
                 if (totalCharacters > CompositionLimits.DefaultScalarCharacters)
-                    throw new DefinitionException("path-limit");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
                 copy[index] = segment;
             }
             return new(null, copy);
@@ -71,14 +71,14 @@ public sealed record DefinitionPath
         foreach (string segment in segments)
         {
             if (snapshot.Count == CompositionLimits.DefaultNestingDepth)
-                throw new DefinitionException("path-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
             ArgumentNullException.ThrowIfNull(segment);
             DefinitionProfile.ValidateScalar(segment);
             characters += segment.Length + 1;
             foreach (char character in segment)
                 if (character is '~' or '/') characters++;
             if (characters > CompositionLimits.DefaultScalarCharacters)
-                throw new DefinitionException("path-limit");
+                throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
             snapshot.Add(segment);
         }
         return snapshot.Count == 0 ? s_empty : new(null, snapshot.ToArray());
@@ -89,10 +89,11 @@ public sealed record DefinitionPath
     {
         if (_jsonPointer is not null) return _jsonPointer;
         if (Segments.Count == 0) return "";
-        if (Segments.Count == 1 && !Segments[0].Contains('~') && !Segments[0].Contains('/'))
+        if (Segments.Count == 1 && !Segments[0].Contains('~', StringComparison.Ordinal) &&
+            !Segments[0].Contains('/', StringComparison.Ordinal))
             return "/" + Segments[0];
-        return "/" + string.Join("/", Segments.Select(segment => segment.Replace("~", "~0", StringComparison.Ordinal)
-            .Replace("/", "~1", StringComparison.Ordinal)));
+        return "/" + string.Join("/", Segments.Select(segment => segment.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal)
+            .Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal)));
     }
 
     public bool TryGetArrayIndex(int segment, out int index)
@@ -107,10 +108,10 @@ public sealed record DefinitionPath
 
     public bool Equals(DefinitionPath? other)
     {
-        if (ReferenceEquals(this, other)) return true;
+        if (ReferenceEquals(objA: this, objB: other)) return true;
         if (other is null || _hashCode != other._hashCode || Segments.Count != other.Segments.Count) return false;
         for (int index = 0; index < Segments.Count; index++)
-            if (!string.Equals(Segments[index], other.Segments[index], StringComparison.Ordinal))
+            if (!string.Equals(a: Segments[index], b: other.Segments[index], StringComparison.Ordinal))
                 return false;
         return true;
     }

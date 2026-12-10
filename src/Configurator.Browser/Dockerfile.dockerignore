@@ -43,6 +43,8 @@ src/Configurator.Core/Portability/*
 src/Configurator.Core/Secrets/*
 !src/Configurator.Core/Definitions/
 src/Configurator.Core/Definitions/*
+!src/Configurator.Core/Definitions/Validation/
+src/Configurator.Core/Definitions/Validation/*
 !src/Configurator.Core/Profiles/
 src/Configurator.Core/Profiles/*
 !src/Configurator.Core/Definitions/Authoring/

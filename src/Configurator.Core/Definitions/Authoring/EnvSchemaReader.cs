@@ -11,12 +11,12 @@ public static class EnvSchemaReader
 {
     public static EnvSchemaImportResult Import(ReadOnlyMemory<byte> source, EnvSchemaImportOptions options,
         CancellationToken cancellationToken = default)
-        => Read(source, options, new CompositionBudget(CompositionLimits.Default), false, cancellationToken);
+        => Read(source, options, new CompositionBudget(CompositionLimits.Default), project: false, cancellationToken);
 
     // The acquisition owner charges aggregate source bytes across its full closure before calling this seam.
     internal static EnvSchemaImportResult ImportFragment(ReadOnlyMemory<byte> source, EnvSchemaImportOptions options,
         CompositionBudget budget, CancellationToken cancellationToken = default)
-        => Read(source, options, budget, true, cancellationToken);
+        => Read(source, options, budget, project: true, cancellationToken);
 
     private static EnvSchemaImportResult Read(ReadOnlyMemory<byte> source, EnvSchemaImportOptions options,
         CompositionBudget budget, bool project, CancellationToken cancellationToken)
@@ -31,14 +31,14 @@ public static class EnvSchemaReader
             if (source.Length > CompositionLimits.DefaultAggregateSourceBytes)
                 throw new Limit();
             cancellationToken.ThrowIfCancellationRequested();
-            using var owned = MemoryPool<byte>.Shared.Rent(Math.Max(1, source.Length));
+            using var owned = MemoryPool<byte>.Shared.Rent(Math.Max(val1: 1, val2: source.Length));
             Span<byte> bytes = owned.Memory.Span[..source.Length];
             source.Span.CopyTo(bytes);
             try { return ImportOwned(bytes); }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch (Limit) { return Refused("env-schema-limit", new(1, 1, DocumentOrdinal: options.DocumentOrdinal)); }
-        catch (CompositionException) { return Refused("env-schema-limit", new(1, 1, DocumentOrdinal: options.DocumentOrdinal)); }
+        catch (Limit) { return Refused("env-schema-limit", new(Line: 1, Column: 1, DocumentOrdinal: options.DocumentOrdinal)); }
+        catch (CompositionException) { return Refused("env-schema-limit", new(Line: 1, Column: 1, DocumentOrdinal: options.DocumentOrdinal)); }
 
         EnvSchemaImportResult ImportOwned(ReadOnlySpan<byte> bytes)
         {
@@ -48,11 +48,11 @@ public static class EnvSchemaReader
             {
                 if ((offset & 1023) < 4) cancellationToken.ThrowIfCancellationRequested();
                 if (Rune.DecodeFromUtf8(remaining, out Rune rune, out int consumed) != OperationStatus.Done)
-                    return Refused("env-schema-utf8", new(line, column, DocumentOrdinal: options.DocumentOrdinal));
+                    return Refused("env-schema-utf8", new(Line: line, Column: column, DocumentOrdinal: options.DocumentOrdinal));
                 if (rune.Value == '\r' && (remaining.Length < 2 || remaining[1] != '\n')
                     || Rune.GetUnicodeCategory(rune) == UnicodeCategory.Control && rune.Value is not ('\t' or '\r' or '\n')
                     || rune.Value == 0xfeff)
-                    work.Refusal("env-schema-character", new(line, column));
+                    work.Refusal("env-schema-character", new(Line: line, Column: column));
                 if (rune.Value == '\n') { line++; column = 1; }
                 else column++;
                 remaining = remaining[consumed..];
@@ -89,15 +89,15 @@ public static class EnvSchemaReader
         internal void Refusal(string code, EnvSchemaPosition position)
         {
             Error(code, position);
-            Row("unsupported", code, position);
+            Row(classification: "unsupported", code: code, position);
         }
 
         internal void Row(string classification, string code, EnvSchemaPosition position)
         {
             if (Ledger.Count == 4096) throw new Limit();
             position = position with { DocumentOrdinal = DocumentOrdinal };
-            Ledger.Add(new(new(classification, code, FormattableString.Invariant(
-                $"{position.Line}:{position.Column}-{Math.Max(position.Column + 1, position.EndColumn)}"), DocumentOrdinal), position));
+            Ledger.Add(new(new(Classification: classification, Code: code, Location: FormattableString.Invariant(
+                $"{position.Line}:{position.Column}-{Math.Max(val1: position.Column + 1, val2: position.EndColumn)}"), DocumentOrdinal), position));
         }
     }
 
@@ -118,7 +118,7 @@ public static class EnvSchemaReader
         internal List<Item> Items { get; } = [];
 
         private char Peek => _i < text.Length ? text[_i] : '\0';
-        private EnvSchemaPosition Mark(int ordinal = 0) => new(_line, _column, ordinal, DocumentOrdinal: work.DocumentOrdinal);
+        private EnvSchemaPosition Mark(int ordinal = 0) => new(Line: _line, Column: _column, ItemOrdinal: ordinal, DocumentOrdinal: work.DocumentOrdinal);
         private void Step()
         {
             char current = text[_i++];
@@ -147,7 +147,7 @@ public static class EnvSchemaReader
         {
             int start = _i;
             if (NameStart(Peek)) { Step(); while (NamePart(Peek)) Step(); }
-            return Slice(start, _i);
+            return Slice(start: start, end: _i);
         }
 
         internal void Read()
@@ -212,7 +212,7 @@ public static class EnvSchemaReader
             else
             {
                 EndLine();
-                _description = Slice(start, _i).Trim();
+                _description = Slice(start: start, end: _i).Trim();
             }
         }
 
@@ -268,8 +268,8 @@ public static class EnvSchemaReader
                     if (Peek is not (' ' or '\t')) end = _i + 1;
                     Step();
                 }
-                literal = Slice(start, end);
-                expression = Dynamic(literal) || literal.Contains('(') ||
+                literal = Slice(start: start, end: end);
+                expression = Dynamic(literal) || literal.Contains('(', StringComparison.Ordinal) ||
                     literal.StartsWith('$') && DotenvCodec.IsEnvironmentKey(literal[1..]);
                 if (expression && quote == '\0')
                 {
@@ -293,19 +293,19 @@ public static class EnvSchemaReader
                 {
                     int start = _i;
                     EndLine();
-                    _description = Slice(start, _i).Trim();
+                    _description = Slice(start: start, end: _i).Trim();
                 }
             }
             for (int j = 0; j < _pending.Count; j++)
                 _pending[j] = _pending[j] with { At = _pending[j].At with { ItemOrdinal = _ordinal } };
             work.Budget.Node(1);
-            Items.Add(new(key, literal, quoted, expression, formula, _description, at, _pending));
+            Items.Add(new(Key: key, Literal: literal, Quoted: quoted, Expression: expression, formula, _description, at, _pending));
             _description = null;
             _pending = [];
         }
 
         private static bool Dynamic(string value)
-            => value.Contains('`') || value.Contains("$(", StringComparison.Ordinal) ||
+            => value.Contains('`', StringComparison.Ordinal) || value.Contains("$(", StringComparison.Ordinal) ||
                 value.Contains("${", StringComparison.Ordinal);
 
         private List<Directive> ReadDirectives()
@@ -330,7 +330,7 @@ public static class EnvSchemaReader
                 }
                 else if (Peek == '(')
                 {
-                    value = Group('(', ')', name, 1);
+                    value = Group(open: '(', close: ')', name, 1);
                     malformed |= value is null;
                 }
                 if (Peek is not (' ' or '\t' or '\0' or '\r' or '\n' or '#') &&
@@ -367,15 +367,15 @@ public static class EnvSchemaReader
         {
             Event();
             work.Budget.Node(depth);
-            if (Peek is '\'' or '"') return Quoted() is { } word ? new(word, true) : null;
-            if (Peek == '[') return Group('[', ']', "", depth, continuation);
-            if (Peek == '{') return Group('{', '}', "", depth, continuation);
+            if (Peek is '\'' or '"') return Quoted() is { } word ? new(word, Quoted: true) : null;
+            if (Peek == '[') return Group(open: '[', close: ']', "", depth, continuation);
+            if (Peek == '{') return Group(open: '{', close: '}', "", depth, continuation);
             int start = _i;
             while (Peek is not ('\0' or ' ' or '\t' or '\r' or '\n' or ',' or ')' or ']' or '}' or '(' or '=' or ':' or '#' or '@' or '[' or '{' or '"' or '\''))
                 Step();
             if (_i == start) return null;
-            string atom = Slice(start, _i);
-            return Peek == '(' ? Group('(', ')', atom, depth, continuation) : new(atom);
+            string atom = Slice(start: start, end: _i);
+            return Peek == '(' ? Group(open: '(', close: ')', atom, depth, continuation) : new(atom);
         }
 
         private Value? Group(char open, char close, string head, int depth, bool continuation = true)
@@ -446,7 +446,7 @@ public static class EnvSchemaReader
                 Step();
             }
             if (Peek != quote) return null;
-            string raw = Slice(start, _i);
+            string raw = Slice(start: start, end: _i);
             Step();
             if (!encoded) return raw;
             try
@@ -454,7 +454,11 @@ public static class EnvSchemaReader
                 string? value = System.Text.Json.JsonSerializer.Deserialize<string>("\"" + raw + "\"");
                 return value?.IndexOfAny(['\r', '\n', '\0']) >= 0 ? null : value;
             }
-            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+            {
+                // Containment reason: Signal an invalid quoted scalar to the reader instead of returning partial text or decoder details.
+                return null;
+            }
         }
     }
 }

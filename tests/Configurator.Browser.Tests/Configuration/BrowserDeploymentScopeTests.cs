@@ -1,7 +1,7 @@
 namespace Configurator.Browser.Tests;
 
-using System.Text;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using Bunit;
 using Configurator.Core.Definitions;

@@ -89,13 +89,13 @@ public sealed partial class DefinitionFormModel
             generation = _importGeneration;
             _discardBrowserProfileOutput?.Invoke();
         }
-        IReadOnlyList<DefinitionPath> retained = await retire(path, cancellationToken).ConfigureAwait(false);
-        using (BeginMutation(PresentationStrings.Get("ProfileReplace", Locale)))
+        IReadOnlyList<DefinitionPath> retained = await retire(path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        using (BeginMutation(PresentationStrings.Get(key: "ProfileReplace", locale: Locale)))
         {
-            if (!ReferenceEquals(profile, _browserProfile) ||
-                !ImportIsCurrent(generation, revision, cancellationToken)) return false;
+            if (!ReferenceEquals(objA: profile, objB: _browserProfile) ||
+                !ImportIsCurrent(generation: generation, revision: revision, cancellationToken)) return false;
             if (retained.Any(candidate => !profile.RetainedPaths.Contains(candidate)) ||
-                retained.Any(candidate => Overlaps(candidate, path)))
+                retained.Any(candidate => Overlaps(left: candidate, right: path)))
                 throw new ProfileException(ProfileFailureCode.InvalidPayload);
             _browserProfile = new(profile.Reference, profile.Mode, retained);
             // Permanent retirement is not recorded in undo, including when replacement validation fails.
@@ -147,7 +147,7 @@ public sealed partial class DefinitionFormModel
     }
 
     private bool BrowserProfileBlocks(DefinitionPath path) =>
-        _browserProfile?.RetainedPaths.Any(retained => Overlaps(retained, path)) == true;
+        _browserProfile?.RetainedPaths.Any(retained => Overlaps(left: retained, right: path)) == true;
 
     private static bool Overlaps(DefinitionPath left, DefinitionPath right) =>
         left.Segments.Count == 0 || right.Segments.Count == 0 || left.Segments[0] == right.Segments[0];

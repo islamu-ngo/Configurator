@@ -11,7 +11,7 @@ public static class PresentationStrings
     {
         ArgumentNullException.ThrowIfNull(origin);
         string dialect = origin.Dialect == Core.Dotenv.EnvironmentDestinationDialect.Compose ? "compose" : "docker-run";
-        return Format("LocalEnvDisclosure", locale, "\u2068" + dialect + "\u2069", origin.UninitializedManualInputs);
+        return Format(key: "LocalEnvDisclosure", locale: locale, "\u2068" + dialect + "\u2069", origin.UninitializedManualInputs);
     }
     private static readonly ResourceManager English = new("Configurator.Presentation.Resources.PresentationStrings", typeof(PresentationStrings).Assembly);
     private static readonly ResourceManager Arabic = new("Configurator.Presentation.Resources.PresentationStrings.ar", typeof(PresentationStrings).Assembly);
@@ -32,9 +32,9 @@ public static class PresentationStrings
     }
 
     public static string Format(string key, string locale, params object[] arguments) =>
-        string.Format(Culture(locale), Get(key, locale), arguments);
+        string.Format(Culture(locale), Get(key: key, locale: locale), arguments);
 
-    public static string Diagnostic(string code, string locale) => Get(code switch
+    public static string Diagnostic(string code, string locale) => Get(key: code switch
     {
         "value-required" => "ValueRequired",
         "value-type-invalid" or "input-type-invalid" => "ValueTypeInvalid",
@@ -58,22 +58,22 @@ public static class PresentationStrings
         "secret-generation-entropy-insufficient" => "SecretGenerationEntropyInsufficient",
         "secret-generated-value-invalid" => "SecretGeneratedValueInvalid",
         _ => "ValueConstraintInvalid"
-    }, locale);
+    }, locale: locale);
 
     public static string OutputStatus(DefinitionOutputTaskState state, string locale) =>
-        string.Join("; ", new[] { Get("OutputStatus" + state.Status, locale) }
+        string.Join("; ", new[] { Get(key: "OutputStatus" + state.Status, locale: locale) }
             .Concat(state.Deliveries.Select(delivery => delivery.Kind).Distinct()
-                .Select(kind => Get("OutputDelivery" + kind, locale))));
+                .Select(kind => Get(key: "OutputDelivery" + kind, locale: locale))));
 
     public static string FieldCorrection(DefinitionFieldValidation facts, string locale) =>
-        string.Join(Environment.NewLine, facts.Reasons.Select(reason => Get("Field" + reason, locale))
+        string.Join(Environment.NewLine, facts.Reasons.Select(reason => Get(key: "Field" + reason, locale: locale))
             .Concat(facts.Reasons.Count == 0 ? [] : facts.Bounds.Select(bound =>
-                Format("Field" + bound.Kind, locale, bound.Value)))
+                Format(key: "Field" + bound.Kind, locale: locale, bound.Value)))
             .Concat(facts.Reasons.Count > 0 && facts.AllowedValues.Count > 0
-                ? [Format("FieldAllowedValues", locale, string.Join(", ", facts.AllowedValues.Select(value =>
+                ? [Format(key: "FieldAllowedValues", locale: locale, string.Join(", ", facts.AllowedValues.Select(value =>
                     value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : value.GetRawText())))] : []));
 
-    public static string ImportFinding(DefinitionImportFindingKind kind, string locale) => Get(kind switch
+    public static string ImportFinding(DefinitionImportFindingKind kind, string locale) => Get(key: kind switch
     {
         DefinitionImportFindingKind.MissingRequired => "ImportMissingRequired",
         DefinitionImportFindingKind.InvalidSuppliedValue => "ImportInvalidValue",
@@ -81,18 +81,18 @@ public static class PresentationStrings
         DefinitionImportFindingKind.StructuralOutputChange => "ImportStructuralChange",
         DefinitionImportFindingKind.Unassessed => "ImportUnassessed",
         _ => "ImportInformation"
-    }, locale);
+    }, locale: locale);
 
-    public static string ImportCompatibility(DefinitionImportCompatibility compatibility, string locale) => Get(compatibility switch
+    public static string ImportCompatibility(DefinitionImportCompatibility compatibility, string locale) => Get(key: compatibility switch
     {
         DefinitionImportCompatibility.Compatible => "ImportCompatible",
         DefinitionImportCompatibility.ChangesRequired => "ImportChangesRequired",
         DefinitionImportCompatibility.Incomplete => "ImportIncomplete",
         DefinitionImportCompatibility.Unsupported => "ImportUnsupported",
         _ => "ImportInvalid"
-    }, locale);
+    }, locale: locale);
 
-    public static string ImportAutofill(string? code, string locale) => Get(code switch
+    public static string ImportAutofill(string? code, string locale) => Get(key: code switch
     {
         "import-ready" => "ImportReady",
         "answer-conflict" => "ImportAnswerConflict",
@@ -100,7 +100,7 @@ public static class PresentationStrings
         "import-stale" => "ImportStale",
         "import-workspace-unsupported" => "ImportWorkspaceUnsupported",
         _ => "ImportAutofillRefused"
-    }, locale);
+    }, locale: locale);
 
     /// <summary>Formats controller field/section impact using exact English and 6-form Arabic CLDR plural rules.</summary>
     public static string FormatControllerImpact(string locale, int controlledFields, int controlledSections)
@@ -108,12 +108,12 @@ public static class PresentationStrings
         if (controlledFields <= 0) return string.Empty;
 
         string fieldCategory = ResolvePluralCategory(locale, controlledFields);
-        string settingsPhrase = Format("ControllerImpactSettings" + fieldCategory, locale, controlledFields);
+        string settingsPhrase = Format(key: "ControllerImpactSettings" + fieldCategory, locale: locale, controlledFields);
         if (controlledSections <= 1) return settingsPhrase;
 
         string sectionCategory = ResolvePluralCategory(locale, controlledSections);
-        string sectionsPhrase = Format("ControllerImpactSections" + sectionCategory, locale, controlledSections);
-        return Format("ControllerImpactWithSections", locale, settingsPhrase, sectionsPhrase);
+        string sectionsPhrase = Format(key: "ControllerImpactSections" + sectionCategory, locale: locale, controlledSections);
+        return Format(key: "ControllerImpactWithSections", locale: locale, settingsPhrase, sectionsPhrase);
     }
 
     private static string ResolvePluralCategory(string locale, int count)

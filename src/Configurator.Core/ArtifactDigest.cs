@@ -32,7 +32,14 @@ public readonly record struct ArtifactDigest
                     || character is >= 'A' and <= 'F')))
             return false;
 
-        digest = new ArtifactDigest(value.ToLowerInvariant());
+        string canonical = value.Any(static character => character is >= 'A' and <= 'F')
+            ? string.Create(Sha256HexLength, value, static (destination, source) =>
+            {
+                for (int index = 0; index < destination.Length; index++)
+                    destination[index] = char.ToLowerInvariant(source[index]);
+            })
+            : value;
+        digest = new ArtifactDigest(canonical);
         return true;
     }
 

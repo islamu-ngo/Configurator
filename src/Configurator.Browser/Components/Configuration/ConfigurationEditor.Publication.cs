@@ -32,7 +32,7 @@ public partial class ConfigurationEditor
         long inputRevision = form.InputRevision;
         long generation = _generation + 1;
         await InvalidateOutputAsync();
-        if (!IsCurrentPreparation(form, generation, inputRevision, privacy)) return;
+        if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy)) return;
         _activeWorkflowStage = WorkspaceStage.Files;
         AnswerSnapshot answers;
         try { answers = form.Snapshot(); }
@@ -67,10 +67,10 @@ public partial class ConfigurationEditor
             async ValueTask YieldPreparationAsync(CancellationToken token)
             {
                 token.ThrowIfCancellationRequested();
-                if (!IsCurrentPreparation(form, generation, inputRevision, privacy))
+                if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy))
                     throw new OperationCanceledException(token);
                 await YieldComparisonAsync(token);
-                if (!IsCurrentPreparation(form, generation, inputRevision, privacy))
+                if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy))
                     throw new OperationCanceledException(token);
             }
 
@@ -79,7 +79,7 @@ public partial class ConfigurationEditor
                     Definition.Preparation, answers, YieldPreparationAsync, cancellationToken)
                 : await DefinitionPreparationSession.PrepareActiveAsync(
                     Definition.Preparation, answers, YieldPreparationAsync, cancellationToken);
-            if (!IsCurrentPreparation(form, generation, inputRevision, privacy)) return;
+            if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy)) return;
 
             _validation = prepared.Validation;
             IReadOnlyList<DefinitionArtifact> artifacts;
@@ -108,7 +108,7 @@ public partial class ConfigurationEditor
                 }
                 artifacts = prepared.Artifacts;
             }
-            if (!IsCurrentPreparation(form, generation, inputRevision, privacy)) return;
+            if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy)) return;
             foreach (DefinitionArtifact artifact in artifacts)
             {
                 using DefinitionPreparedAdoption operation = DefinitionPresentationOperation.Adopt(
@@ -120,7 +120,7 @@ public partial class ConfigurationEditor
                 {
                     workspace.Activate();
                     await workspace.ExecuteAsync(Guid.NewGuid());
-                    if (!IsCurrentPreparation(form, generation, inputRevision, privacy)) return;
+                    if (!IsCurrentPreparation(form, generation: generation, inputRevision: inputRevision, privacy)) return;
                     if (workspace.Result is not DefinitionPreparationMetadata { Succeeded: true } metadata)
                     {
                         if (workspace.Result is DefinitionPreparationMetadata failure) _diagnostics.AddRange(failure.DiagnosticCodes);
@@ -160,7 +160,7 @@ public partial class ConfigurationEditor
 
     private bool IsCurrentPreparation(DefinitionFormModel form, long generation, long inputRevision,
         DefinitionSessionPrivacy privacy) =>
-        !_disposed && _ready && generation == _generation && ReferenceEquals(form, _form)
+        !_disposed && _ready && generation == _generation && ReferenceEquals(objA: form, objB: _form)
         && form.InputRevision == inputRevision && form.SessionPrivacy == privacy;
     private async Task ExportAllAsync(bool archive)
     {

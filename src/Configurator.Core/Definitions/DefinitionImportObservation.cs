@@ -1,8 +1,10 @@
 namespace Configurator.Core.Definitions;
 
-using System.Text.Json;
-using Configurator.Core.Composition;
-
-internal sealed record DefinitionImportObservation(DefinitionImportObservationState State,
-    bool CompleteSubtree, bool CompleteContainer, DefinitionImportSourceLocation? Source,
-    IReadOnlyList<string>? MapEntries = null);
+internal sealed record DefinitionImportObservation
+{
+    internal required DefinitionImportObservationState State { get; init; }
+    internal required bool CompleteSubtree { get; init; }
+    internal required bool CompleteContainer { get; init; }
+    internal required DefinitionImportSourceLocation? Source { get; init; }
+    internal IReadOnlyList<string>? MapEntries { get; init; }
+}

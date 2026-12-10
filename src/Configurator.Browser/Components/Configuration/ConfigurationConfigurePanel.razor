@@ -19,7 +19,7 @@
     var actionMount = MountCancellation;
     var (states, sections) = ResolveVisibleSectionsWithStates(Form, Sections);
     string? outputField = Form.Definition.Presentation?.OutputSelector is { } selector
-        ? DefinitionProfile.FieldId(selector.Location.Segments[0]) : null;
+        ? DefinitionProfile.FieldId(selector.Location.Segments[0]).ToString() : null;
     string? selected = sections.Any(section => section.Id == SelectedSection)
         ? SelectedSection
         : sections.FirstOrDefault(section => section.Fields.Any(fieldId => fieldId != outputField && states[fieldId].IsActive
@@ -360,7 +360,7 @@
         DefinitionFormProjection projection = form.Projection;
         IReadOnlyDictionary<string, FieldState> states = projection.FieldStatesById;
         string? outputField = form.Definition.Presentation?.OutputSelector is { } selector
-            ? DefinitionProfile.FieldId(selector.Location.Segments[0])
+            ? DefinitionProfile.FieldId(selector.Location.Segments[0]).ToString()
             : null;
 
         DefinitionFormSection[] visible = sections.Where(section =>

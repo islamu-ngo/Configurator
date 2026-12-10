@@ -14,7 +14,7 @@ internal static class CliMachineOutput
         if (CliCommandRegistry.IsSingleOperationRootFamily(family) && command.Operation != family) family = "cli";
         string operation = family == "cli" && command.Operation == "version"
             ? "version"
-            : CliCommandRegistry.TryResolve(family, command.Operation, out _) ? command.Operation : "help";
+            : CliCommandRegistry.TryResolve(family: family, operation: command.Operation, out _) ? command.Operation : "help";
         CliMachineDiagnostic[] diagnostics = result.Diagnostics.Select(Sanitize).ToArray();
         string digest = DetailDigest(command, result, diagnostics);
         CliMachineDetail? detail = HasDetailFailure(result) ? null : Detail(command, result, diagnostics, digest);
@@ -29,7 +29,7 @@ internal static class CliMachineOutput
         }
         string category = CliResults.Lower(result.Exit);
         var envelope = new CliMachineEnvelope(CliCommandSchemaMetadata.EnvelopeVersion,
-            new(family, operation, "machine"), category, category, (int)result.Exit, command.DryRun,
+            new(CommandFamily: family, Operation: operation, Mode: "machine"), status: category, exitCategory: category, (int)result.Exit, command.DryRun,
             inline, family == "secret" ? result.Artifacts.Select(artifact => artifact with { Digest = null }) : result.Artifacts,
             result.Coverage with { DetailDigest = digest }, result.Readiness)
         {
@@ -82,19 +82,19 @@ internal static class CliMachineOutput
         if (command.Detail is null) return result;
         if (command.Detail == "findings" && result.Assessment is null)
             return command.Operation == "compare" && result.Exit != CliExitCode.Success ? result
-                : CliResults.Failure(CliExitCode.Usage, "detail-kind-unavailable", "/detail");
+                : CliResults.Failure(CliExitCode.Usage, code: "detail-kind-unavailable", path: "/detail");
         string digest = DetailDigest(command, result, result.Diagnostics.Select(Sanitize).ToArray());
         if (command.Offset > 0 && command.ExpectedDetailDigest != digest
             || command.ExpectedDetailDigest is not null && command.ExpectedDetailDigest != digest)
-            return CliResults.Failure(CliExitCode.Data, "detail-digest-mismatch", "/detail");
+            return CliResults.Failure(CliExitCode.Data, code: "detail-digest-mismatch", path: "/detail");
         CliMachineDetail detail = Detail(command, result, result.Diagnostics.Select(Sanitize).ToArray(), digest)!;
         if (detail.RetainedCount is < 0 or > 4096 || command.Offset > detail.RetainedCount)
-            return CliResults.Failure(CliExitCode.Data, "detail-offset-invalid", "/detail");
+            return CliResults.Failure(CliExitCode.Data, code: "detail-offset-invalid", path: "/detail");
         // Reserve the same inline budget as Serialize; all legal pages must make progress.
         int inlineBytes = result.Diagnostics.Select(Sanitize).OrderByDescending(IsOperational).Take(16).Sum(DiagnosticBytes);
-        CliMachineDetail fitted = FitDetail(detail, 8192 - Math.Min(4096, inlineBytes));
+        CliMachineDetail fitted = FitDetail(detail, 8192 - Math.Min(val1: 4096, val2: inlineBytes));
         return !fitted.Terminal && fitted.ReturnedCount == 0
-            ? CliResults.Failure(CliExitCode.Data, "detail-item-unencodable", "/detail") : result;
+            ? CliResults.Failure(CliExitCode.Data, code: "detail-item-unencodable", path: "/detail") : result;
     }
 
     private static bool HasDetailFailure(CliCommandResult result) =>
@@ -116,15 +116,15 @@ internal static class CliMachineOutput
         if (command.Detail is null) return null;
         if (command.Detail == "findings")
             return result.Assessment is { } assessment
-                ? new("findings", command.Offset, command.Limit, assessment.RetainedCount, assessment.Total, digest,
+                ? new("findings", Offset: command.Offset, Limit: command.Limit, RetainedCount: assessment.RetainedCount, assessment.Total, digest,
                     [], [], assessment.Findings.Skip(command.Offset).Take(command.Limit).ToArray()) : null;
         if (command.Detail == "diagnostics")
-            return new("diagnostics", command.Offset, command.Limit, diagnostics.Length, diagnostics.Length, digest,
+            return new("diagnostics", Offset: command.Offset, Limit: command.Limit, RetainedCount: diagnostics.Length, diagnostics.Length, digest,
                 diagnostics.Skip(command.Offset).Take(command.Limit).ToArray(), [], []);
-        CliMachineCoverageEntry[] entries = result.Coverage.CoveredKeys.Select(id => new CliMachineCoverageEntry(id, "covered"))
-            .Concat(result.Coverage.MissingKeys.Select(id => new CliMachineCoverageEntry(id, "missing")))
+        CliMachineCoverageEntry[] entries = result.Coverage.CoveredKeys.Select(id => new CliMachineCoverageEntry(Id: id, State: "covered"))
+            .Concat(result.Coverage.MissingKeys.Select(id => new CliMachineCoverageEntry(Id: id, State: "missing")))
             .OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.State, StringComparer.Ordinal).ToArray();
-        return new("coverage", command.Offset, command.Limit, entries.Length, entries.Length, digest,
+        return new("coverage", Offset: command.Offset, Limit: command.Limit, RetainedCount: entries.Length, entries.Length, digest,
             [], entries.Skip(command.Offset).Take(command.Limit).ToArray(), []);
     }
 

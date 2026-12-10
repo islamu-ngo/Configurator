@@ -24,13 +24,13 @@ public sealed class WorkspaceSearchState
 
     public void RequestOpen(object owner, long generation)
     {
-        if (ReferenceEquals(owner, _owner) && generation == Generation)
+        if (ReferenceEquals(objA: owner, objB: _owner) && generation == Generation)
             OpenRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void CompleteNavigation(object owner, long generation)
     {
-        if (ReferenceEquals(owner, _owner) && generation == Generation)
+        if (ReferenceEquals(objA: owner, objB: _owner) && generation == Generation)
         {
             ActiveIndex = -1;
             Navigated?.Invoke(this, EventArgs.Empty);
@@ -67,7 +67,7 @@ public sealed class WorkspaceSearchState
 
     public void Release(object owner, long generation)
     {
-        if (!ReferenceEquals(owner, _owner) || generation != Generation) return;
+        if (!ReferenceEquals(objA: owner, objB: _owner) || generation != Generation) return;
         _owner = null;
         _query = null;
         _search = null;
@@ -126,7 +126,7 @@ public sealed class WorkspaceSearchState
 
     public void Refresh(object owner, long generation)
     {
-        if (ReferenceEquals(owner, _owner) && generation == Generation)
+        if (ReferenceEquals(objA: owner, objB: _owner) && generation == Generation)
             Changed?.Invoke(this, EventArgs.Empty);
     }
 }

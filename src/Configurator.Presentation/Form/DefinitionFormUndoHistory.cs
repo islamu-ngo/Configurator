@@ -35,7 +35,7 @@ public sealed class DefinitionFormUndoHistory
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isSecretOrdinaryOrLiteral)
     {
-        bool touchesSecret = EntryTouchesPrivacy(before, after, definition, fields, secretsOnly: true, isSecretOrdinaryOrLiteral);
+        bool touchesSecret = EntryTouchesPrivacy(before: before, after: after, definition, fields, secretsOnly: true, isSecretOrdinaryOrLiteral);
         foreach (UndoEntry entry in _redo)
             entry.Retire();
         _redo.Clear();
@@ -45,7 +45,7 @@ public sealed class DefinitionFormUndoHistory
             _undo[0].Retire();
             _undo.RemoveAt(0);
         }
-        _undo.Add(new UndoEntry(before, after, label, touchesSecret));
+        _undo.Add(new UndoEntry(before: before, after: after, label, touchesSecret));
     }
 
     internal bool TryPopUndo(out DefinitionAcceptedEditingState? target, out string? label)
@@ -84,13 +84,13 @@ public sealed class DefinitionFormUndoHistory
         PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isSecretOrdinaryOrLiteral) =>
-        PurgePrivacy(_undo, _redo, definition, fields, secretsOnly: true, isSecretOrdinaryOrLiteral);
+        PurgePrivacy(undo: _undo, redo: _redo, definition, fields, secretsOnly: true, isSecretOrdinaryOrLiteral);
 
     internal void PurgeProtected(
         PreparationDefinition definition,
         IReadOnlyList<DefinitionFieldInput> fields,
         Func<IReadOnlyList<string>, bool> isProtectedOrdinaryOrLiteral) =>
-        PurgePrivacy(_undo, _redo, definition, fields, secretsOnly: false, isProtectedOrdinaryOrLiteral);
+        PurgePrivacy(undo: _undo, redo: _redo, definition, fields, secretsOnly: false, isProtectedOrdinaryOrLiteral);
 
     internal void Clear()
     {
@@ -123,11 +123,11 @@ public sealed class DefinitionFormUndoHistory
         {
             UndoEntry entry = stack[index];
             bool entryTouched = entry.TouchesSecret ||
-                EntryTouchesPrivacy(entry.Before, entry.After, definition, fields, secretsOnly, isPrivatePath);
+                EntryTouchesPrivacy(before: entry.Before, after: entry.After, definition, fields, secretsOnly, isPrivatePath);
             ScrubSnapshot(entry.Before, definition, fields, secretsOnly, isPrivatePath);
             ScrubSnapshot(entry.After, definition, fields, secretsOnly, isPrivatePath);
 
-            if (entryTouched || SnapshotsEquivalent(entry.Before, entry.After))
+            if (entryTouched || SnapshotsEquivalent(a: entry.Before, b: entry.After))
             {
                 entry.Retire();
                 stack.RemoveAt(index);
@@ -159,10 +159,10 @@ public sealed class DefinitionFormUndoHistory
                 : DefinitionSecretPolicy.IsProtected(field.Node));
             if (!fieldPrivate) continue;
 
-            if (!FieldStateEquivalent(before.Inputs[index], after.Inputs[index]))
+            if (!FieldStateEquivalent(a: before.Inputs[index], b: after.Inputs[index]))
                 return true;
             string fieldId = field.Id;
-            if (!OmissionsMatch(before.Omitted, after.Omitted, path => path.Segments.Count > 0 && path.Segments[0] == fieldId))
+            if (!OmissionsMatch(a: before.Omitted, b: after.Omitted, path => path.Segments.Count > 0 && path.Segments[0] == fieldId))
                 return true;
         }
 
@@ -172,7 +172,7 @@ public sealed class DefinitionFormUndoHistory
             if (fields.Any(field => field.Definition.Name == name)) continue;
             bool beforeHas = before.Root.TryGetValue(name, out JsonElement bv);
             bool afterHas = after.Root.TryGetValue(name, out JsonElement av);
-            if (beforeHas == afterHas && (!beforeHas || JsonElement.DeepEquals(bv, av))) continue;
+            if (beforeHas == afterHas && (!beforeHas || JsonElement.DeepEquals(element1: bv, element2: av))) continue;
             if (configurationLocked || isPrivatePath([name]) ||
                 (definition.Configuration.Properties.TryGetValue(name, out DefinitionNode? prop) &&
                  (secretsOnly ? ContainsSecretDescendants(prop) : DefinitionSecretPolicy.IsProtected(prop))))
@@ -187,7 +187,7 @@ public sealed class DefinitionFormUndoHistory
             if (!beforePrivate.SequenceEqual(afterPrivate)) return true;
         }
 
-        return !OmissionsMatch(before.Omitted, after.Omitted, path => isPrivatePath(path.Segments));
+        return !OmissionsMatch(a: before.Omitted, b: after.Omitted, path => isPrivatePath(path.Segments));
     }
 
     private static string? SnapshotContainsPrivateData(
@@ -309,10 +309,10 @@ public sealed class DefinitionFormUndoHistory
     {
         if (a.Root.Count != b.Root.Count || !a.Omitted.SetEquals(b.Omitted)) return false;
         foreach ((string key, JsonElement value) in a.Root)
-            if (!b.Root.TryGetValue(key, out JsonElement other) || !JsonElement.DeepEquals(value, other)) return false;
+            if (!b.Root.TryGetValue(key, out JsonElement other) || !JsonElement.DeepEquals(element1: value, element2: other)) return false;
         for (int index = 0; index < a.Inputs.Length; index++)
-            if (!FieldStateEquivalent(a.Inputs[index], b.Inputs[index])) return false;
-        return FieldStateEquivalent(a.RootInput, b.RootInput);
+            if (!FieldStateEquivalent(a: a.Inputs[index], b: b.Inputs[index])) return false;
+        return FieldStateEquivalent(a: a.RootInput, b: b.RootInput);
     }
 
     internal static WorkspaceChangeFacts CompareWorkspace(
@@ -331,7 +331,7 @@ public sealed class DefinitionFormUndoHistory
         {
             baseline.Root.TryGetValue(name, out JsonElement previous);
             current.TryGetValue(name, out JsonElement next);
-            CollectValueChanges(previous, next, DefinitionPath.FromSegments([name]), changed);
+            CollectValueChanges(previous: previous, current: next, DefinitionPath.FromSegments([name]), changed);
         }
         foreach (DefinitionPath path in baseline.Omitted)
             if (!omissions.Contains(path)) changed.Add(path);
@@ -344,9 +344,9 @@ public sealed class DefinitionFormUndoHistory
             if (previous.InputDiagnosticCode != next.InputDiagnosticCode ||
                 (previous.InputDiagnosticCode is not null && previous.Text != next.Text))
                 changed.Add(dataPath([fields[index].Definition.Id]));
-            CollectDraftChanges(previous, next, dataPath, changed);
+            CollectDraftChanges(previous: previous, current: next, dataPath, changed);
         }
-        CollectDraftChanges(baseline.RootInput, rootInput, DefinitionPath.FromSegments, changed);
+        CollectDraftChanges(previous: baseline.RootInput, current: rootInput, DefinitionPath.FromSegments, changed);
 
         var affectedSections = new List<string>();
         if (changed.Count > 0)
@@ -367,13 +367,13 @@ public sealed class DefinitionFormUndoHistory
             if (previous.ValueKind != current.ValueKind) changed.Add(path);
             return;
         }
-        if (JsonElement.DeepEquals(previous, current)) return;
+        if (JsonElement.DeepEquals(element1: previous, element2: current)) return;
         if (previous.ValueKind == JsonValueKind.Object && current.ValueKind == JsonValueKind.Object)
         {
             foreach (JsonProperty property in previous.EnumerateObject())
             {
                 current.TryGetProperty(property.Name, out JsonElement next);
-                CollectValueChanges(property.Value, next, DefinitionPath.FromSegments([.. path.Segments, property.Name]), changed);
+                CollectValueChanges(previous: property.Value, current: next, DefinitionPath.FromSegments([.. path.Segments, property.Name]), changed);
             }
             foreach (JsonProperty property in current.EnumerateObject())
                 if (!previous.TryGetProperty(property.Name, out _))
@@ -384,7 +384,7 @@ public sealed class DefinitionFormUndoHistory
             previous.GetArrayLength() == current.GetArrayLength())
         {
             for (int index = 0; index < previous.GetArrayLength(); index++)
-                CollectValueChanges(previous[index], current[index],
+                CollectValueChanges(previous: previous[index], current: current[index],
                     DefinitionPath.FromSegments([.. path.Segments, index.ToString(System.Globalization.CultureInfo.InvariantCulture)]), changed);
             return;
         }
@@ -394,7 +394,7 @@ public sealed class DefinitionFormUndoHistory
     private static void CollectDraftChanges(DefinitionFieldState previous, DefinitionFieldState current,
         Func<IReadOnlyList<string>, DefinitionPath> literal, HashSet<DefinitionPath> changed)
     {
-        if (DefinitionFieldState.EqualCollections(previous, current)) return;
+        if (DefinitionFieldState.EqualCollections(left: previous, right: current)) return;
         var drafts = new Dictionary<DefinitionPath, (string? Text, bool Invalid)>();
         var nextDrafts = new Dictionary<DefinitionPath, (string? Text, bool Invalid)>();
         AddDrafts(previous, drafts);
@@ -421,9 +421,9 @@ public sealed class DefinitionFormUndoHistory
     {
         foreach (DefinitionPath path in changed)
         {
-            int length = Math.Min(pointer.Segments.Count, path.Segments.Count);
+            int length = Math.Min(val1: pointer.Segments.Count, val2: path.Segments.Count);
             int index = 0;
-            while (index < length && string.Equals(pointer.Segments[index], path.Segments[index], StringComparison.Ordinal))
+            while (index < length && string.Equals(a: pointer.Segments[index], b: path.Segments[index], StringComparison.Ordinal))
                 index++;
             if (index == length) return true;
         }
@@ -434,7 +434,7 @@ public sealed class DefinitionFormUndoHistory
         a.Text == b.Text &&
         a.Origin == b.Origin &&
         a.InputDiagnosticCode == b.InputDiagnosticCode &&
-        DefinitionFieldState.EqualCollections(a, b);
+        DefinitionFieldState.EqualCollections(left: a, right: b);
 
     private sealed class UndoEntry(
         DefinitionAcceptedEditingState before,

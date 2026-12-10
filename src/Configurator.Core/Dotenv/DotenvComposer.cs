@@ -37,7 +37,7 @@ public static class DotenvComposer
             if (entry is null)
             {
                 diagnostics.Add(new EnvironmentDiagnostic(
-                    "dotenv-input-null", "$.inputs", null, "dotenv-composition"));
+                    Code: "dotenv-input-null", Path: "$.inputs", Key: null, Category: "dotenv-composition"));
                 continue;
             }
             if (!groups.TryGetValue(entry.Key, out List<DotenvEntry>? group))
@@ -53,14 +53,14 @@ public static class DotenvComposer
         {
             DotenvEntry first = group[0];
             EnvironmentVariableDefinition? relevantDefinition = relevant.FirstOrDefault(definition =>
-                string.Equals(definition.Key, first.Key, StringComparison.OrdinalIgnoreCase));
+                string.Equals(a: definition.Key, b: first.Key, StringComparison.OrdinalIgnoreCase));
             if (group.Count > 1)
             {
                 string code = group.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() == 1
                     ? "dotenv-input-duplicate-key"
                     : "dotenv-input-key-case-collision";
-                if (relevantDefinition is not null) Add(diagnostics, code, relevantDefinition.Key);
-                else diagnostics.Add(new EnvironmentDiagnostic(code, "$.inputs", null, "dotenv-composition"));
+                if (relevantDefinition is not null) Add(diagnostics, code: code, key: relevantDefinition.Key);
+                else diagnostics.Add(new EnvironmentDiagnostic(Code: code, Path: "$.inputs", Key: null, Category: "dotenv-composition"));
                 continue;
             }
 
@@ -68,12 +68,12 @@ public static class DotenvComposer
             if (known is null)
             {
                 diagnostics.Add(new EnvironmentDiagnostic(
-                    "dotenv-input-key-unknown", "$.inputs", null, "dotenv-composition"));
+                    Code: "dotenv-input-key-unknown", Path: "$.inputs", Key: null, Category: "dotenv-composition"));
                 continue;
             }
             if (!relevantByKey.ContainsKey(first.Key))
             {
-                Add(diagnostics, "dotenv-input-key-irrelevant", first.Key);
+                Add(diagnostics, code: "dotenv-input-key-irrelevant", key: first.Key);
                 continue;
             }
             suppliedByKey.Add(first.Key, first);
@@ -87,9 +87,9 @@ public static class DotenvComposer
             if (isProtected && !includeProtectedValues)
             {
                 if (suppliedEntry is not null)
-                    Add(diagnostics, "dotenv-secret-input-forbidden", definition.Key);
+                    Add(diagnostics, code: "dotenv-secret-input-forbidden", key: definition.Key);
                 if (definition.Requirement == EnvironmentVariableRequirement.Required)
-                    output.Add(Placeholder(definition.Key, true));
+                    output.Add(Placeholder(definition.Key, isSecret: true));
                 continue;
             }
 
@@ -97,19 +97,19 @@ public static class DotenvComposer
             {
                 if (!ValidSuppliedEntry(suppliedEntry, isProtected))
                 {
-                    Add(diagnostics, "dotenv-input-provenance-invalid", definition.Key);
+                    Add(diagnostics, code: "dotenv-input-provenance-invalid", key: definition.Key);
                     if (definition.Requirement == EnvironmentVariableRequirement.Required)
                         output.Add(Placeholder(definition.Key, isProtected));
                     continue;
                 }
                 if (!isProtected && definition.SafeDefault is not null
-                    && string.Equals(suppliedEntry.Value, definition.SafeDefault, StringComparison.Ordinal))
+                    && string.Equals(a: suppliedEntry.Value, b: definition.SafeDefault, StringComparison.Ordinal))
                     continue;
-                var candidate = new DotenvEntry(definition.Key, suppliedEntry.Value, suppliedEntry.Kind,
+                var candidate = new DotenvEntry(key: definition.Key, value: suppliedEntry.Value, suppliedEntry.Kind,
                     isProtected, suppliedEntry.Provenance);
-                if (!DotenvCodec.Render(new DotenvDocument([candidate]), true).Succeeded)
+                if (!DotenvCodec.Render(new DotenvDocument([candidate]), finalNewline: true).Succeeded)
                 {
-                    Add(diagnostics, "dotenv-input-value-invalid", definition.Key);
+                    Add(diagnostics, code: "dotenv-input-value-invalid", key: definition.Key);
                     if (definition.Requirement == EnvironmentVariableRequirement.Required)
                         output.Add(Placeholder(definition.Key, isProtected));
                     continue;
@@ -124,7 +124,7 @@ public static class DotenvComposer
 
         var document = new DotenvDocument(output);
         DotenvReadinessResult readiness = DotenvReadiness.Evaluate(relevant, document);
-        DotenvRenderResult validation = DotenvCodec.Render(document, true);
+        DotenvRenderResult validation = DotenvCodec.Render(document, finalNewline: true);
         diagnostics.AddRange(validation.Diagnostics);
         return new DotenvCompositionResult(document, readiness,
             diagnostics.OrderBy(item => item.Code, StringComparer.Ordinal).ThenBy(item => item.Key, StringComparer.Ordinal));
@@ -145,8 +145,8 @@ public static class DotenvComposer
     }
 
     private static DotenvEntry Placeholder(string key, bool isSecret) =>
-        new(key, null, DotenvEntryKind.EmptyPlaceholder, isSecret, DotenvProvenance.UserInput);
+        new(key: key, value: null, DotenvEntryKind.EmptyPlaceholder, isSecret, DotenvProvenance.UserInput);
 
     private static void Add(List<EnvironmentDiagnostic> diagnostics, string code, string key) =>
-        diagnostics.Add(new EnvironmentDiagnostic(code, "$.inputs", key, "dotenv-composition"));
+        diagnostics.Add(new EnvironmentDiagnostic(Code: code, Path: "$.inputs", Key: key, Category: "dotenv-composition"));
 }

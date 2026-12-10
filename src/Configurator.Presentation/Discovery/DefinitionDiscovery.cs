@@ -130,7 +130,7 @@ public sealed class DefinitionDiscoveryEntry
         _schemaPath = current._schemaPath;
         FieldId = current.FieldId;
         RelativePath = current.RelativePath;
-        Title = localization?.Text(locale, _schemaPath + "/title", current.Title) ?? current.Title;
+        Title = localization?.Text(locale: locale, schemaPath: _schemaPath + "/title", baseText: current.Title) ?? current.Title;
         SectionId = current.SectionId;
         SectionTitle = sectionTitle ?? current.SectionTitle;
         Type = current.Type;
@@ -144,8 +144,8 @@ public sealed class DefinitionDiscoveryEntry
         Origin = current.Origin;
         SearchTerms = current.SearchTerms;
         Tags = current.Tags;
-        Help = localization?.Text(locale, _schemaPath + "/description", current.Help) ?? current.Help;
-        Instructions = localization?.Text(locale, _schemaPath + "/x-configurator/guidance/instructions", current.Instructions) ?? current.Instructions;
+        Help = localization?.Text(locale: locale, schemaPath: _schemaPath + "/description", baseText: current.Help) ?? current.Help;
+        Instructions = localization?.Text(locale: locale, schemaPath: _schemaPath + "/x-configurator/guidance/instructions", baseText: current.Instructions) ?? current.Instructions;
         OutputArtifactIds = current.OutputArtifactIds;
         OutputReach = current.OutputReach;
         BindingKeys = current.BindingKeys;
@@ -154,7 +154,7 @@ public sealed class DefinitionDiscoveryEntry
     }
 
     internal DefinitionDiscoveryEntry WithDisplay(DefinitionLocalization localization, string locale, string sectionTitle, int order) =>
-        new(this, order, localization, locale, sectionTitle);
+        new(this, order, localization, locale: locale, sectionTitle: sectionTitle);
 }
 
 /// <summary>A transient query and copied facet selections. Oversized queries reject rather than truncate.</summary>
@@ -167,10 +167,10 @@ public sealed class DefinitionDiscoverySelection
         ArgumentNullException.ThrowIfNull(query);
         if (!Enum.IsDefined(filter)) throw new ArgumentOutOfRangeException(nameof(filter));
         if (query.Length > 256)
-            throw new ArgumentException("discovery-query-limit", nameof(query));
+            throw new ArgumentException(message: "discovery-query-limit", paramName: nameof(query));
         string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length > 16)
-            throw new ArgumentException("discovery-query-limit", nameof(query));
+            throw new ArgumentException(message: "discovery-query-limit", paramName: nameof(query));
         Query = query.Trim();
         QueryTerms = Array.AsReadOnly(tokens);
         IncludeInactive = includeInactive;
@@ -333,15 +333,15 @@ public static class DefinitionDiscovery
         }
 
         return new DiscoveryZeroMatchSummary(
-            snapshot.Length,
-            activeCount,
-            inactiveCount,
-            queryMatchCount,
-            hiddenInactiveMatchCount,
-            filterOrFacetExcludedCount,
-            hasQuery,
-            hasFilter,
-            hasFacets);
+            TotalEntryCount: snapshot.Length,
+            ActiveEntryCount: activeCount,
+            InactiveEntryCount: inactiveCount,
+            QueryMatchCount: queryMatchCount,
+            HiddenInactiveMatchCount: hiddenInactiveMatchCount,
+            FilterOrFacetExcludedCount: filterOrFacetExcludedCount,
+            HasQuery: hasQuery,
+            HasFilter: hasFilter,
+            HasFacets: hasFacets);
     }
 
     private static IEnumerable<string> Metadata(DefinitionDiscoveryEntry entry) =>
@@ -421,8 +421,8 @@ public static class DefinitionDiscovery
         string query = selection.Query;
         if (query.Length == 0) return new(entry, DefinitionDiscoveryMatchReason.All, 0);
         if (entry.BindingKeys.Contains(query, StringComparer.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.BindingKey, 0);
-        if (string.Equals(entry.FieldId, query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.FieldId, 0);
-        if (string.Equals(entry.Title, query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.Title, 1);
+        if (string.Equals(a: entry.FieldId, b: query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.FieldId, 0);
+        if (string.Equals(a: entry.Title, b: query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.Title, 1);
         if (entry.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase)) return new(entry, DefinitionDiscoveryMatchReason.Title, 2);
         if (selection.QueryTerms.All(token => entry.Title.Contains(token, StringComparison.OrdinalIgnoreCase)))
             return new(entry, DefinitionDiscoveryMatchReason.Title, 3);
@@ -441,12 +441,12 @@ public static class DefinitionDiscovery
         if (comparison != 0) return comparison;
         comparison = left.Entry.SectionOrder.CompareTo(right.Entry.SectionOrder);
         if (comparison != 0) return comparison;
-        comparison = StringComparer.Ordinal.Compare(left.Entry.FieldId, right.Entry.FieldId);
+        comparison = StringComparer.Ordinal.Compare(x: left.Entry.FieldId, y: right.Entry.FieldId);
         if (comparison != 0) return comparison;
         // Compare literal segments, never a dotted rendering that conflates ["a.b"] and ["a", "b"].
-        for (int index = 0; index < Math.Min(left.Entry.RelativePath.Count, right.Entry.RelativePath.Count); index++)
+        for (int index = 0; index < Math.Min(val1: left.Entry.RelativePath.Count, val2: right.Entry.RelativePath.Count); index++)
         {
-            comparison = StringComparer.Ordinal.Compare(left.Entry.RelativePath[index], right.Entry.RelativePath[index]);
+            comparison = StringComparer.Ordinal.Compare(x: left.Entry.RelativePath[index], y: right.Entry.RelativePath[index]);
             if (comparison != 0) return comparison;
         }
         return left.Entry.RelativePath.Count.CompareTo(right.Entry.RelativePath.Count);

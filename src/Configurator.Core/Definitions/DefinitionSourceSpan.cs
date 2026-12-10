@@ -9,10 +9,10 @@ public readonly record struct DefinitionSourceSpan
     public DefinitionSourceSpan(int documentIndex, int startLine, int startColumn, int endLine, int endColumn)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(documentIndex);
-        ArgumentOutOfRangeException.ThrowIfLessThan(startLine, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(startColumn, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(endLine, startLine);
-        ArgumentOutOfRangeException.ThrowIfLessThan(endColumn, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: startLine, other: 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: startColumn, other: 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: endLine, other: startLine);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: endColumn, other: 1);
         if (endLine == startLine && endColumn < startColumn)
             throw new ArgumentOutOfRangeException(nameof(endColumn));
         DocumentIndex = documentIndex;

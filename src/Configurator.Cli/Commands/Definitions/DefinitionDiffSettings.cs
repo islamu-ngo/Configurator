@@ -20,7 +20,7 @@ internal sealed class DefinitionDiffSettings : CliCommandSettings
         ?? (Against == "-" || Source == "-" || Root == "-" ? "stdin-not-supported" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Against = Against,
             Source = Source,

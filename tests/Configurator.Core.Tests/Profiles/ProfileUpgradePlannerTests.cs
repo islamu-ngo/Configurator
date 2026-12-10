@@ -133,6 +133,24 @@ public sealed class ProfileUpgradePlannerTests
     }
 
     [Test]
+    [Arguments("before")]
+    [Arguments("after")]
+    [Arguments("target")]
+    public async Task ComparisonPlanRejectsMissingRequiredInputs(string missing)
+    {
+        Definition definition = Definition("""{"value":{"type":"string","x-configurator":{"sensitivity":"public"}}}""");
+        CompareBaselineSnapshot snapshot = CompareBaselineCodec.Create(definition, Answers("""{"value":"synthetic"}"""),
+            ProfileId, Guid.NewGuid(), "synthetic");
+
+        await Assert.That(() => ProfileUpgradePlanner.Compare(
+            before: missing == "before" ? null! : snapshot,
+            after: missing == "after" ? null! : snapshot,
+            source: null,
+            target: missing == "target" ? null! : definition,
+            environmentContext: "synthetic")).Throws<ArgumentNullException>();
+    }
+
+    [Test]
     public async Task PublicValuesCanStillCompareWhenHistoricalSchemaIsUnavailable()
     {
         Definition source = Definition("""{"value":{"type":"string","x-configurator":{"sensitivity":"public"}}}""");

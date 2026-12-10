@@ -10,8 +10,15 @@ using Configurator.Core.Dotenv;
 /// <summary>Compiles presence-preserving assignments with bounded scalar-alias agreement.</summary>
 internal sealed class DefinitionImportProjection
 {
-    private sealed record Instruction(JsonElement Projection, DefinitionPath? Path, DefinitionNode? Schema,
-        IReadOnlyList<(string Name, Instruction Child)> Children, bool AlwaysEmitted, bool IsAlias);
+    private sealed record Instruction
+    {
+        internal required JsonElement Projection { get; init; }
+        internal required DefinitionPath? Path { get; init; }
+        internal required DefinitionNode? Schema { get; init; }
+        internal required ReadOnlyCollection<(string Name, Instruction Child)> Children { get; init; }
+        internal required bool AlwaysEmitted { get; init; }
+        internal required bool IsAlias { get; init; }
+    }
 
     private sealed class AssignmentScope
     {
@@ -92,7 +99,7 @@ internal sealed class DefinitionImportProjection
                     contextValues.Add(selector, selectorValue);
                 }
             }
-            Instruction? root = await Compile(projection, definition.Configuration, false, assignments, DefinitionPath.Parse(""), true);
+            Instruction? root = await Compile(projection, definition.Configuration, item: false, assignments, DefinitionPath.Parse(""), guardResolved: true);
             if (ambiguous) code = "inverse-ambiguous";
             if (root is null) return (null, code);
             // The existing YAML codec admits object documents, not scalar/sequence documents.
@@ -143,7 +150,7 @@ internal sealed class DefinitionImportProjection
                     // A shared output parent fixes inherited guards; only identical scalar copies may agree as aliases.
                     if (!scalarAlias || !position.Assigned || position.Children.Count != 0 ||
                         !scalarAssignments.TryGetValue(path, out var previous) || previous.Parent != parent ||
-                        (previous.Condition is { } prior ? condition is not { } current || !JsonElement.DeepEquals(prior, current) : condition is not null))
+                        (previous.Condition is { } prior ? condition is not { } current || !JsonElement.DeepEquals(element1: prior, element2: current) : condition is not null))
                     {
                         ambiguous = true;
                         return null;
@@ -199,7 +206,7 @@ internal sealed class DefinitionImportProjection
                 case "repeat":
                     if (schema!.Type != DefinitionNodeType.Sequence || schema.IsNullable) return null;
                     var rowAssignments = new AssignmentScope();
-                    Instruction? row = await Compile(projection.GetProperty("item"), schema.Items!, true, rowAssignments,
+                    Instruction? row = await Compile(projection.GetProperty("item"), schema.Items!, item: true, rowAssignments,
                         DefinitionPath.FromSegments(target.Segments.Append("0")));
                     if (row is null || !row.AlwaysEmitted || !rowAssignments.HasAssignments ||
                         row.Path?.Segments.Count != 0 && (schema.Items!.Type != DefinitionNodeType.Mapping || schema.Items.IsNullable))
@@ -208,7 +215,15 @@ internal sealed class DefinitionImportProjection
                     break;
                 default: return null;
             }
-            return new(projection, path, schema, children.AsReadOnly(), emitted, isAlias);
+            return new()
+            {
+                Projection = projection,
+                Path = path,
+                Schema = schema,
+                Children = children.AsReadOnly(),
+                AlwaysEmitted = emitted,
+                IsAlias = isAlias
+            };
         }
 
         bool Reserve(DefinitionPath path)
@@ -232,7 +247,7 @@ internal sealed class DefinitionImportProjection
             foreach (string _ in path.Segments) await work.InverseAsync();
             if (contextValues.TryGetValue(path, out JsonElement captured))
                 return contextValidation is not null && contextValidation.TryGetEffectiveValue(path, out JsonElement observed)
-                    && JsonElement.DeepEquals(captured, observed);
+                    && JsonElement.DeepEquals(element1: captured, element2: observed);
             DefinitionNode? schema = SourceNode(definition.Configuration, path, out _, out bool publicPath);
             if (schema is null || !publicPath || path.Segments.Count == 0 ||
                 schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence ||
@@ -280,17 +295,23 @@ internal sealed class DefinitionImportProjection
         foreach ((DefinitionPath path, JsonElement value) in _context)
         {
             assignments.Add(path, value);
-            observations.Add(path, new(DefinitionImportObservationState.ContextDerivedValue, true, true, null));
+            observations.Add(path, new()
+            {
+                State = DefinitionImportObservationState.ContextDerivedValue,
+                CompleteSubtree = true,
+                CompleteContainer = true,
+                Source = null
+            });
             await finding(new(DefinitionImportFindingKind.ContextDerivedValue, "context-derived", null, SchemaLocation(definition, path)));
         }
-        await Walk(_root, input, true, [], DefinitionPath.Parse(""), assignments, null);
+        await Walk(_root, input, present: true, [], DefinitionPath.Parse(""), assignments, null);
         Dictionary<string, JsonElement> values;
         if (assignments.Keys.All(path => path.Segments.Count == 1))
             values = assignments.ToDictionary(pair => pair.Key.Segments[0], pair => pair.Value, StringComparer.Ordinal);
         else
         {
             JsonElement recovered = Build(assignments);
-            if (recovered.ValueKind != JsonValueKind.Object) throw new DefinitionException("input-invalid");
+            if (recovered.ValueKind != JsonValueKind.Object) throw new DefinitionException(DefinitionDiagnosticCodes.InputInvalid);
             values = recovered.EnumerateObject().ToDictionary(member => member.Name, member => member.Value, StringComparer.Ordinal);
         }
         AnswerSnapshot snapshot = work.CooperativeYield is { } cooperativeYield
@@ -322,14 +343,19 @@ internal sealed class DefinitionImportProjection
                 {
                     if ((prior.State == DefinitionImportObservationState.ObservedValue) != present ||
                         present && (!target.TryGetValue(instruction.Path!, out JsonElement first) ||
-                            !JsonElement.DeepEquals(first, value) ||
+                            !JsonElement.DeepEquals(element1: first, element2: value) ||
                             !await DefinitionValidator.LocalValueValidAsync(instruction.Schema!, value, work: work)))
                         await finding(new(DefinitionImportFindingKind.StructuralOutputChange, "alias-conflict",
                             origin, SchemaLocation(definition, concrete!)));
                     return;
                 }
-                observations[concrete!] = new(present ? DefinitionImportObservationState.ObservedValue
-                    : DefinitionImportObservationState.ObservedAbsence, true, true, origin);
+                observations[concrete!] = new()
+                {
+                    State = present ? DefinitionImportObservationState.ObservedValue : DefinitionImportObservationState.ObservedAbsence,
+                    CompleteSubtree = true,
+                    CompleteContainer = true,
+                    Source = origin
+                };
                 if (present)
                 {
                     target.Add(instruction.Path!, value);
@@ -341,20 +367,37 @@ internal sealed class DefinitionImportProjection
             {
                 if (!present)
                 {
-                    observations[concrete!] = new(DefinitionImportObservationState.ObservedAbsence, true, true, origin);
+                    observations[concrete!] = new()
+                    {
+                        State = DefinitionImportObservationState.ObservedAbsence,
+                        CompleteSubtree = true,
+                        CompleteContainer = true,
+                        Source = origin
+                    };
                     return;
                 }
                 if (value.ValueKind != JsonValueKind.Array) { await Structural(); return; }
-                observations[concrete!] = new(DefinitionImportObservationState.ObservedValue, false, true, origin);
+                observations[concrete!] = new()
+                {
+                    State = DefinitionImportObservationState.ObservedValue,
+                    CompleteSubtree = false,
+                    CompleteContainer = true,
+                    Source = origin
+                };
                 var rows = new JsonArray();
                 int index = 0;
                 foreach (JsonElement element in value.EnumerateArray())
                 {
                     var rowValues = new Dictionary<DefinitionPath, JsonElement>();
                     DefinitionPath rowPath = DefinitionPath.FromSegments(concrete!.Segments.Append(index.ToString(CultureInfo.InvariantCulture)));
-                    observations[rowPath] = new(DefinitionImportObservationState.ObservedValue, false, false,
-                        new DefinitionImportSourceLocation([.. source, index]));
-                    await Walk(instruction.Children[0].Child, element, true, [.. source, index], rowPath, rowValues, index);
+                    observations[rowPath] = new()
+                    {
+                        State = DefinitionImportObservationState.ObservedValue,
+                        CompleteSubtree = false,
+                        CompleteContainer = false,
+                        Source = new DefinitionImportSourceLocation([.. source, index])
+                    };
+                    await Walk(instruction.Children[0].Child, element, present: true, [.. source, index], rowPath, rowValues, index);
                     rows.Add(JsonNode.Parse(Build(rowValues).GetRawText()));
                     index++;
                 }
@@ -368,7 +411,7 @@ internal sealed class DefinitionImportProjection
                     JsonElement expected = instruction.Projection.GetProperty("value");
                     if (Artifact.Format == DefinitionArtifactFormat.Dotenv && expected.ValueKind != JsonValueKind.String)
                         expected = JsonSerializer.SerializeToElement(expected.GetRawText());
-                    if (!present || !JsonElement.DeepEquals(value, expected)) await Structural();
+                    if (!present || !JsonElement.DeepEquals(element1: value, element2: expected)) await Structural();
                 }
                 else if (!present || value.ValueKind != JsonValueKind.Number ||
                     !value.TryGetInt32(out int ordinal) || ordinal != row) await Structural();
@@ -396,7 +439,7 @@ internal sealed class DefinitionImportProjection
                 return;
             }
             for (int index = 0; index < instruction.Children.Count; index++)
-                await Walk(instruction.Children[index].Child, value[index], true, [.. source, index], scope, target, row);
+                await Walk(instruction.Children[index].Child, value[index], present: true, [.. source, index], scope, target, row);
 
             ValueTask Structural() => finding(new(DefinitionImportFindingKind.StructuralOutputChange, "output-structure",
                 origin, concrete is null ? null : SchemaLocation(definition, concrete)));
@@ -405,8 +448,13 @@ internal sealed class DefinitionImportProjection
         async ValueTask Account(DefinitionNode schema, JsonElement value, DefinitionPath path, int[] source)
         {
             await work.InverseAsync();
-            observations[path] = new(DefinitionImportObservationState.ObservedValue, true, true,
-                new DefinitionImportSourceLocation(source));
+            observations[path] = new()
+            {
+                State = DefinitionImportObservationState.ObservedValue,
+                CompleteSubtree = true,
+                CompleteContainer = true,
+                Source = new DefinitionImportSourceLocation(source)
+            };
             if (schema.Variants.Count > 0)
             {
                 if (DefinitionValidator.SelectVariant(schema, value) is not { } branch) return;

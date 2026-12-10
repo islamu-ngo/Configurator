@@ -20,10 +20,10 @@ internal class DefinitionSourceSettings : CliCommandSettings
     public string? ExpectedDetailDigest { get; set; }
 
     protected override string? ValidateValues() => base.ValidateValues()
-        ?? ValidateDetail(Detail, Offset, Limit, ExpectedDetailDigest);
+        ?? ValidateDetail(Detail, offset: Offset, limit: Limit, ExpectedDetailDigest);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with
+        base.Bind(family: family, operation: operation, invocationMode) with
         {
             Source = Source,
             Root = Root,

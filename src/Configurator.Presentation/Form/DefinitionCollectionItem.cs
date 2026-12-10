@@ -9,7 +9,7 @@ public static class DefinitionCollectionItem
     public static JsonElement CreateObject(DefinitionNode schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
-        if (schema.Type != DefinitionNodeType.Mapping) throw new ArgumentException("field-invalid", nameof(schema));
+        if (schema.Type != DefinitionNodeType.Mapping) throw new ArgumentException(message: "field-invalid", paramName: nameof(schema));
         return JsonSerializer.SerializeToElement(new { });
     }
 }

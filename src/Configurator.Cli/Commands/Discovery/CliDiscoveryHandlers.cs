@@ -52,14 +52,14 @@ internal static class CliDiscoveryHandlers
         }
 
         byte[] reportBytes = JsonSerializer.SerializeToUtf8Bytes(info, CliJsonContext.Default.CliMachineInfo);
-        CliMachineArtifact report = CliResults.Artifact("doctor-report", "application/json", reportBytes,
-            "public", "none", "none");
+        CliMachineArtifact report = CliResults.Artifact(kind: "doctor-report", mediaType: "application/json", reportBytes,
+            sensitivity: "public", pathIntent: "none", writeStatus: "none");
         CliMachineDiagnostic[] diagnostics = protectedWriteAvailable
             ? []
-            : [new CliMachineDiagnostic("protected-writer-unavailable", "", "info")];
+            : [new CliMachineDiagnostic(Code: "protected-writer-unavailable", Path: "", Severity: "info")];
         CliMachineReadiness readiness = protectedWriteAvailable
             ? CliResults.Ready()
-            : new CliMachineReadiness("blocked", [], ["protected-writer-unavailable"]);
+            : new CliMachineReadiness("blocked", missingKeys: [], blockedKeys: ["protected-writer-unavailable"]);
 
         return CliResults.Success([report], readiness: readiness) with
         {
@@ -79,20 +79,20 @@ internal static class CliDiscoveryHandlers
         if (command.Operation == "list")
             return SchemaList();
         if (command.Operation == "export")
-            return await SchemaExportAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(false);
+            return await SchemaExportAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return CliResults.Failure(CliExitCode.Usage, "operation-unknown");
     }
 
     internal static CliMachineInfo BuildInfo(bool protectedWriteAvailable) =>
         new(
-            CliBuildInfo.ApplicationName,
-            CliBuildInfo.Version,
-            DefinitionProfile.Id,
-            ConfiguratorVersion.Current,
-            DefinitionProfile.RuntimeSchemaVersion,
-            AnswerSnapshotCodec.ContractVersion,
-            DefinitionFixtureDocument.ContractVersion,
-            CliCommandSchemaMetadata.EnvelopeVersion,
+            Application: CliBuildInfo.ApplicationName,
+            Version: CliBuildInfo.Version,
+            Profile: DefinitionProfile.Id,
+            AuthoringContractVersion: ConfiguratorVersion.Current,
+            RuntimeSchemaVersion: DefinitionProfile.RuntimeSchemaVersion,
+            AnswerContractVersion: AnswerSnapshotCodec.ContractVersion,
+            FixtureContractVersion: DefinitionFixtureDocument.ContractVersion,
+            CommandEnvelopeVersion: CliCommandSchemaMetadata.EnvelopeVersion,
             protectedWriteAvailable,
             BuildSchemaDescriptors(),
             DefinitionProfile.Capabilities);
@@ -116,13 +116,13 @@ internal static class CliDiscoveryHandlers
         using JsonDocument document = JsonDocument.Parse(canonical);
 
         var machineSchema = new CliMachineSchema(
-            command.SchemaKind,
-            id,
-            digest,
-            DefinitionProfile.Id,
-            ConfiguratorVersion.Current,
-            DefinitionProfile.RuntimeSchemaVersion,
-            AnswerSnapshotCodec.ContractVersion,
+            Kind: command.SchemaKind,
+            Id: id,
+            Digest: digest,
+            Profile: DefinitionProfile.Id,
+            AuthoringContractVersion: ConfiguratorVersion.Current,
+            RuntimeSchemaVersion: DefinitionProfile.RuntimeSchemaVersion,
+            AnswerContractVersion: AnswerSnapshotCodec.ContractVersion,
             DefinitionProfile.Capabilities,
             document.RootElement.Clone());
 
@@ -138,12 +138,12 @@ internal static class CliDiscoveryHandlers
         }
 
         CliMachineArtifact artifact = CliResults.Artifact(
-            "schema-document",
-            "application/schema+json",
+            kind: "schema-document",
+            mediaType: "application/schema+json",
             rawBytes,
-            "public",
-            "output",
-            command.DryRun ? "planned" : "not-attempted") with
+            sensitivity: "public",
+            pathIntent: "output",
+            writeStatus: command.DryRun ? "planned" : "not-attempted") with
         {
             Id = command.SchemaKind + "-schema"
         };
@@ -166,7 +166,7 @@ internal static class CliDiscoveryHandlers
             ArtifactKind.PublicTemplate,
             rawBytes,
             invocation.Io.MaximumBytes,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return ledger.Apply(publication, planned);
     }
 
@@ -179,7 +179,7 @@ internal static class CliDiscoveryHandlers
             (string id, string fileName, byte[] rawBytes) = LoadSchema(kind);
             byte[] canonical = DefinitionProfile.CanonicalizeJson(rawBytes);
             string digest = ArtifactDigest.Compute(canonical).Value;
-            descriptors[index] = new CliMachineSchemaDescriptor(kind, id, fileName, digest);
+            descriptors[index] = new CliMachineSchemaDescriptor(Kind: kind, Id: id, FileName: fileName, Digest: digest);
         }
         return Array.AsReadOnly(descriptors);
     }

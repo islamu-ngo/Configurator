@@ -16,7 +16,7 @@ public sealed class OperationGenerationAllocator : IOperationGenerationAllocator
             }
 
             long next = current + 1;
-            if (Interlocked.CompareExchange(ref _current, next, current) == current)
+            if (Interlocked.CompareExchange(ref _current, value: next, comparand: current) == current)
             {
                 generation = new OperationGeneration(next);
                 return true;

@@ -78,7 +78,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
         DockPanelState clampedState = existing.State with
         {
-            Width = Math.Clamp(existing.State.Width, descriptor.MinWidth, descriptor.MaxWidth),
+            Width = Math.Clamp(value: existing.State.Width, min: descriptor.MinWidth, max: descriptor.MaxWidth),
             Order = descriptor.Order
         };
         _entries[descriptor.Id] = new DockPanelEntry(descriptor, content, clampedState);
@@ -220,9 +220,9 @@ public sealed class DockLayoutState : IDockPanelRegistry
                 {
                     slots.Add(new DockSideAllocationSlot(
                         [entry.Descriptor.Id],
-                        entry.State.Width,
-                        entry.Descriptor.ResponsivePriority,
-                        entry.State.Order));
+                        Width: entry.State.Width,
+                        Priority: entry.Descriptor.ResponsivePriority,
+                        TieOrder: entry.State.Order));
                 }
 
                 continue;
@@ -231,9 +231,9 @@ public sealed class DockLayoutState : IDockPanelRegistry
             DockPanelEntry active = groupEntries.FirstOrDefault(entry => entry.State.IsActive) ?? groupEntries[0];
             slots.Add(new DockSideAllocationSlot(
                 groupEntries.Select(entry => entry.Descriptor.Id).ToArray(),
-                active.State.Width,
-                groupEntries.Max(entry => entry.Descriptor.ResponsivePriority),
-                active.State.Order));
+                Width: active.State.Width,
+                Priority: groupEntries.Max(entry => entry.Descriptor.ResponsivePriority),
+                TieOrder: active.State.Order));
         }
 
         int remainingContentWidth = _viewportWidth;
@@ -267,7 +267,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
         {
             foreach (DockPanelEntry entry in _entries.Values)
             {
-                if (IsActivationGroupEntry(entry, activeEntry))
+                if (IsActivationGroupEntry(entry: entry, activeEntry: activeEntry))
                     _userActivatedInOverlay.Remove(entry.Descriptor.Id);
             }
 
@@ -282,7 +282,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
         foreach (DockPanelEntry entry in _entries.Values.ToArray())
         {
-            if (!IsActivationGroupEntry(entry, activeEntry))
+            if (!IsActivationGroupEntry(entry: entry, activeEntry: activeEntry))
                 continue;
 
             bool shouldItemBeOpen = entry.Descriptor.Id == id || entry.State.IsOpen;
@@ -320,16 +320,16 @@ public sealed class DockLayoutState : IDockPanelRegistry
         {
             foreach (DockPanelEntry entry in _entries.Values)
             {
-                if (IsSameSideGroup(entry, target) || IsActivationGroupEntry(entry, target))
+                if (IsSameSideGroup(entry: entry, target: target) || IsActivationGroupEntry(entry: entry, activeEntry: target))
                     _userActivatedInOverlay.Remove(entry.Descriptor.Id);
             }
         }
 
         foreach (DockPanelEntry entry in _entries.Values.ToArray())
         {
-            if (!IsSameSideGroup(entry, target))
+            if (!IsSameSideGroup(entry: entry, target: target))
             {
-                if (IsActivationGroupEntry(entry, target) && entry.State.IsActive)
+                if (IsActivationGroupEntry(entry: entry, activeEntry: target) && entry.State.IsActive)
                 {
                     SetEntryState(entry.Descriptor.Id, entry.State with { IsActive = false });
                     changed = true;
@@ -371,17 +371,17 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
     public void UpdateViewport(int viewportWidth, bool isMobile, DockScope scope, int minimumContentWidth)
     {
-        int normalizedMinimum = Math.Max(0, minimumContentWidth);
+        int normalizedMinimum = Math.Max(val1: 0, val2: minimumContentWidth);
         bool projectionChanged = !_minimumContentWidths.TryGetValue(scope, out int currentMinimum)
             || currentMinimum != normalizedMinimum;
         _minimumContentWidths[scope] = normalizedMinimum;
-        UpdateViewportCore(viewportWidth, isMobile, projectionChanged);
+        UpdateViewportCore(viewportWidth, isMobile: isMobile, projectionChanged: projectionChanged);
     }
 
     /// <summary>Updates only the minimum content width floor for <paramref name="scope"/> without altering viewport width.</summary>
     public void SetMinimumContentWidth(DockScope scope, int minimumContentWidth)
     {
-        int normalizedMinimum = Math.Max(0, minimumContentWidth);
+        int normalizedMinimum = Math.Max(val1: 0, val2: minimumContentWidth);
         if (_minimumContentWidths.TryGetValue(scope, out int currentMinimum) && currentMinimum == normalizedMinimum)
             return;
 
@@ -392,7 +392,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
     private void UpdateViewportCore(int viewportWidth, bool isMobile, bool projectionChanged)
     {
-        int normalizedWidth = Math.Max(0, viewportWidth);
+        int normalizedWidth = Math.Max(val1: 0, val2: viewportWidth);
         bool effectiveMobile = isMobile || (normalizedWidth > 0 && normalizedWidth <= MobileOverlayBreakpointPx);
         bool viewportChanged = projectionChanged
             || _viewportWidth != normalizedWidth
@@ -475,7 +475,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
         if (!entry.Descriptor.IsResizable)
             throw new InvalidOperationException($"Dock panel '{id}' cannot be resized.");
 
-        int clampedWidth = Math.Clamp(width, entry.Descriptor.MinWidth, entry.Descriptor.MaxWidth);
+        int clampedWidth = Math.Clamp(value: width, min: entry.Descriptor.MinWidth, max: entry.Descriptor.MaxWidth);
         UpdateState(id, state => state with { Width = clampedWidth });
     }
 
@@ -487,7 +487,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
         foreach (DockPanelEntry entry in _entries.Values.ToArray())
         {
-            if (!IsActivationGroupEntry(entry, activeEntry))
+            if (!IsActivationGroupEntry(entry: entry, activeEntry: activeEntry))
                 continue;
 
             bool shouldBeActive = entry.Descriptor.Id == id;
@@ -542,7 +542,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentException.ThrowIfNullOrWhiteSpace(layoutKey);
 
-        if (!string.Equals(snapshot.LayoutKey, layoutKey, StringComparison.Ordinal))
+        if (!string.Equals(a: snapshot.LayoutKey, b: layoutKey, StringComparison.Ordinal))
             return;
 
         bool restoredAny = false;
@@ -559,7 +559,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
             DockPanelState currentState = nextStates[panelState.Id];
             int width = entry.Descriptor.IsResizable
-                ? Math.Clamp(panelState.Width, entry.Descriptor.MinWidth, entry.Descriptor.MaxWidth)
+                ? Math.Clamp(value: panelState.Width, min: entry.Descriptor.MinWidth, max: entry.Descriptor.MaxWidth)
                 : currentState.Width;
             bool isOpen = panelState.IsOpen || (!entry.Descriptor.CanClose && currentState.IsOpen);
 
@@ -639,7 +639,7 @@ public sealed class DockLayoutState : IDockPanelRegistry
 
     private ActivationGroupKey GetActivationGroupKey(DockPanelEntry entry) =>
         _isMobileViewport
-            ? new ActivationGroupKey(entry.Descriptor.Scope, Side: null)
+            ? new ActivationGroupKey(entry.Descriptor.Scope, null)
             : new ActivationGroupKey(entry.Descriptor.Scope, entry.Descriptor.Side);
 
     private DockPanelEntry RequireEntry(DockPanelId id) =>
@@ -673,8 +673,8 @@ public sealed class DockLayoutState : IDockPanelRegistry
             descriptor.Id,
             IsOpen: false,
             descriptor.DefaultMode,
-            descriptor.DefaultWidth,
-            descriptor.Order,
+            Width: descriptor.DefaultWidth,
+            Order: descriptor.Order,
             IsActive: false);
 
     private void NotifyChanged(DockLayoutChangeReason reason)

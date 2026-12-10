@@ -13,7 +13,7 @@ public sealed class DefinitionExpressionBudget
     internal void Charge(int bytes)
     {
         if (--_steps < 0 || bytes > 8192 || (_bytes -= bytes) < 0)
-            throw new DefinitionException("expression-limit");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionLimit);
     }
 }
 
@@ -40,9 +40,9 @@ public sealed class DefinitionStringExpression
         return Visit(value, 1);
         DefinitionStringExpression Visit(JsonElement node, int depth)
         {
-            if (++nodes > 32 || depth > 8) throw new DefinitionException("expression-limit");
+            if (++nodes > 32 || depth > 8) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionLimit);
             if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty("op", out var tag)
-                || tag.ValueKind != JsonValueKind.String) throw new DefinitionException("expression-shape");
+                || tag.ValueKind != JsonValueKind.String) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
             Kind kind = tag.GetString() switch
             {
                 "literal" => Kind.Literal,
@@ -53,17 +53,17 @@ public sealed class DefinitionStringExpression
                 "slug" => Kind.Slug,
                 "url-host" => Kind.Host,
                 "url-origin" => Kind.Origin,
-                _ => throw new DefinitionException("expression-operation")
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionOperation)
             };
             string key = kind switch { Kind.Literal => "value", Kind.Ref => "reference", _ => "operands" };
             if (node.EnumerateObject().Count() != 2 || !node.TryGetProperty(key, out var arg))
-                throw new DefinitionException("expression-shape");
+                throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
             if (kind == Kind.Ref)
             {
                 if (arg.ValueKind != JsonValueKind.Object || arg.EnumerateObject().Count() != 2
                     || !arg.TryGetProperty("scope", out var scope) || !scope.ValueEquals("root")
                     || !arg.TryGetProperty("path", out var pointer) || pointer.ValueKind != JsonValueKind.String)
-                    throw new DefinitionException("expression-reference");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
                 return new(kind, [], DefinitionPath.Parse(pointer.GetString()!), default);
             }
             if (kind == Kind.Literal)
@@ -72,23 +72,23 @@ public sealed class DefinitionStringExpression
                 return new(kind, [], null, arg.Clone());
             }
             if (arg.ValueKind != JsonValueKind.Array || arg.GetArrayLength() is < 1 or > 16
-                || kind != Kind.Concat && arg.GetArrayLength() != 1) throw new DefinitionException("expression-arity");
+                || kind != Kind.Concat && arg.GetArrayLength() != 1) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionArity);
             return new(kind, arg.EnumerateArray().Select(child => Visit(child, depth + 1)).ToArray(), null, default);
         }
     }
 
     internal void Bind(DefinitionNode root)
     {
-        if (Type(this) != DefinitionNodeType.Text) throw new DefinitionException("expression-type");
+        if (Type(this) != DefinitionNodeType.Text) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
         DefinitionNodeType Type(DefinitionStringExpression expression)
         {
             if (expression._kind == Kind.Ref)
             {
                 DefinitionNode node = root;
                 foreach (string segment in expression._path!.Segments)
-                    if (!node.Properties.TryGetValue(segment, out node!)) throw new DefinitionException("expression-reference");
+                    if (!node.Properties.TryGetValue(segment, out node!)) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
                 if (node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence || node.IsNullable)
-                    throw new DefinitionException("expression-type");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
                 return node.Type;
             }
             if (expression._kind == Kind.Literal)
@@ -100,7 +100,7 @@ public sealed class DefinitionStringExpression
                 };
             foreach (var child in expression._children)
                 if (Type(child) != DefinitionNodeType.Text && expression._kind != Kind.Concat)
-                    throw new DefinitionException("expression-type");
+                    throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
             return DefinitionNodeType.Text;
         }
     }
@@ -124,7 +124,7 @@ public sealed class DefinitionStringExpression
                     {
                         string part = Visit(child);
                         count += Encoding.UTF8.GetByteCount(part);
-                        if (count > 8192) throw new DefinitionException("expression-limit");
+                        if (count > 8192) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionLimit);
                         joined.Append(part);
                     }
                     result = joined.ToString();
@@ -137,7 +137,7 @@ public sealed class DefinitionStringExpression
                         Kind.Upper => operand.ToUpperInvariant(),
                         Kind.Slug => Slug(operand),
                         Kind.Host or Kind.Origin => Url(operand, e._kind == Kind.Host),
-                        _ => throw new DefinitionException("expression-operation")
+                        _ => throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionOperation)
                     };
                     break;
             }
@@ -153,9 +153,9 @@ public sealed class DefinitionStringExpression
             JsonValueKind.True => "true",
             JsonValueKind.False => "false",
             JsonValueKind.Number when value.TryGetDecimal(out decimal d) => d.ToString("G29", CultureInfo.InvariantCulture),
-            _ => throw new DefinitionException("expression-type")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType)
         };
-        if (result.Length > 8192 || Encoding.UTF8.GetByteCount(result) > 8192) throw new DefinitionException("expression-limit");
+        if (result.Length > 8192 || Encoding.UTF8.GetByteCount(result) > 8192) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionLimit);
         return result;
     }
     private static string Slug(string text)
@@ -170,18 +170,18 @@ public sealed class DefinitionStringExpression
                 gap = false;
             }
             else gap = result.Length != 0;
-        return result.Length != 0 ? result.ToString() : throw new DefinitionException("expression-invalid");
+        return result.Length != 0 ? result.ToString() : throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionInvalid);
     }
     private static string Url(string text, bool host)
     {
         int split = text.IndexOf("://", StringComparison.Ordinal);
-        if (split <= 0 || text.Any(char.IsWhiteSpace) || text.Contains('\\')
+        if (split <= 0 || text.Any(char.IsWhiteSpace) || text.Contains('\\', StringComparison.Ordinal)
             || !Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.IsFile || uri.Host.Length == 0
             || !uri.IsWellFormedOriginalString() || uri.UserInfo.Length != 0)
-            throw new DefinitionException("expression-invalid");
+            throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionInvalid);
         ReadOnlySpan<char> authority = text.AsSpan(split + 3);
-        int end = authority.IndexOfAny('/', '?', '#');
-        if ((end < 0 ? authority : authority[..end]).Contains('@')) throw new DefinitionException("expression-invalid");
+        int end = authority.IndexOfAny(value0: '/', value1: '?', value2: '#');
+        if ((end < 0 ? authority : authority[..end]).Contains('@')) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionInvalid);
         return host ? uri.Host : uri.GetLeftPart(UriPartial.Authority);
     }
     public override string ToString() => nameof(DefinitionStringExpression);

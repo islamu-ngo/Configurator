@@ -27,7 +27,7 @@ internal static class CliLocalPreparation
         using (var buffer = await CliIoOperations.ReadAsync(invocation, path, token))
             outcome = slot.Open(buffer.Bytes, dialect, DefinitionSessionPrivacy.NativeComplete, Supported, token);
         if (outcome is EnvSchemaWorkspaceOutcome.Refused refused)
-            return CliResults.Failure(CliExitCode.Data, refused.DiagnosticCodes.Count == 0 ? "local-source-invalid" : refused.DiagnosticCodes[0], "/source");
+            return CliResults.Failure(CliExitCode.Data, code: refused.DiagnosticCodes.Count == 0 ? "local-source-invalid" : refused.DiagnosticCodes[0], path: "/source");
         LocalEnvWorkspace workspace = ((EnvSchemaWorkspaceOutcome.Opened)outcome).Workspace;
         var form = workspace.Form;
         var origin = new CliLocalOrigin(workspace.Origin.Profile, command.EnvironmentDialect!, workspace.Origin.Losses,
@@ -38,8 +38,8 @@ internal static class CliLocalPreparation
         if (command.Operation == "answer-schema")
         {
             byte[] schema = Encoding.UTF8.GetBytes(DefinitionAnswerSchemaGenerator.GenerateLocal(form.Definition));
-            var result = CliResults.Success([new("answer-schema", "application/schema+json", null, "public",
-                CliResults.EmptyCoverage(), CliResults.Ready(), "output", command.DryRun ? "planned" : "not-attempted")]) with
+            var result = CliResults.Success([new(Kind: "answer-schema", MediaType: "application/schema+json", Digest: null, Sensitivity: "public",
+                CliResults.EmptyCoverage(), CliResults.Ready(), PathIntent: "output", WriteStatus: command.DryRun ? "planned" : "not-attempted")]) with
             { LocalOrigin = origin };
             if (command.DryRun) return result;
             ledger.Plan(invocation, command, result);
@@ -63,14 +63,14 @@ internal static class CliLocalPreparation
             { Preparation = "incomplete" };
         }
         var validation = form.Validate();
-        var coverage = new CliMachineCoverage(validation.Fields.Where(f => f.IsActive && f.IsProvided && !f.HasError).Select(f => f.Id),
-            validation.Fields.Where(f => f.IsRequired && !f.IsProvided).Select(f => f.Id));
+        var coverage = new CliMachineCoverage(coveredKeys: validation.Fields.Where(f => f.IsActive && f.IsProvided && !f.HasError).Select(f => f.Id),
+            missingKeys: validation.Fields.Where(f => f.IsRequired && !f.IsProvided).Select(f => f.Id));
         bool write = command.Operation is "create" or "bundle-create";
         var planned = CliResults.Success(receipt.ArtifactIds.Select(id => new CliMachineArtifact(
-            "definition-artifact", "text/plain", null, "restricted",
-            coverage, CliResults.Ready(), write ? "output" : "input", write ? command.DryRun ? "planned" : "not-attempted" : "none")
+            Kind: "definition-artifact", MediaType: "text/plain", Digest: null, Sensitivity: "restricted",
+            coverage, CliResults.Ready(), PathIntent: write ? "output" : "input", WriteStatus: write ? command.DryRun ? "planned" : "not-attempted" : "none")
         { Id = id, Completeness = receipt.IsDraft ? "deferred" : "complete" }).ToArray(),
-            coverage, new("incomplete", receipt.IsDraft ? ["secret-deferred", "host-validation-required"] : ["host-validation-required"], []))
+            coverage, new("incomplete", missingKeys: receipt.IsDraft ? ["secret-deferred", "host-validation-required"] : ["host-validation-required"], blockedKeys: []))
             with
         { LocalOrigin = origin, Preparation = receipt.IsDraft ? "incomplete" : "ready" };
         if (!write || command.DryRun) return planned;

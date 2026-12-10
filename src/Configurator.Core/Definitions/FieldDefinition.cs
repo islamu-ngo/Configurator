@@ -15,7 +15,7 @@ public sealed class FieldDefinition
     {
         Node = node;
         Name = name;
-        Id = DefinitionProfile.FieldId(name);
+        Id = DefinitionProfile.FieldId(name).ToString();
         Type = node.JsonType;
         string? explicitTitle = Text("title");
         HasExplicitTitle = explicitTitle is not null;
@@ -26,7 +26,7 @@ public sealed class FieldDefinition
         SuggestedValue = ExtensionValue("suggestedValue");
         Choices = Array.AsReadOnly(Data.TryGetProperty("enum", out var choices)
             ? choices.EnumerateArray().Select(item => item.Clone()).ToArray() : []);
-        FieldSensitivity own = (FieldSensitivity)Math.Max((int)inherited, (int)SensitivityOf(node));
+        FieldSensitivity own = DefinitionSensitivityPolicy.MostRestrictive(left: inherited, right: SensitivityOf(node));
         Sensitivity = EffectiveSensitivity(node, inherited);
         Disclosure = ExtensionValue("detail")?.GetString() switch
         {
@@ -40,7 +40,7 @@ public sealed class FieldDefinition
             .SelectMany(DefinitionValidator.References).Distinct(StringComparer.Ordinal).ToArray());
         Properties = Array.AsReadOnly(node.OrderedPropertyNames.Select(property => new FieldDefinition(property,
             node.Properties[property], node.Required.Contains(property, StringComparer.Ordinal), own)).ToArray());
-        Items = node.Items is { } itemSchema ? new FieldDefinition("item", itemSchema, false, own) : null;
+        Items = node.Items is { } itemSchema ? new FieldDefinition("item", itemSchema, @required: false, own) : null;
         UniqueBy = DefinitionUniqueKey.Of(node);
         Guidance = ExtensionValue("guidance") is { } guidance ? new DefinitionFieldGuidance(guidance) : null;
     }
@@ -106,13 +106,6 @@ public sealed class FieldDefinition
     public static FieldSensitivity SensitivityOf(DefinitionNode node) => DefinitionSensitivityPolicy.SensitivityOf(node);
 
     internal static FieldSensitivity EffectiveSensitivity(DefinitionNode node,
-        FieldSensitivity inherited = FieldSensitivity.Public)
-    {
-        var sensitivity = (FieldSensitivity)Math.Max((int)inherited, (int)SensitivityOf(node));
-        foreach (DefinitionNode child in node.Properties.Values.Concat(node.Variants)
-            .Concat(node.Items is null ? [] : new[] { node.Items })
-            .Concat(node.AdditionalProperties is null ? [] : new[] { node.AdditionalProperties }))
-            sensitivity = (FieldSensitivity)Math.Max((int)sensitivity, (int)EffectiveSensitivity(child));
-        return sensitivity;
-    }
+        FieldSensitivity inherited = FieldSensitivity.Public) =>
+        DefinitionSensitivityPolicy.MostRestrictive(left: inherited, right: DefinitionSensitivityPolicy.SubtreeSensitivity(node));
 }

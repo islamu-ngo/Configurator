@@ -27,7 +27,7 @@ public sealed class DefinitionArtifact : IDisposable
             DefinitionArtifactFormat.Yaml => "application/yaml",
             DefinitionArtifactFormat.Markdown => "text/markdown",
             DefinitionArtifactFormat.Dotenv => "text/plain",
-            _ => throw new DefinitionException("format-invalid")
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.FormatInvalid)
         };
     }
     /// <summary>Returns a caller-owned copy. Disposal clears the artifact's retained buffer, not copies already returned.</summary>
@@ -53,7 +53,7 @@ public sealed class DefinitionArtifact : IDisposable
         GC.SuppressFinalize(this);
     }
     public ArtifactDigest Digest { get; }
-    public bool IsFromSamePreparation(DefinitionArtifact other) => other is not null && ReferenceEquals(_batch, other._batch);
+    public bool IsFromSamePreparation(DefinitionArtifact other) => other is not null && ReferenceEquals(objA: _batch, objB: other._batch);
     public long InputRevision { get; }
     public string ArtifactId { get; }
     public string FileName { get; }

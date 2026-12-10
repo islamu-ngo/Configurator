@@ -38,7 +38,7 @@ public static class EnvSchemaLocalPreparation
         var origin = new EnvSchemaLocalOrigin(dialect,
             [.. parsed.Transformations.GroupBy(t => (t.Classification, t.Code))
                 .OrderBy(g => g.Key.Classification, StringComparer.Ordinal).ThenBy(g => g.Key.Code, StringComparer.Ordinal)
-                .Select(g => new EnvSchemaLoss(g.Key.Classification, g.Key.Code, g.Count()))],
+                .Select(g => new EnvSchemaLoss(Classification: g.Key.Classification, Code: g.Key.Code, g.Count()))],
             parsed.Candidate?.Fields.Count(f => f.RequiresManualInput) ?? 0);
         if (parsed.Candidate is not { } candidate)
             return new(null, origin, [.. parsed.Diagnostics.Select(d => d.Code).Distinct(StringComparer.Ordinal)]);
@@ -56,7 +56,7 @@ public static class EnvSchemaLocalPreparation
                     ["translations"] = new JsonObject { ["ar"] = new JsonObject { ["direction"] = "rtl" } }
                 },
                 ["configuration"] = configuration,
-                ["artifacts"] = DefinitionOutputLowering.Lower(JsonNode.Parse(candidate.Outputs.GetRawText())!.AsObject(), configuration)
+                ["artifacts"] = DefinitionOutputLowering.Lower(outputs: JsonNode.Parse(candidate.Outputs.GetRawText())!.AsObject(), configuration: configuration)
             };
             var admitted = DefinitionCodec.AdmitLoweredJson(JsonSerializer.SerializeToUtf8Bytes(semantics, CoreJsonContext.Default.JsonObject));
             cancellationToken.ThrowIfCancellationRequested();

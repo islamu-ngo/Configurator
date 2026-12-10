@@ -83,7 +83,7 @@ public sealed partial class DefinitionFormModel
     {
         foreach (DefinitionFormSection section in Sections)
         {
-            if (string.Equals(section.Id, sectionId, StringComparison.Ordinal))
+            if (string.Equals(a: section.Id, b: sectionId, StringComparison.Ordinal))
             {
                 found = section;
                 return true;
@@ -150,15 +150,15 @@ public sealed partial class DefinitionFormModel
             if (diagnostic.RelativePath.Count > 0)
             {
                 for (int segment = 0; segment < diagnostic.RelativePath.Count; segment++)
-                    hash = HashCode.Combine(hash, StringComparer.Ordinal.GetHashCode(diagnostic.RelativePath[segment]));
+                    hash = HashCode.Combine(value1: hash, value2: StringComparer.Ordinal.GetHashCode(diagnostic.RelativePath[segment]));
             }
             if (diagnostic.FieldId.Length > 0 && _index!.FieldPositions.TryGetValue(diagnostic.FieldId, out int position))
             {
-                _scratchDiagHashes![position] = HashCode.Combine(_scratchDiagHashes[position], hash);
+                _scratchDiagHashes![position] = HashCode.Combine(value1: _scratchDiagHashes[position], value2: hash);
             }
             else
             {
-                globalDiagHash = HashCode.Combine(globalDiagHash, hash);
+                globalDiagHash = HashCode.Combine(value1: globalDiagHash, value2: hash);
             }
         }
 
@@ -170,14 +170,14 @@ public sealed partial class DefinitionFormModel
                 continue;
             int hash = HashCode.Combine(
                 node.RelativePath.Count,
-                node.IsActive,
-                node.IsRequired,
-                node.IsProvided,
-                node.IsReady,
-                node.IsObligation,
-                node.IsObligationReady,
+                value2: node.IsActive,
+                value3: node.IsRequired,
+                value4: node.IsProvided,
+                value5: node.IsReady,
+                value6: node.IsObligation,
+                value7: node.IsObligationReady,
                 HashCode.Combine(node.IsMissing, node.Sensitivity));
-            _scratchNodeHashes![position] = HashCode.Combine(_scratchNodeHashes[position], hash);
+            _scratchNodeHashes![position] = HashCode.Combine(value1: _scratchNodeHashes[position], value2: hash);
         }
 
         bool fullInvalidate = _epochBaselineValidation is null ||
@@ -187,11 +187,11 @@ public sealed partial class DefinitionFormModel
             _baselinePromotedCount != _view.PromotedPaths.Count ||
             _baselineSessionPrivacy != SessionPrivacy ||
             _baselineDisclosureOverride != DisclosureOverride ||
-            !Equals(_baselineContext, validation.ConfigurationContext) ||
+            !Equals(objA: _baselineContext, objB: validation.ConfigurationContext) ||
             _baselineHasUndecided != validation.HasUndecidedDependencies ||
             _baselineGlobalDiagHash != globalDiagHash ||
-            !Equals(_baselineProfile, Profile) ||
-            !Equals(_baselineBrowserProfile, BrowserProfile);
+            !Equals(objA: _baselineProfile, objB: Profile) ||
+            !Equals(objA: _baselineBrowserProfile, objB: BrowserProfile);
 
         if (!fullInvalidate)
         {
@@ -231,7 +231,7 @@ public sealed partial class DefinitionFormModel
                 if (version != _baselineInputVersions![index] ||
                     _scratchDiagHashes![index] != _baselineDiagHashes![index] ||
                     _scratchNodeHashes![index] != _baselineNodeHashes![index] ||
-                    !FieldStateUnchanged(prevStates[index], currStates[index]))
+                    !FieldStateUnchanged(left: prevStates[index], right: currStates[index]))
                 {
                     _baselineInputVersions[index] = version;
                     _fieldScalarEpochs![index] = nextEpoch;
@@ -259,7 +259,7 @@ public sealed partial class DefinitionFormModel
     }
 
     private static bool FieldStateUnchanged(FieldState left, FieldState right) =>
-        ReferenceEquals(left.Definition, right.Definition) &&
+        ReferenceEquals(objA: left.Definition, objB: right.Definition) &&
         left.IsActive == right.IsActive &&
         left.IsRequired == right.IsRequired &&
         left.IsProvided == right.IsProvided &&

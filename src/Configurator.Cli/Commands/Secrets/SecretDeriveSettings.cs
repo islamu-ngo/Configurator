@@ -17,5 +17,5 @@ internal sealed class SecretDeriveSettings : SecretSettings
         ?? (Input == "-" && SecretInputStdin ? "stdin-conflict" : null);
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
-        base.Bind(family, operation, invocationMode) with { SecretInput = SecretInputStdin ? "-" : SecretInputFile };
+        base.Bind(family: family, operation: operation, invocationMode) with { SecretInput = SecretInputStdin ? "-" : SecretInputFile };
 }

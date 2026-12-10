@@ -84,7 +84,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
     }
 
     public Task<DefinitionSecretOperationResult> GeneratePreviewAsync(CancellationToken cancellationToken = default) =>
-        GeneratePreviewAsync(cooperativeYield: null, cancellationToken);
+        GeneratePreviewAsync(null, cancellationToken);
 
     internal async Task<DefinitionSecretOperationResult> GeneratePreviewAsync(
         Func<CancellationToken, Task>? cooperativeYield,
@@ -99,12 +99,12 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
             {
                 _errorCode = "secret-operation-unavailable";
                 _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(false, "secret-operation-unavailable");
+                return new(Succeeded: false, "secret-operation-unavailable");
             }
             if (_isBusy)
-                return new(false, "secret-busy");
+                return new(Succeeded: false, "secret-busy");
             if (cancellationToken.IsCancellationRequested)
-                return new(false, "secret-cancelled");
+                return new(Succeeded: false, "secret-cancelled");
 
             SecretGenerationAssessment assessment = Bounds.Evaluate(_options);
             _assessment = assessment;
@@ -113,7 +113,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                 RetireCandidateLocked(stale: false);
                 _errorCode = assessment.ErrorCode;
                 _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(false, assessment.ErrorCode ?? "secret-generation-policy-invalid");
+                return new(Succeeded: false, assessment.ErrorCode ?? "secret-generation-policy-invalid");
             }
 
             RetireCandidateLocked(stale: false);
@@ -148,7 +148,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                     _stale = true;
                     _errorCode = "secret-stale";
                     if (!_disposed && !_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(false, "secret-stale");
+                    return new(Succeeded: false, "secret-stale");
                 }
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -156,7 +156,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                     generated = null;
                     _errorCode = "secret-cancelled";
                     _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(false, "secret-cancelled");
+                    return new(Succeeded: false, "secret-cancelled");
                 }
                 if (!generated.Succeeded)
                 {
@@ -165,7 +165,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                     generated = null;
                     _errorCode = code;
                     _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(false, code);
+                    return new(Succeeded: false, code);
                 }
 
                 JsonElement previewValue = JsonSerializer.SerializeToElement(generated.Output!.CopyValue());
@@ -176,7 +176,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                     generated = null;
                     _errorCode = "secret-generated-value-invalid";
                     _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(false, "secret-generated-value-invalid");
+                    return new(Succeeded: false, "secret-generated-value-invalid");
                 }
 
                 _candidate = generated;
@@ -187,7 +187,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                 _stale = false;
                 _errorCode = "secret-preview-ready";
                 _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(true, "secret-preview-ready", _candidate.GeneratedPassword is not null);
+                return new(Succeeded: true, "secret-preview-ready", _candidate.GeneratedPassword is not null);
             }
         }
         catch (OperationCanceledException)
@@ -207,7 +207,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                 _isBusy = false;
                 _errorCode = code;
                 if (!_disposed && !_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(false, code);
+                return new(Succeeded: false, code);
             }
         }
     }
@@ -227,7 +227,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
 
     public Task<DefinitionSecretOperationResult> ApplyAsync(CancellationToken cancellationToken = default)
     {
-        using (_form.BeginMutation(PresentationStrings.Get("UndoActionGenerateSecret", _form.Locale)))
+        using (_form.BeginMutation(PresentationStrings.Get(key: "UndoActionGenerateSecret", locale: _form.Locale)))
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (cancellationToken.IsCancellationRequested)
@@ -235,18 +235,18 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                 RetireCandidateLocked(stale: false);
                 _errorCode = "secret-cancelled";
                 if (!_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(false, "secret-cancelled"));
+                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-cancelled"));
             }
             if (_isBusy)
-                return Task.FromResult(new DefinitionSecretOperationResult(false, "secret-busy"));
+                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-busy"));
             if (_formDisposed || !_form.CanGenerateSecretFromSession(_path))
             {
                 bool staleFromEdit = _stale;
-                RetireCandidateLocked(stale: staleFromEdit);
+                RetireCandidateLocked(staleFromEdit);
                 string code = staleFromEdit ? "secret-stale" : "secret-operation-unavailable";
                 _errorCode = code;
                 if (!_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(false, code));
+                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, code));
             }
             if (_stale || _candidate is null || !_hasCandidate ||
                 _capturedGeneration != _form.CurrentSecretGeneration ||
@@ -256,7 +256,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
                 RetireCandidateLocked(stale: true);
                 _errorCode = "secret-stale";
                 _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(false, "secret-stale"));
+                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-stale"));
             }
 
             SecretGenerationResult? staged = _candidate;
@@ -296,7 +296,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         }
         else if (_hasCandidate || _candidate is not null)
         {
-            RetireCandidateLocked(stale: !formDisposed && _hasCandidate);
+            RetireCandidateLocked(!formDisposed && _hasCandidate);
         }
         if (formDisposed) _formDisposed = true;
         if (!_disposed && (!_formDisposed || consentChanged)) _form.NotifyAfterMutation(RaiseStateChanged);

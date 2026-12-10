@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
@@ -13,7 +12,7 @@ namespace Configurator.Core.Tests.Definitions;
 
 public sealed class PreparationDefinitionAdmissionTests
 {
-    static readonly Func<ReadOnlyMemory<byte>, PreparationDefinition> Local = typeof(DefinitionCodec).GetMethod("AdmitLoweredJson", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate<Func<ReadOnlyMemory<byte>, PreparationDefinition>>();
+    static PreparationDefinition Local(ReadOnlyMemory<byte> bytes) => DefinitionCodec.AdmitLoweredJson(bytes);
     static byte[] Bytes(JsonNode n) => JsonSerializer.SerializeToUtf8Bytes(n);
     static void Ok(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); Console.WriteLine("PASS " + name); }
     static void Reject(string code, Action action) { try { action(); } catch (DefinitionException e) when (e.Code == code) { Console.WriteLine("REJECT " + code); return; } throw new InvalidOperationException("expected " + code); }

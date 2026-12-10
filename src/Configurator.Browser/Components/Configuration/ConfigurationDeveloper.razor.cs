@@ -75,19 +75,19 @@ public partial class ConfigurationDeveloper : ComponentBase
         ? environment.Coverage.Select(item => (item.Key, item.Kind.ToString()))
         : (_session?.Coverage ?? []).Select(item => (item.Path.ToPointer(), item.Editable ? "Editable" : "Protected"));
     private int CoverageCount => Coverage.Count();
-    private int CoveragePages => Math.Max(1, (CoverageCount + PageSize - 1) / PageSize);
+    private int CoveragePages => Math.Max(val1: 1, val2: (CoverageCount + PageSize - 1) / PageSize);
     private static string LocalizedText(string key, string locale) =>
-        BrowserStrings.Get(key is "Ready" or "Cancel" ? "Developer" + key : key, locale);
-    private string Text(string key) => LocalizedText(key, Form.Locale);
+        BrowserStrings.Get(key: key is "Ready" or "Cancel" ? "Developer" + key : key, locale: locale);
+    private string Text(string key) => LocalizedText(key: key, locale: Form.Locale);
     private string FormatText(string key, params object[] arguments) => string.Format(CultureInfo.GetCultureInfo(Form.Locale), Text(key), arguments);
 
     /// <summary>Root mode labels share the panel's owned English/Arabic resources.</summary>
     public static string ModeLabel(bool developer, string locale) =>
-        LocalizedText(developer ? "DeveloperMode" : "FormMode", locale);
+        LocalizedText(key: developer ? "DeveloperMode" : "FormMode", locale: locale);
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(_observedForm, Form) || _observedWorkspaceLifetime != WorkspaceLifetime)
+        if (!ReferenceEquals(objA: _observedForm, objB: Form) || _observedWorkspaceLifetime != WorkspaceLifetime)
         {
             Unsubscribe();
             _retirement = RetireAsync();
@@ -103,8 +103,8 @@ public partial class ConfigurationDeveloper : ComponentBase
             Form.InputChanged += InputChanged;
             Form.ViewChanged += ViewChanged;
             OpenMetadata();
-            SetStatus(Permitted ? "Ready" : "ConsentPending",
-                Permitted ? "developer-ready" : "developer-consent-required");
+            SetStatus(status: Permitted ? "Ready" : "ConsentPending",
+                code: Permitted ? "developer-ready" : "developer-consent-required");
         }
         // A changed artifact is adopted only by an explicit representation transition.
         if (_representation == DefinitionDocumentRepresentation.Canonical) _artifactId = EnvironmentArtifactId;
@@ -146,7 +146,7 @@ public partial class ConfigurationDeveloper : ComponentBase
             catch (JSException)
             {
                 if (ModelCurrent(generation, metadataSession, version, metadataToken))
-                    SetStatus("Unavailable", "developer-metadata-failed");
+                    SetStatus(status: "Unavailable", code: "developer-metadata-failed");
                 return;
             }
         }
@@ -213,24 +213,25 @@ public partial class ConfigurationDeveloper : ComponentBase
             }
             _version = version;
             _modelReady = true;
-            SetStatus("Ready", "developer-ready");
+            SetStatus(status: "Ready", code: "developer-ready");
         }
         catch (Exception exception) when (exception is JSException or InvalidOperationException or OperationCanceledException)
         {
+            // Containment reason: Release the failed mount's callback and report unavailability only to the editor that still owns the lease.
             if (LeaseCurrent(owner, session, token))
             {
                 _mountFailed = true;
-                SetStatus(exception is InvalidOperationException ? "SourceUnavailable" : "Unavailable", "developer-unavailable");
+                SetStatus(status: exception is InvalidOperationException ? "SourceUnavailable" : "Unavailable", code: "developer-unavailable");
             }
             callback?.Dispose();
-            if (ReferenceEquals(_callback, callback)) _callback = null;
+            if (ReferenceEquals(objA: _callback, objB: callback)) _callback = null;
         }
         finally
         {
             if (source is not null)
             {
                 CryptographicOperations.ZeroMemory(source);
-                if (ReferenceEquals(_mountSource, source)) _mountSource = null;
+                if (ReferenceEquals(objA: _mountSource, objB: source)) _mountSource = null;
             }
             _mounting = false;
             if (!_disposed) await InvokeAsync(StateHasChanged);
@@ -239,14 +240,14 @@ public partial class ConfigurationDeveloper : ComponentBase
 
     private bool LeaseCurrent(long generation, DefinitionDocumentSession session, CancellationToken token) =>
         !_disposed && !_retired && !token.IsCancellationRequested && generation == _generation
-        && ReferenceEquals(_observedForm, Form) && ReferenceEquals(_session, session) && Permitted
+        && ReferenceEquals(objA: _observedForm, objB: Form) && ReferenceEquals(objA: _session, objB: session) && Permitted
         && _observedWorkspaceLifetime == WorkspaceLifetime
         && Form.InputRevision == session.InputRevision;
     private bool ModelCurrent(long generation, DefinitionDocumentSession session, long version, CancellationToken token) =>
         _modelReady && version == _version && LeaseCurrent(generation, session, token);
 
-    private EditorOptions Options(byte[] source) => new(source, RepresentationName, Text("EditorLabel"), HelpId,
-        Form.Locale, CompletionItems(), EditorPhrases(), CustodyAnchor!(), WorkspaceLifetime, _id);
+    private EditorOptions Options(byte[] source) => new(source, Representation: RepresentationName, Label: Text("EditorLabel"), DescribedBy: HelpId,
+        Locale: Form.Locale, CompletionItems(), EditorPhrases(), CustodyAnchor!(), WorkspaceLifetime: WorkspaceLifetime, EditorLifetime: _id);
 
     private Dictionary<string, string> EditorPhrases() => new()
     {
@@ -270,10 +271,10 @@ public partial class ConfigurationDeveloper : ComponentBase
     };
 
     private CompletionItem[] CompletionItems() => _session?.EnvironmentScope is { } environment
-        ? environment.Mappings.Take(2048).Select(item => new CompletionItem(item.Key, item.Key + "=", CompletionDetail(item.Path), "property")).ToArray()
+        ? environment.Mappings.Take(2048).Select(item => new CompletionItem(Label: item.Key, Apply: item.Key + "=", Detail: CompletionDetail(item.Path), Type: "property")).ToArray()
         : (_session?.Coverage ?? []).Where(item => item.Editable && item.Path.Segments.Count > 0).Take(2048).Select(item =>
-            new CompletionItem(item.Path.Segments[^1], JsonSerializer.Serialize(item.Path.Segments[^1]) + ": ",
-                CompletionDetail(item.Path), "property")).ToArray();
+            new CompletionItem(Label: item.Path.Segments[^1], Apply: JsonSerializer.Serialize(item.Path.Segments[^1]) + ": ",
+                Detail: CompletionDetail(item.Path), Type: "property")).ToArray();
 
     private static string CompletionDetail(DefinitionPath path)
     {
@@ -302,7 +303,7 @@ public partial class ConfigurationDeveloper : ComponentBase
         _historyLimited |= historyLimited;
         _diagnostics = [];
         _diagnosticsTruncated = false;
-        SetStatus("Changed", "developer-changed");
+        SetStatus(status: "Changed", code: "developer-changed");
         await SetDirtyAsync(dirty);
         if (!ModelCurrent(generation, session, version, token)) return;
         await InvokeAsync(StateHasChanged);
@@ -331,12 +332,12 @@ public partial class ConfigurationDeveloper : ComponentBase
         if (choice == "apply")
         {
             bool applied = await ApplyAsync();
-            if (_disposed || transition != _transitionGeneration || !ReferenceEquals(_resolution, resolution)) return;
+            if (_disposed || transition != _transitionGeneration || !ReferenceEquals(objA: _resolution, objB: resolution)) return;
             if (!applied || IsDirty || _busy) return;
         }
         _resolution = null;
         if (choice == "discard") await RetireAsync();
-        if (_disposed) { resolution.TrySetResult(false); return; }
+        if (_disposed) { resolution.TrySetResult(result: false); return; }
         resolution.TrySetResult(choice != "stay");
         if (choice == "stay") await FocusEditorAsync();
     }
@@ -358,9 +359,9 @@ public partial class ConfigurationDeveloper : ComponentBase
         if (representation == _representation || representation == DefinitionDocumentRepresentation.Environment && EnvironmentArtifactId is null) return;
         DefinitionFormModel form = Form;
         long transition = ++_transitionGeneration;
-        if (!await ResolvePendingAsync() || _disposed || transition != _transitionGeneration || !ReferenceEquals(Form, form)) return;
+        if (!await ResolvePendingAsync() || _disposed || transition != _transitionGeneration || !ReferenceEquals(objA: Form, objB: form)) return;
         await RetireAsync();
-        if (_disposed || transition != _transitionGeneration || !ReferenceEquals(Form, form)) return;
+        if (_disposed || transition != _transitionGeneration || !ReferenceEquals(objA: Form, objB: form)) return;
         _artifactId = EnvironmentArtifactId;
         _representation = representation;
         _mode = DefinitionDocumentApplyMode.Merge;
@@ -373,14 +374,14 @@ public partial class ConfigurationDeveloper : ComponentBase
         _session?.InvalidateText();
         CancelOperation();
         _diagnostics = [];
-        SetStatus("Changed", "developer-mode-changed");
+        SetStatus(status: "Changed", code: "developer-mode-changed");
     }
 
     private async Task ReopenAsync()
     {
         DefinitionFormModel form = Form;
         await RetireAsync();
-        if (_disposed || !ReferenceEquals(Form, form)) return;
+        if (_disposed || !ReferenceEquals(objA: Form, objB: form)) return;
         Reopen();
     }
 
@@ -392,26 +393,26 @@ public partial class ConfigurationDeveloper : ComponentBase
         _retired = false;
         _mountFailed = false;
         _historyLimited = false;
-        SetStatus("Ready", "developer-ready");
+        SetStatus(status: "Ready", code: "developer-ready");
         OpenMetadata();
     }
 
     private void InputChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _observedForm) || !ReferenceEquals(_observedForm, Form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _observedForm) || !ReferenceEquals(objA: _observedForm, objB: Form)) return;
         if (_applying && Form.InputRevision == _applyingRevision) return;
         bool consentEnabled = _privacy == DefinitionSessionPrivacy.BrowserNoSecrets && Permitted;
         _privacy = Form.SessionPrivacy;
         _retirement = RetireAsync();
         OpenMetadata();
         if (consentEnabled) _retired = false;
-        SetStatus(Permitted ? "Retired" : "ConsentPending", Permitted ? "developer-retired" : "developer-consent-required");
+        SetStatus(status: Permitted ? "Retired" : "ConsentPending", code: Permitted ? "developer-retired" : "developer-consent-required");
         _ = InvokeAsync(StateHasChanged);
     }
 
     private void ViewChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _observedForm)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _observedForm)) return;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -451,13 +452,13 @@ public partial class ConfigurationDeveloper : ComponentBase
         _diagnostics = [];
         _diagnosticsTruncated = false;
         _historyLimited = false;
-        _resolution?.TrySetResult(false);
+        _resolution?.TrySetResult(result: false);
         _resolution = null;
         DotNetObjectReference<ConfigurationDeveloper>? callback = _callback;
         _callback = null;
         bool wasDirty = IsDirty;
         IsDirty = false;
-        SetStatus("Retired", "developer-retired");
+        SetStatus(status: "Retired", code: "developer-retired");
         return _retirement = FinishRetirementAsync(_retirement, _bridge, callback, generation, wasDirty);
     }
 
@@ -469,11 +470,11 @@ public partial class ConfigurationDeveloper : ComponentBase
             // WASM's in-process invocation closes the DOM/model boundary synchronously.
             if (bridge is not null) ((IJSInProcessObjectReference)bridge).InvokeVoid("retire", generation);
         }
-        catch (JSException) { if (!_disposed) SetStatus("Unavailable", "developer-retire-failed"); }
+        catch (JSException) { if (!_disposed) SetStatus(status: "Unavailable", code: "developer-retire-failed"); }
         finally { callback?.Dispose(); }
         await previous;
         if (_disposed || generation != _generation) return;
-        if (wasDirty) await DirtyChanged.InvokeAsync(false);
+        if (wasDirty) await DirtyChanged.InvokeAsync(arg: false);
         if (_disposed || generation != _generation) return;
         await InvokeAsync(StateHasChanged);
     }
