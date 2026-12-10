@@ -246,6 +246,36 @@ client manifests or migration baselines.
 - Fix compiler/analyzer diagnostics rather than suppressing them.
 - Format only touched files; avoid unrelated whitespace churn.
 
+### Library Contracts and Readability
+
+- Parse untrusted identifiers and coordinates at the boundary. Carry admitted
+  types such as `DefinitionPath`, `DefinitionLocationSegment` and
+  `FieldSensitivity` through library calls rather than recreating them from
+  strings. Use sealed types by default; keep public models immutable and
+  document their ownership and non-obvious invariants with XML comments.
+- Name ambiguous Boolean literals, consecutive `null` or `default` arguments,
+  and adjacent values that share a type. Remove names only when the target and
+  parameter mapping are unchanged. Prefer an enum or parameter object over
+  several flags and nominal properties over a complex positional record.
+- Keep methods under 50 lines, types under 300 lines, and cyclomatic complexity
+  at 10 or less as review targets. Break code up by responsibility; partial
+  files alone do not change who owns the state or decision. Explain an
+  exception where it is reviewed rather than adding a broad waiver.
+- Follow the [async settlement ADR](adr/ADR-async-cancellation-and-settlement.md):
+  pass `CancellationToken` last, do not depend on UI-context capture in library
+  code, and make I/O cleanup and result-adoption ownership explicit. Follow the
+  [error taxonomy](ERROR_TAXONOMY.md) for value-safe diagnostics and documented
+  exception containment.
+
+The compiler-only code-style analyzer is separate from the optional
+Workspaces-based code fixes. `CG0001`–`CG0004` have binding-preserving fixes;
+`CG0005` (positional record) and `CG0006` (suspected argument swap) require
+review and offer none. Severity and any exemptions are source-controlled.
+Product builds apply explicit security severities and a reviewed banned-API
+policy; a passing build does not demonstrate that every migration target is
+compiler-enforced. See `Directory.Build.props`, `.editorconfig`, and
+`eng/analyzers/policy/` for the effective settings.
+
 ## CI/CD Governance
 
 Keep required workflow/job names stable unless branch protection is migrated in

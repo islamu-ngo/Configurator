@@ -82,6 +82,12 @@ The [project map](../../PROJECTS.md) owns exact affected-owner commands and pack
 preconditions. Documentation-only changes run link/anchor/whitespace checks,
 not product builds/tests. Engineering changes run engineering suites.
 
+Use the [library and readability conventions](GOVERNANCE.md#library-contracts-and-readability)
+when touching C# contracts. The code-style analyzer reports suspected argument
+swaps for human review, never automatic repair. Use the
+[error taxonomy](ERROR_TAXONOMY.md) and [threat model](THREAT_MODEL.md) to
+choose safe diagnostics and preserve custody and publication boundaries.
+
 ## UI Quick Rules
 
 CLI consumes Core and Artifacts directly, without Presentation. Terminal.Gui
