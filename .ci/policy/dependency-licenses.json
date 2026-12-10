@@ -22,6 +22,51 @@
       "nuspecSha256": "2dd03940159c3b637786264f5a5563ffd3e9aad3bdab4a4c75270e095a485a1f",
       "licenseFileSha256": "54aff7276217df9f6b5181613999d208c9e40d2b1d51bf55217837e6871a4a63",
       "rationale": "The bundled ANGLE LICENSE contains the three-clause BSD redistribution and attribution terms; NuGet declares a file rather than an SPDX expression. Exact metadata and license bytes are frozen."
+    },
+    {
+      "id": "netstandard.library",
+      "version": "2.0.3",
+      "license": "MIT",
+      "nuspecSha256": "be3eb47978bc0dcff6109c6706bfee6315792dcb83dc6c59998f9ccc4e1ab270",
+      "legacyBundledLicenseFile": "LICENSE.TXT",
+      "licenseFileSha256": "fc95de1436a321aadbfafd21f8a8506a2f4678bfc003bd806d6b59d3088efadc",
+      "rationale": "Build-only reference assets for the compiler tools. The package predates SPDX metadata and contains the reviewed .NET Foundation MIT terms."
+    },
+    {
+      "id": "system.buffers",
+      "version": "4.5.1",
+      "license": "MIT",
+      "nuspecSha256": "353a5c2810bfb22de50b87616f426d4d2c8aac2040802c68e2caadedbfe66b8e",
+      "legacyBundledLicenseFile": "LICENSE.TXT",
+      "licenseFileSha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+      "rationale": "Private compiler-tool dependency with legacy NuGet metadata and reviewed bundled .NET Foundation MIT terms."
+    },
+    {
+      "id": "system.memory",
+      "version": "4.5.5",
+      "license": "MIT",
+      "nuspecSha256": "745bfa574a0fe397559dad595fd0b73a38d7dde40703bb8f0f1eba82edf99aa7",
+      "legacyBundledLicenseFile": "LICENSE.TXT",
+      "licenseFileSha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+      "rationale": "Private compiler-tool dependency with legacy NuGet metadata and reviewed bundled .NET Foundation MIT terms."
+    },
+    {
+      "id": "system.numerics.vectors",
+      "version": "4.5.0",
+      "license": "MIT",
+      "nuspecSha256": "e88aa01f9c9f763f66d643fc093eb3fa885141847f61fac13c2a9ad7a60a29e9",
+      "legacyBundledLicenseFile": "LICENSE.TXT",
+      "licenseFileSha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+      "rationale": "Private compiler-tool dependency with legacy NuGet metadata and reviewed bundled .NET Foundation MIT terms."
+    },
+    {
+      "id": "system.threading.tasks.extensions",
+      "version": "4.5.4",
+      "license": "MIT",
+      "nuspecSha256": "942bd07aa8206c8a2b4923dfe013fd617b28d89130eebabc802d86491bf2fc6f",
+      "legacyBundledLicenseFile": "LICENSE.TXT",
+      "licenseFileSha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+      "rationale": "Private compiler-tool dependency with legacy NuGet metadata and reviewed bundled .NET Foundation MIT terms."
     }
   ]
 }

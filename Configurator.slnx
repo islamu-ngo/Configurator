@@ -20,8 +20,11 @@
     <Project Path="tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj" />
     <Project Path="tests/Configurator.Browser.Tests/Configurator.Browser.Tests.csproj" />
     <Project Path="tests/Configurator.Architecture.Tests/Configurator.Architecture.Tests.csproj" />
+    <Project Path="tests/Configurator.CodeStyle.Analyzers.Tests/Configurator.CodeStyle.Analyzers.Tests.csproj" />
   </Folder>
   <Folder Name="/eng/">
+    <Project Path="eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj" />
+    <Project Path="eng/analyzers/Configurator.CodeStyle.CodeFixes/Configurator.CodeStyle.CodeFixes.csproj" />
     <Project Path="eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj" />
     <Project Path="eng/configurator/Configurator.BuildCapture/Configurator.BuildCapture.csproj" />
     <Project Path="eng/configurator/Configurator.DefinitionSchemaGenerator/Configurator.DefinitionSchemaGenerator.csproj" />

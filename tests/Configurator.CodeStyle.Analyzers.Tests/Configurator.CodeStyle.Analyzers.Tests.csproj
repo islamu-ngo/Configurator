@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+    <PackageReference Include="TUnit" />
+    <ProjectReference Include="../../eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj" />
+    <ProjectReference Include="../../eng/analyzers/Configurator.CodeStyle.CodeFixes/Configurator.CodeStyle.CodeFixes.csproj" />
+    <EmbeddedResource Include="../../eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj" LogicalName="AnalyzerProject.xml" />
+    <EmbeddedResource Include="../../eng/analyzers/Configurator.CodeStyle.CodeFixes/Configurator.CodeStyle.CodeFixes.csproj" LogicalName="CodeFixProject.xml" />
+    <EmbeddedResource Include="../../eng/analyzers/Configurator.CodeStyle.Analyzers/packages.lock.json" LogicalName="AnalyzerLock.json" />
+    <EmbeddedResource Include="../../eng/analyzers/Configurator.CodeStyle.CodeFixes/packages.lock.json" LogicalName="CodeFixLock.json" />
+  </ItemGroup>
+  <Target Name="CopyCompilerFixtureReferenceAssemblies"
+          AfterTargets="CopyFilesToOutputDirectory"
+          DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <CompilerFixtureReference Include="@(ReferencePath)"
+                                Condition="'%(ReferencePath.NuGetPackageId)' == 'Microsoft.NETCore.App.Ref'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CompilerFixtureReference)"
+          DestinationFolder="$(OutDir)compiler-fixture-refs"
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+</Project>

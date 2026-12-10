@@ -59,14 +59,32 @@ foreach ((string id, string version) in packages.OrderBy(item => item.Id, String
         item.GetProperty("id").GetString() == id && item.GetProperty("version").GetString() == version
         && item.GetProperty("nuspecSha256").GetString() == hash
         && allowed.Contains(item.GetProperty("license").GetString()!)
-        && license?.Attribute("type")?.Value == "file"
-        && Path.GetFileName(license.Value) == license.Value
-        && File.Exists(Path.Combine(Path.GetDirectoryName(path)!, license.Value))
-        && Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(path)!, license.Value))))
-            == item.GetProperty("licenseFileSha256").GetString());
+        && MatchesBundledLicense(item, path, license, metadata));
     if (!approved) failures.Add($"{id} {version}: unapproved license metadata '{license?.Value ?? "missing"}' (nuspec {hash})");
 }
 foreach (string failure in failures) Console.Error.WriteLine(failure);
 if (failures.Count != 0) return 1;
 Console.WriteLine($"MIT-compatible dependency policy passed ({packages.Count} package/version pairs).");
 return 0;
+
+static bool MatchesBundledLicense(JsonElement approval, string nuspecPath, XElement? license, XElement? metadata)
+{
+    string? fileName = license?.Attribute("type")?.Value == "file" ? license.Value : null;
+    if (license is null &&
+        metadata?.Elements().Any(element => element.Name.LocalName == "licenseUrl" &&
+            !string.IsNullOrWhiteSpace(element.Value)) == true &&
+        approval.TryGetProperty("legacyBundledLicenseFile", out JsonElement legacyFile))
+    {
+        // The metadata hash binds the original legacy URL; the archived terms are verified by bytes, not fetched.
+        fileName = legacyFile.GetString();
+    }
+
+    if (string.IsNullOrWhiteSpace(fileName) || Path.GetFileName(fileName) != fileName ||
+        fileName.Contains('\\', StringComparison.Ordinal) || fileName is "." or "..")
+        return false;
+
+    string licensePath = Path.Combine(Path.GetDirectoryName(nuspecPath)!, fileName);
+    return File.Exists(licensePath) &&
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(licensePath))) ==
+            approval.GetProperty("licenseFileSha256").GetString();
+}
