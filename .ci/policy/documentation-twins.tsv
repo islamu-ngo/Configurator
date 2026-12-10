@@ -1,0 +1,8 @@
+# Literal repository paths: contract artifact<TAB>public guide<TAB>technical anchor
+schemas/configurator-authoring.schema.json	docs/public/definition-reference.md	docs/internal/CORE_DEFINITION_CONTRACT.md
+schemas/setup-definition.schema.json	docs/public/definition-reference.md	docs/internal/CORE_DEFINITION_CONTRACT.md
+schemas/configurator-answers.schema.json	docs/public/definition-reference.md	docs/internal/CORE_DEFINITION_CONTRACT.md
+schemas/configurator-cli.schema.json	docs/public/cli.md	docs/internal/CLI_CONTRACT.md
+schemas/definition-store-curation.schema.json	docs/public/definition-store.md	docs/internal/DEFINITION_STORE.md
+eng/configurator/generated/native-release-capabilities.json	docs/public/packaging.md	docs/internal/PACKAGING.md
+eng/configurator/generated/browser-release-capabilities.json	docs/public/packaging.md	docs/internal/PACKAGING.md

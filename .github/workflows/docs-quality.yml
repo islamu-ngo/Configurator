@@ -3,49 +3,8 @@ name: Documentation quality
 on:
   push:
     branches: [main, develop]
-    paths:
-      - '**/*.md'
-      - '.agents/**'
-      - '.omo/rules/**'
-      - '.github/instructions/**'
-      - '.github/copilot-instructions.md'
-      - '.cursorrules'
-      - '.repomix/**'
-      - 'schemas/**'
-      - 'eng/knowledge/**'
-      - 'eng/configurator/ValidateDefinitionDocumentation.cs'
-      - 'eng/configurator/Configurator.CommandSchemaGenerator/**'
-      - 'src/Configurator.Cli/**'
-      - 'src/Configurator.Core/**'
-      - 'src/Configurator.Artifacts/**'
-      - '.editorconfig'
-      - 'global.json'
-      - 'Directory.*'
-      - 'NuGet.Config'
-      - '.gitignore'
-      - '.github/workflows/docs-quality.yml'
+  # Let the checker use the full Git diff instead of truncated trigger paths.
   pull_request:
-    paths:
-      - '**/*.md'
-      - '.agents/**'
-      - '.omo/rules/**'
-      - '.github/instructions/**'
-      - '.github/copilot-instructions.md'
-      - '.cursorrules'
-      - '.repomix/**'
-      - 'schemas/**'
-      - 'eng/knowledge/**'
-      - 'eng/configurator/ValidateDefinitionDocumentation.cs'
-      - 'eng/configurator/Configurator.CommandSchemaGenerator/**'
-      - 'src/Configurator.Cli/**'
-      - 'src/Configurator.Core/**'
-      - 'src/Configurator.Artifacts/**'
-      - '.editorconfig'
-      - 'global.json'
-      - 'Directory.*'
-      - 'NuGet.Config'
-      - '.gitignore'
-      - '.github/workflows/docs-quality.yml'
   workflow_dispatch:
     inputs:
       audit:
@@ -69,19 +28,30 @@ jobs:
     name: Current documentation
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
       - name: Checkout public repository inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check documentation twin parity
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !github.event.deleted) }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          bash .ci/scripts/check-documentation-twins.sh --self-test
+          bash .ci/scripts/check-documentation-twins.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
       - name: Install pinned SDK
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Check native knowledge and Markdown contracts
         shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           dotnet run --file eng/knowledge/Knowledge.cs -- --self-test
@@ -96,8 +66,6 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.audit }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
       - name: Checkout public repository inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,4 +76,6 @@ jobs:
         with:
           global-json-file: global.json
       - name: Audit retained knowledge without suppressing failures
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: dotnet run --file eng/knowledge/Knowledge.cs -- links audit

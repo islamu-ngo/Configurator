@@ -195,6 +195,28 @@ Single Responsibility and do not duplicate content:
 | Packaging | [packaging.md](../public/packaging.md) | [PACKAGING.md](PACKAGING.md) | Public: platform commands and limits; internal: evaluated release contracts and package closure |
 | Optional catalogue | [definition-store.md](../public/definition-store.md) | [DEFINITION_STORE.md](DEFINITION_STORE.md) | Public: browse and contribute; internal: metadata admission, canonical snapshots and optional package generation |
 
+#### CI coverage
+
+The [exact-path policy](../../.ci/policy/documentation-twins.tsv) maps the
+operator definition, answers, command and Store schemas and the generated
+native and Browser packaging capability contracts to their primary public
+guide and technical anchor. When a mapped artifact is added, removed or
+changed, CI requires a content change to both mapped documents in the same Git
+comparison. Deleting a document or changing only its file mode does not count.
+Editing a guide or shared anchor alone does not trigger other pairs.
+
+The [checker](../../.ci/scripts/check-documentation-twins.sh) compares the PR
+head with its merge base, or the previous and current tips of a push to `main`
+or `develop`. A new branch has no previous push tip, so parity is skipped on
+creation; a missing nonzero comparison commit fails the check. Manual runs
+have no change range and still run the native documentation checks.
+
+CI checks path and content-change evidence, not the meaning or adequacy of the
+edits. Broad source directories, internal engineering schemas, and other
+unmapped contracts do not trigger this check. Changes to public behavior that
+leave the mapped artifacts untouched still follow the Docs Impact Contract
+and require review of both documentation tracks.
+
 ### Dual-Documentation Parity Protocol
 
 1. **Freshness**: Check the current checkout and shared edits before authoring
