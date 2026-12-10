@@ -25,4 +25,31 @@
   <PropertyGroup Condition="$(MSBuildProjectFullPath.Contains('/tests/')) or '$(IsTestProject)' == 'true'">
     <EnableMicrosoftTestingPlatformExtensions>true</EnableMicrosoftTestingPlatformExtensions>
   </PropertyGroup>
+  <PropertyGroup>
+    <_ConfiguratorProjectDirectory>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/'))</_ConfiguratorProjectDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="$(_ConfiguratorProjectDirectory.StartsWith('src/'))">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/.globalconfig" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="analyzers" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/BannedSymbols.txt" />
+    <!-- The CLI command registrar currently owns runtime construction, outside engine and UI execution paths. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/BannedSymbols.Activation.txt"
+                     Condition="'$(MSBuildProjectName)' != 'Configurator.Cli'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'
+                     and '$(IsFileBasedProgram)' != 'true'
+                     and !$(_ConfiguratorProjectDirectory.Contains('.Migrations.'))
+                     and !$(_ConfiguratorProjectDirectory.StartsWith('eng/analyzers/'))
+                     and !$(_ConfiguratorProjectDirectory.StartsWith('eng/release/'))
+                     and '$(_ConfiguratorProjectDirectory)' != 'tests/Configurator.CodeStyle.Analyzers.Tests'
+                     and ($(_ConfiguratorProjectDirectory.StartsWith('src/'))
+                       or $(_ConfiguratorProjectDirectory.StartsWith('tests/'))
+                       or $(_ConfiguratorProjectDirectory.StartsWith('eng/')))">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!-- IDE/formatter hosts can opt in; ordinary compiler hosts never load Workspaces extensions. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)eng/analyzers/Configurator.CodeStyle.CodeFixes/Configurator.CodeStyle.CodeFixes.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      Condition="'$(ConfiguratorLoadCodeFixes)' == 'true'" />
+  </ItemGroup>
 </Project>

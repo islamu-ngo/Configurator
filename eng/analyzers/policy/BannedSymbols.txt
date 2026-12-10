@@ -1,0 +1,18 @@
+// Shared production policy. Test and build harnesses have separate boundaries.
+T:System.Runtime.Serialization.Formatters.Binary.BinaryFormatter;Use an explicit bounded data contract.
+T:System.Runtime.Serialization.NetDataContractSerializer;Never deserialize a runtime type supplied by input.
+T:System.Runtime.Serialization.Formatters.Soap.SoapFormatter;Use an explicit bounded data contract.
+T:System.Web.UI.LosFormatter;Use an explicit bounded data contract.
+T:System.Web.UI.ObjectStateFormatter;Use an explicit bounded data contract.
+T:System.Security.CodeAccessPermission;Do not rely on code access security to isolate admitted data.
+T:System.Security.PermissionSet;Do not rely on code access security to isolate admitted data.
+N:System.Runtime.Remoting;Configurator does not use remote object activation.
+M:System.Type.GetTypeFromCLSID(System.Guid);Configurator does not activate COM servers.
+M:System.Type.GetTypeFromCLSID(System.Guid,System.String);Configurator does not activate remote COM servers.
+M:System.Type.GetTypeFromCLSID(System.Guid,System.Boolean);Configurator does not activate COM servers.
+M:System.Type.GetTypeFromCLSID(System.Guid,System.String,System.Boolean);Configurator does not activate remote COM servers.
+T:System.Security.SecureString;Use owned, short-lived buffers and clear them when retired.
+T:System.Reflection.Emit.AssemblyBuilder;Product code must not generate executable assemblies.
+M:System.Net.Http.HttpClient.#ctor;Use an owner-managed client with a configured handler.
+P:System.Net.Http.HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;Do not bypass TLS peer validation.
+P:System.Net.ServicePointManager.ServerCertificateValidationCallback;Do not install process-wide TLS validation overrides.

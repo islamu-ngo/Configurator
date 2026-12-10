@@ -1,0 +1,3 @@
+// Product owners with statically wired composition must not use runtime activation.
+T:System.Activator;Use explicit construction or a statically registered factory.
+T:System.Runtime.Serialization.FormatterServices;Do not create objects by bypassing their validated constructors.

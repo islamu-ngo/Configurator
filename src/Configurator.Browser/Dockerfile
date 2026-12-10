@@ -18,6 +18,7 @@ RUN apt-get update \
 COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", "NuGet.Config", "Configurator.slnx", "./"]
 RUN dotnet workload install wasm-tools
 COPY ["eng/configurator/Configurator.Browser.Build.targets", "eng/configurator/"]
+COPY ["eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj", "eng/analyzers/Configurator.CodeStyle.Analyzers/packages.lock.json", "eng/analyzers/Configurator.CodeStyle.Analyzers/"]
 COPY ["src/Configurator.Core/Configurator.Core.csproj", "src/Configurator.Core/packages.lock.json", "src/Configurator.Core/"]
 COPY ["src/Configurator.Presentation/Configurator.Presentation.csproj", "src/Configurator.Presentation/packages.lock.json", "src/Configurator.Presentation/"]
 COPY ["src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj", "src/Configurator.Browser.Worker/packages.lock.json", "src/Configurator.Browser.Worker/"]

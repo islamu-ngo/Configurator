@@ -32,15 +32,50 @@ public sealed class StandaloneArchitectureTests
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild",
             $"src/Configurator.{owner}/Configurator.{owner}.csproj", "-nologo",
-            "-verbosity:quiet", "-getItem:Compile,ProjectReference,EmbeddedResource");
+            "-verbosity:quiet", "-getItem:Compile,ProjectReference,EmbeddedResource,PackageReference");
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
         using JsonDocument evaluation = JsonDocument.Parse(result.Output);
         string rootPrefix = Path.TrimEndingDirectorySeparator(ReleaseTestPaths.Root) + Path.DirectorySeparatorChar;
-        foreach (JsonProperty group in evaluation.RootElement.GetProperty("Items").EnumerateObject())
+        JsonElement items = evaluation.RootElement.GetProperty("Items");
+        foreach (JsonProperty group in items.EnumerateObject().Where(group => group.Name != "PackageReference"))
             foreach (JsonElement item in group.Value.EnumerateArray())
                 await Assert.That(item.GetProperty("FullPath").GetString()!.StartsWith(rootPrefix, StringComparison.Ordinal))
                     .IsTrue().Because($"Evaluated {group.Name} for {owner} escaped Configurator.");
+
+        string[] declaredProjects = items.GetProperty("ProjectReference").EnumerateArray()
+            .Where(item => !IsCodeStyleCompilerInput(item))
+            .Select(item => Path.GetFileNameWithoutExtension(item.GetProperty("FullPath").GetString())!)
+            .ToArray();
+        await Assert.That(declaredProjects.Except(AllowedFirstPartyDependencies(owner), StringComparer.Ordinal))
+            .IsEmpty().Because($"Even unused project references must point inward for {owner}.");
+
+        if (owner == "Core")
+        {
+            string[] declaredPackages = items.GetProperty("PackageReference").EnumerateArray()
+                .Select(item => item.GetProperty("Identity").GetString()!)
+                .ToArray();
+            await Assert.That(declaredPackages.Where(IsUiFramework))
+                .IsEmpty().Because("Core must remain independent of UI frameworks.");
+
+            string capabilityPath = Path.Combine(rootPrefix, "src", "Configurator.Core", "Definitions", "Validation");
+            string[] validationInputs = items.GetProperty("Compile").EnumerateArray()
+                .Select(item => item.GetProperty("FullPath").GetString()!)
+                .Where(path => ValidationImplementationFiles.Contains(Path.GetFileName(path), StringComparer.Ordinal))
+                .ToArray();
+            await Assert.That(validationInputs).IsEquivalentTo(
+                ValidationImplementationFiles.Select(file => Path.Combine(capabilityPath, file)).ToArray()
+            ).Because("Validation implementation inputs must exist exactly once in their owning capability folder.");
+        }
     }
+
+    private static readonly string[] ValidationImplementationFiles =
+    [
+        "DefinitionValidationConstraints.cs", "DefinitionValidationElementMapping.cs",
+        "DefinitionValidationElementValues.cs", "DefinitionValidationMappingOverlay.cs",
+        "DefinitionValidationObservedMapping.cs", "DefinitionValidationObservedValues.cs",
+        "DefinitionValidationPredicates.cs", "DefinitionValidationRequirements.cs",
+        "DefinitionValidationRootValues.cs", "DefinitionValidationState.cs"
+    ];
 
     [Test]
     [Arguments("Core")]
@@ -330,6 +365,19 @@ public sealed class StandaloneArchitectureTests
         "Browser" => ["Configurator.Core", "Configurator.Presentation"],
         _ => throw new ArgumentOutOfRangeException(nameof(owner), owner, "Unknown product owner.")
     };
+
+    private static bool IsUiFramework(string package) =>
+        package.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase)
+        || package.StartsWith("MudBlazor", StringComparison.OrdinalIgnoreCase)
+        || package.StartsWith("Terminal.Gui", StringComparison.OrdinalIgnoreCase)
+        || package.StartsWith("Spectre.Console", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsCodeStyleCompilerInput(JsonElement item) =>
+        string.Equals(Path.GetFileName(item.GetProperty("FullPath").GetString()),
+            "Configurator.CodeStyle.Analyzers.csproj", StringComparison.Ordinal)
+        && item.TryGetProperty("OutputItemType", out JsonElement itemType) && itemType.GetString() == "Analyzer"
+        && item.TryGetProperty("ReferenceOutputAssembly", out JsonElement runtimeReference)
+        && runtimeReference.GetString() == "false";
 
     private static string[] FirstPartyDependencyViolations(string owner, MetadataReader metadata)
     {

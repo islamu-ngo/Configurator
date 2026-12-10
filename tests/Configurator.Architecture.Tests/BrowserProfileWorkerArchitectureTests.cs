@@ -7,11 +7,70 @@ using System.Text.Json;
 
 public sealed class BrowserProfileWorkerArchitectureTests
 {
+    private const string BrowserProject = "src/Configurator.Browser/Configurator.Browser.csproj";
+    private const string WorkerProject = "src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj";
+
+    [Test]
+    public async Task BrowserAndWorkerCompileTheSameWireSource()
+    {
+        var browser = await EvaluateWireSource(BrowserProject);
+        var worker = await EvaluateWireSource(WorkerProject);
+
+        await Assert.That(browser.Sha256).IsEqualTo(worker.Sha256);
+        await Assert.That(browser.Path).IsEqualTo(worker.Path);
+    }
+
+    [Test]
+    public async Task EvaluatedWireHashDetectsBrowserCompilingADriftedCopy()
+    {
+        var worker = await EvaluateWireSource(WorkerProject);
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("configurator-wire-drift-");
+        try
+        {
+            string copy = Path.Combine(temp.FullName, "ProfileWorkerContracts.cs");
+            File.Copy(worker.Path, copy);
+            await File.AppendAllTextAsync(copy, "\n// Wire source drift canary.\n");
+            string imports = Path.Combine(temp.FullName, "Drift.targets");
+            await File.WriteAllTextAsync(imports, """
+                <Project>
+                  <ItemGroup>
+                    <Compile Remove="../Configurator.Browser.Worker/Contracts/ProfileWorkerContracts.cs" />
+                    <Compile Include="$(MSBuildThisFileDirectory)ProfileWorkerContracts.cs" Link="Profiles/ProfileWorkerContracts.cs" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            var browser = await EvaluateWireSource(BrowserProject, "-p:CustomBeforeMicrosoftCommonTargets=" + imports);
+
+            await Assert.That(browser.Path).IsEqualTo(copy);
+            await Assert.That(browser.Sha256).IsNotEqualTo(worker.Sha256);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private static async Task<(string Path, string Sha256)> EvaluateWireSource(string project, params string[] properties)
+    {
+        string[] arguments = ["msbuild", project, "-nologo", "-verbosity:quiet", "-p:Configuration=Release",
+            "-getItem:Compile", .. properties];
+        var result = await ReleaseTestPaths.Run("dotnet", arguments);
+        await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
+        using JsonDocument evaluation = JsonDocument.Parse(result.Output);
+        string[] paths = evaluation.RootElement.GetProperty("Items").GetProperty("Compile").EnumerateArray()
+            .Select(item => item.GetProperty("FullPath").GetString()!)
+            .Where(path => Path.GetFileName(path) == "ProfileWorkerContracts.cs")
+            .ToArray();
+        await Assert.That(paths.Length).IsEqualTo(1).Because(project);
+        return (paths[0], ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(paths[0])));
+    }
+
     [Test]
     public async Task ExecutableGraphsKeepBrowserAndWorkerRuntimeDependenciesSeparate()
     {
         var worker = await ReleaseTestPaths.Run("dotnet", "msbuild",
-            "src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj", "-nologo",
+            WorkerProject, "-nologo",
             "-verbosity:quiet", "-p:Configuration=Release",
             "-getProperty:OutputType,RunAOTCompilation,PublishTrimmed", "-getItem:ProjectReference");
         await Assert.That(worker.ExitCode).IsEqualTo(0).Because(worker.Output);
@@ -21,11 +80,12 @@ public sealed class BrowserProfileWorkerArchitectureTests
         await Assert.That(workerProperties.GetProperty("RunAOTCompilation").GetString()).IsEqualTo("true");
         await Assert.That(workerProperties.GetProperty("PublishTrimmed").GetString()).IsEqualTo("true");
         string[] dependencies = workerGraph.RootElement.GetProperty("Items").GetProperty("ProjectReference")
-            .EnumerateArray().Select(item => Path.GetFileName(item.GetProperty("FullPath").GetString())).ToArray()!;
+            .EnumerateArray().Where(item => !StandaloneArchitectureTests.IsCodeStyleCompilerInput(item))
+            .Select(item => Path.GetFileName(item.GetProperty("FullPath").GetString())).ToArray()!;
         await Assert.That(dependencies).IsEquivalentTo(["Configurator.Core.csproj"]);
 
         var browser = await ReleaseTestPaths.Run("dotnet", "msbuild",
-            "src/Configurator.Browser/Configurator.Browser.csproj", "-nologo",
+            BrowserProject, "-nologo",
             "-verbosity:quiet", "-p:Configuration=Release",
             "-getProperty:OutputType,RunAOTCompilation", "-getItem:ProjectReference");
         await Assert.That(browser.ExitCode).IsEqualTo(0).Because(browser.Output);
@@ -34,7 +94,8 @@ public sealed class BrowserProfileWorkerArchitectureTests
         await Assert.That(browserProperties.GetProperty("OutputType").GetString()).IsEqualTo("Exe");
         await Assert.That(browserProperties.GetProperty("RunAOTCompilation").GetString()).IsEqualTo("true");
         string[] browserDependencies = browserGraph.RootElement.GetProperty("Items").GetProperty("ProjectReference")
-            .EnumerateArray().Select(item => Path.GetFileName(item.GetProperty("FullPath").GetString())).ToArray()!;
+            .EnumerateArray().Where(item => !StandaloneArchitectureTests.IsCodeStyleCompilerInput(item))
+            .Select(item => Path.GetFileName(item.GetProperty("FullPath").GetString())).ToArray()!;
         await Assert.That(browserDependencies).IsEquivalentTo(["Configurator.Core.csproj", "Configurator.Presentation.csproj"]);
     }
 

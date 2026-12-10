@@ -193,44 +193,97 @@ public sealed class PackageProvenanceTests
             Source = HashJson(inputs.Where(item => item.kind != "recipe").ToArray());
             var settings = new[] { new { project = "repo/synthetic.proj", name = "RuntimeIdentifier", value = "linux-x64" } };
             string[] repositoryNamespace = ["repo/build.props", "repo/source.cs"];
-            Build = HashJson(new { sdkVersion = "10.0.404", workloadVersion = "10.0.404",
-                inputs = inputs.Where(item => item.kind == "recipe").ToArray(), settings,
-                invocations = Array.Empty<object>(), targets = Array.Empty<object>(),
-                movedInputs = Array.Empty<object>(), retiredInputs = Array.Empty<object>() });
-            var capture = new { schemaVersion = "0.0.1", sdkVersion = "10.0.404", workloadVersion = "10.0.404",
-                project = "repo/synthetic.proj", target = "Build", inputs, settings,
+            Build = HashJson(new
+            {
+                sdkVersion = "10.0.404",
+                workloadVersion = "10.0.404",
+                inputs = inputs.Where(item => item.kind == "recipe").ToArray(),
+                settings,
+                invocations = Array.Empty<object>(),
+                targets = Array.Empty<object>(),
+                movedInputs = Array.Empty<object>(),
+                retiredInputs = Array.Empty<object>()
+            });
+            var capture = new
+            {
+                schemaVersion = "0.0.1",
+                sdkVersion = "10.0.404",
+                workloadVersion = "10.0.404",
+                project = "repo/synthetic.proj",
+                target = "Build",
+                inputs,
+                settings,
                 outputs = new[] { new { path = "generated/repo/artifacts/payload/linux-x64/app.txt", length = 7L,
-                    sha256 = HashText("payload"), kind = "output" } }, productSourceProjection = inputs,
-                productSourceInputsDigest = Source, buildRecipeDigest = Build,
-                invocations = Array.Empty<object>(), targets = Array.Empty<object>(), repositoryNamespace,
-                movedInputs = Array.Empty<object>(), retiredInputs = Array.Empty<object>() };
+                    sha256 = HashText("payload"), kind = "output" } },
+                productSourceProjection = inputs,
+                productSourceInputsDigest = Source,
+                buildRecipeDigest = Build,
+                invocations = Array.Empty<object>(),
+                targets = Array.Empty<object>(),
+                repositoryNamespace,
+                movedInputs = Array.Empty<object>(),
+                retiredInputs = Array.Empty<object>()
+            };
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(capture, Json);
             File.WriteAllBytes(Path.Combine(Session, "capture.json"), bytes);
             File.WriteAllText(Path.Combine(Session, "capture.sha256"), ReleaseTestPaths.Hash(bytes));
             File.WriteAllText(Path.Combine(Session, "private/session.json"), JsonSerializer.Serialize(new
             {
-                root = Path.Combine(Root, "unused"), project = "synthetic.proj", target = "Build", sdk = "unused",
-                properties = Array.Empty<string>(), hasPackages = false, repositoryNamespace
+                root = Path.Combine(Root, "unused"),
+                project = "synthetic.proj",
+                target = "Build",
+                sdk = "unused",
+                properties = Array.Empty<string>(),
+                hasPackages = false,
+                repositoryNamespace
             }, Json));
             foreach (var input in inputs)
                 File.WriteAllText(Path.Combine(Session, "private/events", input.kind + ".json"),
-                    JsonSerializer.Serialize(new { operation = "input", input.path, input.kind, hash = input.sha256,
-                        input.length, project = (string?)null, name = (string?)null, value = (object?)null }, Json));
+                    JsonSerializer.Serialize(new
+                    {
+                        operation = "input",
+                        input.path,
+                        input.kind,
+                        hash = input.sha256,
+                        input.length,
+                        project = (string?)null,
+                        name = (string?)null,
+                        value = (object?)null
+                    }, Json));
             File.WriteAllText(Path.Combine(Session, "private/events/setting.json"), JsonSerializer.Serialize(new
             {
-                operation = "setting", path = "", kind = "property", hash = (string?)null, length = 0,
-                project = "repo/synthetic.proj", name = "RuntimeIdentifier", value = "linux-x64"
+                operation = "setting",
+                path = "",
+                kind = "property",
+                hash = (string?)null,
+                length = 0,
+                project = "repo/synthetic.proj",
+                name = "RuntimeIdentifier",
+                value = "linux-x64"
             }, Json));
             foreach (string operation in new[] { "expected", "started", "finished" })
                 File.WriteAllText(Path.Combine(Session, "private/events", operation + ".json"),
-                    JsonSerializer.Serialize(new { operation, path = "repo/synthetic.proj", kind = "graph",
-                        hash = (string?)null, length = 0, project = (string?)null, name = (string?)null, value = (object?)null }, Json));
+                    JsonSerializer.Serialize(new
+                    {
+                        operation,
+                        path = "repo/synthetic.proj",
+                        kind = "graph",
+                        hash = (string?)null,
+                        length = 0,
+                        project = (string?)null,
+                        name = (string?)null,
+                        value = (object?)null
+                    }, Json));
             File.WriteAllText(Checks, "[]");
             File.WriteAllText(Path.Combine(Evidence, "receipt.json"), JsonSerializer.Serialize(new
             {
                 format = "configurator-support-qualification-0.0.1",
-                productSourceInputsDigest = Source, buildRecipeDigest = Build, payloadDigest = Payload,
-                commit = new string('1', 40), dirtyInputsDigest = (string?)null, toolVersion = "0.0.1",
+                productSourceInputsDigest = Source,
+                buildRecipeDigest = Build,
+                payloadDigest = Payload,
+                commit = new string('1', 40),
+                dirtyInputsDigest = (string?)null,
+                toolVersion = "0.0.1",
                 records = new[] { new { client = "cli", packageRid = "linux-x64", testRunnerRid = (string?)null,
                     hostOs = (string?)null, hostDigest = (string?)null, capability = "prepare", locale = "en",
                     scenario = "prepare-output", recordedAt = "2026-11-04T12:00:00Z", status = "unexecuted",
@@ -308,8 +361,13 @@ public sealed class PackageProvenanceTests
                 Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
                 File.WriteAllText(binary, "synthetic binary");
             }
-            var executable = new { path = "generated/repo/" + TestBinary, length = 16L,
-                sha256 = HashText("synthetic binary"), kind = "output" };
+            var executable = new
+            {
+                path = "generated/repo/" + TestBinary,
+                length = 16L,
+                sha256 = HashText("synthetic binary"),
+                kind = "output"
+            };
             capture["outputs"]!.AsArray().Add(JsonSerializer.SerializeToNode(executable, Json));
             byte[] captureBytes = System.Text.Encoding.UTF8.GetBytes(capture.ToJsonString(Json));
             File.WriteAllBytes(Path.Combine(TestSession, "capture.json"), captureBytes);
@@ -320,22 +378,46 @@ public sealed class PackageProvenanceTests
             // record and private binding are not presented as actual test execution.
             var report = new
             {
-                SchemaVersion = 1, Owner = Required, TestRunnerRid = "linux-x64", PackageRid = (string?)null,
-                Run = "synthetic", CommandExitCode = 0, EvidenceStatus = "validated", TestStatus = "passed",
-                Tests = new { Assembly = Required + ".Tests", Passed = 1L, Failed = 0L, Skipped = 0L,
-                    DurationMilliseconds = 1d, Cases = new[] { new { IdentitySha256 = HashText("case"),
-                        Outcome = "Passed", DurationMilliseconds = 1d } } },
-                CoverageStatus = "unmeasured", Coverage = (object?)null, Diagnostics = Array.Empty<string>()
+                SchemaVersion = 1,
+                Owner = Required,
+                TestRunnerRid = "linux-x64",
+                PackageRid = (string?)null,
+                Run = "synthetic",
+                CommandExitCode = 0,
+                EvidenceStatus = "validated",
+                TestStatus = "passed",
+                Tests = new
+                {
+                    Assembly = Required + ".Tests",
+                    Passed = 1L,
+                    Failed = 0L,
+                    Skipped = 0L,
+                    DurationMilliseconds = 1d,
+                    Cases = new[] { new { IdentitySha256 = HashText("case"),
+                        Outcome = "Passed", DurationMilliseconds = 1d } }
+                },
+                CoverageStatus = "unmeasured",
+                Coverage = (object?)null,
+                Diagnostics = Array.Empty<string>()
             };
             File.WriteAllBytes(Path.Combine(Evidence, "report.json"),
                 JsonSerializer.SerializeToUtf8Bytes(report, ReportJson));
             File.WriteAllText(Path.Combine(Evidence, "execution.json"), JsonSerializer.Serialize(new
             {
-                schemaVersion = "0.0.1", safeReportHash = ReleaseTestPaths.Hash(File.ReadAllBytes(Path.Combine(Evidence, "report.json"))),
-                profile = Required + ".full-owner.v1", owner = Required, scope = "full-owner",
-                testCaptureDigest = ReleaseTestPaths.Hash(captureBytes), executable,
-                dependencies = Array.Empty<object>(), commandExitCode = 0, passed = 1, failed = 0, skipped = 0,
-                outcome = "passed", runnerRid = "linux-x64"
+                schemaVersion = "0.0.1",
+                safeReportHash = ReleaseTestPaths.Hash(File.ReadAllBytes(Path.Combine(Evidence, "report.json"))),
+                profile = Required + ".full-owner.v1",
+                owner = Required,
+                scope = "full-owner",
+                testCaptureDigest = ReleaseTestPaths.Hash(captureBytes),
+                executable,
+                dependencies = Array.Empty<object>(),
+                commandExitCode = 0,
+                passed = 1,
+                failed = 0,
+                skipped = 0,
+                outcome = "passed",
+                runnerRid = "linux-x64"
             }, Json));
             BindExecution();
         }
@@ -404,7 +486,8 @@ public sealed class PackageProvenanceTests
             // each record's hash covers its exact bytes, not a self aggregate.
             var index = Directory.GetFiles(Evidence).OrderBy(Path.GetFileName, StringComparer.Ordinal).Select(path => new
             {
-                path = Path.GetFileName(path), length = new FileInfo(path).Length,
+                path = Path.GetFileName(path),
+                length = new FileInfo(path).Length,
                 sha256 = ReleaseTestPaths.Hash(File.ReadAllBytes(path)),
                 kind = Path.GetFileName(path) == "receipt.json" ? "support" : Path.GetFileName(path) == "execution.json" ? "execution" : "report"
             }).ToArray();

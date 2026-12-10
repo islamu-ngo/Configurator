@@ -179,6 +179,15 @@ src/Configurator.Browser/wwwroot/vendor/*
 
 !eng/
 eng/**
+!eng/analyzers/
+!eng/analyzers/policy/
+!eng/analyzers/policy/.globalconfig
+!eng/analyzers/policy/BannedSymbols*.txt
+!eng/analyzers/Configurator.CodeStyle.Analyzers/
+!eng/analyzers/Configurator.CodeStyle.Analyzers/*.cs
+!eng/analyzers/Configurator.CodeStyle.Analyzers/*.md
+!eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj
+!eng/analyzers/Configurator.CodeStyle.Analyzers/packages.lock.json
 !eng/configurator/
 eng/configurator/**
 !eng/configurator/Configurator.Browser.Build.targets
