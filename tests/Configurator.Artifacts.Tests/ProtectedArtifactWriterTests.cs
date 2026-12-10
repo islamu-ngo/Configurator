@@ -50,9 +50,13 @@ public sealed class ProtectedArtifactWriterTests
         await Assert.That(writer.IsAvailable).IsEqualTo(OperatingSystem.IsLinux());
         if (writer.IsAvailable) return;
         using var directory = new TestDirectory();
-        using var preparation = await writer.PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, OutputFileName), RandomNumberGenerator.GetBytes(64));
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
+        string target = Path.Combine(directory.Path, OutputFileName);
+        using var preparation = await writer.PrepareAsync(ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
+        await Assert.That(preparation.RejectionStatus).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
+        ProtectedArtifactCommitResult refusal = await preparation.CommitAsync();
+        await Assert.That(refusal.Status).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
+        await Assert.That(refusal.InstallationEstablished).IsFalse();
+        await Assert.That(refusal.VerificationSucceeded).IsFalse();
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
     }
 
@@ -122,7 +126,7 @@ public sealed class ProtectedArtifactWriterTests
             .Throws<ArgumentOutOfRangeException>();
         await Assert.That(() => ProtectedArtifactCommitResult.NotInstalled((ProtectedArtifactStatus)999))
             .Throws<ArgumentOutOfRangeException>();
-        ProtectedArtifactCommitResult result = ProtectedArtifactCommitResult.Installed(true, cleanupFailed: true);
+        ProtectedArtifactCommitResult result = ProtectedArtifactCommitResult.InstalledVerified().WithCleanupFailure();
         await Assert.That(result.InstallationEstablished).IsTrue();
         await Assert.That(result.VerificationSucceeded).IsTrue();
         await Assert.That(result.CleanupFailed).IsTrue();
@@ -158,18 +162,23 @@ public sealed class ProtectedArtifactWriterTests
         using var one = await writer.PrepareAsync(ArtifactKind.Environment, target, first);
         using var two = await writer.PrepareAsync(ArtifactKind.Environment, target, second);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<ProtectedArtifactCommitResult> Commit(ProtectedArtifactPreparation prepared) => Task.Run(async () =>
+        async Task<ProtectedArtifactCommitResult> Commit(ProtectedArtifactPreparation prepared)
         {
             await start.Task;
             return await prepared.CommitAsync();
-        });
+        }
         Task<ProtectedArtifactCommitResult> firstCommit = Commit(one);
         Task<ProtectedArtifactCommitResult> secondCommit = Commit(two);
         start.SetResult();
         ProtectedArtifactCommitResult[] results = await Task.WhenAll(firstCommit, secondCommit).WaitAsync(TimeSpan.FromSeconds(10));
-        await Assert.That(results.Count(result => result.InstallationEstablished && result.VerificationSucceeded)).IsEqualTo(1);
-        byte[] actual = await File.ReadAllBytesAsync(target);
-        await Assert.That(actual).IsEquivalentTo(results[0].Succeeded ? first : second);
+        await Assert.That(results.Count(result => result.Succeeded)).IsEqualTo(1);
+        int winner = results[0].Succeeded ? 0 : 1;
+        ProtectedArtifactCommitResult loser = results[1 - winner];
+        await Assert.That(loser.Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
+        await Assert.That(loser.InstallationEstablished).IsFalse();
+        await Assert.That(loser.VerificationSucceeded).IsFalse();
+        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(winner == 0 ? first : second);
+        await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(OwnerOnly);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target]);
     }
 

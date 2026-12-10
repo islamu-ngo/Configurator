@@ -36,7 +36,7 @@ internal sealed class TerminalDocumentDialog : Dialog
     {
         _form = form;
         _session = form.OpenDocument(representation, artifactId);
-        Title = TerminalStrings.Get("DocumentTitle", form.Locale);
+        Title = TerminalStrings.Get(key: "DocumentTitle", locale: form.Locale);
         X = Pos.Center();
         Y = Pos.Center();
         Width = 72;
@@ -79,7 +79,7 @@ internal sealed class TerminalDocumentDialog : Dialog
             _documentPreview.SetSource(new ObservableCollection<string>(_lines));
         };
 
-        _preview = new Button { Text = TerminalStrings.Get("DialogPreview", form.Locale) };
+        _preview = new Button { Text = TerminalStrings.Get(key: "DialogPreview", locale: form.Locale) };
         _preview.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -87,14 +87,14 @@ internal sealed class TerminalDocumentDialog : Dialog
             try { TryPreparePreview(utf8); }
             finally { CryptographicOperations.ZeroMemory(utf8); }
         };
-        _apply = new Button { Text = TerminalStrings.Get("DialogApply", form.Locale), IsDefault = true };
+        _apply = new Button { Text = TerminalStrings.Get(key: "DialogApply", locale: form.Locale), IsDefault = true };
         _apply.Accepting += (_, args) =>
         {
             args.Handled = true;
             DefinitionDocumentApplyResult result = ApplyPrepared();
             if (result.Succeeded) application?.RequestStop(this);
         };
-        _cancel = new Button { Text = TerminalStrings.Get("DialogCancel", form.Locale) };
+        _cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
         _cancel.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -118,7 +118,7 @@ internal sealed class TerminalDocumentDialog : Dialog
         ZeroWorkingBytes();
         if (utf8.Length > MaximumDocumentUtf8Bytes)
         {
-            _statusLabel.Text = TerminalStrings.Get("DocumentTooLarge", _form.Locale);
+            _statusLabel.Text = TerminalStrings.Get(key: "DocumentTooLarge", locale: _form.Locale);
             return DefinitionDocumentParseResult.Reject("document-limit");
         }
 
@@ -128,11 +128,11 @@ internal sealed class TerminalDocumentDialog : Dialog
         if (_lastParse.Succeeded && _candidate is not null)
         {
             string count = string.Format(TerminalStrings.Culture(_form.Locale),
-                TerminalStrings.Get("DiffSummaryFormat", _form.Locale), _candidate.Changes.Count);
+                TerminalStrings.Get(key: "DiffSummaryFormat", locale: _form.Locale), _candidate.Changes.Count);
             string paths = string.Join(", ", _candidate.Changes.Take(5)
                 .Select(change => $"{change.Kind}:{change.Path.ToPointer()}"));
             _diffLabel.Text = Sanitize(paths.Length > 0 ? $"{count} ({paths})" : count);
-            _statusLabel.Text = TerminalStrings.Get("DocumentPreviewReady", _form.Locale);
+            _statusLabel.Text = TerminalStrings.Get(key: "DocumentPreviewReady", locale: _form.Locale);
         }
         else
         {
@@ -154,7 +154,7 @@ internal sealed class TerminalDocumentDialog : Dialog
                 if (!preview.Succeeded || _candidate is null)
                 {
                     string code = preview.Diagnostics.Count > 0 ? preview.Diagnostics[0].Code : "document-invalid";
-                    return new(false, code, _form.InputRevision);
+                    return new(Succeeded: false, code, _form.InputRevision);
                 }
             }
             finally { CryptographicOperations.ZeroMemory(utf8); }
@@ -164,11 +164,11 @@ internal sealed class TerminalDocumentDialog : Dialog
         if (result.Succeeded)
         {
             ClearSensitiveBuffers();
-            _statusLabel.Text = TerminalStrings.Get("DialogApply", _form.Locale);
+            _statusLabel.Text = TerminalStrings.Get(key: "DialogApply", locale: _form.Locale);
             return result;
         }
         _statusLabel.Text = result.Code == "document-stale"
-            ? TerminalStrings.Get("DocumentStale", _form.Locale)
+            ? TerminalStrings.Get(key: "DocumentStale", locale: _form.Locale)
             : Sanitize(result.Code);
         return result;
     }
@@ -180,7 +180,7 @@ internal sealed class TerminalDocumentDialog : Dialog
     {
         if (_form.SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
         {
-            _statusLabel.Text = TerminalStrings.Get("DocumentStale", _form.Locale);
+            _statusLabel.Text = TerminalStrings.Get(key: "DocumentStale", locale: _form.Locale);
             return;
         }
         byte[] source = _session.ReadSource();
@@ -188,12 +188,12 @@ internal sealed class TerminalDocumentDialog : Dialog
         {
             if (source.Length > MaximumDocumentUtf8Bytes)
             {
-                _statusLabel.Text = TerminalStrings.Get("DocumentTooLarge", _form.Locale);
+                _statusLabel.Text = TerminalStrings.Get(key: "DocumentTooLarge", locale: _form.Locale);
                 return;
             }
             _workingBytes = source;
             source = [];
-            string initial = Encoding.UTF8.GetString(_workingBytes).Replace("\r\n", "\n", StringComparison.Ordinal);
+            string initial = Encoding.UTF8.GetString(_workingBytes).Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal);
             _lines = initial.Split('\n');
             _selectedLine = 0;
             _documentPreview.SetSource(new ObservableCollection<string>(_lines.Select(Sanitize).ToArray()));

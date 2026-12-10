@@ -55,9 +55,13 @@ internal sealed partial class TerminalWindow
         WeakReference<TerminalWindow> owner, int generation)
     {
         bool unknown = false;
-        try { await pending.WaitAsync(TimeSpan.FromSeconds(2), timeProvider).ConfigureAwait(false); }
+        try { await pending.WaitAsync(TimeSpan.FromSeconds(2), timeProvider).ConfigureAwait(continueOnCapturedContext: false); }
         catch (TimeoutException) { unknown = true; }
-        catch (Exception) when (pending.IsFaulted || pending.IsCanceled) { unknown = true; }
+        catch (Exception) when (pending.IsFaulted || pending.IsCanceled)
+        {
+            // Containment reason: Treat a faulted or cancelled save during close as an unknown outcome rather than reporting completion.
+            unknown = true;
+        }
         TryDispatch(dispatch, () =>
         {
             if (!owner.TryGetTarget(out TerminalWindow? window) || window._disposed
@@ -95,13 +99,16 @@ internal sealed partial class TerminalWindow
             RequestStopFromSignal();
             return !_allowStop;
         }
-        return base.OnIsRunningChanging(oldIsRunning, newIsRunning);
+        return base.OnIsRunningChanging(oldIsRunning: oldIsRunning, newIsRunning: newIsRunning);
     }
 
     private static void TryDispatch(Action<Action> dispatch, Action callback)
     {
         try { dispatch(callback); }
-        catch (Exception exception) when (exception is NotInitializedException or ObjectDisposedException) { }
+        catch (Exception exception) when (exception is NotInitializedException or ObjectDisposedException)
+        {
+            // Containment reason: Drop callbacks when the terminal dispatcher is uninitialized or disposed during teardown.
+        }
     }
 
     private static void Observe(Task task) => _ = task.ContinueWith(completed => _ = completed.Exception,

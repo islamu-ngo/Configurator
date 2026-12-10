@@ -154,8 +154,12 @@ public sealed class DesktopCollectionPagingTests
             """)!.AsObject();
         JsonNode item = JsonNode.Parse("""{"type":"integer","x-configurator":{"sensitivity":"public"}}""")!;
         if (nested)
-            item = new JsonObject { ["type"] = "array", ["items"] = item,
-                ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" } };
+            item = new JsonObject
+            {
+                ["type"] = "array",
+                ["items"] = item,
+                ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
+            };
         if (objectRows)
         {
             var properties = new JsonObject();
@@ -163,7 +167,9 @@ public sealed class DesktopCollectionPagingTests
                 properties["value" + index] = item.DeepClone();
             item = new JsonObject
             {
-                ["type"] = "object", ["additionalProperties"] = false, ["properties"] = properties,
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+                ["properties"] = properties,
                 ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
             };
         }
@@ -187,7 +193,8 @@ public sealed class DesktopCollectionPagingTests
         }
         source["configuration"] = new JsonObject
         {
-            ["type"] = "object", ["additionalProperties"] = false,
+            ["type"] = "object",
+            ["additionalProperties"] = false,
             ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
             ["properties"] = new JsonObject
             {
@@ -197,7 +204,9 @@ public sealed class DesktopCollectionPagingTests
                     [map ? "additionalProperties" : "items"] = item,
                     ["x-configurator"] = new JsonObject
                     {
-                        ["sensitivity"] = "public", ["detail"] = "basic", ["initialValue"] = initial
+                        ["sensitivity"] = "public",
+                        ["detail"] = "basic",
+                        ["initialValue"] = initial
                     }
                 }
             }

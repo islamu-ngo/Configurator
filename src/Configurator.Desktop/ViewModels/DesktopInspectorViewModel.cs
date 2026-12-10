@@ -141,7 +141,7 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
         IfOmittedDisplay = presentation?.IfOmittedDisplay ?? string.Empty;
 
         var bounds = validation.Bounds.Select(bound =>
-            PresentationStrings.Format("Field" + bound.Kind, _form.Locale, bound.Value));
+            PresentationStrings.Format(key: "Field" + bound.Kind, locale: _form.Locale, bound.Value));
         string? format = presentation is not null &&
                          presentation.Schema.Keywords.TryGetProperty("format", out var formatEl) &&
                          formatEl.ValueKind == System.Text.Json.JsonValueKind.String
@@ -208,7 +208,7 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
 
     private void AttachForm(DefinitionFormModel? next)
     {
-        if (ReferenceEquals(_form, next)) return;
+        if (ReferenceEquals(objA: _form, objB: next)) return;
         if (_form is not null) _form.ViewChanged -= FormViewChanged;
         _form = next;
         _inspectedPath = null;

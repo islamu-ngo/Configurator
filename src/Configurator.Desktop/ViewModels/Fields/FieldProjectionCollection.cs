@@ -14,7 +14,7 @@ internal static class FieldProjectionCollection
             FieldViewModel field = requested[index];
             int previous = current.IndexOf(field);
             if (previous < 0) current.Insert(index, field);
-            else if (previous != index) current.Move(previous, index);
+            else if (previous != index) current.Move(oldIndex: previous, newIndex: index);
         }
     }
 }

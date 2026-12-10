@@ -8,5 +8,5 @@ public sealed class ExperienceChoiceViewModel(string id, string title) : Observa
     private string _title = title;
     public string Id { get; } = id;
     public string Title => _title;
-    internal void RefreshTitle(string title) => SetProperty(ref _title, title, nameof(Title));
+    internal void RefreshTitle(string title) => SetProperty(ref _title, newValue: title, propertyName: nameof(Title));
 }

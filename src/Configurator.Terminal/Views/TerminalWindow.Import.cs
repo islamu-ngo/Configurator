@@ -47,7 +47,7 @@ internal sealed partial class TerminalWindow
         _importPath.ClearHistoryChanges();
         _loading = false;
         _comparisonIndex = -1;
-        if (!_importOperation.Start(path, _operation.ArtifactId, compare)) return;
+        if (!_importOperation.Start(path: path, artifactId: _operation.ArtifactId, compare)) return;
         Status("ImportReading");
         RefreshCommands();
     }
@@ -87,7 +87,7 @@ internal sealed partial class TerminalWindow
         }
         string eligibility = LocalizedText(form.CanAdoptImportComparison ? "AutofillEligible" : "AutofillRefused");
         StatusCode = form.ImportAutofillCode;
-        _status.Text = Safe(eligibility + " " + PresentationStrings.ImportAutofill(form.ImportAutofillCode, form.Locale) +
+        _status.Text = Safe(eligibility + " " + PresentationStrings.ImportAutofill(code: form.ImportAutofillCode, locale: form.Locale) +
             (form.CanAdoptImportComparison ? "" : " " + LocalizedText("ComparisonRecovery")));
         _status.ClearHistoryChanges();
         _comparisonLabel.Text = _help.Text;

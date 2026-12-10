@@ -247,8 +247,9 @@ evidence qualifies only its executing host. See the
 
 `BoundedFileInput` is the native assembly's disposable byte owner for local
 definition and import acquisition. Its path or caller-supplied opener selects
-file authority; the helper supplies no admission or trust policy. Open, initial
-length, read and final length checks execute on the worker, not the calling UI
+file authority; the helper supplies no admission or trust policy. The custom
+opener returns a `ValueTask<Stream>` and is invoked and awaited on the worker.
+Initial length, read and final length checks also run off the calling UI
 owner. Empty, oversized, growing or truncated input rejects. Each current native
 caller supplies its existing 4 MiB per-file bound.
 

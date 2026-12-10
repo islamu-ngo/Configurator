@@ -9,7 +9,7 @@ public sealed partial class WorkspaceActionBar : UserControl
 
     private void OnStatusScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (sender is ScrollViewer details && ReferenceEquals(e.Source, details))
+        if (sender is ScrollViewer details && ReferenceEquals(objA: e.Source, objB: details))
             details.IsTabStop = details.ScrollBarMaximum.Y > 0;
     }
 }

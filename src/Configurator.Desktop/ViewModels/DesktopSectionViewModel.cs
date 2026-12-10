@@ -65,8 +65,8 @@ public sealed class DesktopSectionGroupViewModel : ObservableObject
         bool isExpanded,
         IEnumerable<FieldViewModel> fields)
     {
-        SetProperty(ref _title, title, nameof(Title));
-        SetProperty(ref _description, description, nameof(Description));
+        SetProperty(ref _title, newValue: title, propertyName: nameof(Title));
+        SetProperty(ref _description, newValue: description, propertyName: nameof(Description));
         SetProperty(ref _isApplicable, isApplicable, nameof(IsApplicable));
         SetProperty(ref _hasBlockingIssue, hasBlockingIssue, nameof(HasBlockingIssue));
         SetProperty(ref _isExpanded, isExpanded, nameof(IsExpanded));
@@ -156,8 +156,8 @@ public sealed class DesktopSectionViewModel : ObservableObject
         IReadOnlyList<DesktopSectionGroupViewModel> groups,
         DesktopStrings strings)
     {
-        SetProperty(ref _title, title, nameof(Title));
-        SetProperty(ref _description, description, nameof(Description));
+        SetProperty(ref _title, newValue: title, propertyName: nameof(Title));
+        SetProperty(ref _description, newValue: description, propertyName: nameof(Description));
         if (!_fields.SequenceEqual(fields)) SetProperty(ref _fields, fields, nameof(Fields));
         SetProperty(ref _progress, progress, nameof(Progress));
         SetProperty(ref _configurationStatus, configurationStatus, nameof(ConfigurationStatus));
@@ -170,8 +170,8 @@ public sealed class DesktopSectionViewModel : ObservableObject
             SetProperty(ref _groups, groups, nameof(Groups));
             OnPropertyChanged(nameof(HasGroups));
         }
-        SetProperty(ref _statusSummary, BuildStatusSummary(configurationStatus, coverage, progress, strings), nameof(StatusSummary));
-        SetProperty(ref _reviewActionLabel, BuildReviewLabel(coverage, strings), nameof(ReviewActionLabel));
+        SetProperty(ref _statusSummary, newValue: BuildStatusSummary(configurationStatus, coverage, progress, strings), propertyName: nameof(StatusSummary));
+        SetProperty(ref _reviewActionLabel, newValue: BuildReviewLabel(coverage, strings), propertyName: nameof(ReviewActionLabel));
         OnPropertyChanged(nameof(IsAllRequired));
         UpdateUniformRequiredChrome(fields);
     }

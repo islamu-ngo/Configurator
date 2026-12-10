@@ -32,7 +32,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            if (!shell.Loader.LoadDefinition(developmentBytes))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(developmentBytes))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
 
             var window = new MainWindow { DataContext = shell, Width = 1360, Height = 860 };
@@ -157,7 +157,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
         {
             // 1. Grafana 13.2.2: Guided, Undo/Redo, Compact, Document, Multi-file bundle prepare.
             using var grafanaShell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            if (!grafanaShell.Loader.LoadDefinition(grafanaBytes))
+            if (!await grafanaShell.Loader.LoadDefinitionBytesNonInteractiveAsync(grafanaBytes))
                 throw new InvalidOperationException("Grafana load failed: " + grafanaShell.Status);
 
             bool onlyGrafanaSections = grafanaShell.Navigation.Sections.Select(s => s.Id)

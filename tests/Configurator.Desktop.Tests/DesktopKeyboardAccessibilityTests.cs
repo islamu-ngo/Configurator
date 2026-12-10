@@ -26,10 +26,10 @@ public sealed class DesktopKeyboardAccessibilityTests
             .GetManifestResourceStream("Conformance.RootVariant")!;
         using var bytes = new MemoryStream();
         await source.CopyToAsync(bytes);
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(bytes.ToArray());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(bytes.ToArray());
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -74,10 +74,10 @@ public sealed class DesktopKeyboardAccessibilityTests
     [Arguments("ar")]
     public async Task AutomationIdentitySurvivesLocaleResizeAndTextScaleWithoutAnswerAnnouncements(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -134,7 +134,7 @@ public sealed class DesktopKeyboardAccessibilityTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -192,10 +192,10 @@ public sealed class DesktopKeyboardAccessibilityTests
     [NotInParallel]
     public async Task FieldHeaderUsesSemanticStartStripeAndMinorityRequiredPillWithoutOptionalNoise()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
             var window = new MainWindow { DataContext = shell, Width = 1100, Height = 800 };
             try
             {
@@ -225,10 +225,10 @@ public sealed class DesktopKeyboardAccessibilityTests
     [NotInParallel]
     public async Task DockResizeHandlesSupportKeyboardClampingAndRtlInversionWithoutRawUiTokens()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
             var window = new MainWindow { DataContext = shell, Width = 1400, Height = 820 };
             try
             {

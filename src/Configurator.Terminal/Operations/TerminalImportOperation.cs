@@ -86,21 +86,21 @@ internal sealed class TerminalImportOperation : IDisposable
 
     private async Task RunAsync(Attempt attempt, string? path)
     {
-        var result = new TerminalImportResult(true, false, "import-failed");
+        var result = new TerminalImportResult(IsCurrent: true, Succeeded: false, "import-failed");
         try
         {
             if (!attempt.Adoption)
             {
                 if (_read is null)
                 {
-                    attempt.Input = await BoundedFileInput.ReadAsync(() => _openRead(path!),
-                        CompositionLimits.DefaultAggregateSourceBytes, attempt.Token).ConfigureAwait(false);
+                    attempt.Input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path!)),
+                        CompositionLimits.DefaultAggregateSourceBytes, attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
                     attempt.Bytes = attempt.Input.Bytes;
                 }
                 else
                 {
                     // Injected external readers may also block before their first asynchronous suspension.
-                    attempt.Bytes = await Task.Run(() => _read(path!, attempt.Token), attempt.Token).ConfigureAwait(false);
+                    attempt.Bytes = await Task.Run(() => _read(path!, attempt.Token), attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
                 }
                 if (attempt.Bytes.Length is < 1 or > CompositionLimits.DefaultAggregateSourceBytes)
                     throw new InvalidDataException();
@@ -114,15 +114,16 @@ internal sealed class TerminalImportOperation : IDisposable
                 }
             }
             if (TryDispatch(() => Observe(ApplyAsync(attempt))))
-                await attempt.Dispatched.Task.ConfigureAwait(false);
+                await attempt.Dispatched.Task.ConfigureAwait(continueOnCapturedContext: false);
             result = attempt.Result;
         }
         catch (OperationCanceledException) when (attempt.Token.IsCancellationRequested) { }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException or DefinitionException)
         {
+            // Containment reason: Return an operation-scoped import failure code without exposing the selected path or contents.
             lock (_gate)
-                result = new(IsCurrent(attempt), false, exception is InvalidDataException ? "import-size-invalid"
+                result = new(IsCurrent(attempt), Succeeded: false, exception is InvalidDataException ? "import-size-invalid"
                     : exception is UnauthorizedAccessException ? "import-access-denied" : "import-read-failed");
         }
         finally
@@ -136,12 +137,12 @@ internal sealed class TerminalImportOperation : IDisposable
                 attempt.Retiring = true;
                 cancellation = attempt.Cancellation;
             }
-            try { await cancellation.ConfigureAwait(false); }
+            try { await cancellation.ConfigureAwait(continueOnCapturedContext: false); }
             finally
             {
                 attempt.Source.Dispose();
                 lock (_gate)
-                    if (ReferenceEquals(_active, attempt)) _active = null;
+                    if (ReferenceEquals(objA: _active, objB: attempt)) _active = null;
                 TerminalImportResult settled = result;
                 TryDispatch(() =>
                 {
@@ -170,14 +171,15 @@ internal sealed class TerminalImportOperation : IDisposable
             {
                 DefinitionImportComparisonResult compared = await _form.CompareAsync(attempt.ArtifactId,
                     _ => Task.FromResult(attempt.Bytes), _cooperativeYield, attempt.Token);
-                attempt.Result = new(true, compared.Succeeded, compared.Code) { IsComparison = attempt.Compare };
+                attempt.Result = new(IsCurrent: true, compared.Succeeded, compared.Code) { IsComparison = attempt.Compare };
                 if (!compared.Succeeded || attempt.Compare) return;
             }
             DefinitionImportResult imported = await _form.AdoptImportComparisonAsync(_cooperativeYield, attempt.Token);
-            attempt.Result = new(true, imported.Succeeded, imported.Code);
+            attempt.Result = new(IsCurrent: true, imported.Succeeded, imported.Code);
         }
         catch (Exception exception)
         {
+            // Containment reason: Pass the adoption failure to the dispatch waiter as well as rethrowing it from the apply task.
             failure = exception;
             throw;
         }
@@ -192,16 +194,20 @@ internal sealed class TerminalImportOperation : IDisposable
         }
     }
 
-    private bool IsCurrent(Attempt attempt) => !_disposed && ReferenceEquals(_active, attempt)
+    private bool IsCurrent(Attempt attempt) => !_disposed && ReferenceEquals(objA: _active, objB: attempt)
         && attempt.Generation == _generation && !attempt.Token.IsCancellationRequested
-        && attempt.InputRevision == _form.InputRevision && ReferenceEquals(attempt.Definition, _form.Definition);
+        && attempt.InputRevision == _form.InputRevision && ReferenceEquals(objA: attempt.Definition, objB: _form.Definition);
 
     private bool TryDispatch(Action callback)
     {
         lock (_gate)
             if (_disposed) return false;
         try { _dispatch(callback); return true; }
-        catch (Exception exception) when (exception is NotInitializedException or ObjectDisposedException) { return false; }
+        catch (Exception exception) when (exception is NotInitializedException or ObjectDisposedException)
+        {
+            // Containment reason: Refuse to queue an import callback when the terminal dispatcher is not live.
+            return false;
+        }
     }
 
     private static void Clear(ReadOnlyMemory<byte> bytes)
@@ -252,6 +258,6 @@ internal sealed class TerminalImportOperation : IDisposable
         internal bool Applying { get; set; }
         internal ReadOnlyMemory<byte> Bytes { get; set; }
         internal TaskCompletionSource Dispatched { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TerminalImportResult Result { get; set; } = new(false, false, "import-stale");
+        internal TerminalImportResult Result { get; set; } = new(IsCurrent: false, Succeeded: false, "import-stale");
     }
 }

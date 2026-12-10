@@ -1,13 +1,13 @@
 namespace Configurator.Desktop.Tests;
 
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Views;
 
@@ -20,14 +20,14 @@ public sealed class DesktopDiscoveryTests
     public async Task ControllerImpactShowsOneAffordanceAndOnlyDeclaredDependentPaths()
     {
         const string privateAnswer = "synthetic-controller-private-answer";
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
                     throw new InvalidOperationException("The controller impact fixture did not load.");
                 var form = shell.Workspace.Form!;
                 form.EditValue(["owner", "name"], privateAnswer);
@@ -64,7 +64,7 @@ public sealed class DesktopDiscoveryTests
     public async Task DiscoveryExcludesAnswersAndPrivateKeysAndPreservesPreparation()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
         var form = shell.Workspace.Form!;
         shell.Workspace.Fields.Single(field => field.Id == "text").Text = "synthetic-answer-custody-9d02";
         form.SetValue(DefinitionPath.Parse("/named"), JsonSerializer.SerializeToElement(
@@ -90,7 +90,7 @@ public sealed class DesktopDiscoveryTests
     public async Task QueryLimitsGiveSafeFeedbackWithoutChangingAcceptedDiscovery(bool terms)
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
         shell.Navigation.SearchText = "text";
         long revision = shell.Workspace.Form!.InputRevision;
         shell.Navigation.SearchText = terms ? string.Join(" ", Enumerable.Repeat("term", 17)) : new string('x', 257);
@@ -104,7 +104,7 @@ public sealed class DesktopDiscoveryTests
     public async Task InactiveResultsExplainApplicabilityWithoutChangingControllers()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Navigation.IncludeInactive = true;
         shell.Navigation.SearchText = "Port";
         var result = shell.Navigation.DiscoveryResults.Single(match => match.Entry.FieldId == "port");
@@ -132,19 +132,20 @@ public sealed class DesktopDiscoveryTests
         for (int index = 0; index < 31; index++)
             properties["setting" + index] = new JsonObject
             {
-                ["type"] = "string", ["title"] = "Searchable setting " + index,
+                ["type"] = "string",
+                ["title"] = "Searchable setting " + index,
                 ["x-configurator"] = new JsonObject { ["sensitivity"] = "public", ["detail"] = "basic" }
             };
         source["configuration"]!["properties"] = properties;
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
         shell.Navigation.SearchText = "Searchable";
         await Assert.That(shell.Navigation.DiscoveryTotal).IsEqualTo(31);
         await Assert.That(shell.Navigation.DiscoveryResults.Count).IsEqualTo(25);
         shell.Navigation.NextDiscoveryPageCommand.Execute(null);
         await Assert.That(shell.Navigation.DiscoveryResults.Count).IsEqualTo(6);
         var retired = shell.Navigation.DiscoveryResults[0];
-        shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
         shell.Navigation.SelectedDiscoveryResult = retired;
         await Assert.That(shell.Navigation.SelectedDiscoveryResult).IsNull();
         shell.Navigation.SearchText = "named";
@@ -158,14 +159,14 @@ public sealed class DesktopDiscoveryTests
     [NotInParallel]
     public async Task ConfigurationExposesMetadataSearchWithoutChangingAnswers()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
                 long revision = shell.Workspace.Form!.InputRevision;
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();

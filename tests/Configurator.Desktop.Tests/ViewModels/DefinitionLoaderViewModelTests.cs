@@ -106,7 +106,7 @@ public sealed class DefinitionLoaderViewModelTests
         shell.Loader.DefinitionUrl = "https://public.example/slow.json";
         Task<bool> fetching = shell.Loader.FetchDefinitionAsync();
         await remote.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2));
         completion.SetResult(new DefinitionRemoteResult.Success(
             DefinitionSourceCodec.ParseJson(DesktopApplicationTests.Definition(3))));
 

@@ -47,6 +47,7 @@ public sealed partial class ArtifactPublisherViewModel
         catch (Exception exception) when (exception is NotSupportedException or IOException or
             UnauthorizedAccessException or InvalidOperationException)
         {
+            // Containment reason: Report an unavailable destination picker without exposing the selected path or platform exception.
             _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
             return false;
         }

@@ -86,12 +86,12 @@ internal sealed partial class TerminalWindow
             using var dialog = new Dialog { Title = LocalizedText("SecretDerivationInput"), Width = Dim.Percent(90), Height = 9 };
             var field = new SecretTextField(buffer) { X = 1, Y = 1, Width = Dim.Fill(2) };
             bool accepted = false;
-            var accept = Button("GenerateSecret", 1, 3, () => { accepted = true; _application.RequestStop(dialog); });
-            var cancel = Button("Close", 49, 3, () => _application.RequestStop(dialog));
+            var accept = Button("GenerateSecret", x: 1, y: 3, () => { accepted = true; _application.RequestStop(dialog); });
+            var cancel = Button("Close", x: 49, y: 3, () => _application.RequestStop(dialog));
             var notice = new Label { X = 1, Y = 5, Width = Dim.Fill(2), Height = 2 };
             field.InputRejected += (_, _) => notice.Text = LocalizedText("SecretInputLimit");
             Button? reveal = null;
-            reveal = Button("ShowSecret", 25, 3, () =>
+            reveal = Button("ShowSecret", x: 25, y: 3, () =>
             {
                 field.SetRevealed(!field.IsRevealed);
                 reveal!.Text = LocalizedText(field.IsRevealed ? "HideSecret" : "ShowSecret");
@@ -145,14 +145,14 @@ internal sealed partial class TerminalWindow
         field.TryReplaceSensitiveInput(password);
         var notice = new Label { X = 1, Y = 5, Width = Dim.Fill(2), Height = 2, Text = LocalizedText("GeneratedPasswordNotice") };
         Button? reveal = null;
-        reveal = Button("ShowSecret", 1, 3, () =>
+        reveal = Button("ShowSecret", x: 1, y: 3, () =>
         {
             field.SetRevealed(!field.IsRevealed);
             reveal!.Text = LocalizedText(field.IsRevealed ? "HideSecret" : "ShowSecret");
         });
-        var copy = Button("CopySecret", 25, 3, () => notice.Text = LocalizedText(
+        var copy = Button("CopySecret", x: 25, y: 3, () => notice.Text = LocalizedText(
             field.TryCopy(NativeClipboard()) ? "SecretCopied" : "SecretClipboardUnavailable"));
-        var close = Button("Close", 49, 3, () => _application.RequestStop(dialog));
+        var close = Button("Close", x: 49, y: 3, () => _application.RequestStop(dialog));
         dialog.Add(field, reveal, copy, close, notice);
         _secretDialog = dialog;
         _dialogSecret = field;

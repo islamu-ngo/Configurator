@@ -42,7 +42,7 @@ public sealed class DesktopImportComparisonTests
         using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
         using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher, _ => ValueTask.CompletedTask);
         using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-        loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         long revision = workspace.Form!.InputRevision;
         Task<bool> pending = importReview.SelectImportAsync();
         try
@@ -72,7 +72,7 @@ public sealed class DesktopImportComparisonTests
     {
         using var shell = DesktopTestContext.Root(openImport: _ =>
             new MemoryStream("""{"name":"imported-private-sentinel"}"""u8.ToArray()));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.ImportReview.ExistingFilePath = "synthetic.json";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         var form = shell.Workspace.Form!;
@@ -96,7 +96,7 @@ public sealed class DesktopImportComparisonTests
     {
         using var shell = DesktopTestContext.Root(openImport: _ =>
             new MemoryStream("""{"name":"imported-private-sentinel"}"""u8.ToArray()));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.ImportReview.ExistingFilePath = "synthetic.json";
         var editor = (StringFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "name");
         editor.Text = draft;
@@ -115,7 +115,7 @@ public sealed class DesktopImportComparisonTests
     {
         using var shell = DesktopTestContext.Root(openImport: _ => new MemoryStream(
             """{"rows":[{"name":"imported-b","count":0},{"name":"imported-a","count":0}],"named":{"private-imported-key":0}}"""u8.ToArray()));
-        shell.Loader.LoadDefinition(StructuredDefinition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(StructuredDefinition().CanonicalBytes);
         shell.ImportReview.ExistingFilePath = "synthetic.json";
         var form = shell.Workspace.Form!;
         form.SetValue(["rows"], JsonSerializer.SerializeToElement(new[]
@@ -171,7 +171,7 @@ public sealed class DesktopImportComparisonTests
     public async Task ImportSelectionChangesRetirePendingComparisonWithoutLatePublication(string change)
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var supplied = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[] bytes = """{"name":"late-private-value"}"""u8.ToArray();
         Task<bool> pending = shell.ImportReview.CompareAsync(_ => supplied.Task);
@@ -193,7 +193,7 @@ public sealed class DesktopImportComparisonTests
     public async Task ChangingComparisonSourceRetiresReadWithoutDiscardingCurrentPreparedOutput()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.ImportReview.ExistingFilePath = "first.json";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         var preparation = shell.Publisher.Preparation;
@@ -213,7 +213,7 @@ public sealed class DesktopImportComparisonTests
     public async Task DeliberateFillAdoptsAtomicallyAndAnEditRetiresItsFormerAuthority()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         await Assert.That(await shell.ImportReview.CompareAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(
             """{"name":"adopted"}"""u8.ToArray()))).IsTrue();
@@ -259,7 +259,7 @@ public sealed class DesktopImportComparisonTests
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         byte[] bytes = """{"name":"obsolete-private-import"}"""u8.ToArray();
         if (fill)
@@ -308,7 +308,7 @@ public sealed class DesktopImportComparisonTests
     public async Task EditDuringAdoptionNotificationCannotRestoreImportStatusOrFocus(string notification)
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         await Assert.That(await shell.ImportReview.CompareAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(
             """{"name":"adopted"}"""u8.ToArray()))).IsTrue();
@@ -344,7 +344,7 @@ public sealed class DesktopImportComparisonTests
             using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
             using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
             using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-            loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             bool heldLease = false;
             Dispatcher.UIThread.Post(() =>
@@ -374,7 +374,7 @@ public sealed class DesktopImportComparisonTests
         {
             using var shell = DesktopTestContext.Root(openImport: _ =>
                 new MemoryStream("""{"name":7}"""u8.ToArray()));
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             shell.ImportReview.ExistingFilePath = "synthetic.json";
             bool owner = true;
             int publications = 0;
@@ -417,18 +417,18 @@ public sealed class DesktopImportComparisonTests
             pending = DesktopHeadless.Session.Dispatch(async () =>
             {
                 shell = DesktopTestContext.Root(openImport: _ => stream);
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.ImportReview.ExistingFilePath = "synthetic.json";
                 var form = shell.Workspace.Form!;
                 Task<bool> reviewing = shell.ImportReview.ImportFileAsync();
                 await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                await Dispatcher.UIThread.InvokeAsync(async () =>
                 {
                     switch (retirement)
                     {
                         case "cancel": shell.Cancel(); break;
                         case "edit": shell.Workspace.Fields.Single(field => field.Id == "name").Text = "current"; break;
-                        case "replacement": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+                        case "replacement": await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)); break;
                         case "dispose": shell.Dispose(); break;
                     }
                     if (!shell.IsBusy || shell.ActiveCompletion.IsCompleted)
@@ -469,7 +469,7 @@ public sealed class DesktopImportComparisonTests
         using var stream = new FailingInputStream(boundary);
         using var shell = DesktopTestContext.Root(openImport: _ =>
             boundary == "open" ? throw new IOException("private-input-sentinel") : stream);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.ImportReview.ExistingFilePath = "synthetic.json";
         long revision = shell.Workspace.Form!.InputRevision;
         await Assert.That(await shell.ImportReview.ImportFileAsync()).IsFalse();

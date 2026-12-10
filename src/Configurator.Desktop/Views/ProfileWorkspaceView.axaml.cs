@@ -101,7 +101,7 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         string material = Take("ProfilePassphrase");
         string confirmation = Take("ProfileConfirmation");
-        if (DataContext is DesktopShellViewModel shell) await shell.Profiles.SaveAsync(material, confirmation);
+        if (DataContext is DesktopShellViewModel shell) await shell.Profiles.SaveAsync(passphrase: material, confirmation: confirmation);
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 

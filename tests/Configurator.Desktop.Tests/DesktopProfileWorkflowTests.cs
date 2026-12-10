@@ -10,9 +10,9 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
 using Configurator.Desktop.Messages;
+using Configurator.Desktop.Tests.ViewModels;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
-using Configurator.Desktop.Tests.ViewModels;
 using Configurator.Desktop.Views;
 
 /// <summary>Native Linux workflow evidence; other host qualification is separate.</summary>
@@ -22,14 +22,14 @@ public sealed class DesktopProfileWorkflowTests
     [Test]
     public async Task LeavingPrivacySettingsClearsUnsubmittedProfileCredentials()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The profile settings fixture did not load.");
                 shell.Navigation.SettingsCommand.Execute(null);
                 var privacy = shell.Navigation.SettingsSections.Single(
@@ -92,7 +92,7 @@ public sealed class DesktopProfileWorkflowTests
     [Arguments("ar")]
     public async Task ProfileControlsExposeFourModesMaskedEntryAndKeyboardFocus(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var source = System.Text.Json.Nodes.JsonNode.Parse(DesktopApplicationTests.Definition())!;
@@ -100,7 +100,7 @@ public sealed class DesktopProfileWorkflowTests
             source["localization"] = System.Text.Json.Nodes.JsonNode.Parse(
                 """{"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}""");
             Definition admitted = DefinitionSourceCodec.ParseJson(System.Text.Encoding.UTF8.GetBytes(source.ToJsonString()));
-            bool loaded = shell.Loader.LoadDefinition(admitted.CanonicalBytes);
+            bool loaded = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(admitted.CanonicalBytes);
             shell.Workspace.SelectedLocale = locale;
             var view = new Configurator.Desktop.Views.ProfileWorkspaceView { DataContext = shell };
             var window = new Avalonia.Controls.Window
@@ -119,7 +119,7 @@ public sealed class DesktopProfileWorkflowTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var passphrase = view.FindControl<Avalonia.Controls.TextBox>("ProfilePassphrase")!;
                 var modes = view.FindControl<Avalonia.Controls.ComboBox>("ProfileMode")!;
-                return Task.FromResult((loaded, locale: shell.Workspace.SelectedLocale,
+                return (loaded, locale: shell.Workspace.SelectedLocale,
                     count: modes.Items.Count, focused: passphrase.Focus(),
                     masked: passphrase.PasswordChar != '\0',
                     named: !string.IsNullOrWhiteSpace(Avalonia.Automation.AutomationProperties.GetName(passphrase)),
@@ -129,7 +129,7 @@ public sealed class DesktopProfileWorkflowTests
                         .FlowDirection == Avalonia.Media.FlowDirection.LeftToRight,
                     isolated: shell.Profiles.ReviewedProfile.StartsWith('\u2066') &&
                         shell.Profiles.ReviewedProfile.EndsWith('\u2069'),
-                    localized: locale != "ar" || shell.Workspace.Strings["ProfileRecoveryHelp"].Any(c => c is >= '\u0600' and <= '\u06ff')));
+                    localized: locale != "ar" || shell.Workspace.Strings["ProfileRecoveryHelp"].Any(c => c is >= '\u0600' and <= '\u06ff'));
             }
             finally { window.Close(); }
         }, CancellationToken.None);
@@ -157,7 +157,7 @@ public sealed class DesktopProfileWorkflowTests
         using var shell = DesktopTestContext.Root();
         var packed = SecretFieldViewModelTests.CreateDefinition();
         using var definition = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
-        shell.Loader.LoadDefinition(packed.CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes);
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement(answer));
         ProfileManagerViewModel profiles = shell.Profiles;
         profiles.Directory = directory;
@@ -217,7 +217,7 @@ public sealed class DesktopProfileWorkflowTests
             const string savedAnswer = "synthetic saved owner";
             const string liveAnswer = "synthetic live owner";
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
             var live = shell.Workspace.Form!;
             live.EditValue(["owner", "name"], savedAnswer);
             var profiles = shell.Profiles;
@@ -291,7 +291,7 @@ public sealed class DesktopProfileWorkflowTests
                 try
                 {
                     window.Show();
-                    if (!shell.Loader.LoadDefinition(packed.CanonicalBytes))
+                    if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes))
                         throw new InvalidOperationException("The saved-profile fixture did not load.");
                     var form = shell.Workspace.Form!;
                     form.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement("synthetic-shortcut-token"));
@@ -340,7 +340,7 @@ public sealed class DesktopProfileWorkflowTests
                 using var shell = DesktopTestContext.Root();
                 var packed = SecretFieldViewModelTests.CreateDefinition();
                 using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
-                shell.Loader.LoadDefinition(packed.CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes);
                 shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
                     JsonSerializer.SerializeToElement("synthetic-profile-display-token"));
                 shell.Profiles.Directory = directory;
@@ -394,7 +394,7 @@ public sealed class DesktopProfileWorkflowTests
         {
             const string passphrase = "synthetic portable recovery passphrase";
             using var shell = DesktopTestContext.Root();
-            await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.Definition())).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
             var form = shell.Workspace.Form!;
             var profiles = shell.Profiles;
             profiles.Directory = directory;
@@ -452,7 +452,7 @@ public sealed class DesktopProfileWorkflowTests
         shell.Profiles.Directory = directory;
         shell.Profiles.ModeIndex = savedMode;
         var protectedSource = SecretFieldViewModelTests.CreateDefinition();
-        await Assert.That(shell.Loader.LoadDefinition(protectedSource.CanonicalBytes)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(protectedSource.CanonicalBytes)).IsTrue();
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement("synthetic-protected-mode-fixture"));
         shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
@@ -505,7 +505,7 @@ public sealed class DesktopProfileWorkflowTests
         if (!OperatingSystem.IsLinux()) return;
         string directory = PrivateDirectory();
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Profiles.Directory = directory;
         string passphrase = Guid.NewGuid().ToString("N");
         try
@@ -536,7 +536,7 @@ public sealed class DesktopProfileWorkflowTests
                 using var shell = DesktopTestContext.Root(outputDirectory: directory);
                 var packed = SecretFieldViewModelTests.CreateDefinition();
                 using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
-                if (!shell.Loader.LoadDefinition(packed.CanonicalBytes))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes))
                     throw new InvalidOperationException("Could not admit the synthetic definition.");
                 source.SetValue(DefinitionPath.Parse("/password"),
                     JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N")));
@@ -599,7 +599,7 @@ public sealed class DesktopProfileWorkflowTests
         using var shell = DesktopTestContext.Root();
         var packed = SecretFieldViewModelTests.CreateDefinition();
         using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
-        shell.Loader.LoadDefinition(packed.CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes);
         string answer = Guid.NewGuid().ToString("N");
         source.SetValue(DefinitionPath.Parse("/password"), JsonSerializer.SerializeToElement(answer));
         byte[] payload = ProfilePayloadCodec.Serialize(packed, source.Snapshot(),
@@ -625,7 +625,7 @@ public sealed class DesktopProfileWorkflowTests
         using var shell = DesktopTestContext.Root();
         var packed = SecretFieldViewModelTests.CreateDefinition();
         using var source = new Configurator.Presentation.DefinitionFormModel(packed.Preparation);
-        shell.Loader.LoadDefinition(packed.CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(packed.CanonicalBytes);
         shell.Workspace.Form!.SetValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N")));
         shell.Profiles.Directory = directory;
@@ -653,7 +653,7 @@ public sealed class DesktopProfileWorkflowTests
         string directory = PrivateDirectory();
         try
         {
-            var result = await DesktopHeadless.Session.Dispatch(() =>
+            var result = await DesktopHeadless.Session.Dispatch(async () =>
             {
                 var messenger = new WeakReferenceMessenger();
                 using var shell = DesktopTestContext.Root(messenger: messenger);
@@ -665,7 +665,7 @@ public sealed class DesktopProfileWorkflowTests
                     messenger.Register<OperationRequestedMessage>(cancellation, (_, message) =>
                         message.Reply(new DesktopOperation(0, () => true, () => { }, cancellation.Token)));
                 }
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The profile fixture did not load.");
                 shell.Profiles.Directory = directory;
                 shell.Profiles.ModeIndex = 2;
@@ -709,7 +709,7 @@ public sealed class DesktopProfileWorkflowTests
         if (!OperatingSystem.IsLinux()) return;
         string directory = PrivateDirectory();
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Profiles.Directory = directory;
         shell.Profiles.UseDevice = true;
         shell.Profiles.DeviceKeyId = Guid.Empty.ToString();

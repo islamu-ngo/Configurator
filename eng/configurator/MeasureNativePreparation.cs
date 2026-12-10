@@ -213,19 +213,28 @@ namespace Configurator.Engineering;
                 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.CurrentUICulture;
                 byte[] fixture = NativePreparationFixture.Create();
                 Definition definition = DefinitionCodec.ParseJson(fixture);
-                await UiAsync(() =>
-                {
 #if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                Task fixtureSetup = Task.CompletedTask;
+                await UiAsync(() => { fixtureSetup = SetupDesktopAsync(); }).ConfigureAwait(false);
+                await fixtureSetup.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+
+                async Task SetupDesktopAsync()
+                {
                     if (((MainWindow)_root!).TryGetPlatformHandle()?.HandleDescriptor != "XID")
                         throw new InvalidOperationException();
-                    if (!Shell.Loader.LoadDefinition(fixture)) throw new InvalidOperationException();
+                    if (!await Shell.Loader.LoadDefinitionBytesNonInteractiveAsync(fixture))
+                        throw new InvalidOperationException();
                     Shell.Publisher.ArtifactId = "config";
+                    if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
+                }
 #else
+                await UiAsync(() =>
+                {
                     if (Window.ProbeRelease.Digest != definition.Digest) throw new InvalidOperationException();
                     Window.SelectProbeArtifact("config");
-#endif
                     if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
                 }).ConfigureAwait(false);
+#endif
                 using var preparationListener = new ActivityListener
                 {
                     ShouldListenTo = source => source.Name == "Configurator.Core.Preparation",

@@ -127,7 +127,7 @@ public sealed class TerminalImportOperationTests
                 Guid.Parse("69cdb122-41d2-4fab-9b82-7929a889c726"));
             try
             {
-                selection.Load();
+                await selection.LoadAsync(CancellationToken.None);
                 throw new InvalidDataException("registry-count-overflow-admitted");
             }
             catch (InvalidOperationException exception)
@@ -225,7 +225,7 @@ public sealed class TerminalImportOperationTests
                     definition.Replace("\"revision\":1", $"\"revision\":{revision}", StringComparison.Ordinal) + padding);
             var selection = new TerminalDefinitionSelection(directory,
                 Guid.Parse("69cdb122-41d2-4fab-9b82-7929a889c726"), "1.0");
-            await Assert.That(selection.Load().Revision).IsEqualTo(3);
+            await Assert.That((await selection.LoadAsync(CancellationToken.None)).Revision).IsEqualTo(3);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

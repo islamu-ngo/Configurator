@@ -193,7 +193,9 @@ internal static class QualificationChecks
         page.Request += (_, request) => siblingRequested |= request.Url.EndsWith("/synthetic-fragment.yml", StringComparison.Ordinal);
         await page.Locator("#definition-file").SetInputFilesAsync(new FilePayload
         {
-            Name = "configurator.json", MimeType = "application/json", Buffer = Encoding.UTF8.GetBytes(project)
+            Name = "configurator.json",
+            MimeType = "application/json",
+            Buffer = Encoding.UTF8.GetBytes(project)
         });
         try { await page.Locator("[data-admission-state='rejected']").WaitForAsync(); }
         catch (TimeoutException) { throw new QualificationFailureException("project-root-refusal-not-observed"); }

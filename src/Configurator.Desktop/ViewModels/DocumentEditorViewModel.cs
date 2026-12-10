@@ -110,7 +110,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     public bool HasEnvironmentArtifacts => EnvironmentArtifacts.Count > 0;
     public bool IsEnvironmentRepresentation => Representation == DefinitionDocumentRepresentation.Environment && HasEnvironmentArtifacts;
-    public bool HasErrorCode => LastErrorCode.Length > 0 && !string.Equals(LastErrorCode, "document-applied", StringComparison.Ordinal);
+    public bool HasErrorCode => LastErrorCode.Length > 0 && !string.Equals(a: LastErrorCode, b: "document-applied", StringComparison.Ordinal);
     public bool HasDiagnostics => Diagnostics.Count > 0;
     public bool HasPendingChanges => PendingChanges.Count > 0;
     public string ChangesCountSummary => Strings.Format("DocumentChangesCounts", SetCount, ResetCount, OmitCount);
@@ -214,7 +214,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
         if (!result.Succeeded)
         {
             LastErrorCode = result.Code;
-            IsStale = string.Equals(result.Code, "document-stale", StringComparison.Ordinal);
+            IsStale = string.Equals(a: result.Code, b: "document-stale", StringComparison.Ordinal);
             return false;
         }
 
@@ -269,7 +269,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     private void AttachForm(DefinitionFormModel? next)
     {
-        if (ReferenceEquals(_form, next)) return;
+        if (ReferenceEquals(objA: _form, objB: next)) return;
         if (_form is not null) _form.ViewChanged -= FormViewChanged;
         _form = next;
         ClearSession();

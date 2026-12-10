@@ -31,7 +31,7 @@ public sealed class DesktopResponsiveLayoutTests
         var metadata = source["configuration"]!["properties"]!["mode"]!["x-configurator"]!;
         metadata["widget"] = widget;
         metadata["choices"] = new JsonArray(new JsonObject { ["value"] = "local", ["explanation"] = guidance });
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
@@ -39,7 +39,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
                 shell.Workspace.SelectedLocale = locale;
                 var field = shell.Workspace.Fields.OfType<EnumFieldViewModel>().SingleOrDefault(item => item.Id == "mode");
                 Dispatcher.UIThread.RunJobs();
@@ -66,7 +66,7 @@ public sealed class DesktopResponsiveLayoutTests
     [Arguments("ar", 2)]
     public async Task DiagnosticsGivesSourceAndPreviewTheirOwnWidth(string locale, int textScale)
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 680, Height = 730 };
@@ -74,7 +74,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
                 shell.Workspace.SelectedLocale = locale;
                 shell.SelectDocumentTab();
                 Dispatcher.UIThread.RunJobs();
@@ -112,7 +112,7 @@ public sealed class DesktopResponsiveLayoutTests
     [Arguments("ar", 2)]
     public async Task WideReadingWidthIsBoundedAndResizePreservesTheEditingControl(string locale, int textScale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1440, Height = 1000 };
@@ -120,7 +120,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
                 shell.Workspace.SelectedLocale = locale;
                 var field = shell.Workspace.Fields.Single(item => item.Id == "text");
                 field.Text = "Example service";
@@ -160,14 +160,14 @@ public sealed class DesktopResponsiveLayoutTests
     [NotInParallel]
     public async Task SplitViewRailCollapsesToOverlayBelowBreakpointAndFieldOneLeadsAboveFoldAt960x800()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 960, Height = 800 };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

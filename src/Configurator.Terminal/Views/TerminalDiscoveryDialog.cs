@@ -25,7 +25,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
     {
         _form = form;
         _application = application;
-        Title = TerminalStrings.Get("DiscoveryTitle", form.Locale);
+        Title = TerminalStrings.Get(key: "DiscoveryTitle", locale: form.Locale);
         X = Pos.Center();
         Y = Pos.Center();
         Width = 70;
@@ -43,7 +43,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             X = Pos.Right(_queryField) + 1,
             Y = 0,
             Width = 20,
-            Text = $"{TerminalStrings.Get("DialogFilter", form.Locale)}: {_filter}"
+            Text = $"{TerminalStrings.Get(key: "DialogFilter", locale: form.Locale)}: {_filter}"
         };
         _filterButton.Accepting += (_, args) =>
         {
@@ -75,13 +75,13 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             if (_resultsList.SelectedItem is { } selected) ActivateMatch(selected);
         };
 
-        _jump = new Button { Text = TerminalStrings.Get("DialogJump", form.Locale), IsDefault = true };
+        _jump = new Button { Text = TerminalStrings.Get(key: "DialogJump", locale: form.Locale), IsDefault = true };
         _jump.Accepting += (_, args) =>
         {
             args.Handled = true;
             ActivateMatch(_resultsList.SelectedItem ?? 0);
         };
-        _cancel = new Button { Text = TerminalStrings.Get("DialogCancel", form.Locale) };
+        _cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
         _cancel.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -101,7 +101,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
     internal void SetSearch(string query, DefinitionDiscoveryFilter filter = DefinitionDiscoveryFilter.All)
     {
         _filter = filter;
-        _filterButton.Text = $"{TerminalStrings.Get("DialogFilter", _form.Locale)}: {_filter}";
+        _filterButton.Text = $"{TerminalStrings.Get(key: "DialogFilter", locale: _form.Locale)}: {_filter}";
         string bounded = query.Length > 256 ? query[..256] : query;
         DefinitionDiscoverySnapshot snapshot = DefinitionDiscovery.Search(
             _form.Projection.Entries,
@@ -128,13 +128,13 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             return;
         }
 
-        _outputReach.Text = TerminalStrings.Get(_matches[index].Entry.OutputReach switch
+        _outputReach.Text = TerminalStrings.Get(key: _matches[index].Entry.OutputReach switch
         {
             DefinitionOutputReach.Never => "OutputReachNever",
             DefinitionOutputReach.Conditional => "OutputReachConditional",
             DefinitionOutputReach.Always => "OutputReachAlways",
             _ => throw new InvalidOperationException("Unknown output reach.")
-        }, _form.Locale);
+        }, locale: _form.Locale);
     }
 
     internal bool ActivateMatch(int index)

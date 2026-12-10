@@ -41,18 +41,20 @@ public sealed class ProtectedArtifactPreparation : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             ProtectedArtifactCommitResult result = await _commit(cancellationToken,
-                () => EstablishedResult = ProtectedArtifactCommitResult.Installed(false)).ConfigureAwait(false);
+                () => EstablishedResult = ProtectedArtifactCommitResult.InstalledUnverified()).ConfigureAwait(continueOnCapturedContext: false);
             if (EstablishedResult is { InstallationEstablished: true } && !result.InstallationEstablished)
                 throw new InvalidOperationException("installation-fact-cannot-be-retracted");
             EstablishedResult = result;
         }
         catch (Exception exception)
         {
+            // Containment reason: Capture the commit failure so cleanup can run before the original exception is propagated.
             commitFailure = ExceptionDispatchInfo.Capture(exception);
         }
         try { _cleanup(); }
         catch
         {
+            // Containment reason: Record cleanup failure on the receipt without replacing an earlier commit failure.
             CleanupFailed = true;
             EstablishedResult = EstablishedResult?.WithCleanupFailure();
             if (commitFailure is null) throw;

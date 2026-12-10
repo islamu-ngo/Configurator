@@ -210,7 +210,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
     public async Task<DefinitionSecretOperationResult> GeneratePreviewAsync()
     {
         if (_disposed || !Session.CanGenerate)
-            return new(false, Session.ErrorCode ?? "secret-generation-unavailable");
+            return new(Succeeded: false, Session.ErrorCode ?? "secret-generation-unavailable");
 
         ClearPreviewState();
         NotifySessionDerivedState();
@@ -229,7 +229,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
     public async Task<DefinitionSecretOperationResult> ApplyAsync()
     {
         if (_disposed || _isApplying || !Session.CanApply)
-            return new(false, Session.ErrorCode ?? "secret-generation-unavailable");
+            return new(Succeeded: false, Session.ErrorCode ?? "secret-generation-unavailable");
 
         _isApplying = true;
         NotifySessionDerivedState();
@@ -240,7 +240,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
             if (!_disposed && result.Succeeded)
             {
                 ClearPreviewState();
-                RaiseClose(true);
+                RaiseClose(result: true);
             }
             return result;
         }
@@ -275,7 +275,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
             Session.Cancel();
             NotifySessionDerivedState();
         }
-        RaiseClose(false);
+        RaiseClose(result: false);
     }
 
     private void ApplyOptionsUpdate(SecretGenerationOptions updated)
@@ -303,7 +303,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         if (Session.IsStale && !_isApplying)
         {
             ClearPreviewState();
-            RaiseClose(false);
+            RaiseClose(result: false);
         }
         NotifySessionDerivedState();
     }
@@ -315,7 +315,7 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
         {
             ClearPreviewState();
             Session.Cancel();
-            RaiseClose(false);
+            RaiseClose(result: false);
         }
         NotifySessionDerivedState();
     }
@@ -342,9 +342,9 @@ public sealed class SecretGeneratorDialogViewModel : ObservableObject, IDisposab
 
     private string FormatError(string code) => code switch
     {
-        "secret-options-out-of-bounds" => PresentationStrings.Get("SecretOptionsOutOfBounds", _form.Locale),
-        "secret-generation-policy-invalid" => PresentationStrings.Get("SecretGenerationPolicyInvalid", _form.Locale),
-        "secret-generation-entropy-insufficient" => PresentationStrings.Get("SecretGenerationEntropyInsufficient", _form.Locale),
+        "secret-options-out-of-bounds" => PresentationStrings.Get(key: "SecretOptionsOutOfBounds", locale: _form.Locale),
+        "secret-generation-policy-invalid" => PresentationStrings.Get(key: "SecretGenerationPolicyInvalid", locale: _form.Locale),
+        "secret-generation-entropy-insufficient" => PresentationStrings.Get(key: "SecretGenerationEntropyInsufficient", locale: _form.Locale),
         "secret-cancelled" => Strings["SecretCancelled"],
         _ => Strings["SecretOperationFailed"]
     };

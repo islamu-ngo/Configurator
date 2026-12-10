@@ -42,7 +42,7 @@ internal static class DesktopTestContext
             else
             {
                 publisher = new ArtifactPublisherViewModel(messenger, dialogs,
-                    save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.Installed(true))),
+                    save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())),
                     outputDirectory ?? Path.GetTempPath(), protectedOutputAvailable ?? true, publishBundle);
             }
             importReview = openImport is null

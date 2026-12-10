@@ -23,17 +23,20 @@ public sealed record ProtectedArtifactCommitResult
     public bool CleanupFailed { get; }
     public bool Succeeded => InstallationEstablished && VerificationSucceeded && !CleanupFailed;
 
-    public static ProtectedArtifactCommitResult NotInstalled(ProtectedArtifactStatus status, bool cleanupFailed = false)
+    public static ProtectedArtifactCommitResult NotInstalled(ProtectedArtifactStatus status)
     {
         if (!Enum.IsDefined(status) || status == ProtectedArtifactStatus.Written)
             throw new ArgumentOutOfRangeException(nameof(status));
-        return new(status, false, false, cleanupFailed);
+        return new(status, installationEstablished: false, verificationSucceeded: false, cleanupFailed: false);
     }
 
-    public static ProtectedArtifactCommitResult Installed(bool verificationSucceeded, bool cleanupFailed = false) =>
-        new(verificationSucceeded ? ProtectedArtifactStatus.Written : ProtectedArtifactStatus.TargetChanged,
-            true, verificationSucceeded, cleanupFailed);
+    public static ProtectedArtifactCommitResult InstalledVerified() =>
+        new(ProtectedArtifactStatus.Written, installationEstablished: true, verificationSucceeded: true, cleanupFailed: false);
 
-    internal ProtectedArtifactCommitResult WithCleanupFailure() =>
-        new(Status, InstallationEstablished, VerificationSucceeded, true);
+    public static ProtectedArtifactCommitResult InstalledUnverified() =>
+        new(ProtectedArtifactStatus.TargetChanged, installationEstablished: true, verificationSucceeded: false, cleanupFailed: false);
+
+    /// <summary>Records cleanup failure without changing the historical installation or verification facts.</summary>
+    public ProtectedArtifactCommitResult WithCleanupFailure() =>
+        new(Status, installationEstablished: InstallationEstablished, verificationSucceeded: VerificationSucceeded, cleanupFailed: true);
 }

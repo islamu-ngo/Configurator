@@ -39,7 +39,7 @@ public sealed class DesktopLocalSelectionTests
                     "unavailable" => Task.FromException<Uri?>(new NotSupportedException("synthetic-private-path")),
                     _ => selected.Task
                 });
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 window = new MainWindow { DataContext = shell };
                 window.Closed += (_, _) => closed.TrySetResult();
                 window.Show();
@@ -53,7 +53,7 @@ public sealed class DesktopLocalSelectionTests
                 button.Focus();
                 button.Command!.Execute(button.CommandParameter);
                 if (outcome == "close") window.Close();
-                if (outcome == "replacement") shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2));
+                if (outcome == "replacement") await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2));
                 string directory = shell.Publisher.OutputDirectory;
                 if (outcome is "close" or "replacement") selected.SetResult(new Uri(Path.GetTempPath()));
                 await settled.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -102,7 +102,7 @@ public sealed class DesktopLocalSelectionTests
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
                 return await output.CommitAsync(cancellation);
             }, directory.Path, protectedOutputAvailable: true);
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             var window = new MainWindow { DataContext = shell };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -174,7 +174,7 @@ public sealed class DesktopLocalSelectionTests
             "remote-file" => Task.FromResult<Uri?>(new Uri("file://example.invalid/synthetic-private-path")),
             _ => Task.FromException<Uri?>(new IOException("synthetic-private-path"))
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         var form = shell.Workspace.Form;
         var preparation = shell.Publisher.Preparation;
@@ -198,12 +198,12 @@ public sealed class DesktopLocalSelectionTests
         using var directory = new TemporaryDirectory();
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = DesktopTestContext.Root(select: (_, _) => selected.Task);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         Task<bool> pending = shell.Publisher.SelectOutputDirectoryAsync();
         switch (change)
         {
             case "edit": shell.Workspace.Form!.Fields[0].Text = "corrected"; break;
-            case "replacement": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+            case "replacement": await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)); break;
             case "destination": shell.Publisher.OutputDirectory = directory.Path; break;
             case "cancel": shell.Cancel(); break;
             case "dispose": shell.Dispose(); break;
@@ -294,9 +294,9 @@ public sealed class DesktopLocalSelectionTests
         await File.WriteAllTextAsync(path, "synthetic-private-invalid-source");
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = DesktopTestContext.Root(select: (_, _) => selected.Task);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         Task<bool> pending = shell.Loader.SelectDefinitionAsync();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2));
         var replacement = shell.Workspace.Profiles!.Target.Digest;
         string status = shell.Status;
         selected.SetResult(new Uri(path));

@@ -1,7 +1,5 @@
 namespace Configurator.Desktop.NativeHost;
 
-using Avalonia.Input;
-
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -14,8 +12,9 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -545,13 +544,13 @@ internal static partial class Program
         int originalAppearance = theme.AppearanceIndex;
         int originalAccent = theme.AccentIndex;
         using (var appearanceShell = PublicationShell((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true))))
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())))
         {
             using var appearanceWindow = new MainWindow { DataContext = appearanceShell };
             try
             {
                 appearanceWindow.Show();
-                Require(appearanceShell.Loader.LoadDefinition(NativeDefinition()), "appearance-load");
+                Require(await appearanceShell.Loader.LoadDefinitionBytesNonInteractiveAsync(NativeDefinition()), "appearance-load");
                 appearanceShell.Workspace.SelectedLocale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
                 await appearanceShell.Publisher.PrepareSelectionAsync();
                 var preparation = appearanceShell.Publisher.Preparation;
@@ -1007,9 +1006,14 @@ internal static partial class Program
             editorFramebufferBounds = FramebufferBounds(window, editor),
             editorBorders = editor.GetVisualDescendants().OfType<Border>()
                 .Where(border => border.IsEffectivelyVisible)
-                .Select(border => new { border.Name, border.Bounds.Width, border.Bounds.Height,
+                .Select(border => new
+                {
+                    border.Name,
+                    border.Bounds.Width,
+                    border.Bounds.Height,
                     brush = (border.BorderBrush as ISolidColorBrush)?.Color.ToString(),
-                    background = (border.Background as ISolidColorBrush)?.Color.ToString() }).ToArray(),
+                    background = (border.Background as ISolidColorBrush)?.Color.ToString()
+                }).ToArray(),
             payloadAssemblies = PayloadIdentities()
         }));
         if (viewport.Width is 600 or 900)
@@ -1148,7 +1152,10 @@ internal static partial class Program
             await CaptureX11WindowAsync(window, Path.Combine(directory, state + ".png"));
             File.WriteAllText(Path.Combine(directory, state + ".json"), JsonSerializer.Serialize(new
             {
-                indicatorBounds, controlBounds, viewport, focused,
+                indicatorBounds,
+                controlBounds,
+                viewport,
+                focused,
                 appearance = window.ActualThemeVariant.Key,
                 accentIndex = ((App)Application.Current!).Appearance.AccentIndex,
                 uiCulture = CultureInfo.CurrentUICulture.Name,
@@ -1246,8 +1253,14 @@ internal static partial class Program
                 "framebuffer-document-draft-lost-or-applied");
             File.WriteAllText(Path.Combine(directory, "compact-diagnostics-dark-200.json"), JsonSerializer.Serialize(new
             {
-                sourceBounds, diffBounds, inlineSourceBounds, inlineDiffBounds, uiCulture = CultureInfo.CurrentUICulture.Name,
-                renderScale = window.RenderScaling, textScale = 2, payloadAssemblies = PayloadIdentities()
+                sourceBounds,
+                diffBounds,
+                inlineSourceBounds,
+                inlineDiffBounds,
+                uiCulture = CultureInfo.CurrentUICulture.Name,
+                renderScale = window.RenderScaling,
+                textScale = 2,
+                payloadAssemblies = PayloadIdentities()
             }));
         }
         finally
@@ -1564,12 +1577,12 @@ internal static partial class Program
         _currentStep = "shared-editing-actions";
         string culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         using var shell = PublicationShell((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)));
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()));
         using var window = new MainWindow { DataContext = shell };
         try
         {
             window.Show();
-            Require(shell.Loader.LoadDefinition(EditingDefinition()), "editing-definition");
+            Require(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(EditingDefinition()), "editing-definition");
             shell.Workspace.SelectedLocale = culture;
             await FlushAsync();
             var form = shell.Workspace.Form!;
@@ -1785,7 +1798,7 @@ internal static partial class Program
             borrowed = bytes;
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, clock);
         MainWindow? window = null;
         int closeCount = 0;
@@ -1795,7 +1808,7 @@ internal static partial class Program
             window.DataContext = shell;
             window.Closed += (_, _) => { closeCount++; closed.TrySetResult(); };
             window.Show();
-            Require(shell.Loader.LoadDefinition(NativeDefinition()), "close-definition");
+            Require(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(NativeDefinition()), "close-definition");
             Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
                 "close-workspace-locale");
             await FlushAsync();
@@ -2006,7 +2019,7 @@ internal static partial class Program
         try
         {
             window.Show();
-            Require(shell.Loader.LoadDefinition(NativeDefinition()), "large-partial-definition");
+            Require(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(NativeDefinition()), "large-partial-definition");
             Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
                 "large-partial-workspace-locale");
             shell.Publisher.OutputDirectory = directory;
@@ -2060,13 +2073,13 @@ internal static partial class Program
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             consumed = bytes.ToArray();
-            return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+            return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         });
         using var window = new MainWindow { DataContext = shell };
         try
         {
             window.Show();
-            Require(shell.Loader.LoadDefinition(NativeDefinition()), "settlement-definition");
+            Require(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(NativeDefinition()), "settlement-definition");
             Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
                 "settlement-workspace-locale");
             await FlushAsync();

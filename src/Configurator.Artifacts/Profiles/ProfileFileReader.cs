@@ -23,11 +23,12 @@ internal static partial class ProfileFileReader
         try
         {
             using SafeFileHandle handle = OpenRoot(root, create: false);
-            return SameRoot(expected, NativeIdentity.ReadHandle(handle));
+            return SameRoot(left: expected, right: NativeIdentity.ReadHandle(handle));
         }
         catch (Exception exception) when (exception is ProfileVaultStoreException or CompositionException or IOException
             or UnauthorizedAccessException)
         {
+            // Containment reason: Fail the identity check closed when the vault root cannot be reopened and verified.
             return false;
         }
     }
@@ -61,7 +62,7 @@ internal static partial class ProfileFileReader
                 if (!identity.StableEquals(named)) Changed();
                 afterFileObservation?.Invoke();
                 if (!identity.StableEquals(NativeIdentity.ReadRelative(directory, name))) Changed();
-                results.Add(new(profileId, snapshotId, kind, rootIdentity, identity));
+                results.Add(new(profileId: profileId, snapshotId: snapshotId, kind, root: rootIdentity, @file: identity));
             }
         }
         finally { if (addedReference) directory.DangerousRelease(); }
@@ -76,7 +77,7 @@ internal static partial class ProfileFileReader
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle directory = OpenRoot(root, create: false);
         NativeIdentity rootIdentity = NativeIdentity.ReadHandle(directory);
-        if (!SameRoot(revision.Root, rootIdentity)) Changed();
+        if (!SameRoot(left: revision.Root, right: rootIdentity)) Changed();
         NativeIdentity named = NativeIdentity.ReadRelative(directory, revision.Name);
         ValidateFile(named, revision.Kind);
         if (!revision.File.StableEquals(named)) Changed();
@@ -88,7 +89,7 @@ internal static partial class ProfileFileReader
         byte[]? bytes = new byte[checked((int)identity.Size)];
         try
         {
-            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             afterFileObservation?.Invoke();
             if (!identity.StableEquals(NativeIdentity.ReadHandle(handle)) ||
                 !identity.StableEquals(NativeIdentity.ReadRelative(directory, revision.Name)) ||
@@ -111,7 +112,7 @@ internal static partial class ProfileFileReader
         SafeFileHandle? current = NativeMethods.OpenRoot("/");
         try
         {
-            ValidateDirectory(NativeIdentity.ReadHandle(current), final: segments.Length == 0);
+            ValidateDirectory(NativeIdentity.ReadHandle(current), segments.Length == 0);
             for (int index = 0; index < segments.Length; index++)
             {
                 SafeFileHandle next;
@@ -128,7 +129,7 @@ internal static partial class ProfileFileReader
                 SafeFileHandle previous = current;
                 current = next;
                 previous.Dispose();
-                ValidateDirectory(NativeIdentity.ReadHandle(current), final: index == segments.Length - 1);
+                ValidateDirectory(NativeIdentity.ReadHandle(current), index == segments.Length - 1);
             }
             SafeFileHandle transferred = current;
             current = null;

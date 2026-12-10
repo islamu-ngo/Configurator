@@ -1,6 +1,6 @@
-using Microsoft.Build.Framework;
 using System.Reflection;
 using System.Xml.Linq;
+using Microsoft.Build.Framework;
 
 namespace Configurator.BuildCapture;
 
@@ -33,8 +33,10 @@ public sealed class BuildCaptureTask : Microsoft.Build.Utilities.Task
                     {
                         RuntimePack = RuntimePacks.Select(item => new
                         {
-                            Identity = item.ItemSpec, FrameworkName = item.GetMetadata("FrameworkName"),
-                            NuGetPackageId = item.GetMetadata("NuGetPackageId"), NuGetPackageVersion = item.GetMetadata("NuGetPackageVersion")
+                            Identity = item.ItemSpec,
+                            FrameworkName = item.GetMetadata("FrameworkName"),
+                            NuGetPackageId = item.GetMetadata("NuGetPackageId"),
+                            NuGetPackageVersion = item.GetMetadata("NuGetPackageVersion")
                         }).ToArray(),
                         FrameworkReference = FrameworkReferences.Select(item => new { Identity = item.ItemSpec }).ToArray()
                     }
@@ -219,7 +221,9 @@ public sealed class CapturedBuildTask(ITask implementation, string sessionPath, 
                     File.AppendAllText(Path.Combine(sessionPath, "private/mutated-consumers.log"),
                         System.Text.Json.JsonSerializer.Serialize(new
                         {
-                            task = implementation.GetType().FullName, input = session.Logical(path), before = hash,
+                            task = implementation.GetType().FullName,
+                            input = session.Logical(path),
+                            before = hash,
                             after = File.Exists(path) ? CaptureSession.FileHash(path) : null
                         }) + "\n");
                 CaptureSession.Require(unchanged, "CAPTURE_CONSUMER_MUTATION");

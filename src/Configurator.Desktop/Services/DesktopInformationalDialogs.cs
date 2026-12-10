@@ -28,11 +28,11 @@ internal sealed class DesktopInformationalDialogs
         var content = new StoreProjectDetailsView
         {
             DataContext = details,
-            MaxWidth = Math.Max(0, _window.ClientSize.Width - 48),
-            MaxHeight = Math.Max(0, _window.ClientSize.Height - 64)
+            MaxWidth = Math.Max(val1: 0, val2: _window.ClientSize.Width - 48),
+            MaxHeight = Math.Max(val1: 0, val2: _window.ClientSize.Height - 64)
         };
         var close = content.FindControl<Button>("CloseStoreDetailsButton");
-        return Show(content, close, invoker, () =>
+        return Show(content: content, close: close, invoker: invoker, () =>
         {
             content.DataContext = null;
             dismissed();
@@ -48,7 +48,7 @@ internal sealed class DesktopInformationalDialogs
         content.Children.Add(new TextBlock { Text = strings.Read("ShortcutsDialogTitle"), FontWeight = Avalonia.Media.FontWeight.SemiBold });
         content.Children.Add(new TextBlock { Text = strings.Read("SettingsShortcutsHelp"), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         content.Children.Add(close);
-        return Show(content, close, invoker, dismissed, fallbackFocus);
+        return Show(content: content, close: close, invoker: invoker, dismissed, fallbackFocus);
     }
 
     public async Task<bool> ConfirmWorkspaceDiscardAsync(DesktopStrings strings, CancellationToken token)
@@ -60,7 +60,8 @@ internal sealed class DesktopInformationalDialogs
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { keep, discard } };
         var content = new StackPanel
         {
-            Spacing = 12, MaxWidth = 440,
+            Spacing = 12,
+            MaxWidth = 440,
             Children =
             {
                 new TextBlock { Text = strings.Read("DiscardWorkspaceQuestion"), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
@@ -70,16 +71,16 @@ internal sealed class DesktopInformationalDialogs
         keep.Click += (_, _) => Dismiss();
         discard.Click += (_, _) =>
         {
-            completion.TrySetResult(true);
+            completion.TrySetResult(result: true);
             Dismiss();
         };
         var invoker = _window.FocusManager?.GetFocusedElement() as Control;
-        if (!Show(content, keep, invoker, () => completion.TrySetResult(false))) return false;
+        if (!Show(content: content, close: keep, invoker: invoker, () => completion.TrySetResult(result: false))) return false;
         int generation = _generation;
         using CancellationTokenRegistration registration = token.Register(() => Dispatcher.UIThread.Post(() =>
         {
             if (generation == _generation && _showing) Dismiss();
-            completion.TrySetResult(false);
+            completion.TrySetResult(result: false);
         }));
         return await completion.Task;
     }

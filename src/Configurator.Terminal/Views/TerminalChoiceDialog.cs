@@ -23,7 +23,7 @@ internal sealed class TerminalChoiceDialog : Dialog
     {
         _choices = choices;
         _locale = locale;
-        Title = TerminalStrings.Get("ChoiceDialogTitle", locale);
+        Title = TerminalStrings.Get(key: "ChoiceDialogTitle", locale: locale);
         X = Pos.Center();
         Y = Pos.Center();
         Width = 68;
@@ -51,8 +51,8 @@ internal sealed class TerminalChoiceDialog : Dialog
 
         int initialIndex = currentWireToken is null
             ? 0
-            : Math.Max(0, choices.ToList().FindIndex(choice =>
-                string.Equals(choice.WireToken, currentWireToken, StringComparison.Ordinal)));
+            : Math.Max(val1: 0, val2: choices.ToList().FindIndex(choice =>
+                string.Equals(a: choice.WireToken, b: currentWireToken, StringComparison.Ordinal)));
         if (lines.Length > 0)
         {
             _list.SelectedItem = initialIndex;
@@ -75,13 +75,13 @@ internal sealed class TerminalChoiceDialog : Dialog
             if (ConfirmSelection()) application?.RequestStop(this);
         };
 
-        _apply = new Button { Text = TerminalStrings.Get("DialogApply", locale), IsDefault = true };
+        _apply = new Button { Text = TerminalStrings.Get(key: "DialogApply", locale: locale), IsDefault = true };
         _apply.Accepting += (_, args) =>
         {
             args.Handled = true;
             if (ConfirmSelection()) application?.RequestStop(this);
         };
-        _cancel = new Button { Text = TerminalStrings.Get("DialogCancel", locale) };
+        _cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: locale) };
         _cancel.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -122,13 +122,13 @@ internal sealed class TerminalChoiceDialog : Dialog
         DefinitionChoicePresentation item = _choices[_highlightedIndex];
         var parts = new List<string>();
         if (item.HasCopyableWireToken && !string.IsNullOrEmpty(item.WireToken) &&
-            !string.Equals(item.WireToken, item.DisplayLabel, StringComparison.Ordinal))
+            !string.Equals(a: item.WireToken, b: item.DisplayLabel, StringComparison.Ordinal))
             parts.Add($"[{item.WireToken}]");
         if (item.Explanation is { Length: > 0 } exp) parts.Add(exp);
         if (item.IsDeprecated)
             parts.Add(item.DeprecationGuidance is { Length: > 0 } dep
-                ? TerminalStrings.Get("DeprecatedBadge", _locale) + ": " + dep
-                : TerminalStrings.Get("DeprecatedBadge", _locale));
+                ? TerminalStrings.Get(key: "DeprecatedBadge", locale: _locale) + ": " + dep
+                : TerminalStrings.Get(key: "DeprecatedBadge", locale: _locale));
         _detail.Text = new string(string.Join(" — ", parts)
             .Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
     }
@@ -137,10 +137,10 @@ internal sealed class TerminalChoiceDialog : Dialog
     {
         string text = choice.Label;
         if (choice.HasCopyableWireToken && !string.IsNullOrEmpty(choice.WireToken) &&
-            !string.Equals(choice.WireToken, text, StringComparison.Ordinal))
+            !string.Equals(a: choice.WireToken, b: text, StringComparison.Ordinal))
             text += $" ({choice.WireToken})";
         if (choice.IsDeprecated)
-            text += " [" + TerminalStrings.Get("DeprecatedBadge", locale) + "]";
+            text += " [" + TerminalStrings.Get(key: "DeprecatedBadge", locale: locale) + "]";
         return new(text.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
     }
 }

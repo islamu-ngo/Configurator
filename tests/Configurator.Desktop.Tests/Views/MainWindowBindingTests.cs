@@ -23,14 +23,14 @@ public sealed class MainWindowBindingTests
     [NotInParallel]
     public async Task ImportPurposeRemainsSelectedWhenWorkspaceLocaleChanges(int purpose)
     {
-        var state = await DesktopHeadless.Session.Dispatch(() =>
+        var state = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
                 shell.Navigation.ReviewCommand.Execute(null);
                 window.UpdateLayout();
                 window.GetNamedControl<Expander>("OptionalImport").IsExpanded = true;
@@ -60,7 +60,7 @@ public sealed class MainWindowBindingTests
     [NotInParallel]
     public async Task WindowChromeRefreshesLocaleAndErrorPaletteStaysReadable()
     {
-        var state = await DesktopHeadless.Session.Dispatch(() =>
+        var state = await DesktopHeadless.Session.Dispatch(async () =>
         {
             var messenger = new WeakReferenceMessenger();
             var dialogs = new NoDialogs();
@@ -73,7 +73,7 @@ public sealed class MainWindowBindingTests
             try
             {
                 window.Show();
-                loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
+                await loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
                 Dispatcher.UIThread.RunJobs();
                 string? english = window.GetNamedControl<Button>("Validate").Content?.ToString();
                 string englishPin = loader.DefinitionPin;
@@ -187,7 +187,7 @@ public sealed class MainWindowBindingTests
     [NotInParallel]
     public async Task RenderedActionsUseCommandsAndFieldsUseDeclarativeItems()
     {
-        var state = await DesktopHeadless.Session.Dispatch(() =>
+        var state = await DesktopHeadless.Session.Dispatch(async () =>
         {
             var messenger = new WeakReferenceMessenger();
             var dialogs = new NoDialogs();
@@ -202,7 +202,7 @@ public sealed class MainWindowBindingTests
                 window.Show();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 shell.Navigation.ReviewCommand.Execute(null);

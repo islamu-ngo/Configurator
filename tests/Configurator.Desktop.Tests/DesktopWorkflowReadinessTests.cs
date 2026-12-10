@@ -16,7 +16,7 @@ public sealed class DesktopWorkflowReadinessTests
             {"op":"equals","reference":{"scope":"root","path":"/mode"},"value":"remote"}
             """);
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
         shell.Workspace.Form!.Fields.Single(input => input.Definition.Id == "mode").Text = "remote";
@@ -33,10 +33,10 @@ public sealed class DesktopWorkflowReadinessTests
         JsonObject source = JsonNode.Parse(DesktopApplicationTests.Definition())!.AsObject();
         source["artifacts"]![1]!["fileName"] = "SERVICE.JSON";
         using var shell = DesktopTestContext.Root();
-        await Assert.That(shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()))).IsFalse();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()))).IsFalse();
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
     }
 
@@ -47,7 +47,7 @@ public sealed class DesktopWorkflowReadinessTests
         using var shell = DesktopTestContext.Root(
             (_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsupportedPlatform)),
             directory.Path, protectedOutputAvailable: false);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await shell.Publisher.SaveBundleAsync();
         await Assert.That(Directory.GetFiles(directory.Path).Length).IsEqualTo(0);
@@ -77,7 +77,7 @@ public sealed class DesktopWorkflowReadinessTests
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             return await output.CommitAsync(cancellation);
         }, directory.Path, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Workspace.Form!.Fields.Single(input => input.Definition.Id == "name").Text = "synthetic-private-answer";
         await shell.Publisher.PrepareAsync();
         Task<ProtectedArtifactCommitResult> save = shell.Publisher.SaveAsync();
@@ -125,7 +125,7 @@ public sealed class DesktopWorkflowReadinessTests
                 return await ProtectedArtifactBundlePublisher.PublishAsync(
                     new ProtectedArtifactWriter(), artifacts, destination, observe, cancellation);
             });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.SelectArtifact("environment", true);
         await shell.Publisher.PrepareBundleAsync();
         Task<ProtectedArtifactBundleResult?> save = shell.Publisher.SaveBundleAsync();
@@ -133,7 +133,7 @@ public sealed class DesktopWorkflowReadinessTests
         switch (change)
         {
             case "edit": shell.Workspace.Form!.Fields[0].Text = "corrected"; break;
-            case "definition": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+            case "definition": await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)); break;
             case "destination": shell.Publisher.OutputDirectory = directory.Path + "-synthetic-private-path"; break;
             case "cancel": shell.Cancel(); break;
             case "dispose": shell.Dispose(); break;
@@ -159,7 +159,7 @@ public sealed class DesktopWorkflowReadinessTests
             await File.WriteAllTextAsync(path, "existing-operator-data", cancellation);
             return await output.CommitAsync(cancellation);
         }, directory.Path, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         ProtectedArtifactCommitResult conflict = await shell.Publisher.SaveAsync();
         await Assert.That(conflict.Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);

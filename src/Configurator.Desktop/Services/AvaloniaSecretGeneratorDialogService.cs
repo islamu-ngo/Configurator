@@ -44,7 +44,7 @@ public sealed class AvaloniaSecretGeneratorDialogService(
         using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(() =>
             Dispatcher.UIThread.Post(() =>
             {
-                if (!completion.IsCompleted && ReferenceEquals(dialog.DataContext, viewModel))
+                if (!completion.IsCompleted && ReferenceEquals(objA: dialog.DataContext, objB: viewModel))
                     viewModel.CancelCommand.Execute(null);
             }));
         return await completion ? viewModel.LastResult : null;

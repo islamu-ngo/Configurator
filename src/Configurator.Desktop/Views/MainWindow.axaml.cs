@@ -3,15 +3,15 @@ namespace Configurator.Desktop.Views;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Services;
+using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using SukiUI.Controls;
 
@@ -92,7 +92,7 @@ public sealed partial class MainWindow : SukiWindow
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (!ReferenceEquals(sender, _attachedShell) || _attachedShell is not { } shell)
+        if (!ReferenceEquals(objA: sender, objB: _attachedShell) || _attachedShell is not { } shell)
             return;
 
         if (args.PropertyName == nameof(DesktopShellViewModel.Status))
@@ -122,12 +122,12 @@ public sealed partial class MainWindow : SukiWindow
     private void OnLoaderChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(DefinitionLoaderViewModel.SelectedStoreDetails) ||
-            _attachedShell is not { } shell || !ReferenceEquals(sender, shell.Loader)) return;
+            _attachedShell is not { } shell || !ReferenceEquals(objA: sender, objB: shell.Loader)) return;
         var loader = shell.Loader;
         if (loader.SelectedStoreDetails is { } card)
             _informationalDialogs.ShowStoreDetails(
-                new StoreProjectDetailsContent(card, shell.Workspace.Strings, loader.CloseStoreDetailsCommand,
-                    loader.InspectStoreProjectCommand, loader.ConfigureStoreProjectCommand),
+                new StoreProjectDetailsContent(card, shell.Workspace.Strings, CloseCommand: loader.CloseStoreDetailsCommand,
+                    InspectCommand: loader.InspectStoreProjectCommand, ConfigureCommand: loader.ConfigureStoreProjectCommand),
                 FocusManager?.GetFocusedElement() as Control, loader.CloseStoreDetails);
         else
             _informationalDialogs.Dismiss();
@@ -172,13 +172,13 @@ public sealed partial class MainWindow : SukiWindow
         {
             SyncStageSelection();
             _informationalDialogs.Retire();
-            if (_attachedShell is { } shell && ReferenceEquals(sender, shell.Navigation))
+            if (_attachedShell is { } shell && ReferenceEquals(objA: sender, objB: shell.Navigation))
             {
                 var stage = shell.Navigation.Stage;
                 int focusRequest = shell.FocusRequestGeneration;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (_closed || !IsVisible || !ReferenceEquals(shell, _attachedShell) ||
+                    if (_closed || !IsVisible || !ReferenceEquals(objA: shell, objB: _attachedShell) ||
                         stage != shell.Navigation.Stage || focusRequest != shell.FocusRequestGeneration ||
                         _informationalDialogs.IsShowing ||
                         FocusManager?.GetFocusedElement() is Control { IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
@@ -200,14 +200,14 @@ public sealed partial class MainWindow : SukiWindow
         var rail = this.FindControl<SukiSideMenu>("StageRail");
         if (rail is null) return;
         var item = rail.Items[(int)navigation.Stage];
-        if (!ReferenceEquals(rail.SelectedItem, item))
+        if (!ReferenceEquals(objA: rail.SelectedItem, objB: item))
             rail.SelectedItem = item;
     }
 
     private void OnStageSelectionChanged(object? sender, SelectionChangedEventArgs args)
     {
         if (_attachedShell is not { Navigation: var navigation } ||
-            sender is not SukiSideMenu rail || !ReferenceEquals(args.Source, rail))
+            sender is not SukiSideMenu rail || !ReferenceEquals(objA: args.Source, objB: rail))
             return;
 
         var selection = rail.Items.IndexOf(rail.SelectedItem);
@@ -290,7 +290,7 @@ public sealed partial class MainWindow : SukiWindow
         var shell = _attachedShell;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_closed || shell is null || !ReferenceEquals(shell, _attachedShell) ||
+            if (_closed || shell is null || !ReferenceEquals(objA: shell, objB: _attachedShell) ||
                 !shell.Navigation.IsBoundedAllSections || !shell.Navigation.AllSectionsFields.Contains(field) ||
                 this.FindControl<ListBox>("AllSectionsFieldsList") is not { } list)
                 return;
@@ -320,7 +320,7 @@ public sealed partial class MainWindow : SukiWindow
         if ((args.ViewportDelta.Y != 0 || args.ExtentDelta.Y != 0) &&
             _attachedShell is { Navigation.IsSectionBySectionMode: true } &&
             FocusManager?.GetFocusedElement() is Control { DataContext: FieldViewModel } editor &&
-            editor.GetVisualAncestors().Any(ancestor => ReferenceEquals(ancestor, sender)))
+            editor.GetVisualAncestors().Any(ancestor => ReferenceEquals(objA: ancestor, objB: sender)))
             KeepFocusedEditorInView(editor);
     }
 
@@ -339,16 +339,16 @@ public sealed partial class MainWindow : SukiWindow
                 editor.GetVisualAncestors().OfType<ScrollViewer>()
                     .FirstOrDefault(viewport => viewport.Name == "WorkspaceScroll") is not { } scroll ||
                 scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
-                    .FirstOrDefault(presenter => ReferenceEquals(presenter.TemplatedParent, scroll)) is not { } viewport ||
+                    .FirstOrDefault(presenter => ReferenceEquals(objA: presenter.TemplatedParent, objB: scroll)) is not { } viewport ||
                 editor.TranslatePoint(default, viewport) is not { } origin)
                 return;
 
             double height = viewport.Bounds.Height;
             if (height <= 0 || editor.Bounds.Height > height) return;
-            double delta = origin.Y < 0 ? origin.Y : Math.Max(0, origin.Y + editor.Bounds.Height - height);
+            double delta = origin.Y < 0 ? origin.Y : Math.Max(val1: 0, val2: origin.Y + editor.Bounds.Height - height);
             if (Math.Abs(delta) >= 1)
-                scroll.Offset = new Vector(scroll.Offset.X,
-                    Math.Clamp(scroll.Offset.Y + delta, 0, Math.Max(0, scroll.Extent.Height - height)));
+                scroll.Offset = new Vector(x: scroll.Offset.X,
+                    y: Math.Clamp(value: scroll.Offset.Y + delta, min: 0, max: Math.Max(val1: 0, val2: scroll.Extent.Height - height)));
         }, DispatcherPriority.Loaded);
     }
 
@@ -473,7 +473,7 @@ public sealed partial class MainWindow : SukiWindow
         if (shell.Navigation.IsOverlayEndDockVisible)
             shell.CloseEndDock(); // Reveal any pending-write close decision without retiring the draft.
         bool close = await shell.RequestCloseAsync();
-        if (!close || _closed || !ReferenceEquals(DataContext, shell)) return;
+        if (!close || _closed || !ReferenceEquals(objA: DataContext, objB: shell)) return;
         _allowClose = true;
         Close();
     }

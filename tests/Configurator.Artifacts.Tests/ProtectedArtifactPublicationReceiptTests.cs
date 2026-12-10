@@ -9,8 +9,8 @@ public sealed class ProtectedArtifactPublicationReceiptTests
     {
         ProtectedArtifactBundleOutcome[] outcomes = Enumerable.Range(0, 64)
             .Select(index => new ProtectedArtifactBundleOutcome($"artifact-{index}", null)).ToArray();
-        outcomes[0] = new("first", ProtectedArtifactCommitResult.Installed(true));
-        outcomes[63] = new("last", ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true));
+        outcomes[0] = new("first", ProtectedArtifactCommitResult.InstalledVerified());
+        outcomes[63] = new("last", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure());
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), outcomes, true,
             ProtectedArtifactBundleCompletionCode.Cancelled);
 
@@ -44,14 +44,14 @@ public sealed class ProtectedArtifactPublicationReceiptTests
     {
         ProtectedArtifactBundleOutcome[] outcomes =
         [
-            new("installed", ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true)),
+            new("installed", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()),
             new("pending", null)
         ];
         IList<ProtectedArtifactBundleOutcome> callerOwned = useList ? outcomes.ToList() : outcomes;
         Guid attemptId = Guid.NewGuid();
         var receipt = new ProtectedArtifactPublicationReceipt(attemptId, callerOwned, false,
             isUnknown: true, failed: true);
-        callerOwned[0] = new("replacement", ProtectedArtifactCommitResult.Installed(true));
+        callerOwned[0] = new("replacement", ProtectedArtifactCommitResult.InstalledVerified());
         callerOwned[1] = new("changed", ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists));
         if (useList) callerOwned.Clear();
 
@@ -80,8 +80,10 @@ public sealed class ProtectedArtifactPublicationReceiptTests
     public async Task CleanupFailureRetainsIndependentAttemptAndOutcomeFacts(
         bool attemptCleanupFailed, bool outcomeCleanupFailed, bool expectedCleanupFailed)
     {
+        ProtectedArtifactCommitResult installed = ProtectedArtifactCommitResult.InstalledVerified();
+        if (outcomeCleanupFailed) installed = installed.WithCleanupFailure();
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
-            [new("installed", ProtectedArtifactCommitResult.Installed(true, outcomeCleanupFailed))],
+            [new("installed", installed)],
             true, ProtectedArtifactBundleCompletionCode.ObserverFailed, attemptCleanupFailed);
 
         await Assert.That(receipt.CleanupFailed).IsEqualTo(expectedCleanupFailed);

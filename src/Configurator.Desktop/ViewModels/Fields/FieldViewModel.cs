@@ -118,7 +118,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     internal void SetItemDisplayTitle(string? title)
     {
         string? normalized = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
-        if (string.Equals(_dynamicItemTitle, normalized, StringComparison.Ordinal)) return;
+        if (string.Equals(a: _dynamicItemTitle, b: normalized, StringComparison.Ordinal)) return;
         _dynamicItemTitle = normalized;
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Name));
@@ -149,7 +149,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     public bool HasFieldActions => CanClear || HasSuggestion || CanReset || CanSetNull || CanRemove;
     public string RemoveLabel => Parent is MapFieldViewModel ? Strings["RemoveEntry"] : Strings["RemoveItem"];
     public string RemoveName => Parent is MapFieldViewModel
-        ? $"{Strings["RemoveEntry"].Replace("_", "", StringComparison.Ordinal)}: {Title}"
+        ? $"{Strings["RemoveEntry"].Replace(oldValue: "_", newValue: "", StringComparison.Ordinal)}: {Title}"
         : RemoveItemName;
     public string RemoveItemName => Strings.Format("RemoveItemName", Parent?.Title ?? Title);
     public string Help => _presentation?.Description ?? ReadMetadata("description");
@@ -192,7 +192,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     public string ConstraintsSummary => string.Join(" | ", Validation?.Bounds
         .Where(bound => Schema.Secret is null ||
             bound.Kind is not (DefinitionFieldBoundKind.MinLength or DefinitionFieldBoundKind.MaxLength))
-        .Select(bound => PresentationStrings.Format("Field" + bound.Kind, Form.Locale, bound.Value)) ?? []);
+        .Select(bound => PresentationStrings.Format(key: "Field" + bound.Kind, locale: Form.Locale, bound.Value)) ?? []);
     public bool RequiresMasking => Validation?.RequiresMasking ?? _requiresMasking;
     public virtual char PasswordChar => RequiresMasking ? '●' : '\0';
     public bool IsPublic => !RequiresMasking;
@@ -298,7 +298,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     {
         if (_editing) return;
         _provided = value is not null;
-        SetProperty(ref _text, value is { } supplied ? Display(supplied) : string.Empty, nameof(Text));
+        SetProperty(ref _text, newValue: value is { } supplied ? Display(supplied) : string.Empty, propertyName: nameof(Text));
         NotifyValue();
     }
 
@@ -375,7 +375,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         HasError |= state.IsActive && state.HasError;
         if (!_editing)
         {
-            SetProperty(ref _text, _input.Text, nameof(Text));
+            SetProperty(ref _text, newValue: _input.Text, propertyName: nameof(Text));
             NotifyValue();
         }
     }
@@ -384,7 +384,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
     {
         if (IsDisposed) return;
         RefreshNode(DefinitionPath.FromSegments([]),
-            JsonSerializer.SerializeToElement(Form.Snapshot().Values), true);
+            JsonSerializer.SerializeToElement(Form.Snapshot().Values), active: true);
     }
 
     private void RefreshNode(DefinitionPath path, JsonElement? value, bool active)
@@ -400,7 +400,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
         HasError = active && (Form.HasInputError(path) || Form.GetFieldValidation(path).Reasons.Count > 0);
         if (!IsContainer && !_editing && Form.ReadDraftText(path) is { } draft)
         {
-            SetProperty(ref _text, draft, nameof(Text));
+            SetProperty(ref _text, newValue: draft, propertyName: nameof(Text));
             _provided = true;
             NotifyValue();
         }

@@ -1,8 +1,8 @@
 namespace Configurator.Desktop.Tests;
 
+using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Artifacts;
-using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.ViewModels;
 
@@ -22,7 +22,7 @@ public sealed class DesktopPublicationLifetimeTests
         var owner = new HeldOwnerContext();
         using var cancellation = new CancellationTokenSource();
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         Task<DesktopPreparationOutcome> preparing = Task.FromResult(DesktopPreparationOutcome.Invalid);
         owner.Run(() => preparing = bundle
             ? shell.Publisher.PrepareBundleAsync(cancellation.Token)
@@ -63,7 +63,7 @@ public sealed class DesktopPublicationLifetimeTests
     {
         var owner = new HeldOwnerContext();
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         bool offOwnerNotification = false;
         shell.Publisher.PropertyChanged += (_, _) =>
             offOwnerNotification |= !ReferenceEquals(SynchronizationContext.Current, owner);
@@ -89,7 +89,7 @@ public sealed class DesktopPublicationLifetimeTests
     {
         var messenger = new WeakReferenceMessenger();
         using var shell = DesktopTestContext.Root(messenger: messenger, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var observer = new object();
         messenger.Register<object, StatusChangedMessage>(observer, (_, message) =>
         {
@@ -125,16 +125,16 @@ public sealed class DesktopPublicationLifetimeTests
             borrowed = bytes;
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+            return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         }, protectedOutputAvailable: true, publishBundle: async (artifacts, _, observe, _) =>
         {
             borrowedArtifact = artifacts[0];
-            observe(new("environment", ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true)));
+            observe(new("environment", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()));
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             throw new IOException("synthetic-private-fault");
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.ArtifactId = "environment";
         shell.Publisher.SelectArtifact("config", false);
         shell.Publisher.SelectArtifact("environment", true);
@@ -171,13 +171,13 @@ public sealed class DesktopPublicationLifetimeTests
         using var shell = DesktopTestContext.Root(save: (_, _, _) =>
         {
             consumerContext = SynchronizationContext.Current;
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         }, protectedOutputAvailable: true, publishBundle: (_, _, _, _) =>
         {
             consumerContext = SynchronizationContext.Current;
             return Task.FromException<ProtectedArtifactBundleResult>(new IOException("synthetic-save-fault"));
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.ArtifactId = "environment";
         await Assert.That(await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync()))
             .IsEqualTo(DesktopPreparationOutcome.Prepared);
@@ -207,9 +207,9 @@ public sealed class DesktopPublicationLifetimeTests
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             consumed = bytes.ToArray();
-            return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+            return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         }, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.ArtifactId = "environment";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactCommitResult> saving = shell.Publisher.SaveAsync();
@@ -263,7 +263,7 @@ public sealed class DesktopPublicationLifetimeTests
         }
         else
         {
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             shell.ImportReview.ExistingFilePath = "synthetic.json";
             loading = shell.ImportReview.ImportFileAsync();
         }
@@ -299,13 +299,13 @@ public sealed class DesktopPublicationLifetimeTests
             publishBundle: async (artifacts, _, observe, _) =>
             {
                 borrowed = artifacts[0];
-                observe(new("environment", ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true)));
+                observe(new("environment", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()));
                 entered.TrySetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
                 consumed = borrowed.Bytes.ToArray();
                 throw new IOException("synthetic-private-path-and-exception");
             });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.SelectArtifact("config", false);
         shell.Publisher.SelectArtifact("environment", true);
         shell.Publisher.SelectArtifact("yaml", true);
@@ -359,7 +359,7 @@ public sealed class DesktopPublicationLifetimeTests
                             release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).GetAwaiter().GetResult();
                         }, token);
                 });
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             shell.Publisher.SelectArtifact("config", false);
             shell.Publisher.SelectArtifact("environment", true);
             shell.Publisher.SelectArtifact("yaml", true);
@@ -407,9 +407,9 @@ public sealed class DesktopPublicationLifetimeTests
                 entered.TrySetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             }
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var ids = new List<Guid>();
         for (int index = 0; index < 18; index++)
         {

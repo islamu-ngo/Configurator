@@ -10,42 +10,53 @@ internal sealed record TerminalDefinitionSelection(
     string Path, Guid? FamilyId = null, string? ApplicationVersion = null,
     EnvironmentDestinationDialect? EnvSchemaDialect = null)
 {
-    internal Definition Load()
+    internal async Task<Definition> LoadAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (EnvSchemaDialect is not null)
             throw new InvalidOperationException("definition-format");
         if (FamilyId is null)
-            return ReadDefinition(Path);
+            return await ReadDefinitionAsync(Path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         string[] paths = Directory.EnumerateFiles(Path)
             .Where(path => System.IO.Path.GetExtension(path).ToLowerInvariant() is ".json" or ".yaml" or ".yml")
             .Take(4097).ToArray();
         if (paths.Length > 4096)
             throw new InvalidOperationException("registry-limit");
-        return new DefinitionRegistry(paths.Select(ReadDefinition))
+        var definitions = new List<Definition>(paths.Length);
+        foreach (string path in paths)
+            definitions.Add(await ReadDefinitionAsync(path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false));
+        cancellationToken.ThrowIfCancellationRequested();
+        return new DefinitionRegistry(definitions)
             .Resolve(FamilyId.Value, ApplicationVersion);
     }
 
-    private static Definition ReadDefinition(string path)
+    private static async Task<Definition> ReadDefinitionAsync(string path, CancellationToken cancellationToken)
     {
-        using BoundedFileInput input = BoundedFileInput.ReadAsync(path, 4 * 1024 * 1024)
-            .GetAwaiter().GetResult();
-        return System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+        using BoundedFileInput input = await BoundedFileInput.ReadAsync(path, 4 * 1024 * 1024, cancellationToken)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        cancellationToken.ThrowIfCancellationRequested();
+        Definition definition = System.IO.Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".json" => DefinitionSourceCodec.ParseJson(input.Bytes),
             ".yaml" or ".yml" => DefinitionSourceCodec.ParseYaml(input.Bytes),
             _ => throw new InvalidOperationException("definition-format")
         };
+        cancellationToken.ThrowIfCancellationRequested();
+        return definition;
     }
 
-    internal EnvSchemaWorkspaceOutcome OpenSchema(EnvSchemaWorkspaceAdmission admission)
+    internal async Task<EnvSchemaWorkspaceOutcome> OpenSchemaAsync(EnvSchemaWorkspaceAdmission admission,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (EnvSchemaDialect is not { } dialect || FamilyId is not null ||
             !Path.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("definition-format");
-        using BoundedFileInput input = BoundedFileInput.ReadAsync(Path, CompositionLimits.DefaultAggregateSourceBytes)
-            .GetAwaiter().GetResult();
+        using BoundedFileInput input = await BoundedFileInput.ReadAsync(
+            Path, CompositionLimits.DefaultAggregateSourceBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        cancellationToken.ThrowIfCancellationRequested();
         return admission.Open(input.Bytes, dialect, DefinitionSessionPrivacy.NativeComplete,
-            DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal));
+            DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal), cancellationToken);
     }
 
     internal static bool TryParse(string[] arguments, out TerminalDefinitionSelection? selection)

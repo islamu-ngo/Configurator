@@ -29,7 +29,11 @@ public static class ProtectedArtifactBundlePublisher
             outcomes[index] = outcomes[index] with { Result = result };
             if (completionCode == ProtectedArtifactBundleCompletionCode.ObserverFailed) return;
             try { outcomeObserver?.Invoke(outcomes[index]); }
-            catch (Exception) { completionCode = ProtectedArtifactBundleCompletionCode.ObserverFailed; }
+            catch (Exception)
+            {
+                // Containment reason: Record the outcome before invoking the observer, then stop notifying if the observer fails.
+                completionCode = ProtectedArtifactBundleCompletionCode.ObserverFailed;
+            }
         }
         void FailAll(ProtectedArtifactStatus status)
         {
@@ -58,7 +62,7 @@ public static class ProtectedArtifactBundlePublisher
         var payloads = new List<byte[]>(selected.Length);
         try
         {
-            await PublishPreparedAsync().ConfigureAwait(false);
+            await PublishPreparedAsync().ConfigureAwait(continueOnCapturedContext: false);
         }
         finally
         {
@@ -66,7 +70,11 @@ public static class ProtectedArtifactBundlePublisher
             {
                 foreach (ProtectedArtifactPreparation preparation in prepared)
                     try { preparation.Dispose(); }
-                    catch (Exception) { cleanupFailed = true; }
+                    catch (Exception)
+                    {
+                        // Containment reason: Record each failed disposal without interrupting disposal of the remaining preparations.
+                        cleanupFailed = true;
+                    }
             }
             finally
             {
@@ -82,7 +90,7 @@ public static class ProtectedArtifactBundlePublisher
                 if (Cancelled()) return;
                 DefinitionArtifact artifact = selected[index];
                 string target;
-                try { target = Path.Combine(directory, artifact.FileName); }
+                try { target = Path.Combine(path1: directory, path2: artifact.FileName); }
                 catch (ArgumentException)
                 {
                     RecordOutcome(index, ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest));
@@ -96,7 +104,7 @@ public static class ProtectedArtifactBundlePublisher
                         throw new InvalidOperationException("artifact-payload-not-array");
                     payloads.Add(segment.Array);
                     preparation = await writer.PrepareAsync(ArtifactKind.Configuration,
-                        target, payload, cancellationToken).ConfigureAwait(false);
+                        target, payload, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -134,10 +142,11 @@ public static class ProtectedArtifactBundlePublisher
                 try
                 {
                     result = await preparation.CommitAsync(cancellationToken)
-                        .ConfigureAwait(false);
+                        .ConfigureAwait(continueOnCapturedContext: false);
                 }
                 catch (Exception) when (preparation.EstablishedResult is not null)
                 {
+                    // Containment reason: Retain the per-artifact installation fact already recorded when the commit delegate throws.
                     result = preparation.EstablishedResult;
                     if (cancellationToken.IsCancellationRequested)
                         completionCode = ProtectedArtifactBundleCompletionCode.Cancelled;

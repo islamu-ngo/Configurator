@@ -24,6 +24,7 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
         {
+            // Containment reason: Reject vault path normalization failures without exposing the configured root.
             throw new ProfileVaultStoreException(ProtectedArtifactStatus.InvalidRequest);
         }
         _writer = writer ?? new ProtectedArtifactWriter();
@@ -43,9 +44,10 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CompositionException)
             {
+                // Containment reason: Refuse to list vault revisions if access or filesystem checks fail, without returning vault paths.
                 throw new ProfileVaultStoreException(ProtectedArtifactStatus.UnsafeTarget);
             }
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     public async ValueTask<byte[]> ReadAsync(ProfileRevisionDescriptor revision, CancellationToken cancellationToken = default)
@@ -56,11 +58,12 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         try
         {
             return await Task.Run(async () =>
-                await ProfileFileReader.ReadAsync(_root, revision, cancellationToken, _afterFileObservation).ConfigureAwait(false),
-                cancellationToken).ConfigureAwait(false);
+                await ProfileFileReader.ReadAsync(_root, revision, cancellationToken, _afterFileObservation).ConfigureAwait(continueOnCapturedContext: false),
+                cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CompositionException)
         {
+            // Containment reason: Refuse the revision read without exposing vault paths or filesystem exception details.
             throw new ProfileVaultStoreException(ProtectedArtifactStatus.UnsafeTarget);
         }
     }
@@ -68,7 +71,7 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
     public async Task<ProtectedArtifactBundleResult> SaveAsync(Guid profileId, Guid snapshotId, ProfileFileKind kind,
         ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
     {
-        string name = ProfileRevisionDescriptor.NameOf(profileId, snapshotId, kind);
+        string name = ProfileRevisionDescriptor.NameOf(profileId: profileId, snapshotId: snapshotId, kind);
         ProtectedArtifactCommitResult? installed = null;
         var completion = ProtectedArtifactBundleCompletionCode.Completed;
         bool cleanupFailed = false;
@@ -87,19 +90,22 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         {
             if (kind == ProfileFileKind.Encrypted) _ = ProfileContainerPolicy.Admit(owned);
             else _ = CompareBaselineCodec.ParseJson(owned);
-            var rootIdentity = await Task.Run(() => ProfileFileReader.EnsureRoot(_root), cancellationToken).ConfigureAwait(false);
-            preparation = await _writer.PrepareAsync(ArtifactKind.Configuration, Path.Combine(_root, name),
-                owned, cancellationToken).ConfigureAwait(false);
-            if (!await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity), cancellationToken).ConfigureAwait(false))
+            var rootIdentity = await Task.Run(() => ProfileFileReader.EnsureRoot(_root), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            preparation = await _writer.PrepareAsync(ArtifactKind.Configuration, Path.Combine(path1: _root, path2: name),
+                owned, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            if (!await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity), cancellationToken).ConfigureAwait(continueOnCapturedContext: false))
                 throw new ProfileVaultStoreException(ProtectedArtifactStatus.TargetChanged);
-            installed = await preparation.CommitAsync(cancellationToken).ConfigureAwait(false);
+            installed = await preparation.CommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (installed.InstallationEstablished &&
-                !await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity)).ConfigureAwait(false))
-                installed = ProtectedArtifactCommitResult.Installed(false, installed.CleanupFailed);
+                !await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity)).ConfigureAwait(continueOnCapturedContext: false))
+                installed = installed.CleanupFailed
+                    ? ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()
+                    : ProtectedArtifactCommitResult.InstalledUnverified();
             if (cancellationToken.IsCancellationRequested) completion = ProtectedArtifactBundleCompletionCode.Cancelled;
         }
         catch (Exception) when (preparation?.EstablishedResult is not null)
         {
+            // Containment reason: Keep the established installation receipt even if commit or the subsequent root check throws.
             installed = preparation.EstablishedResult;
             if (cancellationToken.IsCancellationRequested) completion = ProtectedArtifactBundleCompletionCode.Cancelled;
         }
@@ -117,12 +123,17 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         }
         catch (Exception exception) when (exception is IOException or CompositionException)
         {
+            // Containment reason: Report filesystem failures as IoFailure when no installation receipt has been established.
             installed = ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure);
         }
         finally
         {
             try { preparation?.Dispose(); }
-            catch (Exception) { cleanupFailed = true; }
+            catch (Exception)
+            {
+                // Containment reason: Record preparation disposal failure without masking the save outcome or skipping the buffer wipe.
+                cleanupFailed = true;
+            }
             cleanupFailed |= preparation?.CleanupFailed == true;
             CryptographicOperations.ZeroMemory(owned);
         }

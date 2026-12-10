@@ -10,12 +10,13 @@ using System.Security.Cryptography;
 /// </summary>
 public sealed class OsKeyringProvider : IOsKeyringProvider
 {
-    private static readonly SemaphoreSlim Work = new(1, 1);
+    private static readonly SemaphoreSlim Work = new(initialCount: 1, maxCount: 1);
     private readonly IOsKeyringNative? _native;
 
     public OsKeyringProvider() : this(OperatingSystem.IsLinux() ? new LinuxLibSecretKeyringProvider()
         : OperatingSystem.IsWindows() ? WindowsCredentialKeyringProvider.CreateNative()
-        : OperatingSystem.IsMacOS() ? MacOsKeychainProvider.CreateNative() : null) { }
+        : OperatingSystem.IsMacOS() ? MacOsKeychainProvider.CreateNative() : null)
+    { }
     internal OsKeyringProvider(IOsKeyringNative? native) => _native = native;
 
     public ValueTask<OsKeyringResult> LookupAsync(Guid keyId, OsKeyringPurpose purpose, CancellationToken cancellationToken = default) =>
@@ -48,8 +49,8 @@ public sealed class OsKeyringProvider : IOsKeyringProvider
             }
             submitted = creating;
             using OsKeyringNativeResult native = creating
-                ? await _native.CreateAsync(id, purpose, encoded!, cancellationToken).ConfigureAwait(false)
-                : await _native.LookupAsync(id, purpose, cancellationToken).ConfigureAwait(false);
+                ? await _native.CreateAsync(id, purpose, encoded!, cancellationToken).ConfigureAwait(continueOnCapturedContext: false)
+                : await _native.LookupAsync(id, purpose, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (native.Creation == OsKeyringCreation.Uncertain)
                 return Refuse(OsKeyringStatus.CreationUncertain, native.Creation);
             if (cancellationToken.IsCancellationRequested)
@@ -76,6 +77,7 @@ public sealed class OsKeyringProvider : IOsKeyringProvider
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             System.Runtime.InteropServices.ExternalException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
+            // Containment reason: Refuse failed provider calls without exposing native details or denying a creation that may have been submitted.
             return Refuse(submitted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
                 submitted ? OsKeyringCreation.Uncertain : OsKeyringCreation.NotAttempted);
         }

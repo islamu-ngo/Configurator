@@ -96,7 +96,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
             Strings[report.ExecutionCompleted ? "Yes" : "No"], Strings[report.CoverageComplete ? "Yes" : "No"],
             Strings[report.InventoryComplete ? "Yes" : "No"], Strings[report.AutofillEligible ? "Yes" : "No"]) : string.Empty;
     public string ImportAdoption => Strings.Format("ImportAdoptionFormat",
-        PresentationStrings.ImportAutofill(_form?.ImportAutofillCode, _form?.Locale ?? "en"));
+        PresentationStrings.ImportAutofill(code: _form?.ImportAutofillCode, locale: _form?.Locale ?? "en"));
     public IReadOnlyList<ImportFindingViewModel> ImportFindings => _importFindings;
     public string ImportPageText => Strings.Format("ImportPageFormat",
         _importFindings.Length == 0 ? 0 : _importPage * ImportPageSize + 1,
@@ -159,17 +159,17 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         BoundedFileInput? input = null;
         return RunImportAsync(async token =>
         {
-            input = await BoundedFileInput.ReadAsync(() => _openImport(path),
+            input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openImport(path)),
                 ProtectedArtifactWriter.MaximumBytes, token);
             return input.Bytes;
         }, ImportPurposeIndex != 1, cancellationToken, () => input?.Dispose());
     }
 
     public Task<bool> CompareAsync(Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
-        CancellationToken cancellationToken = default) => RunImportAsync(read, true, cancellationToken);
+        CancellationToken cancellationToken = default) => RunImportAsync(read, compare: true, cancellationToken);
 
     public Task<bool> ImportAsync(Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
-        CancellationToken cancellationToken = default) => RunImportAsync(read, false, cancellationToken);
+        CancellationToken cancellationToken = default) => RunImportAsync(read, compare: false, cancellationToken);
 
     private async Task<bool> RunImportAsync(Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
         bool compare, CancellationToken cancellationToken, Action? cleanup = null)
@@ -199,7 +199,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         {
             DefinitionImportComparisonResult comparison = await form.CompareAsync(
                 artifactId, read, _cooperativeYield, operation.Token);
-            if (_disposed || !operation.IsCurrent || !ReferenceEquals(_form, form)) return false;
+            if (_disposed || !operation.IsCurrent || !ReferenceEquals(objA: _form, objB: form)) return false;
             if (compare)
             {
                 _messenger.Send(new StatusChangedMessage(comparison.Code == "import-read-failed"
@@ -216,6 +216,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
+            // Containment reason: Return an unreadable-import status instead of exposing the selected file or input details.
             _messenger.Send(new StatusChangedMessage("import-unreadable", operation.Generation, DesktopStatusGuidance.ImportUnreadable));
             return false;
         }
@@ -223,7 +224,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
 
     private void ImportComparisonChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _form)) return;
         if (!Dispatcher.UIThread.CheckAccess())
         {
             Dispatcher.UIThread.Post(() => ImportComparisonChanged(sender, args));
@@ -246,7 +247,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
 
     private void LocaleChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _form)) return;
         foreach (string property in new[] { nameof(ImportPurposes), nameof(ImportPurposeLabel), nameof(ReviewFileLabel),
             nameof(ImportLimitHelp), nameof(ImportComparisonTitle), nameof(FillFieldsLabel), nameof(DismissImportLabel),
             nameof(PreviousImportPageLabel), nameof(NextImportPageLabel), nameof(ImportSchemaHelp), nameof(ImportFacts), nameof(ImportAdoption),
@@ -287,13 +288,13 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
     private async Task<bool> AdoptImportComparisonAsync(DefinitionFormModel form, DesktopOperation operation)
     {
         DefinitionImportResult result = await form.AdoptImportComparisonAsync(_cooperativeYield, operation.Token);
-        if (_disposed || !ReferenceEquals(_form, form)) return false;
+        if (_disposed || !ReferenceEquals(objA: _form, objB: form)) return false;
         // Adoption itself changes input once and cancels this lease; later edits must keep their own status and focus.
         if (result.Succeeded && _generation == operation.Generation + 1)
         {
             long generation = _generation;
             _messenger.Send(new StatusChangedMessage(result.Code, generation, ImportGuidance(result.Code)));
-            if (!_disposed && _generation == generation && ReferenceEquals(_form, form))
+            if (!_disposed && _generation == generation && ReferenceEquals(objA: _form, objB: form))
                 _messenger.Send(new FormFocusRequestedMessage());
         }
         else if (!result.Succeeded && operation.IsCurrent)
@@ -365,17 +366,19 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
                 return false;
             }
             if (!operation.IsCurrent || selected.Status != StorageSelectionStatus.Selected || input is null || generation != _reviewGeneration ||
-                !ReferenceEquals(form, _form)) return false;
+                !ReferenceEquals(objA: form, objB: _form)) return false;
             return await ReviewInputAsync(form, artifact, _ => Task.FromResult(input.Bytes), compare, operation);
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // Containment reason: Reject an unreadable selected import without disclosing its path or contents.
             _messenger.Send(new StatusChangedMessage("import-unreadable", operation.Generation, DesktopStatusGuidance.ImportUnreadable));
             return false;
         }
         catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
         {
+            // Containment reason: Report a picker that cannot complete as unavailable rather than opening an import review.
             _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
             return false;
         }

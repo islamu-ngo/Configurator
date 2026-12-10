@@ -59,7 +59,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
         _dispatch = dispatch;
         _previewBuffer = new TerminalSecretBuffer(16384, urlSafeOnly: false);
 
-        Title = TerminalStrings.Get("SecretGeneratorTitle", form.Locale);
+        Title = TerminalStrings.Get(key: "SecretGeneratorTitle", locale: form.Locale);
         X = Pos.Center();
         Y = Pos.Center();
         Width = 72;
@@ -76,7 +76,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             Y = 1,
             Width = 10,
             Height = 1,
-            Text = TerminalStrings.Get(sizeKey, form.Locale)
+            Text = TerminalStrings.Get(key: sizeKey, locale: form.Locale)
         };
         _lengthOrBytesField = new TextField
         {
@@ -95,7 +95,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             Y = 1,
             Width = 10,
             Height = 1,
-            Text = TerminalStrings.Get("SecretForbiddenLabel", form.Locale),
+            Text = TerminalStrings.Get(key: "SecretForbiddenLabel", locale: form.Locale),
             Visible = passwordBased && bounds.SupportsOptions
         };
         _forbiddenField = new TextField
@@ -108,10 +108,10 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             Enabled = passwordBased && bounds.SupportsOptions
         };
 
-        _lowerButton = CreateToggle(0, 2, () => ToggleClass(lower: true));
-        _upperButton = CreateToggle(17, 2, () => ToggleClass(upper: true));
-        _digitsButton = CreateToggle(34, 2, () => ToggleClass(digits: true));
-        _symbolsButton = CreateToggle(51, 2, () => ToggleClass(symbols: true));
+        _lowerButton = CreateToggle(x: 0, y: 2, () => ToggleClass(lower: true));
+        _upperButton = CreateToggle(x: 17, y: 2, () => ToggleClass(upper: true));
+        _digitsButton = CreateToggle(x: 34, y: 2, () => ToggleClass(digits: true));
+        _symbolsButton = CreateToggle(x: 51, y: 2, () => ToggleClass(symbols: true));
         _lowerButton.Visible = passwordBased && bounds.AllowsLowercaseToggle;
         _upperButton.Visible = passwordBased && bounds.AllowsUppercaseToggle;
         _digitsButton.Visible = passwordBased && bounds.AllowsDigitsToggle;
@@ -124,7 +124,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             Y = 5,
             Width = Dim.Fill(),
             Height = 1,
-            Text = TerminalStrings.Get("SecretPreviewLabel", form.Locale)
+            Text = TerminalStrings.Get(key: "SecretPreviewLabel", locale: form.Locale)
         };
         _previewField = new SecretTextField(_previewBuffer)
         {
@@ -135,19 +135,19 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             ReadOnly = true
         };
 
-        _previewButton = CreateBodyButton("SecretPreviewAction", 0, 8, () => _ = PreviewCandidateAsync());
-        _revealButton = CreateBodyButton("ShowSecret", 16, 8, TogglePreviewVisibility);
-        _copyButton = CreateBodyButton("CopySecret", 32, 8, CopyPreviewToClipboard);
+        _previewButton = CreateBodyButton("SecretPreviewAction", x: 0, y: 8, () => _ = PreviewCandidateAsync());
+        _revealButton = CreateBodyButton("ShowSecret", x: 16, y: 8, TogglePreviewVisibility);
+        _copyButton = CreateBodyButton("CopySecret", x: 32, y: 8, CopyPreviewToClipboard);
 
         _statusLabel = new Label { X = 0, Y = 10, Width = Dim.Fill(), Height = 2 };
 
-        _applyButton = new Button { Text = TerminalStrings.Get("DialogApply", form.Locale), IsDefault = true };
+        _applyButton = new Button { Text = TerminalStrings.Get(key: "DialogApply", locale: form.Locale), IsDefault = true };
         _applyButton.Accepting += (_, args) =>
         {
             args.Handled = true;
             _ = ApplyAndCloseAsync();
         };
-        _cancelButton = new Button { Text = TerminalStrings.Get("DialogCancel", form.Locale) };
+        _cancelButton = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
         _cancelButton.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -184,7 +184,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
     internal async Task<bool> PreviewCandidateAsync(CancellationToken cancellationToken = default)
     {
         _previewField.ClearSensitiveState();
-        DefinitionSecretOperationResult result = await _session.GeneratePreviewAsync(cancellationToken).ConfigureAwait(false);
+        DefinitionSecretOperationResult result = await _session.GeneratePreviewAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         DispatchUi(() =>
         {
             _previewField.ClearSensitiveState();
@@ -192,11 +192,11 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             {
                 string? value = _session.CopyPreview();
                 if (!string.IsNullOrEmpty(value)) _previewField.TryReplaceSensitiveInput(value);
-                _statusLabel.Text = TerminalStrings.Get("SecretGenerated", _form.Locale);
+                _statusLabel.Text = TerminalStrings.Get(key: "SecretGenerated", locale: _form.Locale);
             }
             else
             {
-                _statusLabel.Text = Sanitize(TerminalStrings.Get("SecretGenerationFailed", _form.Locale) + " " + result.Code);
+                _statusLabel.Text = Sanitize(TerminalStrings.Get(key: "SecretGenerationFailed", locale: _form.Locale) + " " + result.Code);
             }
             SyncFromSession();
         });
@@ -205,13 +205,13 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
 
     internal async Task<bool> ApplyCandidateAsync(CancellationToken cancellationToken = default)
     {
-        DefinitionSecretOperationResult result = await _session.ApplyAsync(cancellationToken).ConfigureAwait(false);
+        DefinitionSecretOperationResult result = await _session.ApplyAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         DispatchUi(() =>
         {
             _previewField.ClearSensitiveState();
             _statusLabel.Text = Sanitize(result.Succeeded
-                ? TerminalStrings.Get("SecretApplied", _form.Locale)
-                : TerminalStrings.Get("SecretGenerationFailed", _form.Locale) + " " + result.Code);
+                ? TerminalStrings.Get(key: "SecretApplied", locale: _form.Locale)
+                : TerminalStrings.Get(key: "SecretGenerationFailed", locale: _form.Locale) + " " + result.Code);
             SyncFromSession();
         });
         return result.Succeeded;
@@ -221,7 +221,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
     {
         _previewField.ClearSensitiveState();
         _session.Cancel();
-        _statusLabel.Text = TerminalStrings.Get("Cancelled", _form.Locale);
+        _statusLabel.Text = TerminalStrings.Get(key: "Cancelled", locale: _form.Locale);
         SyncFromSession();
     }
 
@@ -281,7 +281,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             Y = y,
             Width = 15,
             Height = 1,
-            Text = TerminalStrings.Get(key, _form.Locale),
+            Text = TerminalStrings.Get(key: key, locale: _form.Locale),
             BorderStyle = LineStyle.None,
             ShadowStyle = null
         };
@@ -313,7 +313,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
         {
             if (!int.TryParse(_lengthOrBytesField.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int len))
             {
-                _statusLabel.Text = TerminalStrings.Get("SecretInvalidBounds", _form.Locale);
+                _statusLabel.Text = TerminalStrings.Get(key: "SecretInvalidBounds", locale: _form.Locale);
                 return;
             }
             ApplyOptions(current with { Length = len, AdditionalForbiddenCharacters = _forbiddenField.Text });
@@ -322,7 +322,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
         {
             if (!int.TryParse(_lengthOrBytesField.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int bytes))
             {
-                _statusLabel.Text = TerminalStrings.Get("SecretInvalidBounds", _form.Locale);
+                _statusLabel.Text = TerminalStrings.Get(key: "SecretInvalidBounds", locale: _form.Locale);
                 return;
             }
             ApplyOptions(current with { Bytes = bytes });
@@ -331,7 +331,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
 
     private async Task ApplyAndCloseAsync()
     {
-        if (await ApplyCandidateAsync().ConfigureAwait(false))
+        if (await ApplyCandidateAsync().ConfigureAwait(continueOnCapturedContext: false))
             DispatchUi(() => _application?.RequestStop(this));
     }
 
@@ -339,7 +339,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
     {
         if (_previewBuffer.Count == 0) return;
         _previewField.SetRevealed(!_previewField.IsRevealed);
-        _revealButton.Text = TerminalStrings.Get(_previewField.IsRevealed ? "HideSecret" : "ShowSecret", _form.Locale);
+        _revealButton.Text = TerminalStrings.Get(key: _previewField.IsRevealed ? "HideSecret" : "ShowSecret", locale: _form.Locale);
     }
 
     private void CopyPreviewToClipboard()
@@ -348,8 +348,8 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             ? null
             : _clipboard ?? _application?.Clipboard;
         _statusLabel.Text = TerminalStrings.Get(
-            _previewField.TryCopy(clipboard) ? "SecretCopied" : "SecretClipboardUnavailable",
-            _form.Locale);
+            key: _previewField.TryCopy(clipboard) ? "SecretCopied" : "SecretClipboardUnavailable",
+            locale: _form.Locale);
     }
 
     private void SessionChanged(object? sender, PropertyChangedEventArgs args) =>
@@ -367,7 +367,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             if (bounds.IsPasswordBased)
             {
                 _boundsLabel.Text = Sanitize(string.Format(culture, "{0} [{1}..{2}]",
-                    bounds.Kind.ToString(), bounds.MinLength, bounds.MaxLength));
+                    arg0: bounds.Kind.ToString(), arg1: bounds.MinLength, arg2: bounds.MaxLength));
                 string sizeText = (opts.Length ?? bounds.DefaultLength).ToString(CultureInfo.InvariantCulture);
                 if (_lengthOrBytesField.Text != sizeText) _lengthOrBytesField.Text = sizeText;
                 if (_forbiddenField.Text != opts.AdditionalForbiddenCharacters) _forbiddenField.Text = opts.AdditionalForbiddenCharacters;
@@ -379,7 +379,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             else if (bounds.IsByteTokenBased)
             {
                 _boundsLabel.Text = Sanitize(string.Format(culture, "{0} [{1}..{2}]",
-                    bounds.Kind.ToString(), bounds.MinBytes, bounds.MaxBytes));
+                    arg0: bounds.Kind.ToString(), arg1: bounds.MinBytes, arg2: bounds.MaxBytes));
                 string sizeText = (opts.Bytes ?? bounds.DefaultBytes).ToString(CultureInfo.InvariantCulture);
                 if (_lengthOrBytesField.Text != sizeText) _lengthOrBytesField.Text = sizeText;
             }
@@ -389,15 +389,15 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
             }
 
             string policyText = _session.MeetsPolicy
-                ? TerminalStrings.Get("SecretEntropyReady", _form.Locale)
+                ? TerminalStrings.Get(key: "SecretEntropyReady", locale: _form.Locale)
                 : !_session.MeetsEntropyFloor
-                    ? TerminalStrings.Get("SecretEntropyLow", _form.Locale)
-                    : TerminalStrings.Get("SecretInvalidBounds", _form.Locale);
-            _complianceLabel.Text = Sanitize(string.Format(culture, "{0:F1} bits | {1}", _session.EstimatedEntropyBits, policyText));
+                    ? TerminalStrings.Get(key: "SecretEntropyLow", locale: _form.Locale)
+                    : TerminalStrings.Get(key: "SecretInvalidBounds", locale: _form.Locale);
+            _complianceLabel.Text = Sanitize(string.Format(culture, "{0:F1} bits | {1}", arg0: _session.EstimatedEntropyBits, arg1: policyText));
 
             _previewButton.Enabled = _session.CanGenerate;
             _revealButton.Enabled = _previewBuffer.Count > 0;
-            _revealButton.Text = TerminalStrings.Get(_previewField.IsRevealed ? "HideSecret" : "ShowSecret", _form.Locale);
+            _revealButton.Text = TerminalStrings.Get(key: _previewField.IsRevealed ? "HideSecret" : "ShowSecret", locale: _form.Locale);
             _copyButton.Enabled = _previewBuffer.Count > 0;
             _applyButton.Enabled = _session.CanApply;
         }
@@ -408,7 +408,7 @@ internal sealed class TerminalSecretGeneratorDialog : Dialog
     }
 
     private string ToggleText(bool enabled, string key) =>
-        Sanitize((enabled ? "[x] " : "[ ] ") + TerminalStrings.Get(key, _form.Locale));
+        Sanitize((enabled ? "[x] " : "[ ] ") + TerminalStrings.Get(key: key, locale: _form.Locale));
 
     private void DispatchUi(Action action)
     {

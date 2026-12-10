@@ -280,9 +280,10 @@ operations:
 - `Loader.LoadDefinitionAsync(CancellationToken)`: read the explicit local path within
   the 4 MiB source ceiling, admit JSON or YAML, and clear obsolete state. The read
   accepts at most one extra byte to detect a file growing past the ceiling.
-- `Loader.LoadDefinition(ReadOnlyMemory<byte>, bool yaml = false)`: admit a supplied
-  local document through `DefinitionCodec`; useful for host integration and
-  tests without a filesystem read.
+- `Loader.LoadDefinitionBytesNonInteractiveAsync(ReadOnlyMemory<byte>, bool yaml,
+  CancellationToken)`: admit a supplied local document through `DefinitionCodec`
+  without a filesystem read or replacement prompt. Host integrations and tests
+  await admission and may cancel before the workspace changes.
 - `Workspace.Form`, `Workspace.Fields`, `Workspace.SelectedExperience`,
   `Loader.DefinitionPin` and `Publisher` artifact properties: typed editing and
   byte-free metadata. `Form` is local
@@ -311,8 +312,9 @@ operations:
   acquisition contract returning `StorageSelection<BoundedFileInput>`. Only a
   `Selected` outcome transfers a caller-owned input; dismissed and unavailable
   pickers return explicit statuses without exception-message interpretation.
-  It reads no provider `Path`, uses the existing 4 MiB bounded reader and
-  settles the stream and selected item before return. Failure, cancellation and
+  It reads no provider `Path`, awaits the provider open inside the existing
+  4 MiB bounded reader, and settles the stream before releasing the selected
+  item. Failure, cancellation and
   selected-item disposal failure clear acquired storage. The import-review owner retains
   its physical busy lease until input cleanup finishes. There is no default
   interface implementation or local-path fallback.

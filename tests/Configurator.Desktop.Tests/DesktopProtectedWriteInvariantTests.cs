@@ -14,10 +14,13 @@ public sealed class DesktopProtectedWriteInvariantTests
     public async Task InstalledSaveRetainsVerificationAndCleanupWithoutClaimingCompleteSuccess(
         bool verificationSucceeded, bool cleanupFailed)
     {
-        ProtectedArtifactCommitResult established = ProtectedArtifactCommitResult.Installed(verificationSucceeded, cleanupFailed);
+        ProtectedArtifactCommitResult established = verificationSucceeded
+            ? ProtectedArtifactCommitResult.InstalledVerified()
+            : ProtectedArtifactCommitResult.InstalledUnverified();
+        if (cleanupFailed) established = established.WithCleanupFailure();
         using var shell = DesktopTestContext.Root((_, _, _) => Task.FromResult(established),
             "/synthetic/private-output", protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         ProtectedArtifactCommitResult result = await shell.Publisher.SaveAsync();
         await Assert.That(result).IsEqualTo(established);
@@ -44,7 +47,7 @@ public sealed class DesktopProtectedWriteInvariantTests
         try
         {
             using var shell = DesktopTestContext.Root(outputDirectory: directory);
-            await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.Definition())).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
             await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
             await Assert.That((await shell.Publisher.SaveAsync()).Succeeded).IsTrue();
             string target = Path.Combine(directory, shell.Publisher.FileName);
@@ -71,9 +74,10 @@ public sealed class DesktopProtectedWriteInvariantTests
         using var shell = DesktopTestContext.Root((_, _, _) =>
         {
             cancellation.Cancel();
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(false, cleanupFailed));
+            ProtectedArtifactCommitResult installed = ProtectedArtifactCommitResult.InstalledUnverified();
+            return Task.FromResult(cleanupFailed ? installed.WithCleanupFailure() : installed);
         }, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         ProtectedArtifactCommitResult result = await shell.Publisher.SaveAsync(cancellationToken: cancellation.Token);
         await Assert.That(result.InstallationEstablished).IsTrue();

@@ -82,7 +82,7 @@ public sealed class EnumFieldViewModel : FieldViewModel
                 {
                     var item = display.Choices[index];
                     string label = item.Label.Length == 0 ? Strings["EmptyString"] : item.Label;
-                    Choices[index + 1].UpdateMetadata(label, item.Explanation, item.IsDeprecated, item.DeprecationGuidance);
+                    Choices[index + 1].UpdateMetadata(label: label, explanation: item.Explanation, item.IsDeprecated, item.DeprecationGuidance);
                 }
             }
             _selectedIndex = -1;
@@ -91,7 +91,7 @@ public sealed class EnumFieldViewModel : FieldViewModel
                 int index = 1;
                 foreach (JsonElement choice in Schema.Keywords.GetProperty("enum").EnumerateArray())
                 {
-                    if (JsonElement.DeepEquals(choice, supplied))
+                    if (JsonElement.DeepEquals(element1: choice, element2: supplied))
                     {
                         _selectedIndex = index;
                         break;

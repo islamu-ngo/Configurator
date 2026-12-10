@@ -9,8 +9,8 @@ using Jose;
 /// <summary>Native execution owner for the one reviewed JWE profile; no per-primitive cryptography lives here.</summary>
 public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDisposable
 {
-    private static readonly SemaphoreSlim Work = new(1, 1);
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly SemaphoreSlim Work = new(initialCount: 1, maxCount: 1);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly IJsonMapper Mapper = new StrictMapper();
     private readonly OsKeyringSecretLease? _deviceRecipient;
     private int _disposed;
@@ -19,7 +19,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
     public NativeProfileContainerCodec(OsKeyringSecretLease? deviceRecipient = null)
     {
         if (deviceRecipient is not null && deviceRecipient.Purpose != OsKeyringPurpose.NativeRecipient)
-            throw new ArgumentException("The key purpose does not permit recipient use.", nameof(deviceRecipient));
+            throw new ArgumentException(message: "The key purpose does not permit recipient use.", paramName: nameof(deviceRecipient));
         _deviceRecipient = deviceRecipient;
         DeviceRecipientId = deviceRecipient?.KeyId;
     }
@@ -87,10 +87,11 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                 }
                 catch
                 {
+                    // Containment reason: Wipe a newly encoded container if admission fails before ownership transfers to the caller.
                     CryptographicOperations.ZeroMemory(container);
                     throw;
                 }
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();
             if (_deviceRecipient is not null)
@@ -117,7 +118,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         if (container.Length is 0 or > ProfileContainerPolicy.MaximumContainerBytes)
             throw new ProfileException(ProfileFailureCode.LimitExceeded);
         byte[] owned = container.ToArray();
-        try { return await OpenOwnedAsync(owned, recipientIndex, passphraseUtf8, cancellationToken).ConfigureAwait(false); }
+        try { return await OpenOwnedAsync(owned, recipientIndex, passphraseUtf8, cancellationToken).ConfigureAwait(continueOnCapturedContext: false); }
         finally { CryptographicOperations.ZeroMemory(owned); }
     }
 
@@ -145,8 +146,8 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                     throw new ProfileException(ProfileFailureCode.InvalidContainer);
                 string encoded = StrictUtf8.GetString(ownedContainer);
                 var token = JWE.Headers(encoded, Settings());
-                token.Recipients.RemoveRange(recipientIndex + 1, token.Recipients.Count - recipientIndex - 1);
-                token.Recipients.RemoveRange(0, recipientIndex);
+                token.Recipients.RemoveRange(index: recipientIndex + 1, count: token.Recipients.Count - recipientIndex - 1);
+                token.Recipients.RemoveRange(index: 0, count: recipientIndex);
                 string selected = token.AsString(Mapper);
                 using (JsonDocument original = JsonDocument.Parse(ownedContainer))
                 using (JsonDocument filtered = JsonDocument.Parse(selected))
@@ -163,6 +164,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                 }
                 catch (Exception exception) when (exception is JoseException or CryptographicException)
                 {
+                    // Containment reason: Report decryption failure without forwarding JOSE or cryptographic exception details.
                     throw new ProfileException(ProfileFailureCode.AuthenticationFailed);
                 }
                 try
@@ -171,7 +173,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                     return ProfilePayloadCodec.Admit(plaintext);
                 }
                 finally { CryptographicOperations.ZeroMemory(plaintext); }
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();
             UnlockedProfile transferred = result;
@@ -200,22 +202,22 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         UnlockedProfile? opened = null;
         try
         {
-            container = await store.ReadAsync(choice.Revision, cancellationToken).ConfigureAwait(false);
+            container = await store.ReadAsync(choice.Revision, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             Guid? keyId = ProfileRecipientRoster.Verify(container, choice);
             if (keyId is not { } id)
-                opened = await OpenOwnedAsync(container, choice.Slot, material, cancellationToken).ConfigureAwait(false);
+                opened = await OpenOwnedAsync(container, choice.Slot, material, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             else
             {
                 if (keyring is null) throw new OsKeyringException(OsKeyringStatus.InvalidRequest);
                 using OsKeyringResult key = await keyring.LookupAsync(id, OsKeyringPurpose.NativeRecipient,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
                 if (key.KeyId != id || key.Purpose != OsKeyringPurpose.NativeRecipient ||
                     key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != id)
                     throw new OsKeyringException(OsKeyringStatus.InvalidValue);
                 byte[] deviceMaterial = lease.CopyRecipientUtf8();
-                try { opened = await OpenOwnedAsync(container, choice.Slot, deviceMaterial, cancellationToken).ConfigureAwait(false); }
+                try { opened = await OpenOwnedAsync(container, choice.Slot, deviceMaterial, cancellationToken).ConfigureAwait(continueOnCapturedContext: false); }
                 finally { CryptographicOperations.ZeroMemory(deviceMaterial); }
             }
             BindIdentity(opened, choice.Revision);
@@ -250,8 +252,8 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         UnlockedProfile? opened = null;
         try
         {
-            container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(false);
-            opened = await OpenAsync(container, recipientIndex, material, cancellationToken).ConfigureAwait(false);
+            container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            opened = await OpenAsync(container, recipientIndex, material, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             BindIdentity(opened, revision);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();
@@ -281,7 +283,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         if (revision.Kind != ProfileFileKind.Encrypted)
             throw new ProfileException(ProfileFailureCode.InvalidContainer);
         cancellationToken.ThrowIfCancellationRequested();
-        byte[] container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(false);
+        byte[] container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         UnlockedProfile? opened = null;
         try
         {
@@ -290,10 +292,10 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                 throw new ProfileException(ProfileFailureCode.InvalidContainer);
             var token = JWE.Headers(StrictUtf8.GetString(container), Settings());
             if (!token.Recipients[recipientIndex].Header.TryGetValue("kid", out object? label) ||
-                label is not string text || !Guid.TryParseExact(text, "N", out Guid keyId) || keyId == Guid.Empty)
+                label is not string text || !Guid.TryParseExact(input: text, format: "N", out Guid keyId) || keyId == Guid.Empty)
                 throw new OsKeyringException(OsKeyringStatus.InvalidRequest);
             using OsKeyringResult key = await keyring.LookupAsync(keyId, OsKeyringPurpose.NativeRecipient,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
             if (key.KeyId != keyId || key.Purpose != OsKeyringPurpose.NativeRecipient ||
                 key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != keyId)
@@ -302,7 +304,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
             ValueTask<UnlockedProfile> opening;
             try { opening = OpenAsync(container, recipientIndex, material, cancellationToken); }
             finally { CryptographicOperations.ZeroMemory(material); }
-            opened = await opening.ConfigureAwait(false);
+            opened = await opening.ConfigureAwait(continueOnCapturedContext: false);
             BindIdentity(opened, revision);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();

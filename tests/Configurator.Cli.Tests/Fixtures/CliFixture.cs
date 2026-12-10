@@ -100,7 +100,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
         }
         if (!Files.TryAdd(path, bytes.ToArray())) return new([new(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists))]);
         ArtifactPublished?.Invoke(path);
-        return new([new(ProtectedArtifactCommitResult.Installed(true))]);
+        return new([new(ProtectedArtifactCommitResult.InstalledVerified())]);
     }
 
     public ValueTask<CliPublicationResult> WriteBundleAsync(
@@ -142,7 +142,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
             }
             if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(payload, out ArraySegment<byte> written))
                 CryptographicOperations.ZeroMemory(written.AsSpan());
-            Record(index, ProtectedArtifactCommitResult.Installed(true));
+            Record(index, ProtectedArtifactCommitResult.InstalledVerified());
         }
         return Result();
         void Record(int index, ProtectedArtifactCommitResult result)

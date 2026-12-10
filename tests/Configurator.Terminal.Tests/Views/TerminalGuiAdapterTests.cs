@@ -1276,7 +1276,7 @@ public sealed class TerminalGuiAdapterTests
         await Assert.That(outcome.Enabled).IsFalse();
         await Assert.That(attempt.Enabled).IsTrue();
         harness.Window.PresentReceipt(new(Guid.NewGuid(),
-            [new("config", ProtectedArtifactCommitResult.Installed(true)), new("yaml", null)], true));
+            [new("config", ProtectedArtifactCommitResult.InstalledVerified()), new("yaml", null)], true));
         await Assert.That(outcome.Visible && attempt.Visible && outcome.Enabled && attempt.Enabled).IsTrue();
         outcome.InvokeCommand(Command.Accept);
         await Assert.That(harness.Window.StatusText).Contains("yaml: " + TerminalStrings.Get("NotAttempted", locale));
@@ -1290,7 +1290,7 @@ public sealed class TerminalGuiAdapterTests
         harness.Window.SetStage(TerminalWorkbenchStage.FilesAndSave);
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
         [
-            new("config", ProtectedArtifactCommitResult.Installed(verificationSucceeded: true)),
+            new("config", ProtectedArtifactCommitResult.InstalledVerified()),
             new("environment", ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists)),
             new("yaml", null)
         ], true);

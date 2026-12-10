@@ -30,7 +30,7 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
                     // BoundedFileInput owns open/stat/read/disposal off the UI owner.
                     // Provider paths are never used as native filesystem authority.
                     input = await BoundedFileInput.ReadAsync(
-                        () => items[0].OpenReadAsync().GetAwaiter().GetResult(),
+                        () => new ValueTask<Stream>(items[0].OpenReadAsync()),
                         ProtectedArtifactWriter.MaximumBytes, cancellationToken);
             }
             finally
@@ -38,7 +38,11 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
                 ExceptionDispatchInfo? failure = null;
                 foreach (IStorageFile item in items)
                     try { item.Dispose(); }
-                    catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                    catch (Exception exception)
+                    {
+                        // Containment reason: Try to dispose every selected file, then propagate the first disposal failure with its stack intact.
+                        failure ??= ExceptionDispatchInfo.Capture(exception);
+                    }
                 failure?.Throw();
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -46,6 +50,7 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
         }
         catch
         {
+            // Containment reason: Dispose the captured input if selection fails before handing ownership to the caller.
             input?.Dispose();
             throw;
         }

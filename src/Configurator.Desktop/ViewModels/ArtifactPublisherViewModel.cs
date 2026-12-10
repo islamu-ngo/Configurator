@@ -66,6 +66,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             try { return await preparation.CommitAsync(token); }
             catch (Exception) when (preparation.EstablishedResult is not null)
             {
+                // Containment reason: Return the receipt the writer already established even if commit cleanup throws.
                 return preparation.EstablishedResult;
             }
         }, Directory.GetCurrentDirectory(), writer.IsAvailable,
@@ -204,7 +205,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     private void NotifyPublication(SynchronizationContext? owner)
     {
         if (_disposed) return;
-        if (owner is not null && !ReferenceEquals(SynchronizationContext.Current, owner))
+        if (owner is not null && !ReferenceEquals(objA: SynchronizationContext.Current, objB: owner))
         {
             owner.Post(_ => RaisePublicationChanged(), null);
             return;
@@ -301,7 +302,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
 
     private void LocaleChanged(object? sender, EventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _form)) return;
+        if (_disposed || !ReferenceEquals(objA: sender, objB: _form)) return;
         foreach (ArtifactSelectionViewModel selection in _artifactSelections) selection.SetLocale(_form?.Locale ?? "en");
         foreach (string property in new[] { nameof(ProtectedCapability), nameof(ArtifactConsequences),
             nameof(PublicationSummary), nameof(PreviousPublicationAttempts) })
@@ -397,10 +398,10 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         Action? failure = null;
         try
         {
-            var diagnostics = await form.PrepareProfileOutputAsync(artifactId, operation.Token).ConfigureAwait(false);
+            var diagnostics = await form.PrepareProfileOutputAsync(artifactId, operation.Token).ConfigureAwait(continueOnCapturedContext: false);
             bool applied = await operation.TryApplyAsync(() =>
             {
-                if (_disposed || !ReferenceEquals(_form, form) || form.InputRevision != revision) return;
+                if (_disposed || !ReferenceEquals(objA: _form, objB: form) || form.InputRevision != revision) return;
                 bool ready = form.HasPreparedProfileOutput(artifactId);
                 if (ready) _preparedProfileArtifactId = artifactId;
                 _messenger.Send(new StatusChangedMessage(ready ? "artifact-ready" :
@@ -408,7 +409,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     ready ? DesktopStatusGuidance.General : DesktopStatusGuidance.PreparationInvalid));
                 NotifyCommands();
                 prepared = ready;
-            }).ConfigureAwait(false);
+            }).ConfigureAwait(continueOnCapturedContext: false);
             prepared &= applied;
             return operation.WasCancelled ? DesktopPreparationOutcome.Cancelled :
                 !applied ? DesktopPreparationOutcome.Retired :
@@ -420,6 +421,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         }
         catch (Exception)
         {
+            // Containment reason: Settle profile preparation as faulted and publish a value-free status for that operation generation.
             failure = () => _messenger.Send(new StatusChangedMessage("preparation-fault", operation.Generation));
             return DesktopPreparationOutcome.Faulted;
         }
@@ -439,7 +441,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
         Task saving = _preparedBundleSelection is not null
             ? SaveBundleAsync(started => publication = started, cancellationToken)
             : SaveAsync(started => publication = started, cancellationToken);
-        await saving.ConfigureAwait(false);
+        await saving.ConfigureAwait(continueOnCapturedContext: false);
         return publication?.Receipt;
     }
 
@@ -496,7 +498,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                 else
                 {
                     prepared = await new DefinitionPresentationOperation(definition, selection[0], answers)
-                        .ExecuteAsync(operation.Token).ConfigureAwait(false);
+                        .ExecuteAsync(operation.Token).ConfigureAwait(continueOnCapturedContext: false);
                     var metadata = (DefinitionPreparationMetadata)prepared.CoreResult;
                     succeeded = metadata.Succeeded;
                     diagnostics = metadata.DiagnosticCodes;
@@ -507,7 +509,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                 bool accepted = false;
                 bool current = await operation.TryApplyAsync(() =>
                 {
-                    if (_disposed || !ReferenceEquals(_form, form) || form.InputRevision != answers.InputRevision) return;
+                    if (_disposed || !ReferenceEquals(objA: _form, objB: form) || form.InputRevision != answers.InputRevision) return;
                     try
                     {
                         accepted = true;
@@ -534,10 +536,11 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     }
                     catch (Exception)
                     {
+                        // Containment reason: Clear preparation that could not be fully adopted before propagating the adoption failure.
                         ClearPreparation();
                         throw;
                     }
-                }).ConfigureAwait(false);
+                }).ConfigureAwait(continueOnCapturedContext: false);
                 return current && accepted
                     ? succeeded ? DesktopPreparationOutcome.Prepared : DesktopPreparationOutcome.Invalid
                     : operation.WasCancelled ? DesktopPreparationOutcome.Cancelled : DesktopPreparationOutcome.Retired;
@@ -548,6 +551,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (Exception)
             {
+                // Containment reason: Settle the preparation command as faulted without exposing composition or UI callback details.
                 failure = () => _messenger.Send(new StatusChangedMessage("preparation-fault", operation.Generation));
                 return DesktopPreparationOutcome.Faulted;
             }
@@ -609,8 +613,8 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     : operation.Token.IsCancellationRequested
                         ? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest)
                         : retained
-                            ? await SaveRetainedAsync(form!, Path.Combine(directory, fileName), operation.Token).ConfigureAwait(false)
-                            : await _save(Path.Combine(directory, fileName), bytes, operation.Token).ConfigureAwait(false);
+                            ? await SaveRetainedAsync(form!, Path.Combine(path1: directory, path2: fileName), operation.Token).ConfigureAwait(continueOnCapturedContext: false)
+                            : await _save(Path.Combine(path1: directory, path2: fileName), bytes, operation.Token).ConfigureAwait(continueOnCapturedContext: false);
                 publication.Complete([new(artifactId, result)], operation.Token.IsCancellationRequested
                     ? ProtectedArtifactBundleCompletionCode.Cancelled : ProtectedArtifactBundleCompletionCode.Completed);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -619,7 +623,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                 completion = () =>
                 {
                     if (result is { InstallationEstablished: true, VerificationSucceeded: true } &&
-                        !_disposed && ReferenceEquals(_form, form) && exportContext is not null)
+                        !_disposed && ReferenceEquals(objA: _form, objB: form) && exportContext is not null)
                         form!.RecordOutputExport(exportContext, [artifactId], DefinitionOutputDeliveryKind.NativeSaveVerified);
                     _messenger.Send(new StatusChangedMessage(result.Succeeded ? "save-complete"
                     : "save-" + FormatCommitResult(result), operation.Generation,
@@ -636,6 +640,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
+                // Containment reason: Mark publication unknown on I/O or path failures instead of inferring whether installation occurred.
                 publication.MarkUnknown(failed: true);
                 completion = () => _messenger.Send(new StatusChangedMessage("save-failed:IoFailure",
                     operation.Generation, DesktopStatusGuidance.SaveFailed));
@@ -643,6 +648,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (Exception)
             {
+                // Containment reason: Settle the receipt as unknown before propagating an unexpected single-artifact publication fault.
                 publication.MarkUnknown(failed: true);
                 throw;
             }
@@ -663,7 +669,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     {
         ProtectedArtifactCommitResult? result = null;
         await form.WriteProfileOutputToNativeSaveAsync(async (bytes, token) =>
-            result = await _save(target, bytes, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            result = await _save(target, bytes, token).ConfigureAwait(continueOnCapturedContext: false), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return result ?? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest);
     }
 
@@ -742,13 +748,13 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     {
                         token.ThrowIfCancellationRequested();
                         consumerStarted = true;
-                        result = await _publishBundle(artifacts, directory, publication.Observe, token).ConfigureAwait(false);
-                    }, operation.Token).ConfigureAwait(false);
+                        result = await _publishBundle(artifacts, directory, publication.Observe, token).ConfigureAwait(continueOnCapturedContext: false);
+                    }, operation.Token).ConfigureAwait(continueOnCapturedContext: false);
                 }
                 else if (bundle is not null)
                 {
                     consumerStarted = true;
-                    result = await _publishBundle(bundle.Artifacts, directory, publication.Observe, operation.Token).ConfigureAwait(false);
+                    result = await _publishBundle(bundle.Artifacts, directory, publication.Observe, operation.Token).ConfigureAwait(continueOnCapturedContext: false);
                 }
                 if (result is null) return null;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -760,7 +766,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
                     string[] verified = result.Outcomes.Where(item =>
                         item.Result is { InstallationEstablished: true, VerificationSucceeded: true })
                         .Select(item => item.ArtifactId).ToArray();
-                    if (!_disposed && ReferenceEquals(_form, form) && exportContext is not null && verified.Length > 0)
+                    if (!_disposed && ReferenceEquals(objA: _form, objB: form) && exportContext is not null && verified.Length > 0)
                         form.RecordOutputExport(exportContext, verified, DefinitionOutputDeliveryKind.NativeSaveVerified);
                     _messenger.Send(new StatusChangedMessage(result.Succeeded ? "bundle-save-complete" :
                     (result.Outcomes.Any(item => item.Result is { InstallationEstablished: true })
@@ -783,6 +789,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
+                // Containment reason: Record unknown bundle publication and report an I/O status without forwarding path or writer details.
                 publication.MarkUnknown(failed: true);
                 completion = () => _messenger.Send(new StatusChangedMessage("bundle-save-blocked:IoFailure",
                     operation.Generation, DesktopStatusGuidance.SaveFailed));
@@ -790,6 +797,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (Exception)
             {
+                // Containment reason: Preserve recorded per-artifact outcomes and mark the unsettled bundle failed before rethrowing.
                 publication.MarkUnknown(failed: true);
                 throw;
             }

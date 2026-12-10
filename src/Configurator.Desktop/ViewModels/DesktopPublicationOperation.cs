@@ -18,7 +18,7 @@ internal sealed class DesktopPublicationOperation : IDisposable
         _bytes = bytes;
         _changed = changed;
         _receipt = new(Guid.CreateVersion7(),
-            artifactIds.Select(id => new ProtectedArtifactBundleOutcome(id, null)), false);
+            artifactIds.Select(id => new ProtectedArtifactBundleOutcome(id, null)), isSettled: false);
     }
 
     internal ProtectedArtifactPublicationReceipt Receipt { get { lock (_gate) return _receipt; } }
@@ -29,8 +29,8 @@ internal sealed class DesktopPublicationOperation : IDisposable
         lock (_gate)
         {
             receipt = new(_receipt.AttemptId, _receipt.Outcomes.Select(item =>
-                item.ArtifactId == outcome.ArtifactId ? outcome : item), false,
-                _receipt.CompletionCode, _receipt.CleanupFailed, _receipt.IsUnknown, _receipt.Failed);
+                item.ArtifactId == outcome.ArtifactId ? outcome : item), isSettled: false,
+                _receipt.CompletionCode, cleanupFailed: _receipt.CleanupFailed, isUnknown: _receipt.IsUnknown, failed: _receipt.Failed);
             _receipt = receipt;
         }
         _changed(receipt);
@@ -41,7 +41,7 @@ internal sealed class DesktopPublicationOperation : IDisposable
         bool cleanupFailed = false)
     {
         lock (_gate)
-            _receipt = new(_receipt.AttemptId, outcomes, false, completionCode, cleanupFailed);
+            _receipt = new(_receipt.AttemptId, outcomes, isSettled: false, completionCode, cleanupFailed);
     }
 
     internal void MarkUnknown(bool failed = false, bool cancelled = false)
@@ -49,7 +49,7 @@ internal sealed class DesktopPublicationOperation : IDisposable
         ProtectedArtifactPublicationReceipt receipt;
         lock (_gate)
         {
-            receipt = new(_receipt.AttemptId, _receipt.Outcomes, false,
+            receipt = new(_receipt.AttemptId, _receipt.Outcomes, isSettled: false,
                 cancelled ? ProtectedArtifactBundleCompletionCode.Cancelled : _receipt.CompletionCode,
                 _receipt.CleanupFailed, isUnknown: true, failed: failed || _receipt.Failed);
             _receipt = receipt;
@@ -70,8 +70,8 @@ internal sealed class DesktopPublicationOperation : IDisposable
             ProtectedArtifactPublicationReceipt receipt;
             lock (_gate)
             {
-                receipt = new(_receipt.AttemptId, _receipt.Outcomes, true, _receipt.CompletionCode,
-                    _receipt.CleanupFailed, _receipt.IsUnknown, _receipt.Failed);
+                receipt = new(_receipt.AttemptId, _receipt.Outcomes, isSettled: true, _receipt.CompletionCode,
+                    cleanupFailed: _receipt.CleanupFailed, isUnknown: _receipt.IsUnknown, failed: _receipt.Failed);
                 _receipt = receipt;
             }
             _changed(receipt);

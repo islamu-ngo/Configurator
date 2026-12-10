@@ -24,14 +24,14 @@ public sealed class DesktopSecretGeneratorDialogTests
     [NotInParallel]
     public async Task ConfigureShowsAuthoredSecretLengthOnceWithTheCorrectUnit()
     {
-        var hints = await DesktopHeadless.Session.Dispatch(() =>
+        var hints = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(SecretOptionsDefinitionBytes()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes()))
                     throw new InvalidOperationException("The secret guidance fixture did not load.");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -193,7 +193,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var dialogService = new RecordingSecretGeneratorDialogService();
         using var shell = DesktopTestContext.Root(secretGeneratorDialog: dialogService);
-        shell.Loader.LoadDefinition(SecretOptionsDefinitionBytes());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes());
         await Assert.That(shell.Workspace.Form).IsNotNull();
 
         StringFieldViewModel passwordField = shell.Workspace.Fields

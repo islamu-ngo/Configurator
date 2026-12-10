@@ -1,8 +1,8 @@
 namespace Configurator.Desktop.Tests;
 
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Core.Definitions;
@@ -14,10 +14,10 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task ChoiceCardsOmitSyntheticOptionAndUseNativeKeyboardSelection()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
             var mode = (EnumFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "mode");
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
             try
@@ -49,10 +49,10 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task CheckboxGroupKeyboardToggleAddsAndRemovesDistinctOptions()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
             var channels = (ListFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "channels");
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
             try

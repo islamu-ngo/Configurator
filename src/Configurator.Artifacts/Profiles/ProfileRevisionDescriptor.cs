@@ -22,7 +22,7 @@ public sealed class ProfileRevisionDescriptor
     public bool IsAuthenticated => false;
     internal LinuxDirectoryInterop.NativeIdentity Root { get; }
     internal LinuxDirectoryInterop.NativeIdentity File { get; }
-    internal string Name => NameOf(ProfileId, SnapshotId, Kind);
+    internal string Name => NameOf(profileId: ProfileId, snapshotId: SnapshotId, Kind);
 
     internal static string NameOf(Guid profileId, Guid snapshotId, ProfileFileKind kind)
     {
@@ -36,9 +36,9 @@ public sealed class ProfileRevisionDescriptor
         profileId = snapshotId = Guid.Empty;
         kind = name.EndsWith(".cfgvault", StringComparison.Ordinal) ? ProfileFileKind.Encrypted : ProfileFileKind.Comparison;
         return name.Length >= 66 && name[32] == '.' &&
-            Guid.TryParseExact(name.AsSpan(0, 32), "N", out profileId) &&
-            Guid.TryParseExact(name.AsSpan(33, 32), "N", out snapshotId) &&
-            profileId != Guid.Empty && snapshotId != Guid.Empty && NameOf(profileId, snapshotId, kind) == name;
+            Guid.TryParseExact(input: name.AsSpan(start: 0, length: 32), format: "N", out profileId) &&
+            Guid.TryParseExact(input: name.AsSpan(start: 33, length: 32), format: "N", out snapshotId) &&
+            profileId != Guid.Empty && snapshotId != Guid.Empty && NameOf(profileId: profileId, snapshotId: snapshotId, kind) == name;
     }
 
     public override string ToString() => $"{nameof(ProfileRevisionDescriptor)}:{Kind}:Unverified";

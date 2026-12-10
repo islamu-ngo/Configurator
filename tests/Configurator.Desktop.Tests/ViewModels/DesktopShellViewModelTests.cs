@@ -22,7 +22,7 @@ public sealed class DesktopShellViewModelTests
         byte[] bytes = """{"name":"imported-before-settlement"}"""u8.ToArray();
         using var stream = new ChangedInputStream(bytes, bytes.Length);
         using var shell = DesktopTestContext.Root(openImport: _ => stream);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.ImportReview.ImportPurposeIndex = 1;
         shell.ImportReview.ExistingFilePath = "synthetic.json";
         bool? clearedAtRelease = null;
@@ -50,7 +50,7 @@ public sealed class DesktopShellViewModelTests
         using var stream = new ChangedInputStream(bytes, bytes.Length + (long)lengthOffset);
         using var shell = DesktopTestContext.Root(openDefinition: definition ? _ => stream : null,
             openImport: definition ? null : _ => stream);
-        if (!definition) shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        if (!definition) await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Loader.DefinitionPath = "synthetic-private.json";
         shell.ImportReview.ExistingFilePath = "synthetic-private.json";
         bool accepted = definition ? await shell.Loader.LoadDefinitionAsync() : await shell.ImportReview.ImportFileAsync();
@@ -102,7 +102,7 @@ public sealed class DesktopShellViewModelTests
                 }
                 shell = DesktopTestContext.Root(openDefinition: definition ? Open : null,
                     openImport: definition ? null : Open);
-                if (!definition) shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                if (!definition) await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.Loader.DefinitionPath = "synthetic.json";
                 shell.ImportReview.ExistingFilePath = "synthetic.json";
                 Task<bool> acquiring = definition ? shell.Loader.LoadDefinitionAsync() : shell.ImportReview.ImportFileAsync();
@@ -188,7 +188,7 @@ public sealed class DesktopShellViewModelTests
     {
         using var first = CreateShell();
         using var second = CreateShell();
-        first.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await first.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await Assert.That(first.Workspace.Form).IsNotNull();
         await Assert.That(second.Workspace.Form).IsNull();
         await Assert.That(first.Status).IsEqualTo("definition-loaded");
@@ -205,7 +205,7 @@ public sealed class DesktopShellViewModelTests
     public async Task CancellationDiscardsCurrentOperationAndReportsStableStatus()
     {
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.CancelCommand.Execute(null);
         await Assert.That(shell.Status).IsEqualTo("operation-cancelled");
         await Assert.That(shell.CancelCommand.CanExecute(null)).IsTrue();
@@ -230,7 +230,7 @@ public sealed class DesktopShellViewModelTests
     {
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = CreateShell(new Dialogs((_, _) => selected.Task));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         int changes = 0;
         shell.Publisher.SaveSelectionCommand.CanExecuteChanged += (_, _) => changes++;
@@ -281,7 +281,7 @@ public sealed class DesktopShellViewModelTests
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             return await staged.CommitAsync(token);
         }, outputDirectory: directory.Path);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "owner").Text =
             """{"name":"synthetic-private-answer"}""";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
@@ -320,7 +320,7 @@ public sealed class DesktopShellViewModelTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writer = new PausingWriter(started, release);
         using var shell = CreateNativeShell(directory.Path, writer);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.SelectArtifact("environment", true);
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactBundleResult?> pending = shell.Publisher.SaveBundleAsync();
@@ -355,7 +355,7 @@ public sealed class DesktopShellViewModelTests
     {
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = CreateShell(new Dialogs((_, _) => selected.Task));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         string destination = shell.Publisher.OutputDirectory;
         Task<bool> pending = shell.Publisher.SelectOutputDirectoryAsync();
         await ChangeAsync(shell, change);
@@ -381,9 +381,9 @@ public sealed class DesktopShellViewModelTests
         {
             held = bytes;
             output = Encoding.UTF8.GetString(bytes.Span);
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.ArtifactId = artifact;
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(shell.Publisher.Preparation!.ArtifactId).IsEqualTo(artifact);
@@ -401,7 +401,7 @@ public sealed class DesktopShellViewModelTests
     public async Task AtomicImportRejectsConflictAndCommitsOneRevisionWithoutLeakingAnswers()
     {
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         var name = shell.Workspace.Fields.Single(item => item.Id == "name");
         name.Text = "Explicit service";
@@ -425,7 +425,7 @@ public sealed class DesktopShellViewModelTests
     public async Task AtomicImportReplacesPristineDefaultInOneRevision()
     {
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         long revision = form.InputRevision;
         byte[] source = Encoding.UTF8.GetBytes("""{"name":"Imported service"}""");
@@ -448,7 +448,7 @@ public sealed class DesktopShellViewModelTests
     {
         var supplied = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         Task<bool> pending = shell.ImportReview.ImportAsync(_ => supplied.Task);
         await ChangeAsync(shell, change);
         string status = shell.Status;
@@ -465,7 +465,7 @@ public sealed class DesktopShellViewModelTests
     public async Task SourceChangeAfterAtomicImportRetainsLaterStatus()
     {
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Workspace.Form!.InputChanged += (_, _) => shell.ImportReview.ExistingFilePath = "next.json";
         int focusVersion = shell.Workspace.FirstVisible!.FocusRequestVersion;
         byte[] source = Encoding.UTF8.GetBytes("""{"owner":{"name":"synthetic-private"}}""");
@@ -481,9 +481,9 @@ public sealed class DesktopShellViewModelTests
         using var shell = CreateShell(save: (_, _, _) =>
         {
             writes++;
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         }, protectedOutputAvailable: false);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(shell.Publisher.SaveSelectionCommand.CanExecute(null)).IsFalse();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
@@ -504,9 +504,9 @@ public sealed class DesktopShellViewModelTests
         using var shell = CreateShell(save: (_, _, _) =>
         {
             reached = true;
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.FileName = name;
         await shell.Publisher.PrepareAsync();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
@@ -520,7 +520,7 @@ public sealed class DesktopShellViewModelTests
         source["artifacts"]![0]!["projection"]!["when"] =
             JsonNode.Parse("""{"op":"equals","reference":{"scope":"root","path":"/mode"},"value":"remote"}""");
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "mode").Text = "remote";
@@ -535,7 +535,7 @@ public sealed class DesktopShellViewModelTests
     public async Task InvalidStructuredInputsDisableSaveAndRequestErrorFocus()
     {
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "owner").Text = """{"age":"invalid"}""";
         await Assert.That(shell.Workspace.Validate()).IsFalse();
@@ -552,7 +552,7 @@ public sealed class DesktopShellViewModelTests
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TemporaryDirectory();
         using var shell = CreateNativeShell(directory.Path);
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         string existing = Path.Combine(directory.Path, "service.json");
         await File.WriteAllTextAsync(existing, "existing-data");
         await shell.Publisher.PrepareAsync();
@@ -602,7 +602,7 @@ public sealed class DesktopShellViewModelTests
     public async Task RemoteSelectionFailsClosedWithoutDiscardingPreparation(string uri)
     {
         using var shell = CreateShell(new Dialogs((_, _) => Task.FromResult<Uri?>(new Uri(uri))));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         var preparation = shell.Publisher.Preparation;
         string destination = shell.Publisher.OutputDirectory;
@@ -624,7 +624,7 @@ public sealed class DesktopShellViewModelTests
         using var shell = CreateShell(new Dialogs((_, _) => Task.FromResult<Uri?>(new Uri(path))));
         if (kind == "import")
         {
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             shell.ImportReview.ImportPurposeIndex = 1;
         }
         bool accepted = kind == "definition" ? await shell.Loader.SelectDefinitionAsync()
@@ -642,10 +642,10 @@ public sealed class DesktopShellViewModelTests
     {
         var selected = new TaskCompletionSource<Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = CreateShell(new Dialogs((_, _) => selected.Task));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         Task<bool> pending = kind == "definition" ? shell.Loader.SelectDefinitionAsync()
             : shell.ImportReview.SelectImportAsync();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2));
         int focusGeneration = shell.FocusRequestGeneration;
         selected.SetResult(new Uri(Path.Combine(Path.GetTempPath(), "discarded.json")));
         await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(10))).IsFalse();
@@ -673,7 +673,7 @@ public sealed class DesktopShellViewModelTests
             held = bytes;
             throw new IOException("synthetic-private-path");
         });
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         await shell.Publisher.PrepareAsync();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.IoFailure);
         await Assert.That(held.ToArray().All(value => value == 0)).IsTrue();
@@ -695,7 +695,7 @@ public sealed class DesktopShellViewModelTests
                {"id":"inspection","title":"Inspect all settings","sections":["service"]}]}
             """);
         using var shell = CreateShell();
-        shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         var form = shell.Workspace.Form!;
         var preparation = shell.Publisher.Preparation;
@@ -798,7 +798,7 @@ public sealed class DesktopShellViewModelTests
             _workspace = new FormWorkspaceViewModel(messenger);
             _publisher = native ? new ArtifactPublisherViewModel(messenger, dialogs, writer ?? new ProtectedArtifactWriter())
                 : new ArtifactPublisherViewModel(messenger, dialogs,
-                    save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.Installed(true))),
+                    save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())),
                     outputDirectory ?? Path.GetTempPath(), protectedOutputAvailable, publishBundle);
             _importReview = new DesktopImportReviewViewModel(messenger, dialogs, _publisher,
                 static _ => ValueTask.CompletedTask);

@@ -46,6 +46,6 @@ public sealed class ProtectedArtifactWriter : IProtectedArtifactWriter
             return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.InvalidRequest);
 
         // Every file, including an unknown kind, uses the same owner-only boundary.
-        return await UnixProtectedArtifactWriter.PrepareAsync(targetPath, bytes, cancellationToken, _beforeVerification).ConfigureAwait(false);
+        return await UnixProtectedArtifactWriter.PrepareAsync(targetPath, bytes, cancellationToken, _beforeVerification).ConfigureAwait(continueOnCapturedContext: false);
     }
 }

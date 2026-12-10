@@ -73,14 +73,18 @@ public sealed class DesktopOperation : IDisposable
 
     internal Task<bool> TryCommitAsync(Func<bool> commit)
     {
-        if (_owner is null || ReferenceEquals(SynchronizationContext.Current, _owner))
+        if (_owner is null || ReferenceEquals(objA: SynchronizationContext.Current, objB: _owner))
             return Task.FromResult(IsCurrent && commit());
 
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _owner.Post(_ =>
         {
             try { result.TrySetResult(IsCurrent && commit()); }
-            catch (Exception exception) { result.TrySetException(exception); }
+            catch (Exception exception)
+            {
+                // Containment reason: Fault the awaiting commit task instead of letting a posted callback escape onto the UI thread.
+                result.TrySetException(exception);
+            }
         }, null);
         return result.Task;
     }
@@ -103,7 +107,7 @@ public sealed class DesktopOperation : IDisposable
         using CancellationTokenRegistration registration = Token.Register(() =>
         {
             lock (_gate)
-                if (!executing) applied.TrySetResult(false);
+                if (!executing) applied.TrySetResult(result: false);
         });
         void Apply()
         {
@@ -122,13 +126,17 @@ public sealed class DesktopOperation : IDisposable
                     Configurator.Engineering.MeasureNativePreparation.Mark("adoption-end");
 #endif
                 }
-                catch (Exception exception) { applied.TrySetException(exception); }
+                catch (Exception exception)
+                {
+                    // Containment reason: Complete the adoption task with the callback failure so the awaiting operation cannot hang.
+                    applied.TrySetException(exception);
+                }
                 finally { executing = false; }
             }
         }
-        if (_owner is null || ReferenceEquals(SynchronizationContext.Current, _owner)) Apply();
+        if (_owner is null || ReferenceEquals(objA: SynchronizationContext.Current, objB: _owner)) Apply();
         else _owner.Post(_ => Apply(), null);
-        return await applied.Task.ConfigureAwait(false);
+        return await applied.Task.ConfigureAwait(continueOnCapturedContext: false);
     }
 
     internal void Finish(Action? apply = null)
@@ -149,7 +157,7 @@ public sealed class DesktopOperation : IDisposable
         }
         try
         {
-            if (_owner is null || ReferenceEquals(SynchronizationContext.Current, _owner)) Complete();
+            if (_owner is null || ReferenceEquals(objA: SynchronizationContext.Current, objB: _owner)) Complete();
             else _owner.Post(_ => Complete(), null);
         }
         finally

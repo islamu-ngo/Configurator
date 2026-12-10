@@ -1,7 +1,7 @@
 namespace Configurator.Desktop.ViewModels.Fields;
 
-using Configurator.Core.Definitions;
 using System.Collections.ObjectModel;
+using Configurator.Core.Definitions;
 
 public sealed class ObjectFieldViewModel : FieldViewModel
 {
@@ -15,7 +15,7 @@ public sealed class ObjectFieldViewModel : FieldViewModel
         VisibleChildren = new(_visibleChildren);
         Children = Array.AsReadOnly(schema.OrderedPropertyNames
             .Select(name => FormFieldFactory.Project(schema.Properties[name], name,
-                schema.Required.Contains(name, StringComparer.Ordinal), this, false)).ToArray());
+                schema.Required.Contains(name, StringComparer.Ordinal), this, listItem: false)).ToArray());
     }
     public IReadOnlyList<FieldViewModel> Children { get; }
     public ReadOnlyObservableCollection<FieldViewModel> VisibleChildren { get; }

@@ -19,7 +19,7 @@ internal static class TerminalStrings
 
     internal static string FormatHelp(DefinitionEditorPresentation? presentation, JsonElement metadata, string locale = "en")
     {
-        string Get(string key) => TerminalStrings.Get(key, locale);
+        string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         if (presentation is null) return string.Empty;
         var parts = new List<string>();
         if (presentation.Description is { Length: > 0 } description) parts.Add(description);
@@ -56,9 +56,9 @@ internal static class TerminalStrings
     /// <summary>Wraps inert public guidance lines without interpreting markup, links or terminal escape sequences.</summary>
     internal static IReadOnlyList<string> WrapLines(string text, int width)
     {
-        width = Math.Max(1, width);
+        width = Math.Max(val1: 1, val2: width);
         var lines = new List<string>();
-        foreach (string paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        foreach (string paragraph in text.Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal).Split('\n'))
         {
             string safe = Safe(paragraph);
             if (safe.Length == 0) lines.Add("");
@@ -71,11 +71,11 @@ internal static class TerminalStrings
                     break;
                 }
                 int length = width;
-                int breakAt = safe.LastIndexOf(' ', start + width - 1, width);
+                int breakAt = safe.LastIndexOf(' ', startIndex: start + width - 1, count: width);
                 if (breakAt > start) length = breakAt - start;
                 else if (char.IsHighSurrogate(safe[start + length - 1])) length--;
-                if (length <= 0) length = Math.Min(2, remaining);
-                lines.Add(safe.Substring(start, length));
+                if (length <= 0) length = Math.Min(val1: 2, val2: remaining);
+                lines.Add(safe.Substring(startIndex: start, length: length));
                 start += length;
                 while (start < safe.Length && safe[start] == ' ') start++;
             }
@@ -84,7 +84,7 @@ internal static class TerminalStrings
     }
     internal static string FormatReceipt(ProtectedArtifactPublicationReceipt receipt, int index, string locale = "en")
     {
-        string Get(string key) => TerminalStrings.Get(key, locale);
+        string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         var result = new TerminalArtifactResult(receipt.Outcomes,
             receipt.CompletionCode ?? ProtectedArtifactBundleCompletionCode.Completed, receipt.CleanupFailed);
         int installed = receipt.Outcomes.Count(item => item.Result is { InstallationEstablished: true });
@@ -93,7 +93,7 @@ internal static class TerminalStrings
                 : installed > 0 ? "PartialBundle" : "ProtectedDraftFailed");
         if (receipt.Outcomes.Count > 0)
         {
-            index = Math.Clamp(index, 0, receipt.Outcomes.Count - 1);
+            index = Math.Clamp(value: index, min: 0, max: receipt.Outcomes.Count - 1);
             state += string.Create(Culture(locale), $" {installed}/{receipt.Outcomes.Count}. {index + 1}/{receipt.Outcomes.Count} ") + FormatOutcome(receipt, index, locale);
         }
         return $"{Get("PublicationAttempt")} {receipt.AttemptId:N}: {state}"
@@ -104,17 +104,17 @@ internal static class TerminalStrings
 
     internal static string FormatClosingReceipt(ProtectedArtifactPublicationReceipt receipt, string locale = "en")
     {
-        string Get(string key) => TerminalStrings.Get(key, locale);
+        string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         string state = receipt.IsUnknown || !receipt.IsSettled ? Get("PublicationUnknown")
             : receipt.Failed ? Get("PublicationFailed") : receipt.CompletionCode is { } code ? Get("Completion" + code) : string.Empty;
         return $"{Get("PublicationAttempt")} {receipt.AttemptId:N}: {state}. "
-            + string.Join("; ", Enumerable.Range(0, receipt.Outcomes.Count).Select(index => FormatOutcome(receipt, index, locale)))
+            + string.Join("; ", Enumerable.Range(start: 0, count: receipt.Outcomes.Count).Select(index => FormatOutcome(receipt, index, locale)))
             + (receipt.CleanupFailed ? " " + Get("PublicationCleanupFailed") : string.Empty);
     }
 
     private static string FormatOutcome(ProtectedArtifactPublicationReceipt receipt, int index, string locale)
     {
-        string Get(string key) => TerminalStrings.Get(key, locale);
+        string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         ProtectedArtifactBundleOutcome outcome = receipt.Outcomes[index];
         if (outcome.Result is not { } result)
             return Safe(outcome.ArtifactId) + ": " + Get(!receipt.IsSettled || receipt.IsUnknown ? "PublicationUnknown" : "NotAttempted");

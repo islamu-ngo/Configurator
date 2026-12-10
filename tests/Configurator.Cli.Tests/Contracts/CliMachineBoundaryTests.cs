@@ -320,7 +320,7 @@ public sealed class CliMachineBoundaryTests
     public async Task InsufficientReceiptCapacityRejectsBeforePublication()
     {
         var fixture = new CliFixture();
-        var writer = new PublicationWriter(fixture, new([new(ProtectedArtifactCommitResult.Installed(true))]));
+        var writer = new PublicationWriter(fixture, new([new(ProtectedArtifactCommitResult.InstalledVerified())]));
         CliExitCode exit = await RunArtifactAsync(fixture, writer, 512);
         await Assert.That(exit).IsEqualTo(CliExitCode.Io);
         await Assert.That(writer.Publications).IsEqualTo(0);
@@ -333,7 +333,7 @@ public sealed class CliMachineBoundaryTests
     public async Task CleanupFailureDoesNotEraseWrittenOutcome(bool unknownStatus)
     {
         var fixture = new CliFixture();
-        ProtectedArtifactCommitResult? commit = unknownStatus ? null : ProtectedArtifactCommitResult.Installed(true, cleanupFailed: true);
+        ProtectedArtifactCommitResult? commit = unknownStatus ? null : ProtectedArtifactCommitResult.InstalledVerified().WithCleanupFailure();
         var writer = new PublicationWriter(fixture, new([new(commit, Unknown: unknownStatus)]));
         await Assert.That(await RunArtifactAsync(fixture, writer)).IsEqualTo(CliExitCode.Io);
         using JsonDocument result = JsonDocument.Parse(fixture.StandardOutput);

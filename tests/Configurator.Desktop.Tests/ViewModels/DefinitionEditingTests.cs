@@ -1,7 +1,7 @@
 namespace Configurator.Desktop.Tests.ViewModels;
 
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;

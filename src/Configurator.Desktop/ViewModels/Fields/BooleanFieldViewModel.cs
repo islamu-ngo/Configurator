@@ -102,6 +102,6 @@ public sealed class BooleanChoice : ObservableObject
     private string _label;
     internal BooleanChoice(string label) => _label = label;
     public string Label => _label;
-    internal void UpdateLabel(string label) => SetProperty(ref _label, label, nameof(Label));
+    internal void UpdateLabel(string label) => SetProperty(ref _label, newValue: label, propertyName: nameof(Label));
     public override string ToString() => Label;
 }

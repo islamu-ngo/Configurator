@@ -50,7 +50,7 @@ public sealed partial class SecretGeneratorDialog : SukiWindow
             Dispatcher.UIThread.Post(() => OnRequestClose(sender, applied));
             return;
         }
-        if (_closingFromRequest || !ReferenceEquals(sender, _attached) || _attached is null) return;
+        if (_closingFromRequest || !ReferenceEquals(objA: sender, objB: _attached) || _attached is null) return;
         _closingFromRequest = true;
         DataContext = null;
         Close(applied);

@@ -48,7 +48,7 @@ public sealed class ListFieldViewModel : FieldViewModel
         }
     }
     public int PageNumber => _pageIndex + 1;
-    public int PageCount => Math.Max(1, (Items.Count + PageSize - 1) / PageSize);
+    public int PageCount => Math.Max(val1: 1, val2: (Items.Count + PageSize - 1) / PageSize);
     public bool HasPages => PageCount > 1;
     public bool CanPreviousPage => !IsDisposed && IsExpanded && _pageIndex > 0;
     public bool CanNextPage => !IsDisposed && IsExpanded && PageNumber < PageCount;
@@ -57,7 +57,7 @@ public sealed class ListFieldViewModel : FieldViewModel
         get
         {
             int first = Items.Count == 0 ? 0 : _pageIndex * PageSize + 1;
-            int last = Math.Min(Items.Count, (_pageIndex + 1) * PageSize);
+            int last = Math.Min(val1: Items.Count, val2: (_pageIndex + 1) * PageSize);
             return Strings.Format("CollectionPageFormat", first, last, Items.Count, PageNumber, PageCount);
         }
     }
@@ -84,7 +84,7 @@ public sealed class ListFieldViewModel : FieldViewModel
     {
         int count = value is { ValueKind: JsonValueKind.Array } array ? array.GetArrayLength() : 0;
         IReadOnlyList<string> path = FullPath().Segments;
-        string[] identities = Enumerable.Range(0, count)
+        string[] identities = Enumerable.Range(start: 0, count: count)
             .Select(index => Form.GetEditorIdentity(DefinitionPath.FromSegments(
                 [.. path, index.ToString(CultureInfo.InvariantCulture)]))).ToArray();
         var existing = _items.ToDictionary(item => item.EditorIdentity, StringComparer.Ordinal);
@@ -100,12 +100,12 @@ public sealed class ListFieldViewModel : FieldViewModel
             if (existing.TryGetValue(identities[index], out var item))
             {
                 int previous = _items.IndexOf(item);
-                if (previous != index) _items.Move(previous, index);
+                if (previous != index) _items.Move(oldIndex: previous, newIndex: index);
             }
             else
             {
                 _items.Add(CreateItem(identities[index]));
-                if (index != _items.Count - 1) _items.Move(_items.Count - 1, index);
+                if (index != _items.Count - 1) _items.Move(oldIndex: _items.Count - 1, newIndex: index);
             }
         }
 
@@ -113,7 +113,7 @@ public sealed class ListFieldViewModel : FieldViewModel
 
         foreach (CheckboxChoice choice in CheckboxChoices)
             choice.Sync(value is { ValueKind: JsonValueKind.Array } selected
-                && selected.EnumerateArray().Any(item => JsonElement.DeepEquals(item, choice.Value)));
+                && selected.EnumerateArray().Any(item => JsonElement.DeepEquals(element1: item, element2: choice.Value)));
         base.Load(value);
         RefreshPage();
         NotifyCommands();
@@ -125,10 +125,10 @@ public sealed class ListFieldViewModel : FieldViewModel
         DefinitionPath path = FullPath();
         List<JsonElement> items = Form.Validate().TryGetEffectiveValue(path, out JsonElement current)
             && current.ValueKind == JsonValueKind.Array ? current.EnumerateArray().ToList() : [];
-        bool exists = items.Any(item => JsonElement.DeepEquals(item, choice.Value));
+        bool exists = items.Any(item => JsonElement.DeepEquals(element1: item, element2: choice.Value));
         if (selected == exists || selected && items.Count >= MaximumItems) return;
         if (selected) items.Add(choice.Value);
-        else items.RemoveAll(item => JsonElement.DeepEquals(item, choice.Value));
+        else items.RemoveAll(item => JsonElement.DeepEquals(element1: item, element2: choice.Value));
         MarkEdited();
         Form.SetValue(path, JsonSerializer.SerializeToElement(items));
     }
@@ -184,7 +184,7 @@ public sealed class ListFieldViewModel : FieldViewModel
             OnPropertyChanged(nameof(HasDuplicateKeys));
         }
         string warning = duplicate ? Strings.UniqueDuplicateWarning : string.Empty;
-        if (!string.Equals(_duplicateKeysWarning, warning, StringComparison.Ordinal))
+        if (!string.Equals(a: _duplicateKeysWarning, b: warning, StringComparison.Ordinal))
         {
             _duplicateKeysWarning = warning;
             OnPropertyChanged(nameof(DuplicateKeysWarning));
@@ -219,7 +219,7 @@ public sealed class ListFieldViewModel : FieldViewModel
     }
     private FieldViewModel CreateItem(string identity)
     {
-        var item = FormFieldFactory.Project(Schema.Items!, "item", true, this, true);
+        var item = FormFieldFactory.Project(Schema.Items!, "item", @required: true, this, listItem: true);
         item.EditorIdentity = identity;
         item.AdoptRoot(Root);
         return item;
@@ -263,7 +263,7 @@ public sealed class ListFieldViewModel : FieldViewModel
 
     private void RefreshPage()
     {
-        _pageIndex = Math.Clamp(_pageIndex, 0, PageCount - 1);
+        _pageIndex = Math.Clamp(value: _pageIndex, min: 0, max: PageCount - 1);
         FieldViewModel[] page = IsExpanded
             ? _items.Skip(_pageIndex * PageSize).Take(PageSize).ToArray()
             : [];

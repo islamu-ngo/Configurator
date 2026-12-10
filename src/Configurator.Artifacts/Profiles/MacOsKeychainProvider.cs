@@ -23,7 +23,7 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
     {
         if (!api.IsSupported) return new(OsKeyringStatus.UnsupportedPlatform);
         // Cancellation fences adoption in the common owner; it cannot interrupt these C calls.
-        return await Task.Run(() => Execute(id, purpose, value, creating, cancellationToken)).ConfigureAwait(false);
+        return await Task.Run(() => Execute(id, purpose, value, creating, cancellationToken)).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private OsKeyringNativeResult Execute(Guid id, OsKeyringPurpose purpose,
@@ -48,10 +48,12 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
+            // Containment reason: Report an incompatible or missing Keychain library as Unavailable without surfacing loader details.
             result = new(OsKeyringStatus.Unavailable, creation: creation);
         }
         catch (Exception exception) when (exception is ExternalException or IOException or UnauthorizedAccessException)
         {
+            // Containment reason: Keep the Keychain result uncertain after submission rather than claiming the credential was not created.
             result = new(submitted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
                 creation: submitted ? OsKeyringCreation.Uncertain : creation);
         }
@@ -104,7 +106,7 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
                 ? [api.Constant("kSecClassGenericPassword"), service, account, scope, data]
                 : [api.Constant("kSecClassGenericPassword"), service, account, scope,
                     api.Constant("kCFBooleanTrue"), api.Constant("kSecMatchLimitOne")];
-            nint query = Own(api.CreateDictionary(keys, values));
+            nint query = Own(api.CreateDictionary(keys: keys, values: values));
             if (token.IsCancellationRequested) return new(OsKeyringStatus.Cancelled);
             if (creating)
             {
@@ -130,7 +132,7 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
                 nint bytes = api.GetDataBytes(returned);
                 if (bytes == 0) return new(OsKeyringStatus.InvalidValue);
                 byte[] copied = new byte[44];
-                Marshal.Copy(bytes, copied, 0, copied.Length);
+                Marshal.Copy(bytes, copied, startIndex: 0, length: copied.Length);
                 // The common provider admits canonical Base64 and owns/clears this bounded copy.
                 return new(OsKeyringStatus.Success, copied);
             }
@@ -192,15 +194,15 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
         public nint CreateArray(ReadOnlySpan<nint> values)
         {
             // Null callbacks leave retention with Execute's owned list until physical completion.
-            fixed (nint* pointer = values) return Native.CFArrayCreate(0, pointer, values.Length, 0);
+            fixed (nint* pointer = values) return Native.CFArrayCreate(0, pointer, count: values.Length, callbacks: 0);
         }
         public nint CreateDictionary(ReadOnlySpan<nint> keys, ReadOnlySpan<nint> values)
         {
             fixed (nint* keyPointer = keys)
             fixed (nint* valuePointer = values)
-                return Native.CFDictionaryCreate(0, keyPointer, valuePointer, keys.Length, 0, 0);
+                return Native.CFDictionaryCreate(0, keys: keyPointer, values: valuePointer, count: keys.Length, keyCallbacks: 0, valueCallbacks: 0);
         }
-        public int Add(nint attributes) => Native.SecItemAdd(attributes, 0);
+        public int Add(nint attributes) => Native.SecItemAdd(attributes: attributes, result: 0);
         public int CopyMatching(nint query, out nint result) => Native.SecItemCopyMatching(query, out result);
         public nuint GetTypeId(nint value) => Native.CFGetTypeID(value);
         public nuint GetDataTypeId() => Native.CFDataGetTypeID();

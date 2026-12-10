@@ -29,6 +29,7 @@ public sealed class StoreIconBitmapConverter : IValueConverter
         }
         catch (Exception exception) when (exception is InvalidDataException or ArgumentException or NotSupportedException)
         {
+            // Containment reason: Leave the store entry without an icon if the optional bitmap cannot be decoded.
             return null;
         }
     }

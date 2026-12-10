@@ -1,7 +1,7 @@
 namespace Configurator.Artifacts.Tests.Profiles;
 
-using System.Security.Cryptography;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 using Configurator.Artifacts.Profiles;
 using Configurator.Core.Profiles;

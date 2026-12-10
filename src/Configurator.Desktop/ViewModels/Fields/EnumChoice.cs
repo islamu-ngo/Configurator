@@ -42,14 +42,14 @@ public sealed class EnumChoice : ObservableObject
         }
     }
 
-    internal void UpdateLabel(string label) => SetProperty(ref _label, label, nameof(Label));
+    internal void UpdateLabel(string label) => SetProperty(ref _label, newValue: label, propertyName: nameof(Label));
 
     internal void UpdateMetadata(string label, string? explanation, bool isDeprecated, string? deprecationGuidance)
     {
-        SetProperty(ref _label, label, nameof(Label));
-        SetProperty(ref _explanation, explanation, nameof(Explanation));
+        SetProperty(ref _label, newValue: label, propertyName: nameof(Label));
+        SetProperty(ref _explanation, newValue: explanation, propertyName: nameof(Explanation));
         SetProperty(ref _isDeprecated, isDeprecated, nameof(IsDeprecated));
-        SetProperty(ref _deprecationGuidance, deprecationGuidance, nameof(DeprecationGuidance));
+        SetProperty(ref _deprecationGuidance, newValue: deprecationGuidance, propertyName: nameof(DeprecationGuidance));
     }
 
     internal void SyncSelected(bool selected) => SetProperty(ref _isSelected, selected, nameof(IsSelected));

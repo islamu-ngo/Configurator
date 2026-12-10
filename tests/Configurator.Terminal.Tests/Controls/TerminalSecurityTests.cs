@@ -15,7 +15,7 @@ public sealed class TerminalSecurityTests
     [Arguments("--answers")]
     public async Task ProcessArgumentsCannotTransportPrivateAnswers(string argument)
     {
-        await Assert.That(TerminalProgram.Run([argument, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))]))
+        await Assert.That(await TerminalProgram.RunAsync([argument, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))]))
             .IsEqualTo(64);
         await Assert.That(TerminalDefinitionSelection.TryParse([], out _)).IsFalse();
     }

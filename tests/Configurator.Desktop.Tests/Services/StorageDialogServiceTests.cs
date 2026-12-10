@@ -89,6 +89,58 @@ public sealed class StorageDialogServiceTests
     }
 
     [Test]
+    public async Task CancelledProviderOpenClosesLateStreamBeforeReleasingPickerItem()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var stream = new BorrowedInputStream();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opened = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool itemDisposed = false;
+        bool streamClosedFirst = false;
+        IStorageFile file = StorageProxy.Create<IStorageFile>((method, _) => method switch
+        {
+            "OpenReadAsync" => Open(),
+            "Dispose" => DisposeItem(),
+            _ => throw new InvalidOperationException("provider-path-must-not-be-read")
+        });
+        IStorageProvider provider = StorageProxy.Create<IStorageProvider>((method, _) => method switch
+        {
+            "get_CanOpen" => true,
+            "OpenFilePickerAsync" => Task.FromResult<IReadOnlyList<IStorageFile>>([file]),
+            _ => throw new NotSupportedException()
+        });
+        var pending = new AvaloniaStorageDialogService(() => provider).ReadImportAsync(cancellation.Token);
+
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await cancellation.CancelAsync();
+            await Assert.That(pending.IsCompleted).IsFalse();
+            await Assert.That(itemDisposed).IsFalse();
+        }
+        finally { opened.TrySetResult(stream); }
+
+        await Assert.That(async () => { using var input = (await pending.WaitAsync(TimeSpan.FromSeconds(10))).Value; })
+            .Throws<OperationCanceledException>();
+        await Assert.That(itemDisposed).IsTrue();
+        await Assert.That(streamClosedFirst).IsTrue();
+        await Assert.That(stream.Borrowed.IsEmpty).IsTrue();
+
+        Task<Stream> Open()
+        {
+            entered.TrySetResult();
+            return opened.Task;
+        }
+
+        object? DisposeItem()
+        {
+            itemDisposed = true;
+            streamClosedFirst = !stream.CanRead;
+            return null;
+        }
+    }
+
+    [Test]
     [Arguments(@"\\server\share\synthetic-private.json")]
     [Arguments("file://server/share/synthetic-private.json")]
     [Arguments("file://localhost/tmp/synthetic-private.json")]

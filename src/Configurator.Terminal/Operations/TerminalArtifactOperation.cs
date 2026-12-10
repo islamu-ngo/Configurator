@@ -42,8 +42,8 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         Func<CancellationToken, Task>? beforePreparation = null, LocalEnvWorkspace? local = null)
     {
         Form = form;
-        if (local is not null && !ReferenceEquals(local.Form, form))
-            throw new ArgumentException("local-workspace-form-mismatch", nameof(local));
+        if (local is not null && !ReferenceEquals(objA: local.Form, objB: form))
+            throw new ArgumentException(message: "local-workspace-form-mismatch", paramName: nameof(local));
         _local = local;
         _writer = writer;
         _baseDirectory = baseDirectory;
@@ -53,7 +53,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         _publishBundle = publishBundle ?? (async (artifacts, directory, observe, token) =>
         {
             ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-                writer, artifacts, directory, observe, token).ConfigureAwait(false);
+                writer, artifacts, directory, observe, token).ConfigureAwait(continueOnCapturedContext: false);
             return new(result.Outcomes, result.CompletionCode, result.CleanupFailed);
         });
         _eligibleArtifactIds = form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
@@ -122,9 +122,9 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             {
                 var receipt = await Task.Run(async () =>
                     await local.PrepareAsync(ids, draft: false, cancellationToken: cancellationToken),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 return receipt is { Succeeded: true, IsDraft: false }
-                    ? new(TerminalPreparationCode.Ready, revision, generation, receipt.ArtifactIds.Count,
+                    ? new(TerminalPreparationCode.Ready, InputRevision: revision, Generation: generation, receipt.ArtifactIds.Count,
                         CancellationToken: cancellationToken, LocalReceipt: receipt)
                     : new(cancellationToken.IsCancellationRequested ? TerminalPreparationCode.Cancelled :
                         receipt is null ? TerminalPreparationCode.Retired : TerminalPreparationCode.Invalid);
@@ -153,7 +153,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
                 Configurator.Engineering.MeasureNativePreparation.Mark("worker-start");
 #endif
-                if (_beforePreparation is not null) await _beforePreparation(cancellationToken).ConfigureAwait(false);
+                if (_beforePreparation is not null) await _beforePreparation(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(
                     definition, selected, snapshot, cancellationToken);
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -162,7 +162,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
                 return bundle.Succeeded ? bundle.Artifacts.Count : 0;
             }, cancellationToken).ConfigureAwait(false);
             return new(count > 0 ? TerminalPreparationCode.Ready : TerminalPreparationCode.Invalid,
-                snapshot.InputRevision, generation, count, exportContext, CancellationToken: cancellationToken);
+                InputRevision: snapshot.InputRevision, Generation: generation, count, exportContext, CancellationToken: cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -170,6 +170,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         }
         catch (Exception)
         {
+            // Containment reason: Settle preparation with a value-free failure outcome without treating caller cancellation as a fault.
             return new(TerminalPreparationCode.Failed);
         }
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -207,11 +208,11 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             _publicationExportContext = Preparation?.ExportContext;
             _exportGeneration = _preparationGeneration;
             _exportAttemptId = attemptId;
-            _currentPublication = new(attemptId, selected.Select(id => new ProtectedArtifactBundleOutcome(id, null)), false);
+            _currentPublication = new(attemptId, selected.Select(id => new ProtectedArtifactBundleOutcome(id, null)), isSettled: false);
         }
         try
         {
-            TerminalArtifactResult result = await PublishAsync(selected, cancellationToken).ConfigureAwait(false);
+            TerminalArtifactResult result = await PublishAsync(selected, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             ProtectedArtifactPublicationReceipt receipt = SettlePublication(attemptId, result.Outcomes, result.CompletionCode, result.CleanupFailed);
             return new(new TerminalArtifactResult(receipt.Outcomes, receipt.CompletionCode ?? result.CompletionCode,
                 receipt.CleanupFailed), ReadOnlyMemory<byte>.Empty);
@@ -223,6 +224,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         }
         catch
         {
+            // Containment reason: Settle the publication attempt as failed before propagating an unexpected writer or observer fault.
             SettlePublication(attemptId, null, null, failed: true);
             throw;
         }
@@ -271,7 +273,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
 #endif
             if (!bundle.Succeeded || generation != Volatile.Read(ref _preparationGeneration))
                 return Outcome(selected, ProtectedArtifactStatus.InvalidRequest);
-            if (_beforePublication is not null) await _beforePublication(cancellationToken).ConfigureAwait(false);
+            if (_beforePublication is not null) await _beforePublication(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
             Configurator.Engineering.MeasureNativePreparation.Mark("consumer-start");
@@ -282,7 +284,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             Configurator.Engineering.MeasureNativePreparation.Mark("consumer-end");
             return result;
 #else
-            return await _publishBundle(bundle.Artifacts, _baseDirectory, RecordOutcome, cancellationToken).ConfigureAwait(false);
+            return await _publishBundle(bundle.Artifacts, _baseDirectory, RecordOutcome, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 #endif
         }, cancellationToken);
     }
@@ -293,10 +295,10 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         TerminalArtifactResult? result = null;
         await local.ExportAsync(receipt, async (artifacts, token) =>
         {
-            if (_beforePublication is not null) await _beforePublication(token).ConfigureAwait(false);
+            if (_beforePublication is not null) await _beforePublication(token).ConfigureAwait(continueOnCapturedContext: false);
             token.ThrowIfCancellationRequested();
-            result = await _publishBundle(artifacts, _baseDirectory, RecordOutcome, token).ConfigureAwait(false);
-        }, cancellationToken).ConfigureAwait(false);
+            result = await _publishBundle(artifacts, _baseDirectory, RecordOutcome, token).ConfigureAwait(continueOnCapturedContext: false);
+        }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return result ?? Outcome(selected, ProtectedArtifactStatus.InvalidRequest);
     }, cancellationToken);
 
@@ -327,7 +329,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         {
             if (!_disposed && _currentPublication is { } current)
                 _currentPublication = new(current.AttemptId, current.Outcomes.Select(item =>
-                    item.ArtifactId == outcome.ArtifactId ? outcome : item), false, isUnknown: current.IsUnknown);
+                    item.ArtifactId == outcome.ArtifactId ? outcome : item), isSettled: false, isUnknown: current.IsUnknown);
         }
         PublicationChanged?.Invoke(this, EventArgs.Empty);
         _outcomeObserver?.Invoke(outcome);
@@ -340,7 +342,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         ProtectedArtifactPublicationReceipt receipt;
         lock (_receiptGate)
         {
-            receipt = new(attemptId, outcomes ?? _currentPublication?.Outcomes ?? [], true, completionCode, cleanupFailed,
+            receipt = new(attemptId, outcomes ?? _currentPublication?.Outcomes ?? [], isSettled: true, completionCode, cleanupFailed,
                 isUnknown: failed, failed: failed);
             _publishing = false;
             _currentPublication = null;
@@ -351,7 +353,8 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         try { PublicationChanged?.Invoke(this, EventArgs.Empty); }
         catch (Exception)
         {
-            receipt = new(attemptId, receipt.Outcomes, true, ProtectedArtifactBundleCompletionCode.ObserverFailed, cleanupFailed,
+            // Containment reason: Flag the settled receipt as ObserverFailed without retracting any already recorded artifact outcome.
+            receipt = new(attemptId, receipt.Outcomes, isSettled: true, ProtectedArtifactBundleCompletionCode.ObserverFailed, cleanupFailed,
                 isUnknown: failed, failed: failed);
             lock (_receiptGate)
             {
@@ -367,7 +370,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
     {
         lock (_receiptGate)
             if (_currentPublication is { } current)
-                _currentPublication = new(current.AttemptId, current.Outcomes, false, isUnknown: true);
+                _currentPublication = new(current.AttemptId, current.Outcomes, isSettled: false, isUnknown: true);
     }
 
     private void InputChanged(object? sender, EventArgs args)

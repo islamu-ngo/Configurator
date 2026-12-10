@@ -119,7 +119,7 @@ internal sealed partial class TerminalWindow : Window
 
     private TerminalWorkbenchStage _stage = TerminalWorkbenchStage.Configure;
     private bool _sidebarVisible;
-    private Size _lastViewportSize = new(100, 30);
+    private Size _lastViewportSize = new(width: 100, height: 30);
     private TerminalFieldEditor.Slot? _slot;
     private int _fieldIndex;
     private int _itemIndex;
@@ -190,21 +190,21 @@ internal sealed partial class TerminalWindow : Window
         FocusedChanged += (_, _) => RevealFocusedControl();
 
         // Top Stage & Utility Bars
-        _stageConfigure = Button("StageConfigure", 0, 0, () => SetStage(TerminalWorkbenchStage.Configure));
-        _stageReview = Button("StageReview", 16, 0, () => SetStage(TerminalWorkbenchStage.ReviewAndImport));
-        _stageFiles = Button("StageFiles", 38, 0, () => SetStage(TerminalWorkbenchStage.FilesAndSave));
-        _profilesButton = Button("ProfilesTask", 66, 0, OpenProfiles);
+        _stageConfigure = Button("StageConfigure", x: 0, y: 0, () => SetStage(TerminalWorkbenchStage.Configure));
+        _stageReview = Button("StageReview", x: 16, y: 0, () => SetStage(TerminalWorkbenchStage.ReviewAndImport));
+        _stageFiles = Button("StageFiles", x: 38, y: 0, () => SetStage(TerminalWorkbenchStage.FilesAndSave));
+        _profilesButton = Button("ProfilesTask", x: 66, y: 0, OpenProfiles);
         if (operation.LocalWorkspace is not null) _profilesButton.Enabled = false;
         UpdateLocalDisclosure();
-        _closeButton = Button("Close", 57, 0, CloseOrCancel);
+        _closeButton = Button("Close", x: 57, y: 0, CloseOrCancel);
 
-        _sectionsButton = Button("Sections", 0, 1, OpenSectionsModal);
-        _namingButton = Button("NamingTechnical", 13, 1, ToggleNamingMode);
-        _findButton = Button("FindFields", 23, 1, OpenDiscoveryDialog);
-        _documentButton = Button("DocumentEditor", 33, 1, OpenDocumentDialog);
-        _undoButton = Button("UndoAction", 43, 1, () => UndoLastEdit());
+        _sectionsButton = Button("Sections", x: 0, y: 1, OpenSectionsModal);
+        _namingButton = Button("NamingTechnical", x: 13, y: 1, ToggleNamingMode);
+        _findButton = Button("FindFields", x: 23, y: 1, OpenDiscoveryDialog);
+        _documentButton = Button("DocumentEditor", x: 33, y: 1, OpenDocumentDialog);
+        _undoButton = Button("UndoAction", x: 43, y: 1, () => UndoLastEdit());
         _undoButton.Enabled = _operation.Form.CanUndo;
-        _outputTasks = Button("OutputTasks", 0, 1, OpenOutputTasks);
+        _outputTasks = Button("OutputTasks", x: 0, y: 1, OpenOutputTasks);
 
         _localizedControls.Remove(_namingButton);
 
@@ -212,11 +212,11 @@ internal sealed partial class TerminalWindow : Window
 
         // Stage 1: Configure (Master-Detail)
         View[] configurationChoices = CreateConfigurationChoices();
-        _experience = Button("Choose", 0, 2, CycleExperience);
+        _experience = Button("Choose", x: 0, y: 2, CycleExperience);
         _experience.HotKeySpecifier = (Rune)0xffff;
-        _optionalEditors = Button("Choose", 0, 2, ToggleOptionalEditors);
-        _locale = Button("Locale", 0, 2, CycleLocale);
-        _correction = Button("NextCorrection", 0, 2, FocusNextCorrection);
+        _optionalEditors = Button("Choose", x: 0, y: 2, ToggleOptionalEditors);
+        _locale = Button("Locale", x: 0, y: 2, CycleLocale);
+        _correction = Button("NextCorrection", x: 0, y: 2, FocusNextCorrection);
 
         _fieldLabel = new Label { X = 0, Y = 4, Width = Dim.Fill(), Height = 1, HotKeySpecifier = (Rune)0xffff };
         _helpPane = new View
@@ -234,62 +234,62 @@ internal sealed partial class TerminalWindow : Window
         {
             if (key == Key.CursorDown) { _helpPane.ScrollVertical(1); key.Handled = true; }
             else if (key == Key.CursorUp) { _helpPane.ScrollVertical(-1); key.Handled = true; }
-            else if (key == Key.PageDown) { _helpPane.ScrollVertical(Math.Max(1, _helpPane.Viewport.Height - 1)); key.Handled = true; }
-            else if (key == Key.PageUp) { _helpPane.ScrollVertical(-Math.Max(1, _helpPane.Viewport.Height - 1)); key.Handled = true; }
+            else if (key == Key.PageDown) { _helpPane.ScrollVertical(Math.Max(val1: 1, val2: _helpPane.Viewport.Height - 1)); key.Handled = true; }
+            else if (key == Key.PageUp) { _helpPane.ScrollVertical(-Math.Max(val1: 1, val2: _helpPane.Viewport.Height - 1)); key.Handled = true; }
         };
 
         _value = new TextField { X = 0, Y = 8, Width = Dim.Fill(), Height = 1 };
         _masked = new SecretTextField(secret) { X = 0, Y = 8, Width = Dim.Fill(), Height = 1, Visible = false };
 
-        _previousField = Button("Previous", 0, 9, () => MoveField(-1));
-        _nextField = Button("Next", 0, 9, () => MoveField(1));
-        _applyField = Button("ApplyField", 0, 9, () => { if (CommitField()) ShowField(); });
-        _choice = Button("Choose", 0, 9, CycleChoice);
-        _choiceList = Button("ChoiceList", 0, 9, OpenChoiceDialog);
-        _supplyContainer = Button("SupplyContainer", 0, 10, SupplyContainer);
-        _clearContainer = Button("ClearContainer", 0, 10, ClearContainer);
-        _addItem = Button("AddItem", 0, 10, AddItem);
-        var previousItem = Button("PreviousItem", 0, 11, () => MoveItem(-1));
-        var nextItem = Button("NextItem", 0, 11, () => MoveItem(1));
-        var removeItem = Button("RemoveItem", 0, 11, RemoveItem);
+        _previousField = Button("Previous", x: 0, y: 9, () => MoveField(-1));
+        _nextField = Button("Next", x: 0, y: 9, () => MoveField(1));
+        _applyField = Button("ApplyField", x: 0, y: 9, () => { if (CommitField()) ShowField(); });
+        _choice = Button("Choose", x: 0, y: 9, CycleChoice);
+        _choiceList = Button("ChoiceList", x: 0, y: 9, OpenChoiceDialog);
+        _supplyContainer = Button("SupplyContainer", x: 0, y: 10, SupplyContainer);
+        _clearContainer = Button("ClearContainer", x: 0, y: 10, ClearContainer);
+        _addItem = Button("AddItem", x: 0, y: 10, AddItem);
+        var previousItem = Button("PreviousItem", x: 0, y: 11, () => MoveItem(-1));
+        var nextItem = Button("NextItem", x: 0, y: 11, () => MoveItem(1));
+        var removeItem = Button("RemoveItem", x: 0, y: 11, RemoveItem);
         _listButtons = [previousItem, nextItem, removeItem];
-        _null = Button("SetNull", 0, 10, () => EditTyped("SetNull"));
-        _reset = Button("ResetValue", 0, 10, () => EditTyped("ResetValue"));
-        _suggest = Button("ApplySuggestion", 0, 10, () => EditTyped("ApplySuggestion"));
-        _reuseValue = Button("ReuseValue", 0, 10, ReviewInlineTransfer);
-        var itemNull = Button("ItemNull", 0, 12, () => EditTyped("SetNull", item: true));
-        var itemSuggestion = Button("ItemSuggestion", 0, 12, () => EditTyped("ApplySuggestion", item: true));
+        _null = Button("SetNull", x: 0, y: 10, () => EditTyped("SetNull"));
+        _reset = Button("ResetValue", x: 0, y: 10, () => EditTyped("ResetValue"));
+        _suggest = Button("ApplySuggestion", x: 0, y: 10, () => EditTyped("ApplySuggestion"));
+        _reuseValue = Button("ReuseValue", x: 0, y: 10, ReviewInlineTransfer);
+        var itemNull = Button("ItemNull", x: 0, y: 12, () => EditTyped("SetNull", item: true));
+        var itemSuggestion = Button("ItemSuggestion", x: 0, y: 12, () => EditTyped("ApplySuggestion", item: true));
         _itemActions = [itemNull, itemSuggestion];
-        _generateSecret = Button("GenerateSecret", 0, 11, GenerateSecret);
-        _secretOptions = Button("SecretOptions", 0, 11, OpenSecretGenerator);
-        _revealSecret = Button("ShowSecret", 0, 11, ToggleSecretVisibility);
-        _copySecret = Button("CopySecret", 0, 11, CopySecret);
+        _generateSecret = Button("GenerateSecret", x: 0, y: 11, GenerateSecret);
+        _secretOptions = Button("SecretOptions", x: 0, y: 11, OpenSecretGenerator);
+        _revealSecret = Button("ShowSecret", x: 0, y: 11, ToggleSecretVisibility);
+        _copySecret = Button("CopySecret", x: 0, y: 11, CopySecret);
 
         // Stage 2: Review & Import
         _reviewSummaryLabel = new Label { X = 0, Y = 2, Width = Dim.Fill(), Height = 1, HotKeySpecifier = (Rune)0xffff };
-        _reviewJumpButton = Button("NextCorrection", 0, 3, FocusNextCorrection);
-        _reviewFindButton = Button("FindFields", 22, 3, OpenDiscoveryDialog);
+        _reviewJumpButton = Button("NextCorrection", x: 0, y: 3, FocusNextCorrection);
+        _reviewFindButton = Button("FindFields", x: 22, y: 3, OpenDiscoveryDialog);
         _artifactLabel = new Label { X = 0, Y = 5, Width = Dim.Fill(), Height = 2, HotKeySpecifier = (Rune)0xffff };
-        _artifactButton = Button("Artifact", 0, 7, CycleArtifact);
-        _selectOutputButton = Button("SelectOutput", 22, 7, ToggleOutput);
+        _artifactButton = Button("Artifact", x: 0, y: 7, CycleArtifact);
+        _selectOutputButton = Button("SelectOutput", x: 22, y: 7, ToggleOutput);
         _comparisonLabel = new Label { X = 0, Y = 9, Width = Dim.Fill(), Height = 3, HotKeySpecifier = (Rune)0xffff };
         _importFileLabel = new Label { X = 0, Y = 12, Text = LocalizedText("ImportFile"), HotKeySpecifier = (Rune)0xffff };
         _importPath = new TextField { X = 18, Y = 12, Width = Dim.Fill(), Height = 1 };
-        _import = Button("ImportSelected", 0, 13, ImportSelected);
-        _fillImport = Button("FillFields", 20, 13, FillFields);
-        _nextFinding = Button("NextFinding", 40, 13, NextComparisonFinding);
+        _import = Button("ImportSelected", x: 0, y: 13, ImportSelected);
+        _fillImport = Button("FillFields", x: 20, y: 13, FillFields);
+        _nextFinding = Button("NextFinding", x: 40, y: 13, NextComparisonFinding);
         _localizedControls.Add(_importFileLabel, "ImportFile");
 
         // Stage 3: Files & Save
         _filesSummaryLabel = new Label { X = 0, Y = 2, Width = Dim.Fill(), Height = 2, Text = LocalizedText("FilesStageSummary"), HotKeySpecifier = (Rune)0xffff };
         _localizedControls.Add(_filesSummaryLabel, "FilesStageSummary");
-        _validateButton = Button("ValidateDraft", 0, 5, Validate);
-        _prepare = Button("PreparePreview", 20, 5, Prepare);
-        _save = Button("SaveProtected", 40, 5, Save);
-        _clearPrivateButton = Button("ClearPrivate", 0, 7, ClearPrivateState);
-        _nextOutcome = Button("NextOutcome", 0, 9, NextOutcome);
+        _validateButton = Button("ValidateDraft", x: 0, y: 5, Validate);
+        _prepare = Button("PreparePreview", x: 20, y: 5, Prepare);
+        _save = Button("SaveProtected", x: 40, y: 5, Save);
+        _clearPrivateButton = Button("ClearPrivate", x: 0, y: 7, ClearPrivateState);
+        _nextOutcome = Button("NextOutcome", x: 0, y: 9, NextOutcome);
         _nextOutcome.Enabled = false;
-        _nextAttempt = Button("NextAttempt", 24, 9, NextAttempt);
+        _nextAttempt = Button("NextAttempt", x: 24, y: 9, NextAttempt);
         _nextAttempt.Enabled = false;
         _receiptLabel = new Label { X = 0, Y = 11, Width = Dim.Fill(), Height = 4, HotKeySpecifier = (Rune)0xffff };
         _nextActions = new Label { Width = Dim.Fill(), Height = 2, HotKeySpecifier = (Rune)0xffff };
@@ -398,7 +398,7 @@ internal sealed partial class TerminalWindow : Window
     private TerminalFieldEditor.Slot[] VisibleSlots =>
         _editor.Slots.Where(slot => _operation.Form.IsEditorVisible(slot.Location)).ToArray();
 
-    private string LocalizedText(string key) => TerminalStrings.Get(key, _operation.Form.Locale);
+    private string LocalizedText(string key) => TerminalStrings.Get(key: key, locale: _operation.Form.Locale);
     private string LocalizedNumber(int value) => value.ToString(TerminalStrings.Culture(_operation.Form.Locale));
 
     internal void SetStage(TerminalWorkbenchStage stage)
@@ -439,7 +439,7 @@ internal sealed partial class TerminalWindow : Window
     internal void JumpToSection(string sectionId)
     {
         var section = _operation.Form.Projection.Sections
-            .FirstOrDefault(item => string.Equals(item.Id, sectionId, StringComparison.Ordinal));
+            .FirstOrDefault(item => string.Equals(a: item.Id, b: sectionId, StringComparison.Ordinal));
         if (section is null) return;
 
         _operation.Form.RecordSectionOpened(sectionId, acknowledgeNewlyRelevant: true);
@@ -515,11 +515,11 @@ internal sealed partial class TerminalWindow : Window
         string? currentWire = !slot.IsCheckboxGroup && TerminalFieldEditor.ChoiceIndex(slot, _itemIndex) is int idx && idx >= 0 && idx < choices.Count
             ? choices[idx].WireToken
             : null;
-        using var dialog = new TerminalChoiceDialog(choices, slot.Form.Locale, currentWire, _application,
+        using var dialog = new TerminalChoiceDialog(choices, locale: slot.Form.Locale, currentWireToken: currentWire, _application,
             slot.IsCheckboxGroup ? choice => TerminalFieldEditor.IsChoiceSelected(slot, choice.Value) : null);
         _application.Run(dialog);
         if (dialog.SelectedChoice is { } picked &&
-            ReferenceEquals(slot.Form, _operation.Form) && slot.Form.InputRevision == revision &&
+            ReferenceEquals(objA: slot.Form, objB: _operation.Form) && slot.Form.InputRevision == revision &&
             _slot?.Identity == slot.Identity && TerminalFieldEditor.SelectChoicePresentation(slot, picked, _itemIndex))
         {
             ShowField();
@@ -553,7 +553,7 @@ internal sealed partial class TerminalWindow : Window
     {
         View? focused = Focused ?? MostFocused;
         if (focused is null) return false;
-        if (ReferenceEquals(focused, _value) || ReferenceEquals(focused, _masked) || ReferenceEquals(focused, _importPath))
+        if (ReferenceEquals(objA: focused, objB: _value) || ReferenceEquals(objA: focused, objB: _masked) || ReferenceEquals(objA: focused, objB: _importPath))
             return true;
         return focused is TextField field && !field.ReadOnly;
     }
@@ -653,12 +653,12 @@ internal sealed partial class TerminalWindow : Window
     private static int MeasureButtonWidth(string text, int maxWidth)
     {
         int columns = 0;
-        foreach (Rune rune in text.Replace("_", string.Empty, StringComparison.Ordinal).EnumerateRunes())
+        foreach (Rune rune in text.Replace(oldValue: "_", newValue: string.Empty, StringComparison.Ordinal).EnumerateRunes())
         {
             if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.NonSpacingMark)
                 columns += 1;
         }
-        return Math.Min(maxWidth, Math.Max(6, columns + 4));
+        return Math.Min(val1: maxWidth, val2: Math.Max(val1: 6, val2: columns + 4));
     }
 
     private int PlaceButtonRows(int startX, int startY, int maxWidth, params Button[] buttons)
@@ -701,21 +701,21 @@ internal sealed partial class TerminalWindow : Window
 
     private void LayoutCurrentStageCore()
     {
-        int totalWidth = Math.Max(1, Viewport.Width > 0 ? Viewport.Width : _lastViewportSize.Width);
-        int totalHeight = Math.Max(1, Viewport.Height > 0 ? Viewport.Height : _lastViewportSize.Height);
-        int footerY = Math.Max(2, totalHeight - 2);
+        int totalWidth = Math.Max(val1: 1, val2: Viewport.Width > 0 ? Viewport.Width : _lastViewportSize.Width);
+        int totalHeight = Math.Max(val1: 1, val2: Viewport.Height > 0 ? Viewport.Height : _lastViewportSize.Height);
+        int footerY = Math.Max(val1: 2, val2: totalHeight - 2);
 
         if (_tooSmall)
         {
             foreach (View view in SubViews)
-                view.Visible = ReferenceEquals(view, _smallNotice);
+                view.Visible = ReferenceEquals(objA: view, objB: _smallNotice);
             return;
         }
 
         // Row 0: stage switcher + Close (always visible)
         _stageConfigure.Visible = _stageReview.Visible = _stageFiles.Visible = _closeButton.Visible = true;
         _profilesButton.Visible = _operation.LocalWorkspace is null;
-        int utilityY = PlaceButtonRows(0, 0, totalWidth, _stageConfigure, _stageReview, _stageFiles, _profilesButton, _closeButton);
+        int utilityY = PlaceButtonRows(startX: 0, startY: 0, maxWidth: totalWidth, _stageConfigure, _stageReview, _stageFiles, _profilesButton, _closeButton);
         _localDisclosure.Visible = _operation.LocalWorkspace is not null;
         if (_localDisclosure.Visible)
         {
@@ -727,7 +727,7 @@ internal sealed partial class TerminalWindow : Window
         _namingButton.Visible = _findButton.Visible = _undoButton.Visible = true;
         _documentButton.Visible = _operation.Form.SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets;
         _outputTasks.Visible = _operation.Form.Definition.Presentation?.OutputSelector is { Options.Count: > 1 };
-        int bodyTopY = PlaceButtonRows(0, utilityY, totalWidth,
+        int bodyTopY = PlaceButtonRows(startX: 0, startY: utilityY, maxWidth: totalWidth,
             _sectionsButton, _namingButton, _findButton, _documentButton, _undoButton, _outputTasks);
 
         // Docked left Master navigator when width >= 88
@@ -738,9 +738,9 @@ internal sealed partial class TerminalWindow : Window
             _sectionNavigator.X = 0;
             _sectionNavigator.Y = bodyTopY;
             _sectionNavigator.Width = 32;
-            _sectionNavigator.Height = Math.Max(4, footerY - bodyTopY);
+            _sectionNavigator.Height = Math.Max(val1: 4, val2: footerY - bodyTopY);
             mainX = 33;
-            mainWidth = Math.Max(20, totalWidth - mainX);
+            mainWidth = Math.Max(val1: 20, val2: totalWidth - mainX);
         }
 
         // Persistent Footer & 5-Shortcut StatusBar
@@ -770,7 +770,7 @@ internal sealed partial class TerminalWindow : Window
                     choice.Button.Height = 1;
                 }
             }
-            y = PlaceButtonRows(mainX, y, mainWidth, _experience, _optionalEditors, _locale, _correction);
+            y = PlaceButtonRows(startX: mainX, startY: y, maxWidth: mainWidth, _experience, _optionalEditors, _locale, _correction);
             _fieldLabel.X = mainX;
             _fieldLabel.Y = y++;
             _fieldLabel.Width = mainWidth;
@@ -796,7 +796,7 @@ internal sealed partial class TerminalWindow : Window
             _masked.Height = 1;
             y++;
 
-            y = PlaceButtonRows(mainX, y, mainWidth,
+            y = PlaceButtonRows(startX: mainX, startY: y, maxWidth: mainWidth,
                 _previousField, _nextField, _applyField, _choice, _choiceList,
                 _addItem, _listButtons[0], _listButtons[1], _listButtons[2],
                 _supplyContainer, _clearContainer,
@@ -816,23 +816,23 @@ internal sealed partial class TerminalWindow : Window
             _reviewSummaryLabel.Width = mainWidth;
             _reviewSummaryLabel.Height = 1;
 
-            y = PlaceButtonRows(mainX, y, mainWidth, _reviewJumpButton, _reviewFindButton);
+            y = PlaceButtonRows(startX: mainX, startY: y, maxWidth: mainWidth, _reviewJumpButton, _reviewFindButton);
             _artifactLabel.X = mainX;
             _artifactLabel.Y = y;
             _artifactLabel.Width = mainWidth;
             _artifactLabel.Height = 2;
             y += 2;
 
-            y = PlaceButtonRows(mainX, y, mainWidth, _artifactButton, _selectOutputButton);
-            int remainingBeforeFooter = Math.Max(4, footerY - y);
-            int comparisonHeight = Math.Clamp(remainingBeforeFooter - 3, 1, 3);
+            y = PlaceButtonRows(startX: mainX, startY: y, maxWidth: mainWidth, _artifactButton, _selectOutputButton);
+            int remainingBeforeFooter = Math.Max(val1: 4, val2: footerY - y);
+            int comparisonHeight = Math.Clamp(value: remainingBeforeFooter - 3, min: 1, max: 3);
             _comparisonLabel.X = mainX;
             _comparisonLabel.Y = y;
             _comparisonLabel.Width = mainWidth;
             _comparisonLabel.Height = comparisonHeight;
             y += comparisonHeight;
 
-            int fileLabelWidth = Math.Min(18, Math.Max(8, _importFileLabel.Text.Length + 1));
+            int fileLabelWidth = Math.Min(val1: 18, val2: Math.Max(val1: 8, val2: _importFileLabel.Text.Length + 1));
             _importFileLabel.X = mainX;
             _importFileLabel.Y = y;
             if (mainWidth - fileLabelWidth >= 18)
@@ -841,7 +841,7 @@ internal sealed partial class TerminalWindow : Window
                 _importFileLabel.Height = 1;
                 _importPath.X = mainX + fileLabelWidth;
                 _importPath.Y = y;
-                _importPath.Width = Math.Max(12, mainWidth - fileLabelWidth);
+                _importPath.Width = Math.Max(val1: 12, val2: mainWidth - fileLabelWidth);
                 _importPath.Height = 1;
                 y++;
             }
@@ -855,7 +855,7 @@ internal sealed partial class TerminalWindow : Window
                 _importPath.Width = mainWidth;
                 _importPath.Height = 1;
             }
-            PlaceButtonRows(mainX, y, mainWidth, _import, _fillImport, _nextFinding);
+            PlaceButtonRows(startX: mainX, startY: y, maxWidth: mainWidth, _import, _fillImport, _nextFinding);
         }
         else
         {
@@ -864,9 +864,9 @@ internal sealed partial class TerminalWindow : Window
             _filesSummaryLabel.Width = mainWidth;
             _filesSummaryLabel.Height = 2;
 
-            int afterSave = PlaceButtonRows(mainX, bodyTopY + 3, mainWidth,
+            int afterSave = PlaceButtonRows(startX: mainX, startY: bodyTopY + 3, maxWidth: mainWidth,
                 _validateButton, _prepare, _save, _clearPrivateButton);
-            int afterReceipts = PlaceButtonRows(mainX, afterSave + 1, mainWidth, _nextOutcome, _nextAttempt);
+            int afterReceipts = PlaceButtonRows(startX: mainX, startY: afterSave + 1, maxWidth: mainWidth, _nextOutcome, _nextAttempt);
 
             _receiptLabel.X = mainX;
             _nextActions.X = mainX;
@@ -876,10 +876,10 @@ internal sealed partial class TerminalWindow : Window
             int guidanceHeight = _nextActions.Visible ? 2 : 0;
             _receiptLabel.Y = afterReceipts + guidanceHeight;
             _receiptLabel.Width = mainWidth;
-            _receiptLabel.Height = Math.Max(2, footerY - afterReceipts - guidanceHeight);
+            _receiptLabel.Height = Math.Max(val1: 2, val2: footerY - afterReceipts - guidanceHeight);
         }
 
-        int desiredContentHeight = Math.Max(25, totalHeight);
+        int desiredContentHeight = Math.Max(val1: 25, val2: totalHeight);
         if (GetContentSize().Height != desiredContentHeight) SetContentHeight(desiredContentHeight);
     }
 
@@ -889,7 +889,7 @@ internal sealed partial class TerminalWindow : Window
         var origin = local.Origin;
         string dialect = origin.Dialect == Configurator.Core.Dotenv.EnvironmentDestinationDialect.Compose ? "compose" : "docker-run";
         string summary = string.Format(TerminalStrings.Culture(_operation.Form.Locale), LocalizedText("EnvSchemaOrigin"),
-            $"\u2066{dialect}\u2069", origin.UninitializedManualInputs, origin.Losses.Sum(loss => loss.Count));
+            arg0: $"\u2066{dialect}\u2069", arg1: origin.UninitializedManualInputs, arg2: origin.Losses.Sum(loss => loss.Count));
         _localDisclosure.Text = LocalizedText("EnvSchemaDisclosure") + "\n" + summary;
         _localDisclosure.Height = 2;
     }
@@ -941,9 +941,9 @@ internal sealed partial class TerminalWindow : Window
         catch (DefinitionException) { Status("DraftInvalid"); }
     }
 
-    private string RenderStatus(string locale) => TerminalStrings.Get(_statusKey, locale)
+    private string RenderStatus(string locale) => TerminalStrings.Get(key: _statusKey, locale: locale)
         + (_statusDiagnostics.Length == 0 ? string.Empty : " " + string.Join(", ",
-            _statusDiagnostics.Select(diagnostic => PresentationStrings.Diagnostic(diagnostic.Code, locale)
+            _statusDiagnostics.Select(diagnostic => PresentationStrings.Diagnostic(code: diagnostic.Code, locale: locale)
                 + " " + JsonSerializer.Serialize(new[] { diagnostic.FieldId }.Concat(diagnostic.RelativePath)))));
 
     private void Status(string key, IEnumerable<DefinitionDiagnostic>? diagnostics = null)
@@ -968,7 +968,7 @@ internal sealed partial class TerminalWindow : Window
         _outputTasks.Enabled = _reuseValue.Enabled = available;
         var proposals = _operation.Form.OutputWorkflow.ProposedNextActions;
         _nextActions.Text = proposals.Count == 0 ? string.Empty : Safe(
-            PresentationStrings.Get("NextActionsTitle", _operation.Form.Locale) + ": "
+            PresentationStrings.Get(key: "NextActionsTitle", locale: _operation.Form.Locale) + ": "
             + string.Join("; ", proposals.Select(action => action.Title)) + " | " + LocalizedText("OutputTasks"));
         _nextActions.Visible = !_tooSmall && _stage == TerminalWorkbenchStage.FilesAndSave && proposals.Count > 0;
         _save.Enabled = available && _operation.ProtectedOutputAvailable && _operation.IsPrepared;

@@ -1,12 +1,12 @@
 namespace Configurator.Desktop.Tests.ViewModels;
 
-using Configurator.Core.Definitions;
+using System.Text;
+using System.Text.Json;
 using Configurator.Artifacts;
+using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
-using System.Text;
-using System.Text.Json;
 
 public sealed class DesktopRecursiveConformanceTests
 {
@@ -68,9 +68,9 @@ public sealed class DesktopRecursiveConformanceTests
         using var shell = DesktopTestContext.Root((_, output, _) =>
         {
             published = output.ToArray();
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
-        await Assert.That(shell.Loader.LoadDefinition(definition.CanonicalBytes)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes)).IsTrue();
         DefinitionFormModel form = shell.Workspace.Form!;
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), item.GetProperty("values"))).IsTrue();
         foreach (JsonElement omitted in item.GetProperty("omitted").EnumerateArray())

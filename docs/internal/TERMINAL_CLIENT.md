@@ -3,14 +3,14 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Kind:** Living contract
 > **Status:** Typed 3-stage offline `80×24` Master-Detail workbench with 5-key `StatusBar`, shortcut reference modal, shared secret-generator modal, Discovery, and bounded Document editing
-
-The discovery dialog displays the selected entry's shared output reach on a
-separate, non-focusable line. It clears the line when no match is selected and
-does not change Up/Down selection or Enter activation.
 > **Owner:** Terminal
 > **Last Verified:** 2026-11-16
 > **Source Anchors:** `src/Configurator.Terminal/`, `src/Configurator.Presentation/`
 > **Review basis:** Source and direction review at `97c5a1789545b73a9536a4b9d4fa934976afb16c`; deployment-scope Release tests and Linux PTY qualification on 2026-11-04, recorded below.
+
+The discovery dialog displays the selected entry's shared output reach on a
+separate, non-focusable line. It clears the line when no match is selected and
+does not change Up/Down selection or Enter activation.
 
 The client uses official Terminal.Gui with an exact central package pin and
 generated locks. Its published package retains reviewed embedded-asset notices;

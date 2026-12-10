@@ -23,26 +23,26 @@ public sealed class BoundedFileInput : IDisposable
         get
         {
             ObjectDisposedException.ThrowIf(_storage is null, this);
-            return _storage.AsMemory(0, _length);
+            return _storage.AsMemory(start: 0, length: _length);
         }
     }
 
     public static Task<BoundedFileInput> ReadAsync(string path, int maximumBytes,
         CancellationToken cancellationToken = default) =>
-        ReadAsync(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-            4096, FileOptions.Asynchronous | FileOptions.SequentialScan), maximumBytes, cancellationToken);
+        ReadAsync(() => new ValueTask<Stream>(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            4096, FileOptions.Asynchronous | FileOptions.SequentialScan)), maximumBytes, cancellationToken);
 
     /// <summary>
     /// Runs open, stat and read off the calling owner. Cancellation waits for physical I/O and
     /// stream disposal before clearing rejected storage; the returned task must remain observed.
     /// The opener selects native authority, not admission policy. Length changes reject.
     /// </summary>
-    public static Task<BoundedFileInput> ReadAsync(Func<Stream> openRead, int maximumBytes,
+    public static Task<BoundedFileInput> ReadAsync(Func<ValueTask<Stream>> openRead, int maximumBytes,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(openRead);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBytes);
-        ArgumentOutOfRangeException.ThrowIfEqual(maximumBytes, int.MaxValue);
+        ArgumentOutOfRangeException.ThrowIfEqual(value: maximumBytes, other: int.MaxValue);
         return Task.Run(async () =>
         {
             byte[] storage = [];
@@ -50,7 +50,8 @@ public sealed class BoundedFileInput : IDisposable
             {
                 int length;
                 cancellationToken.ThrowIfCancellationRequested();
-                await using (Stream stream = openRead())
+                Stream stream = await openRead().ConfigureAwait(continueOnCapturedContext: false);
+                await using (stream.ConfigureAwait(continueOnCapturedContext: false))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     long expected = stream.Length;
@@ -61,7 +62,7 @@ public sealed class BoundedFileInput : IDisposable
                     int count = 0;
                     while (count < storage.Length)
                     {
-                        int read = await stream.ReadAsync(storage.AsMemory(count), cancellationToken).ConfigureAwait(false);
+                        int read = await stream.ReadAsync(storage.AsMemory(count), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                         cancellationToken.ThrowIfCancellationRequested();
                         if (read == 0) break;
                         count += read;
@@ -73,6 +74,7 @@ public sealed class BoundedFileInput : IDisposable
             }
             catch
             {
+                // Containment reason: Wipe the partial input buffer on any failed read before propagating the original failure.
                 CryptographicOperations.ZeroMemory(storage);
                 throw;
             }

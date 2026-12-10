@@ -8,5 +8,5 @@ public sealed class VariantChoice : ObservableObject
     internal VariantChoice(int index) => Index = index;
     public int Index { get; }
     public string Title => _title;
-    internal void UpdateTitle(string title) => SetProperty(ref _title, title, nameof(Title));
+    internal void UpdateTitle(string title) => SetProperty(ref _title, newValue: title, propertyName: nameof(Title));
 }

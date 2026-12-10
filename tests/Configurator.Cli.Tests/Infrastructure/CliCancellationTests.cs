@@ -285,8 +285,8 @@ public sealed class CliCancellationTests
             {
                 "prepare" or "before-commit" => null,
                 "operational-failure" => ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure),
-                "unverified-commit" => ProtectedArtifactCommitResult.Installed(false),
-                _ => ProtectedArtifactCommitResult.Installed(true)
+                "unverified-commit" => ProtectedArtifactCommitResult.InstalledUnverified(),
+                _ => ProtectedArtifactCommitResult.InstalledVerified()
             };
             return new([new(result)], CleanupFailed: boundary == "cleanup", Cancelled: true);
         }
@@ -295,13 +295,18 @@ public sealed class CliCancellationTests
             string directory, int maximumBytes, Action<string, CliPublicationOutcome> outcomeObserver,
             CancellationToken cancellationToken)
         {
-            outcomeObserver(artifacts[0].ArtifactId, new(ProtectedArtifactCommitResult.Installed(
-                boundary != "observed-verification-failure",
-                cleanupFailed: boundary is "observed-cleanup-failure" or "observed-cleanup-return")));
+            ProtectedArtifactCommitResult observed = boundary switch
+            {
+                "observed-verification-failure" => ProtectedArtifactCommitResult.InstalledUnverified(),
+                "observed-cleanup-failure" or "observed-cleanup-return" =>
+                    ProtectedArtifactCommitResult.InstalledVerified().WithCleanupFailure(),
+                _ => ProtectedArtifactCommitResult.InstalledVerified()
+            };
+            outcomeObserver(artifacts[0].ArtifactId, new(observed));
             await AwaitCancellationAsync(cancellationToken);
             if (boundary is "observed-cleanup-failure" or "observed-verification-failure")
                 cancellationToken.ThrowIfCancellationRequested();
-            return new([new(ProtectedArtifactCommitResult.Installed(true)), new(null)], Cancelled: true);
+            return new([new(ProtectedArtifactCommitResult.InstalledVerified()), new(null)], Cancelled: true);
         }
 
         private async Task AwaitCancellationAsync(CancellationToken cancellationToken)

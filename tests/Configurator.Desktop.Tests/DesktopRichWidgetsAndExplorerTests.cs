@@ -130,7 +130,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             }
             """);
 
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             var clipboard = new RecordingClipboard();
             var messenger = new WeakReferenceMessenger();
@@ -140,7 +140,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
             var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
             using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-            shell.Loader.LoadDefinition(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes);
 
             var routes = (ListFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "routes");
             routes.SupplyCommand.Execute(null);
@@ -328,7 +328,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
     public async Task ExplorerConfigureRequiresDiscardConsentBeforeReplacingPreparedWorkspace()
     {
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
-        await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.Definition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["owner", "name"], "synthetic-explorer-private-edit");
         await shell.Publisher.PrepareSelectionAsync();

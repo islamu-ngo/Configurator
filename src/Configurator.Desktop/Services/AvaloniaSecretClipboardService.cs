@@ -12,6 +12,10 @@ public sealed class AvaloniaSecretClipboardService(Func<IClipboard?> clipboard) 
             await target.SetTextAsync(value);
             return true;
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            // Containment reason: Return a failed copy to the command rather than surface clipboard-provider details during a secret copy.
+            return false;
+        }
     }
 }

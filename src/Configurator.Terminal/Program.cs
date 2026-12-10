@@ -1,3 +1,3 @@
 using Configurator.Terminal;
 
-return TerminalProgram.Run(args);
+return await TerminalProgram.RunAsync(args).ConfigureAwait(continueOnCapturedContext: false);

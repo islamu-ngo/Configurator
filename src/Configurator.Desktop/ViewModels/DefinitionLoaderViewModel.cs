@@ -208,7 +208,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
             if (!path.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
                 return Fail("env-schema-format", _generation, DesktopStatusGuidance.DefinitionInvalid);
 
-            using var source = await BoundedFileInput.ReadAsync(() => _openRead(path),
+            using var source = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path)),
                 CompositionLimits.DefaultAggregateSourceBytes, operation.Token);
             if (!operation.IsCurrent) return false;
             var chosen = dialect == "compose" ? EnvironmentDestinationDialect.Compose : EnvironmentDestinationDialect.DockerRun;
@@ -239,6 +239,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             ArgumentException or NotSupportedException or InvalidOperationException)
         {
+            // Containment reason: Turn workspace open or selection failures into a value-free status only for the current load operation.
             return operation.IsCurrent && Fail("env-schema-unreadable", _generation, DesktopStatusGuidance.DefinitionInvalid);
         }
         finally
@@ -248,12 +249,14 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         }
     }
 
-    public bool LoadDefinition(ReadOnlyMemory<byte> source, bool yaml = false)
+    /// <summary>Admits supplied bytes without prompting to discard workspace changes.</summary>
+    public async Task<bool> LoadDefinitionBytesNonInteractiveAsync(ReadOnlyMemory<byte> source, bool yaml = false,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger);
+        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         return operation is not null &&
-            ParseAndAdmitAsync(source, yaml, operation, interactive: false).GetAwaiter().GetResult();
+            await ParseAndAdmitAsync(source, yaml, operation, interactive: false);
     }
 
     public async Task<bool> LoadDefinitionBytesAsync(ReadOnlyMemory<byte> source, bool yaml = false,
@@ -412,13 +415,13 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
                 _messenger.Send(new StatusChangedMessage("definition-invalid:source-format-invalid", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
                 return false;
             }
-            using BoundedFileInput source = await BoundedFileInput.ReadAsync(() => _openRead(path),
+            using BoundedFileInput source = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path)),
                 ProtectedArtifactWriter.MaximumBytes, operation.Token);
             if (!operation.IsCurrent) return false;
             bool accepted = await ParseAndAdmitAsync(source.Bytes, extension is ".yaml" or ".yml", operation);
-            if (accepted && string.Equals(DefinitionPath, path, StringComparison.Ordinal))
+            if (accepted && string.Equals(a: DefinitionPath, b: path, StringComparison.Ordinal))
             {
-                SetManualPathPending(false);
+                SetManualPathPending(value: false);
             }
             return accepted;
         }
@@ -434,6 +437,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // Containment reason: Reject the unreadable definition without exposing its path or notifying a superseded load.
             if (operation.IsCurrent)
                 _messenger.Send(new StatusChangedMessage("definition-unreadable", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
             return false;
@@ -478,6 +482,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         catch (Exception exception) when (exception is NotSupportedException or IOException or
             UnauthorizedAccessException or InvalidOperationException)
         {
+            // Containment reason: Convert supported picker failures to selection-unavailable rather than surfacing native dialog details.
             _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
             return false;
         }
@@ -539,7 +544,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         {
             candidate = new DefinitionFormModel(definition.Preparation);
             Task<bool>? result = null;
-            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, definition, candidate, operation.ExpectedForm,
+            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, definition, Candidate: candidate, ExpectedForm: operation.ExpectedForm,
                 operation.ExpectedRevision, interactive, value => result = value));
             if (result is null || !await result) return false;
             candidate = null;

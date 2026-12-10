@@ -10,7 +10,7 @@ public sealed class ImportFindingViewModel(DefinitionImportFinding finding, stri
 {
     private readonly DesktopStrings _strings = new(locale);
     public string Summary => _strings.Format("ImportFindingFormat",
-        PresentationStrings.ImportFinding(finding.Kind, locale), PresentationStrings.Diagnostic(finding.Code, locale));
+        PresentationStrings.ImportFinding(finding.Kind, locale), PresentationStrings.Diagnostic(code: finding.Code, locale: locale));
     public bool CanExplain => finding.Schema is not null;
     public bool IsBlocking => finding.Kind is DefinitionImportFindingKind.MissingRequired or
         DefinitionImportFindingKind.InvalidSuppliedValue or DefinitionImportFindingKind.UnrecognizedInput or

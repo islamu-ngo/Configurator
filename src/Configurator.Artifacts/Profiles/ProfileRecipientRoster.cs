@@ -38,7 +38,7 @@ public static class ProfileRecipientRoster
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(revision);
         if (revision.Kind != ProfileFileKind.Encrypted) return [];
-        byte[] buffer = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(false);
+        byte[] buffer = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -47,8 +47,8 @@ public static class ProfileRecipientRoster
             int portableCount = routes.Count(route => route is null);
             int portable = 0, device = 0;
             return Array.AsReadOnly(routes.Select((route, slot) => route is null
-                ? new ProfileRecipientChoice(revision, digest, slot, ProfileRecipientMethod.PortablePassphrase, ++portable, portableCount)
-                : new ProfileRecipientChoice(revision, digest, slot, ProfileRecipientMethod.DeviceKey, ++device, routes.Length - portableCount)).ToArray());
+                ? new ProfileRecipientChoice(revision, digest, slot, ProfileRecipientMethod.PortablePassphrase, ordinal: ++portable, methodCount: portableCount)
+                : new ProfileRecipientChoice(revision, digest, slot, ProfileRecipientMethod.DeviceKey, ordinal: ++device, methodCount: routes.Length - portableCount)).ToArray());
         }
         finally { CryptographicOperations.ZeroMemory(buffer); }
     }
@@ -77,7 +77,7 @@ public static class ProfileRecipientRoster
         {
             JsonElement header = (general ? recipients[slot] : root).GetProperty("header");
             if (!header.TryGetProperty("kid", out JsonElement label)) continue;
-            if (!Guid.TryParseExact(label.GetString(), "N", out Guid key) || key == Guid.Empty || !keys.Add(key))
+            if (!Guid.TryParseExact(input: label.GetString(), format: "N", out Guid key) || key == Guid.Empty || !keys.Add(key))
                 throw new ProfileException(ProfileFailureCode.InvalidContainer);
             routes[slot] = key;
         }

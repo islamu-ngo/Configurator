@@ -26,7 +26,7 @@ internal sealed partial class WindowsCredentialKeyringProvider(
     {
         if (!api.IsSupported) return new(OsKeyringStatus.UnsupportedPlatform);
         // Never pass cancellation to Task.Run: cancellation cannot abandon physical work.
-        return await Task.Run(() => Execute(id, purpose, value, creating, cancellationToken)).ConfigureAwait(false);
+        return await Task.Run(() => Execute(id, purpose, value, creating, cancellationToken)).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private unsafe OsKeyringNativeResult Execute(Guid id, OsKeyringPurpose purpose,
@@ -50,7 +50,7 @@ internal sealed partial class WindowsCredentialKeyringProvider(
                     if (credential.Type != 1 || credential.CredentialBlobSize != 44 || credential.CredentialBlob == 0)
                         return new(OsKeyringStatus.InvalidValue);
                     byte[] owned = new byte[44];
-                    Marshal.Copy(credential.CredentialBlob, owned, 0, owned.Length);
+                    Marshal.Copy(credential.CredentialBlob, owned, startIndex: 0, length: owned.Length);
                     return new(OsKeyringStatus.Success, owned);
                 }
                 finally
@@ -65,8 +65,10 @@ internal sealed partial class WindowsCredentialKeyringProvider(
             {
                 Credential credential = new()
                 {
-                    Type = 1, TargetName = targetUtf16,
-                    CredentialBlobSize = (uint)value.Length, CredentialBlob = (nint)pinned.Pointer,
+                    Type = 1,
+                    TargetName = targetUtf16,
+                    CredentialBlobSize = (uint)value.Length,
+                    CredentialBlob = (nint)pinned.Pointer,
                     // LOCAL_MACHINE persists for this user on this computer, not all users.
                     Persist = 2
                 };
@@ -79,10 +81,12 @@ internal sealed partial class WindowsCredentialKeyringProvider(
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
+            // Containment reason: Return Unavailable rather than exposing loader errors from the Windows credential API.
             return new(OsKeyringStatus.Unavailable);
         }
         catch (Exception exception) when (exception is ExternalException or IOException or UnauthorizedAccessException)
         {
+            // Containment reason: Keep creation uncertain if a provider failure occurs after the credential write has started.
             return new(writeStarted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
                 creation: writeStarted ? OsKeyringCreation.Uncertain : OsKeyringCreation.NotAttempted);
         }
@@ -134,7 +138,7 @@ internal sealed partial class WindowsCredentialKeyringProvider(
             credential = 0;
             error = 0;
             if (!OperatingSystem.IsWindows()) return false;
-            int success = Native.CredRead(target, 1, 0, out credential);
+            int success = Native.CredRead(target, @type: 1, flags: 0, out credential);
             error = Marshal.GetLastPInvokeError();
             return success != 0;
         }

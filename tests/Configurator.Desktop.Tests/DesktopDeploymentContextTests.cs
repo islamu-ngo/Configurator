@@ -11,7 +11,7 @@ public sealed class DesktopDeploymentContextTests
     public async Task ForgedDestinationCannotImportOrPrepareAnExcludedRecipient()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
         shell.Publisher.SelectArtifact("worker", true);
         await Assert.That(shell.Publisher.SelectedArtifactIds.Contains("worker")).IsFalse();
@@ -30,9 +30,9 @@ public sealed class DesktopDeploymentContextTests
         {
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true);
-        shell.Loader.LoadDefinition(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
         shell.Publisher.ArtifactId = "worker";
         shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "workerSecret").Text = "synthetic-worker-only";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
@@ -55,7 +55,7 @@ public sealed class DesktopDeploymentContextTests
     public async Task ForgedPairDoesNotChangeAcceptedAnswersOrRevision()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
         long revision = shell.Workspace.Form!.InputRevision;
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "all");
         await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(revision);
@@ -71,7 +71,7 @@ public sealed class DesktopDeploymentContextTests
     public async Task ScopeChangeRejectsLateImportWithoutRestoringAnOldRecipient()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
         shell.Publisher.ArtifactId = "worker";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -88,7 +88,7 @@ public sealed class DesktopDeploymentContextTests
     public async Task NarrowingRecipientRetiresPreparationAndRemovesIneligibleDestinations()
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(Definition().CanonicalBytes)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes)).IsTrue();
         shell.Publisher.ArtifactId = "worker";
         shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "workerSecret").Text = "synthetic-worker-only";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);

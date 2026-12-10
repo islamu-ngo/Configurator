@@ -21,8 +21,8 @@ internal sealed class TerminalProfileDialog : Dialog
     private readonly Func<string, IProfileVaultStore> _stores;
     private readonly IOsKeyringProvider _keyring;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly TerminalSecretBuffer _passphrase = new(ProfileContainerPolicy.MaximumPassphraseUtf8Bytes, false);
-    private readonly TerminalSecretBuffer _confirmation = new(ProfileContainerPolicy.MaximumPassphraseUtf8Bytes, false);
+    private readonly TerminalSecretBuffer _passphrase = new(ProfileContainerPolicy.MaximumPassphraseUtf8Bytes, urlSafeOnly: false);
+    private readonly TerminalSecretBuffer _confirmation = new(ProfileContainerPolicy.MaximumPassphraseUtf8Bytes, urlSafeOnly: false);
     private readonly Label _status;
     private readonly Button _close;
     private readonly List<View> _inputs = [];
@@ -85,10 +85,10 @@ internal sealed class TerminalProfileDialog : Dialog
             ("ProfileList", (Func<CancellationToken, Task<string>>)ListAsync),
             ("ProfileOpen", OpenAsync),
             ("ProfileCompare", CompareAsync),
-            ("ProfileSaveBlind", token => SaveAsync(ProfileProtectionMode.ImportUpgradeOnly, false, token)),
-            ("ProfileSaveInspectable", token => SaveAsync(ProfileProtectionMode.InspectableEncrypted, false, token)),
+            ("ProfileSaveBlind", token => SaveAsync(ProfileProtectionMode.ImportUpgradeOnly, upgrade: false, token)),
+            ("ProfileSaveInspectable", token => SaveAsync(ProfileProtectionMode.InspectableEncrypted, upgrade: false, token)),
             ("ProfileSaveComparison", SaveComparisonAsync),
-            ("ProfileUpgrade", token => SaveAsync(ProfileProtectionMode.ImportUpgradeOnly, true, token)),
+            ("ProfileUpgrade", token => SaveAsync(ProfileProtectionMode.ImportUpgradeOnly, upgrade: true, token)),
             ("ProfileCheckRecovery", CheckRecoveryAsync)
         })
         {
@@ -167,13 +167,16 @@ internal sealed class TerminalProfileDialog : Dialog
     internal ProtectedArtifactCommitResult? LastTargetReceipt { get; private set; }
     internal bool TargetOutputRequested { get; private set; }
 
-    private string TextFor(string key) => TerminalStrings.Get(key, _form.Locale);
+    private string TextFor(string key) => TerminalStrings.Get(key: key, locale: _form.Locale);
     private Label AddLabel(string key, Pos row, bool fullWidth = false)
     {
         var label = new Label
         {
-            X = 0, Y = row, Width = fullWidth ? Dim.Fill() : 32,
-            Height = fullWidth ? Dim.Auto(DimAutoStyle.Text) : 1, Text = TextFor(key)
+            X = 0,
+            Y = row,
+            Width = fullWidth ? Dim.Fill() : 32,
+            Height = fullWidth ? Dim.Auto(DimAutoStyle.Text) : 1,
+            Text = TextFor(key)
         };
         _labels.Add(label);
         Body.Add(label);
@@ -198,7 +201,7 @@ internal sealed class TerminalProfileDialog : Dialog
     private async Task ExecuteAsync(Func<CancellationToken, Task<string>> command)
     {
         string result;
-        try { result = await command(_lifetime.Token).ConfigureAwait(false); }
+        try { result = await command(_lifetime.Token).ConfigureAwait(continueOnCapturedContext: false); }
         catch (ProfileException exception) { result = exception.Code.ToString(); }
         catch (ProfileRecoveryException exception) { result = exception.Failure.ToString(); }
         catch (ProfileVaultStoreException exception) { result = exception.Status.ToString(); }
@@ -206,7 +209,10 @@ internal sealed class TerminalProfileDialog : Dialog
         catch (OperationCanceledException) { result = "Cancelled"; }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException or
             IOException or UnauthorizedAccessException)
-        { result = "InvalidRequest"; }
+        {
+            // Containment reason: Report dialog request and file-access failures without exposing a passphrase or path.
+            result = "InvalidRequest";
+        }
         finally { _passphrase.Clear(); _confirmation.Clear(); }
         if (_closed) return;
         _dispatch(() =>
@@ -228,7 +234,7 @@ internal sealed class TerminalProfileDialog : Dialog
 
     private async Task<string> ListAsync(CancellationToken token)
     {
-        _revisions = await Store().ListAsync(token).ConfigureAwait(false);
+        _revisions = await Store().ListAsync(token).ConfigureAwait(continueOnCapturedContext: false);
         return string.Join(" | ", _revisions.Select((revision, index) =>
             $"{index}: {revision.ProfileId:N}/{revision.SnapshotId:N} {revision.Kind}"));
     }
@@ -244,8 +250,8 @@ internal sealed class TerminalProfileDialog : Dialog
         {
             using var codec = new NativeProfileContainerCodec();
             bool opened = await _profiles.OpenAsync(async cancellation => device
-                ? await codec.OpenNativeAsync(store, revision, recipient, _keyring, cancellation).ConfigureAwait(false)
-                : await codec.OpenStoredAsync(store, revision, recipient, material, cancellation).ConfigureAwait(false), token).ConfigureAwait(false);
+                ? await codec.OpenNativeAsync(store, revision, recipient, _keyring, cancellation).ConfigureAwait(continueOnCapturedContext: false)
+                : await codec.OpenStoredAsync(store, revision, recipient, material, cancellation).ConfigureAwait(continueOnCapturedContext: false), token).ConfigureAwait(continueOnCapturedContext: false);
             return opened ? "Unlocked" : "Stale";
         }
         finally { CryptographicOperations.ZeroMemory(material); }
@@ -259,7 +265,7 @@ internal sealed class TerminalProfileDialog : Dialog
             current.SnapshotId == revision.SnapshotId) return PlanSummary(current.Upgrade);
         if (revision.Kind == ProfileFileKind.Comparison)
         {
-            byte[] bytes = await store.ReadAsync(revision, token).ConfigureAwait(false);
+            byte[] bytes = await store.ReadAsync(revision, token).ConfigureAwait(continueOnCapturedContext: false);
             try
             {
                 ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(CompareBaselineCodec.ParseJson(bytes), _profiles.Target);
@@ -267,7 +273,7 @@ internal sealed class TerminalProfileDialog : Dialog
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
-        string result = await OpenAsync(token).ConfigureAwait(false);
+        string result = await OpenAsync(token).ConfigureAwait(continueOnCapturedContext: false);
         return result == "Unlocked" && _form.Profile is { } profile
             ? PlanSummary(profile.Upgrade) : result;
     }
@@ -287,7 +293,7 @@ internal sealed class TerminalProfileDialog : Dialog
         byte[] confirmation = _confirmation.Count == 0 ? [] : _confirmation.CopyUtf8Bytes();
         try
         {
-            if (!CryptographicOperations.FixedTimeEquals(material, confirmation))
+            if (!CryptographicOperations.FixedTimeEquals(left: material, right: confirmation))
                 return "PassphraseConfirmationMismatch";
             if (material.Length != 0) ProfileContainerPolicy.ValidatePassphrase(material, creating: true);
             if (material.Length == 0 && (!_device || !_acknowledged))
@@ -295,21 +301,21 @@ internal sealed class TerminalProfileDialog : Dialog
             // Inspectable saves never downgrade an existing blind owner through ordinary answers.
             if (!upgrade && _form.Profile is not null) return "UseUpgradeSnapshot";
             using OsKeyringResult? device = _device
-                ? await _keyring.CreateAsync(OsKeyringPurpose.NativeRecipient, token).ConfigureAwait(false) : null;
+                ? await _keyring.CreateAsync(OsKeyringPurpose.NativeRecipient, token).ConfigureAwait(continueOnCapturedContext: false) : null;
             if (device is not null && (device.Status != OsKeyringStatus.Success || device.Lease is null))
                 return device.Status.ToString();
             using var codec = new NativeProfileContainerCodec(device?.Lease);
             ReadOnlyMemory<byte>[] recipients = material.Length == 0 ? [] : [material];
             using ProfileSealedSnapshot? sealedProfile = upgrade
                 ? await _form.SealProfileAsync(codec, snapshotId, recipients,
-                    _acknowledged ? profileId : null, token).ConfigureAwait(false)
-                : await SealNewAsync(codec, mode, profileId, snapshotId, recipients, token).ConfigureAwait(false);
+                    _acknowledged ? profileId : null, token).ConfigureAwait(continueOnCapturedContext: false)
+                : await SealNewAsync(codec, mode, profileId: profileId, snapshotId: snapshotId, recipients, token).ConfigureAwait(continueOnCapturedContext: false);
             if (sealedProfile is null || _form.InputRevision != revision) return "Stale";
             byte[] bytes = sealedProfile.CopyContainer();
             try
             {
-                ProtectedArtifactBundleResult saved = await store.SaveAsync(profileId, snapshotId,
-                    ProfileFileKind.Encrypted, bytes, token).ConfigureAwait(false);
+                ProtectedArtifactBundleResult saved = await store.SaveAsync(profileId: profileId, snapshotId: snapshotId,
+                    ProfileFileKind.Encrypted, bytes, token).ConfigureAwait(continueOnCapturedContext: false);
                 bool installed = saved.Outcomes.Any(outcome => outcome.Result?.InstallationEstablished == true);
                 if (installed)
                     RecoveryReference = sealedProfile.Reference;
@@ -327,12 +333,12 @@ internal sealed class TerminalProfileDialog : Dialog
         IReadOnlyList<ReadOnlyMemory<byte>> recipients, CancellationToken token)
     {
         byte[] payload = ProfilePayloadCodec.Serialize(_profiles.Target, _form.Snapshot(), mode,
-            profileId, snapshotId, "local", "local");
+            profileId: profileId, snapshotId: snapshotId, definitionSource: "local", environmentContext: "local");
         try
         {
             using UnlockedProfile profile = ProfilePayloadCodec.Admit(payload);
             return await ProfileRecipientLifecycle.SealAsync(profile, codec, recipients,
-                _acknowledged ? profileId : null, token).ConfigureAwait(false);
+                _acknowledged ? profileId : null, token).ConfigureAwait(continueOnCapturedContext: false);
         }
         finally { CryptographicOperations.ZeroMemory(payload); }
     }
@@ -342,8 +348,8 @@ internal sealed class TerminalProfileDialog : Dialog
         if (_form.Profile is not null) return "UseUpgradeSnapshot";
         Guid profileId = Guid.NewGuid(), snapshotId = Guid.NewGuid();
         byte[] bytes = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(_profiles.Target,
-            _form.Snapshot(), profileId, snapshotId, "local"));
-        try { return Receipt(await Store().SaveAsync(profileId, snapshotId, ProfileFileKind.Comparison, bytes, token).ConfigureAwait(false)); }
+            _form.Snapshot(), profileId: profileId, snapshotId: snapshotId, "local"));
+        try { return Receipt(await Store().SaveAsync(profileId: profileId, snapshotId: snapshotId, ProfileFileKind.Comparison, bytes, token).ConfigureAwait(continueOnCapturedContext: false)); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
@@ -352,13 +358,13 @@ internal sealed class TerminalProfileDialog : Dialog
         ProfileRevisionDescriptor revision = Selected();
         ProfileRecoveryReference reference = RecoveryReference is { } saved &&
             saved.ProfileId == revision.ProfileId && saved.SnapshotId == revision.SnapshotId ? saved
-            : new(revision.ProfileId, revision.SnapshotId, ArtifactDigest.Parse(TrustedDigest.Text),
-                string.IsNullOrWhiteSpace(DeviceId.Text) ? null : Guid.Parse(DeviceId.Text), true);
+            : new(profileId: revision.ProfileId, snapshotId: revision.SnapshotId, ArtifactDigest.Parse(TrustedDigest.Text),
+                string.IsNullOrWhiteSpace(DeviceId.Text) ? null : Guid.Parse(DeviceId.Text), portableRecoveryConfigured: true);
         byte[] material = _passphrase.Count == 0 ? [] : _passphrase.CopyUtf8Bytes();
         try
         {
             ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifyAsync(Store(), revision,
-                reference, Index(Recipient), material, token).ConfigureAwait(false);
+                reference, Index(Recipient), material, token).ConfigureAwait(continueOnCapturedContext: false);
             return $"{result.State}; {result.Failure}";
         }
         finally { CryptographicOperations.ZeroMemory(material); }
@@ -369,7 +375,7 @@ internal sealed class TerminalProfileDialog : Dialog
         string artifact = ArtifactId.Text;
         string path = TargetPath.Text;
         if (!Path.IsPathFullyQualified(path)) return "InvalidRequest";
-        IReadOnlyList<string> diagnostics = await _form.PrepareProfileOutputAsync(artifact, token).ConfigureAwait(false);
+        IReadOnlyList<string> diagnostics = await _form.PrepareProfileOutputAsync(artifact, token).ConfigureAwait(continueOnCapturedContext: false);
         if (diagnostics.Count != 0) return string.Join(", ", diagnostics);
         ProtectedArtifactPreparation? preparation = null;
         ProtectedArtifactCommitResult? receipt = null;
@@ -378,14 +384,15 @@ internal sealed class TerminalProfileDialog : Dialog
             bool current = await _form.WriteProfileOutputToNativeSaveAsync(async (bytes, cancellation) =>
             {
                 preparation = await new ProtectedArtifactWriter().PrepareAsync(ArtifactKind.Configuration,
-                    path, bytes, cancellation).ConfigureAwait(false);
-                receipt = await preparation.CommitAsync(cancellation).ConfigureAwait(false);
+                    path, bytes, cancellation).ConfigureAwait(continueOnCapturedContext: false);
+                receipt = await preparation.CommitAsync(cancellation).ConfigureAwait(continueOnCapturedContext: false);
                 LastTargetReceipt = receipt;
-            }, token).ConfigureAwait(false);
+            }, token).ConfigureAwait(continueOnCapturedContext: false);
             return $"{receipt}; Current={current}";
         }
         catch (Exception) when (preparation?.EstablishedResult is not null)
         {
+            // Containment reason: Keep the established target receipt even if the write subsequently throws.
             LastTargetReceipt = preparation.EstablishedResult;
             return $"{preparation.EstablishedResult}; CleanupFailed={preparation.CleanupFailed}";
         }

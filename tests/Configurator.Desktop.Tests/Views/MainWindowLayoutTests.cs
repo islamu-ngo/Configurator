@@ -26,7 +26,7 @@ public sealed class MainWindowLayoutTests
     [Arguments("ar")]
     public async Task WideContextSelectorsFitAtDoubleTextSize(string locale)
     {
-        var clipped = await DesktopHeadless.Session.Dispatch(() =>
+        var clipped = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
@@ -34,7 +34,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
                     throw new InvalidOperationException("The context layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -58,7 +58,7 @@ public sealed class MainWindowLayoutTests
     [Arguments("ar")]
     public async Task CompactContextSelectorsFitAtRestAndRemainReachableByTab(string locale)
     {
-        var clipped = await DesktopHeadless.Session.Dispatch(() =>
+        var clipped = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
@@ -66,7 +66,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
                     throw new InvalidOperationException("The compact context layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -104,14 +104,14 @@ public sealed class MainWindowLayoutTests
     [NotInParallel]
     public async Task ConfigureHasOnePrimaryReviewActionAndReviewDoesNotRepeatIt()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell, Width = 960, Height = 800 };
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
                     throw new InvalidOperationException("The review action fixture did not load.");
                 var actions = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
                 string[] VisiblePrimaryActions()
@@ -141,7 +141,7 @@ public sealed class MainWindowLayoutTests
     public async Task EnlargedConfigureKeepsItsToolbarAndPrimaryActionsUnclipped(
         string locale, int width, int height, double textScale)
     {
-        var clipped = await DesktopHeadless.Session.Dispatch(() =>
+        var clipped = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = width, Height = height };
@@ -151,7 +151,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
                     throw new InvalidOperationException("The layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -195,7 +195,7 @@ public sealed class MainWindowLayoutTests
     public async Task FooterShowsLiveDirtyAndProtectedSaveStateAcrossWidths(
         string locale, int width, int height, double textScale, bool saveAvailable)
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: saveAvailable);
             using var window = new MainWindow { DataContext = shell, Width = width, Height = height };
@@ -205,7 +205,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
                     throw new InvalidOperationException("The footer fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 var footer = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
@@ -249,7 +249,7 @@ public sealed class MainWindowLayoutTests
     [Arguments("ar")]
     public async Task CompactConfigureStatusDetailsAreReachableAndScrollableByKeyboard(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
@@ -259,7 +259,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
                     throw new InvalidOperationException("The status layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -301,14 +301,14 @@ public sealed class MainWindowLayoutTests
     [NotInParallel]
     public async Task OpenDoesNotOfferConfigurationActionsWhileRetainingItsWorkspace()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 840, Height = 600 };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
                 Dispatcher.UIThread.RunJobs();
                 var active = shell.Workspace.Form;
                 var configureCanValidate = window.GetVisualDescendants().OfType<Button>()
@@ -334,7 +334,7 @@ public sealed class MainWindowLayoutTests
     [NotInParallel]
     public async Task StageRailKeepsOneWorkspaceAndSynchronizesWhenSectionsAreAvailable()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
@@ -349,7 +349,7 @@ public sealed class MainWindowLayoutTests
                 var configure = (Control)rail.Items[1]!;
                 var review = (Control)rail.Items[2]!;
                 bool available = rail.IsEffectivelyVisible && !configure.IsEffectivelyVisible && !review.IsEffectivelyVisible;
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
                 Dispatcher.UIThread.RunJobs();
                 var workspace = shell.Workspace.Form;
                 bool synchronized = configure.IsEffectivelyVisible && review.IsEffectivelyVisible &&
@@ -374,14 +374,14 @@ public sealed class MainWindowLayoutTests
     public async Task HeaderAndSectionRailStayFixedWhileBodyScrollsAndRailScrollsIndependently()
     {
         Definition definition = await LoadBundledEventDefinitionAsync();
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1200, Height = 560 };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(definition.CanonicalBytes.ToArray());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes.ToArray());
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -474,14 +474,14 @@ public sealed class MainWindowLayoutTests
     public async Task SectionRailCollapsesOutsideConfigureAndBelowWidthBreakpoint()
     {
         Definition definition = await LoadBundledEventDefinitionAsync();
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1200, Height = 700 };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(definition.CanonicalBytes.ToArray());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes.ToArray());
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

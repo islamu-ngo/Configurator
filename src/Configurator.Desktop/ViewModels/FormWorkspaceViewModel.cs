@@ -87,9 +87,9 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             if (Form is not { } form) return [];
             long revision = form.InputRevision;
             return form.OutputWorkflow.ProposedNextActions.Select(action =>
-                new DesktopNextActionViewModel(action.Title, action.Description, new RelayCommand(() =>
+                new DesktopNextActionViewModel(Title: action.Title, Description: action.Description, new RelayCommand(() =>
                 {
-                    if (ReferenceEquals(Form, form) && form.InputRevision == revision &&
+                    if (ReferenceEquals(objA: Form, objB: form) && form.InputRevision == revision &&
                         form.OutputWorkflow.ProposedNextActions.Any(current => current.TargetOption == action.TargetOption))
                         ReviewOutputTask(action.TargetOption);
                 }))).ToArray();
@@ -103,7 +103,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     public IReadOnlyList<DesktopTransferCandidateViewModel> TransferCandidates => _transferCandidates;
     public string TransferStatus => _transferStatus;
     public string TransferApplyLabel => PresentationStrings.Get(
-        _transferReview?.TargetOption is null ? "TransferApply" : "TransferApplyAndSwitch", Form?.Locale ?? "en");
+        key: _transferReview?.TargetOption is null ? "TransferApply" : "TransferApplyAndSwitch", locale: Form?.Locale ?? "en");
     public bool CanSwitchWithoutCopy => _transferReview?.TargetOption is not null;
     public IRelayCommand ApplyTransferCommand { get; private set; }
     public IRelayCommand SwitchWithoutCopyCommand { get; private set; }
@@ -133,16 +133,16 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             () => !IsBusy && review.TargetOption is not null && OwnsTransfer(review));
         CancelTransferCommand = new RelayCommand(() => CancelTransfer(review), () => OwnsTransfer(review));
         _transferCandidates = review.Candidates.Select(candidate =>
-            new DesktopTransferCandidateViewModel(candidate, () =>
+            new DesktopTransferCandidateViewModel(candidate, preview: () =>
                 _transferReview == review && Form is { } form
-                    ? candidate.RequiresMasking ? PresentationStrings.Get("TransferMasked", form.Locale)
+                    ? candidate.RequiresMasking ? PresentationStrings.Get(key: "TransferMasked", locale: form.Locale)
                         : form.ReadTransferPreview(review, candidate.Id)?.ToString()
-                            ?? PresentationStrings.Get("TransferUnavailable", form.Locale)
+                            ?? PresentationStrings.Get(key: "TransferUnavailable", locale: form.Locale)
                     : string.Empty,
-                () => _transferReview == review && Form is { } form
+                title: () => _transferReview == review && Form is { } form
                     ? ((candidate.Source is { } source ? form.GetEditorPresentation(source)?.DisplayLabel : null) ?? candidate.SourceTitle) + " → " +
                         (form.GetEditorPresentation(candidate.Target)?.DisplayLabel ?? candidate.TargetTitle) +
-                        (candidate.DestinationProvided ? " — " + PresentationStrings.Get("TransferOverwrite", form.Locale) : string.Empty)
+                        (candidate.DestinationProvided ? " — " + PresentationStrings.Get(key: "TransferOverwrite", locale: form.Locale) : string.Empty)
                     : string.Empty))
             .ToArray();
         NotifyTransfer();
@@ -154,7 +154,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     }
 
     private bool OwnsTransfer(DefinitionTransitionTransferPlan? review) =>
-        !_disposed && Form is not null && review is not null && ReferenceEquals(review, _transferReview);
+        !_disposed && Form is not null && review is not null && ReferenceEquals(objA: review, objB: _transferReview);
 
     private void ApplyTransfer(DefinitionTransitionTransferPlan? review, bool withoutCopy = false)
     {
@@ -163,8 +163,8 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         _transferReview = null;
         _transferCandidates = [];
         DefinitionTransferResult result = owner.ApplyTransfer(review, selected);
-        if (_disposed || !ReferenceEquals(owner, Form) || _transferReview is not null) return;
-        _transferStatus = result.Succeeded ? string.Empty : PresentationStrings.Get("TransferStale", owner.Locale);
+        if (_disposed || !ReferenceEquals(objA: owner, objB: Form) || _transferReview is not null) return;
+        _transferStatus = result.Succeeded ? string.Empty : PresentationStrings.Get(key: "TransferStale", locale: owner.Locale);
         NotifyTransfer();
         if (result.Succeeded && owner.InputRevision == result.InputRevision) FirstVisible?.RequestFocus();
     }
@@ -188,7 +188,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         if (_transferReview is null) return;
         _transferReview = null;
         _transferCandidates = [];
-        _transferStatus = PresentationStrings.Get("TransferStale", Form?.Locale ?? "en");
+        _transferStatus = PresentationStrings.Get(key: "TransferStale", locale: Form?.Locale ?? "en");
         NotifyTransfer();
     }
 
@@ -232,7 +232,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         set
         {
             if (_disposed || value is null || value == SelectedConfigurationContext) return;
-            if (!ConfigurationChoices.Contains(value) || Form?.SelectConfigurationContext(value.RecipeId, value.ScopeId) != true)
+            if (!ConfigurationChoices.Contains(value) || Form?.SelectConfigurationContext(recipeId: value.RecipeId, scopeId: value.ScopeId) != true)
                 OnPropertyChanged(nameof(SelectedConfigurationContext));
         }
     }
@@ -295,7 +295,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     {
         ArgumentNullException.ThrowIfNull(action);
         if (_disposed) return;
-        if (_uiContext is null || ReferenceEquals(SynchronizationContext.Current, _uiContext))
+        if (_uiContext is null || ReferenceEquals(objA: SynchronizationContext.Current, objB: _uiContext))
             action();
         else
             _uiContext.Post(_ => { if (!_disposed) action(); }, null);
@@ -348,10 +348,10 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             form.SetWorkspaceNamingMode(_defaultNamingMode);
         }
         _experiences = form?.DisplayExperiences.Select(experience =>
-            new ExperienceChoiceViewModel(experience.Id, experience.Title)).ToArray() ?? [];
+            new ExperienceChoiceViewModel(id: experience.Id, title: experience.Title)).ToArray() ?? [];
         _experienceLocale = form?.Locale;
         _outputTasks = form?.Definition.Presentation?.OutputSelector?.Options.Select(option =>
-            new ExperienceChoiceViewModel(option.Value, option.Title)).ToArray() ?? [];
+            new ExperienceChoiceViewModel(id: option.Value, title: option.Title)).ToArray() ?? [];
         OnPropertyChanged(nameof(OutputTasks));
         OnPropertyChanged(nameof(HasOutputTasks));
         if (form is not null)
@@ -432,8 +432,8 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     private void RefreshConfigurationChoices()
     {
         ConfigurationContextChoice[] choices = Form?.ConfigurationRecipes.SelectMany((recipe, recipeIndex) =>
-            recipe.Scopes.Select((scope, scopeIndex) => new ConfigurationContextChoice(recipe.Id, scope.Id,
-                Form.LocalizedText(DefinitionPath.Parse($"/deployment/recipes/{recipeIndex}/title"), recipe.Title) + " · " +
+            recipe.Scopes.Select((scope, scopeIndex) => new ConfigurationContextChoice(RecipeId: recipe.Id, ScopeId: scope.Id,
+                Title: Form.LocalizedText(DefinitionPath.Parse($"/deployment/recipes/{recipeIndex}/title"), recipe.Title) + " · " +
                 Form.LocalizedText(DefinitionPath.Parse($"/deployment/recipes/{recipeIndex}/scopes/{scopeIndex}/title"), scope.Title))))
             .ToArray() ?? [];
         if (!_configurationChoices.SequenceEqual(choices))
@@ -490,7 +490,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         catch (DefinitionException exception)
         {
             NotifyFieldState();
-            ValidationCompleted?.Invoke(false);
+            ValidationCompleted?.Invoke(obj: false);
             FocusFirstError();
             _messenger.Send(new StatusChangedMessage($"validation-invalid:{exception.Code}", Guidance: DesktopStatusGuidance.ValidationInvalid));
             return false;

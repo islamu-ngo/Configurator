@@ -63,7 +63,10 @@ internal sealed class SecretTextField : TextField
         try { return clipboard.TrySetClipboardData(_secret.CopyText()); }
         catch (Exception exception) when (exception is NotSupportedException or IOException
             or System.ComponentModel.Win32Exception or InvalidOperationException)
-        { return false; }
+        {
+            // Containment reason: Return an unavailable copy outcome without disclosing the secret or details of the native clipboard failure.
+            return false;
+        }
     }
 
     internal bool TryReplaceSensitiveInput(string value)

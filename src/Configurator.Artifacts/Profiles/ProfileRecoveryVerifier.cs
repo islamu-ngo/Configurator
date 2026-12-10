@@ -29,7 +29,7 @@ public static class ProfileRecoveryVerifier
         {
             using var codec = new NativeProfileContainerCodec();
             using UnlockedProfile profile = await codec.OpenSelectedAsync(store, choice, passphraseUtf8,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             return Result(ProfileRecoveryFailure.None);
         }
         catch (ProfileRecoveryException exception) { return Result(exception.Failure); }
@@ -71,14 +71,14 @@ public static class ProfileRecoveryVerifier
         byte[]? container = null;
         try
         {
-            container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(false);
+            container = await store.ReadAsync(revision, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (ArtifactDigest.Compute(container) != trustedReference.Digest)
                 return Refuse(ProfileRecoveryFailure.CiphertextMismatch);
             int count = ProfileContainerPolicy.Admit(container);
             if (recipientIndex >= count) return Refuse(ProfileRecoveryFailure.MissingRecipient);
             using var codec = new NativeProfileContainerCodec();
             using UnlockedProfile profile = await codec.OpenAsync(container, recipientIndex,
-                material, cancellationToken).ConfigureAwait(false);
+                material, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             if (profile.ProfileId != trustedReference.ProfileId || profile.SnapshotId != trustedReference.SnapshotId)
                 return Refuse(ProfileRecoveryFailure.IdentityMismatch);
             cancellationToken.ThrowIfCancellationRequested();

@@ -10,7 +10,7 @@ internal sealed class TerminalRootEditor(DefinitionFormModel form)
 {
     internal IReadOnlyList<TerminalFieldEditor.Slot> Slots =>
         Expand(new(form, null, [], form.Definition.Configuration,
-            TerminalStrings.Get("ConfigurationRoot", form.Locale))).ToArray();
+            TerminalStrings.Get(key: "ConfigurationRoot", locale: form.Locale))).ToArray();
 
     internal IEnumerable<TerminalFieldEditor.Slot> Expand(TerminalFieldEditor.Slot current)
     {
@@ -36,7 +36,7 @@ internal sealed class TerminalRootEditor(DefinitionFormModel form)
                     string trimmed = protectKeys ? string.Empty : property.Name.Trim();
                     string fallback = trimmed.Length > 0
                         ? trimmed
-                        : TerminalStrings.Get("MapEntry", form.Locale) + " " + ordinal.ToString(TerminalStrings.Culture(form.Locale));
+                        : TerminalStrings.Get(key: "MapEntry", locale: form.Locale) + " " + ordinal.ToString(TerminalStrings.Culture(form.Locale));
                     foreach (var slot in Expand(new(form, current.Field, [.. current.Path, property.Name], entry, fallback,
                         PreferFallbackTitle: !protectKeys && trimmed.Length > 0)))
                         yield return slot;
@@ -73,8 +73,8 @@ internal sealed class TerminalRootEditor(DefinitionFormModel form)
         JsonElement current = element;
         foreach (string rawSegment in trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            string segment = rawSegment.Replace("~1", "/", StringComparison.Ordinal)
-                .Replace("~0", "~", StringComparison.Ordinal);
+            string segment = rawSegment.Replace(oldValue: "~1", newValue: "/", StringComparison.Ordinal)
+                .Replace(oldValue: "~0", newValue: "~", StringComparison.Ordinal);
             if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(segment, out current))
                 return null;
         }
@@ -90,5 +90,5 @@ internal sealed class TerminalRootEditor(DefinitionFormModel form)
         node.Keywords.TryGetProperty("x-configurator", out JsonElement ext) &&
         ext.TryGetProperty("sensitivity", out JsonElement sens) &&
         sens.ValueKind == JsonValueKind.String &&
-        !string.Equals(sens.GetString(), "public", StringComparison.Ordinal);
+        !string.Equals(a: sens.GetString(), b: "public", StringComparison.Ordinal);
 }

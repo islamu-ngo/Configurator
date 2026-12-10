@@ -20,7 +20,7 @@ public sealed class FormFieldFactory(
         if (form.Definition.Configuration is { } schema &&
             (schema.AdditionalProperties is not null || schema.Variants.Count > 0))
         {
-            var root = new RootFieldViewModel(schema, PresentationStrings.Get("Configure", form.Locale));
+            var root = new RootFieldViewModel(schema, PresentationStrings.Get(key: "Configure", locale: form.Locale));
             root.AttachRoot(form);
             root.Clipboard = clipboard;
             root.SecretGeneratorDialog = secretGeneratorDialog;
@@ -32,7 +32,7 @@ public sealed class FormFieldFactory(
             _fields = Array.AsReadOnly(form.Fields.Select(input =>
             {
                 var field = Project(input.Definition.Node, input.Definition.Name, input.Definition.Required,
-                    null, false, configurationProtected);
+                    null, listItem: false, configurationProtected);
                 field.Attach(form, input);
                 field.Clipboard = clipboard;
                 field.SecretGeneratorDialog = secretGeneratorDialog;
@@ -73,19 +73,19 @@ public sealed class FormFieldFactory(
     internal static FieldViewModel Project(DefinitionNode schema, string name, bool required,
         FieldViewModel? parent, bool listItem, bool inheritedMasking = false) =>
         schema.Secret is null && schema.Keywords.TryGetProperty("enum", out _)
-            ? new EnumFieldViewModel(schema, name, required, parent, listItem, inheritedMasking)
+            ? new EnumFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking)
             : schema.Type switch
             {
-                DefinitionNodeType.Text => new StringFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
+                DefinitionNodeType.Text => new StringFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
                 DefinitionNodeType.WholeNumber or DefinitionNodeType.Number =>
-                    new NumericFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
-                DefinitionNodeType.Boolean => new BooleanFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
+                    new NumericFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
+                DefinitionNodeType.Boolean => new BooleanFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
                 DefinitionNodeType.Mapping when schema.Variants.Count > 0 =>
-                    new VariantFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
+                    new VariantFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
                 DefinitionNodeType.Mapping when schema.AdditionalProperties is not null =>
-                    new MapFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
-                DefinitionNodeType.Mapping => new ObjectFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
-                DefinitionNodeType.Sequence => new ListFieldViewModel(schema, name, required, parent, listItem, inheritedMasking),
+                    new MapFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
+                DefinitionNodeType.Mapping => new ObjectFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
+                DefinitionNodeType.Sequence => new ListFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
                 _ => throw new InvalidOperationException("Unknown admitted field type.")
             };
 }

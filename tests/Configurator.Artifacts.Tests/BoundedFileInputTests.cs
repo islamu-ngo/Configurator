@@ -30,7 +30,7 @@ public sealed class BoundedFileInputTests
     public async Task GrowthTruncationOversizeAndEmptyRejectAndClearStorage(int reported, int actual, int maximum)
     {
         using var stream = new SizedStream(Enumerable.Repeat((byte)7, actual).ToArray(), reported);
-        await Assert.That(async () => { using var input = await BoundedFileInput.ReadAsync(() => stream, maximum); })
+        await Assert.That(async () => { using var input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(stream), maximum); })
             .Throws<InvalidDataException>();
         await Assert.That(stream.Closed).IsTrue();
         await Assert.That(stream.Borrowed.ToArray().All(value => value == 0)).IsTrue();
@@ -44,7 +44,7 @@ public sealed class BoundedFileInputTests
     {
         using var cancellation = new CancellationTokenSource();
         using var stream = new HeldStream(fault, holdDisposal: false);
-        Task<BoundedFileInput> reading = BoundedFileInput.ReadAsync(() => stream, 8, cancellation.Token);
+        Task<BoundedFileInput> reading = BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(stream), 8, cancellation.Token);
         try
         {
             await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -65,7 +65,7 @@ public sealed class BoundedFileInputTests
     {
         using var cancellation = new CancellationTokenSource();
         using var stream = new HeldStream(fault: false, holdDisposal: true);
-        Task<BoundedFileInput> reading = BoundedFileInput.ReadAsync(() => stream, 8, cancellation.Token);
+        Task<BoundedFileInput> reading = BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(stream), 8, cancellation.Token);
         try
         {
             await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -90,7 +90,7 @@ public sealed class BoundedFileInputTests
             using var input = await BoundedFileInput.ReadAsync(() =>
             {
                 opened = true;
-                return new MemoryStream([1]);
+                return new ValueTask<Stream>(new MemoryStream([1]));
             }, 8, cancellation.Token);
         }).Throws<OperationCanceledException>();
         await Assert.That(opened).IsFalse();

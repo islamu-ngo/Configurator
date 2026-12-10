@@ -23,7 +23,7 @@ internal sealed partial class TerminalWindow
     private static async Task ObservePreparationAsync(Task<TerminalPreparationOutcome> preparation, Action<Action> dispatch,
         WeakReference<TerminalWindow> owner, int generation)
     {
-        TerminalPreparationOutcome outcome = await preparation.ConfigureAwait(false);
+        TerminalPreparationOutcome outcome = await preparation.ConfigureAwait(continueOnCapturedContext: false);
         TryDispatch(dispatch, () =>
         {
             if (!owner.TryGetTarget(out TerminalWindow? window) || window._disposed
@@ -64,9 +64,10 @@ internal sealed partial class TerminalWindow
     private static async Task ObserveSaveAsync(Task execution, Action<Action> dispatch,
         WeakReference<TerminalWindow> owner, int generation)
     {
-        try { await execution.ConfigureAwait(false); }
+        try { await execution.ConfigureAwait(continueOnCapturedContext: false); }
         catch (Exception) when (execution.IsFaulted || execution.IsCanceled)
         {
+            // Containment reason: Refresh the receipt on a still-live window when the save task faults or is cancelled.
             TryDispatch(dispatch, () =>
             {
                 if (!owner.TryGetTarget(out TerminalWindow? window) || window._disposed

@@ -24,13 +24,13 @@ public sealed class MapFieldViewModel : FieldViewModel
         _isExpanded = parent is null or RootFieldViewModel;
         Children = Array.AsReadOnly(schema.OrderedPropertyNames
             .Select(name => FormFieldFactory.Project(schema.Properties[name], name,
-                schema.Required.Contains(name, StringComparer.Ordinal), this, false)).ToArray());
+                schema.Required.Contains(name, StringComparer.Ordinal), this, listItem: false)).ToArray());
         Entries = new(_entries);
         VisibleChildren = new(_visibleChildren);
         VisibleEntries = new(_visibleEntries);
         AddEntryCommand = new RelayCommand(AddEntry, () => !IsDisposed && CanEdit && _suppliedMembers < MaximumEntries &&
             !Schema.Properties.ContainsKey(NewKey) &&
-            !_entries.Any(entry => string.Equals(entry.Id, NewKey, StringComparison.Ordinal)) && ValidKey());
+            !_entries.Any(entry => string.Equals(a: entry.Id, b: NewKey, StringComparison.Ordinal)) && ValidKey());
         RemoveEntryCommand = new RelayCommand<FieldViewModel>(RemoveEntry,
             entry => !IsDisposed && CanEdit && entry is not null && _entries.Contains(entry));
         PreviousPageCommand = new RelayCommand(PreviousPage, () => CanPreviousPage);
@@ -51,7 +51,7 @@ public sealed class MapFieldViewModel : FieldViewModel
         }
     }
     public int PageNumber => _pageIndex + 1;
-    public int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
+    public int PageCount => Math.Max(val1: 1, val2: (Entries.Count + PageSize - 1) / PageSize);
     public bool HasPages => PageCount > 1;
     public bool CanPreviousPage => !IsDisposed && IsExpanded && _pageIndex > 0;
     public bool CanNextPage => !IsDisposed && IsExpanded && PageNumber < PageCount;
@@ -60,7 +60,7 @@ public sealed class MapFieldViewModel : FieldViewModel
         get
         {
             int first = Entries.Count == 0 ? 0 : _pageIndex * PageSize + 1;
-            int last = Math.Min(Entries.Count, (_pageIndex + 1) * PageSize);
+            int last = Math.Min(val1: Entries.Count, val2: (_pageIndex + 1) * PageSize);
             return Strings.Format("CollectionPageFormat", first, last, Entries.Count, PageNumber, PageCount);
         }
     }
@@ -111,11 +111,11 @@ public sealed class MapFieldViewModel : FieldViewModel
             string name = names[index];
             if (index < _entries.Count && _entries[index].Id == name) continue;
             if (existing.TryGetValue(name, out FieldViewModel? entry))
-                _entries.Move(_entries.IndexOf(entry), index);
+                _entries.Move(oldIndex: _entries.IndexOf(entry), newIndex: index);
             else
             {
                 _entries.Add(CreateEntry(name));
-                if (index != _entries.Count - 1) _entries.Move(_entries.Count - 1, index);
+                if (index != _entries.Count - 1) _entries.Move(oldIndex: _entries.Count - 1, newIndex: index);
             }
         }
         base.Load(value);
@@ -133,7 +133,7 @@ public sealed class MapFieldViewModel : FieldViewModel
 
     private FieldViewModel CreateEntry(string name)
     {
-        var entry = FormFieldFactory.Project(Schema.AdditionalProperties!, name, false, this, false);
+        var entry = FormFieldFactory.Project(Schema.AdditionalProperties!, name, @required: false, this, listItem: false);
         entry.AdoptRoot(Root);
         entry.EditorIdentity = Form.GetEditorIdentity(DefinitionPath.FromSegments([.. FullPath().Segments, name]));
         return entry;
@@ -181,7 +181,7 @@ public sealed class MapFieldViewModel : FieldViewModel
 
     private void RefreshPage()
     {
-        _pageIndex = Math.Clamp(_pageIndex, 0, PageCount - 1);
+        _pageIndex = Math.Clamp(value: _pageIndex, min: 0, max: PageCount - 1);
         FieldViewModel[] children = IsExpanded ? Children.ToArray() : [];
         FieldProjectionCollection.Synchronize(_visibleChildren, children);
         FieldViewModel[] entries = IsExpanded

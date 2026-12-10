@@ -26,7 +26,7 @@ internal sealed class TerminalSectionNavigator : FrameView
         _onShortcutKey = onShortcutKey;
         Width = 32;
         Height = Dim.Fill(3);
-        Title = TerminalStrings.Get("SectionNavigatorTitle", form.Locale);
+        Title = TerminalStrings.Get(key: "SectionNavigatorTitle", locale: form.Locale);
         CanFocus = true;
 
         _list = new NavigatorListView(onShortcutKey)
@@ -52,7 +52,7 @@ internal sealed class TerminalSectionNavigator : FrameView
 
     internal void Refresh()
     {
-        Title = TerminalStrings.Get("SectionNavigatorTitle", _form.Locale);
+        Title = TerminalStrings.Get(key: "SectionNavigatorTitle", locale: _form.Locale);
         _sections.Clear();
         DefinitionFormProjection projection = _form.Projection;
         foreach (DefinitionFormSection section in projection.Sections)
@@ -67,7 +67,7 @@ internal sealed class TerminalSectionNavigator : FrameView
         string? currentSectionId = projection.Navigation.CurrentSectionId;
         int currentIndex = currentSectionId is null
             ? 0
-            : _sections.FindIndex(item => string.Equals(item.SectionId, currentSectionId, StringComparison.Ordinal));
+            : _sections.FindIndex(item => string.Equals(a: item.SectionId, b: currentSectionId, StringComparison.Ordinal));
         if (currentIndex >= 0 && items.Length > 0)
             _list.SelectedItem = currentIndex;
     }
@@ -89,7 +89,7 @@ internal sealed class TerminalSectionNavigator : FrameView
             ? _sections[index].SectionId
             : _form.CurrentSectionId;
         if (string.IsNullOrEmpty(sectionId)) return false;
-        SectionStatusProjection? section = _sections.FirstOrDefault(item => string.Equals(item.SectionId, sectionId, StringComparison.Ordinal));
+        SectionStatusProjection? section = _sections.FirstOrDefault(item => string.Equals(a: item.SectionId, b: sectionId, StringComparison.Ordinal));
         bool reviewed = section?.Coverage != SectionReviewCoverage.Reviewed;
         if (!_form.SetSectionReviewed(sectionId, reviewed)) return false;
         Refresh();
@@ -119,7 +119,7 @@ internal sealed class TerminalSectionNavigator : FrameView
         string? chosen = null;
         using var dialog = new Dialog
         {
-            Title = TerminalStrings.Get("SectionNavigatorTitle", form.Locale),
+            Title = TerminalStrings.Get(key: "SectionNavigatorTitle", locale: form.Locale),
             X = Pos.Center(),
             Y = Pos.Center(),
             Width = 54,
@@ -136,13 +136,13 @@ internal sealed class TerminalSectionNavigator : FrameView
         navigator.Width = Dim.Fill();
         navigator.Height = Dim.Fill(2);
 
-        using var jump = new Button { Text = TerminalStrings.Get("DialogJump", form.Locale), IsDefault = true };
+        using var jump = new Button { Text = TerminalStrings.Get(key: "DialogJump", locale: form.Locale), IsDefault = true };
         jump.Accepting += (_, args) =>
         {
             args.Handled = true;
             navigator.ActivateIndex(navigator._list.SelectedItem ?? -1);
         };
-        using var cancel = new Button { Text = TerminalStrings.Get("DialogCancel", form.Locale) };
+        using var cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
         cancel.Accepting += (_, args) =>
         {
             args.Handled = true;

@@ -24,7 +24,7 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments(true)]
     public async Task OpenReviewFollowsLocaleWithoutReplacingSelectionOrConfirmationAuthority(bool masked)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
             var window = new MainWindow { DataContext = shell };
@@ -39,7 +39,7 @@ public sealed class DesktopOutputGuidanceTests
                      "/configuration/properties/target/title":"الوجهة"}
                     """);
                 window.Show();
-                bool admitted = shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
                 var form = shell.Workspace.Form!;
                 form.EditValue(["source"], "Synthetic source");
                 form.SelectOutput("identity");
@@ -111,11 +111,11 @@ public sealed class DesktopOutputGuidanceTests
             ? Task.FromException<ProtectedArtifactCommitResult>(new IOException("synthetic-save-fault"))
             : Task.FromResult(outcome switch
             {
-                "verified" => ProtectedArtifactCommitResult.Installed(true),
-                "unverified" => ProtectedArtifactCommitResult.Installed(false),
+                "verified" => ProtectedArtifactCommitResult.InstalledVerified(),
+                "unverified" => ProtectedArtifactCommitResult.InstalledUnverified(),
                 _ => ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure)
             }), protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
         await Assert.That(shell.Workspace.Form!.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
         await Assert.That(await shell.Publisher.PrepareSelectionAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await shell.Publisher.SaveSelectionAsync();
@@ -130,8 +130,8 @@ public sealed class DesktopOutputGuidanceTests
     public async Task SimultaneousOutputsWithoutTaskSelectorNeverOfferCompanionNavigation()
     {
         using var shell = DesktopTestContext.Root(save: (_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)), protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(DesktopApplicationTests.Definition())).IsTrue();
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()), protectedOutputAvailable: true);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
         await shell.Publisher.PrepareSelectionAsync();
         await shell.Publisher.SaveSelectionAsync();
         await Assert.That(shell.Workspace.HasOutputTasks).IsFalse();
@@ -146,14 +146,14 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments("ar")]
     public async Task InstantiatedReviewOffersUncheckedOverwriteAndExplicitApply(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(WorkflowDefinition(masked: true));
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: true));
                 var form = shell.Workspace.Form!;
                 form.SelectLocale(locale);
                 form.EditValue(["source"], "Synthetic protected source");
@@ -202,7 +202,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task SuppliedDestinationRequiresExplicitOverwriteAndRetiredReviewsCannotApply(string action)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Synthetic source");
         form.SelectOutput("identity");
@@ -224,7 +224,7 @@ public sealed class DesktopOutputGuidanceTests
                 shell.Workspace.ApplyTransferCommand.Execute(null);
                 break;
             case "replace":
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.Workspace.ApplyTransferCommand.Execute(null);
                 break;
             case "clear":
@@ -253,7 +253,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task InlineAdoptionOpensExplicitReviewAndKeepsProtectedPreviewMasked(bool masked)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(WorkflowDefinition(masked: masked))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: masked))).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Synthetic retained value");
         form.SelectOutput("identity");
@@ -283,7 +283,7 @@ public sealed class DesktopOutputGuidanceTests
                             if (outcome.ArtifactId == "settings" && outcome.Result is { VerificationSucceeded: true })
                                 File.WriteAllText(Path.Combine(directory, "extra.json"), "{}");
                         }, token));
-            await Assert.That(shell.Loader.LoadDefinition(WorkflowDefinition(bundle: true))).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(bundle: true))).IsTrue();
             shell.Publisher.SelectArtifact("settings", true);
             shell.Publisher.SelectArtifact("settings-extra", true);
             await shell.Publisher.PrepareSelectionAsync();
@@ -306,7 +306,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task HeldConfirmationCannotActOnANewerReviewAtTheSameAnswerRevision(string action)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(shell.Loader.LoadDefinition(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Reviewed source");
         shell.Workspace.OutputTask = shell.Workspace.OutputTasks.Single(task => task.Id == "identity");
@@ -339,13 +339,13 @@ public sealed class DesktopOutputGuidanceTests
         {
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         });
-        shell.Loader.LoadDefinition(WorkflowDefinition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition());
         await shell.Publisher.PrepareSelectionAsync();
         Task saving = shell.Publisher.SaveSelectionAsync();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         release.TrySetResult();
         await saving.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.That(shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result!.VerificationSucceeded).IsTrue();
@@ -359,14 +359,14 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments("ar")]
     public async Task NativeTaskPickerIsDistinctFromDirectoryPickerAndSwitchesWithoutCopy(string locale)
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                bool admitted = shell.Loader.LoadDefinition(WorkflowDefinition());
+                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition());
                 shell.Workspace.Form!.SelectLocale(locale);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();

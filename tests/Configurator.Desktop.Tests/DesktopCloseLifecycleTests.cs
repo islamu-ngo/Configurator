@@ -14,7 +14,7 @@ public sealed class DesktopCloseLifecycleTests
     {
         var supplied = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         var form = shell.Workspace.Form!;
         long revision = form.InputRevision;
         Task<bool> reviewing = shell.ImportReview.CompareAsync(_ => supplied.Task);
@@ -47,7 +47,7 @@ public sealed class DesktopCloseLifecycleTests
         {
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true, timeProvider: clock);
         await PrepareAsync(shell);
         Task saving = shell.Publisher.SaveAsync();
@@ -94,7 +94,7 @@ public sealed class DesktopCloseLifecycleTests
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             if (fail) throw new IOException("synthetic-private-exception");
-            return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+            return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         }, protectedOutputAvailable: true, timeProvider: clock);
         await PrepareAsync(shell);
         Task saving = shell.Publisher.SaveAsync();
@@ -143,7 +143,7 @@ public sealed class DesktopCloseLifecycleTests
         {
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true, timeProvider: clock);
         await PrepareAsync(shell);
         Task saving = shell.Publisher.SaveAsync();
@@ -178,7 +178,7 @@ public sealed class DesktopCloseLifecycleTests
         {
             entered.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true, timeProvider: clock);
         await PrepareAsync(shell);
         Task saving = shell.Publisher.SaveAsync();
@@ -200,7 +200,7 @@ public sealed class DesktopCloseLifecycleTests
 
     private static async Task PrepareAsync(DesktopShellViewModel shell)
     {
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.ArtifactId = "environment";
         await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
     }
@@ -282,7 +282,7 @@ public sealed class DesktopCloseLifecycleTests
                 borrowed = bytes;
                 entered.TrySetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                return ProtectedArtifactCommitResult.Installed(true);
+                return ProtectedArtifactCommitResult.InstalledVerified();
             }, protectedOutputAvailable: true, timeProvider: clock);
             var window = new MainWindow { DataContext = shell };
             int closeCount = 0;
@@ -290,7 +290,7 @@ public sealed class DesktopCloseLifecycleTests
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.Publisher.ArtifactId = "environment";
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 if (await shell.Publisher.PrepareAsync() != DesktopPreparationOutcome.Prepared)

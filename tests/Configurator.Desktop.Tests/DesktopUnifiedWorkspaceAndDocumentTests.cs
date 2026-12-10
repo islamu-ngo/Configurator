@@ -29,10 +29,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     public async Task UnifiedAllSectionsVirtualizesBoundedSlotExcludesSecretsAndRoundTripsWithoutOmittedMaterialization()
     {
         byte[] definition = RichCompactDefinitionBytes();
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            if (!shell.Loader.LoadDefinition(definition))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             var form = shell.Workspace.Form!;
 
@@ -109,7 +109,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     public async Task ClosingAndReopeningDiagnosticsPreservesAnUncommittedDraftAcrossResize()
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(shell.Loader.LoadDefinition(RichCompactDefinitionBytes())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes())).IsTrue();
         shell.SelectDocumentTab();
         string draft = shell.DocumentEditor.DocumentText + "\n";
         shell.DocumentEditor.DocumentText = draft;
@@ -125,7 +125,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     {
         const string privateCanary = "synthetic-restricted-document-value";
         using var shell = DesktopTestContext.Root();
-        await Assert.That(shell.Loader.LoadDefinition(RichCompactDefinitionBytes())).IsTrue().Because(shell.Status);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes())).IsTrue().Because(shell.Status);
         shell.Workspace.Fields.Single(field => field.Id == "apiSecret").Text = privateCanary;
         shell.Navigation.IsDocumentOpen = true;
 
@@ -180,10 +180,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     [NotInParallel]
     public async Task InspectorDisplaysPublicSchemaMetadataOnlyWithoutAnswersAndPreservesEditorFocus()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            if (!shell.Loader.LoadDefinition(RichCompactDefinitionBytes()))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             shell.Workspace.Fields.Single(f => f.Id == "host").Text = "public-answer-must-not-appear";
             shell.Workspace.Fields.Single(f => f.Id == "apiSecret").Text = "secret-answer-must-not-appear";
@@ -269,7 +269,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         {
             var clipboard = new InspectorClipboard();
             using var shell = DesktopTestContext.Root(clipboard: clipboard);
-            if (!shell.Loader.LoadDefinition(RichCompactDefinitionBytes()))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             shell.Workspace.Fields.Single(f => f.Id == "apiSecret").Text = syntheticAnswer;
 
@@ -323,10 +323,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     [NotInParallel]
     public async Task DiscoveryFilterChipsAndCommandPaletteFilterAndExecuteCommands()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            if (!shell.Loader.LoadDefinition(RichCompactDefinitionBytes()))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             shell.Workspace.Fields.Single(f => f.Id == "host").Text = "invalid-short-x";
             shell.Workspace.Validate();
@@ -382,10 +382,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     [NotInParallel]
     public async Task ArtifactPublicationViewSeparatesReviewPreparationFromCreateOnlySave()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(RichCompactDefinitionBytes());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes());
             shell.Navigation.ReviewCommand.Execute(null);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
@@ -558,10 +558,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         await Assert.That(enOptional.Contains('_', StringComparison.Ordinal)).IsFalse();
         await Assert.That(arOptional.Contains('_', StringComparison.Ordinal)).IsFalse();
 
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
             {
@@ -613,10 +613,10 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     [NotInParallel]
     public async Task SectionRailDeduplicatesReviewButtonsAndTabbedEndDockSwitchesBetweenInspectorAndDocument()
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(RichCompactDefinitionBytes());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes());
             var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
             try
             {

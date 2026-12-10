@@ -296,8 +296,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             "load-cancelled" => "StatusCodeLoadCancelled",
             "inputs-changed" => "StatusCodeInputsChanged",
             "operation-cancelled" => "StatusCodeOperationCancelled",
-             "review-cancellation-requested" => "StatusCodeReviewCancellationRequested",
-             "review-preparation-discarded" => "StatusCodeReviewPreparationDiscarded",
+            "review-cancellation-requested" => "StatusCodeReviewCancellationRequested",
+            "review-preparation-discarded" => "StatusCodeReviewPreparationDiscarded",
             "validation-ready" => "StatusCodeValidationReady",
             "validation-invalid" => "StatusCodeValidationInvalid",
             "artifact-ready" => "StatusCodePreparationReady",
@@ -347,14 +347,14 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             () => !_disposed && generation == _generation,
             () =>
             {
-                if (ReferenceEquals(_activeOperation, operation))
+                if (ReferenceEquals(objA: _activeOperation, objB: operation))
                 {
                     _activeOperation = null;
-                    SetOperationState(false, null);
+                    SetOperationState(busy: false, null);
                 }
             }, message.CancellationToken);
         operation = _activeOperation;
-        SetOperationState(true, message.Kind);
+        SetOperationState(busy: true, message.Kind);
         message.Reply(_activeOperation);
     }
 
@@ -364,11 +364,11 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         DesktopOperation? previous = _currentAdmission;
         DesktopOperation? operation = null;
         operation = new DesktopOperation(_generation,
-            () => !_disposed && !IsClosing && ReferenceEquals(_currentAdmission, operation),
+            () => !_disposed && !IsClosing && ReferenceEquals(objA: _currentAdmission, objB: operation),
             () =>
             {
                 _admissions.Remove(operation!);
-                if (ReferenceEquals(_currentAdmission, operation)) _currentAdmission = null;
+                if (ReferenceEquals(objA: _currentAdmission, objB: operation)) _currentAdmission = null;
                 OnPropertyChanged(nameof(HasPendingAdmission));
             }, token)
         {
@@ -384,7 +384,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     private async Task<bool> RetireForLocalOpenAsync(DesktopOperation operation)
     {
-        bool IsSourceCurrent() => ReferenceEquals(Workspace.Form, operation.ExpectedForm) &&
+        bool IsSourceCurrent() => ReferenceEquals(objA: Workspace.Form, objB: operation.ExpectedForm) &&
             (Workspace.Form?.InputRevision ?? 0) == operation.ExpectedRevision;
         if (!operation.IsCurrent || !IsSourceCurrent()) return false;
         if (Workspace.HasChanges &&
@@ -415,7 +415,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
 
     private async Task<bool> ReplaceWorkspaceAsync(WorkspaceReplacementRequestedMessage request)
     {
-        bool IsReplacementCurrent() => ReferenceEquals(Workspace.Form, request.ExpectedForm) &&
+        bool IsReplacementCurrent() => ReferenceEquals(objA: Workspace.Form, objB: request.ExpectedForm) &&
             (Workspace.Form?.InputRevision ?? 0) == request.ExpectedRevision &&
             (request.IsSourceCurrent?.Invoke() ?? true);
 
@@ -423,7 +423,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             return false;
 
         var definition = request.Release;
-        if (!ReferenceEquals(definition.Preparation, request.Candidate.Definition)) return false;
+        if (!ReferenceEquals(objA: definition.Preparation, objB: request.Candidate.Definition)) return false;
         var key = (definition.FamilyId, definition.Revision);
         bool CheckIdentity()
         {
@@ -733,7 +733,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     /// <summary>Shares one close intent while retaining the exact physical settlement task.</summary>
     public Task<bool> RequestCloseAsync()
     {
-        if (_disposed || IsCloseAuthorized) return Task.FromResult(true);
+        if (_disposed || IsCloseAuthorized) return Task.FromResult(result: true);
         if (_closeDecision is not null) return _closeTask!;
         Task settlement = ActiveCompletion;
         var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -754,16 +754,16 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             {
                 Task deadline = Task.Delay(TimeSpan.FromSeconds(2), _timeProvider, deadlineCancellation.Token);
                 await Task.WhenAny(settlement, deadline, decision.Task);
-                if (!ReferenceEquals(_closeDecision, decision)) return false;
+                if (!ReferenceEquals(objA: _closeDecision, objB: decision)) return false;
                 if (!settlement.IsCompleted && !decision.Task.IsCompleted)
                 {
                     Publisher.MarkPublicationUnknown();
                     CloseDecisionRequired = true;
                     _messenger.Send(new FocusRequestedMessage("StayOpen"));
-                    await Task.WhenAny(settlement, decision.Task);
+                    await Task.WhenAny(task1: settlement, task2: decision.Task);
                 }
             }
-            if (!ReferenceEquals(_closeDecision, decision)) return false;
+            if (!ReferenceEquals(objA: _closeDecision, objB: decision)) return false;
             if (settlement.IsCompleted) await settlement;
             IsCloseAuthorized = !decision.Task.IsCompleted || await decision.Task;
             CloseDecisionRequired = false;
@@ -772,7 +772,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         finally
         {
             await deadlineCancellation.CancelAsync();
-            if (ReferenceEquals(_closeDecision, decision))
+            if (ReferenceEquals(objA: _closeDecision, objB: decision))
             {
                 _closeDecision = null;
                 CloseDecisionRequired = false;
@@ -786,7 +786,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     {
         if (!CanStayOpen || _closeDecision is not { } decision) return;
         _closeDecision = null;
-        decision.TrySetResult(false);
+        decision.TrySetResult(result: false);
         CloseDecisionRequired = false;
         IsClosing = false;
         foreach (DesktopOperation admission in _admissions.ToArray()) admission.Cancel();
@@ -796,7 +796,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
     [RelayCommand(CanExecute = nameof(CanForceClose))]
     public void ForceClose()
     {
-        if (CanForceClose) _closeDecision?.TrySetResult(true);
+        if (CanForceClose) _closeDecision?.TrySetResult(result: true);
     }
 
     public void Dispose()
@@ -805,7 +805,7 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         if (_disposed) return;
         _disposed = true;
         if (_theme is not null) _theme.PropertyChanged -= OnAppearanceChanged;
-        _closeDecision?.TrySetResult(false);
+        _closeDecision?.TrySetResult(result: false);
         _closeDecision = null;
         CloseDecisionRequired = false;
         IsClosing = false;

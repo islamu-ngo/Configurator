@@ -1,8 +1,8 @@
 namespace Configurator.Desktop.Tests;
 
 using System.Globalization;
-using Avalonia.Controls;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -60,7 +60,7 @@ public sealed class DesktopAppearanceTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
             await shell.Publisher.PrepareSelectionAsync();
             var preparation = shell.Publisher.Preparation;
             long revision = shell.Workspace.Form!.InputRevision;
@@ -182,14 +182,14 @@ public sealed class DesktopAppearanceTests
     [NotInParallel]
     public async Task SettingsLayoutHeadingFollowsWorkspaceLanguage()
     {
-        string? heading = await DesktopHeadless.Session.Dispatch(() =>
+        string? heading = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
                 shell.Workspace.SelectedLocale = "ar";
                 shell.Navigation.SettingsCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
@@ -209,10 +209,10 @@ public sealed class DesktopAppearanceTests
     [NotInParallel]
     public async Task SettingsRetainDefaultNamingAndKeyboardShortcutsWithEnlargedText()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 860 };
             try
             {

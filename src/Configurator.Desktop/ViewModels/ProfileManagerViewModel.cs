@@ -136,15 +136,15 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     public sealed record ProfileFindingRow(string Path, string Status);
 
     public IReadOnlyList<RetainedSlotRow> RetainedSlotRows => _slots.Select(slot => new RetainedSlotRow(
-        slot, slot.Path, _workspace.Strings[slot.IsRetained ? "ProfileSlotHeld" : "ProfileSlotRetired"])).ToArray();
+        slot, Path: slot.Path, Status: _workspace.Strings[slot.IsRetained ? "ProfileSlotHeld" : "ProfileSlotRetired"])).ToArray();
 
     public IReadOnlyList<ProfileFindingRow> UpgradeFields => _slotProfile?.Upgrade.Fields.Select(finding =>
-        new ProfileFindingRow(finding.FieldPath, _workspace.Strings.Format("ProfileFieldFinding",
+        new ProfileFindingRow(Path: finding.FieldPath, Status: _workspace.Strings.Format("ProfileFieldFinding",
             _workspace.Strings["ProfileEligibility" + finding.Eligibility],
             _workspace.Strings["ProfileComparison" + finding.Comparison]))).ToArray() ?? [];
 
     public IReadOnlyList<ProfileFindingRow> SchemaChanges => _slotProfile?.Upgrade.SchemaDeltas.Select(change =>
-        new ProfileFindingRow(change.SchemaPath, _workspace.Strings["ProfileSchemaChange" + change.Kind])).ToArray() ?? [];
+        new ProfileFindingRow(Path: change.SchemaPath, Status: _workspace.Strings["ProfileSchemaChange" + change.Kind])).ToArray() ?? [];
     public string ReviewedProfile => "\u2066RFC 7516 JSON JWE / A256GCM / PBES2-HS512+A256KW / PBKDF2-HMAC-SHA512 600000\u2069";
     public bool HasProfile => Profile is not null;
     public ProfileRecoveryReference? RecoveryReference => _reference;
@@ -224,7 +224,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             ? selected.Choice : throw new ProfileException(ProfileFailureCode.InvalidContainer);
         long rosterRequest = _rosterRequest;
         bool IsSelectionCurrent() => !_disposed && rosterRequest == _rosterRequest &&
-            ReferenceEquals(choice, SelectedRecipient?.Choice);
+            ReferenceEquals(objA: choice, objB: SelectedRecipient?.Choice);
         byte[] material = Encode(passphrase);
         DefinitionFormModel? candidate = null;
         try
@@ -248,8 +248,8 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
                 if (opened)
                 {
                     Task<bool>? replacement = null;
-                    _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, _workspace.Profiles!.Target, candidate, form,
-                        operation.ExpectedRevision, true, value => replacement = value, IsSelectionCurrent));
+                    _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, _workspace.Profiles!.Target, Candidate: candidate, ExpectedForm: form,
+                        operation.ExpectedRevision, Interactive: true, value => replacement = value, IsSelectionCurrent));
                     if (replacement is null || !await replacement) return;
                     candidate = null;
                     _reference = null;
@@ -284,8 +284,8 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             if (form.Profile is not null) throw new ProfileException(ProfileFailureCode.InvalidPayload);
             Guid profileId = Guid.NewGuid();
             byte[] baseline = CompareBaselineCodec.Serialize(CompareBaselineCodec.Create(_workspace.Profiles!.Target,
-                form.Snapshot(), profileId, snapshotId, EnvironmentContext));
-            try { Report(await store.SaveAsync(profileId, snapshotId, ProfileFileKind.Comparison, baseline, token)); }
+                form.Snapshot(), profileId: profileId, snapshotId: snapshotId, EnvironmentContext));
+            try { Report(await store.SaveAsync(profileId: profileId, snapshotId: snapshotId, ProfileFileKind.Comparison, baseline, token)); }
             finally { CryptographicOperations.ZeroMemory(baseline); }
             return;
         }
@@ -295,7 +295,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         try
         {
             confirmed = Encode(confirmation);
-            if (!CryptographicOperations.FixedTimeEquals(material, confirmed))
+            if (!CryptographicOperations.FixedTimeEquals(left: material, right: confirmed))
                 throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
             if (material.Length > 0) ProfileContainerPolicy.ValidatePassphrase(material, creating: true);
             using OsKeyringResult? device = await LookupDeviceAsync(token);
@@ -311,7 +311,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
                 Guid profileId = Guid.NewGuid();
                 payload = ProfilePayloadCodec.Serialize(_workspace.Profiles!.Target, form.Snapshot(),
                     ModeIndex == 1 ? ProfileProtectionMode.ImportUpgradeOnly : ProfileProtectionMode.InspectableEncrypted,
-                    profileId, snapshotId, "local", EnvironmentContext);
+                    profileId: profileId, snapshotId: snapshotId, definitionSource: "local", environmentContext: EnvironmentContext);
                 using UnlockedProfile fresh = ProfilePayloadCodec.Admit(payload);
                 sealedProfile = await ProfileRecipientLifecycle.SealAsync(fresh, codec, recipients,
                     AcknowledgeDeviceOnly ? profileId : null, token);
@@ -323,7 +323,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
                 try
                 {
                     ProfileRecoveryReference reference = sealedProfile.Reference;
-                    var result = await store.SaveAsync(reference.ProfileId, reference.SnapshotId,
+                    var result = await store.SaveAsync(profileId: reference.ProfileId, snapshotId: reference.SnapshotId,
                         ProfileFileKind.Encrypted, encrypted, token);
                     Report(result);
                     if (result.Outcomes.Count > 0 && result.Outcomes.All(outcome => outcome.Result?.InstallationEstablished == true))
@@ -357,7 +357,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
         {
             ProfileRecoveryResult result = await ProfileRecoveryVerifier.VerifySelectedAsync(_stores(Directory),
                 selected.Choice, _reference, material, token);
-            if (_disposed || request != _rosterRequest || !ReferenceEquals(selected, SelectedRecipient)) return;
+            if (_disposed || request != _rosterRequest || !ReferenceEquals(objA: selected, objB: SelectedRecipient)) return;
             RecoveryStatus = result.State.ToString();
             Status = "profile-recovery-" + result.Failure;
         }
@@ -374,9 +374,9 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
             {
                 CompareBaselineSnapshot baseline = CompareBaselineCodec.ParseJson(bytes);
                 CompareBaselineSnapshot current = CompareBaselineCodec.Create(_workspace.Profiles!.Target, form.Snapshot(),
-                    baseline.ProfileId, Guid.NewGuid(), EnvironmentContext);
+                    profileId: baseline.ProfileId, snapshotId: Guid.NewGuid(), EnvironmentContext);
                 Status = baseline.DefinitionDigest != current.DefinitionDigest ? "profile-schema-unavailable" :
-                    JsonElement.DeepEquals(baseline.PublicValues, current.PublicValues)
+                    JsonElement.DeepEquals(element1: baseline.PublicValues, element2: current.PublicValues)
                         ? "profile-public-unchanged-secret-unavailable" : "profile-public-changed-secret-unavailable";
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -390,10 +390,10 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     {
         if (_disposed || slot is null || !confirmed || _workspace.IsBusy) return false;
         DefinitionFormModel? form = _workspace.Form;
-        if (form is null || !ReferenceEquals(form, _slotForm) || form.InputRevision != _slotRevision ||
+        if (form is null || !ReferenceEquals(objA: form, objB: _slotForm) || form.InputRevision != _slotRevision ||
             form.Profile?.ProfileId != _slotProfile?.ProfileId || form.Profile?.SnapshotId != _slotProfile?.SnapshotId ||
-            !_slots.Any(current => ReferenceEquals(current, slot))) return false;
-        bool replaced = form.ReplaceRetainedProfileValue(DefinitionPath.Parse(slot.Path), null, true);
+            !_slots.Any(current => ReferenceEquals(objA: current, objB: slot))) return false;
+        bool replaced = form.ReplaceRetainedProfileValue(DefinitionPath.Parse(slot.Path), null, confirmed: true);
         RefreshSlots();
         OnPropertyChanged(nameof(RetainedSlots));
         OnPropertyChanged(nameof(RetainedSlotRows));
@@ -425,7 +425,7 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     {
         if (value.Length > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
             throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
-        try { return new UTF8Encoding(false, true).GetBytes(value); }
+        try { return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetBytes(value); }
         catch (EncoderFallbackException) { throw new ProfileException(ProfileFailureCode.InvalidPassphrase); }
     }
 

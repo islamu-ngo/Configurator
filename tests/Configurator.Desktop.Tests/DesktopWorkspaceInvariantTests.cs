@@ -19,10 +19,11 @@ public sealed class DesktopWorkspaceInvariantTests
         using var navigation = new DesktopNavigationViewModel(shell.Workspace);
         try
         {
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             Task<DesktopPreparationOutcome> pending = Task.FromResult(DesktopPreparationOutcome.Invalid);
             owner.Run(() => pending = shell.Publisher.PrepareSelectionAsync());
             await owner.Posted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Task replacement = Task.CompletedTask;
             owner.Run(() =>
             {
                 navigation.Stage = DesktopWorkspaceStage.Open;
@@ -30,10 +31,14 @@ public sealed class DesktopWorkspaceInvariantTests
                 {
                     case "answer": shell.Workspace.Fields.Single(field => field.Id == "name").Text = "current"; break;
                     case "selection": shell.Publisher.SelectArtifact("config", false); break;
-                    case "replacement": shell.Loader.LoadDefinition(DesktopApplicationTests.Definition(2)); break;
+                    case "replacement": replacement = shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)); break;
                     case "destination": shell.Publisher.OutputDirectory = directory + "-changed"; break;
                     case "filename": shell.Publisher.FileName = "changed.json"; break;
                 }
+            });
+            await replacement;
+            owner.Run(() =>
+            {
                 navigation.Stage = DesktopWorkspaceStage.Review;
                 owner.Drain();
             });

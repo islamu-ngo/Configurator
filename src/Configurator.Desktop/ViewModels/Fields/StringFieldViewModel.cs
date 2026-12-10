@@ -23,8 +23,8 @@ public sealed class StringFieldViewModel : FieldViewModel
         CancelGenerationCommand = new RelayCommand(() => GenerateCommand.Cancel());
         RevealCommand = new RelayCommand(() => { if (IsDisposed) return; _isRevealed = !_isRevealed; NotifySecretState(); },
             () => !IsDisposed && RequiresMasking && Text.Length > 0);
-        CopyCommand = new AsyncRelayCommand(() => CopyAsync(false), () => !IsDisposed && RequiresMasking && Text.Length > 0);
-        CopyGeneratedPasswordCommand = new AsyncRelayCommand(() => CopyAsync(true), () => HasGeneratedPassword);
+        CopyCommand = new AsyncRelayCommand(() => CopyAsync(originalPassword: false), () => !IsDisposed && RequiresMasking && Text.Length > 0);
+        CopyGeneratedPasswordCommand = new AsyncRelayCommand(() => CopyAsync(originalPassword: true), () => HasGeneratedPassword);
         RevealGeneratedPasswordCommand = new RelayCommand(() => { if (!HasGeneratedPassword) return; _passwordRevealed = !_passwordRevealed; NotifySecretState(); },
             () => HasGeneratedPassword);
         DismissSecretResultCommand = new RelayCommand(() =>
@@ -41,7 +41,7 @@ public sealed class StringFieldViewModel : FieldViewModel
     public bool AcceptsReturn =>
         Schema.Secret is { Kind: DefinitionSecretKind.PrivateKey, Encoding: DefinitionSecretEncoding.Pkcs8Pem } ||
         (!RequiresMasking && Widget is DefinitionFieldWidget.MultiLine or DefinitionFieldWidget.Code or DefinitionFieldWidget.Markdown);
-    public double EditorMinHeight => AcceptsReturn ? Math.Max(84d, (Presentation?.Rows ?? 3) * 22d) : 0d;
+    public double EditorMinHeight => AcceptsReturn ? Math.Max(val1: 84d, val2: (Presentation?.Rows ?? 3) * 22d) : 0d;
     public bool HasSecretPolicy => Schema.Secret is not null;
     public bool HasSecretGeneration => Schema.Secret is { Acquisition: DefinitionSecretAcquisition.Local, Generation: not null };
     public bool RequiresSecretInput => Schema.Secret is { Kind: DefinitionSecretKind.PasswordHash or DefinitionSecretKind.Digest, Generation.Input: DefinitionSecretInput.Entered };

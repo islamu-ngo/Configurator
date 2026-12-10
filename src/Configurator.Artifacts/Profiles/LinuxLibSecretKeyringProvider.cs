@@ -32,9 +32,10 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
             catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or
                 BadImageFormatException or ExternalException)
             {
+                // Containment reason: Keep native loader and libsecret failures inside the provider's Unavailable result.
                 return operation.Failure(OsKeyringStatus.Unavailable);
             }
-        }).ConfigureAwait(false);
+        }).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private sealed unsafe class NativeOperation : IDisposable
@@ -62,11 +63,11 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
             if (_service == 0) return Failure(OsKeyringStatus.ServiceMissing);
             if (token.IsCancellationRequested) return Failure(OsKeyringStatus.Cancelled);
 
-            _attributes = Native.HashNew(&Hash, &Equal, &Free, &Free);
-            Attribute("xdg:schema", "org.islamu.configurator.ProfileKey");
-            Attribute("application", "org.islamu.configurator");
-            Attribute("key-id", id.ToString("N"));
-            Attribute("purpose", purpose == OsKeyringPurpose.NativeRecipient ? "native-recipient" : "comparison-key");
+            _attributes = Native.HashNew(&Hash, &Equal, keyFree: &Free, valueFree: &Free);
+            Attribute(name: "xdg:schema", value: "org.islamu.configurator.ProfileKey");
+            Attribute(name: "application", value: "org.islamu.configurator");
+            Attribute(name: "key-id", value: id.ToString("N"));
+            Attribute(name: "purpose", value: purpose == OsKeyringPurpose.NativeRecipient ? "native-recipient" : "comparison-key");
             if (!creating)
             {
                 Wait(Step.Search);
@@ -82,7 +83,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
                 nint data = Native.ValueGet(_value, out nuint length);
                 if (data == 0 || length != 44) return Failure(OsKeyringStatus.InvalidValue);
                 byte[] owned = new byte[44];
-                Marshal.Copy(data, owned, 0, owned.Length);
+                Marshal.Copy(data, owned, startIndex: 0, length: owned.Length);
                 return new(OsKeyringStatus.Success, owned);
             }
 
@@ -93,7 +94,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
             if (Native.CollectionLocked(_collection) != 0) return Failure(OsKeyringStatus.Locked);
             if (token.IsCancellationRequested) return Failure(OsKeyringStatus.Cancelled);
             using (MemoryHandle pinned = value.Pin())
-                _value = Native.ValueNew((nint)pinned.Pointer, value.Length, "text/plain; charset=utf-8");
+                _value = Native.ValueNew(value: (nint)pinned.Pointer, length: value.Length, "text/plain; charset=utf-8");
             if (_value == 0) return Failure(OsKeyringStatus.Unavailable);
             Wait(Step.Create);
             _createdItem = _result;
@@ -107,7 +108,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
             new(status, creation: _createStarted ? OsKeyringCreation.Uncertain : OsKeyringCreation.NotAttempted);
 
         private void Attribute(string name, string value) =>
-            _ = Native.HashInsert(_attributes, Native.Duplicate(name), Native.Duplicate(value));
+            _ = Native.HashInsert(table: _attributes, key: Native.Duplicate(name), value: Native.Duplicate(value));
 
         private void Wait(Step step)
         {
@@ -122,14 +123,14 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
                     Native.ServiceOpen(Native.ServiceType(), 0, 2, _cancellable, &Ready, owner); // OPEN_SESSION
                     break;
                 case Step.Search:
-                    Native.Search(_service, 0, _attributes, 2 | 8, _cancellable, &Ready, owner); // ALL | LOAD_SECRETS
+                    Native.Search(service: _service, schema: 0, attributes: _attributes, 2 | 8, _cancellable, &Ready, owner); // ALL | LOAD_SECRETS
                     break;
                 case Step.Collection:
                     Native.CollectionForAlias(_service, "default", 0, _cancellable, &Ready, owner);
                     break;
                 case Step.Create:
                     _createStarted = true;
-                    Native.ItemCreate(_collection, 0, _attributes, "Configurator profile key", _value,
+                    Native.ItemCreate(collection: _collection, schema: 0, attributes: _attributes, "Configurator profile key", _value,
                         0, _cancellable, &Ready, owner); // NONE, never REPLACE
                     break;
             }
@@ -145,7 +146,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
                 owner._result = owner._step switch
                 {
                     Step.Service => Native.ServiceFinish(result, out owner._error),
-                    Step.Search => Native.SearchFinish(source, result, out owner._error),
+                    Step.Search => Native.SearchFinish(service: source, result: result, out owner._error),
                     Step.Collection => Native.CollectionFinish(result, out owner._error),
                     Step.Create => Native.ItemCreateFinish(result, out owner._error),
                     _ => 0
@@ -153,6 +154,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
             }
             catch (Exception)
             {
+                // Containment reason: Stop managed faults at the unmanaged libsecret callback and let its owner observe completion as failed.
                 // A managed exception must never cross the unmanaged callback boundary.
                 owner._callbackFailed = true;
             }
@@ -178,7 +180,7 @@ internal sealed partial class LinuxLibSecretKeyringProvider : IOsKeyringNative
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         private static uint Hash(nint value) => Native.StringHash(value);
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static int Equal(nint left, nint right) => Native.StringEqual(left, right);
+        private static int Equal(nint left, nint right) => Native.StringEqual(left: left, right: right);
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         private static void Free(nint value) => Native.Free(value);
 

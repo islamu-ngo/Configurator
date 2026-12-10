@@ -28,10 +28,10 @@ public sealed class DesktopApplicationTests
     [Arguments("ar")]
     public async Task DeploymentPickerAcceptsOneCompatiblePairAndRemovesOrdinarySelectorEditors(string locale)
     {
-        var result = await InWindow(window =>
+        var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(DesktopDeploymentContextTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopDeploymentContextTests.Definition().CanonicalBytes);
             shell.Workspace.SelectedLocale = locale;
             window.UpdateLayout();
             var selector = window.GetNamedControl<ComboBox>("ConfigurationContext");
@@ -61,10 +61,10 @@ public sealed class DesktopApplicationTests
     [NotInParallel]
     public async Task ShippedTypedMapsVariantsNullActionsAndLocaleKeepTheirBindings()
     {
-        var result = await InWindow(window =>
+        var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var form = shell.Workspace.Form!;
@@ -105,7 +105,7 @@ public sealed class DesktopApplicationTests
     [Arguments("ar")]
     public async Task ShippedContainerActionsSupplyAndClearEmptyValuesWithoutBrowsingEdits(string culture)
     {
-        var result = await InWindow(window =>
+        var result = await InWindowAsync(async window =>
         {
             CultureInfo previous = CultureInfo.CurrentUICulture;
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
@@ -129,7 +129,7 @@ public sealed class DesktopApplicationTests
                     """);
                 var shell = (DesktopShellViewModel)window.DataContext!;
                 source["revision"] = 2;
-                if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())))
                     throw new InvalidOperationException("Container fixture admission failed.");
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -189,7 +189,7 @@ public sealed class DesktopApplicationTests
     [NotInParallel]
     public async Task SharedEditsAndDisclosureRetainTheFocusedSurvivingRowControl()
     {
-        var result = await InWindow(window =>
+        var result = await InWindowAsync(async window =>
         {
             var source = JsonNode.Parse(Definition())!.AsObject();
             source["configuration"] = JsonNode.Parse("""
@@ -210,7 +210,7 @@ public sealed class DesktopApplicationTests
                 """);
             var shell = (DesktopShellViewModel)window.DataContext!;
             source["revision"] = 2;
-            if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())))
                 throw new InvalidOperationException("Collection fixture admission failed.");
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
@@ -452,7 +452,7 @@ public sealed class DesktopApplicationTests
         var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionWithExperiences());
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var experience = window.GetNamedControl<ComboBox>("Experience");
@@ -568,11 +568,11 @@ public sealed class DesktopApplicationTests
         using var shell = Shell((_, bytes, _) =>
         {
             written = bytes.ToArray();
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
         try
         {
-            await Assert.That(shell.Loader.LoadDefinition(Definition())).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition())).IsTrue();
             shell.Publisher.ArtifactId = artifactId;
             await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
             await Assert.That(shell.Publisher.Preparation!.ArtifactId).IsEqualTo(artifactId);
@@ -596,7 +596,7 @@ public sealed class DesktopApplicationTests
     public async Task InputsTargetsAndDefinitionReplacementInvalidatePreparations()
     {
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await shell.Publisher.PrepareAsync();
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "name").Text = "Updated";
         await Assert.That(shell.Publisher.CanSave).IsFalse();
@@ -620,7 +620,7 @@ public sealed class DesktopApplicationTests
         await shell.Publisher.PrepareAsync();
         var active = shell.Workspace.Form;
         var prepared = shell.Publisher.Preparation;
-        await Assert.That(shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes("{}"))).IsFalse();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes("{}"))).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(active);
         await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(prepared);
     }
@@ -634,7 +634,7 @@ public sealed class DesktopApplicationTests
             observed = bytes;
             return Task.FromResult(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsafeTarget));
         });
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await shell.Publisher.PrepareAsync();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
         await Assert.That(shell.Publisher.CanSave).IsFalse();
@@ -654,14 +654,14 @@ public sealed class DesktopApplicationTests
             observed = cancellation;
             started.SetResult();
             await finish.Task;
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         });
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await shell.Publisher.PrepareAsync();
         Task<ProtectedArtifactCommitResult> pending = shell.Publisher.SaveAsync();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Assert.That(shell.Publisher.CanSave).IsFalse();
-        shell.Loader.LoadDefinition(Definition(revision: 2));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition(revision: 2));
         await Assert.That(observed.IsCancellationRequested).IsTrue();
         finish.SetResult();
         await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Succeeded).IsTrue();
@@ -681,9 +681,9 @@ public sealed class DesktopApplicationTests
             started.SetResult();
             await cancelled.Task;
             cancellation.ThrowIfCancellationRequested();
-            return ProtectedArtifactCommitResult.Installed(true);
+            return ProtectedArtifactCommitResult.InstalledVerified();
         });
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await shell.Publisher.PrepareAsync();
         var pending = shell.Publisher.SaveAsync();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -704,9 +704,9 @@ public sealed class DesktopApplicationTests
         using var shell = Shell((_, _, _) =>
         {
             reached = true;
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.Publisher.FileName = fileName;
         await shell.Publisher.PrepareAsync();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
@@ -721,9 +721,9 @@ public sealed class DesktopApplicationTests
         using var shell = DesktopTestContext.Root((_, _, _) =>
         {
             reached = true;
-            return Task.FromResult(ProtectedArtifactCommitResult.Installed(true));
+            return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         }, Path.GetTempPath(), protectedOutputAvailable: false);
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await shell.Publisher.PrepareAsync();
         await Assert.That(shell.Publisher.CanSave).IsFalse();
         await Assert.That((await shell.Publisher.SaveAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
@@ -770,7 +770,7 @@ public sealed class DesktopApplicationTests
     {
         string marker = "Private-" + Guid.CreateVersion7().ToString("N");
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "owner").Text =
             JsonSerializer.Serialize(new { name = marker });
         await shell.Publisher.PrepareAsync();
@@ -789,7 +789,7 @@ public sealed class DesktopApplicationTests
     {
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         Task<bool> import = shell.ImportReview.ImportAsync(_ => pending.Task);
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "name").Text = "Later edit";
         pending.SetResult(Encoding.UTF8.GetBytes("{\"name\":\"Example service\"}"));
@@ -803,7 +803,7 @@ public sealed class DesktopApplicationTests
     {
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.ImportReview.ExistingFilePath = "first.json";
         Task<bool> import = shell.ImportReview.ImportAsync(_ => pending.Task);
         shell.ImportReview.ExistingFilePath = "second.json";
@@ -840,7 +840,7 @@ public sealed class DesktopApplicationTests
         string path = Path.Combine(directory.Path, "existing.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new { owner = new { name = marker } }));
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.ImportReview.ImportPurposeIndex = 1;
         shell.ImportReview.ExistingFilePath = path;
         await Assert.That(await shell.ImportReview.ImportFileAsync()).IsTrue();
@@ -853,7 +853,7 @@ public sealed class DesktopApplicationTests
     public async Task DeclaredBundleSelectionAndCapabilityHaveValueFreeStatus()
     {
         using var shell = Shell();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.Publisher.SelectArtifact("environment", true);
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(shell.Publisher.SelectedArtifactIds).Contains("environment");
@@ -862,8 +862,8 @@ public sealed class DesktopApplicationTests
         shell.Workspace.Form!.Fields.Single(item => item.Definition.Id == "name").Text = "Later edit";
         await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
         using var blocked = DesktopTestContext.Root((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)), Path.GetTempPath(), protectedOutputAvailable: false);
-        blocked.Loader.LoadDefinition(Definition());
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()), Path.GetTempPath(), protectedOutputAvailable: false);
+        await blocked.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await Assert.That(blocked.Publisher.ProtectedSaveAvailable).IsFalse();
         await Assert.That(blocked.Publisher.CanSaveBundle).IsFalse();
     }
@@ -875,7 +875,7 @@ public sealed class DesktopApplicationTests
         string existing = Path.Combine(directory.Path, "service.env");
         await File.WriteAllTextAsync(existing, "EXISTING=unchanged\n");
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.Publisher.OutputDirectory = directory.Path;
         shell.Publisher.SelectArtifact("environment", true);
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
@@ -901,7 +901,7 @@ public sealed class DesktopApplicationTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shell = DesktopTestContext.Root((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)), directory.Path, protectedOutputAvailable: true,
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()), directory.Path, protectedOutputAvailable: true,
             async (artifacts, output, observe, cancellation) =>
             {
                 started.SetResult();
@@ -909,7 +909,7 @@ public sealed class DesktopApplicationTests
                 return await ProtectedArtifactBundlePublisher.PublishAsync(new ProtectedArtifactWriter(),
                     artifacts, output, observe, cancellation);
             });
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         shell.Publisher.SelectArtifact("environment", true);
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactBundleResult?> pending = shell.Publisher.SaveBundleAsync();
@@ -929,9 +929,9 @@ public sealed class DesktopApplicationTests
     {
         string privatePath = "/synthetic/private/output";
         using var shell = DesktopTestContext.Root((_, _, _) =>
-            Task.FromResult(ProtectedArtifactCommitResult.Installed(true)), Path.GetTempPath(), protectedOutputAvailable: true,
+            Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()), Path.GetTempPath(), protectedOutputAvailable: true,
             (_, _, _, _) => throw new IOException(privatePath));
-        shell.Loader.LoadDefinition(Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
         await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(await shell.Publisher.SaveBundleAsync()).IsNull();
         await Assert.That(shell.Status).IsEqualTo("bundle-save-blocked:IoFailure");
@@ -1002,7 +1002,7 @@ public sealed class DesktopApplicationTests
         var result = await InWindowAsync(async window =>
         {
             var shell = (DesktopShellViewModel)window.DataContext!;
-            shell.Loader.LoadDefinition(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
             EnterReview(window, import: true);
             byte[] input = JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -1068,7 +1068,7 @@ public sealed class DesktopApplicationTests
 
     private static DesktopShellViewModel Shell(
         Func<string, ReadOnlyMemory<byte>, CancellationToken, Task<ProtectedArtifactCommitResult>>? save = null) =>
-        DesktopTestContext.Root(save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.Installed(true))),
+        DesktopTestContext.Root(save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())),
             Path.GetTempPath(), protectedOutputAvailable: true);
 
     private sealed class TemporaryDirectory : IDisposable
@@ -1081,7 +1081,7 @@ public sealed class DesktopApplicationTests
     [NotInParallel]
     public async Task ObjectListControlsPreserveDeclaredPropertiesAndRemoveExactlyOneRow()
     {
-        var result = await InWindow(window =>
+        var result = await InWindowAsync(async window =>
         {
             using JsonDocument schema = JsonDocument.Parse("""
             {"title":"Rows","type":"array","maxItems":2,"x-configurator":{"sensitivity":"public","detail":"standard"},
@@ -1111,7 +1111,7 @@ public sealed class DesktopApplicationTests
             """);
             var shell = (DesktopShellViewModel)window.DataContext!;
             source["revision"] = 2;
-            if (!shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString())))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())))
                 throw new InvalidOperationException("Object list fixture admission failed.");
             var editor = window.GetNamedControl<ItemsControl>("Fields");
             window.UpdateLayout();
@@ -1213,7 +1213,7 @@ public sealed class DesktopApplicationTests
         return await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = Shell();
-            shell.Loader.LoadDefinition(Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -1242,7 +1242,7 @@ public sealed class DesktopApplicationTests
                 borrowed = bytes;
                 entered.TrySetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                return ProtectedArtifactCommitResult.Installed(false, cleanupFailed: true);
+                return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
             }, protectedOutputAvailable: true, timeProvider: clock);
             var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
             int closeCount = 0;
@@ -1250,7 +1250,7 @@ public sealed class DesktopApplicationTests
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition());
                 shell.Publisher.ArtifactId = "environment";
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 await shell.Publisher.PrepareAsync();

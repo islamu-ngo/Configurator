@@ -15,10 +15,10 @@ public sealed class DesktopValidationFeedbackTests
     [NotInParallel]
     public async Task UntouchedRequiredFieldWaitsForValidationBeforeShowingInlineError()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(RequiredDefinition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition());
             FieldViewModel field = shell.Workspace.Fields.Single();
             var window = new Window { Content = new ContentControl { Content = field } };
             try
@@ -45,10 +45,10 @@ public sealed class DesktopValidationFeedbackTests
     [NotInParallel]
     public async Task NativeBlurRevealsGuidanceOnlyAfterEditing()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            shell.Loader.LoadDefinition(RequiredDefinition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition());
             FieldViewModel field = shell.Workspace.Fields.Single();
             var next = new Button { Content = "Next" };
             var window = new Window

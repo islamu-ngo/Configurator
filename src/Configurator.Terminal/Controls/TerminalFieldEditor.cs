@@ -22,7 +22,7 @@ internal sealed class TerminalFieldEditor
             ? FallbackTitle
             : FallbackTitle is not null && !Metadata.TryGetProperty("title", out _)
                 ? FallbackTitle
-                : Presentation?.Title ?? Field?.Definition.Title ?? TerminalStrings.Get("ConfigurationRoot", Form.Locale);
+                : Presentation?.Title ?? Field?.Definition.Title ?? TerminalStrings.Get(key: "ConfigurationRoot", locale: Form.Locale);
         internal string Type => Schema.JsonType;
         internal bool IsList => Schema.Type == DefinitionNodeType.Sequence;
         internal bool IsObject => Type == "object";
@@ -76,7 +76,7 @@ internal sealed class TerminalFieldEditor
     internal static int LastItemPosition(Slot slot)
     {
         int count = ItemCount(slot);
-        return slot.IsObjectList || count >= MaximumItems(slot) ? Math.Max(0, count - 1) : count;
+        return slot.IsObjectList || count >= MaximumItems(slot) ? Math.Max(val1: 0, val2: count - 1) : count;
     }
     internal static bool Supply(Slot slot) => slot.Form.GetFieldValidation(slot.Location).CanEdit &&
         (slot.IsObject ? slot.Form.SupplyObject(slot.Location) : slot.IsList && slot.Form.SupplyList(slot.Location));
@@ -141,7 +141,7 @@ internal sealed class TerminalFieldEditor
         if (metadata.TryGetProperty("enum", out JsonElement choices))
         {
             for (int choice = 0; choice < choices.GetArrayLength(); choice++)
-                if (JsonElement.DeepEquals(choices[choice], value.Value)) return choice;
+                if (JsonElement.DeepEquals(element1: choices[choice], element2: value.Value)) return choice;
             return -1;
         }
         return value.Value.ValueKind == JsonValueKind.True ? 1 : value.Value.ValueKind == JsonValueKind.False ? 0 : -1;
@@ -169,19 +169,19 @@ internal sealed class TerminalFieldEditor
     internal static bool SelectChoicePresentation(Slot slot, DefinitionChoicePresentation choice, int listIndex = 0)
     {
         IReadOnlyList<DefinitionChoicePresentation> choices = ChoicePresentations(slot);
-        int index = choices.ToList().FindIndex(item => JsonElement.DeepEquals(item.Value, choice.Value));
-        return index >= 0 && SelectChoice(slot, index, listIndex);
+        int index = choices.ToList().FindIndex(item => JsonElement.DeepEquals(element1: item.Value, element2: choice.Value));
+        return index >= 0 && SelectChoice(slot, choice: index, index: listIndex);
     }
 
     internal static bool IsChoiceSelected(Slot slot, JsonElement choice) =>
         Value(slot) is { ValueKind: JsonValueKind.Array } current
-        && current.EnumerateArray().Any(item => JsonElement.DeepEquals(choice, item));
+        && current.EnumerateArray().Any(item => JsonElement.DeepEquals(element1: choice, element2: item));
 
     private static bool ToggleChoice(Slot slot, JsonElement choice)
     {
         List<JsonElement> items = Value(slot) is { ValueKind: JsonValueKind.Array } current
             ? current.EnumerateArray().ToList() : [];
-        bool removed = items.RemoveAll(item => JsonElement.DeepEquals(item, choice)) > 0;
+        bool removed = items.RemoveAll(item => JsonElement.DeepEquals(element1: item, element2: choice)) > 0;
         if (!removed)
         {
             if (items.Count >= MaximumItems(slot)) return false;
@@ -203,7 +203,7 @@ internal sealed class TerminalFieldEditor
             if (array.Count >= MaximumItems(slot) && listIndex == array.Count) return false;
             DefinitionPath itemPath = EditLocation(slot, listIndex);
             if (listIndex < array.Count) return slot.Form.EditValue(itemPath, normalized);
-            if (!DefinitionScalarEditing.TryParse(slot.ScalarType, normalized, slot.Schema.Items!.Keywords, out JsonElement? scalar))
+            if (!DefinitionScalarEditing.TryParse(@type: slot.ScalarType, text: normalized, slot.Schema.Items!.Keywords, out JsonElement? scalar))
             {
                 return AddItem(slot) && slot.Form.EditValue(itemPath, normalized);
             }
@@ -219,10 +219,10 @@ internal sealed class TerminalFieldEditor
         IReadOnlyList<DefinitionChoicePresentation> choices = ChoicePresentations(slot);
         if (choices.Count == 0) return text;
         // Map an unambiguous localized label back to its canonical wire token while leaving raw tokens intact.
-        if (choices.Any(choice => string.Equals(choice.WireToken, text, StringComparison.Ordinal))) return text;
+        if (choices.Any(choice => string.Equals(a: choice.WireToken, b: text, StringComparison.Ordinal))) return text;
         DefinitionChoicePresentation[] labelMatches = choices
-            .Where(choice => string.Equals(choice.Label, text, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(choice.DisplayLabel, text, StringComparison.OrdinalIgnoreCase))
+            .Where(choice => string.Equals(a: choice.Label, b: text, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a: choice.DisplayLabel, b: text, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         return labelMatches.Length == 1 ? labelMatches[0].WireToken : text;
     }

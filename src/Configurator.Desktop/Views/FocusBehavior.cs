@@ -121,7 +121,7 @@ public sealed class FocusBehavior : AvaloniaObject
         control.SetValue(CancelPendingProperty, cancel);
         Dispatcher.UIThread.Post(() =>
         {
-            if (ReferenceEquals(control.GetValue(CancelPendingProperty), cancel)) TryFocus();
+            if (ReferenceEquals(objA: control.GetValue(CancelPendingProperty), objB: cancel)) TryFocus();
         }, DispatcherPriority.Loaded);
     }
 }

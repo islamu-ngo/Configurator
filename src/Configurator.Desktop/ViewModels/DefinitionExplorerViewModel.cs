@@ -89,22 +89,22 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
             {
                 var items = section.Fields
                     .Distinct(StringComparer.Ordinal)
-                    .Select(id => definition.Preparation.Fields.FirstOrDefault(field => string.Equals(field.Id, id, StringComparison.Ordinal)))
+                    .Select(id => definition.Preparation.Fields.FirstOrDefault(field => string.Equals(a: field.Id, b: id, StringComparison.Ordinal)))
                     .Where(field => field is not null)
                     .Select(field => CreateFieldItem(field!, definition.Preparation.OutputReach, strings))
                     .ToArray();
-                sectionList.Add(new SectionItem(section.Id, section.Title, section.Description, items));
+                sectionList.Add(new SectionItem(Id: section.Id, Title: section.Title, Description: section.Description, items));
             }
         }
         else
         {
             var items = definition.Preparation.Fields.Select(field => CreateFieldItem(field, definition.Preparation.OutputReach, strings)).ToArray();
-            sectionList.Add(new SectionItem("configuration", strings["Configure"], null, items));
+            sectionList.Add(new SectionItem(Id: "configuration", Title: strings["Configure"], Description: null, items));
         }
 
         Sections = Array.AsReadOnly(sectionList.ToArray());
         Outputs = Array.AsReadOnly(definition.Preparation.Artifacts
-            .Select(artifact => new OutputItem(artifact.Id, artifact.FileName, artifact.Format.ToString()))
+            .Select(artifact => new OutputItem(Id: artifact.Id, FileName: artifact.FileName, Format: artifact.Format.ToString()))
             .ToArray());
         IsOpen = true;
         ConfigureCommand.NotifyCanExecuteChanged();
@@ -139,16 +139,16 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
             _ => throw new InvalidOperationException("Unknown output reach.")
         };
         return new FieldItem(
-            field.Id,
-            title,
-            field.Name,
-            field.Node.Type.ToString(),
+            Id: field.Id,
+            Title: title,
+            WireKey: field.Name,
+            TypeLabel: field.Node.Type.ToString(),
             field.Required,
-            strings[isPrivate ? "ExplorerSensitivityPrivate" : "ExplorerSensitivityPublic"],
-            reachLabel,
+            SensitivityLabel: strings[isPrivate ? "ExplorerSensitivityPrivate" : "ExplorerSensitivityPublic"],
+            OutputReachLabel: reachLabel,
             strings.Culture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-            meta.Units,
-            string.IsNullOrEmpty(defaultText) ? null : defaultText,
-            meta.DeprecationGuidance);
+            Units: meta.Units,
+            IfOmittedDisplay: string.IsNullOrEmpty(defaultText) ? null : defaultText,
+            DeprecationGuidance: meta.DeprecationGuidance);
     }
 }

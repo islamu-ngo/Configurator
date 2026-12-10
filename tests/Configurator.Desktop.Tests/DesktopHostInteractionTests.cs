@@ -17,14 +17,14 @@ public sealed class DesktopHostInteractionTests
     [NotInParallel]
     public async Task WindowShortcutsCannotPrepareWhileKeyboardHelpIsOpen()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell };
             window.Show();
             try
             {
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The Help fixture did not load.");
                 var form = shell.Workspace.Form!;
                 long revision = form.InputRevision;
@@ -107,7 +107,7 @@ public sealed class DesktopHostInteractionTests
             window.Show();
             try
             {
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The Escape fixture did not load.");
                 await shell.Publisher.PrepareSelectionAsync();
                 var preparation = shell.Publisher.Preparation;
@@ -158,14 +158,14 @@ public sealed class DesktopHostInteractionTests
     [NotInParallel]
     public async Task CompactDiagnosticsTraversalSkipsCoveredWorkspaceControls()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             using var window = new MainWindow { DataContext = shell, Width = 600, Height = 540 };
             window.Show();
             try
             {
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The keyboard traversal fixture did not load.");
                 shell.SelectDocumentTab();
                 Dispatcher.UIThread.RunJobs();

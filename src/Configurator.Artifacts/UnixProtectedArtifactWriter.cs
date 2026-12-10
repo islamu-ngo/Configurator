@@ -68,8 +68,8 @@ internal static partial class UnixProtectedArtifactWriter
                 handle?.Dispose();
             }
 
-            await staged.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
-            await staged.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await staged.WriteAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            await staged.FlushAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             staged.Flush(flushToDisk: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsPrivateFile(Inspect(staged.SafeFileHandle), bytes.Length))
@@ -81,8 +81,8 @@ internal static partial class UnixProtectedArtifactWriter
             var preparation = new ProtectedArtifactPreparation((token, establishInstallation) =>
             {
                 token.ThrowIfCancellationRequested();
-                return Task.FromResult(Commit(directory, name, ownedParent, initialParent, ownedStaging,
-                    length, establishInstallation, beforeVerification));
+                return Task.FromResult(Commit(directory: directory, name: name, ownedParent, initialParent, ownedStaging,
+                    length, establishInstallation: establishInstallation, beforeVerification: beforeVerification));
             }, () =>
             {
                 ownedStaging.Dispose();
@@ -98,6 +98,7 @@ internal static partial class UnixProtectedArtifactWriter
         }
         catch (Exception exception) when (exception is IOException or NotSupportedException)
         {
+            // Containment reason: Reject staging I/O and unsupported file operations with an IoFailure receipt rather than native exception details.
             return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.IoFailure);
         }
         catch (ArgumentException)
@@ -107,7 +108,7 @@ internal static partial class UnixProtectedArtifactWriter
         finally
         {
             if (staged is not null)
-                await staged.DisposeAsync().ConfigureAwait(false);
+                await staged.DisposeAsync().ConfigureAwait(continueOnCapturedContext: false);
             parent?.Dispose();
         }
     }
@@ -162,12 +163,12 @@ internal static partial class UnixProtectedArtifactWriter
             beforeVerification?.Invoke();
             if (StatAt(parent, name, NoFollow, BasicStats, out FileIdentity installed) != 0
                 || !installed.SameFile(prepared) || !IsPrivateFile(installed, length))
-                return ProtectedArtifactCommitResult.Installed(false);
-            return ProtectedArtifactCommitResult.Installed(true);
+                return ProtectedArtifactCommitResult.InstalledUnverified();
+            return ProtectedArtifactCommitResult.InstalledVerified();
         }
         catch (IOException)
         {
-            return installationEstablished ? ProtectedArtifactCommitResult.Installed(false)
+            return installationEstablished ? ProtectedArtifactCommitResult.InstalledUnverified()
                 : ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure);
         }
     }
@@ -182,7 +183,7 @@ internal static partial class UnixProtectedArtifactWriter
         SafeFileHandle? current = new((IntPtr)descriptor, ownsHandle: true);
         try
         {
-            if (!IsTrustedDirectory(Inspect(current), final: directory == "/"))
+            if (!IsTrustedDirectory(Inspect(current), directory == "/"))
                 return null;
             string[] segments = directory.Split('/', StringSplitOptions.RemoveEmptyEntries);
             for (int index = 0; index < segments.Length; index++)
@@ -193,7 +194,7 @@ internal static partial class UnixProtectedArtifactWriter
                 SafeFileHandle toDispose = current;
                 current = new SafeFileHandle((IntPtr)next, ownsHandle: true);
                 toDispose.Dispose();
-                if (!IsTrustedDirectory(Inspect(current), final: index == segments.Length - 1))
+                if (!IsTrustedDirectory(Inspect(current), index == segments.Length - 1))
                     return null;
             }
             SafeFileHandle result = current;

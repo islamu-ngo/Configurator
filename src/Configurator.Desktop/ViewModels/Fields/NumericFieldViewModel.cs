@@ -27,7 +27,7 @@ public sealed class NumericFieldViewModel : FieldViewModel
         {
             if (decimal.TryParse(Text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal current))
             {
-                double clamped = Math.Clamp((double)current, SliderMinimum, SliderMaximum);
+                double clamped = Math.Clamp(value: (double)current, min: SliderMinimum, max: SliderMaximum);
                 return clamped;
             }
             return SliderMinimum;
@@ -38,7 +38,7 @@ public sealed class NumericFieldViewModel : FieldViewModel
             string formatted = IsInteger
                 ? ((long)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
                 : Math.Round(value, 2).ToString(CultureInfo.InvariantCulture);
-            if (!string.Equals(Text, formatted, StringComparison.Ordinal))
+            if (!string.Equals(a: Text, b: formatted, StringComparison.Ordinal))
                 Text = formatted;
         }
     }

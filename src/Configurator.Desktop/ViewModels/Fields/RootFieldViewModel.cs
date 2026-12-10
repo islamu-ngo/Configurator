@@ -8,7 +8,7 @@ public sealed class RootFieldViewModel : FieldViewModel
     internal RootFieldViewModel(DefinitionNode schema, string title)
         : base(schema, title, true, null, false)
     {
-        Editor = FormFieldFactory.Project(schema, string.Empty, true, this, false);
+        Editor = FormFieldFactory.Project(schema, string.Empty, @required: true, this, listItem: false);
     }
 
     public FieldViewModel Editor { get; }

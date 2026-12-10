@@ -1,15 +1,15 @@
 namespace Configurator.Desktop.Tests;
 
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using Configurator.Desktop.ViewModels;
-using Configurator.Desktop.Views;
-using Configurator.Artifacts;
 using System.Text;
 using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Configurator.Artifacts;
+using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Views;
 
 public sealed class DesktopOutputReviewTests
 {
@@ -27,13 +27,13 @@ public sealed class DesktopOutputReviewTests
             {
                 entered.TrySetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-                return ProtectedArtifactCommitResult.Installed(true);
+                return ProtectedArtifactCommitResult.InstalledVerified();
             }, protectedOutputAvailable: true);
             using var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.Navigation.ReviewCommand.Execute(null);
                 var review = window.GetVisualDescendants().OfType<ArtifactPublicationView>().Single();
                 var cancel = review.FindNamedControl<Button>("CancelReviewWork");
@@ -132,7 +132,7 @@ public sealed class DesktopOutputReviewTests
             try
             {
                 window.Show();
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
                     throw new InvalidOperationException("The Review fixture did not load.");
                 shell.Navigation.ReviewCommand.Execute(null);
                 var outcome = await shell.Publisher.PrepareSelectionAsync();
@@ -161,7 +161,7 @@ public sealed class DesktopOutputReviewTests
         metadata["sensitivity"] = "secret";
         metadata.Remove("initialValue");
         using var shell = DesktopTestContext.Root();
-        await Assert.That(shell.Loader.LoadDefinition(Encoding.UTF8.GetBytes(source.ToJsonString()))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()))).IsTrue();
         await Assert.That(await shell.Publisher.PrepareSelectionAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Publisher.CanSaveSelection).IsFalse();
@@ -174,7 +174,7 @@ public sealed class DesktopOutputReviewTests
     public async Task ImportSourceChangesPreserveExportsAndRetireCurrentOrPendingComparison(bool pending)
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.FileName = "chosen.json";
         await shell.Publisher.PrepareSelectionAsync();
         var preparation = shell.Publisher.Preparation;
@@ -209,7 +209,7 @@ public sealed class DesktopOutputReviewTests
         try
         {
             using var shell = DesktopTestContext.Root(outputDirectory: directory);
-            shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
             if (multiple) shell.Publisher.SelectArtifact("environment", true);
             shell.Publisher.FileName = "chosen.json";
             shell.Publisher.ArtifactId = "yaml";
@@ -240,7 +240,7 @@ public sealed class DesktopOutputReviewTests
     public async Task EmptyExportSelectionCannotPrepareOrGrantSaveFromReviewStage()
     {
         using var shell = DesktopTestContext.Root();
-        shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
         shell.Publisher.SelectArtifact("config", false);
         shell.Navigation.ReviewCommand.Execute(null);
         await Assert.That(shell.Publisher.SelectedArtifactIds.Count).IsEqualTo(0);
@@ -253,14 +253,14 @@ public sealed class DesktopOutputReviewTests
     [NotInParallel]
     public async Task ReviewExposesOnePreparationAndOneDeliberateSaveForSelectedOutputs()
     {
-        var result = await DesktopHeadless.Session.Dispatch(() =>
+        var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                shell.Loader.LoadDefinition(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
                 shell.Navigation.ReviewCommand.Execute(null);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();

@@ -52,7 +52,7 @@ public sealed class VariantFieldViewModel : FieldViewModel
         try
         {
             DefinitionNode? branch = value is { } supplied ? DefinitionValidator.SelectVariant(Schema, supplied) : null;
-            if (!ReferenceEquals(branch, _branch))
+            if (!ReferenceEquals(objA: branch, objB: _branch))
             {
                 foreach (FieldViewModel child in _children) child.Dispose();
                 _children.Clear();
@@ -64,7 +64,7 @@ public sealed class VariantFieldViewModel : FieldViewModel
             for (int index = 0; index < Choices.Count; index++)
                 Choices[index].UpdateTitle(Form.GetVariantTitle(FullPath(), index)!);
             SetProperty(ref _selectedChoice, branch is null ? null :
-                Choices.Single(choice => ReferenceEquals(Schema.Variants[choice.Index], branch)), nameof(SelectedChoice));
+                Choices.Single(choice => ReferenceEquals(objA: Schema.Variants[choice.Index], objB: branch)), nameof(SelectedChoice));
             base.Load(value);
             RefreshChildren();
         }
@@ -83,7 +83,7 @@ public sealed class VariantFieldViewModel : FieldViewModel
     {
         bool branchProtected = _branch is not null &&
             DefinitionSensitivityPolicy.SensitivityOf(_branch) != FieldSensitivity.Public;
-        var child = FormFieldFactory.Project(schema, name, required, this, false, branchProtected);
+        var child = FormFieldFactory.Project(schema, name, required, this, listItem: false, branchProtected);
         child.AdoptRoot(Root);
         return child;
     }

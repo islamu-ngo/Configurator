@@ -20,7 +20,7 @@ public sealed class DesktopThemeTests
     [Arguments(2)]
     public async Task TextEditorBoundaryAndKeyboardFocusContrastWithItsSurface(int appearance)
     {
-        var contrasts = await DesktopHeadless.Session.Dispatch(() =>
+        var contrasts = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 1100, Height = 800 };
@@ -29,7 +29,7 @@ public sealed class DesktopThemeTests
             {
                 window.Show();
                 shell.AppearanceIndex = appearance;
-                shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var editor = window.GetVisualDescendants().OfType<TextBox>()
@@ -79,7 +79,7 @@ public sealed class DesktopThemeTests
     [Arguments(2)]
     public async Task OptionalEditorsCheckboxKeepsAReadableBoundaryAndKeyboardFocus(int appearance)
     {
-        var observed = await DesktopHeadless.Session.Dispatch(() =>
+        var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
             var window = new MainWindow { DataContext = shell, Width = 900, Height = 700 };
@@ -88,7 +88,7 @@ public sealed class DesktopThemeTests
             {
                 window.Show();
                 shell.AppearanceIndex = appearance;
-                if (!shell.Loader.LoadDefinition(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
                     throw new InvalidOperationException("The checkbox layout fixture did not load.");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

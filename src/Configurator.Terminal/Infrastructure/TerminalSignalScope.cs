@@ -58,6 +58,7 @@ internal sealed class TerminalSignalScope : IDisposable
         }
         catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
         {
+            // Containment reason: Keep a terminal lifecycle failure from escaping onto the OS signal callback after clearing the secret buffer. The request latch does not prove a close was queued.
         }
     }
 

@@ -91,7 +91,7 @@ public sealed class TerminalPublicationReceiptTests
     public async Task ReceiptGuidanceUsesExplicitLocaleAndPreservesTypedFacts()
     {
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
-            [new("config", ProtectedArtifactCommitResult.Installed(false))], true,
+            [new("config", ProtectedArtifactCommitResult.InstalledUnverified())], true,
             ProtectedArtifactBundleCompletionCode.Completed);
         string english = TerminalStrings.FormatReceipt(receipt, 0, "en");
         string arabic = TerminalStrings.FormatReceipt(receipt, 0, "ar");
@@ -118,8 +118,9 @@ public sealed class TerminalPublicationReceiptTests
                 active!.ClearPrivateState();
             }, publishBundle: (_, _, observe, token) =>
             {
+                ProtectedArtifactCommitResult installed = ProtectedArtifactCommitResult.InstalledUnverified();
                 var outcome = new ProtectedArtifactBundleOutcome("config",
-                    ProtectedArtifactCommitResult.Installed(false, cleanupFailed));
+                    cleanupFailed ? installed.WithCleanupFailure() : installed);
                 observe(outcome);
                 token.ThrowIfCancellationRequested();
                 return Task.FromResult(new TerminalArtifactResult([outcome]));
@@ -192,7 +193,7 @@ public sealed class TerminalPublicationReceiptTests
         await Assert.That(operation.PublicationHistory).IsEmpty();
         await Assert.That(operation.LatestPublication).IsNull();
         await Assert.That(snapshot).Count().IsEqualTo(16);
-        ProtectedArtifactBundleOutcome[] callerOwned = [new("declared", ProtectedArtifactCommitResult.Installed(true))];
+        ProtectedArtifactBundleOutcome[] callerOwned = [new("declared", ProtectedArtifactCommitResult.InstalledVerified())];
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), callerOwned, true);
         var result = new TerminalArtifactResult(callerOwned);
         callerOwned[0] = new("changed", null);

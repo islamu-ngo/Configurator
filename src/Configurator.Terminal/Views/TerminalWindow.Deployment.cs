@@ -21,8 +21,8 @@ internal sealed partial class TerminalWindow
             for (int scopeIndex = 0; scopeIndex < recipe.Scopes.Count; scopeIndex++)
             {
                 DefinitionDeploymentScope scope = recipe.Scopes[scopeIndex];
-                Button choice = Button("Configuration", 0, 2 + _configurationChoices.Count,
-                    () => SelectConfigurationContext(recipe.Id, scope.Id));
+                Button choice = Button("Configuration", x: 0, y: 2 + _configurationChoices.Count,
+                    () => SelectConfigurationContext(recipeId: recipe.Id, scopeId: scope.Id));
                 choice.HotKeySpecifier = (Rune)0xffff;
                 string recipePosition = recipeIndex.ToString(CultureInfo.InvariantCulture);
                 _configurationChoices.Add((recipe, scope,
@@ -55,7 +55,7 @@ internal sealed partial class TerminalWindow
     private void SelectConfigurationContext(string recipeId, string scopeId)
     {
         if (_operation.IsPublishing || !CommitField()) return;
-        if (!_operation.Form.SelectConfigurationContext(recipeId, scopeId)) { Status("DraftInvalid"); return; }
+        if (!_operation.Form.SelectConfigurationContext(recipeId: recipeId, scopeId: scopeId)) { Status("DraftInvalid"); return; }
         CancelImport();
         _fieldIndex = 0;
         _itemIndex = 0;

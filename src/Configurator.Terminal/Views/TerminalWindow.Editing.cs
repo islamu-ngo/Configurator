@@ -71,7 +71,7 @@ internal sealed partial class TerminalWindow
         if (slots.Length == 0) { ShowField(); return; }
         int current = _slot is null ? 0 : slots.ToList().FindIndex(slot =>
             slot.Identity == _slot.Identity);
-        _fieldIndex = (Math.Max(0, current) + delta + slots.Length) % slots.Length;
+        _fieldIndex = (Math.Max(val1: 0, val2: current) + delta + slots.Length) % slots.Length;
         if (_slot is { IsObjectList: true } collection && delta > 0)
         {
             string[] rowPath = [.. collection.Location.Segments, _itemIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)];
@@ -99,7 +99,7 @@ internal sealed partial class TerminalWindow
         if (_slot is null || !_slot.IsList) return;
         CommitField();
         int requested = _itemIndex + delta;
-        _itemIndex = Math.Clamp(requested, 0, TerminalFieldEditor.LastItemPosition(_slot));
+        _itemIndex = Math.Clamp(value: requested, min: 0, max: TerminalFieldEditor.LastItemPosition(_slot));
         ShowField();
         if (requested > _itemIndex) Status("ListBound");
         FocusInput();
@@ -115,7 +115,7 @@ internal sealed partial class TerminalWindow
             return;
         }
         TerminalFieldEditor.Remove(_slot, _itemIndex);
-        _itemIndex = Math.Min(_itemIndex, Math.Max(0, TerminalFieldEditor.ItemCount(_slot) - 1));
+        _itemIndex = Math.Min(val1: _itemIndex, val2: Math.Max(val1: 0, val2: TerminalFieldEditor.ItemCount(_slot) - 1));
         ShowField();
         FocusInput();
     }
@@ -192,9 +192,9 @@ internal sealed partial class TerminalWindow
                 int current = slots.ToList().FindIndex(slot => slot.Identity == _slot.Identity);
                 if (current >= 0) _fieldIndex = current;
             }
-            _fieldIndex = Math.Clamp(_fieldIndex, 0, Math.Max(0, slots.Length - 1));
+            _fieldIndex = Math.Clamp(value: _fieldIndex, min: 0, max: Math.Max(val1: 0, val2: slots.Length - 1));
             _slot = slots.Length == 0 ? null : slots[_fieldIndex];
-            if (_slot?.IsList == true) _itemIndex = Math.Clamp(_itemIndex, 0, TerminalFieldEditor.LastItemPosition(_slot));
+            if (_slot?.IsList == true) _itemIndex = Math.Clamp(value: _itemIndex, min: 0, max: TerminalFieldEditor.LastItemPosition(_slot));
             ShowFieldLabel(slots.Length);
             ShowHelp();
             if (_slot is not null)
@@ -230,41 +230,8 @@ internal sealed partial class TerminalWindow
             _fieldLabel.Text = LocalizedText("NoFields");
             return;
         }
-        DefinitionEditorPresentation? presentation = _slot.Presentation;
-        string? rowPrefix = ResolvePublicRowPrefix(_slot);
-        string? wireSuffix = presentation is { HasCopyableWireToken: true, WireToken.Length: > 0 } &&
-            !string.Equals(presentation.WireToken, _slot.Title, StringComparison.Ordinal)
-            ? $" [{presentation.WireToken}]"
-            : null;
-        string valueSummary = !_slot.IsContainer && !_slot.RequiresMasking &&
-            TerminalFieldEditor.ChoicePresentations(_slot).Count > 0 &&
-            TerminalFieldEditor.FormatDisplayValue(_slot, _itemIndex) is { Length: > 0 } formatted &&
-            !string.Equals(formatted, _value.Text, StringComparison.Ordinal)
-            ? $" = {formatted}"
-            : string.Empty;
-        _fieldLabel.Text = Safe($"{LocalizedNumber(_fieldIndex + 1)}/{LocalizedNumber(count)} {rowPrefix}{_slot.Title} ({_slot.ScalarType}){wireSuffix}{valueSummary}"
-            + (_slot.IsList ? $" [{LocalizedNumber(_itemIndex + 1)}/{LocalizedNumber(TerminalFieldEditor.ItemCount(_slot) + 1)}]" : "")
-            + (_operation.Form.GetEditorState(_slot.Location)?.IsRequired == true ? " | " + LocalizedText("Required") : "")
-            + (presentation?.IsDeprecated == true ? " | " + LocalizedText("DeprecatedBadge") : "")
-            + (TerminalFieldEditor.Value(_slot) is { ValueKind: JsonValueKind.Null } ? " | " + LocalizedText("NullValue")
-                : _operation.Form.AnswerOrigin(_slot.Location) switch
-                {
-                    DefinitionAnswerOrigin.Omitted => " | " + LocalizedText("Omitted"),
-                    DefinitionAnswerOrigin.Generated => " | " + LocalizedText("GeneratedValue"),
-                    _ => ""
-                }));
-    }
-
-    private string? ResolvePublicRowPrefix(TerminalFieldEditor.Slot slot)
-    {
-        if (slot.RequiresMasking || slot.Location.Segments.Count < 3) return null;
-        DefinitionPath parentPath = DefinitionPath.FromSegments(slot.Location.Segments.Take(slot.Location.Segments.Count - 1));
-        if (_operation.Form.GetFieldValidation(parentPath).HasProtectedDescendants) return null;
-        TerminalFieldEditor.Slot? parentSlot = VisibleSlots.FirstOrDefault(candidate => candidate.Location.Equals(parentPath));
-        return parentSlot is { PreferFallbackTitle: true, Title.Length: > 0 } &&
-            !string.Equals(parentSlot.Title, slot.Title, StringComparison.Ordinal)
-            ? parentSlot.Title + " > "
-            : null;
+        _fieldLabel.Text = Safe(TerminalFieldLabel.Render(_slot, _operation.Form, () => VisibleSlots,
+            (_fieldIndex, count), _itemIndex, _value.Text, LocalizedNumber, key => LocalizedText(key)));
     }
 
     private void SetEditorVisibility()
@@ -394,7 +361,7 @@ internal sealed partial class TerminalWindow
         }
         if (_slot.Schema.Variants.Count > 0)
         {
-            int currentVariant = _slot.Schema.Variants.ToList().FindIndex(variant => ReferenceEquals(variant, _slot.ObjectSchema));
+            int currentVariant = _slot.Schema.Variants.ToList().FindIndex(variant => ReferenceEquals(objA: variant, objB: _slot.ObjectSchema));
             int nextVariant = (currentVariant + 1) % _slot.Schema.Variants.Count;
             if (!_operation.Form.SelectVariant(_slot.Location, nextVariant)) { Status("DraftInvalid"); return; }
             ShowField();
@@ -413,7 +380,7 @@ internal sealed partial class TerminalWindow
             return;
         }
         int next = (current + 1) % choices.Count;
-        if (!TerminalFieldEditor.SelectChoice(_slot, next, _itemIndex)) { Status("DraftInvalid"); return; }
+        if (!TerminalFieldEditor.SelectChoice(_slot, choice: next, index: _itemIndex)) { Status("DraftInvalid"); return; }
         ShowField();
         if (!_slot.RequiresMasking) _status.Text = Safe($"{LocalizedNumber(next + 1)}/{LocalizedNumber(choices.Count)} " + choices[next]);
         FocusInput();
@@ -466,7 +433,7 @@ internal sealed partial class TerminalWindow
         }
         if (_slot is not null && _slot.Schema.Variants.Count > 0)
         {
-            int selected = _slot.Schema.Variants.ToList().FindIndex(variant => ReferenceEquals(variant, _slot.ObjectSchema));
+            int selected = _slot.Schema.Variants.ToList().FindIndex(variant => ReferenceEquals(objA: variant, objB: _slot.ObjectSchema));
             if (selected >= 0)
                 text += $"\n{LocalizedNumber(selected + 1)}/{LocalizedNumber(_slot.Schema.Variants.Count)} " +
                     _operation.Form.GetVariantTitle(_slot.Location, selected);
@@ -487,12 +454,12 @@ internal sealed partial class TerminalWindow
             if (secretText.Length > 0) text += (text.Length > 0 ? "\n" : "") + secretText;
         }
 
-        string safeText = string.Join('\n', text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Safe));
+        string safeText = string.Join('\n', text.Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal).Split('\n').Select(Safe));
         int totalWidth = Viewport.Width > 0 ? Viewport.Width : _lastViewportSize.Width;
-        int contentWidth = Math.Max(20, totalWidth - (_sidebarVisible ? 35 : 2));
+        int contentWidth = Math.Max(val1: 20, val2: totalWidth - (_sidebarVisible ? 35 : 2));
         IReadOnlyList<string> wrapped = TerminalStrings.WrapLines(safeText, contentWidth);
         _help.Text = safeText;
-        _helpPane.SetContentSize(new Size(contentWidth, Math.Max(1, wrapped.Count)));
+        _helpPane.SetContentSize(new Size(width: contentWidth, height: Math.Max(val1: 1, val2: wrapped.Count)));
         if (_helpPane.Viewport.Y > 0) _helpPane.ScrollVertical(-_helpPane.Viewport.Y);
     }
 
@@ -573,7 +540,7 @@ internal sealed partial class TerminalWindow
         ShowField(preserveLocation: false);
         StatusCode = diagnostic.Code;
         string guidance = PresentationStrings.FieldCorrection(form.GetFieldValidation(literal), form.Locale);
-        _status.Text = guidance.Length > 0 ? guidance : PresentationStrings.Diagnostic(diagnostic.Code, form.Locale);
+        _status.Text = guidance.Length > 0 ? guidance : PresentationStrings.Diagnostic(code: diagnostic.Code, locale: form.Locale);
         FocusInput();
         return true;
     }
@@ -630,10 +597,10 @@ internal sealed class TerminalOutputTasksDialog : Dialog
     internal TerminalOutputTasksDialog(DefinitionFormModel form,
         global::Terminal.Gui.App.IApplication? application = null)
     {
-        Title = TerminalStrings.Get("OutputTasks", form.Locale);
+        Title = TerminalStrings.Get(key: "OutputTasks", locale: form.Locale);
         Width = Dim.Percent(90);
         var options = form.Definition.Presentation!.OutputSelector!.Options;
-        Height = Math.Min(TasksPerPage, options.Count) + (options.Count > TasksPerPage ? 6 : 5);
+        Height = Math.Min(val1: TasksPerPage, val2: options.Count) + (options.Count > TasksPerPage ? 6 : 5);
         int index = 0;
         foreach (var option in options)
         {
@@ -668,7 +635,7 @@ internal sealed class TerminalOutputTasksDialog : Dialog
             Width = Dim.Fill(),
             Height = 1,
             ShadowStyle = null,
-            Text = TerminalStrings.Get("PreviousTaskPage", form.Locale),
+            Text = TerminalStrings.Get(key: "PreviousTaskPage", locale: form.Locale),
             Visible = options.Count > TasksPerPage
         };
         _previousPage.Accepting += (_, args) => { args.Handled = true; MovePage(-1); };
@@ -679,7 +646,7 @@ internal sealed class TerminalOutputTasksDialog : Dialog
             Width = Dim.Fill(),
             Height = 1,
             ShadowStyle = null,
-            Text = TerminalStrings.Get("NextTaskPage", form.Locale),
+            Text = TerminalStrings.Get(key: "NextTaskPage", locale: form.Locale),
             Visible = options.Count > TasksPerPage
         };
         _nextPage.Accepting += (_, args) => { args.Handled = true; MovePage(1); };
@@ -687,11 +654,11 @@ internal sealed class TerminalOutputTasksDialog : Dialog
         _cancel = new Button
         {
             X = 0,
-            Y = Math.Min(TasksPerPage, options.Count) + (options.Count > TasksPerPage ? 2 : 0),
+            Y = Math.Min(val1: TasksPerPage, val2: options.Count) + (options.Count > TasksPerPage ? 2 : 0),
             Width = Dim.Fill(),
             Height = 1,
             ShadowStyle = null,
-            Text = PresentationStrings.Get("TransferCancel", form.Locale)
+            Text = PresentationStrings.Get(key: "TransferCancel", locale: form.Locale)
         };
         _cancel.Accepting += (_, args) => { args.Handled = true; TargetOption = null; application?.RequestStop(this); };
         Add(_cancel);
@@ -702,7 +669,7 @@ internal sealed class TerminalOutputTasksDialog : Dialog
 
     private void MovePage(int delta)
     {
-        _page = Math.Clamp(_page + delta, 0, (_taskButtons.Count - 1) / TasksPerPage);
+        _page = Math.Clamp(value: _page + delta, min: 0, max: (_taskButtons.Count - 1) / TasksPerPage);
         ShowPage();
         _taskButtons[_page * TasksPerPage].SetFocus();
     }
@@ -759,7 +726,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
             Y = 8,
             Height = 1,
             ShadowStyle = null,
-            Text = TerminalStrings.Get("TransferNextCandidate", form.Locale)
+            Text = TerminalStrings.Get(key: "TransferNextCandidate", locale: form.Locale)
         };
         next.Accepting += (_, args) => { args.Handled = true; MoveCandidate(); };
         _toggle = new Button
@@ -768,7 +735,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
             Y = 9,
             Height = 1,
             ShadowStyle = null,
-            Text = TerminalStrings.Get("TransferSelect", form.Locale)
+            Text = TerminalStrings.Get(key: "TransferSelect", locale: form.Locale)
         };
         _toggle.Accepting += (_, args) => { args.Handled = true; ToggleCandidate(); };
         _apply = new Button
@@ -781,7 +748,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
             Text = ReviewText(review.TargetOption is null ? "TransferApply" : "TransferApplyAndSwitch"),
             Enabled = review.TargetOption is not null || review.Candidates.Count > 0
         };
-        _apply.Accepting += (_, args) => { args.Handled = true; Apply(false); };
+        _apply.Accepting += (_, args) => { args.Handled = true; Apply(switchWithoutCopy: false); };
         Add(_detail, next, _toggle);
         Add(_apply);
         if (review.TargetOption is not null)
@@ -795,7 +762,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
                 ShadowStyle = null,
                 Text = ReviewText("TransferSwitchWithoutCopy")
             };
-            _switchOnly.Accepting += (_, args) => { args.Handled = true; Apply(true); };
+            _switchOnly.Accepting += (_, args) => { args.Handled = true; Apply(switchWithoutCopy: true); };
             Add(_switchOnly);
         }
         _cancel = new Button
@@ -814,7 +781,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
     }
 
     internal DefinitionTransferResult? TransferResult { get; private set; }
-    private string ReviewText(string key) => PresentationStrings.Get(key, _form.Locale);
+    private string ReviewText(string key) => PresentationStrings.Get(key: key, locale: _form.Locale);
 
     internal void MoveCandidate()
     {
@@ -849,7 +816,7 @@ internal sealed class TerminalTransferReviewDialog : Dialog
         _detail.Text = new string(($"{_index + 1}/{_review.Candidates.Count} "
             + $"{candidate.SourceTitle} -> {candidate.TargetTitle}\n{preview}\n"
             + (candidate.DestinationProvided ? ReviewText("TransferOverwrite") + "\n" : string.Empty)
-            + TerminalStrings.Get(_selected.Contains(candidate.Id) ? "Selected" : "NotSelected", _form.Locale))
+            + TerminalStrings.Get(key: _selected.Contains(candidate.Id) ? "Selected" : "NotSelected", locale: _form.Locale))
             .Select(character => char.IsControl(character) && character != '\n' ? ' ' : character).ToArray());
     }
 

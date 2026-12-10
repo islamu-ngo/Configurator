@@ -60,7 +60,7 @@ internal sealed class TerminalSecretBuffer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (value.Length == 0
                 || _count + value.Length > _characters.Length
-                || Encoding.UTF8.GetByteCount(_characters.AsSpan(0, _count))
+                || Encoding.UTF8.GetByteCount(_characters.AsSpan(start: 0, length: _count))
                     + Encoding.UTF8.GetByteCount(value) > _maximumUtf8Bytes
                 || (_urlSafeOnly && value.Any(character => !IsUrlSafe(character))))
                 return false;
@@ -79,7 +79,7 @@ internal sealed class TerminalSecretBuffer : IDisposable
                 return;
             int removed = _count > 1 && char.IsLowSurrogate(_characters[_count - 1])
                 && char.IsHighSurrogate(_characters[_count - 2]) ? 2 : 1;
-            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_characters.AsSpan(_count - removed, removed)));
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(_characters.AsSpan(start: _count - removed, length: removed)));
             _count -= removed;
         }
     }
@@ -91,7 +91,7 @@ internal sealed class TerminalSecretBuffer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_count == 0)
                 throw new InvalidOperationException("terminal-secret-empty");
-            ReadOnlySpan<char> characters = _characters.AsSpan(0, _count);
+            ReadOnlySpan<char> characters = _characters.AsSpan(start: 0, length: _count);
             byte[] bytes = new byte[Encoding.UTF8.GetByteCount(characters)];
             Encoding.UTF8.GetBytes(characters, bytes);
             return bytes;
@@ -103,7 +103,7 @@ internal sealed class TerminalSecretBuffer : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return new string(_characters, 0, _count);
+            return new string(_characters, startIndex: 0, length: _count);
         }
     }
 
@@ -112,7 +112,7 @@ internal sealed class TerminalSecretBuffer : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return _characters.AsSpan(0, _count).ToArray();
+            return _characters.AsSpan(start: 0, length: _count).ToArray();
         }
     }
 

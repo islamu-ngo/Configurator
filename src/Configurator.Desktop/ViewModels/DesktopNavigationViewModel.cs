@@ -82,10 +82,10 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         AllSectionsFields = new(_allSectionsFields);
         _settingsSections =
         [
-            new(DesktopSettingsSectionId.Appearance, workspace.Strings.Read("SettingsAppearanceTitle"), workspace.Strings.Read("SettingsAppearanceDescription")),
-            new(DesktopSettingsSectionId.LanguageAndDirection, workspace.Strings.Read("SettingsLanguageTitle"), workspace.Strings.Read("SettingsLanguageDescription")),
-            new(DesktopSettingsSectionId.KeyboardAndDialogs, workspace.Strings.Read("SettingsKeyboardTitle"), workspace.Strings.Read("SettingsKeyboardDescription")),
-            new(DesktopSettingsSectionId.PrivacyAndHost, workspace.Strings.Read("SettingsPrivacyTitle"), workspace.Strings.Read("SettingsPrivacyDescription"))
+            new(DesktopSettingsSectionId.Appearance, title: workspace.Strings.Read("SettingsAppearanceTitle"), description: workspace.Strings.Read("SettingsAppearanceDescription")),
+            new(DesktopSettingsSectionId.LanguageAndDirection, title: workspace.Strings.Read("SettingsLanguageTitle"), description: workspace.Strings.Read("SettingsLanguageDescription")),
+            new(DesktopSettingsSectionId.KeyboardAndDialogs, title: workspace.Strings.Read("SettingsKeyboardTitle"), description: workspace.Strings.Read("SettingsKeyboardDescription")),
+            new(DesktopSettingsSectionId.PrivacyAndHost, title: workspace.Strings.Read("SettingsPrivacyTitle"), description: workspace.Strings.Read("SettingsPrivacyDescription"))
         ];
         _selectedSettingsSection = _settingsSections[0];
         workspace.PropertyChanged += WorkspaceChanged;
@@ -161,7 +161,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         get => _startPaneWidth;
         set
         {
-            double clamped = Math.Clamp(value, StartDockMinWidth, StartDockMaxWidth);
+            double clamped = Math.Clamp(value: value, min: StartDockMinWidth, max: StartDockMaxWidth);
             if (_disposed || Math.Abs(_startPaneWidth - clamped) < 0.1) return;
             _startPaneWidth = clamped;
             OnPropertyChanged(nameof(StartPaneWidth));
@@ -177,7 +177,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         get => _endPaneWidth;
         set
         {
-            double clamped = Math.Clamp(value, EndDockMinWidth, EndDockMaxWidth);
+            double clamped = Math.Clamp(value: value, min: EndDockMinWidth, max: EndDockMaxWidth);
             if (_disposed || Math.Abs(_endPaneWidth - clamped) < 0.1) return;
             _endPaneWidth = clamped;
             OnPropertyChanged(nameof(EndPaneWidth));
@@ -319,7 +319,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public IReadOnlyList<DesktopSectionViewModel> FilteredSections => SectionFilterIndex == 0
         ? _sections
         : Array.AsReadOnly(_sections.Where(section =>
-            ReferenceEquals(section, _selectedSection) || MatchesSectionFilter(section)).ToArray());
+            ReferenceEquals(objA: section, objB: _selectedSection) || MatchesSectionFilter(section)).ToArray());
 
     public bool SelectedSectionOutsideFilter => _selectedSection is { } section && !MatchesSectionFilter(section);
 
@@ -390,7 +390,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public WorkspaceNavigationProjection? WizardNavigation => _form?.Projection.Navigation;
     public bool IsWizardMode => WizardNavigation?.IsWizardNavigation == true;
     public int PageNumber => _pageIndex + 1;
-    public int PageCount => Math.Max(1, ((SelectedSection?.Fields.Count ?? 0) + RootPageSize - 1) / RootPageSize);
+    public int PageCount => Math.Max(val1: 1, val2: ((SelectedSection?.Fields.Count ?? 0) + RootPageSize - 1) / RootPageSize);
     public bool HasPages => PageCount > 1;
     public bool CanPreviousPage => !_disposed && _pageIndex > 0;
     public bool CanNextPage => !_disposed && PageNumber < PageCount;
@@ -449,7 +449,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     public IReadOnlyList<DefinitionDiscoveryMatch> DiscoveryResults => _discoveryResults;
     public int DiscoveryTotal => _discoveryFeedback == DiscoveryFeedback.Limit ? 0 : _form?.Projection.Discovery.TotalCount ?? 0;
     public int DiscoveryPageNumber => _discoveryPageIndex + 1;
-    public int DiscoveryPageCount => Math.Max(1, (DiscoveryTotal + 24) / 25);
+    public int DiscoveryPageCount => Math.Max(val1: 1, val2: (DiscoveryTotal + 24) / 25);
     public bool HasDiscoveryQuery => SearchText.Length > 0 || IncludeInactive || DiscoveryFilter != DefinitionDiscoveryFilter.All;
     public bool HasDiscoveryPages => DiscoveryPageCount > 1;
     public bool CanPreviousDiscoveryPage => !_disposed && _discoveryPageIndex > 0;
@@ -566,7 +566,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     private void SelectSectionById(string? sectionId)
     {
         if (_disposed || string.IsNullOrEmpty(sectionId)) return;
-        DesktopSectionViewModel? match = _sections.FirstOrDefault(section => string.Equals(section.Id, sectionId, StringComparison.Ordinal));
+        DesktopSectionViewModel? match = _sections.FirstOrDefault(section => string.Equals(a: section.Id, b: sectionId, StringComparison.Ordinal));
         if (match is not null) SelectedSection = match;
     }
 
@@ -599,7 +599,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
         _refreshing = true;
         try
         {
-            bool replaced = !ReferenceEquals(_form, _workspace.Form);
+            bool replaced = !ReferenceEquals(objA: _form, objB: _workspace.Form);
             _form = _workspace.Form;
             string? selectedId = replaced ? null : _selectedSection?.Id;
             DesktopSectionViewModel Section(
@@ -620,10 +620,10 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
                 if (existing is null)
                 {
                     string capturedId = id;
-                    existing = new(id, title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings,
+                    existing = new(id: id, title: title, description: description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings,
                         reviewed => _form?.SetSectionReviewed(capturedId, reviewed));
                 }
-                else existing.Refresh(title, description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings);
+                else existing.Refresh(title: title, description: description, fields, progress, configStatus, coverage, newlyRelevant, hiddenOpt, groups, _workspace.Strings);
                 existing.IsChanged = id == "root"
                     ? _form?.HasWorkspaceChanges == true
                     : _form?.Projection.ChangedSectionIds.Contains(id) == true;
@@ -632,14 +632,14 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             DesktopSectionViewModel[] sections;
             if (_form is null) sections = [];
             else if (_workspace.Fields.Any(field => field is RootFieldViewModel))
-                sections = [Section("root", _workspace.Strings["Configure"], null, _workspace.Fields, _form.Projection.Progress, null, null)];
+                sections = [Section(id: "root", title: _workspace.Strings["Configure"], description: null, _workspace.Fields, _form.Projection.Progress, null, null)];
             else
                 sections = _form.Projection.Sections.Select(section => Section(
-                    section.Id,
-                    section.Title,
-                    section.Description,
+                    id: section.Id,
+                    title: section.Title,
+                    description: section.Description,
                     Array.AsReadOnly(_workspace.Fields.Where(field => section.Fields.Contains(field.Id) && field.IsVisible).ToArray()),
-                    _form.Projection.SectionProgress.GetValueOrDefault(section.Id) ?? new(0, 0, 0, 0, 0),
+                    _form.Projection.SectionProgress.GetValueOrDefault(section.Id) ?? new(Ready: 0, Required: 0, Missing: 0, Invalid: 0, Deferred: 0),
                     _form.Projection.SectionStatuses.GetValueOrDefault(section.Id),
                     section.Groups)).ToArray();
             bool sectionsChanged = !_sections.SequenceEqual(sections);
@@ -729,23 +729,23 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
                 .Where(field => raw.Fields.Contains(field.Id, StringComparer.Ordinal))
                 .ToArray();
             DesktopSectionGroupViewModel? existing = existingGroups?
-                .FirstOrDefault(item => string.Equals(item.Id, raw.Id, StringComparison.Ordinal));
+                .FirstOrDefault(item => string.Equals(a: item.Id, b: raw.Id, StringComparison.Ordinal));
             if (existing is null)
             {
                 string groupId = raw.Id;
                 list.Add(new DesktopSectionGroupViewModel(
-                    raw.Id,
-                    raw.Title,
-                    raw.Description,
-                    raw.IsApplicable,
-                    raw.HasBlockingIssue,
-                    raw.IsExpanded,
+                    id: raw.Id,
+                    title: raw.Title,
+                    description: raw.Description,
+                    isApplicable: raw.IsApplicable,
+                    hasBlockingIssue: raw.HasBlockingIssue,
+                    isExpanded: raw.IsExpanded,
                     groupFields,
-                    expanded => _form?.SetGroupExpanded(sectionId, groupId, expanded)));
+                    expanded => _form?.SetGroupExpanded(sectionId: sectionId, groupId: groupId, expanded)));
             }
             else
             {
-                existing.Refresh(raw.Title, raw.Description, raw.IsApplicable, raw.HasBlockingIssue, raw.IsExpanded, groupFields);
+                existing.Refresh(title: raw.Title, description: raw.Description, isApplicable: raw.IsApplicable, hasBlockingIssue: raw.HasBlockingIssue, isExpanded: raw.IsExpanded, groupFields);
                 list.Add(existing);
             }
         }
@@ -755,10 +755,10 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
     private void RefreshSettingsSections()
     {
         if (_settingsSections.Length < 4) return;
-        _settingsSections[0].Refresh(_workspace.Strings.Read("SettingsAppearanceTitle"), _workspace.Strings.Read("SettingsAppearanceDescription"));
-        _settingsSections[1].Refresh(_workspace.Strings.Read("SettingsLanguageTitle"), _workspace.Strings.Read("SettingsLanguageDescription"));
-        _settingsSections[2].Refresh(_workspace.Strings.Read("SettingsKeyboardTitle"), _workspace.Strings.Read("SettingsKeyboardDescription"));
-        _settingsSections[3].Refresh(_workspace.Strings.Read("SettingsPrivacyTitle"), _workspace.Strings.Read("SettingsPrivacyDescription"));
+        _settingsSections[0].Refresh(title: _workspace.Strings.Read("SettingsAppearanceTitle"), description: _workspace.Strings.Read("SettingsAppearanceDescription"));
+        _settingsSections[1].Refresh(title: _workspace.Strings.Read("SettingsLanguageTitle"), description: _workspace.Strings.Read("SettingsLanguageDescription"));
+        _settingsSections[2].Refresh(title: _workspace.Strings.Read("SettingsKeyboardTitle"), description: _workspace.Strings.Read("SettingsKeyboardDescription"));
+        _settingsSections[3].Refresh(title: _workspace.Strings.Read("SettingsPrivacyTitle"), description: _workspace.Strings.Read("SettingsPrivacyDescription"));
     }
 
     private void ApplyDiscovery()
@@ -775,7 +775,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
 
     private void RefreshDiscovery()
     {
-        _discoveryPageIndex = Math.Clamp(_discoveryPageIndex, 0, DiscoveryPageCount - 1);
+        _discoveryPageIndex = Math.Clamp(value: _discoveryPageIndex, min: 0, max: DiscoveryPageCount - 1);
         _discoveryResults = _discoveryFeedback == DiscoveryFeedback.Limit ? [] :
             _form?.Projection.Matches.Skip(_discoveryPageIndex * 25).Take(25).ToArray() ?? [];
         _discoveryCommands = _form is null || _discoveryFeedback == DiscoveryFeedback.Limit ? [] :
@@ -816,7 +816,7 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
 
     private void RefreshPage()
     {
-        _pageIndex = Math.Clamp(_pageIndex, 0, PageCount - 1);
+        _pageIndex = Math.Clamp(value: _pageIndex, min: 0, max: PageCount - 1);
         FieldViewModel[] page = SelectedSection?.Fields.Skip(_pageIndex * RootPageSize).Take(RootPageSize).ToArray() ?? [];
         FieldProjectionCollection.Synchronize(_visibleFields, page);
         FieldViewModel[] ungrouped;
@@ -887,8 +887,8 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             string message = field?.ErrorText ?? diagnostic.Code;
             var captured = diagnostic;
             items.Add(new DesktopErrorSummaryItem(
-                title,
-                message,
+                Title: title,
+                Description: message,
                 captured,
                 new RelayCommand(() =>
                 {
@@ -913,14 +913,14 @@ public sealed partial class DesktopNavigationViewModel : ObservableObject, IDisp
             _form.TryResolveCorrectionPath(diagnostic.FieldId, location, out DefinitionPath path))
         {
             return FindEditor(_workspace.Fields, path)
-                ?? _workspace.Fields.FirstOrDefault(f => string.Equals(f.Id, diagnostic.FieldId, StringComparison.Ordinal));
+                ?? _workspace.Fields.FirstOrDefault(f => string.Equals(a: f.Id, b: diagnostic.FieldId, StringComparison.Ordinal));
         }
         if (_form.ResolveActionableTarget(diagnostic) is { } actionable)
         {
             return FindEditor(_workspace.Fields, actionable.DefinitionPath)
-                ?? _workspace.Fields.FirstOrDefault(f => string.Equals(f.Id, diagnostic.FieldId, StringComparison.Ordinal));
+                ?? _workspace.Fields.FirstOrDefault(f => string.Equals(a: f.Id, b: diagnostic.FieldId, StringComparison.Ordinal));
         }
-        return _workspace.Fields.FirstOrDefault(f => string.Equals(f.Id, diagnostic.FieldId, StringComparison.Ordinal));
+        return _workspace.Fields.FirstOrDefault(f => string.Equals(a: f.Id, b: diagnostic.FieldId, StringComparison.Ordinal));
     }
 
     public bool FocusCorrection(string fieldId, DefinitionCorrectionLocation location)

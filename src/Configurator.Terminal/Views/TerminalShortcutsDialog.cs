@@ -17,14 +17,14 @@ internal sealed class TerminalShortcutsDialog : Dialog
 
     internal TerminalShortcutsDialog(string locale, IApplication? application = null)
     {
-        Title = TerminalStrings.Get("ShortcutsTitle", locale);
+        Title = TerminalStrings.Get(key: "ShortcutsTitle", locale: locale);
         X = Pos.Center();
         Y = Pos.Center();
         Width = Dim.Percent(85);
         Height = Dim.Percent(85);
 
-        string reference = TerminalStrings.Get("ShortcutsReference", locale);
-        int lineCount = Math.Max(1, reference.Split('\n').Length);
+        string reference = TerminalStrings.Get(key: "ShortcutsReference", locale: locale);
+        int lineCount = Math.Max(val1: 1, val2: reference.Split('\n').Length);
 
         _body = new View
         {
@@ -35,7 +35,7 @@ internal sealed class TerminalShortcutsDialog : Dialog
             CanFocus = true
         };
         _body.ViewportSettings |= ViewportSettingsFlags.HasVerticalScrollBar;
-        _body.SetContentSize(new Size(68, lineCount + 1));
+        _body.SetContentSize(new Size(width: 68, height: lineCount + 1));
 
         _content = new Label
         {
@@ -52,11 +52,11 @@ internal sealed class TerminalShortcutsDialog : Dialog
         {
             if (key == Key.CursorDown || key == new Key('j')) { _body.ScrollVertical(1); key.Handled = true; }
             else if (key == Key.CursorUp || key == new Key('k')) { _body.ScrollVertical(-1); key.Handled = true; }
-            else if (key == Key.PageDown) { _body.ScrollVertical(Math.Max(1, _body.Viewport.Height - 1)); key.Handled = true; }
-            else if (key == Key.PageUp) { _body.ScrollVertical(-Math.Max(1, _body.Viewport.Height - 1)); key.Handled = true; }
+            else if (key == Key.PageDown) { _body.ScrollVertical(Math.Max(val1: 1, val2: _body.Viewport.Height - 1)); key.Handled = true; }
+            else if (key == Key.PageUp) { _body.ScrollVertical(-Math.Max(val1: 1, val2: _body.Viewport.Height - 1)); key.Handled = true; }
         };
 
-        _close = new Button { Text = TerminalStrings.Get("Close", locale), IsDefault = true };
+        _close = new Button { Text = TerminalStrings.Get(key: "Close", locale: locale), IsDefault = true };
         _close.Accepting += (_, args) =>
         {
             args.Handled = true;

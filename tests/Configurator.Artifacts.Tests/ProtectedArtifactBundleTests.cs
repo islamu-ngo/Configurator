@@ -403,7 +403,7 @@ public sealed class ProtectedArtifactBundleTests
     [Test]
     public async Task BundleResultCopiesKnownOutcomesBeforeExposingThem()
     {
-        ProtectedArtifactBundleOutcome[] outcomes = [new("one", ProtectedArtifactCommitResult.Installed(true))];
+        ProtectedArtifactBundleOutcome[] outcomes = [new("one", ProtectedArtifactCommitResult.InstalledVerified())];
         var result = new ProtectedArtifactBundleResult(outcomes);
         outcomes[0] = new("one", null);
         await Assert.That(result.Outcomes.Single().Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
@@ -467,7 +467,7 @@ public sealed class ProtectedArtifactBundleTests
                 if (Committed == 1) CancelAfterFirstCommit?.Cancel();
                 return Task.FromResult(index == FailCommitIndex
                     ? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetChanged)
-                    : ProtectedArtifactCommitResult.Installed(true));
+                    : ProtectedArtifactCommitResult.InstalledVerified());
             }, () =>
             {
                 Disposed++;

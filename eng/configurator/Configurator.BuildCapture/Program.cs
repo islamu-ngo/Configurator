@@ -600,16 +600,16 @@ public sealed class CaptureSession
             Require(arguments is [_, _] && Path.GetFullPath(arguments[0]) == Work
                 && Inside(Path.GetFullPath(arguments[1]), Work), "CAPTURE_DISCOVERY_ARGUMENTS_UNADMITTED");
             string manifestPath = Path.Combine(Work, BrowserDiscoveryManifest);
-            Observe(manifestPath, "data");
+            Observe(manifestPath, "asset");
             using var manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
             foreach (string input in BrowserDiscoveryDocuments(manifest))
-                Observe(Path.Combine(Work, input), "data");
+                Observe(Path.Combine(Work, input), "asset");
             foreach (JsonElement skill in manifest.RootElement.GetProperty("skills").EnumerateArray())
                 foreach (JsonElement file in skill.GetProperty("files").EnumerateArray())
                 {
                     string path = $"skills/{skill.GetProperty("name").GetString()}/{file.GetString()}";
                     Require(Relative(path), "CAPTURE_DISCOVERY_INPUT_UNADMITTED");
-                    Observe(Path.Combine(Work, path), "data");
+                    Observe(Path.Combine(Work, path), "asset");
                 }
         }
         string directory = Path.Combine(Work, "artifacts/capture-tools", operation);
