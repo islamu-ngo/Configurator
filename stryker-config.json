@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "Configurator.Core.csproj",
+    "test-runner": "mtp",
+    "configuration": "Release",
+    "concurrency": 3,
+    "mutate": [
+      "**/Definitions/DefinitionPath.cs",
+      "**/Definitions/DefinitionRegistry.cs",
+      "**/Definitions/DefinitionSensitivityPolicy.cs"
+    ],
+    "reporters": ["progress", "json"],
+    "thresholds": {
+      "high": 90,
+      "low": 80,
+      "break": 80
+    }
+  }
+}

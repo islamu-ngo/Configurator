@@ -26,7 +26,7 @@ internal static class Evidence
     [
         "Configurator.Core", "Configurator.Presentation", "Configurator.Artifacts",
         "Configurator.Cli", "Configurator.Terminal", "Configurator.Desktop",
-        "Configurator.Browser", "Configurator.Architecture",
+        "Configurator.Browser", "Configurator.Architecture", "Configurator.CodeStyle.Analyzers",
         "Configurator.AgentWorkflow", "Configurator.ReleaseEngineering"
     ];
 
@@ -49,6 +49,15 @@ internal static class Evidence
                 ReadReport(reportPath);
                 Console.WriteLine("EVIDENCE_REPORT_VALID");
                 return 0;
+            }
+            if (arguments is ["--check-coverage-floor", var coverageOwner, var coveragePath])
+            {
+                Require(coverageOwner is "Configurator.Core" or "Configurator.Presentation");
+                CoverageReport measured = ReadCoverage(coveragePath, coverageOwner);
+                bool meetsFloor = MeetsCoverageFloor(measured);
+                Console.WriteLine($"{(meetsFloor ? "COVERAGE_FLOOR_MET" : "COVERAGE_FLOOR_MISSED")} {coverageOwner} " +
+                    $"lines={measured.CoveredLines}/{measured.TotalLines} branches={measured.CoveredBranches}/{measured.TotalBranches}");
+                return meetsFloor ? 0 : 1;
             }
             if (arguments is ["--archive", var input, "--output", var archive])
             {
@@ -126,6 +135,19 @@ internal static class Evidence
 
     private static bool IsRunner(string rid) =>
         Regex.IsMatch(rid, @"^(linux|osx|win)-(x64|arm64)$", RegexOptions.CultureInvariant);
+
+    private static bool MeetsCoverageFloor(CoverageReport report)
+    {
+        // Successful Release baseline receipts collected with the same coverage configuration.
+        (long coveredLines, long totalLines, long coveredBranches, long totalBranches) = report.Assembly switch
+        {
+            "Configurator.Core" => (13_719, 15_583, 13_455, 17_265),
+            "Configurator.Presentation" => (7_803, 8_822, 5_474, 7_159),
+            _ => throw new EvidenceInputException("COVERAGE_OWNER_INVALID")
+        };
+        return (decimal)report.CoveredLines * totalLines >= (decimal)coveredLines * report.TotalLines &&
+            (decimal)report.CoveredBranches * totalBranches >= (decimal)coveredBranches * report.TotalBranches;
+    }
 
     private static string[] PackageRids()
     {
@@ -409,6 +431,12 @@ internal static class Evidence
             string type = item.Attribute("name")?.Value ?? "";
             Require(file.Length is > 0 and <= 4096);
             Require(type.Length is > 0 and <= 4096);
+            string sourcePath = file.Replace('\\', '/');
+            if (sourcePath.Contains("/obj/", StringComparison.OrdinalIgnoreCase) ||
+                sourcePath.StartsWith("obj/", StringComparison.OrdinalIgnoreCase) ||
+                sourcePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) ||
+                sourcePath.EndsWith(".g.i.cs", StringComparison.OrdinalIgnoreCase))
+                continue;
             foreach (XElement line in item.Element("lines")?.Elements("line") ?? [])
             {
                 Require(++inspected <= 1_000_000);
@@ -426,7 +454,7 @@ internal static class Evidence
                     total = long.Parse(counts.Groups[2].Value, CultureInfo.InvariantCulture);
                     Require(total > 0 && covered <= total && total <= 1_000_000);
                 }
-                // Cobertura counts class/line entries, including distinct generated classes sharing a source line.
+                // Cobertura counts class/line entries, including distinct classes sharing a source line.
                 var key = (type, file, number);
                 if (lines.TryGetValue(key, out var previous))
                 {
@@ -451,6 +479,12 @@ internal static class Evidence
         Directory.CreateDirectory(directory);
         try
         {
+            CoverageReport atFloor = new("Configurator.Core", 13_719, 15_583, 13_455, 17_265);
+            Check(MeetsCoverageFloor(atFloor));
+            Check(!MeetsCoverageFloor(atFloor with { CoveredLines = 13_718 }));
+            Check(!MeetsCoverageFloor(atFloor with { CoveredBranches = 13_454 }));
+            Check(MeetsCoverageFloor(new("Configurator.Presentation", 7_803, 8_822, 5_474, 7_159)));
+
             string input = Path.Combine(directory, "raw"), output = Path.Combine(directory, "safe");
             Directory.CreateDirectory(input);
             const string canary = "PRIVATE-CANARY-value-and-path";
@@ -478,6 +512,9 @@ internal static class Evidence
                   </lines></class>
                   <class name="GeneratedExample" filename="/PRIVATE-CANARY-value-and-path/File.cs"><lines>
                     <line number="10" hits="0" branch="true" condition-coverage="0% (0/2)" />
+                  </lines></class>
+                  <class name="SourceGeneratorOutput" filename="/PRIVATE-CANARY-value-and-path/obj/Serializer.g.cs"><lines>
+                    <line number="10" hits="1" branch="true" condition-coverage="100% (2/2)" />
                   </lines></class></classes></package>
                   <package name="Dependency"><classes /></package>
                 </packages></coverage>

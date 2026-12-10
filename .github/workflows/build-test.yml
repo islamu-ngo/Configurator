@@ -19,6 +19,33 @@ env:
   TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
 
 jobs:
+  core-mutation:
+    name: Core invariant mutation testing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout only Configurator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Restore and run bounded invariant cohort
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+          RestoreLockedMode: "true"
+        run: |
+          set -euo pipefail
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/configurator-stryker-XXXXXXXX")
+          output_dir=$(mktemp -d "$RUNNER_TEMP/configurator-mutations-XXXXXXXX")
+          dotnet restore tests/Configurator.Core.Tests/Configurator.Core.Tests.csproj --locked-mode
+          dotnet tool install dotnet-stryker --version 5.2.0 --tool-path "$tool_dir" --configfile NuGet.Config
+          cd tests/Configurator.Core.Tests
+          "$tool_dir/dotnet-stryker" --config-file ../../stryker-config.json --output "$output_dir" --skip-version-check
+
   cli-native:
     name: CLI native runtime and package (${{ matrix.rid }})
     runs-on: ${{ matrix.runner }}
@@ -100,6 +127,18 @@ jobs:
           path: artifacts/configurator/cli/${{ matrix.rid }}/
           if-no-files-found: error
           retention-days: 7
+      - name: Verify protected writer refusal on unsupported hosts
+        if: ${{ !cancelled() && (runner.os == 'Windows' || runner.os == 'macOS') }}
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          project=tests/Configurator.Artifacts.Tests/Configurator.Artifacts.Tests.csproj
+          dotnet restore "$project" --locked-mode
+          dotnet test --project "$project" --configuration Release --no-restore \
+            --minimum-expected-tests 1 \
+            --treenode-filter '/*/*/ProtectedArtifactWriterTests/HostAvailabilityDoesNotInferWindowsOrMacProtection'
 
   standalone:
     runs-on: ubuntu-24.04
@@ -124,6 +163,7 @@ jobs:
           dotnet run .ci/scripts/prepare-test-evidence.cs -- --self-test
           dotnet run .ci/scripts/prepare-test-evidence.cs -- --schema-check
       - name: Restore and build explicit destination owners
+        id: restore-build
         shell: bash
         run: |
           set -euo pipefail
@@ -171,6 +211,7 @@ jobs:
             dotnet run .ci/scripts/validate-nuget-vulnerabilities.cs -- artifacts/audit/current.json
           done
       - name: Build release owner and assemble standalone packages
+        id: package
         run: |
           dotnet build eng/configurator/Configurator.Release.proj --configuration Release --verbosity quiet
           for surface in cli terminal desktop; do
@@ -229,6 +270,12 @@ jobs:
               --input "$raw" --output artifacts/test-evidence --exit-code "$status" --coverage "$mode"
             then evidence_status=0; else evidence_status=$?; fi
             if [[ "$overall" -eq 0 && "$evidence_status" -ne 0 ]]; then overall=$evidence_status; fi
+            if [[ "$mode" == required && "$evidence_status" -eq 0 ]]; then
+              if dotnet run .ci/scripts/prepare-test-evidence.cs -- \
+                --check-coverage-floor "$owner" "$raw/coverage.cobertura.xml"
+              then coverage_status=0; else coverage_status=$?; fi
+              if [[ "$overall" -eq 0 && "$coverage_status" -ne 0 ]]; then overall=$coverage_status; fi
+            fi
           done
           exit "$overall"
       - name: Archive and check safe owner reports locally
@@ -256,3 +303,37 @@ jobs:
           path: artifacts/configurator/
           if-no-files-found: error
           retention-days: 7
+      - name: Generate unsigned candidate SPDX inventory
+        id: candidate-sbom
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/sbom-tool-XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$tool_dir/sbom-tool" \
+            https://github.com/microsoft/sbom-tool/releases/download/v4.1.5/sbom-tool-linux-x64
+          printf '%s  %s\n' bf5d4f99bc98c119d549d08fc02ae92598a7a42772f17317c01031a92632e05b \
+            "$tool_dir/sbom-tool" | sha256sum --check
+          chmod +x "$tool_dir/sbom-tool"
+          mkdir -p "$RUNNER_TEMP/configurator-candidate-sbom"
+          "$tool_dir/sbom-tool" generate -b artifacts/configurator -bc . \
+            -m "$RUNNER_TEMP/configurator-candidate-sbom" -pn Configurator -pv 0.0.1 \
+            -ps ISLAMU -nsb https://github.com/islamu-ngo/Configurator
+      - name: Retain candidate SPDX inventory (not release provenance)
+        if: ${{ !cancelled() && steps.candidate-sbom.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: configurator-candidate-sbom-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/configurator-candidate-sbom/_manifest/spdx_2.2/manifest.spdx.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Verify full solution formatting
+        # Report formatting even when tests fail, without preventing owner evidence collection.
+        if: ${{ !cancelled() && steps.restore-build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This solution member is not a standalone test/build owner above.
+          dotnet restore tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --locked-mode
+          dotnet format Configurator.slnx --verify-no-changes --no-restore

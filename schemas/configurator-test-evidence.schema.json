@@ -14,6 +14,7 @@
         "Configurator.Desktop",
         "Configurator.Browser",
         "Configurator.Architecture",
+        "Configurator.CodeStyle.Analyzers",
         "Configurator.AgentWorkflow",
         "Configurator.ReleaseEngineering"
       ]
