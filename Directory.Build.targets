@@ -1,4 +1,18 @@
 <Project>
+  <PropertyGroup Condition="'$(ConfiguratorReproducibleToolPackage)' == 'true' and '$(Configuration)' == 'Release'">
+    <!-- A fixed archive entry timestamp is not a release date. -->
+    <DeterministicTimestamp Condition="'$(DeterministicTimestamp)' == '' and '$(SOURCE_DATE_EPOCH)' == ''">1704067200</DeterministicTimestamp>
+  </PropertyGroup>
+  <!-- The schema generator also records the identity of its Core compile reference in its symbols. -->
+  <PropertyGroup Condition="('$(ConfiguratorReproducibleToolPackage)' == 'true' or '$(MSBuildProjectName)' == 'Configurator.Core')
+                            and '$(Configuration)' == 'Release'
+                            and '$(ContinuousIntegrationBuild)' == 'true'
+                            and '$(ArtifactsPath)' != ''">
+    <!-- SDK source mapping covers the checkout; generated sources may live in a separate artifact root. -->
+    <_ConfiguratorArtifactPathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(ArtifactsPath)'))=/_/generated/</_ConfiguratorArtifactPathMap>
+    <PathMap Condition="'$(PathMap)' == ''">$(_ConfiguratorArtifactPathMap)</PathMap>
+    <PathMap Condition="'$(PathMap)' != '$(_ConfiguratorArtifactPathMap)'">$(PathMap),$(_ConfiguratorArtifactPathMap)</PathMap>
+  </PropertyGroup>
   <Import Project="$(MSBuildThisFileDirectory)eng/configurator/Configurator.BuildCapture.targets"
           Condition="'$(ConfiguratorCaptureSession)' != ''" />
 </Project>

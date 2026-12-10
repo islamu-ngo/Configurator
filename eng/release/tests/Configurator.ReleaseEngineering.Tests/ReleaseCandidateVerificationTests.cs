@@ -690,9 +690,15 @@ public sealed class ReleaseCandidateVerificationTests
                 "docs(release): prepare 1.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit").Trim();
         private string GitWithInput(byte[] input, params string[] arguments)
         {
-            var start = new ProcessStartInfo("/usr/bin/git") { WorkingDirectory = RepositoryPath, UseShellExecute = false,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardInputEncoding = new UTF8Encoding(false, true) };
+            var start = new ProcessStartInfo("/usr/bin/git")
+            {
+                WorkingDirectory = RepositoryPath,
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false, true)
+            };
             start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
             start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
             start.ArgumentList.Add("-c");

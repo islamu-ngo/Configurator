@@ -926,3 +926,25 @@ barrier, and a longer fixed delay cannot prove the rail ever settled.
 - [x] Resolved by the software-release Store amendment: single-source receipts bind the exact file; project receipts additionally bind the captured source closure. A source change does not acquire release or target authority.
 
 ---
+
+[2026-12-10 Europe/Brussels] — Embedded symbols can expose non-reproducible references
+
+**Context**: The architecture-quality remediation compared locked Release NuGet packages built into two independent artifact directories.
+
+**Symptom / Observation**: The schema generator package differed after its own generated paths and ZIP timestamps were normalized. Its two embedded PDBs contained the same Source Link JSON but had different debug IDs. The Core reference assemblies also had different hashes.
+
+**Root Cause**: Core's generated assembly-info path still came from the physical scratch directory. The generator embedded reference identity in its own PDB, so normalizing the generator's paths alone could not remove that difference. Separately, setting `DebugType` late in `Directory.Build.targets` left NuGet looking for a sidecar and failing with `NU5026`.
+
+**Resolution**: Set the Release symbol type early in each packable project and normalized external generated paths in the three tool compilations and their Core compile reference. Two locked `dotnet pack` runs per owner with `-c Release -p:ContinuousIntegrationBuild=true -p:RestoreLockedMode=true` and different `--artifacts-path` roots produced byte-identical packages. Inspecting the actual DLLs confirmed the embedded repository mapping.
+
+**Why This Matters for Future Work**: For a package that differs despite an identical Source Link document, compare embedded debug metadata and compile references before changing the archive. A mapping to HEAD also does not establish that local edits can be retrieved at that commit.
+
+**References**:
+- `Directory.Build.targets`
+- `eng/configurator/Configurator.DefinitionSchemaGenerator/Configurator.DefinitionSchemaGenerator.csproj`
+- `docs/internal/releases/architecture-remediation-0.0.1.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal as the diagnosis; the reproducibility recipe is in the release note.
+
+---

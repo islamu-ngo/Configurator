@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -32,7 +32,9 @@ public static class ReleaseArtifactPolicy
             {
                 StartInfo = new ProcessStartInfo("/usr/bin/stat")
                 {
-                    UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
                 }
             };
             process.StartInfo.ArgumentList.Add(OperatingSystem.IsLinux() ? "-c" : "-f");

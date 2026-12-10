@@ -128,9 +128,12 @@ public sealed class TrustedBundleRuntime : IDisposable
         {
             StartInfo = new ProcessStartInfo(ReleaseToolPaths.Dotnet)
             {
-                WorkingDirectory = workingDirectory, UseShellExecute = false,
-                RedirectStandardOutput = true, RedirectStandardError = true,
-                RedirectStandardInput = true, CreateNoWindow = true
+                WorkingDirectory = workingDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true
             }
         };
         process.StartInfo.ArgumentList.Add(Path.Combine(directory, entry));
