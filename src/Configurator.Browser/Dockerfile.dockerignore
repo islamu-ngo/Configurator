@@ -204,7 +204,7 @@ eng/configurator/profile-worker/*
 !eng/configurator/profile-worker/package.json
 !eng/configurator/profile-worker/package-lock.json
 !eng/configurator/profile-worker/profile-crypto-entry.js
-!eng/configurator/BuildBrowserProfileWorker.cs
+!eng/configurator/BrowserProfileAssets.cs
 !eng/configurator/dependency-notices/
 eng/configurator/dependency-notices/*
 !eng/configurator/dependency-notices/terminal.gui/
@@ -226,8 +226,8 @@ eng/configurator/dependency-notices/bouncycastle.cryptography/2.7.0/*
 !eng/configurator/Configurator.Release.proj
 !eng/configurator/GenerateConfiguratorRatchets.cs
 !eng/configurator/BuildDefinitionStore.cs
-!eng/configurator/BuildBrowserEditor.cs
-!eng/configurator/BuildBrowserDiscovery.cs
+!eng/configurator/BrowserEditorAssets.cs
+!eng/configurator/BuildBrowser.cs
 !eng/configurator/browser-discovery.json
 !eng/configurator/editor/package.json
 !eng/configurator/editor/package-lock.json

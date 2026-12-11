@@ -123,8 +123,7 @@ internal static class BrowserHostApplication
             foreach (JsonElement asset in assets.EnumerateArray())
             {
                 string path = asset.GetProperty("url").GetString()!;
-                if (string.IsNullOrEmpty(path) || path.StartsWith('/') || path.Contains('\\')
-                    || path.Contains('?') || path.Contains('#') || path.Contains('%')
+                if (string.IsNullOrEmpty(path) || path.StartsWith('/') || path.IndexOfAny(['\\', '?', '#', '%']) >= 0
                     || path.Split('/').Any(segment => segment is "" or "." or ".."))
                     throw new InvalidOperationException("Invalid public asset inventory path.");
                 _paths.Add("/" + path);

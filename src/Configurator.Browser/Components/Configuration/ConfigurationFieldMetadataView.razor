@@ -75,7 +75,7 @@
                 @foreach (DefinitionGuidanceLink link in links)
                 {
                     <li>
-                        <a href="@link.Url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+                        <a href="@link.Url.OriginalString" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
                             @link.Title<span class="sr-only"> @T("NewTab")</span>
                         </a>
                     </li>
@@ -184,7 +184,7 @@
     private IReadOnlyList<DefinitionGuidanceLink> Links => Presentation?.Links ??
         (Guidance.ValueKind == JsonValueKind.Object && Guidance.TryGetProperty("links", out var links)
             ? links.EnumerateArray().Select(link => new DefinitionGuidanceLink(
-                link.GetProperty("title").GetString()!, link.GetProperty("url").GetString()!)).ToArray()
+                link.GetProperty("title").GetString()!, new Uri(link.GetProperty("url").GetString()!, UriKind.Absolute))).ToArray()
             : Array.Empty<DefinitionGuidanceLink>());
 
     private IEnumerable<(string Label, string? Explanation)> ChoiceExplanations =>

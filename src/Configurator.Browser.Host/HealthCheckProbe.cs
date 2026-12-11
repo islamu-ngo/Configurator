@@ -40,12 +40,13 @@ internal static class HealthCheckProbe
             using HttpResponseMessage response = await client.SendAsync(
                 request,
                 HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 
             if (response.StatusCode != HttpStatusCode.OK)
                 return 1;
 
-            byte[]? payload = await ReadBoundedBytesAsync(response.Content, MaximumResponseBytes, cancellationToken);
+            byte[]? payload = await ReadBoundedBytesAsync(response.Content, MaximumResponseBytes, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             if (payload is null)
                 return 1;
 
@@ -135,12 +136,14 @@ internal static class HealthCheckProbe
         if (content.Headers.ContentLength > maxBytes)
             return null;
 
-        await using Stream stream = await content.ReadAsStreamAsync(cancellationToken);
+        Stream stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        await using var lifetime = stream.ConfigureAwait(continueOnCapturedContext: false);
         byte[] buffer = new byte[maxBytes + 1];
         int totalRead = 0;
         while (totalRead < buffer.Length)
         {
-            int read = await stream.ReadAsync(buffer.AsMemory(start: totalRead, length: buffer.Length - totalRead), cancellationToken);
+            int read = await stream.ReadAsync(buffer.AsMemory(start: totalRead, length: buffer.Length - totalRead), cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             if (read == 0)
                 break;
 
