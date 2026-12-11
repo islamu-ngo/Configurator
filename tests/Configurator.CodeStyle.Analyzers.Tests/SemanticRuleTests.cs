@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Configurator.CodeStyle.Analyzers.Tests;
 
-public sealed class SemanticRuleTests
+internal sealed class SemanticRuleTests
 {
     private const string BoolCall = """
         class Fixture
@@ -37,7 +37,8 @@ public sealed class SemanticRuleTests
                 }
             }
             """);
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0001")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0001")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
@@ -67,7 +68,8 @@ public sealed class SemanticRuleTests
                 }
             }
             """);
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0002")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0002")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
@@ -92,7 +94,8 @@ public sealed class SemanticRuleTests
                 static void Probe(int start, int length) => Slice(start, "bytes", length);
             }
             """);
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0003")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0003")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
@@ -115,7 +118,8 @@ public sealed class SemanticRuleTests
                 static void Probe() => Slice(offset: 3, count: 7);
             }
             """);
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0004")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0004")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
@@ -126,11 +130,11 @@ public sealed class SemanticRuleTests
     public async Task CG0005ReportsEachPositionalRecordThreshold(string source)
     {
         using var fixture = new RoslynTestDocument(source);
-        var diagnostics = await SemanticRuleSpec.FindDiagnostics(fixture, "CG0005");
-        var record = (await SemanticRuleSpec.Root(fixture.Document)).DescendantNodes()
+        var diagnostics = await SemanticRuleSpec.FindDiagnostics(fixture, "CG0005").ConfigureAwait(continueOnCapturedContext: false);
+        var record = (await SemanticRuleSpec.Root(fixture.Document).ConfigureAwait(continueOnCapturedContext: false)).DescendantNodes()
             .OfType<RecordDeclarationSyntax>().Single();
-        await SemanticRuleSpec.ExpectReportOn(diagnostics, record, "CG0005");
-        await SemanticRuleSpec.ExpectNoFix(fixture, diagnostics);
+        await SemanticRuleSpec.ExpectReportOn(diagnostics, record, "CG0005").ConfigureAwait(continueOnCapturedContext: false);
+        await SemanticRuleSpec.ExpectNoFix(fixture, diagnostics).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -147,16 +151,18 @@ public sealed class SemanticRuleTests
     public async Task CG0005LeavesSmallOrNominalRecordsAlone(string source)
     {
         using var fixture = new RoslynTestDocument(source);
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0005")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0005")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
     public async Task CG0006ReportsReciprocalIdentifierMismatchWithoutOfferingAFix()
     {
         using var fixture = new RoslynTestDocument(AuthorizationCall("tenantId, actorId"));
-        var diagnostics = await SemanticRuleSpec.FindDiagnostics(fixture, "CG0006");
-        await SemanticRuleSpec.ExpectReportOn(diagnostics, await SemanticRuleSpec.ProbeCall(fixture.Document), "CG0006");
-        await SemanticRuleSpec.ExpectNoFix(fixture, diagnostics);
+        var diagnostics = await SemanticRuleSpec.FindDiagnostics(fixture, "CG0006").ConfigureAwait(continueOnCapturedContext: false);
+        var call = await SemanticRuleSpec.ProbeCall(fixture.Document).ConfigureAwait(continueOnCapturedContext: false);
+        await SemanticRuleSpec.ExpectReportOn(diagnostics, call, "CG0006").ConfigureAwait(continueOnCapturedContext: false);
+        await SemanticRuleSpec.ExpectNoFix(fixture, diagnostics).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -166,7 +172,8 @@ public sealed class SemanticRuleTests
     public async Task CG0006LeavesCorrectMappingAndNonreciprocalMismatchAlone(string arguments)
     {
         using var fixture = new RoslynTestDocument(AuthorizationCall(arguments));
-        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0006")).IsEmpty();
+        await Assert.That(await SemanticRuleSpec.FindDiagnostics(fixture, "CG0006")
+            .ConfigureAwait(continueOnCapturedContext: false)).IsEmpty();
     }
 
     [Test]
@@ -175,13 +182,13 @@ public sealed class SemanticRuleTests
     public async Task ReportOnlyRulesAreNotAdvertisedOrRegisteredAsFixable(string id)
     {
         using var fixture = new RoslynTestDocument(AuthorizationCall("tenantId, actorId"));
-        var call = await SemanticRuleSpec.ProbeCall(fixture.Document);
+        var call = await SemanticRuleSpec.ProbeCall(fixture.Document).ConfigureAwait(continueOnCapturedContext: false);
         var diagnostic = Diagnostic.Create(
             new DiagnosticDescriptor(id, "Report only", "Report only", "Testing", DiagnosticSeverity.Warning, true),
             call.GetLocation());
 
         await Assert.That(new ConfiguratorCodeStyleCodeFixProvider().FixableDiagnosticIds).DoesNotContain(id);
-        await SemanticRuleSpec.ExpectNoFix(fixture, [diagnostic]);
+        await SemanticRuleSpec.ExpectNoFix(fixture, [diagnostic]).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static string AuthorizationCall(string arguments) => $$"""

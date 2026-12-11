@@ -6,14 +6,14 @@ using Configurator.CodeStyle.CodeFixes;
 
 namespace Configurator.CodeStyle.Analyzers.Tests;
 
-public sealed class PackagingContractTests
+internal sealed class PackagingContractTests
 {
     [Test]
     public async Task CompilerAnalyzerDoesNotBringWorkspaceOrEditorAssemblies()
     {
         var assembly = typeof(ConfiguratorCodeStyleAnalyzer).Assembly;
         using var lockStream = OpenFixture("AnalyzerLock.json");
-        using var lockFile = JsonDocument.Parse(lockStream);
+        using var lockFile = await JsonDocument.ParseAsync(lockStream).ConfigureAwait(continueOnCapturedContext: false);
         var packages = lockFile.RootElement.GetProperty("dependencies").GetProperty(".NETStandard,Version=v2.0");
 
         await Assert.That(assembly.GetReferencedAssemblies().Select(reference => reference.Name ?? string.Empty)
@@ -39,10 +39,11 @@ public sealed class PackagingContractTests
     public async Task BuildToolKeepsRoslynPrivateAndTargetsCompilerHost(
         Type toolType, string projectFixture, string lockFixture, string hostPackage)
     {
+        ArgumentNullException.ThrowIfNull(toolType);
         using var projectStream = OpenFixture(projectFixture);
         var projectFile = XDocument.Load(projectStream);
         using var lockStream = OpenFixture(lockFixture);
-        using var lockFile = JsonDocument.Parse(lockStream);
+        using var lockFile = await JsonDocument.ParseAsync(lockStream).ConfigureAwait(continueOnCapturedContext: false);
         var packages = lockFile.RootElement.GetProperty("dependencies").GetProperty(".NETStandard,Version=v2.0");
 
         await Assert.That(toolType.Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName)

@@ -10,7 +10,7 @@ public sealed class BrowserEditorPackageTests
     public async Task NativeEditorAssetOwnerRejectsTamperingOffline()
     {
         var result = await ReleaseTestPaths.Run("dotnet", "run", "--file",
-            "eng/configurator/BuildBrowserEditor.cs", "--", "--self-test");
+            "eng/configurator/BuildBrowser.cs", "--", "editor", "--self-test");
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
     }
 
@@ -18,7 +18,7 @@ public sealed class BrowserEditorPackageTests
     public async Task CheckedInEditorBindsApprovedInputsClosureAndOutputs()
     {
         var result = await ReleaseTestPaths.Run("dotnet", "run", "--file",
-            "eng/configurator/BuildBrowserEditor.cs", "--", "--check", ReleaseTestPaths.Root);
+            "eng/configurator/BuildBrowser.cs", "--", "editor", "--check", ReleaseTestPaths.Root);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
     }
 

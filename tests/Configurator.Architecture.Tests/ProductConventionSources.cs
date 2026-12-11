@@ -47,6 +47,15 @@ internal static class ProductConventionSources
     internal static string[] Findings(Func<SyntaxNode, SemanticModel, IEnumerable<string>> inspect) =>
         Product.Value.SelectMany(compilation => Inspect(compilation, inspect)).ToArray();
 
+    internal static string[] CoreTestFindings(Func<SyntaxNode, SemanticModel, IEnumerable<string>> inspect)
+    {
+        string root = ReleaseTestPaths.Root;
+        var trees = EnumerateSources(Path.Combine(root, "tests", "Configurator.Core.Tests"))
+            .Order(StringComparer.Ordinal)
+            .Select(path => Parse(File.ReadAllText(path), Path.GetRelativePath(root, path).Replace('\\', '/')));
+        return Inspect(Compile("CoreTests.ConventionScan", trees), inspect).ToArray();
+    }
+
     internal static string[] Canary(string source, Func<SyntaxNode, SemanticModel, IEnumerable<string>> inspect)
     {
         CSharpCompilation compilation = Compile("ConventionCanary", [Parse(source, "Canary.cs")], OutputKind.DynamicallyLinkedLibrary);
