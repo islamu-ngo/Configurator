@@ -49,7 +49,7 @@ internal static class TerminalStrings
                 + (choice.IsDeprecated && choice.DeprecationGuidance is { Length: > 0 } dep
                     ? $" [{Get("DeprecatedBadge")}: {dep}]" : "")
                 + (choice.Explanation is { Length: > 0 } exp ? ": " + exp : "")));
-        parts.AddRange(presentation.Links.Select(link => link.Title + ": " + link.Url));
+        parts.AddRange(presentation.Links.Select(link => link.Title + ": " + link.Url.OriginalString));
         return string.Join("\n", parts);
     }
 

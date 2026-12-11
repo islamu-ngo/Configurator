@@ -213,19 +213,19 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         try
         {
             TerminalArtifactResult result = await PublishAsync(selected, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            ProtectedArtifactPublicationReceipt receipt = SettlePublication(attemptId, result.Outcomes, result.CompletionCode, result.CleanupFailed);
+            ProtectedArtifactPublicationReceipt receipt = SettlePublication(attemptId, PublicationSettlement.Returned(result));
             return new(new TerminalArtifactResult(receipt.Outcomes, receipt.CompletionCode ?? result.CompletionCode,
                 receipt.CleanupFailed), ReadOnlyMemory<byte>.Empty);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            SettlePublication(attemptId, null, ProtectedArtifactBundleCompletionCode.Cancelled);
+            SettlePublication(attemptId, PublicationSettlement.Cancelled);
             throw;
         }
         catch
         {
             // Containment reason: Settle the publication attempt as failed before propagating an unexpected writer or observer fault.
-            SettlePublication(attemptId, null, null, failed: true);
+            SettlePublication(attemptId, PublicationSettlement.Failed);
             throw;
         }
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
@@ -335,15 +335,14 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         _outcomeObserver?.Invoke(outcome);
     }
 
-    private ProtectedArtifactPublicationReceipt SettlePublication(Guid attemptId,
-        IReadOnlyList<ProtectedArtifactBundleOutcome>? outcomes, ProtectedArtifactBundleCompletionCode? completionCode,
-        bool cleanupFailed = false, bool failed = false)
+    private ProtectedArtifactPublicationReceipt SettlePublication(Guid attemptId, PublicationSettlement settlement)
     {
         ProtectedArtifactPublicationReceipt receipt;
         lock (_receiptGate)
         {
-            receipt = new(attemptId, outcomes ?? _currentPublication?.Outcomes ?? [], isSettled: true, completionCode, cleanupFailed,
-                isUnknown: failed, failed: failed);
+            receipt = new(attemptId, settlement.Result?.Outcomes ?? _currentPublication?.Outcomes ?? [],
+                isSettled: true, settlement.CompletionCode, cleanupFailed: settlement.Result?.CleanupFailed == true,
+                isUnknown: settlement.IsFailed, failed: settlement.IsFailed);
             _publishing = false;
             _currentPublication = null;
             if (_disposed) return receipt;
@@ -354,8 +353,8 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         catch (Exception)
         {
             // Containment reason: Flag the settled receipt as ObserverFailed without retracting any already recorded artifact outcome.
-            receipt = new(attemptId, receipt.Outcomes, isSettled: true, ProtectedArtifactBundleCompletionCode.ObserverFailed, cleanupFailed,
-                isUnknown: failed, failed: failed);
+            receipt = new(attemptId, receipt.Outcomes, isSettled: true, ProtectedArtifactBundleCompletionCode.ObserverFailed,
+                receipt.CleanupFailed, isUnknown: receipt.IsUnknown, failed: receipt.Failed);
             lock (_receiptGate)
             {
                 ProtectedArtifactPublicationReceipt[] retained = _history.Select(item => item.AttemptId == attemptId ? receipt : item).ToArray();
@@ -364,6 +363,23 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             }
         }
         return receipt;
+    }
+
+    private readonly struct PublicationSettlement
+    {
+        private PublicationSettlement(TerminalArtifactResult? result, ProtectedArtifactBundleCompletionCode? completionCode)
+        {
+            Result = result;
+            CompletionCode = completionCode;
+        }
+
+        internal TerminalArtifactResult? Result { get; }
+        internal ProtectedArtifactBundleCompletionCode? CompletionCode { get; }
+        internal bool IsFailed => CompletionCode is null;
+
+        internal static PublicationSettlement Returned(TerminalArtifactResult result) => new(result, result.CompletionCode);
+        internal static PublicationSettlement Cancelled => new(result: null, ProtectedArtifactBundleCompletionCode.Cancelled);
+        internal static PublicationSettlement Failed => default;
     }
 
     internal void MarkPublicationUnknown()
