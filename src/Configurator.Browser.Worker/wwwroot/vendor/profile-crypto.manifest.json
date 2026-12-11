@@ -14,7 +14,7 @@
   },
   "inputs": {
     "docs/internal/legal/dependencies/encrypted-local-profiles.md": "21baef32a22651b5cb1f86d00cda49906725c4fe905944e4f3ddd2bcde4c6533",
-    "eng/configurator/BuildBrowserProfileWorker.cs": "985f5fcd2531bda1771b5239b082f8f80df81880798e5b8423c8b1052419d27c",
+    "eng/configurator/BrowserProfileAssets.cs": "6cc52304603b1efe6ab2d087773cb08b46a50f240648bf625256c49e3529aa30",
     "eng/configurator/profile-worker/package-lock.json": "e0cc75ea65cd7c27dbaeb048dc95a09ce01693f7eb4f175cc26a9f8faed507bb",
     "eng/configurator/profile-worker/package.json": "64d6cf890040b33e521daeed26752f5ca812e7183cf8ced0db52747a39e8f778",
     "eng/configurator/profile-worker/profile-crypto-entry.js": "7bce550362e245c72f1930dc8062155351af83746a3939f9cf3906719e1bf40d"
