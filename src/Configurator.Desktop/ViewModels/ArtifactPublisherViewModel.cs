@@ -227,7 +227,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
     {
         DesktopPublicationOperation? publication;
         lock (_receiptGate) publication = _publication;
-        publication?.MarkUnknown();
+        publication?.MarkUnknown(DesktopPublicationInterruption.Unsettled);
     }
 
     private string FormatReceipt(ProtectedArtifactPublicationReceipt receipt) =>
@@ -635,13 +635,13 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
             {
-                publication.MarkUnknown(cancelled: true);
+                publication.MarkUnknown(DesktopPublicationInterruption.Cancelled);
                 return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // Containment reason: Mark publication unknown on I/O or path failures instead of inferring whether installation occurred.
-                publication.MarkUnknown(failed: true);
+                publication.MarkUnknown(DesktopPublicationInterruption.Failed);
                 completion = () => _messenger.Send(new StatusChangedMessage("save-failed:IoFailure",
                     operation.Generation, DesktopStatusGuidance.SaveFailed));
                 return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure);
@@ -649,7 +649,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             catch (Exception)
             {
                 // Containment reason: Settle the receipt as unknown before propagating an unexpected single-artifact publication fault.
-                publication.MarkUnknown(failed: true);
+                publication.MarkUnknown(DesktopPublicationInterruption.Failed);
                 throw;
             }
             finally
@@ -782,7 +782,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             }
             catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
             {
-                if (consumerStarted) publication.MarkUnknown(cancelled: true);
+                if (consumerStarted) publication.MarkUnknown(DesktopPublicationInterruption.Cancelled);
                 else publication.Complete(selection.Select(id => new ProtectedArtifactBundleOutcome(id, null)),
                     ProtectedArtifactBundleCompletionCode.Cancelled);
                 return null;
@@ -790,7 +790,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // Containment reason: Record unknown bundle publication and report an I/O status without forwarding path or writer details.
-                publication.MarkUnknown(failed: true);
+                publication.MarkUnknown(DesktopPublicationInterruption.Failed);
                 completion = () => _messenger.Send(new StatusChangedMessage("bundle-save-blocked:IoFailure",
                     operation.Generation, DesktopStatusGuidance.SaveFailed));
                 return null;
@@ -798,7 +798,7 @@ public sealed partial class ArtifactPublisherViewModel : ObservableObject, IDisp
             catch (Exception)
             {
                 // Containment reason: Preserve recorded per-artifact outcomes and mark the unsettled bundle failed before rethrowing.
-                publication.MarkUnknown(failed: true);
+                publication.MarkUnknown(DesktopPublicationInterruption.Failed);
                 throw;
             }
             finally

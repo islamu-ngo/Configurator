@@ -296,6 +296,8 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
             "load-cancelled" => "StatusCodeLoadCancelled",
             "inputs-changed" => "StatusCodeInputsChanged",
             "operation-cancelled" => "StatusCodeOperationCancelled",
+            "close-failed" => "StatusCodeCloseFailed",
+            "startup-failed" => "StatusCodeStartupFailed",
             "review-cancellation-requested" => "StatusCodeReviewCancellationRequested",
             "review-preparation-discarded" => "StatusCodeReviewPreparationDiscarded",
             "validation-ready" => "StatusCodeValidationReady",
@@ -743,6 +745,16 @@ public sealed partial class DesktopShellViewModel : ObservableObject, IDisposabl
         Invalidate();
         _closeTask = DrainForCloseAsync(settlement, decision);
         return _closeTask;
+    }
+
+    internal void ReportCloseFailure()
+    {
+        if (!_disposed) SetStatus("close-failed", DesktopStatusGuidance.General);
+    }
+
+    internal void ReportStartupFailure()
+    {
+        if (!_disposed) SetStatus("startup-failed", DesktopStatusGuidance.General);
     }
 
     private async Task<bool> DrainForCloseAsync(Task settlement, TaskCompletionSource<bool> decision)

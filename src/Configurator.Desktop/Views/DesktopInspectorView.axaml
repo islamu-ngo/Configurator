@@ -115,7 +115,7 @@
                   <DataTemplate x:DataType="definitions:DefinitionGuidanceLink">
                     <StackPanel Spacing="1" Margin="0,2">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Url}" Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Url.OriginalString}" Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

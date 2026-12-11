@@ -58,27 +58,35 @@ public sealed partial class App : Application, IDisposable
                 ValidateOnBuild = true,
                 ValidateScopes = true
             });
-            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
+            var window = _services.GetRequiredService<MainWindow>();
+            desktop.MainWindow = window;
             var shell = _services.GetRequiredService<DesktopShellViewModel>();
             string[] args = desktop.Args ?? [];
-            if (args.Length is 1 or 2)
-            {
+            bool loadDefinition = args.Length is 1 or 2;
+            if (loadDefinition)
                 shell.Loader.DefinitionPath = args[0];
-                if (args.Length == 2) shell.Publisher.OutputDirectory = args[1];
-                desktop.MainWindow.Opened += async (_, _) =>
-                {
-                    await shell.Loader.LoadStoreAsync();
-                    await shell.Loader.LoadDefinitionAsync();
-                };
-            }
-            else
-            {
-                desktop.MainWindow.Opened += async (_, _) => await shell.Loader.LoadStoreAsync();
-            }
+            if (args.Length == 2) shell.Publisher.OutputDirectory = args[1];
+            window.Opened += (_, _) => { _ = LoadStartupAsync(window, shell, loadDefinition); };
             desktop.Exit += (_, _) => Dispose();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task LoadStartupAsync(MainWindow window, DesktopShellViewModel shell, bool loadDefinition)
+    {
+        try
+        {
+            await shell.Loader.LoadStoreAsync();
+            if (loadDefinition && ReferenceEquals(objA: window.DataContext, objB: shell))
+                await shell.Loader.LoadDefinitionAsync();
+        }
+        catch (Exception)
+        {
+            // Containment reason: report startup faults without exposing implementation details or changing a retired shell.
+            if (ReferenceEquals(objA: window.DataContext, objB: shell))
+                shell.ReportStartupFailure();
+        }
     }
 
     public void Dispose()

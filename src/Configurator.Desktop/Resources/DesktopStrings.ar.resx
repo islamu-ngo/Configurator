@@ -239,6 +239,8 @@
   <data name="StatusCancelled" xml:space="preserve"><value>تم إلغاء التحضير. أعد تحضير الإجابات الحالية عندما تكون جاهزًا.</value></data>
   <data name="StatusInputsChanged" xml:space="preserve"><value>تحقق من الإجابات الحالية وحضّرها قبل الحفظ.</value></data>
   <data name="ClosePending" xml:space="preserve"><value>بانتظار اكتمال العملية الأصلية والتنظيف. الإلغاء لا يثبت عدم كتابة أي شيء.</value></data>
+  <data name="StatusCodeCloseFailed" xml:space="preserve"><value>تعذّر إغلاق النافذة. انتظر اكتمال أي عملية جارية ثم حاول مجددًا.</value></data>
+  <data name="StatusCodeStartupFailed" xml:space="preserve"><value>توقف التحميل عند بدء التشغيل بسبب خطأ داخلي. يمكنك فتح تعريف يدويًا.</value></data>
   <data name="CloseUnknown" xml:space="preserve"><value>لم تكتمل العملية الأصلية ونتيجتها غير معروفة. أبقِ النافذة مفتوحة للانتظار أو أغلقها قسرًا عن قصد. الإغلاق القسري لا يضمن عدم الكتابة أو محو الذاكرة المُدارة.</value></data>
   <data name="AllFiles" xml:space="preserve"><value>كل الملفات</value></data>
   <data name="DefinitionFiles" xml:space="preserve"><value>تعريفات الإعداد</value></data>

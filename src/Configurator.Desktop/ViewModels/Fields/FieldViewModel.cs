@@ -184,7 +184,7 @@ public abstract class FieldViewModel : ObservableObject, IDisposable
             if (_presentation is not { } display) return Help is { Length: > 0 } help ? help : Title;
             string text = string.Join(Environment.NewLine, new[] { Help, display.Instructions, display.Units }
                 .Concat(display.Choices.Select(choice => choice.Explanation))
-                .Concat(display.Links.Select(link => link.Title + ": " + link.Url)).Where(item => !string.IsNullOrWhiteSpace(item)));
+                .Concat(display.Links.Select(link => link.Title + ": " + link.Url.OriginalString)).Where(item => !string.IsNullOrWhiteSpace(item)));
             return text.Length > 0 ? text : Title;
         }
     }

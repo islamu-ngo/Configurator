@@ -7,7 +7,7 @@ using Configurator.Artifacts;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopCloseLifecycleTests
+public sealed partial class DesktopCloseLifecycleTests
 {
     [Test]
     public async Task CloseRetiresImportReviewButWaitsForItsPhysicalRead()

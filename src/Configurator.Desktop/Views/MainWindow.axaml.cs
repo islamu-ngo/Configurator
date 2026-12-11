@@ -466,16 +466,31 @@ public sealed partial class MainWindow : SukiWindow
         args.Handled = true;
     }
 
-    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    private void OnClosing(object? sender, WindowClosingEventArgs args)
     {
         if (_allowClose || DataContext is not DesktopShellViewModel shell) return;
         args.Cancel = true;
-        if (shell.Navigation.IsOverlayEndDockVisible)
-            shell.CloseEndDock(); // Reveal any pending-write close decision without retiring the draft.
-        bool close = await shell.RequestCloseAsync();
-        if (!close || _closed || !ReferenceEquals(objA: DataContext, objB: shell)) return;
-        _allowClose = true;
-        Close();
+        _ = CompleteCloseAsync(shell);
+    }
+
+    private async Task CompleteCloseAsync(DesktopShellViewModel shell)
+    {
+        try
+        {
+            if (shell.Navigation.IsOverlayEndDockVisible)
+                shell.CloseEndDock(); // Reveal any pending-write close decision without retiring the draft.
+            bool close = await shell.RequestCloseAsync();
+            if (!close || _closed || !ReferenceEquals(objA: DataContext, objB: shell)) return;
+            _allowClose = true;
+            Close();
+        }
+        catch (Exception)
+        {
+            // Containment reason: report a safe close failure without letting a retry bypass shell authorization.
+            _allowClose = false;
+            if (!_closed && ReferenceEquals(objA: DataContext, objB: shell))
+                shell.ReportCloseFailure();
+        }
     }
 
     private void OnClosed(object? sender, EventArgs args)

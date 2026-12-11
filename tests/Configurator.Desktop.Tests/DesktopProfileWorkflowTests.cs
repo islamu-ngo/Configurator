@@ -17,7 +17,7 @@ using Configurator.Desktop.Views;
 
 /// <summary>Native Linux workflow evidence; other host qualification is separate.</summary>
 [NotInParallel]
-public sealed class DesktopProfileWorkflowTests
+public sealed partial class DesktopProfileWorkflowTests
 {
     [Test]
     public async Task LeavingPrivacySettingsClearsUnsubmittedProfileCredentials()

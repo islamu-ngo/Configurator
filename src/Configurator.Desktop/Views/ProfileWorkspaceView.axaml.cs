@@ -89,31 +89,47 @@ public sealed partial class ProfileWorkspaceView : UserControl
         return value;
     }
 
-    private async void OpenProfile(object? sender, RoutedEventArgs args)
+    private void OpenProfile(object? sender, RoutedEventArgs args) => _ = RunProfileActionAsync(OpenProfileAsync);
+
+    private void SaveProfile(object? sender, RoutedEventArgs args) => _ = RunProfileActionAsync(SaveProfileAsync);
+
+    private void CompareProfile(object? sender, RoutedEventArgs args) =>
+        _ = RunProfileActionAsync(shell => shell?.Profiles.CompareAsync() ?? Task.CompletedTask);
+
+    private void CheckRecovery(object? sender, RoutedEventArgs args) => _ = RunProfileActionAsync(CheckRecoveryAsync);
+
+    private async Task RunProfileActionAsync(Func<DesktopShellViewModel?, Task> action)
+    {
+        var shell = DataContext as DesktopShellViewModel;
+        try { await action(shell); }
+        catch (Exception)
+        {
+            // Containment reason: report an unexpected profile-event fault without exposing credentials or updating a detached workspace.
+            if (shell is not null && ReferenceEquals(objA: _subscribedShell, objB: shell))
+                shell.Profiles.ReportActionFailure();
+        }
+    }
+
+    private async Task OpenProfileAsync(DesktopShellViewModel? shell)
     {
         Take("ProfileConfirmation");
-        if (DataContext is DesktopShellViewModel shell)
+        if (shell is not null)
             await shell.Profiles.OpenAsync(Take("ProfilePassphrase"));
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 
-    private async void SaveProfile(object? sender, RoutedEventArgs args)
+    private async Task SaveProfileAsync(DesktopShellViewModel? shell)
     {
         string material = Take("ProfilePassphrase");
         string confirmation = Take("ProfileConfirmation");
-        if (DataContext is DesktopShellViewModel shell) await shell.Profiles.SaveAsync(passphrase: material, confirmation: confirmation);
+        if (shell is not null) await shell.Profiles.SaveAsync(passphrase: material, confirmation: confirmation);
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 
-    private async void CompareProfile(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is DesktopShellViewModel shell) await shell.Profiles.CompareAsync();
-    }
-
-    private async void CheckRecovery(object? sender, RoutedEventArgs args)
+    private async Task CheckRecoveryAsync(DesktopShellViewModel? shell)
     {
         Take("ProfileConfirmation");
-        if (DataContext is DesktopShellViewModel shell)
+        if (shell is not null)
             await shell.Profiles.CheckRecoveryAsync(Take("ProfilePassphrase"));
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }

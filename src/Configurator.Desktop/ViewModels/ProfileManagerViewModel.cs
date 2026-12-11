@@ -436,6 +436,11 @@ public sealed partial class ProfileManagerViewModel : ObservableObject, IDisposa
     private Task RunAsync(Func<CancellationToken, Task> action) =>
         RunAsync(operation => action(operation.Token), replacingWorkspace: false);
 
+    internal void ReportActionFailure()
+    {
+        if (!_disposed) Status = "profile-operation-failed";
+    }
+
     private async Task RunAsync(Func<DesktopOperation, Task> action, bool replacingWorkspace)
     {
         if (!CanUseProfileCommands() || (!replacingWorkspace && _workspace.IsBusy)) return;

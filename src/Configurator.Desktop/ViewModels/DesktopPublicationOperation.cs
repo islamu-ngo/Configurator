@@ -3,6 +3,13 @@ namespace Configurator.Desktop.ViewModels;
 using System.Security.Cryptography;
 using Configurator.Artifacts;
 
+internal enum DesktopPublicationInterruption
+{
+    Unsettled,
+    Cancelled,
+    Failed
+}
+
 /// <summary>Retains borrowed publication storage and copied facts until the native consumer and cleanup settle.</summary>
 internal sealed class DesktopPublicationOperation : IDisposable
 {
@@ -44,14 +51,20 @@ internal sealed class DesktopPublicationOperation : IDisposable
             _receipt = new(_receipt.AttemptId, outcomes, isSettled: false, completionCode, cleanupFailed);
     }
 
-    internal void MarkUnknown(bool failed = false, bool cancelled = false)
+    internal void MarkUnknown(DesktopPublicationInterruption reason)
     {
         ProtectedArtifactPublicationReceipt receipt;
         lock (_gate)
         {
+            (ProtectedArtifactBundleCompletionCode? completion, bool failed) = reason switch
+            {
+                DesktopPublicationInterruption.Unsettled => (_receipt.CompletionCode, _receipt.Failed),
+                DesktopPublicationInterruption.Cancelled => (ProtectedArtifactBundleCompletionCode.Cancelled, _receipt.Failed),
+                DesktopPublicationInterruption.Failed => (_receipt.CompletionCode, true),
+                _ => throw new ArgumentOutOfRangeException(nameof(reason))
+            };
             receipt = new(_receipt.AttemptId, _receipt.Outcomes, isSettled: false,
-                cancelled ? ProtectedArtifactBundleCompletionCode.Cancelled : _receipt.CompletionCode,
-                _receipt.CleanupFailed, isUnknown: true, failed: failed || _receipt.Failed);
+                completion, _receipt.CleanupFailed, isUnknown: true, failed);
             _receipt = receipt;
         }
         _changed(receipt);
