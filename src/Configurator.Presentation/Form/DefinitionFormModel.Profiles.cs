@@ -88,7 +88,7 @@ public sealed partial class DefinitionFormModel
                 foreach (DefinitionFieldInput field in Fields) ClearRowIdentities([field.Definition.Id]);
                 _profileSession = candidate;
                 candidate = null;
-                CaptureWorkspaceBaseline();
+                _workspaceBaseline.AdoptCurrent();
                 OnInputChanged();
                 OnPropertyChanged(nameof(Profile));
                 return true;
@@ -111,7 +111,7 @@ public sealed partial class DefinitionFormModel
         RetireProfilePreparation();
         if (!_profileSession.Retire(path)) return false;
         // Retirement survives a rejected replacement and every undo/redo operation.
-        _retainedProfileChanged = true;
+        _workspaceBaseline.MarkRetainedProfileChanged();
         OnInputChanged();
         OnPropertyChanged(nameof(Profile));
         return SetValue(path, value);

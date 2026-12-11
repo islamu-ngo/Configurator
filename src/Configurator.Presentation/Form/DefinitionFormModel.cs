@@ -28,12 +28,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     private long _bulkStateEpoch;
     private DefinitionFormProjection? _projection;
     private readonly DefinitionFormUndoHistory _undoHistory = new();
-    private DefinitionAcceptedEditingState? _undoBaseline;
-    private DefinitionAcceptedEditingState _workspaceBaseline;
-    private WorkspaceChangeFacts? _workspaceChanges;
-    private bool _retainedProfileChanged;
-    private string? _pendingUndoLabel;
-    private bool _inputChangedInUndoScope;
+    private readonly DefinitionWorkspaceBaseline _workspaceBaseline;
     private bool _undoReplayActive;
     private bool _privacyClearingActive;
     private bool _disposed;
@@ -63,7 +58,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             EditorVisibility = editorVisibility
         };
         _index = new DefinitionFormIndex(ViewIdentity, definition, Sections, Experiences);
-        _workspaceBaseline = _editing.Capture();
+        _workspaceBaseline = new(definition, _editing, Sections, DataPath);
     }
 
     internal string ViewIdentity { get; } = Guid.NewGuid().ToString("N");
@@ -231,11 +226,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     return true;
                 if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool continuousExpanded))
                     return continuousExpanded;
-                if (continuousSection is not null &&
-                    _view.SectionExpansion.TryGetValue(continuousSection.Id, out bool continuousSectionExpanded) &&
-                    !continuousSectionExpanded)
-                    return false;
-                return true;
+                return _view.IsSectionExpanded(continuousSection);
             }
             if (needsCorrection || facts.HasRequiredDescendant(path) || indexed.HasEssentialDecision ||
                 _view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(GetEditorIdentity(path))) return true;
@@ -245,13 +236,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             DefinitionFormSection? section = path.Segments.Count > 0 ? _index!.ResolveSection(path) : null;
             if (section is not null && !experience.Sections.Contains(section.Id)) return false;
             if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Direct && CanEdit(path)) return true;
-            bool expanded = OptionalEditorsExpanded;
-            if (section is not null && _view.SectionExpansion.TryGetValue(section.Id, out bool sectionExpanded))
-                expanded = sectionExpanded;
-            if (expanded) return true;
-            FieldDisclosure disclosure = indexed.Disclosure;
-            return disclosure == FieldDisclosure.Essential || disclosure <= EffectiveDisclosure &&
-                (section is null || section.Disclosure <= EffectiveDisclosure);
+            return _view.ShowsAuthoredDetail(section, indexed.Disclosure, experience);
         }
     }
 
@@ -283,11 +268,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                 return true;
             if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool continuousExpanded))
                 return continuousExpanded;
-            if (section is not null &&
-                _view.SectionExpansion.TryGetValue(section.Id, out bool continuousSectionExpanded) &&
-                !continuousSectionExpanded)
-                return false;
-            return true;
+            return _view.IsSectionExpanded(section);
         }
         if (needsCorrection || facts.HasRequiredDescendant(path) || indexed.HasEssentialDecision ||
             (_view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(_index.RootIdentities[fieldId])))
@@ -298,13 +279,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             return false;
         if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Direct && CanEdit(path))
             return true;
-        bool expanded = OptionalEditorsExpanded;
-        if (section is not null && _view.SectionExpansion.TryGetValue(section.Id, out bool sectionExpanded))
-            expanded = sectionExpanded;
-        if (expanded) return true;
-        FieldDisclosure disclosure = indexed.Disclosure;
-        return disclosure == FieldDisclosure.Essential || disclosure <= EffectiveDisclosure &&
-            (section is null || section.Disclosure <= EffectiveDisclosure);
+        return _view.ShowsAuthoredDetail(section, indexed.Disclosure, activeExperience);
     }
 
     internal DefinitionAnswerOrigin RootFieldAnswerOrigin(
@@ -584,18 +559,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     foreach (string identity in ChangedBranchIdentities(replacement: _editing.Root, original: originalBranches))
                         _editing.RetireBranch(identity);
                 _undoHistory.PurgeProtected(Definition, Fields, IsProtectedPathForUndo);
-                DefinitionFormUndoHistory.ScrubSnapshot(_workspaceBaseline, Definition, Fields,
-                    secretsOnly: false, IsProtectedPathForUndo, preservePublicSiblings: true);
-                // Clearing a whole editor leaves an omission that suppresses its default.
-                // The same retirement marker belongs on the checkpoint, not in the operator's dirty state.
-                foreach (DefinitionFieldInput field in Fields)
-                    if (configurationProtected || DefinitionSecretPolicy.DeclaresProtected(field.Definition.Node))
-                    {
-                        DefinitionPath path = DataPath([field.Definition.Id]);
-                        if (Omitted.Contains(path)) _workspaceBaseline.Omitted.Add(path);
-                    }
-                _retainedProfileChanged = false;
-                _workspaceChanges = null;
+                _workspaceBaseline.ScrubProtected(configurationProtected, IsProtectedPathForUndo);
                 NotifyUndoPropertiesChanged();
                 if (hasProtectedRoots) OnInputChanged();
                 else NotifySecretSessions(consentChanged: true, formDisposed: false);
@@ -656,8 +620,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
                     _editing.RootInput.DraftTexts.RemoveAll(draft => !CanMutate(draft.Path));
                     _editing.RootInput.InvalidPaths.RemoveAll(path => !CanMutate(path));
                     _undoHistory.PurgeSecrets(Definition, Fields, IsSecretPathForUndo);
-                    DefinitionFormUndoHistory.ScrubSnapshot(_workspaceBaseline, Definition, Fields,
-                        secretsOnly: true, IsSecretPathForUndo);
+                    _workspaceBaseline.ScrubSecrets(IsSecretPathForUndo);
                     NotifyUndoPropertiesChanged();
                 }
                 OnPropertyChanged(nameof(SessionPrivacy));
@@ -1144,16 +1107,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         }
     }
 
-    internal WorkspaceChangeFacts WorkspaceChanges => _workspaceChanges ??=
-        DefinitionFormUndoHistory.CompareWorkspace(_workspaceBaseline, _editing.Root, Omitted,
-            Fields, _editing.Input, _editing.RootInput, Sections, DataPath, _retainedProfileChanged);
-
-    private void CaptureWorkspaceBaseline()
-    {
-        _workspaceBaseline.Retire();
-        _workspaceBaseline = _editing.Capture();
-        _retainedProfileChanged = false;
-    }
+    internal WorkspaceChangeFacts WorkspaceChanges => _workspaceBaseline.Changes;
 
     public AnswerSnapshot Snapshot()
     {
@@ -1314,8 +1268,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         BumpScalarStampEpoch();
         _discardBrowserProfileOutput?.Invoke();
         RetireProfilePreparation();
-        if (_undoBaseline is not null && !_undoReplayActive && !_privacyClearingActive)
-            _inputChangedInUndoScope = true;
+        if (!_undoReplayActive && !_privacyClearingActive) _undoHistory.MarkChanged();
         RetireSecretResult();
         RetireDocument();
         RetireImportComparison();
@@ -1323,7 +1276,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         _facts = null;
         _display.InvalidateEntries();
         _projection = null;
-        _workspaceChanges = null;
+        _workspaceBaseline.Invalidate();
         _promotionPending = true;
         _editing.AdvanceRevision();
         RetireOutputWorkflow(clearHistory: false);
@@ -1364,10 +1317,8 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
             RetireOutputWorkflow(clearHistory: true);
             RetireTransferReviews();
             _undoHistory.Clear();
-            _undoBaseline?.Retire();
-            _undoBaseline = null;
+            _undoHistory.DiscardPendingEdit();
             _workspaceBaseline.Retire();
-            _workspaceChanges = null;
             RetireSecretResult();
             NotifySecretSessions(consentChanged: true, formDisposed: true);
             RetireDocument();
@@ -1403,11 +1354,7 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
     {
         Monitor.Enter(_gate);
         if (++_mutationDepth == 1 && undoLabel is not null && !_disposed && !_undoReplayActive && !_privacyClearingActive)
-        {
-            _undoBaseline = _editing.Capture();
-            _pendingUndoLabel = undoLabel;
-            _inputChangedInUndoScope = false;
-        }
+            _undoHistory.BeginEdit(undoLabel, _editing.Capture());
         return new Mutation(this);
     }
 
@@ -1418,22 +1365,9 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         {
             if (--_mutationDepth == 0)
             {
-                if (_undoBaseline is not null)
-                {
-                    if (_inputChangedInUndoScope && !_disposed && !_undoReplayActive && !_privacyClearingActive)
-                    {
-                        DefinitionAcceptedEditingState after = _editing.Capture();
-                        _undoHistory.Record(_pendingUndoLabel ?? "Edit", before: _undoBaseline, after: after, Definition, Fields, IsSecretPathForUndo);
-                        NotifyUndoPropertiesChanged();
-                    }
-                    else
-                    {
-                        _undoBaseline.Retire();
-                    }
-                    _undoBaseline = null;
-                    _pendingUndoLabel = null;
-                    _inputChangedInUndoScope = false;
-                }
+                if (_undoHistory.CompleteEdit(canRecord: !_disposed && !_undoReplayActive && !_privacyClearingActive,
+                    _editing, Definition, Fields, IsSecretPathForUndo))
+                    NotifyUndoPropertiesChanged();
                 if (_promotionPending && !_disposed)
                 {
                     _promotionPending = false;
@@ -1751,46 +1685,14 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            WorkspaceNavigationProjection nav = Projection.Navigation;
-            WorkspaceCommandDescriptor[] all =
-            [
-                new(WorkspaceCommandId.Undo, Title: PresentationStrings.Get(key: "CommandUndoTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandUndoSubtitle", locale: Locale), ShortcutHint: "Ctrl+Z", CanUndo),
-                new(WorkspaceCommandId.Redo, Title: PresentationStrings.Get(key: "CommandRedoTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandRedoSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+Z", CanRedo),
-                new(WorkspaceCommandId.SwitchToSectionBySection, Title: PresentationStrings.Get(key: "CommandSectionBySectionTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandSectionBySectionSubtitle", locale: Locale), ShortcutHint: "Alt+1", IsEnabled: true),
-                new(WorkspaceCommandId.SwitchToAllSections, Title: PresentationStrings.Get(key: "CommandAllSectionsTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandAllSectionsSubtitle", locale: Locale), ShortcutHint: "Alt+2", IsEnabled: true),
-                new(WorkspaceCommandId.SwitchToReview, Title: PresentationStrings.Get(key: "CommandReviewTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandReviewSubtitle", locale: Locale), ShortcutHint: "Alt+3", IsEnabled: true),
-                new(WorkspaceCommandId.SwitchToFiles, Title: PresentationStrings.Get(key: "CommandFilesTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandFilesSubtitle", locale: Locale), ShortcutHint: "Alt+4", IsEnabled: true),
-                new(WorkspaceCommandId.ToggleNamingMode, Title: PresentationStrings.Get(key: "CommandToggleNamingTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandToggleNamingSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+K", IsEnabled: true),
-                new(WorkspaceCommandId.ToggleInspector, Title: PresentationStrings.Get(key: "CommandToggleInspectorTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandToggleInspectorSubtitle", locale: Locale), ShortcutHint: "F2", IsEnabled: true),
-                new(WorkspaceCommandId.OpenDocumentEditor, Title: PresentationStrings.Get(key: "CommandDocumentTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandDocumentSubtitle", locale: Locale), ShortcutHint: "Ctrl+Shift+E",
-                    SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets),
-                new(WorkspaceCommandId.OpenShortcutsHelp, Title: PresentationStrings.Get(key: "CommandShortcutsTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandShortcutsSubtitle", locale: Locale), ShortcutHint: "?", IsEnabled: true),
-                new(WorkspaceCommandId.JumpToNextError, Title: PresentationStrings.Get(key: "CommandNextErrorTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandNextErrorSubtitle", locale: Locale), ShortcutHint: "F8",
-                    nav.NextErrorSectionId is not null, nav.NextErrorSectionId),
-                new(WorkspaceCommandId.JumpToNextRequired, Title: PresentationStrings.Get(key: "CommandNextRequiredTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandNextRequiredSubtitle", locale: Locale), ShortcutHint: "F9",
-                    nav.NextRequiredSectionId is not null, nav.NextRequiredSectionId),
-                new(WorkspaceCommandId.JumpToNextUnvisited, Title: PresentationStrings.Get(key: "CommandNextUnvisitedTitle", locale: Locale),
-                    Subtitle: PresentationStrings.Get(key: "CommandNextUnvisitedSubtitle", locale: Locale), ShortcutHint: "F7",
-                    nav.NextUnvisitedSectionId is not null, nav.NextUnvisitedSectionId)
-            ];
-            if (string.IsNullOrWhiteSpace(query)) return Array.AsReadOnly(all);
-            string needle = query.Trim();
-            return Array.AsReadOnly(all.Where(cmd =>
-                cmd.Title.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                cmd.Subtitle.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                cmd.ShortcutHint.Contains(needle, StringComparison.OrdinalIgnoreCase)).ToArray());
+            return new WorkspaceCommandCatalog
+            {
+                Navigation = Projection.Navigation,
+                Locale = Locale,
+                Privacy = SessionPrivacy,
+                CanUndo = CanUndo,
+                CanRedo = CanRedo
+            }.Find(query);
         }
     }
 

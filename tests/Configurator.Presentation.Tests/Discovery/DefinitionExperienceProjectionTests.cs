@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionExperienceProjectionTests
+public sealed partial class DefinitionExperienceProjectionTests
 {
     [Test]
     public async Task CorrectionCanPreserveDiscoveryWithoutChangingAnswersOrConsent()
@@ -224,28 +224,6 @@ public sealed class DefinitionExperienceProjectionTests
     }
 
     [Test]
-    public async Task InvalidSecretDraftIsNotCountedAsDeferredWork()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"] = JsonNode.Parse("""
-        {"type":"object","additionalProperties":false,"required":["private_number"],
-         "x-configurator":{"sensitivity":"public"},"properties":{
-          "private_number":{"type":"integer","title":"Private number","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
-        """);
-        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
-        source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object"]""");
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
-            DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        form.EditValue(["private_number"], "synthetic-malformed-number");
-
-        await Assert.That(form.Projection.Progress.Invalid).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Missing).IsEqualTo(0);
-        await Assert.That(form.Projection.Progress.Deferred).IsEqualTo(0);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
-    }
-
-    [Test]
     public async Task LocalOptionalDisclosurePreservesRevisionAndCannotHideAnInvalidDraft()
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
@@ -275,29 +253,6 @@ public sealed class DefinitionExperienceProjectionTests
         form.SetEditorExpanded(["options"], false);
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision + 2);
-    }
-
-    [Test]
-    public async Task MissingRequiredSecretContainerIsNotADeferredLeaf()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"] = JsonNode.Parse("""
-        {"type":"object","additionalProperties":false,"required":["keys"],
-         "x-configurator":{"sensitivity":"public"},"properties":{
-          "keys":{"type":"array","items":{"type":"string","x-configurator":{"sensitivity":"secret"}},"minItems":1,
-            "title":"Keys","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
-        """);
-        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
-        source["requiredCapabilities"] = JsonNode.Parse("""
-        ["projection.literal","schema.array","schema.bounds","schema.object","schema.string"]
-        """);
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
-            DefinitionSessionPrivacy.BrowserNoSecrets);
-
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Missing).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Deferred).IsEqualTo(0);
     }
 
     [Test]
@@ -355,36 +310,6 @@ public sealed class DefinitionExperienceProjectionTests
         await Assert.That(form.DiscoveryQuery).IsEqualTo("");
         await Assert.That(() => form.Projection).Throws<ObjectDisposedException>();
         await Assert.That(form.Fields.All(input => input.Text.Length == 0)).IsTrue();
-    }
-
-    [Test]
-    public async Task ListCardinalityAndActualRequiredRowsRecomputeIndependentObligations()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"] = JsonNode.Parse("""
-        {"type":"object","additionalProperties":false,"required":["rows"],
-         "x-configurator":{"sensitivity":"public"},"properties":{
-          "rows":{"type":"array","minItems":1,"title":"Rows","x-configurator":{"sensitivity":"public","detail":"advanced"},
-            "items":{"type":"object","additionalProperties":false,"required":["enabled"],
-              "x-configurator":{"sensitivity":"public"},"properties":{
-                "enabled":{"type":"boolean","title":"Enabled","x-configurator":{"sensitivity":"public","detail":"standard"}}}}}}}
-        """);
-        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
-        source["requiredCapabilities"] = JsonNode.Parse("""
-        ["projection.literal","schema.array","schema.boolean","schema.bounds","schema.object"]
-        """);
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
-        form.AddListItem(["rows"]);
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(2);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(1);
-        form.EditValue(["rows", "0", "enabled"], "false");
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(2);
-        form.RemoveListItem(["rows"], 0);
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
     }
 
     [Test]
@@ -516,67 +441,6 @@ public sealed class DefinitionExperienceProjectionTests
     }
 
     [Test]
-    public async Task InactiveInvalidDraftDoesNotBlockActiveConfiguration()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"]!["properties"]!["token"]!["type"] = "integer";
-        source["configuration"]!["properties"]!["token"]!["x-configurator"]!["sensitivity"] = "public";
-        source["configuration"]!["properties"]!["token"]!["x-configurator"]!["applicableWhen"] =
-            JsonNode.Parse("""{"op":"equals","reference":{"scope":"root","path":"/enabled"},"value":true}""");
-        source["requiredCapabilities"] = JsonNode.Parse("""
-        ["predicate.root","projection.copy","projection.object","schema.boolean","schema.integer","schema.object"]
-        """);
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        form.EditValue(["enabled"], "true");
-        form.EditValue(["token"], "invalid-number");
-        await Assert.That(form.HasInputErrors).IsTrue();
-
-        form.EditValue(["enabled"], "false");
-
-        await Assert.That(form.HasInputErrors).IsFalse();
-        await Assert.That(form.Validate().IsReady).IsTrue();
-    }
-
-    [Test]
-    public async Task ProgressCountsRequiredAnswersAndAcceptsExplicitFalse()
-    {
-        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(0);
-        await Assert.That(form.Projection.Progress.Missing).IsEqualTo(1);
-
-        form.EditValue(["enabled"], "false");
-
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Percent).IsEqualTo(100);
-    }
-
-    [Test]
-    public async Task RequiredObjectDoesNotCountItsRequiredChildrenTwice()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"] = JsonNode.Parse("""
-        {"type":"object","additionalProperties":false,"required":["settings"],
-         "x-configurator":{"sensitivity":"public"},"properties":{
-          "settings":{"type":"object","title":"Settings","additionalProperties":false,"required":["name","port"],
-            "x-configurator":{"sensitivity":"public","detail":"basic"},"properties":{
-              "name":{"type":"string","title":"Name","x-configurator":{"sensitivity":"public","detail":"standard"}},
-              "port":{"type":"integer","title":"Port","x-configurator":{"sensitivity":"public","detail":"standard"}}}}}}
-        """);
-        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
-        source["requiredCapabilities"] = JsonNode.Parse("""["projection.literal","schema.integer","schema.object","schema.string"]""");
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        form.SetValue(["settings"], JsonSerializer.SerializeToElement(new { name = "configured" }));
-
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(2);
-        await Assert.That(form.Projection.Progress.Ready).IsEqualTo(1);
-        await Assert.That(form.Projection.Progress.Missing).IsEqualTo(1);
-    }
-
-    [Test]
     public async Task DiscoveryMatchesPublicMetadataButNeverAnswerContents()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
@@ -590,25 +454,6 @@ public sealed class DefinitionExperienceProjectionTests
         await Assert.That(form.Projection.Matches.Count).IsEqualTo(1);
         await Assert.That(form.Projection.Matches.Single().Entry.FieldId).IsEqualTo("token");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-    }
-
-    [Test]
-    public async Task NoRequiredAnswersHaveNoPercentageButInvalidOptionalDraftStillBlocks()
-    {
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"]!.AsObject().Remove("required");
-        source["configuration"]!["properties"]!["enabled"]!["type"] = "integer";
-        source["requiredCapabilities"] = JsonNode.Parse("""
-        ["projection.copy","projection.object","schema.integer","schema.object","schema.string"]
-        """);
-        using var form = new DefinitionFormModel(
-            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        form.EditValue(["enabled"], "invalid-number");
-
-        await Assert.That(form.Projection.Progress.Required).IsEqualTo(0);
-        await Assert.That(form.Projection.Progress.Percent).IsNull();
-        await Assert.That(form.Projection.Progress.Invalid).IsEqualTo(1);
-        await Assert.That(form.HasInputErrors).IsTrue();
     }
 
     private static Definition Definition() => DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes("""

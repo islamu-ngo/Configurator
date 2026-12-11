@@ -113,15 +113,17 @@ public sealed class BlindSecretCustodyTests
         using var form = new DefinitionFormModel(definition.Preparation);
         using UnlockedProfile profile = Profile(definition);
         await new DefinitionFormModel.ProfileActions(definition, form).OpenAsync(_ => Task.FromResult(profile));
+        await Assert.That(form.HasWorkspaceChanges).IsFalse();
         await Assert.That(form.ReplaceRetainedProfileValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement("synthetic-replacement"), confirmed: false)).IsFalse();
         await Assert.That(form.ReplaceRetainedProfileValue(DefinitionPath.Parse("/password"),
             JsonSerializer.SerializeToElement("synthetic-replacement"), confirmed: true)).IsTrue();
         await Assert.That(() => ProfileUpgradePlanner.Plan(profile, definition)).Throws<ObjectDisposedException>();
         await Assert.That(form.Profile!.Slots.Single(slot => slot.Path == "/password").IsRetained).IsFalse();
-        form.Undo();
+        await Assert.That(form.Undo()).IsTrue();
         await Assert.That(form.Profile!.Slots.Single(slot => slot.Path == "/password").IsRetained).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
+        await Assert.That(form.HasWorkspaceChanges).IsTrue();
         await Assert.That((await form.PrepareProfileOutputAsync(definition.Preparation.Artifacts[0].Id)).Count).IsGreaterThan(0);
     }
 

@@ -17,6 +17,7 @@ public sealed class DefinitionFormUndoHistory
 
     private readonly List<UndoEntry> _undo = new(MaxCapacity);
     private readonly List<UndoEntry> _redo = new(MaxCapacity);
+    private PendingEdit? _pending;
 
     internal DefinitionFormUndoHistory() { }
 
@@ -27,7 +28,40 @@ public sealed class DefinitionFormUndoHistory
     public string? LastUndoLabel => _undo.Count > 0 ? _undo[^1].Label : null;
     public string? LastRedoLabel => _redo.Count > 0 ? _redo[^1].Label : null;
 
-    internal void Record(
+    internal void BeginEdit(string label, DefinitionAcceptedEditingState before) =>
+        _pending = new PendingEdit(label, before);
+
+    internal void MarkChanged()
+    {
+        if (_pending is { } pending) pending.Changed = true;
+    }
+
+    internal bool CompleteEdit(
+        bool canRecord,
+        DefinitionEditingState editing,
+        PreparationDefinition definition,
+        IReadOnlyList<DefinitionFieldInput> fields,
+        Func<IReadOnlyList<string>, bool> isSecretPath)
+    {
+        if (_pending is not { } pending) return false;
+        if (!canRecord || !pending.Changed)
+        {
+            DiscardPendingEdit();
+            return false;
+        }
+
+        Record(pending.Label, before: pending.Before, after: editing.Capture(), definition, fields, isSecretPath);
+        _pending = null;
+        return true;
+    }
+
+    internal void DiscardPendingEdit()
+    {
+        _pending?.Before.Retire();
+        _pending = null;
+    }
+
+    private void Record(
         string label,
         DefinitionAcceptedEditingState before,
         DefinitionAcceptedEditingState after,
@@ -435,6 +469,13 @@ public sealed class DefinitionFormUndoHistory
         a.Origin == b.Origin &&
         a.InputDiagnosticCode == b.InputDiagnosticCode &&
         DefinitionFieldState.EqualCollections(left: a, right: b);
+
+    private sealed class PendingEdit(string label, DefinitionAcceptedEditingState before)
+    {
+        internal string Label { get; } = label;
+        internal DefinitionAcceptedEditingState Before { get; } = before;
+        internal bool Changed { get; set; }
+    }
 
     private sealed class UndoEntry(
         DefinitionAcceptedEditingState before,

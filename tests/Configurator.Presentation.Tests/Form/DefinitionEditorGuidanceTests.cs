@@ -36,8 +36,8 @@ public sealed class DefinitionEditorGuidanceTests
 
         await Assert.That(editor.Links.Count).IsEqualTo(2);
         await Assert.That(editor.Links[0].Title).IsEqualTo("دليل الإعداد");
-        await Assert.That(editor.Links[0].Url).IsEqualTo("https://docs.example.invalid/setup");
+        await Assert.That(editor.Links[0].Url.OriginalString).IsEqualTo("https://docs.example.invalid/setup");
         await Assert.That(editor.Links[1].Title).IsEqualTo("Reference");
-        await Assert.That(editor.Links[1].Url).IsEqualTo("https://docs.example.invalid/reference");
+        await Assert.That(editor.Links[1].Url.OriginalString).IsEqualTo("https://docs.example.invalid/reference");
     }
 }

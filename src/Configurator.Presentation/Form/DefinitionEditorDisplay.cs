@@ -105,7 +105,8 @@ internal sealed class DefinitionEditorDisplay(DefinitionLocalization localizatio
         return Array.AsReadOnly(links.EnumerateArray().Select((link, index) =>
             new DefinitionGuidanceLink(text.Get(suffix: "x-configurator/guidance/links/" +
                 index.ToString(CultureInfo.InvariantCulture) + "/title",
-                fallback: link.GetProperty("title").GetString())!, link.GetProperty("url").GetString()!)).ToArray());
+                fallback: link.GetProperty("title").GetString())!,
+                new Uri(link.GetProperty("url").GetString()!, UriKind.Absolute))).ToArray());
     }
 
     private static string? Placeholder(JsonElement metadata, DefinitionFieldPresentationMetadata schemaMeta, LocalizedEditorText text)

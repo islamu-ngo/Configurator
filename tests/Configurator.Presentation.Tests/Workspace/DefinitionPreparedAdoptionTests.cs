@@ -1,7 +1,6 @@
 namespace Configurator.Presentation.Tests;
 
 using System.Diagnostics;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
@@ -16,8 +15,7 @@ public sealed class DefinitionPreparedAdoptionTests
     public async Task NeverStartedAdoptionClearsItsOwnedBytesAndCannotExecute()
     {
         using DefinitionArtifact artifact = Prepare();
-        using DefinitionPreparedAdoption operation = DefinitionPresentationOperation.Adopt(artifact);
-        ReadOnlyMemory<byte> owned = PendingBytes(operation);
+        using DefinitionPreparedAdoption operation = Stage(artifact, out ReadOnlyMemory<byte> owned);
         await Assert.That(owned.Span.SequenceEqual("""{"name":"sample"}"""u8)).IsTrue();
 
         operation.Dispose();
@@ -32,8 +30,7 @@ public sealed class DefinitionPreparedAdoptionTests
     public async Task CancellationBeforeStartRetiresTheStagedCopy()
     {
         using DefinitionArtifact artifact = Prepare();
-        using DefinitionPreparedAdoption operation = DefinitionPresentationOperation.Adopt(artifact);
-        ReadOnlyMemory<byte> owned = PendingBytes(operation);
+        using DefinitionPreparedAdoption operation = Stage(artifact, out ReadOnlyMemory<byte> owned);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -143,10 +140,8 @@ public sealed class DefinitionPreparedAdoptionTests
     public async Task RejectedWorkspaceCreationLeavesStagedOwnersResponsibleForCleanup()
     {
         using DefinitionArtifact artifact = Prepare();
-        using DefinitionPreparedAdoption first = DefinitionPresentationOperation.Adopt(artifact);
-        using DefinitionPreparedAdoption second = DefinitionPresentationOperation.Adopt(artifact);
-        ReadOnlyMemory<byte> firstBytes = PendingBytes(first);
-        ReadOnlyMemory<byte> secondBytes = PendingBytes(second);
+        using DefinitionPreparedAdoption first = Stage(artifact, out ReadOnlyMemory<byte> firstBytes);
+        using DefinitionPreparedAdoption second = Stage(artifact, out ReadOnlyMemory<byte> secondBytes);
         using var session = new PresentationSession(new WeakReferenceMessenger());
         session.Dispose();
         WorkspaceId.TryCreate("rejected-adoption", out var id);
@@ -191,9 +186,12 @@ public sealed class DefinitionPreparedAdoptionTests
             .IsEqualTo("1390696a77e5d6f4375e9b36450c26bb67e99662fcd31b71cecd8ceda332040e");
     }
 
-    private static ReadOnlyMemory<byte> PendingBytes(DefinitionPreparedAdoption operation) =>
-        ((PresentationOutcome)typeof(DefinitionPreparedAdoption)
-            .GetField("_prepared", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(operation)!).Output;
+    private static DefinitionPreparedAdoption Stage(DefinitionArtifact artifact, out ReadOnlyMemory<byte> bytes)
+    {
+        PresentationOutcome prepared = DefinitionPresentationOperation.SnapshotPreparedOutput(artifact, completions: null);
+        bytes = prepared.Output;
+        return new DefinitionPreparedAdoption(prepared);
+    }
 
     private static DefinitionArtifact Prepare()
     {

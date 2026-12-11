@@ -22,6 +22,20 @@ internal sealed class DefinitionViewState(string selectedExperienceId)
     internal Dictionary<string, bool> SectionExpansion { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, bool> EditorExpansion { get; } = new(StringComparer.Ordinal);
 
+    internal bool IsSectionExpanded(DefinitionFormSection? section) =>
+        section is not null && SectionExpansion.TryGetValue(section.Id, out bool expanded)
+            ? expanded
+            : EditorVisibility == DefinitionEditorVisibilityPolicy.Continuous || OptionalEditorsExpanded;
+
+    internal bool ShowsAuthoredDetail(
+        DefinitionFormSection? section, FieldDisclosure disclosure, DefinitionFormExperience experience)
+    {
+        if (IsSectionExpanded(section) || disclosure == FieldDisclosure.Essential)
+            return true;
+        FieldDisclosure effective = DisclosureOverride ?? experience.InitialDisclosure;
+        return disclosure <= effective && (section is null || section.Disclosure <= effective);
+    }
+
     internal void ResetExpansion(bool clearPromotions)
     {
         SectionExpansion.Clear();

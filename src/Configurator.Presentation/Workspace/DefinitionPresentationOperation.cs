@@ -18,7 +18,30 @@ public sealed class DefinitionPresentationOperation(
 {
     /// <summary>Copies an admitted artifact; the caller owns this operation even when execution never starts.</summary>
     public static DefinitionPreparedAdoption Adopt(DefinitionArtifact artifact,
-        IEnumerable<DefinitionDraftCompletion>? completions = null) => new(artifact, completions);
+        IEnumerable<DefinitionDraftCompletion>? completions = null) => new(SnapshotPreparedOutput(artifact, completions));
+
+    internal static PresentationOutcome SnapshotPreparedOutput(DefinitionArtifact artifact,
+        IEnumerable<DefinitionDraftCompletion>? completions)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        DefinitionDraftCompletion[] locations = completions?.Where(item => item.ArtifactId == artifact.ArtifactId).ToArray() ?? [];
+        var metadata = new DefinitionPreparationMetadata(Succeeded: true, ArtifactId: artifact.ArtifactId, FileName: artifact.FileName,
+            MediaType: artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
+        {
+            IsDraft = locations.Length > 0,
+            Completions = Array.AsReadOnly(locations)
+        };
+        ReadOnlyMemory<byte> source = artifact.Bytes;
+        try
+        {
+            return new(metadata, source);
+        }
+        finally
+        {
+            if (MemoryMarshal.TryGetArray(source, out ArraySegment<byte> segment))
+                CryptographicOperations.ZeroMemory(segment.AsSpan());
+        }
+    }
 
     public Task<PresentationOutcome> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -58,28 +81,7 @@ public sealed class DefinitionPreparedAdoption : IPresentationOperation, IDispos
 {
     private PresentationOutcome? _prepared;
 
-    internal DefinitionPreparedAdoption(DefinitionArtifact artifact,
-        IEnumerable<DefinitionDraftCompletion>? completions = null)
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        DefinitionDraftCompletion[] locations = completions?.Where(item => item.ArtifactId == artifact.ArtifactId).ToArray() ?? [];
-        var metadata = new DefinitionPreparationMetadata(Succeeded: true, ArtifactId: artifact.ArtifactId, FileName: artifact.FileName,
-            MediaType: artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
-        {
-            IsDraft = locations.Length > 0,
-            Completions = Array.AsReadOnly(locations)
-        };
-        ReadOnlyMemory<byte> source = artifact.Bytes;
-        try
-        {
-            _prepared = new(metadata, source);
-        }
-        finally
-        {
-            if (MemoryMarshal.TryGetArray(source, out ArraySegment<byte> segment))
-                CryptographicOperations.ZeroMemory(segment.AsSpan());
-        }
-    }
+    internal DefinitionPreparedAdoption(PresentationOutcome prepared) => _prepared = prepared;
 
     public void Dispose()
     {

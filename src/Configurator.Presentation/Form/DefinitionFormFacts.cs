@@ -17,9 +17,19 @@ internal sealed class DefinitionFormFacts
     private readonly HashSet<DefinitionPath> _correctionPaths = [];
     private readonly HashSet<DefinitionPath> _promotionPaths = [];
     private readonly HashSet<DefinitionPath> _requiredPaths = [];
-    private readonly record struct EntryState(DefinitionFormIndex.Node Metadata, DefinitionFormSection Section,
-        DefinitionNodeState Node, DefinitionPath LiteralPath, bool InputError, bool Deferred, DefinitionAnswerOrigin Origin,
-        DefinitionOutputReach Reach, IReadOnlyList<string> Artifacts, IReadOnlyList<string> BindingKeys);
+    private readonly record struct EntryState
+    {
+        internal required DefinitionFormIndex.Node Metadata { get; init; }
+        internal required DefinitionFormSection Section { get; init; }
+        internal required DefinitionNodeState Node { get; init; }
+        internal required DefinitionPath LiteralPath { get; init; }
+        internal required bool InputError { get; init; }
+        internal required bool Deferred { get; init; }
+        internal required DefinitionAnswerOrigin Origin { get; init; }
+        internal required DefinitionOutputReach Reach { get; init; }
+        internal required IReadOnlyList<string> Artifacts { get; init; }
+        internal required IReadOnlyList<string> BindingKeys { get; init; }
+    }
 
     internal DefinitionFormFacts(DefinitionFormModel form, DefinitionFormIndex index,
         DefinitionValidationResult validation)
@@ -194,8 +204,19 @@ internal sealed class DefinitionFormFacts
             if (node.IsActive && !node.IsRequired && !node.IsProvided)
                 optionalMissingCount++;
             var binding = index.OutputReach.GetBindings(literal);
-            entries.Add(new(metadata, section, node, literal, InputError: inputError, Deferred: deferred, origin,
-                binding.Reach, Artifacts: binding.ArtifactIds, BindingKeys: binding.BindingKeys));
+            entries.Add(new EntryState
+            {
+                Metadata = metadata,
+                Section = section,
+                Node = node,
+                LiteralPath = literal,
+                InputError = inputError,
+                Deferred = deferred,
+                Origin = origin,
+                Reach = binding.Reach,
+                Artifacts = binding.ArtifactIds,
+                BindingKeys = binding.BindingKeys
+            });
         }
 
         OptionalMissingCount = optionalMissingCount;
