@@ -348,7 +348,7 @@ internal static partial class DefinitionAdmission
                     references = DefinitionValidator.SchemaReferences(node, "item").Where(scope.Properties.ContainsKey).ToArray();
                 else if (location is not null)
                     references = DefinitionValidator.SiblingDependencies(
-                        DefinitionImportWork.CompleteSynchronously(DefinitionValidator.SchemaReferencePathsAsync(node)),
+                         DefinitionValidator.SchemaReferencePaths(node),
                         location, name, scope).ToArray();
                 dependencies.Add(name, references);
                 ValidateScope(scope: node, item: item, location: childLocation, enclosing: childEnclosing);

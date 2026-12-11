@@ -15,25 +15,25 @@ public static class ProfileArtifactComposer
         using ProfileCompositionInput.Evaluation evaluation = input.Evaluate(cancellationToken);
         var composition = new DefinitionArtifactComposer.ValidatedComposition(input.Target.Preparation, evaluation.Answers, cancellationToken);
         DefinitionArtifactResult result = composition.Compose(artifactId, []);
-        ProfileArtifact? output = null;
+        DefinitionArtifact? unwrapped = result.Artifact;
+        ProfileArtifact? pending = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             input.EnsureAlive();
-            if (result.Artifact is null) return new(null, result.Diagnostics);
-            output = new ProfileArtifact(input, result.Artifact);
-            input.Register(output, cancellationToken);
-            var outcome = new ProfileArtifactResult(output, []);
-            output = null;
+            if (unwrapped is null) return new(null, result.Diagnostics);
+            pending = new ProfileArtifact(input, unwrapped);
+            unwrapped = null;
+            input.Register(pending, cancellationToken);
+            var outcome = new ProfileArtifactResult(pending, []);
+            pending = null;
             return outcome;
         }
-        catch
+        finally
         {
-            // Containment reason: Dispose the composed artifact if no output wrapper has taken ownership before the failure propagates.
-            if (output is null) result.Artifact?.Dispose();
-            throw;
+            pending?.Dispose();
+            unwrapped?.Dispose();
         }
-        finally { output?.Dispose(); }
     }
 
     /// <summary>

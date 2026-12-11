@@ -22,6 +22,7 @@ internal sealed class DefinitionValidationState(PreparationDefinition definition
     internal DefinitionImportEvidence? Observations { get; } = observations;
     internal DefinitionImportWork? Work { get; } = work;
     internal Func<DefinitionDiagnostic, ValueTask>? DiagnosticObserved { get; } = diagnosticObserved;
+    internal Action<DefinitionDiagnostic>? SynchronousObserver { get; init; }
     internal CompositionBudget Budget { get; } = budget;
     internal CooperativeYieldGate? YieldGate { get; } = yieldGate;
     internal DefinitionConfigurationContext? ConfigurationContext { get; set; }
@@ -45,10 +46,17 @@ internal sealed class DefinitionValidationState(PreparationDefinition definition
     internal Dictionary<string, FieldDefinition> Fields { get; } = rootFields.ToDictionary(field => field.Name, StringComparer.Ordinal);
     internal List<(string Root, string Id, string[] Path, DefinitionLocationSegment[] Correction)> Missing { get; } = new(Math.Min(val1: rootFields.Count, val2: 64));
 
+    internal void Emit(DefinitionDiagnostic diagnostic)
+    {
+        Diagnostics.Add(diagnostic);
+        SynchronousObserver?.Invoke(diagnostic);
+    }
+
     internal async ValueTask EmitAsync(DefinitionDiagnostic diagnostic)
     {
         Diagnostics.Add(diagnostic);
-        if (DiagnosticObserved is not null) await DiagnosticObserved(diagnostic);
+        if (DiagnosticObserved is not null)
+            await DiagnosticObserved(diagnostic).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     internal bool InScope(IEnumerable<string> location)

@@ -78,14 +78,20 @@ internal sealed class ZeroingByteBufferWriter : IBufferWriter<byte>, IDisposable
 
 internal static class DefinitionJson
 {
+    private const int CheckpointInterval = 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     internal static byte[] Canonicalize(JsonElement value, CompositionBudget? budget = null,
         CompositionKeyPolicy keyPolicy = CompositionKeyPolicy.CollisionSafe, int initialDepth = 1)
     {
-        ValueTask<byte[]> operation = CanonicalizeCoreAsync(value, null, budget, keyPolicy, initialDepth, default);
-        if (!operation.IsCompleted) throw new InvalidOperationException("synchronous-operation-incomplete");
-        return operation.GetAwaiter().GetResult();
+        using var buffer = new ZeroingByteBufferWriter();
+        using (var writer = new Utf8JsonWriter(buffer))
+        using (var checkpoints = WriteCheckpoints(writer, value, budget, keyPolicy, initialDepth, CancellationToken.None))
+            while (checkpoints.MoveNext())
+            {
+                // Synchronous callers continue at each checkpoint without suspending.
+            }
+        return CopyCanonicalBytes(buffer);
     }
 
     internal static ValueTask<byte[]> CanonicalizeAsync(JsonElement value,
@@ -94,88 +100,138 @@ internal static class DefinitionJson
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cooperativeYield);
-        return CanonicalizeCoreAsync(value, cooperativeYield, budget, keyPolicy, initialDepth, cancellationToken);
+        return WriteCooperativelyAsync(value, cooperativeYield, budget, keyPolicy, initialDepth, cancellationToken);
     }
 
-    private static async ValueTask<byte[]> CanonicalizeCoreAsync(JsonElement value,
-        Func<CancellationToken, ValueTask>? cooperativeYield, CompositionBudget? budget,
+    private static async ValueTask<byte[]> WriteCooperativelyAsync(JsonElement value,
+        Func<CancellationToken, ValueTask> cooperativeYield, CompositionBudget? budget,
         CompositionKeyPolicy keyPolicy, int initialDepth, CancellationToken cancellationToken)
     {
-        budget ??= new CompositionBudget(CompositionLimits.Default);
-        int normalizedNodes = 0;
         using var buffer = new ZeroingByteBufferWriter();
         using (var writer = new Utf8JsonWriter(buffer))
-            await WriteAsync(writer, value, initialDepth).ConfigureAwait(continueOnCapturedContext: false);
-        if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
-        return buffer.WrittenSpan.ToArray();
-
-        async ValueTask WriteAsync(Utf8JsonWriter writer, JsonElement element, int depth)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try { budget.Node(depth); }
-            catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit); }
-            if (++normalizedNodes % 1024 == 0 && cooperativeYield is not null)
+        using (var checkpoints = WriteCheckpoints(writer, value, budget, keyPolicy, initialDepth, cancellationToken))
+            while (checkpoints.MoveNext())
             {
                 await cooperativeYield(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
-            switch (element.ValueKind)
+        return CopyCanonicalBytes(buffer);
+    }
+
+    private static byte[] CopyCanonicalBytes(ZeroingByteBufferWriter buffer)
+    {
+        if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    private static IEnumerator<int> WriteCheckpoints(Utf8JsonWriter writer, JsonElement value,
+        CompositionBudget? budget, CompositionKeyPolicy keyPolicy, int initialDepth, CancellationToken cancellationToken)
+    {
+        budget ??= new CompositionBudget(CompositionLimits.Default);
+        var containers = new Stack<IEnumerator<JsonElement>>();
+        int normalizedNodes = 0;
+        try
+        {
+            do
             {
-                case JsonValueKind.Object:
-                    if (keyPolicy == CompositionKeyPolicy.Exact && IsStrictlyOrdinalSorted(element, out int propertyCount))
-                    {
-                        if (propertyCount > CompositionLimits.DefaultMappingEntries)
-                            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
-                        writer.WriteStartObject();
-                        foreach (JsonProperty property in element.EnumerateObject())
-                        {
-                            Scalar(property.Name, budget);
-                            writer.WritePropertyName(property.Name);
-                            await WriteAsync(writer, property.Value, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
-                        }
-                        writer.WriteEndObject();
-                        break;
-                    }
-                    JsonProperty[] properties = element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
-                    if (properties.Length > CompositionLimits.DefaultMappingEntries)
-                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
-                    var keys = new HashSet<string>(keyPolicy == CompositionKeyPolicy.Exact
-                        ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-                    writer.WriteStartObject();
-                    foreach (JsonProperty property in properties)
-                    {
-                        if (!keys.Add(keyPolicy == CompositionKeyPolicy.Exact
-                            ? property.Name : property.Name.Normalize(NormalizationForm.FormC)))
-                            throw new DefinitionException(DefinitionDiagnosticCodes.DuplicateMember);
-                        Scalar(property.Name, budget);
-                        writer.WritePropertyName(property.Name);
-                        await WriteAsync(writer, property.Value, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
-                    }
-                    writer.WriteEndObject();
-                    break;
-                case JsonValueKind.Array:
-                    if (element.GetArrayLength() > CompositionLimits.DefaultSequenceEntries)
-                        throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
-                    writer.WriteStartArray();
-                    foreach (JsonElement item in element.EnumerateArray())
-                        await WriteAsync(writer, item, depth + 1).ConfigureAwait(continueOnCapturedContext: false);
-                    writer.WriteEndArray();
-                    break;
-                case JsonValueKind.String:
-                    string text = element.GetString()!;
-                    Scalar(text, budget);
-                    writer.WriteStringValue(text);
-                    break;
-                case JsonValueKind.Number:
-                    writer.WriteRawValue(CanonicalizeNumber(element, keyPolicy));
-                    break;
-                case JsonValueKind.True: writer.WriteBooleanValue(value: true); break;
-                case JsonValueKind.False: writer.WriteBooleanValue(value: false); break;
-                case JsonValueKind.Null: writer.WriteNullValue(); break;
-                default: throw new DefinitionException(DefinitionDiagnosticCodes.ValueInvalid);
+                cancellationToken.ThrowIfCancellationRequested();
+                try { budget.Node(initialDepth + containers.Count); }
+                catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit); }
+                if (++normalizedNodes % CheckpointInterval == 0)
+                    yield return normalizedNodes;
+                if (WriteValue(writer, value, budget, keyPolicy) is { } children)
+                    containers.Push(children);
+            } while (TryReadChild(containers, out value));
+        }
+        finally
+        {
+            while (containers.Count > 0) containers.Pop().Dispose();
+        }
+    }
+
+    private static bool TryReadChild(Stack<IEnumerator<JsonElement>> containers, out JsonElement value)
+    {
+        while (containers.Count > 0)
+        {
+            IEnumerator<JsonElement> children = containers.Peek();
+            if (children.MoveNext())
+            {
+                value = children.Current;
+                return true;
+            }
+            containers.Pop().Dispose();
+        }
+        value = default;
+        return false;
+    }
+
+    private static IEnumerator<JsonElement>? WriteValue(Utf8JsonWriter writer, JsonElement element,
+        CompositionBudget budget, CompositionKeyPolicy keyPolicy)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object: return WriteObject(writer, element, budget, keyPolicy);
+            case JsonValueKind.Array: return WriteArray(writer, element);
+            case JsonValueKind.String:
+                string text = element.GetString()!;
+                Scalar(text, budget);
+                writer.WriteStringValue(text);
+                break;
+            case JsonValueKind.Number:
+                writer.WriteRawValue(CanonicalizeNumber(element, keyPolicy));
+                break;
+            case JsonValueKind.True: writer.WriteBooleanValue(value: true); break;
+            case JsonValueKind.False: writer.WriteBooleanValue(value: false); break;
+            case JsonValueKind.Null: writer.WriteNullValue(); break;
+            default: throw new DefinitionException(DefinitionDiagnosticCodes.ValueInvalid);
+        }
+        return null;
+    }
+
+    private static IEnumerator<JsonElement> WriteObject(Utf8JsonWriter writer, JsonElement element,
+        CompositionBudget budget, CompositionKeyPolicy keyPolicy)
+    {
+        if (keyPolicy == CompositionKeyPolicy.Exact && IsStrictlyOrdinalSorted(element, out int propertyCount))
+        {
+            if (propertyCount > CompositionLimits.DefaultMappingEntries)
+                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
+            writer.WriteStartObject();
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                Scalar(property.Name, budget);
+                writer.WritePropertyName(property.Name);
+                yield return property.Value;
             }
         }
+        else
+        {
+            JsonProperty[] properties = element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
+            if (properties.Length > CompositionLimits.DefaultMappingEntries)
+                throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
+            var keys = new HashSet<string>(keyPolicy == CompositionKeyPolicy.Exact
+                ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+            writer.WriteStartObject();
+            foreach (JsonProperty property in properties)
+            {
+                if (!keys.Add(keyPolicy == CompositionKeyPolicy.Exact
+                    ? property.Name : property.Name.Normalize(NormalizationForm.FormC)))
+                    throw new DefinitionException(DefinitionDiagnosticCodes.DuplicateMember);
+                Scalar(property.Name, budget);
+                writer.WritePropertyName(property.Name);
+                yield return property.Value;
+            }
+        }
+        writer.WriteEndObject();
+    }
+
+    private static IEnumerator<JsonElement> WriteArray(Utf8JsonWriter writer, JsonElement element)
+    {
+        if (element.GetArrayLength() > CompositionLimits.DefaultSequenceEntries)
+            throw new DefinitionException(DefinitionDiagnosticCodes.DocumentLimit);
+        writer.WriteStartArray();
+        foreach (JsonElement item in element.EnumerateArray()) yield return item;
+        writer.WriteEndArray();
     }
 
     internal static bool IsStrictlyOrdinalSorted(JsonElement objectElement, out int count)

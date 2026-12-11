@@ -6,6 +6,39 @@ using Configurator.Core.Secrets;
 public sealed class SecretValidationTests
 {
     [Test]
+    [Arguments("kind")]
+    [Arguments("acquisition")]
+    [Arguments("algorithm")]
+    [Arguments("encoding")]
+    [Arguments("characterSet")]
+    [Arguments("curve")]
+    [Arguments("input")]
+    [Arguments("inputEncoding")]
+    public async Task ExplicitZeroSecretPolicyValuesAreRejected(string member)
+    {
+        var admitted = new DefinitionSecretSpecification
+        {
+            Kind = DefinitionSecretKind.ConnectionString,
+            Acquisition = DefinitionSecretAcquisition.Existing
+        };
+        DefinitionSecretSpecification invalid = member switch
+        {
+            "kind" => admitted with { Kind = default },
+            "acquisition" => admitted with { Acquisition = default },
+            "algorithm" => admitted with { Algorithm = default(DefinitionSecretAlgorithm) },
+            "encoding" => admitted with { Encoding = default(DefinitionSecretEncoding) },
+            "characterSet" => admitted with { Constraints = new() { CharacterSet = default } },
+            "curve" => admitted with { Constraints = new() { Curve = default(DefinitionSecretCurve) } },
+            "input" => admitted with { Generation = new() { Input = default } },
+            "inputEncoding" => admitted with { Generation = new() { InputEncoding = default } },
+            _ => throw new ArgumentOutOfRangeException(nameof(member))
+        };
+        await Assert.That(SecretValueValidator.Validate(admitted, "synthetic").Count).IsEqualTo(0);
+        await Assert.That(SecretValueValidator.Validate(invalid, "synthetic").ToArray())
+            .IsEquivalentTo(["secret-profile-unavailable"]);
+    }
+
+    [Test]
     public async Task DirectPoliciesCannotBypassBoundedPasswordVocabulary()
     {
         var specification = new DefinitionSecretSpecification { Kind = DefinitionSecretKind.Password, Acquisition = DefinitionSecretAcquisition.Existing };

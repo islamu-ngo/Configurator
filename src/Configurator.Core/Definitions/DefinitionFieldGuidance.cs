@@ -9,7 +9,7 @@ public sealed record DefinitionFieldGuidance
         Instructions = DefinitionPresentation.Text(data, "instructions");
         Links = Array.AsReadOnly(data.TryGetProperty("links", out var links)
             ? links.EnumerateArray().Select(link => new DefinitionGuidanceLink(
-                link.GetProperty("title").GetString()!, link.GetProperty("url").GetString()!)).ToArray() : []);
+                link.GetProperty("title").GetString()!, new Uri(link.GetProperty("url").GetString()!, UriKind.Absolute))).ToArray() : []);
         SearchTerms = DefinitionPresentation.Strings(data, "searchTerms");
     }
 

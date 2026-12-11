@@ -119,24 +119,45 @@ internal sealed class DefinitionImportEvidence
         return null;
     }
 
+    internal DefinitionImportSourceLocation? Source(DefinitionPath root,
+        IReadOnlyList<DefinitionLocationSegment> segments, DefinitionImportWork work)
+    {
+        var concrete = new List<string>(root.Segments);
+        foreach (DefinitionLocationSegment segment in segments)
+        {
+            work.Visit();
+            if (!TryAppendSourceSegment(concrete, segment)) return null;
+        }
+        return Source(DefinitionPath.FromSegments(concrete));
+    }
+
     internal async ValueTask<DefinitionImportSourceLocation?> SourceAsync(DefinitionPath root,
         IReadOnlyList<DefinitionLocationSegment> segments, DefinitionImportWork work)
     {
         var concrete = new List<string>(root.Segments);
         foreach (DefinitionLocationSegment segment in segments)
         {
-            await work.VisitAsync();
-            if (segment.Kind == DefinitionLocationSegmentKind.Property)
-                concrete.Add(segment.PropertyName!);
-            else if (segment.Kind == DefinitionLocationSegmentKind.ArrayRow)
-                concrete.Add(segment.Index!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            else
-            {
-                if (!_observations.TryGetValue(DefinitionPath.FromSegments(concrete), out DefinitionImportObservation? observation) ||
-                    observation.MapEntries is not { } entries || segment.Index!.Value >= entries.Count) return null;
-                concrete.Add(entries[segment.Index.Value]);
-            }
+            await work.VisitAsync().ConfigureAwait(continueOnCapturedContext: false);
+            if (!TryAppendSourceSegment(concrete, segment)) return null;
         }
         return Source(DefinitionPath.FromSegments(concrete));
+    }
+
+    private bool TryAppendSourceSegment(List<string> concrete, DefinitionLocationSegment segment)
+    {
+        switch (segment.Kind)
+        {
+            case DefinitionLocationSegmentKind.Property:
+                concrete.Add(segment.PropertyName!);
+                return true;
+            case DefinitionLocationSegmentKind.ArrayRow:
+                concrete.Add(segment.Index!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return true;
+            default:
+                if (!_observations.TryGetValue(DefinitionPath.FromSegments(concrete), out DefinitionImportObservation? observation) ||
+                    observation.MapEntries is not { } entries || segment.Index!.Value >= entries.Count) return false;
+                concrete.Add(entries[segment.Index.Value]);
+                return true;
+        }
     }
 }

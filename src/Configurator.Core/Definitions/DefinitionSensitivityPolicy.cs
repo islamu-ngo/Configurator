@@ -6,6 +6,11 @@ public static class DefinitionSensitivityPolicy
     public static FieldSensitivity SensitivityOf(DefinitionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        return SensitivityOfNode(node);
+    }
+
+    private static FieldSensitivity SensitivityOfNode(DefinitionNode node)
+    {
         if (node.Secret is not null || node.Keywords.TryGetProperty("writeOnly", out var writeOnly) && writeOnly.GetBoolean())
             return FieldSensitivity.Secret;
         FieldSensitivity native = node.Keywords.TryGetProperty("x-configurator", out var metadata)
@@ -21,10 +26,16 @@ public static class DefinitionSensitivityPolicy
 
     public static bool DeclaresSecret(DefinitionNode node) => SensitivityOf(node) == FieldSensitivity.Secret;
 
-    public static bool ContainsSecret(DefinitionNode node) => DeclaresSecret(node)
-        || node.Properties.Values.Any(ContainsSecret) || node.Variants.Any(ContainsSecret)
-        || node.Items is not null && ContainsSecret(node.Items)
-        || node.AdditionalProperties is not null && ContainsSecret(node.AdditionalProperties);
+    public static bool ContainsSecret(DefinitionNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return Search(node);
+
+        static bool Search(DefinitionNode current) => SensitivityOfNode(current) == FieldSensitivity.Secret
+            || current.Properties.Values.Any(Search) || current.Variants.Any(Search)
+            || current.Items is not null && Search(current.Items)
+            || current.AdditionalProperties is not null && Search(current.AdditionalProperties);
+    }
 
     /// <summary>Returns the most restrictive classification in an admitted subtree.</summary>
     public static FieldSensitivity SubtreeSensitivity(DefinitionNode node)

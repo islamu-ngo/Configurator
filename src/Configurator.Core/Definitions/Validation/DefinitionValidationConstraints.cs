@@ -11,6 +11,16 @@ internal sealed class DefinitionValidationConstraints(DefinitionValidationState 
     private readonly List<(DefinitionNode Schema, string FieldId, DefinitionPath Path,
         DefinitionCorrectionLocation Correction)> _constraints = [];
 
+    private readonly record struct ConstraintCandidate
+    {
+        internal required DefinitionConstraint Constraint { get; init; }
+        internal required string FieldId { get; init; }
+        internal required DefinitionPath Path { get; init; }
+        internal required DefinitionCorrectionLocation Correction { get; init; }
+        internal required JsonElement? Item { get; init; }
+        internal required DefinitionPath? ItemPath { get; init; }
+    }
+
     internal void Track(DefinitionNode schema, string fieldId, string[] location, DefinitionLocationSegment[] correction)
     {
         if (schema.Constraints.Count != 0)
@@ -18,11 +28,56 @@ internal sealed class DefinitionValidationConstraints(DefinitionValidationState 
                 new(state.Answers.InputRevision, correction)));
     }
 
+    internal void Check()
+    {
+        if (_constraints.Count == 0) return;
+        var (unknown, undecided) = SnapshotUncertainty();
+        using var candidates = ScanCandidates();
+        while (candidates.MoveNext())
+        {
+            ConstraintCandidate candidate = candidates.Current;
+            DefinitionConstraint constraint = candidate.Constraint;
+            state.Work?.Validation();
+            if (constraint.When is { } guard && EvaluateSettled(guard, candidate) != true) continue;
+            if (EvaluateSettled(constraint.Assertion, candidate) != false) continue;
+            state.Emit(CreateDiagnostic(candidate));
+            MarkFieldError(candidate);
+        }
+
+        bool? EvaluateSettled(JsonElement predicate, ConstraintCandidate candidate) =>
+            EvaluateCondition(predicate, state.Effective, unknown, candidate.Item, itemLocation: candidate.ItemPath,
+                invalidLocations: state.InvalidLocations, unresolvedLocations: undecided,
+                deferredLocations: state.DeferredLocations, budget: state.Budget, observations: state.Observations, work: state.Work);
+    }
+
     internal async ValueTask CheckAsync()
     {
         if (_constraints.Count == 0) return;
-        IReadOnlySet<string> unknown = state.CreateUnknownSet();
-        IReadOnlySet<DefinitionPath> undecided = state.UnresolvedLocations.Concat(state.NestedDeferred).Concat(state.UncertainLocations).ToHashSet();
+        var (unknown, undecided) = SnapshotUncertainty();
+        using var candidates = ScanCandidates();
+        while (candidates.MoveNext())
+        {
+            ConstraintCandidate candidate = candidates.Current;
+            DefinitionConstraint constraint = candidate.Constraint;
+            if (state.Work is not null) await state.Work.ValidationAsync().ConfigureAwait(continueOnCapturedContext: false);
+            if (state.YieldGate is not null) await state.YieldGate.StepAsync().ConfigureAwait(continueOnCapturedContext: false);
+            if (constraint.When is { } guard && await EvaluateSettled(guard, candidate).ConfigureAwait(continueOnCapturedContext: false) != true) continue;
+            if (await EvaluateSettled(constraint.Assertion, candidate).ConfigureAwait(continueOnCapturedContext: false) != false) continue;
+            await state.EmitAsync(CreateDiagnostic(candidate)).ConfigureAwait(continueOnCapturedContext: false);
+            MarkFieldError(candidate);
+        }
+
+        ValueTask<bool?> EvaluateSettled(JsonElement predicate, ConstraintCandidate candidate) =>
+            EvaluateConditionAsync(predicate, state.Effective, unknown, candidate.Item, itemLocation: candidate.ItemPath,
+                observations: state.Observations, work: state.Work, invalidLocations: state.InvalidLocations,
+                unresolvedLocations: undecided, deferredLocations: state.DeferredLocations, budget: state.Budget);
+    }
+
+    private (HashSet<string> Unknown, HashSet<DefinitionPath> Undecided) SnapshotUncertainty() =>
+        (state.CreateUnknownSet(), state.UnresolvedLocations.Concat(state.NestedDeferred).Concat(state.UncertainLocations).ToHashSet());
+
+    private IEnumerator<ConstraintCandidate> ScanCandidates()
+    {
         foreach (var (schema, fieldId, path, correction) in _constraints)
         {
             if (path.Segments.Count > 0 && (!TryRead(path, out JsonElement container)
@@ -37,60 +92,70 @@ internal sealed class DefinitionValidationConstraints(DefinitionValidationState 
             {
                 state.CancellationToken.ThrowIfCancellationRequested();
                 state.Budget.Node(1);
-                if (state.Work is not null) await state.Work.ValidationAsync();
-                if (state.YieldGate is not null) await state.YieldGate.StepAsync();
-                if (constraint.When is { } guard && await EvaluateSettled(guard) != true) continue;
-                if (await EvaluateSettled(constraint.Assertion) != false) continue;
-                var targets = new List<DefinitionCorrectionLocation>(constraint.Targets.Count);
-                foreach (DefinitionPath target in constraint.Targets)
+                yield return new ConstraintCandidate
                 {
-                    DefinitionNode current = state.RootSchema;
-                    var segments = new List<DefinitionLocationSegment>(target.Segments.Count);
-                    foreach (string segment in target.Segments)
-                    {
-                        if (current.Properties.TryGetValue(segment, out DefinitionNode? child))
-                        {
-                            current = child;
-                            segments.Add(DefinitionLocationSegment.Property(segment));
-                        }
-                        else if (current.Items is { } row && int.TryParse(segment, NumberStyles.None,
-                            CultureInfo.InvariantCulture, out int index) && index < CompositionLimits.DefaultSequenceEntries)
-                        {
-                            current = row;
-                            segments.Add(DefinitionLocationSegment.ArrayRow(index));
-                        }
-                        else break;
-                    }
-                    if (segments.Count == target.Segments.Count) targets.Add(new(state.Answers.InputRevision, segments));
-                }
-                await state.EmitAsync(new DefinitionDiagnostic(code: DefinitionDiagnosticCodes.ConstraintFailed, fieldId: fieldId, correction)
-                {
-                    ConstraintId = constraint.Id,
-                    Severity = constraint.Severity,
-                    Targets = targets.AsReadOnly()
-                });
-                if (constraint.Severity == DefinitionDiagnosticSeverity.Error && path.Segments.Count > 0
-                    && state.States.TryGetValue(path.Segments[0], out FieldState? rootState))
-                    state.States[path.Segments[0]] = new(rootState.Definition, active: rootState.IsActive, @required: rootState.IsRequired, provided: rootState.IsProvided, error: true);
+                    Constraint = constraint,
+                    FieldId = fieldId,
+                    Path = path,
+                    Correction = correction,
+                    Item = item,
+                    ItemPath = itemPath
+                };
             }
-
-            ValueTask<bool?> EvaluateSettled(JsonElement predicate) =>
-                EvaluateConditionAsync(predicate, state.Effective, unknown, item, itemLocation: itemPath,
-                    observations: state.Observations, work: state.Work, invalidLocations: state.InvalidLocations,
-                    unresolvedLocations: undecided, deferredLocations: state.DeferredLocations, budget: state.Budget);
         }
+    }
 
-        bool TryRead(DefinitionPath path, out JsonElement value)
+    private DefinitionDiagnostic CreateDiagnostic(ConstraintCandidate candidate)
+    {
+        DefinitionConstraint constraint = candidate.Constraint;
+        var targets = new List<DefinitionCorrectionLocation>(constraint.Targets.Count);
+        foreach (DefinitionPath target in constraint.Targets)
         {
-            if (!state.Effective.TryGetValue(path.Segments[0], out value)) return false;
-            for (int i = 1; i < path.Segments.Count; i++)
+            DefinitionNode current = state.RootSchema;
+            var segments = new List<DefinitionLocationSegment>(target.Segments.Count);
+            foreach (string segment in target.Segments)
             {
-                if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty(path.Segments[i], out value)) continue;
-                if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(i, out int index)
-                    && index < value.GetArrayLength()) { value = value[index]; continue; }
-                return false;
+                if (current.Properties.TryGetValue(segment, out DefinitionNode? child))
+                {
+                    current = child;
+                    segments.Add(DefinitionLocationSegment.Property(segment));
+                }
+                else if (current.Items is { } row && int.TryParse(segment, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out int index) && index < CompositionLimits.DefaultSequenceEntries)
+                {
+                    current = row;
+                    segments.Add(DefinitionLocationSegment.ArrayRow(index));
+                }
+                else break;
             }
-            return true;
+            if (segments.Count == target.Segments.Count) targets.Add(new(state.Answers.InputRevision, segments));
         }
+        return new DefinitionDiagnostic(code: DefinitionDiagnosticCodes.ConstraintFailed, fieldId: candidate.FieldId, candidate.Correction)
+        {
+            ConstraintId = constraint.Id,
+            Severity = constraint.Severity,
+            Targets = targets.AsReadOnly()
+        };
+    }
+
+    private void MarkFieldError(ConstraintCandidate candidate)
+    {
+        if (candidate.Constraint.Severity == DefinitionDiagnosticSeverity.Error && candidate.Path.Segments.Count > 0
+            && state.States.TryGetValue(candidate.Path.Segments[0], out FieldState? rootState))
+            state.States[candidate.Path.Segments[0]] = new(rootState.Definition, active: rootState.IsActive,
+                @required: rootState.IsRequired, provided: rootState.IsProvided, error: true);
+    }
+
+    private bool TryRead(DefinitionPath path, out JsonElement value)
+    {
+        if (!state.Effective.TryGetValue(path.Segments[0], out value)) return false;
+        for (int i = 1; i < path.Segments.Count; i++)
+        {
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty(path.Segments[i], out value)) continue;
+            if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(i, out int index)
+                && index < value.GetArrayLength()) { value = value[index]; continue; }
+            return false;
+        }
+        return true;
     }
 }

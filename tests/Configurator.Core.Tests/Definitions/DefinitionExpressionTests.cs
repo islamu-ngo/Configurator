@@ -1,5 +1,6 @@
 namespace Configurator.Core.Tests.Definitions;
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
@@ -42,6 +43,38 @@ public sealed class DefinitionExpressionTests
         using var artifact = DefinitionArtifactComposer.Compose(definition!.Preparation, "card", answers).Artifact;
         await Assert.That(artifact is not null && artifact.Bytes.Span.SequenceEqual("\"copy-SAMPLE\""u8)).IsTrue();
         await Assert.That(answers.Values.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AuthoredLowercaseProducesInvariantUnicodeOutput()
+    {
+        JsonObject source = Source();
+        source["outputs"]!["card.json"]!["projection"] = JsonNode.Parse("""
+            {"op":"derive","expression":{"op":"lower","operands":[
+              {"op":"ref","reference":{"scope":"root","path":"/label"}}]}}
+            """);
+        Definition definition = Compile(source);
+        var answers = new AnswerSnapshot(0, new Dictionary<string, JsonElement>
+        {
+            ["label"] = JsonSerializer.SerializeToElement("I É \U00010400")
+        });
+
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        DefinitionArtifactResult result;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            result = DefinitionArtifactComposer.Compose(definition.Preparation, "card", answers);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+
+        using var artifact = result.Artifact;
+        await Assert.That(result.Succeeded).IsTrue();
+        using JsonDocument output = JsonDocument.Parse(artifact!.Bytes);
+        await Assert.That(output.RootElement.GetString()).IsEqualTo("i é \U00010428");
     }
 
     [Test]

@@ -29,7 +29,7 @@ public static class EnvSchemaReader
         try
         {
             if (source.Length > CompositionLimits.DefaultAggregateSourceBytes)
-                throw new Limit();
+                throw new CompositionException(CompositionFailureCode.LimitExceeded);
             cancellationToken.ThrowIfCancellationRequested();
             using var owned = MemoryPool<byte>.Shared.Rent(Math.Max(val1: 1, val2: source.Length));
             Span<byte> bytes = owned.Memory.Span[..source.Length];
@@ -37,7 +37,6 @@ public static class EnvSchemaReader
             try { return ImportOwned(bytes); }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch (Limit) { return Refused("env-schema-limit", new(Line: 1, Column: 1, DocumentOrdinal: options.DocumentOrdinal)); }
         catch (CompositionException) { return Refused("env-schema-limit", new(Line: 1, Column: 1, DocumentOrdinal: options.DocumentOrdinal)); }
 
         EnvSchemaImportResult ImportOwned(ReadOnlySpan<byte> bytes)
@@ -69,7 +68,6 @@ public static class EnvSchemaReader
     private static EnvSchemaImportResult Refused(string code, EnvSchemaPosition position)
         => new(null, [new(code, position)], []);
 
-    internal sealed class Limit : Exception;
     internal sealed class Work(CompositionBudget budget, int documentOrdinal)
     {
         internal int DocumentOrdinal { get; } = documentOrdinal;
@@ -82,7 +80,7 @@ public static class EnvSchemaReader
                 [.. Ledger.OrderBy(row => row.Position.Line).ThenBy(row => row.Position.Column)]);
         internal void Error(string code, EnvSchemaPosition position)
         {
-            if (Errors.Count == 100) throw new Limit();
+            if (Errors.Count == 100) throw new CompositionException(CompositionFailureCode.LimitExceeded);
             Errors.Add(new(code, position with { DocumentOrdinal = DocumentOrdinal }));
         }
 
@@ -94,7 +92,7 @@ public static class EnvSchemaReader
 
         internal void Row(string classification, string code, EnvSchemaPosition position)
         {
-            if (Ledger.Count == 4096) throw new Limit();
+            if (Ledger.Count == 4096) throw new CompositionException(CompositionFailureCode.LimitExceeded);
             position = position with { DocumentOrdinal = DocumentOrdinal };
             Ledger.Add(new(new(Classification: classification, Code: code, Location: FormattableString.Invariant(
                 $"{position.Line}:{position.Column}-{Math.Max(val1: position.Column + 1, val2: position.EndColumn)}"), DocumentOrdinal), position));
@@ -102,8 +100,17 @@ public static class EnvSchemaReader
     }
 
     internal sealed record Directive(string Name, Value? Argument, EnvSchemaPosition At);
-    internal sealed record Item(string Key, string? Literal, bool Quoted, bool Expression, Value? Formula, string? Description,
-        EnvSchemaPosition At, List<Directive> Directives);
+    internal sealed record Item
+    {
+        internal required string Key { get; init; }
+        internal required string? Literal { get; init; }
+        internal required bool Quoted { get; init; }
+        internal required bool Expression { get; init; }
+        internal required Value? Formula { get; init; }
+        internal required string? Description { get; init; }
+        internal required EnvSchemaPosition At { get; init; }
+        internal required List<Directive> Directives { get; init; }
+    }
     internal sealed record Value(string Text, bool Quoted = false, char Form = '\0', List<Argument>? Members = null);
     internal sealed record Argument(string? Name, Value Value);
 
@@ -137,7 +144,8 @@ public static class EnvSchemaReader
         {
             int length = end - start;
             if (length > CompositionLimits.DefaultScalarCharacters ||
-                length > CompositionLimits.DefaultAggregateScalarCharacters - _scalars) throw new Limit();
+                length > CompositionLimits.DefaultAggregateScalarCharacters - _scalars)
+                throw new CompositionException(CompositionFailureCode.LimitExceeded);
             _scalars += length;
             string value = text[start..end];
             work.Budget.Scalar(value);
@@ -204,7 +212,7 @@ public static class EnvSchemaReader
                     }
                     else
                     {
-                        if (_pending.Count == 100) throw new Limit();
+                        if (_pending.Count == 100) throw new CompositionException(CompositionFailureCode.LimitExceeded);
                         _pending.Add(d);
                     }
                 }
@@ -219,7 +227,8 @@ public static class EnvSchemaReader
         private void Declaration()
         {
             Event();
-            if (++_ordinal > CompositionLimits.DefaultMappingEntries) throw new Limit();
+            if (++_ordinal > CompositionLimits.DefaultMappingEntries)
+                throw new CompositionException(CompositionFailureCode.LimitExceeded);
             EnvSchemaPosition at = Mark(_ordinal);
             string key = Name();
             at = at with { EndColumn = _column };
@@ -299,7 +308,17 @@ public static class EnvSchemaReader
             for (int j = 0; j < _pending.Count; j++)
                 _pending[j] = _pending[j] with { At = _pending[j].At with { ItemOrdinal = _ordinal } };
             work.Budget.Node(1);
-            Items.Add(new(Key: key, Literal: literal, Quoted: quoted, Expression: expression, formula, _description, at, _pending));
+            Items.Add(new()
+            {
+                Key = key,
+                Literal = literal,
+                Quoted = quoted,
+                Expression = expression,
+                Formula = formula,
+                Description = _description,
+                At = at,
+                Directives = _pending
+            });
             _description = null;
             _pending = [];
         }
@@ -340,7 +359,7 @@ public static class EnvSchemaReader
                     Error("env-schema-syntax", at with { ItemOrdinal = _ordinal + 1 });
                     break;
                 }
-                if (result.Count == 100) throw new Limit();
+                if (result.Count == 100) throw new CompositionException(CompositionFailureCode.LimitExceeded);
                 result.Add(new(name, value, at));
                 HSpace();
                 // A new comment prefix starts a new directive segment only
@@ -388,7 +407,8 @@ public static class EnvSchemaReader
             if (Take(close)) return new(head, Form: open, Members: members);
             while (Peek != '\0')
             {
-                if (members.Count == CompositionLimits.DefaultSequenceEntries) throw new Limit();
+                if (members.Count == CompositionLimits.DefaultSequenceEntries)
+                    throw new CompositionException(CompositionFailureCode.LimitExceeded);
                 Value? first = ReadValue(depth + 1, continuation);
                 if (first is null) return null;
                 GroupSpace();

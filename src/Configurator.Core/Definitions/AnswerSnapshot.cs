@@ -11,8 +11,8 @@ public sealed class AnswerSnapshot
     private readonly FrozenSet<DefinitionPath> _omitted;
 
     public AnswerSnapshot(long inputRevision, IReadOnlyDictionary<string, JsonElement> values,
-        IEnumerable<DefinitionPath>? omitted = null) : this(DefinitionImportWork.CompleteSynchronously(
-            CreateStateAsync(inputRevision, values, omitted, null, CancellationToken.None)))
+        IEnumerable<DefinitionPath>? omitted = null)
+        : this(CreateState(inputRevision, values ?? throw new ArgumentNullException(nameof(values)), omitted))
     {
     }
 
@@ -26,44 +26,92 @@ public sealed class AnswerSnapshot
     internal static async ValueTask<AnswerSnapshot> CreateAsync(long inputRevision,
         IReadOnlyDictionary<string, JsonElement> values, IEnumerable<DefinitionPath>? omitted,
         Func<CancellationToken, ValueTask> cooperativeYield, CancellationToken cancellationToken) =>
-        new(await CreateStateAsync(inputRevision, values, omitted, cooperativeYield, cancellationToken));
+        new(await CreateStateAsync(inputRevision, values, omitted, cooperativeYield, cancellationToken)
+            .ConfigureAwait(continueOnCapturedContext: false));
+
+    private static (long Revision, Dictionary<string, JsonElement> Values, FrozenSet<DefinitionPath> Omitted)
+        CreateState(long inputRevision, IReadOnlyDictionary<string, JsonElement> values, IEnumerable<DefinitionPath>? omitted)
+    {
+        ValidateInputs(inputRevision, values, CancellationToken.None);
+        var builder = new SnapshotBuilder();
+        try
+        {
+            builder.Budget.Node(1);
+            foreach ((string key, JsonElement value) in values)
+            {
+                builder.ChargeValue(key, value);
+                builder.Add(key, DefinitionJson.Canonicalize(value, builder.Budget, Composition.CompositionKeyPolicy.Exact, 2));
+            }
+            return (inputRevision, builder.Values, builder.FreezeOmissions(omitted, CancellationToken.None));
+        }
+        catch (Composition.CompositionException)
+        {
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
+        }
+    }
 
     private static async ValueTask<(long Revision, Dictionary<string, JsonElement> Values, FrozenSet<DefinitionPath> Omitted)>
         CreateStateAsync(long inputRevision, IReadOnlyDictionary<string, JsonElement> values,
-            IEnumerable<DefinitionPath>? omitted, Func<CancellationToken, ValueTask>? cooperativeYield,
+            IEnumerable<DefinitionPath>? omitted, Func<CancellationToken, ValueTask> cooperativeYield,
             CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
+        ValidateInputs(inputRevision, values, cancellationToken);
+        var builder = new SnapshotBuilder();
+        try
+        {
+            builder.Budget.Node(1);
+            foreach ((string key, JsonElement value) in values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                builder.ChargeValue(key, value);
+                byte[] canonical = await DefinitionJson.CanonicalizeAsync(value, cooperativeYield, builder.Budget,
+                    Composition.CompositionKeyPolicy.Exact, 2, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                builder.Add(key, canonical);
+            }
+            return (inputRevision, builder.Values, builder.FreezeOmissions(omitted, cancellationToken));
+        }
+        catch (Composition.CompositionException)
+        {
+            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
+        }
+    }
+
+    private static void ValidateInputs(long inputRevision, IReadOnlyDictionary<string, JsonElement> values,
+        CancellationToken cancellationToken)
+    {
         ArgumentOutOfRangeException.ThrowIfNegative(inputRevision);
         cancellationToken.ThrowIfCancellationRequested();
         if (values.Count > Composition.CompositionLimits.DefaultMappingEntries)
             throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
-        var snapshot = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        var budget = new Composition.CompositionBudget(Composition.CompositionLimits.Default);
-        int bytes = 2;
-        try
+    }
+
+    private sealed class SnapshotBuilder
+    {
+        private int _bytes = 2;
+        internal Dictionary<string, JsonElement> Values { get; } = new(StringComparer.Ordinal);
+        internal Composition.CompositionBudget Budget { get; } = new(Composition.CompositionLimits.Default);
+
+        internal void ChargeValue(string key, JsonElement value)
         {
-            budget.Node(1);
-            foreach ((string key, JsonElement value) in values)
+            DefinitionProfile.ValidateScalar(key);
+            Budget.Scalar(key);
+            if (value.ValueKind == JsonValueKind.Undefined) throw new DefinitionException(DefinitionDiagnosticCodes.AnswerInvalid);
+        }
+
+        internal void Add(string key, byte[] canonical)
+        {
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                DefinitionProfile.ValidateScalar(key);
-                budget.Scalar(key);
-                if (value.ValueKind == JsonValueKind.Undefined) throw new DefinitionException(DefinitionDiagnosticCodes.AnswerInvalid);
-                byte[] canonical = cooperativeYield is null
-                    ? DefinitionJson.Canonicalize(value, budget, Composition.CompositionKeyPolicy.Exact, 2)
-                    : await DefinitionJson.CanonicalizeAsync(value, cooperativeYield, budget,
-                        Composition.CompositionKeyPolicy.Exact, 2, cancellationToken);
-                try
-                {
-                    bytes += canonical.Length + JsonSerializer.SerializeToUtf8Bytes(key, CoreJsonContext.Default.String).Length + 2;
-                    if (bytes > Composition.CompositionLimits.DefaultAggregateSourceBytes)
-                        throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
-                    using JsonDocument parsed = JsonDocument.Parse(canonical);
-                    snapshot.Add(key, parsed.RootElement.Clone());
-                }
-                finally { CryptographicOperations.ZeroMemory(canonical); }
+                ChargeBytes(canonical.Length + JsonSerializer.SerializeToUtf8Bytes(key, CoreJsonContext.Default.String).Length + 2);
+                using JsonDocument parsed = JsonDocument.Parse(canonical);
+                Values.Add(key, parsed.RootElement.Clone());
             }
+            finally { CryptographicOperations.ZeroMemory(canonical); }
+        }
+
+        internal FrozenSet<DefinitionPath> FreezeOmissions(IEnumerable<DefinitionPath>? omitted, CancellationToken cancellationToken)
+        {
             var suppressed = new HashSet<DefinitionPath>();
             foreach (DefinitionPath path in omitted ?? [])
             {
@@ -71,10 +119,9 @@ public sealed class AnswerSnapshot
                 if (suppressed.Count == Composition.CompositionLimits.DefaultSequenceEntries)
                     throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
                 ArgumentNullException.ThrowIfNull(path);
-                budget.Scalar(path.ToPointer());
-                bytes += JsonSerializer.SerializeToUtf8Bytes(path.ToPointer(), CoreJsonContext.Default.String).Length + 1;
-                if (bytes > Composition.CompositionLimits.DefaultAggregateSourceBytes)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
+                string pointer = path.ToPointer();
+                Budget.Scalar(pointer);
+                ChargeBytes(JsonSerializer.SerializeToUtf8Bytes(pointer, CoreJsonContext.Default.String).Length + 1);
                 if (!suppressed.Add(path) || HasSuppliedValue(path))
                     throw new DefinitionException(DefinitionDiagnosticCodes.AnswerOmission);
             }
@@ -86,16 +133,20 @@ public sealed class AnswerSnapshot
                         throw new DefinitionException(DefinitionDiagnosticCodes.AnswerOmission);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return (inputRevision, snapshot, suppressed.ToFrozenSet());
+            return suppressed.ToFrozenSet();
         }
-        catch (Composition.CompositionException)
+
+        private void ChargeBytes(int count)
         {
-            throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
+            _bytes += count;
+            if (_bytes > Composition.CompositionLimits.DefaultAggregateSourceBytes)
+                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
         }
-        bool HasSuppliedValue(DefinitionPath path)
+
+        private bool HasSuppliedValue(DefinitionPath path)
         {
             if (path.Segments.Count == 0) return true;
-            if (!snapshot.TryGetValue(path.Segments[0], out JsonElement value)) return false;
+            if (!Values.TryGetValue(path.Segments[0], out JsonElement value)) return false;
             for (int index = 1; index < path.Segments.Count; index++)
             {
                 if (value.ValueKind == JsonValueKind.Object)

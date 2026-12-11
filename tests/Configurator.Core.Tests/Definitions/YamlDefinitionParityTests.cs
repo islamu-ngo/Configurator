@@ -48,6 +48,36 @@ public sealed class YamlDefinitionParityTests
     }
 
     [Test]
+    [Arguments("TrUe")]
+    [Arguments("FALSE")]
+    [Arguments("NuLl")]
+    [Arguments("yEs")]
+    [Arguments("nO")]
+    [Arguments("On")]
+    [Arguments("oFF")]
+    [Arguments("~")]
+    [Arguments(".NaN")]
+    [Arguments(".InF")]
+    [Arguments("+.INF")]
+    [Arguments("-.inf")]
+    public async Task AmbiguousPlainTokensRequireQuoting(string token)
+    {
+        await Assert.That(() => DefinitionProfile.CanonicalizeYaml(Encoding.UTF8.GetBytes($"value: {token}")))
+            .Throws<DefinitionException>();
+        byte[] quoted = DefinitionProfile.CanonicalizeYaml(Encoding.UTF8.GetBytes($"value: '{token}'"));
+        await Assert.That(JsonNode.Parse(quoted)?["value"]?.GetValue<string>()).IsEqualTo(token);
+    }
+
+    [Test]
+    public async Task JsonPrimitivesAndNonAsciiLookalikesKeepTheirScalarKinds()
+    {
+        const string yaml = "a: true\nb: false\nc: null\nd: ye\u017f\ne: .\u0131nf";
+        const string json = """{"a":true,"b":false,"c":null,"d":"ye\u017F","e":".\u0131nf"}""";
+        byte[] canonical = DefinitionProfile.CanonicalizeYaml(Encoding.UTF8.GetBytes(yaml));
+        await Assert.That(Encoding.UTF8.GetString(canonical)).IsEqualTo(json);
+    }
+
+    [Test]
     public async Task UnsupportedNumbersAndYamlAuthorityReject()
     {
         foreach (string scalar in new[] { "1e-29", "1e29", "12345678901234567890123456789", "01", "+1", ".nan", "0x12", "1_000", "" })

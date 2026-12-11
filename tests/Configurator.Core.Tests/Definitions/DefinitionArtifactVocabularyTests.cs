@@ -59,10 +59,17 @@ public sealed class DefinitionArtifactVocabularyTests
     [Test]
     public async Task UndefinedEnumValuesCannotProduceWireTokens()
     {
-        await Assert.That(() => default(DefinitionArtifactFormat).ToToken()).Throws<ArgumentOutOfRangeException>();
         await Assert.That(() => ((DefinitionArtifactFormat)999).ToToken()).Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() => default(DefinitionTargetUpdateMode).ToToken()).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => ((DefinitionTargetUpdateMode)999).ToToken()).Throws<ArgumentOutOfRangeException>();
         await Assert.That(() => ((DefinitionRestartRequirement)999).ToToken()).Throws<ArgumentOutOfRangeException>();
         await Assert.That(DefinitionTargetUpdateMode.GenerationOnly.ToToken()).IsEqualTo("generationOnly");
+    }
+
+    [Test]
+    public async Task UninitializedArtifactValuesCannotProduceWireTokens()
+    {
+        await Assert.That(() => default(DefinitionArtifactFormat).ToToken()).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => default(DefinitionTargetUpdateMode).ToToken()).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => default(DefinitionRestartRequirement).ToToken()).Throws<ArgumentOutOfRangeException>();
     }
 }

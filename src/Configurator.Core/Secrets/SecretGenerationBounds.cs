@@ -54,7 +54,7 @@ public sealed record SecretGenerationBounds
     public static SecretGenerationBounds From(DefinitionSecretSpecification specification)
     {
         ArgumentNullException.ThrowIfNull(specification);
-        if (!DefinitionSecretVocabulary.IsDefined(specification) ||
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification) ||
             specification.Acquisition != DefinitionSecretAcquisition.Local ||
             specification.Generation is null)
         {

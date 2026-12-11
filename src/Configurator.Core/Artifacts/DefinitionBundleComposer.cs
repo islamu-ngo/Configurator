@@ -6,23 +6,22 @@ public static class DefinitionBundleComposer
 {
     public static DefinitionBundleResult Compose(PreparationDefinition definition, IEnumerable<string> artifactIds,
         AnswerSnapshot answers, CancellationToken cancellationToken = default)
-        => ComposeCore(definition, artifactIds, answers, skipOmitted: false, cancellationToken);
+        => ComposeCore(definition, artifactIds, answers, ArtifactPreparationMode.SelectedComplete, cancellationToken);
 
     /// <summary>Composes declared active artifacts. Omitted artifacts are skipped; validation and output limits remain strict.</summary>
     public static DefinitionBundleResult ComposeActive(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return ComposeCore(definition, definition.Artifacts.Select(item => item.Id), answers, skipOmitted: true, cancellationToken);
+        return ComposeCore(definition, definition.Artifacts.Select(item => item.Id), answers,
+            ArtifactPreparationMode.ActiveComplete, cancellationToken);
     }
 
     private static DefinitionBundleResult ComposeCore(PreparationDefinition definition, IEnumerable<string> artifactIds,
-        AnswerSnapshot answers, bool skipOmitted, CancellationToken cancellationToken)
+        AnswerSnapshot answers, ArtifactPreparationMode mode, CancellationToken cancellationToken)
     {
         (_, IReadOnlyList<DefinitionArtifact> artifacts, IReadOnlyList<DefinitionDiagnostic> diagnostics, _) =
-            DefinitionImportWork.CompleteSynchronously(
-                DefinitionPreparationSession.PreparePartsAsync(definition, artifactIds, answers, draft: false,
-                    skipOmitted, null, cancellationToken));
+            DefinitionPreparationSession.PrepareParts(definition, artifactIds, answers, mode, cancellationToken);
         return new(artifacts, diagnostics);
     }
 }

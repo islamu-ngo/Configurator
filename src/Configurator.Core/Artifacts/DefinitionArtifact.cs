@@ -10,11 +10,11 @@ public sealed class DefinitionArtifact : IDisposable
     private bool _disposed;
     private readonly object _batch;
 
+    // The producer retains responsibility for clearing ownedBytes if construction fails.
     internal DefinitionArtifact(object batch, ArtifactDefinition artifact,
-        long inputRevision, ReadOnlySpan<byte> bytes)
+        long inputRevision, byte[] ownedBytes)
     {
-        _bytes = bytes.ToArray();
-        Digest = ArtifactDigest.Compute(bytes);
+        Digest = ArtifactDigest.Compute(ownedBytes);
         _batch = batch;
         InputRevision = inputRevision;
         ArtifactId = artifact.Id;
@@ -29,6 +29,7 @@ public sealed class DefinitionArtifact : IDisposable
             DefinitionArtifactFormat.Dotenv => "text/plain",
             _ => throw new DefinitionException(DefinitionDiagnosticCodes.FormatInvalid)
         };
+        _bytes = ownedBytes;
     }
     /// <summary>Returns a caller-owned copy. Disposal clears the artifact's retained buffer, not copies already returned.</summary>
     public ReadOnlyMemory<byte> Bytes => new(CopyBytes());

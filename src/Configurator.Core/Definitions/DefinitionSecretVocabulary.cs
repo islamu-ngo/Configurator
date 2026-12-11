@@ -3,13 +3,17 @@ namespace Configurator.Core.Definitions;
 /// <summary>Exact public wire spellings, independent of CLR names and numeric enum values.</summary>
 public static class DefinitionSecretVocabulary
 {
-    internal static bool IsDefined(DefinitionSecretSpecification policy) =>
-        Enum.IsDefined(policy.Kind) && Enum.IsDefined(policy.Acquisition)
-        && (policy.Algorithm is null || Enum.IsDefined(policy.Algorithm.Value))
-        && (policy.Encoding is null || Enum.IsDefined(policy.Encoding.Value))
-        && Enum.IsDefined(policy.Constraints.CharacterSet)
-        && (policy.Constraints.Curve is null || Enum.IsDefined(policy.Constraints.Curve.Value))
-        && (policy.Generation is null || Enum.IsDefined(policy.Generation.Input) && Enum.IsDefined(policy.Generation.InputEncoding));
+    internal static bool IsAdmitted(DefinitionSecretSpecification policy) =>
+        IsAdmitted(policy.Kind) && IsAdmitted(policy.Acquisition)
+        && (policy.Algorithm is null || IsAdmitted(policy.Algorithm.Value))
+        && (policy.Encoding is null || IsAdmitted(policy.Encoding.Value))
+        && IsAdmitted(policy.Constraints.CharacterSet)
+        && (policy.Constraints.Curve is null || IsAdmitted(policy.Constraints.Curve.Value))
+        && (policy.Generation is null || IsAdmitted(policy.Generation.Input) && IsAdmitted(policy.Generation.InputEncoding));
+
+    // The secret enums name their CLR defaults, but zero never expresses a policy choice.
+    private static bool IsAdmitted<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        !EqualityComparer<TEnum>.Default.Equals(value, default) && Enum.IsDefined(value);
 
     public static DefinitionSecretKind ParseKind(string token) => token switch
     {

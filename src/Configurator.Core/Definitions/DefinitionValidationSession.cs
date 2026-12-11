@@ -20,22 +20,105 @@ internal sealed record DefinitionEvaluationInput(long InputRevision,
 
 internal static class DefinitionValidationSession
 {
-    internal static ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, AnswerSnapshot answers,
+    internal static DefinitionValidationResult Run(PreparationDefinition definition, AnswerSnapshot answers, bool draft,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        return Run(definition, new DefinitionEvaluationInput(answers), draft, cancellationToken);
+    }
+
+    internal static DefinitionValidationResult Run(PreparationDefinition definition, DefinitionEvaluationInput answers,
+        bool draft, CancellationToken cancellationToken, DefinitionConfigurationContext? scopeObservation = null,
+        CompositionBudget? sharedBudget = null, DefinitionImportEvidence? observations = null,
+        DefinitionImportWork? work = null, Action<DefinitionDiagnostic>? diagnosticObserved = null)
+    {
+        var (state, refusal) = Start(definition, answers, draft, cancellationToken, observations, work,
+            scopeObservation: scopeObservation, sharedBudget: sharedBudget, synchronousObserver: diagnosticObserved);
+        if (state is null) return NotifyRefusal(refusal!);
+        var constraints = new DefinitionValidationConstraints(state);
+        var predicates = new DefinitionValidationPredicates(state);
+        var values = new DefinitionValidationRootValues(state, constraints, predicates);
+        var requirements = new DefinitionValidationRequirements(state, predicates);
+        try
+        {
+            using (var checks = CheckInputs(state, scopeObservation))
+                while (checks.MoveNext()) state.Emit(checks.Current);
+            values.ResolveRoots();
+            requirements.Settle();
+            TrackRootConstraints(state, constraints);
+            constraints.Check();
+            using (var checks = CheckResult(state, scopeObservation))
+                while (checks.MoveNext()) state.Emit(checks.Current);
+            return Complete(state, scopeObservation);
+        }
+        catch (CompositionException)
+        {
+            return NotifyRefusal(LimitDiagnostic());
+        }
+        catch (DefinitionException exception) when (exception.Code == "path-limit")
+        {
+            return NotifyRefusal(LimitDiagnostic());
+        }
+
+        DefinitionValidationResult NotifyRefusal(DefinitionDiagnostic diagnostic)
+        {
+            diagnosticObserved?.Invoke(diagnostic);
+            return Refuse(diagnostic);
+        }
+    }
+
+    internal static async ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, AnswerSnapshot answers,
         bool draft, CancellationToken cancellationToken, DefinitionImportEvidence? observations = null,
         DefinitionImportWork? work = null, Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null,
-        DefinitionConfigurationContext? scopeObservation = null, CompositionBudget? sharedBudget = null,
         CooperativeYieldGate? yieldGate = null)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        return RunAsync(definition, new DefinitionEvaluationInput(answers), draft, cancellationToken,
-            observations, work, diagnosticObserved, scopeObservation, sharedBudget, yieldGate);
+        var (state, refusal) = Start(definition, new DefinitionEvaluationInput(answers), draft, cancellationToken,
+            observations, work, diagnosticObserved, yieldGate: yieldGate);
+        if (state is null)
+        {
+            if (diagnosticObserved is not null)
+                await diagnosticObserved(refusal!).ConfigureAwait(continueOnCapturedContext: false);
+            return Refuse(refusal!);
+        }
+        var constraints = new DefinitionValidationConstraints(state);
+        var predicates = new DefinitionValidationPredicates(state);
+        var values = new DefinitionValidationRootValues(state, constraints, predicates);
+        var requirements = new DefinitionValidationRequirements(state, predicates);
+        try
+        {
+            using (var checks = CheckInputs(state, scopeObservation: null))
+                while (checks.MoveNext())
+                    await state.EmitAsync(checks.Current).ConfigureAwait(continueOnCapturedContext: false);
+            await values.ResolveRootsAsync().ConfigureAwait(continueOnCapturedContext: false);
+            await requirements.SettleAsync().ConfigureAwait(continueOnCapturedContext: false);
+            TrackRootConstraints(state, constraints);
+            await constraints.CheckAsync().ConfigureAwait(continueOnCapturedContext: false);
+            using (var checks = CheckResult(state, scopeObservation: null))
+                while (checks.MoveNext())
+                    await state.EmitAsync(checks.Current).ConfigureAwait(continueOnCapturedContext: false);
+            return Complete(state, scopeObservation: null);
+        }
+        catch (CompositionException)
+        {
+            if (diagnosticObserved is not null)
+                await diagnosticObserved(LimitDiagnostic()).ConfigureAwait(continueOnCapturedContext: false);
+            return Refuse(LimitDiagnostic());
+        }
+        catch (DefinitionException exception) when (exception.Code == "path-limit")
+        {
+            if (diagnosticObserved is not null)
+                await diagnosticObserved(LimitDiagnostic()).ConfigureAwait(continueOnCapturedContext: false);
+            return Refuse(LimitDiagnostic());
+        }
     }
 
-    internal static async ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, DefinitionEvaluationInput answers,
-        bool draft, CancellationToken cancellationToken, DefinitionImportEvidence? observations = null,
-        DefinitionImportWork? work = null, Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null,
-        DefinitionConfigurationContext? scopeObservation = null, CompositionBudget? sharedBudget = null,
-        CooperativeYieldGate? yieldGate = null)
+    private static (DefinitionValidationState? State, DefinitionDiagnostic? Refusal) Start(
+        PreparationDefinition definition, DefinitionEvaluationInput answers, bool draft, CancellationToken cancellationToken,
+        DefinitionImportEvidence? observations = null, DefinitionImportWork? work = null,
+        Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null, DefinitionConfigurationContext? scopeObservation = null,
+        CompositionBudget? sharedBudget = null, CooperativeYieldGate? yieldGate = null,
+        Action<DefinitionDiagnostic>? synchronousObserver = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(answers);
@@ -48,12 +131,8 @@ internal static class DefinitionValidationSession
         {
             if (!answers.Values.TryGetValue(discriminator, out JsonElement selection) ||
                 DiscriminatedBranch(rootSchema, selection) is not { } branch)
-            {
-                var diagnostic = new DefinitionDiagnostic(Code: observations?.State(DefinitionPath.FromSegments([discriminator])) ==
-                    DefinitionImportObservationState.Unobserved ? DefinitionDiagnosticCodes.ValueUnobserved : DefinitionDiagnosticCodes.ValueVariant, FieldId: "");
-                if (diagnosticObserved is not null) await diagnosticObserved(diagnostic);
-                return new([], [diagnostic], new(StringComparer.Ordinal));
-            }
+                return (null, new(Code: observations?.State(DefinitionPath.FromSegments([discriminator])) ==
+                    DefinitionImportObservationState.Unobserved ? DefinitionDiagnosticCodes.ValueUnobserved : DefinitionDiagnosticCodes.ValueVariant, FieldId: ""));
             rootSchema = branch;
         }
         var rootSensitivity = (FieldSensitivity)Math.Max(
@@ -61,53 +140,63 @@ internal static class DefinitionValidationSession
         IReadOnlyList<FieldDefinition> rootFields = ReferenceEquals(objA: rootSchema, objB: definition.Configuration) ? definition.Fields
             : Array.AsReadOnly(rootSchema.Properties.Select(property => new FieldDefinition(property.Key, property.Value,
                 rootSchema.RequiredSet.Contains(property.Key), rootSensitivity)).ToArray());
-        var state = new DefinitionValidationState(definition, answers, rootSchema, rootFields, rootSensitivity, draft,
-            observations, work, diagnosticObserved, sharedBudget ?? new(CompositionLimits.Default), yieldGate, cancellationToken);
-        var constraints = new DefinitionValidationConstraints(state);
-        var predicates = new DefinitionValidationPredicates(state);
-        var values = new DefinitionValidationRootValues(state, constraints, predicates);
-        var requirements = new DefinitionValidationRequirements(state, predicates);
-        try
-        {
-            state.ConfigurationContext = scopeObservation ?? DefinitionScopeResolver.Resolve(state.Definition, state.Answers, state.Budget, state.CancellationToken);
-            if (state.ConfigurationContext is { IsReady: false }) await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.DeploymentContext, FieldId: ""));
-            if (state.ConfigurationContext is { HasUnresolvedDependencies: true }) await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.ScopeDependencyUnresolved, FieldId: ""));
-            if (state.RootSchema.AdditionalProperties is null && state.Answers.Values.Keys.Any(name => !state.Fields.ContainsKey(name)))
-                await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: ""));
-            if (state.ConfigurationContext is not null && scopeObservation is null)
-                foreach ((string name, JsonElement value) in state.Answers.Values)
-                    if (state.Fields.TryGetValue(name, out FieldDefinition? field)) await CheckStructureAsync(state, field.Node, value, field.Id, 1);
-            await CheckOmissionsAsync(state);
-            await values.ResolveRootsAsync();
-            await requirements.SettleAsync();
-            constraints.Track(state.Definition.Configuration, "", [], []);
-            if (!ReferenceEquals(objA: state.RootSchema, objB: state.Definition.Configuration)) constraints.Track(state.RootSchema, "", [], []);
-            await constraints.CheckAsync();
-            bool rootComplete = state.Observations is null || state.Observations.Complete(DefinitionPath.Parse(""));
-            if (!rootComplete && (state.RootSchema.Keywords.TryGetProperty("minProperties", out _) ||
-                state.RootSchema.Keywords.TryGetProperty("maxProperties", out _)))
-                await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.ValuePartiallyObserved, FieldId: ""));
-            if (scopeObservation is null && !PropertyCountValid(state.RootSchema, state.Effective.Count, rootComplete))
-                await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.ValueInvalid, FieldId: ""));
-            if (scopeObservation is null)
-                DefinitionArtifactComposer.ObservePreparation("ValidationCompleted", state.Draft);
-            return new(state.RootFields.Select(field => state.States[field.Name]), state.Diagnostics, state.Effective, deferred: state.Deferred, unresolved: state.Unresolved, state.Nodes,
-                state.DeferredLocations, state.ConfigurationContext, uncertainLocations: state.UncertainLocations.Concat(state.InvalidLocations).Concat(state.DeferredLocations).ToHashSet(),
-                unresolvedLocations: state.UnresolvedLocations);
-        }
-        catch (CompositionException)
-        {
-            if (diagnosticObserved is not null) await diagnosticObserved(new(Code: DefinitionDiagnosticCodes.ValidationLimit, FieldId: ""));
-            return new([], [new(Code: DefinitionDiagnosticCodes.ValidationLimit, FieldId: "")], new(StringComparer.Ordinal));
-        }
-        catch (DefinitionException exception) when (exception.Code == "path-limit")
-        {
-            if (diagnosticObserved is not null) await diagnosticObserved(new(Code: DefinitionDiagnosticCodes.ValidationLimit, FieldId: ""));
-            return new([], [new(Code: DefinitionDiagnosticCodes.ValidationLimit, FieldId: "")], new(StringComparer.Ordinal));
-        }
+        return (new(definition, answers, rootSchema, rootFields, rootSensitivity, draft, observations, work,
+            diagnosticObserved, sharedBudget ?? new(CompositionLimits.Default), yieldGate, cancellationToken)
+            { SynchronousObserver = synchronousObserver }, null);
     }
 
-    private static async ValueTask CheckOmissionsAsync(DefinitionValidationState state)
+    private static IEnumerator<DefinitionDiagnostic> CheckInputs(DefinitionValidationState state, DefinitionConfigurationContext? scopeObservation)
+    {
+        state.ConfigurationContext = scopeObservation ?? DefinitionScopeResolver.Resolve(state.Definition, state.Answers, state.Budget, state.CancellationToken);
+        if (state.ConfigurationContext is { IsReady: false })
+            yield return new(Code: DefinitionDiagnosticCodes.DeploymentContext, FieldId: "");
+        if (state.ConfigurationContext is { HasUnresolvedDependencies: true })
+            yield return new(Code: DefinitionDiagnosticCodes.ScopeDependencyUnresolved, FieldId: "");
+        if (state.RootSchema.AdditionalProperties is null && state.Answers.Values.Keys.Any(name => !state.Fields.ContainsKey(name)))
+            yield return new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: "");
+        if (state.ConfigurationContext is not null && scopeObservation is null)
+            foreach ((string name, JsonElement value) in state.Answers.Values)
+                if (state.Fields.TryGetValue(name, out FieldDefinition? field))
+                {
+                    using var checks = CheckStructure(state, field.Node, value, field.Id, depth: 1);
+                    while (checks.MoveNext()) yield return checks.Current;
+                }
+        using var omissions = CheckOmissions(state);
+        while (omissions.MoveNext()) yield return omissions.Current;
+    }
+
+    private static void TrackRootConstraints(DefinitionValidationState state, DefinitionValidationConstraints constraints)
+    {
+        constraints.Track(state.Definition.Configuration, "", [], []);
+        if (!ReferenceEquals(objA: state.RootSchema, objB: state.Definition.Configuration))
+            constraints.Track(state.RootSchema, "", [], []);
+    }
+
+    private static IEnumerator<DefinitionDiagnostic> CheckResult(DefinitionValidationState state, DefinitionConfigurationContext? scopeObservation)
+    {
+        bool rootComplete = state.Observations is null || state.Observations.Complete(DefinitionPath.Parse(""));
+        if (!rootComplete && (state.RootSchema.Keywords.TryGetProperty("minProperties", out _) ||
+            state.RootSchema.Keywords.TryGetProperty("maxProperties", out _)))
+            yield return new(Code: DefinitionDiagnosticCodes.ValuePartiallyObserved, FieldId: "");
+        if (scopeObservation is null && !PropertyCountValid(state.RootSchema, state.Effective.Count, rootComplete))
+            yield return new(Code: DefinitionDiagnosticCodes.ValueInvalid, FieldId: "");
+    }
+
+    private static DefinitionValidationResult Complete(DefinitionValidationState state, DefinitionConfigurationContext? scopeObservation)
+    {
+        if (scopeObservation is null)
+            DefinitionArtifactComposer.ObservePreparation("ValidationCompleted", state.Draft);
+        return new(state.RootFields.Select(field => state.States[field.Name]), state.Diagnostics, state.Effective, deferred: state.Deferred,
+            unresolved: state.Unresolved, state.Nodes, state.DeferredLocations, state.ConfigurationContext,
+            uncertainLocations: state.UncertainLocations.Concat(state.InvalidLocations).Concat(state.DeferredLocations).ToHashSet(),
+            unresolvedLocations: state.UnresolvedLocations);
+    }
+
+    private static DefinitionDiagnostic LimitDiagnostic() => new(Code: DefinitionDiagnosticCodes.ValidationLimit, FieldId: "");
+
+    private static DefinitionValidationResult Refuse(DefinitionDiagnostic diagnostic) => new([], [diagnostic], new(StringComparer.Ordinal));
+
+    private static IEnumerator<DefinitionDiagnostic> CheckOmissions(DefinitionValidationState state)
     {
         foreach (DefinitionPath omission in state.Answers.Omitted)
         {
@@ -121,30 +210,50 @@ internal static class DefinitionValidationSession
                     row < CompositionLimits.DefaultSequenceEntries) current = current.Items!;
                 else if (current.Type == DefinitionNodeType.Mapping && current.AdditionalProperties is { } map)
                     current = map;
-                else { await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.AnswerOmission, FieldId: "")); break; }
+                else
+                {
+                    yield return new(Code: DefinitionDiagnosticCodes.AnswerOmission, FieldId: "");
+                    break;
+                }
             }
         }
     }
 
-    private static async ValueTask CheckStructureAsync(DefinitionValidationState state, DefinitionNode schema, JsonElement value, string fieldId, int depth)
+    // Yield each refusal before charging or visiting the next node so observation stays ordered.
+    private static IEnumerator<DefinitionDiagnostic> CheckStructure(DefinitionValidationState state,
+        DefinitionNode schema, JsonElement value, string fieldId, int depth)
     {
         state.CancellationToken.ThrowIfCancellationRequested();
         state.Budget.Node(depth);
         if (schema.Variants.Count > 0)
         {
             DefinitionNode? branch = SelectVariant(schema, value);
-            if (branch is not null) await CheckStructureAsync(state, branch, value, fieldId, depth);
-            else await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.ValueVariant, FieldId: fieldId));
-            return;
+            if (branch is null)
+                yield return new(Code: DefinitionDiagnosticCodes.ValueVariant, FieldId: fieldId);
+            else
+            {
+                using var checks = CheckStructure(state, branch, value, fieldId, depth);
+                while (checks.MoveNext()) yield return checks.Current;
+            }
+            yield break;
         }
         if (schema.Type == DefinitionNodeType.Mapping && value.ValueKind == JsonValueKind.Object)
             foreach (JsonProperty property in value.EnumerateObject())
             {
                 DefinitionNode? child = schema.Properties.GetValueOrDefault(property.Name) ?? schema.AdditionalProperties;
-                if (child is null) await state.EmitAsync(new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: fieldId));
-                else await CheckStructureAsync(state, child, property.Value, fieldId, depth + 1);
+                if (child is null)
+                    yield return new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: fieldId);
+                else
+                {
+                    using var checks = CheckStructure(state, child, property.Value, fieldId, depth + 1);
+                    while (checks.MoveNext()) yield return checks.Current;
+                }
             }
         if (schema.Type == DefinitionNodeType.Sequence && value.ValueKind == JsonValueKind.Array)
-            foreach (JsonElement item in value.EnumerateArray()) await CheckStructureAsync(state, schema.Items!, item, fieldId, depth + 1);
+            foreach (JsonElement item in value.EnumerateArray())
+            {
+                using var checks = CheckStructure(state, schema.Items!, item, fieldId, depth + 1);
+                while (checks.MoveNext()) yield return checks.Current;
+            }
     }
 }

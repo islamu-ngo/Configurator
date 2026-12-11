@@ -28,7 +28,7 @@ public static class SecretGenerator
         ReadOnlySpan<char> input, RandomNumberGenerator? entropy)
     {
         ArgumentNullException.ThrowIfNull(specification);
-        if (!DefinitionSecretVocabulary.IsDefined(specification))
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification))
             return Denied("secret-profile-unavailable");
         if (specification.Acquisition != DefinitionSecretAcquisition.Local || specification.Generation is null)
             return Denied("secret-generation-unavailable");

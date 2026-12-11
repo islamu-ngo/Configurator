@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Configurator.Core.Composition;
 using Configurator.Core.Dotenv;
 using static EnvSchemaReader;
 
@@ -368,7 +369,7 @@ internal static class EnvSchemaLowering
                 Reject("env-schema-reference", field.Position);
             if (bind is null || bind.Contains(field.Key))
             {
-                if (bindings.Count == 1024) throw new Limit();
+                if (bindings.Count == 1024) throw new CompositionException(CompositionFailureCode.LimitExceeded);
                 bindings.Add(field.Key, intent);
             }
             if (!field.Derived) properties.Add(field.Key, node);
@@ -401,7 +402,8 @@ internal static class EnvSchemaLowering
         HashSet<string>? Selection(IReadOnlyList<string>? selection, HashSet<string> declared, bool allowTags)
         {
             if (selection is null) return null;
-            if (selection.Count > Composition.CompositionLimits.DefaultMappingEntries) throw new Limit();
+            if (selection.Count > CompositionLimits.DefaultMappingEntries)
+                throw new CompositionException(CompositionFailureCode.LimitExceeded);
             var result = new HashSet<string>(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string key in selection)

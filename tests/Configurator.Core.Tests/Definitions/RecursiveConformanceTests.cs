@@ -8,6 +8,37 @@ namespace Configurator.Core.Tests.Definitions;
 public sealed class RecursiveConformanceTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task BundleCancellationAtEndOfSelectionPrecedesVariantDiagnostics(bool draft)
+    {
+        using Stream source = Resource("Conformance.RootVariant");
+        using var bytes = new MemoryStream();
+        source.CopyTo(bytes);
+        PreparationDefinition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation;
+        var answers = new AnswerSnapshot(1, new Dictionary<string, JsonElement>(StringComparer.Ordinal));
+        using var cancellation = new CancellationTokenSource();
+
+        await Assert.That(() =>
+        {
+            if (draft)
+            {
+                using var result = DefinitionDraftArtifactComposer.ComposeBundle(definition, Select(), answers, cancellation.Token);
+            }
+            else
+            {
+                using var result = DefinitionBundleComposer.Compose(definition, Select(), answers, cancellation.Token);
+            }
+        }).Throws<OperationCanceledException>();
+
+        IEnumerable<string> Select()
+        {
+            yield return "config";
+            cancellation.Cancel();
+        }
+    }
+
+    [Test]
     public async Task LiteralRecursiveCorpusSpecifiesCompleteAndDraftOutput()
     {
         using Stream casesStream = Resource("Conformance.Cases");

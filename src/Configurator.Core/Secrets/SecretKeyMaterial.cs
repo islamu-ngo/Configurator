@@ -82,7 +82,7 @@ public static partial class SecretKeyMaterial
 
     private static bool ValidPolicy(DefinitionSecretSpecification specification)
     {
-        if (!DefinitionSecretVocabulary.IsDefined(specification)) return false;
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification)) return false;
         if (specification.Kind != DefinitionSecretKind.PrivateKey || specification.Encoding is not
             (DefinitionSecretEncoding.Pkcs8Pem or DefinitionSecretEncoding.Jwk or DefinitionSecretEncoding.Jwks)) return false;
         if (IsRsa(specification)) return specification.Constraints.KeySize is 2048 or 3072 or 4096 && specification.Constraints.Curve is null;

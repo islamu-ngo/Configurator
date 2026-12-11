@@ -24,29 +24,49 @@ internal sealed class DefinitionValidationPredicates(DefinitionValidationState s
         return names.Any(name => state.InScope(location.Append(name)));
     }
 
+    internal bool? Evaluate(JsonElement condition, IReadOnlySet<string> unknown, JsonElement? item = null,
+        IReadOnlySet<string>? itemUnknown = null, DefinitionPath? itemLocation = null)
+    {
+        IReadOnlyDictionary<string, JsonElement>? values = WithElementOverlay(condition);
+        if (values is null && ObservedRootOverlay(condition) is { } owner)
+            values = new Dictionary<string, JsonElement>(state.Effective, StringComparer.Ordinal)
+            {
+                [owner.Name] = Element(owner.Value, state.Work)
+            };
+        return EvaluateCondition(condition, values ?? state.Effective, unknown, item, itemUnknown,
+            itemLocation: itemLocation, invalidLocations: state.InvalidLocations,
+            unresolvedLocations: UndecidedLocations(), budget: state.Budget, observations: state.Observations, work: state.Work);
+    }
+
     internal async ValueTask<bool?> EvaluateAsync(JsonElement condition, IReadOnlySet<string> unknown, JsonElement? item = null,
         IReadOnlySet<string>? itemUnknown = null, DefinitionPath? itemLocation = null)
     {
-        IReadOnlyDictionary<string, JsonElement> values = state.Effective;
-        if (CurrentRootState is { } ownerState && !state.Effective.ContainsKey(ownerState.Name)
-            && ScopedReferences(condition, "root").Contains(ownerState.Name, StringComparer.Ordinal))
+        IReadOnlyDictionary<string, JsonElement>? values = WithElementOverlay(condition);
+        if (values is null && ObservedRootOverlay(condition) is { } owner)
         {
             values = new Dictionary<string, JsonElement>(state.Effective, StringComparer.Ordinal)
             {
-                [ownerState.Name] = ownerState.Value.Materialize()
+                [owner.Name] = await ElementAsync(owner.Value, state.Work).ConfigureAwait(continueOnCapturedContext: false)
             };
         }
-        else if (CurrentRoot is { } owner && !state.Effective.ContainsKey(owner.Name)
-            && ScopedReferences(condition, "root").Contains(owner.Name, StringComparer.Ordinal))
-        {
-            values = new Dictionary<string, JsonElement>(state.Effective, StringComparer.Ordinal)
-            {
-                [owner.Name] = await ElementAsync(owner.Value, state.Work)
-            };
-        }
-        IReadOnlySet<DefinitionPath> undecided = state.NestedDeferred.Count == 0 ? state.UnresolvedLocations
-            : state.UnresolvedLocations.Concat(state.NestedDeferred).ToHashSet();
-        return await EvaluateConditionAsync(condition, values, unknown, item, itemUnknown, itemLocation: itemLocation,
-            observations: state.Observations, work: state.Work, invalidLocations: state.InvalidLocations, unresolvedLocations: undecided, budget: state.Budget);
+        return await EvaluateConditionAsync(condition, values ?? state.Effective, unknown, item, itemUnknown, itemLocation: itemLocation,
+            observations: state.Observations, work: state.Work, invalidLocations: state.InvalidLocations,
+            unresolvedLocations: UndecidedLocations(), budget: state.Budget)
+            .ConfigureAwait(continueOnCapturedContext: false);
     }
+
+    private (string Name, JsonObject Value)? ObservedRootOverlay(JsonElement condition) =>
+        CurrentRoot is { } owner && !state.Effective.ContainsKey(owner.Name)
+        && ScopedReferences(condition, "root").Contains(owner.Name, StringComparer.Ordinal) ? owner : null;
+
+    private Dictionary<string, JsonElement>? WithElementOverlay(JsonElement condition)
+    {
+        if (CurrentRootState is not { } owner || state.Effective.ContainsKey(owner.Name)
+            || !ScopedReferences(condition, "root").Contains(owner.Name, StringComparer.Ordinal))
+            return null;
+        return new(state.Effective, StringComparer.Ordinal) { [owner.Name] = owner.Value.Materialize() };
+    }
+
+    private HashSet<DefinitionPath> UndecidedLocations() => state.NestedDeferred.Count == 0 ? state.UnresolvedLocations
+        : state.UnresolvedLocations.Concat(state.NestedDeferred).ToHashSet();
 }

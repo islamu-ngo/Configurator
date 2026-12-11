@@ -218,9 +218,13 @@ internal static partial class CompositionYamlParser
 
     private static bool IsAmbiguousPlainScalar(string value)
     {
-        string folded = value.ToLowerInvariant();
-        if (folded is "true" or "false" or "null" or "yes" or "no" or "on" or "off"
-            or "~" or ".nan" or ".inf" or "+.inf" or "-.inf")
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        if (value.Length <= 5 && (value == "~"
+            || value.Equals("true", comparison) || value.Equals("false", comparison) || value.Equals("null", comparison)
+            || value.Equals("yes", comparison) || value.Equals("no", comparison)
+            || value.Equals("on", comparison) || value.Equals("off", comparison)
+            || value.Equals(".nan", comparison) || value.Equals(".inf", comparison)
+            || value.Equals("+.inf", comparison) || value.Equals("-.inf", comparison)))
             return true;
         if (value.Length == 0 || value[0] is not ('+' or '-' or '.' or >= '0' and <= '9'))
             return false;

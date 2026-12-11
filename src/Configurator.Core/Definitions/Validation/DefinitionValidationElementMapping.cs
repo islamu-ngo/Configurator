@@ -7,7 +7,8 @@ using static Configurator.Core.Definitions.DefinitionValidator;
 
 internal sealed class DefinitionValidationElementMapping(DefinitionValidationState state, DefinitionValidationPredicates predicates)
 {
-    internal async ValueTask<(JsonElement Value, bool Valid, bool Modified)> ResolveAsync(DefinitionValidationElementValues values,
+    internal IEnumerator<DefinitionDiagnostic?> ResolveSteps(DefinitionValidationElementValues values,
+        DefinitionValidationElementValues.Resolution resolution,
         DefinitionNode schema, JsonElement? value, bool present, string[] location, string fieldId, string[] safePath,
         bool active, FieldSensitivity sensitivity, DefinitionValidationMappingOverlay? row, HashSet<string>? rowUnknown,
         DefinitionLocationSegment[] correction, DefinitionPath? rowLocation, DefinitionPath observedPath, int start,
@@ -25,7 +26,8 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
             {
                 if (!schema.Properties.ContainsKey(member.Name))
                 {
-                    await state.EmitAsync(new(code: DefinitionDiagnosticCodes.ValueInvalid, fieldId: fieldId, new DefinitionCorrectionLocation(state.Answers.InputRevision, correction)));
+                    yield return new(code: DefinitionDiagnosticCodes.ValueInvalid, fieldId: fieldId,
+                        new DefinitionCorrectionLocation(state.Answers.InputRevision, correction));
                     childrenValid = false;
                     break;
                 }
@@ -39,31 +41,41 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                 || schema.Keywords.TryGetProperty("dependentRequired", out _);
             HashSet<string>? localUnknown = ReferenceEquals(objA: row, objB: mapping) && rowUnknown is not null
                 ? rowUnknown : needsLocalUnknown ? new HashSet<string>(StringComparer.Ordinal) : null;
-            foreach (string name in schema.Properties.Keys) await ResolveElementPropertyAsync(name);
-
-            async ValueTask ResolveElementPropertyAsync(string name)
+            foreach (string name in schema.Properties.Keys)
             {
-                if (!resolvedNames.Add(name)) return;
+                using var steps = ResolveElementProperty(name);
+                while (steps.MoveNext()) yield return steps.Current;
+            }
+
+            IEnumerator<DefinitionDiagnostic?> ResolveElementProperty(string name)
+            {
+                if (!resolvedNames.Add(name)) yield break;
                 DefinitionNode childSchema = schema.Properties[name];
                 JsonElement? condition = childSchema.Keywords.TryGetProperty("x-configurator", out var extension)
                     && extension.TryGetProperty("applicableWhen", out var predicate) ? predicate : null;
                 if (row is null)
                 {
-                    IReadOnlyList<DefinitionPath> referencePaths = await SchemaReferencePathsAsync(childSchema, state.Work);
+                    IReadOnlyList<DefinitionPath> referencePaths = SchemaReferencePaths(childSchema);
                     if (referencePaths.Count > 0)
                     {
                         foreach (string dependency in SiblingDependencies(referencePaths, location, name, schema))
-                            await ResolveElementPropertyAsync(dependency);
+                        {
+                            using var steps = ResolveElementProperty(dependency);
+                            while (steps.MoveNext()) yield return steps.Current;
+                        }
                     }
                 }
                 else
                 {
-                    foreach (string dependency in await SchemaReferencesAsync(childSchema, "item", state.Work))
+                    foreach (string dependency in SchemaReferences(childSchema, "item"))
                         if (dependency != name && schema.Properties.ContainsKey(dependency))
-                            await ResolveElementPropertyAsync(dependency);
+                        {
+                            using var steps = ResolveElementProperty(dependency);
+                            while (steps.MoveNext()) yield return steps.Current;
+                        }
                 }
-                bool? applicable = condition is { } test ? await predicates.EvaluateAsync(test, state.Unknown(),
-                    row?.Materialize(), rowUnknown, rowLocation) : true;
+                bool? applicable = condition is { } test
+                    ? predicates.Evaluate(test, state.Unknown(), row?.Materialize(), rowUnknown, rowLocation) : true;
                 if (applicable is null && active && state.InScope(location.Append(name)))
                 {
                     DefinitionPath childPath = DefinitionPath.FromSegments([.. location, name]);
@@ -75,8 +87,7 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                 if (containerPresent && applicable == true && extension.ValueKind == JsonValueKind.Object
                     && extension.TryGetProperty("requiredWhen", out JsonElement requirement))
                 {
-                    conditionallyRequired = await predicates.EvaluateAsync(requirement, state.Unknown(),
-                        row?.Materialize(), rowUnknown, rowLocation);
+                    conditionallyRequired = predicates.Evaluate(requirement, state.Unknown(), row?.Materialize(), rowUnknown, rowLocation);
                     if (conditionallyRequired is null && active && state.InScope(location.Append(name)))
                     {
                         DefinitionPath childPath = DefinitionPath.FromSegments([.. location, name]);
@@ -89,10 +100,12 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                 bool childPresent = containerPresent && mapping!.TryGet(name, out childVal);
                 bool childRequired = containerPresent && (schema.RequiredSet.Contains(name)
                     || conditionallyRequired == true);
-                var child = await values.ResolveAsync(childSchema, childPresent ? childVal : null, childPresent,
+                using var childSteps = values.ResolveSteps(resolution, childSchema, childPresent ? childVal : null, childPresent,
                     [.. location, name], fieldId, [.. safePath, name], active: containerPresent && applicable == true,
                     @required: childRequired, sensitivity, row, rowUnknown,
                     [.. correction, DefinitionLocationSegment.Property(name)], rowLocation);
+                while (childSteps.MoveNext()) yield return childSteps.Current;
+                var child = resolution.Result;
                 childrenValid &= child.Valid;
                 if (localUnknown is not null && applicable == true && state.InScope([.. location, name])
                     && (!child.Valid || childRequired && !child.Present || state.Draft && !child.Present &&
@@ -123,7 +136,7 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                 HashSet<string> unknownSet = localUnknown ?? [];
                 if (keywords.TryGetProperty("if", out var guard) && predicates.GuardRelevant(keywords, location))
                 {
-                    bool? holds = await EvaluateGuardAsync(guard, mapping!.AsDictionary(), unknownSet, null, state.Work, observedPath, state.InvalidLocations);
+                    bool? holds = EvaluateGuard(guard, mapping!.AsDictionary(), unknownSet, observedPath, state.InvalidLocations);
                     if (holds == true) RequireLocal(keywords.GetProperty("then").GetProperty("required"));
                     else if (holds == false && keywords.TryGetProperty("else", out var alternative))
                         RequireLocal(alternative.GetProperty("required"));
@@ -140,7 +153,6 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                     int nodeIndex = -1;
                     for (int candidate = start + 1; candidate < state.Nodes.Count; candidate++)
                     {
-                        if (state.Work is not null) await state.Work.VisitAsync();
                         DefinitionNodeState node = state.Nodes[candidate];
                         if (node.FieldId != fieldId ||
                             !node.RelativePath.SequenceEqual(requiredPath, StringComparer.Ordinal)) continue;
@@ -154,7 +166,6 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                         bool hasChildObligation = false;
                         for (int descendantIndex = start + 1; descendantIndex < state.Nodes.Count; descendantIndex++)
                         {
-                            if (state.Work is not null) await state.Work.VisitAsync();
                             DefinitionNodeState descendant = state.Nodes[descendantIndex];
                             if (descendant.FieldId == fieldId && descendant.IsObligation &&
                                 descendant.RelativePath.Count > requiredPath.Length &&
@@ -196,9 +207,11 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
                 string name = entryProperty.Name;
                 if (schema.Properties.ContainsKey(name)) continue;
                 state.Budget.Scalar(name);
-                var child = await values.ResolveAsync(mapSchema, entryProperty.Value, present: true, [.. location, name], fieldId,
+                using var childSteps = values.ResolveSteps(resolution, mapSchema, entryProperty.Value, present: true, [.. location, name], fieldId,
                     [.. safePath, "@entry", entry.ToString(CultureInfo.InvariantCulture)], active: true, @required: true, sensitivity,
                     row, rowUnknown, [.. correction, DefinitionLocationSegment.MapEntry(entry)], rowLocation);
+                while (childSteps.MoveNext()) yield return childSteps.Current;
+                var child = resolution.Result;
                 childrenValid &= child.Valid;
                 if (!child.Present)
                 {
@@ -216,8 +229,8 @@ internal sealed class DefinitionValidationElementMapping(DefinitionValidationSta
         if (active && present)
         {
             resolvedElement = containerPresent ? mapping!.Materialize() : value!.Value;
-            valid = childrenValid && await LocalValueValidAsync(schema, resolvedElement, complete: true, state.Work);
+            valid = childrenValid && LocalValueValid(schema, resolvedElement, complete: true);
         }
-        return (resolvedElement, valid, modified);
+        resolution.Result = (active && present, resolvedElement, modified, valid);
     }
 }

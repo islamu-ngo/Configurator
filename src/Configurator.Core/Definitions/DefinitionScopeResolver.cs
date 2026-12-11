@@ -228,7 +228,7 @@ public static class DefinitionScopeResolver
                     values.Add(name, value);
                 }
             }
-            bool? holds = DefinitionImportWork.CompleteSynchronously(DefinitionValidator.EvaluateGuardAsync(guard, values, unknown));
+            bool? holds = DefinitionValidator.EvaluateGuard(guard, values, unknown);
             if (holds is null) { _unresolvedDependencies = true; return; }
             JsonElement? branch = holds == true ? keywords.GetProperty("then")
                 : keywords.TryGetProperty("else", out var otherwise) ? otherwise : null;

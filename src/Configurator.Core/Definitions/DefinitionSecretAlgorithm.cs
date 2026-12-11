@@ -2,6 +2,7 @@ namespace Configurator.Core.Definitions;
 
 public enum DefinitionSecretAlgorithm
 {
+    Uninitialized = 0,
     Hs256 = 1,
     Hs384,
     Hs512,

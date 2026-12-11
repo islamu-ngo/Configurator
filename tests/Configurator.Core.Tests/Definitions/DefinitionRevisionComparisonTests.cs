@@ -165,4 +165,56 @@ public sealed class DefinitionRevisionComparisonTests
         await Assert.That(report.HasDisplayOnlyChanges).IsTrue();
         await Assert.That(report.Changes.All(change => change.Impact == DefinitionRevisionImpactKind.DisplayOnly)).IsTrue();
     }
+
+    [Test]
+    public async Task RemovedOutputIsBehavioralWhileRetainedOutputTitleIsDisplayOnly()
+    {
+        JsonObject source = JsonNode.Parse(DefinitionAuthoringTests.Source)!.AsObject();
+        JsonObject outputs = source["outputs"]!.AsObject();
+        outputs[".env"]!["id"] = "primary";
+        outputs[".env"]!["title"] = "Primary output";
+        outputs["obsolete.json"] = JsonNode.Parse("""
+            {"id":"obsolete","format":"json"}
+            """);
+        Definition baseline = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        source["identity"]!["revision"] = 2;
+        outputs.Remove("obsolete.json");
+        outputs[".env"]!["title"] = "Renamed primary output";
+        Definition candidate = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+
+        DefinitionRevisionChange[] expected =
+        [
+            new(DefinitionRevisionImpactKind.Behavioral, DefinitionRevisionChangeCategory.OutputRemoved,
+                Path: "/artifacts/obsolete", Detail: "removed"),
+            new(DefinitionRevisionImpactKind.DisplayOnly, DefinitionRevisionChangeCategory.DisplayTextChanged,
+                Path: "/artifacts/primary", Detail: "modified")
+        ];
+        await Assert.That(report.Changes).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task ApplicationVersionChangesBehaviorWhileProjectNameChangesDisplay()
+    {
+        JsonObject source = JsonNode.Parse(DefinitionAuthoringTests.Source)!.AsObject();
+        Definition baseline = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        source["identity"]!["revision"] = 2;
+        source["applicationVersions"] = new JsonArray("2.0");
+        source["project"]!["name"] = "Renamed Service";
+        Definition candidate = DefinitionAuthoringTests.Compile(source.ToJsonString());
+
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+
+        DefinitionRevisionChange[] expected =
+        [
+            new(DefinitionRevisionImpactKind.Behavioral, DefinitionRevisionChangeCategory.CapabilityChanged,
+                Path: "/applicationVersions", Detail: "modified"),
+            new(DefinitionRevisionImpactKind.DisplayOnly, DefinitionRevisionChangeCategory.DisplayTextChanged,
+                Path: "/project", Detail: "modified")
+        ];
+        await Assert.That(report.Changes).IsEquivalentTo(expected);
+    }
 }

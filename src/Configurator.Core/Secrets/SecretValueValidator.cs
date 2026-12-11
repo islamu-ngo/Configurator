@@ -16,7 +16,7 @@ public static class SecretValueValidator
         ArgumentNullException.ThrowIfNull(value);
         if (specification.Kind == DefinitionSecretKind.Password && !IsPasswordPolicyValid(specification.Constraints))
             return ["secret-policy-invalid"];
-        if (!DefinitionSecretVocabulary.IsDefined(specification))
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification))
             return ["secret-profile-unavailable"];
         if (specification.Kind == DefinitionSecretKind.PasswordHash && value.Length > 4096)
             return ["secret-hash-format-invalid"];

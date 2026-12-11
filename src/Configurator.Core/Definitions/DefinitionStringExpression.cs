@@ -133,7 +133,8 @@ public sealed class DefinitionStringExpression
                     string operand = Visit(e._children[0]);
                     result = e._kind switch
                     {
-                        Kind.Lower => operand.ToLowerInvariant(),
+                        // This expression emits lowercase text; it does not normalize a comparison key.
+                        Kind.Lower => CultureInfo.InvariantCulture.TextInfo.ToLower(operand),
                         Kind.Upper => operand.ToUpperInvariant(),
                         Kind.Slug => Slug(operand),
                         Kind.Host or Kind.Origin => Url(operand, e._kind == Kind.Host),

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,22 +30,39 @@ public sealed class DefinitionBundleTests
     }
 
     [Test]
-    public async Task DisposalClearsCoreOwnedRestrictedBytesAndRejectsLaterReads()
+    public async Task ComposedBundleRejectsArtifactReadsAfterDisposal()
     {
         using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3).Preparation,
             ["config", "dotenv1", "yaml2"], DefinitionFixture.Answers());
-        byte[][] owned = bundle.Artifacts.Select(artifact =>
-            (byte[])typeof(DefinitionArtifact).GetField("_bytes", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(artifact)!).ToArray();
-        await Assert.That(owned.All(bytes => bytes.Any(value => value != 0))).IsTrue();
+        await Assert.That(bundle.Artifacts.All(artifact => artifact.Bytes.ToArray().Any(value => value != 0))).IsTrue();
         await Assert.That(bundle.Artifacts[0].ByteLength).IsEqualTo(17);
 
         bundle.Dispose();
         bundle.Dispose();
 
-        await Assert.That(owned.All(bytes => bytes.All(value => value == 0))).IsTrue();
         foreach (DefinitionArtifact artifact in bundle.Artifacts)
             await Assert.That(() => artifact.Bytes).Throws<ObjectDisposedException>();
+    }
+
+    [Test]
+    public async Task BundleDisposalClearsTheTransferredArtifactBuffer()
+    {
+        var batch = new object();
+        var artifacts = new List<DefinitionArtifact>();
+        var buffers = new List<byte[]>();
+        foreach (ArtifactDefinition definition in Definition(3).Preparation.Artifacts)
+        {
+            byte[] owned = Encoding.UTF8.GetBytes(definition.Id);
+            artifacts.Add(new(batch, definition, inputRevision: 0, owned));
+            buffers.Add(owned);
+        }
+        using var bundle = new DefinitionBundleResult(artifacts, []);
+
+        await Assert.That(buffers.Count).IsEqualTo(3);
+        await Assert.That(buffers.All(owned => owned.Any(value => value != 0))).IsTrue();
+        bundle.Dispose();
+        bundle.Dispose();
+        await Assert.That(buffers.All(owned => owned.All(value => value == 0))).IsTrue();
     }
 
     [Test]

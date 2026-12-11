@@ -15,23 +15,23 @@ public static class DefinitionDraftArtifactComposer
 
     public static DefinitionDraftBundleResult ComposeBundle(PreparationDefinition definition,
         IEnumerable<string> artifactIds, AnswerSnapshot answers, CancellationToken cancellationToken = default)
-        => ComposeBundleCore(definition, artifactIds, answers, activeOnly: false, cancellationToken);
+        => ComposeBundleCore(definition, artifactIds, answers, ArtifactPreparationMode.SelectedDraft, cancellationToken);
 
     /// <summary>Prepares only destinations eligible for the current admitted context.</summary>
     public static DefinitionDraftBundleResult ComposeActiveBundle(PreparationDefinition definition, AnswerSnapshot answers,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return ComposeBundleCore(definition, definition.Artifacts.Select(artifact => artifact.Id), answers, activeOnly: true, cancellationToken);
+        return ComposeBundleCore(definition, definition.Artifacts.Select(artifact => artifact.Id), answers,
+            ArtifactPreparationMode.ActiveDraft, cancellationToken);
     }
 
     private static DefinitionDraftBundleResult ComposeBundleCore(PreparationDefinition definition,
-        IEnumerable<string> artifactIds, AnswerSnapshot answers, bool activeOnly, CancellationToken cancellationToken)
+        IEnumerable<string> artifactIds, AnswerSnapshot answers, ArtifactPreparationMode mode, CancellationToken cancellationToken)
     {
         (_, IReadOnlyList<DefinitionArtifact> artifacts, IReadOnlyList<DefinitionDiagnostic> diagnostics,
-            IReadOnlyList<DefinitionDraftCompletion> completions) = DefinitionImportWork.CompleteSynchronously(
-            DefinitionPreparationSession.PreparePartsAsync(definition, artifactIds, answers, draft: true,
-                activeOnly, null, cancellationToken));
+            IReadOnlyList<DefinitionDraftCompletion> completions) =
+            DefinitionPreparationSession.PrepareParts(definition, artifactIds, answers, mode, cancellationToken);
         return new(artifacts, diagnostics, completions);
     }
 }

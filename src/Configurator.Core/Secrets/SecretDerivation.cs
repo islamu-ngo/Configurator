@@ -69,7 +69,7 @@ public static class SecretDerivation
 
     private static string? ValidatePolicy(DefinitionSecretSpecification specification)
     {
-        if (!DefinitionSecretVocabulary.IsDefined(specification)) return "secret-profile-unavailable";
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification)) return "secret-profile-unavailable";
         DefinitionSecretConstraints policy = specification.Constraints;
         if (specification.Kind == DefinitionSecretKind.Digest)
             return specification.Algorithm is DefinitionSecretAlgorithm.Sha256 or DefinitionSecretAlgorithm.Sha384 or DefinitionSecretAlgorithm.Sha512 &&
