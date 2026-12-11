@@ -45,7 +45,7 @@ jobs:
           bash .ci/scripts/check-documentation-twins.sh --self-test
           bash .ci/scripts/check-documentation-twins.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
       - name: Install pinned SDK
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Check native knowledge and Markdown contracts
@@ -72,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned SDK
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Audit retained knowledge without suppressing failures
