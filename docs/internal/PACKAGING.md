@@ -113,7 +113,7 @@ capability as native protected-save support. Supported native packaging RIDs and
 operator paths are listed in the [public guide](../public/packaging.md).
 
 `eng/configurator/browser-discovery.json` is the Browser discovery input list.
-`BuildBrowserDiscovery.cs` stages `llms.txt`, `.well-known/agent-skills/index.json`,
+The `discovery` operation of `eng/configurator/BuildBrowser.cs` stages `llms.txt`, `.well-known/agent-skills/index.json`,
 the offline guide and skill text, and a deterministic integration ZIP under the
 Browser intermediate directory. The generator validates the inputs on every
 run and leaves byte-identical staged files untouched. The Browser SDK registers
@@ -142,14 +142,16 @@ still exposed both applications' runtime-classified static assets to Browser's
 boot generation. A URL prefix did not separate those runtime graphs.
 
 Browser's `PublishBrowserProfileWorker` target runs before `AssignTargetPaths`,
-including ordinary development builds. It invokes native `dotnet publish` in a
-separate process, so restore completes before publication evaluation and Browser
+including ordinary development builds. The `publish-worker` operation of
+`eng/configurator/BuildBrowser.cs` invokes native `dotnet publish` in a separate
+process, so restore completes before publication evaluation and Browser
 publication properties do not become Worker globals. `UseArtifactsOutput` keeps
 native incremental build/AOT caches under Browser's
 `obj/profile-worker-cache/`, separate from normal project builds. Each invocation
-replaces only its `profile-worker-publish/` staging directory under the selected
-Browser intermediate output. Worker publishes as a root application; Browser
-adds only that publication's `wwwroot/**/*` as Content linked beneath
+publishes to a fresh scratch directory. After success, the tool reconciles
+the public `wwwroot/` into `profile-worker-publish/`, leaving identical files
+untouched and removing retired entries. Worker publishes as a root application;
+Browser adds only that stage's `wwwroot/**/*` as Content linked beneath
 `wwwroot/profile-worker/` before static-asset discovery. No worker runtime asset
 metadata crosses into Browser's runtime graph. The SDK discovers and hashes the
 public files for Browser's PWA inventory; original crypto assets and MIT terms
@@ -177,8 +179,8 @@ dotnet test --project tests/Configurator.Architecture.Tests/Configurator.Archite
 dotnet test --project tests/Configurator.Architecture.Tests/Configurator.Architecture.Tests.csproj --configuration Release --no-build -- --treenode-filter '/*/*/ProfilePackageTests/PublishedBrowserProfilesRetainWorkerCryptoAndTransientCustodyContract' --minimum-expected-tests 1
 ```
 
-The independent publication retains SDK compilation/AOT caches while replacing
-its public staging directory. The architecture checks require ordinary Release
+The independent publication retains SDK compilation/AOT caches and preserves
+unchanged staged public files. The architecture checks require ordinary Release
 build outputs and an actual packaged Browser.
 They check separate evaluated dependencies, ordinary static-asset classification,
 worker PWA hashes, worker-only Core closure and absence of Worker from the main
@@ -231,7 +233,7 @@ close the independent capture/provenance gates.
 
 ### Local editor assets
 
-`eng/configurator/BuildBrowserEditor.cs` owns the local editor bundle. Its source
+The `editor` operation of `eng/configurator/BuildBrowser.cs` owns the local editor bundle. Its source
 manifest and native npm lock under `eng/configurator/editor/` pin the reviewed
 component graph. The recipe binds the documented approval decision, lock,
 original-notice hash and exact Node/npm/Bun build-tool versions. These tools are
@@ -239,9 +241,9 @@ used for regeneration, not conveyed as Browser runtimes.
 
 ```bash
 export TMPDIR="$HOME/.cache/agent-tmp"
-dotnet run --file eng/configurator/BuildBrowserEditor.cs -- --self-test
-dotnet run --file eng/configurator/BuildBrowserEditor.cs -- --write "$PWD"
-dotnet run --file eng/configurator/BuildBrowserEditor.cs -- --check "$PWD"
+dotnet run --file eng/configurator/BuildBrowser.cs -- editor --self-test
+dotnet run --file eng/configurator/BuildBrowser.cs -- editor --write "$PWD"
+dotnet run --file eng/configurator/BuildBrowser.cs -- editor --check "$PWD"
 ```
 
 Generation disables npm lifecycle scripts, verifies installed original terms

@@ -26,6 +26,42 @@ The collection investigation and measured totals retained below are historical
 evidence, not prerequisites for every test run. Follow the current commands for
 the affected owner. Editorial changes cannot renew those measurements.
 
+### Focused Architecture guard replay
+
+Use this procedure for a source-scanning Architecture guard with a retained
+baseline. Run it from the assigned repository root. Read the owner commands in
+[PROJECTS.md](../../PROJECTS.md), use the SDK pinned by the checkout, and record
+HEAD and hashes of the relevant sources and policy files before building.
+
+On the development workstation, use the cache directory for temporary output
+and short test-runner IPC paths:
+
+```bash
+export TMPDIR="$HOME/.cache/agent-tmp"
+export TESTINGPLATFORM_PIPE_DIRECTORY="$TMPDIR"
+dotnet build tests/Configurator.Architecture.Tests/Configurator.Architecture.Tests.csproj \
+  -c Release -p:RestoreLockedMode=true -warnaserror
+```
+
+For guards that locate the repository by walking parent directories, run the
+rebuilt assembly from its checkout-local output or copy its complete output
+directory to a new checkout-local `.tmp/` stage. Do not mix dependencies from
+another build. Set `assembly` to that test DLL's path, `guard_class` to the
+selected test class, `expected` to the baseline case count, and `results` to a
+fresh absolute receipt directory:
+
+```bash
+dotnet "$assembly" --treenode-filter "/*/*/$guard_class/*" \
+  --minimum-expected-tests "$expected" --report-trx --results-directory "$results"
+```
+
+Compare the exact case names and count in the TRX, not just the runner exit
+status. Require all selected cases to pass without skips, then recheck HEAD and
+the recorded input hashes. Retain the command, outcome, and report location.
+A canceled run without a complete report leaves the guard unverified. A
+focused pass does not certify the full Architecture owner or recreate a frozen
+baseline from different source inputs.
+
 ## Test execution versus measured coverage
 
 Browser interaction performance uses published Release packages, not bUnit wall

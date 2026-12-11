@@ -967,6 +967,10 @@ Limits remain 4 MiB aggregate source, depth 32, 4096 entries per container,
 65536 nodes, 65536 scalar characters and 1 MiB aggregate scalar characters.
 Roots cap at 1024, artifacts at 64 and repeated entries at 4096. Stricter importer/
 output budgets remain authoritative. Expansion charges work before materialization.
+Synchronous and cooperative JSON canonicalization use the same traversal.
+The cooperative adapter checks cancellation and yields after charging each
+1,024th node, before writing that node. The synchronous adapter writes
+directly without waiting on the cooperative task.
 
 YAML admits one bounded JSON-shaped document with lowercase booleans/null,
 exact numbers, quoted/literal/folded strings and comments. Empty plain scalars,

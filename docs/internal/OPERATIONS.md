@@ -171,6 +171,8 @@ diagnostic: `invalid_intents_yaml`, `invalid_intents_contract` or
 `invalid_intents_reference`. Diagnostics omit input text, values, paths and
 exception details. Verify changes with the AgentWorkflow build/test commands in
 [PROJECTS.md](../../PROJECTS.md), then validate the actual current registry.
+The executable command line is the supported entry point; the in-process
+entry point is internal and available to the AgentWorkflow test assembly only.
 
 ## Operational Runbooks
 

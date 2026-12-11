@@ -340,8 +340,9 @@ they preserve answer revision, consent and current preparation. Definitions
 without presentation metadata expose one neutral Configure experience.
 
 `DefinitionPresentationOperation.Adopt` copies an already admitted Core artifact
-into a disposable `DefinitionPreparedAdoption`, including only that artifact's
-draft completion locations. It retains no answers and performs no composition.
+into a `PresentationOutcome`, including only that artifact's draft completion
+locations, then gives ownership of that outcome to a disposable
+`DefinitionPreparedAdoption`. It retains no answers and performs no composition.
 The caller owns and disposes this staged operation even if a workspace never
 starts it. Execution transfers its outcome once into the existing workspace
 owner; pre-start cancellation/disposal clears staged bytes, while disposal after
@@ -426,9 +427,12 @@ offline package, device or assistive-technology qualification is complete.
 accepted payload containing field data, explicit omissions, input revision and
 stable row identities. Facades resolve the current payload rather than capturing
 retired values; compound public field reads take the form's existing gate.
-`DefinitionViewState` holds experience,
-editor visibility policy, disclosure, expansion, promotion and discovery bookkeeping. Neither collaborator
-has a lock, sends notifications or duplicates answers. `DefinitionFormModel`
+`DefinitionViewState` holds experience, editor visibility policy, disclosure,
+expansion, promotion and discovery bookkeeping. Root projection and nested
+editor queries share its section-expansion and authored-detail decisions. The
+form still checks applicability, edit authority and correction reachability
+before applying those decisions. Neither collaborator has a lock, sends
+notifications or duplicates answers. `DefinitionFormModel`
 retains the sole mutation gate and decides when the outermost mutation is
 settled. `DefinitionFormNotificationBatch` queues callbacks and detaches the
 batch under that gate; the form delivers it after releasing the gate. The form
@@ -473,6 +477,21 @@ visible optional fields/children, and `SetConfigureLayoutMode`
 restores `InitialEditorVisibility` when returning to `ConfigureLayoutMode.SectionBySection`.
 Required/correction paths keep their existing
 reachability rules. A visibility policy is not secret consent or target authority.
+
+Desktop cancels the initial window close event synchronously. Its async
+continuation closes only after the shell authorizes the request and only for the
+same mounted shell. An unexpected close fault is contained at that boundary:
+the window reports a value-safe retry status and does not take ownership of
+cleanup away from the active operation.
+
+Desktop profile click handlers run through a shared Task boundary. They consume
+credential inputs before awaiting profile work, and an unexpected fault can
+update the profile status only while the same shell remains attached. The
+profile owner still reports expected operation, storage and cancellation results.
+
+Desktop startup loads the bundled Store before attempting a command-line
+definition. An unexpected startup fault reports a value-safe status only to
+the current shell, leaving the window available for manual intake.
 
 Each form owns one metadata-only `DefinitionFormIndex` for its pinned definition:
 literal schema children, root positions, section membership and experience order,
@@ -962,9 +981,14 @@ matching (`SetDiscoverySelection`, `DiscoveryZeroMatchSummary`, `Invalid`,
 `MissingRequired`, `Modified`, `DeferredSecret`), and `GetAvailableCommands`
 exposes `WorkspaceCommandDescriptor` entries with current shortcut hints and
 enablement (superseding the removed `CompactPropertyRow` table projection).
+The form captures locale, privacy, navigation and undo/redo availability under
+its gate; `WorkspaceCommandCatalog` uses only those facts to project and filter
+the commands.
 
-`DefinitionFormUndoHistory` retains at most 32 workspace snapshots, records
-each outer workspace mutation once, and
+`DefinitionFormUndoHistory` owns the pending undo snapshot and retains at most
+32 history entries. The form decides which outer mutations may be recorded and
+completes them under its existing gate before delivering notifications. History
+saves a changed mutation once and retires a pending snapshot that is not recorded. It
 synchronously removes secret/protected entries and scrubs any surviving
 snapshots via `DefinitionSecretPolicy.RemoveSecrets` on `DisableSecretEntry()`,
 `ClearPrivateState()`, `ClearSensitiveContent()`, and `Dispose()` so undo/redo

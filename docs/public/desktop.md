@@ -49,6 +49,9 @@ Command-line arguments are optional:
 - **One argument:** Automatically loads the specified local definition file on launch.
 - **Two arguments:** Loads the local definition and sets the target output directory.
 
+If startup loading stops because of an internal error, the window stays open
+and you can open a definition manually.
+
 On **Open**, choose **Start fresh**, **Use an existing configuration**, or
 **Open a saved profile**. The first two choices focus definition selection;
 after the definition loads, **Use an existing configuration** opens the import
@@ -466,6 +469,9 @@ or a **Portable passphrase** choice. A failed lookup never creates a key or trie
 another recipient.
 Leaving the profile view or collapsing it clears any unsubmitted passphrase
 and confirmation. This does not change the stored revision or active answers.
+Submitting a save clears both inputs before the operation starts. If the
+profile control encounters an unexpected error, `profile-operation-failed`
+identifies that error without displaying the submitted credentials.
 
 For a fresh workspace, choose one of the four modes. Confirm a new portable
 passphrase exactly; it needs at least 15 Unicode characters. Creating a device
@@ -546,6 +552,7 @@ See the [secret-store decision](../internal/adr/ADR-secret-store-integration-and
 
 Closing the window while background reads or writes are active triggers cooperative cancellation:
 - **Automatic Settlement:** The window waits up to two seconds for active preparation, reads or writes to settle. It closes normally if that work finishes while the close request is active.
+- If the close request encounters an internal error before it can settle, the window stays open and shows a retry message. Any active operation still owns its cleanup.
 - **Stay Open:** If work remains after the deadline, choose **Stay open** to keep the window accessible while it settles. This does not undo cancellation or release the active operation.
 - **Force Close:** After the deadline, choose **Force close** to close without waiting for the unknown outcome. Forced closure cannot guarantee that no file was written, roll back installation or erase managed memory. Inspect destination files manually.
 

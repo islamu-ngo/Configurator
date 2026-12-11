@@ -948,3 +948,24 @@ barrier, and a longer fixed delay cannot prove the rail ever settled.
 - [x] Stays in journal as the diagnosis; the reproducibility recipe is in the release note.
 
 ---
+
+[2026-12-11 Europe/Brussels] — One-pass Core iterators avoid ambient thread reads
+
+**Context**: The validation session separated structural and omission traversal from async diagnostic delivery. Each scan has one consumer and is drained once.
+
+**Symptom / Observation**: Locked Release compiled cleanly, but the Core assembly guard reported `System.Environment.get_CurrentManagedThreadId` calls in both generated scan types. The same guard failed when selected by itself.
+
+**Root Cause**: The compiler-generated implementations for these `IEnumerable<T>` iterator blocks read the managed thread ID to decide whether to reuse the iterator as its enumerator. The reads are absent from authored source but present in the compiled Core assembly.
+
+**Resolution**: Return owned `IEnumerator<T>` instances and explicitly dispose them at each call site. The rebuilt locked Release project passed with zero warnings and errors, and the unchanged compiled guard passed 1/1 when selected with `--treenode-filter '/*/*/CoreArchitectureTests/ProductAssemblyKeepsApprovedDependenciesAndBoundedCryptoAuthority'`.
+
+**Why This Matters for Future Work**: For a one-pass Core traversal, reuse the repository's owned-enumerator pattern. Verify the compiled assembly guard as well as behavior; a source scan does not exercise this boundary.
+
+**References**:
+- `src/Configurator.Core/Definitions/DefinitionValidationSession.cs:122`
+- `tests/Configurator.Core.Tests/Architecture/CoreArchitectureTests.cs:38`
+
+**Promotion Consideration**:
+- [ ] Candidate for a Core-specific rule after review.
+
+---
