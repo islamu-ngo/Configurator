@@ -1,11 +1,3 @@
-#:property RestorePackagesWithLockFile=false
-#:property PublishAot=false
-#:property NuGetLockFilePath=$(BaseIntermediateOutputPath)browser-editor.packages.lock.json
-#:property JsonSerializerIsReflectionEnabledByDefault=true
-#:property AssemblyName=Configurator.BrowserEditorBuilder
-#:property RootNamespace=Configurator.Engineering
-#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
-
 using System.Formats.Tar;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -13,8 +5,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Configurator.BuildCapture;
-
-return await BrowserEditorBuilder.RunAsync(args);
 
 internal static class BrowserEditorBuilder
 {
@@ -45,7 +35,7 @@ internal static class BrowserEditorBuilder
                 await BuildAsync(Path.GetFullPath(root), operation == "--check");
                 return 0;
             }
-            Console.Error.WriteLine("Usage: BuildBrowserEditor.cs (--self-test|--review-closure directory [output]|--write root|--check root)");
+            Console.Error.WriteLine("Usage: BuildBrowser.cs editor (--self-test|--review-closure directory [output]|--write root|--check root)");
             return 64;
         }
         catch (EditorAssetException exception)
@@ -75,7 +65,7 @@ internal static class BrowserEditorBuilder
         {
             ["eng/configurator/editor/package-lock.json"] = """{"lockfileVersion":3,"packages":{}}"""u8.ToArray(),
             ["eng/configurator/editor/editor-entry.js"] = "// synthetic entry\n"u8.ToArray(),
-            ["eng/configurator/BuildBrowserEditor.cs"] = "// synthetic builder\n"u8.ToArray(),
+            ["eng/configurator/BrowserEditorAssets.cs"] = "// synthetic builder\n"u8.ToArray(),
             ["docs/internal/legal/dependencies/codemirror.md"] = "Synthetic fixture authority, not dependency approval.\n"u8.ToArray(),
             [bundlePath] = "// synthetic output\n"u8.ToArray(),
             [noticePath] = "Synthetic fixture notice, not third-party terms.\n"u8.ToArray()
@@ -203,7 +193,7 @@ internal static class BrowserEditorBuilder
             "eng/configurator/editor/package.json",
             "eng/configurator/editor/package-lock.json",
             "eng/configurator/editor/editor-entry.js",
-            "eng/configurator/BuildBrowserEditor.cs",
+            "eng/configurator/BrowserEditorAssets.cs",
             "docs/internal/legal/dependencies/codemirror.md"
         })
             inputs.Add(path, Hash(await ReadCapturedAsync(Path.Combine(root, path))));

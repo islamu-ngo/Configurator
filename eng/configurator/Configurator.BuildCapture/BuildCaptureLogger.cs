@@ -748,7 +748,7 @@ public sealed class BuildCaptureLogger : ILogger
         foreach (string property in Microsoft.Build.Evaluation.ProjectCollection.Unescape(properties)
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            int equals = property.IndexOf('=');
+            int equals = property.IndexOf('=', StringComparison.Ordinal);
             string name = equals < 0 ? property : property[..equals].Trim();
             if (ReadWasmPropsProfile.HostProperties.Contains(name, StringComparer.OrdinalIgnoreCase))
                 throw new LoggerException("CAPTURE_CHILD_CAPTURE_PROPERTIES_UNSUPPORTED");
@@ -876,7 +876,8 @@ public sealed class BuildCaptureLogger : ILogger
                 foreach (string path in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
                     if (File.Exists(path)) _session.Observe(path, "recipe");
             if (!SafeProperties.Contains(name)) continue;
-            CaptureSession.Require(!text.Contains('/') && !text.Contains('\\') && text.Length <= 4096, "CAPTURE_SETTING_UNSAFE");
+            CaptureSession.Require(!text.Contains('/', StringComparison.Ordinal)
+                && !text.Contains('\\', StringComparison.Ordinal) && text.Length <= 4096, "CAPTURE_SETTING_UNSAFE");
             JsonElement typed = bool.TryParse(text, out bool boolean) ? JsonSerializer.SerializeToElement(boolean)
                 : JsonSerializer.SerializeToElement(text);
             _session.Setting(project, name, typed);

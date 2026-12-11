@@ -1,7 +1,7 @@
 # Local Browser editor assets
 
 `editor-entry.js` owns the private editing adapter. It is product build input,
-not a runtime CDN loader. `../BuildBrowserEditor.cs` owns dependency review,
+not a runtime CDN loader. The `editor` operation of `../BuildBrowser.cs` owns dependency review,
 generation and offline freshness verification. Never edit its generated vendor
 outputs by hand.
 
@@ -23,7 +23,7 @@ generate its npm v3 lock using `npm install --package-lock-only --ignore-scripts
 dependency tree. Then run from the repository root:
 
 ```bash
-TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowserEditor.cs -- \
+TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowser.cs -- editor \
   --review-closure .tmp/browser-ux-simplification/editor-closure-proposal
 ```
 
@@ -34,7 +34,7 @@ license hash. `license-review.txt` retains those terms. Neither is an approval.
 An optional final output directory keeps review artifacts outside source inputs:
 
 ```bash
-TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowserEditor.cs -- \
+TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowser.cs -- editor \
   --review-closure eng/configurator/editor .tmp/browser-ux-simplification/editor-production-review
 ```
 
@@ -44,7 +44,7 @@ The native owner's offline self-test uses disposable synthetic assets, not a
 real dependency approval or installation:
 
 ```bash
-TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowserEditor.cs -- --self-test
+TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowser.cs -- editor --self-test
 ```
 
 It checks an intact fixture and rejects changed approval/input bindings, closure,
@@ -57,9 +57,9 @@ The production `package.json` must contain exact direct pins and a
 approval; do not populate it from an assumption.
 
 ```bash
-TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowserEditor.cs -- \
+TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowser.cs -- editor \
   --write "$PWD"
-TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowserEditor.cs -- \
+TMPDIR="$HOME/.cache/agent-tmp" dotnet run --file eng/configurator/BuildBrowser.cs -- editor \
   --check "$PWD"
 ```
 

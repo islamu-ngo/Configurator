@@ -57,14 +57,15 @@ internal static class Program
                     if (args[0] == "--schema-write") File.WriteAllText(path, text);
                     else CaptureSession.Require(File.ReadAllText(path) == text, "CAPTURE_SCHEMA_STALE");
                 }
-                Console.WriteLine("CAPTURE_SCHEMAS_VALID");
+                // CAPTURE_* tokens are machine output, not localized console messages.
+                Console.Out.WriteLine("CAPTURE_SCHEMAS_VALID");
                 return 0;
             }
             if (args is ["--verify", var session, .. var verificationOptions]
                 && (verificationOptions.Length == 0 || verificationOptions is ["--repository-names", _]))
             {
                 CaptureSession.Open(session).Verify(verificationOptions.Length == 0 ? null : verificationOptions[1]);
-                Console.WriteLine("CAPTURE_VALID");
+                Console.Out.WriteLine("CAPTURE_VALID");
                 return 0;
             }
             if (args is ["--capture", var rootPath, var project, var target, var destination, ..])
@@ -76,7 +77,7 @@ internal static class Program
             if (args is ["--verify-check", var capturedSession, var execution, var report])
             {
                 CaptureSession.Open(capturedSession).VerifyCheck(execution, report);
-                Console.WriteLine("CAPTURE_CHECK_VALID");
+                Console.Out.WriteLine("CAPTURE_CHECK_VALID");
                 return 0;
             }
             Console.Error.WriteLine("CAPTURE_ARGUMENTS_INVALID");
@@ -153,17 +154,17 @@ internal sealed class CaptureException(string code) : Exception
     internal string Code { get; } = code;
 }
 
-public sealed record FileIdentity(string Path, long Length, string Sha256, string Kind);
-public sealed record BuildSetting(string Project, string Name, JsonElement Value);
-public sealed record CapturedParameter(string Name, string Type, JsonElement Value, FileIdentity[] Inputs);
-public sealed record CapturedTransformation(string Parameter, string Path, FileIdentity? Before, FileIdentity After);
-public sealed record CapturedTarget(string Id, string Project, string Target, string Outcome, string? Reason);
-public sealed record CapturedInvocation(string Id, string Project, string Target, string Task,
+internal sealed record FileIdentity(string Path, long Length, string Sha256, string Kind);
+internal sealed record BuildSetting(string Project, string Name, JsonElement Value);
+internal sealed record CapturedParameter(string Name, string Type, JsonElement Value, FileIdentity[] Inputs);
+internal sealed record CapturedTransformation(string Parameter, string Path, FileIdentity? Before, FileIdentity After);
+internal sealed record CapturedTarget(string Id, string Project, string Target, string Outcome, string? Reason);
+internal sealed record CapturedInvocation(string Id, string Project, string Target, string Task,
     FileIdentity Assembly, FileIdentity Recipe, CapturedParameter[] Parameters, string Receipt,
     CapturedTransformation[] Transformations, bool Succeeded);
-public sealed record CapturedMove(string Invocation, FileIdentity Recipe, string SourcePath, string DestinationPath,
+internal sealed record CapturedMove(string Invocation, FileIdentity Recipe, string SourcePath, string DestinationPath,
     FileIdentity Source, FileIdentity Destination);
-public sealed record CapturedRetirement(string Id, string QueryGraph, string GeneratorInvocation, string Surface,
+internal sealed record CapturedRetirement(string Id, string QueryGraph, string GeneratorInvocation, string Surface,
     string OutputPath, FileIdentity Source, FileIdentity Recipe);
 internal sealed record GeneratorReceipt(string Id, string Invocation, FileIdentity Recipe, FileIdentity Executable, bool? Succeeded);
 internal sealed record ContractQueryReceipt(string QueryGraph, string GeneratorId, string GeneratorInvocation,
@@ -208,13 +209,13 @@ internal static class ReadWasmPropsProfile
     internal static XElement ToolsetOverrideProject(string tool) => new("Project",
         new XElement(OverrideProject(tool).Elements("UsingTask").Single()));
 }
-public sealed record BuildInputs(string SchemaVersion, string SdkVersion, string WorkloadVersion,
+internal sealed record BuildInputs(string SchemaVersion, string SdkVersion, string WorkloadVersion,
     string Project, string Target, FileIdentity[] Inputs, BuildSetting[] Settings, FileIdentity[] Outputs,
     FileIdentity[] ProductSourceProjection, string ProductSourceInputsDigest, string BuildRecipeDigest,
     CapturedInvocation[] Invocations, CapturedTarget[] Targets,
     [property: JsonRequired] string[] RepositoryNamespace,
     [property: JsonRequired] CapturedMove[] MovedInputs, [property: JsonRequired] CapturedRetirement[] RetiredInputs);
-public sealed record CheckExecution(string SchemaVersion, string SafeReportHash, string Profile, string Owner,
+internal sealed record CheckExecution(string SchemaVersion, string SafeReportHash, string Profile, string Owner,
     string Scope, string TestCaptureDigest, FileIdentity Executable, FileIdentity[] Dependencies,
     int CommandExitCode, long Passed, long Failed, long Skipped, string Outcome, string RunnerRid);
 internal sealed record SessionConfiguration(string Root, string Project, string Target, string Sdk,
@@ -317,7 +318,7 @@ public sealed class CaptureSession
             {
                 Require(options[i] == "--property", "CAPTURE_ARGUMENTS_INVALID");
                 string value = options[i + 1];
-                int equals = value.IndexOf('=');
+                int equals = value.IndexOf('=', StringComparison.Ordinal);
                 Require(equals > 0 && value[..equals] is "Configuration" or "RuntimeIdentifier" or "ConfiguratorRid"
                     or "ConfiguratorSurface" or "SelfContained" or "PublishSingleFile" or "PublishTrimmed"
                     or "RunAOTCompilation" or "UseAppHost" or "ConfiguratorCaptureCalibration", "CAPTURE_PROPERTY_UNSUPPORTED");
@@ -407,7 +408,7 @@ public sealed class CaptureSession
         byte[] bytes = Canonical(capture);
         File.WriteAllBytes(Path.Combine(destination, "capture.json"), bytes);
         File.WriteAllText(Path.Combine(destination, "capture.sha256"), Hash(bytes));
-        Console.WriteLine("CAPTURE_SEALED");
+        Console.Out.WriteLine("CAPTURE_SEALED");
         return 0;
     }
 
@@ -585,20 +586,20 @@ public sealed class CaptureSession
         {
             "ratchets" => ("eng/configurator/GenerateConfiguratorRatchets.cs", "Configurator.RatchetGenerator"),
             "store" => ("eng/configurator/BuildDefinitionStore.cs", "Configurator.DefinitionStoreBuilder"),
-            "editor" => ("eng/configurator/BuildBrowserEditor.cs", "Configurator.BrowserEditorBuilder"),
-            "profile-worker" => ("eng/configurator/BuildBrowserProfileWorker.cs", "Configurator.BrowserProfileWorkerBuilder"),
-            "browser-discovery" => ("eng/configurator/BuildBrowserDiscovery.cs", "Configurator.BrowserDiscoveryBuilder"),
+            "editor" or "profile-worker" or "browser-discovery" => ("eng/configurator/BuildBrowser.cs", "Configurator.BrowserBuilder"),
             "notices" => (".ci/scripts/write-dependency-notices.cs", "Configurator.DependencyNotices"),
             "evidence" => (".ci/scripts/prepare-test-evidence.cs", "Configurator.TestEvidence"),
             _ => throw new CaptureException("CAPTURE_GENERATOR_UNSUPPORTED")
         };
-        Require(operation != "editor" || arguments is ["--check", _], "CAPTURE_EDITOR_OPERATION_UNSUPPORTED");
-        Require(operation != "profile-worker" || arguments is ["--check", _], "CAPTURE_PROFILE_WORKER_OPERATION_UNSUPPORTED");
+        Require(operation != "editor" || arguments is ["editor", "--check", var editorRoot]
+            && Path.GetFullPath(editorRoot) == Work, "CAPTURE_EDITOR_OPERATION_UNSUPPORTED");
+        Require(operation != "profile-worker" || arguments is ["profile-worker", "--check", var profileRoot]
+            && Path.GetFullPath(profileRoot) == Work, "CAPTURE_PROFILE_WORKER_OPERATION_UNSUPPORTED");
         Require(operation != "ratchets" || arguments is ["--check"], "CAPTURE_RATCHET_OPERATION_UNSUPPORTED");
         if (operation == "browser-discovery")
         {
-            Require(arguments is [_, _] && Path.GetFullPath(arguments[0]) == Work
-                && Inside(Path.GetFullPath(arguments[1]), Work), "CAPTURE_DISCOVERY_ARGUMENTS_UNADMITTED");
+            Require(arguments is ["discovery", _, _] && Path.GetFullPath(arguments[1]) == Work
+                && Inside(Path.GetFullPath(arguments[2]), Work), "CAPTURE_DISCOVERY_ARGUMENTS_UNADMITTED");
             string manifestPath = Path.Combine(Work, BrowserDiscoveryManifest);
             Observe(manifestPath, "asset");
             using var manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
@@ -622,14 +623,13 @@ public sealed class CaptureSession
             new XElement("EnableDefaultCompileItems", "false"), new XElement("IsPackable", "false"));
         var items = new XElement("ItemGroup", new XElement("Compile", new XAttribute("Include", "Program.cs")));
         var body = new List<string>();
-        // These four owned recipes use only property/project file-program directives.
         // Materialize their native project explicitly so no hidden CLI build escapes logging.
         foreach (string line in File.ReadAllLines(original))
         {
             if (line.StartsWith("#:property ", StringComparison.Ordinal))
             {
                 string setting = line["#:property ".Length..];
-                int equals = setting.IndexOf('=');
+                int equals = setting.IndexOf('=', StringComparison.Ordinal);
                 Require(equals > 0, "CAPTURE_GENERATOR_DIRECTIVE_INVALID");
                 properties.Add(new XElement(setting[..equals], setting[(equals + 1)..]));
                 body.Add("");
@@ -642,6 +642,14 @@ public sealed class CaptureSession
                     items.Add(new XElement("Reference", new XAttribute("Include", "Configurator.BuildCapture"),
                         new XElement("HintPath", Tool), new XElement("Private", "true")));
                 else items.Add(new XElement("ProjectReference", new XAttribute("Include", reference)));
+                body.Add("");
+            }
+            else if (source == "eng/configurator/BuildBrowser.cs" &&
+                line is "#:include BrowserEditorAssets.cs" or "#:include BrowserProfileAssets.cs")
+            {
+                string included = Path.GetFullPath(line["#:include ".Length..], Path.GetDirectoryName(original)!);
+                Observe(included, "recipe");
+                items.Add(new XElement("Compile", new XAttribute("Include", included)));
                 body.Add("");
             }
             else
@@ -1399,7 +1407,7 @@ public sealed class CaptureSession
         foreach (string? name in names)
         {
             if (name is null || !name.StartsWith("repo/", StringComparison.Ordinal)
-                || name.Length > MaximumRepositoryNameLength || name.Contains('\\')
+                || name.Length > MaximumRepositoryNameLength || name.Contains('\\', StringComparison.Ordinal)
                 || !Relative(name["repo/".Length..]))
                 throw new CaptureException("CAPTURE_NAMESPACE_INVALID");
             _ = StrictUtf8.GetByteCount(name);
@@ -1415,13 +1423,15 @@ public sealed class CaptureSession
         string destination = Path.Combine(Frozen, "package");
         Directory.CreateDirectory(destination);
         var selected = new HashSet<string>(StringComparer.Ordinal);
+        // These are lowercase global-package directory names, not comparison keys.
+        TextInfo packagePathCase = CultureInfo.InvariantCulture.TextInfo;
         foreach (string path in Directory.EnumerateFiles(Path.Combine(Frozen, "repo"), "packages.lock.json", SearchOption.AllDirectories))
         {
             using var document = JsonDocument.Parse(File.ReadAllBytes(path));
             foreach (var framework in document.RootElement.GetProperty("dependencies").EnumerateObject())
                 foreach (var package in framework.Value.EnumerateObject())
                     if (package.Value.TryGetProperty("resolved", out var version))
-                        selected.Add(package.Name.ToLowerInvariant() + "/" + version.GetString()!.ToLowerInvariant());
+                        selected.Add(packagePathCase.ToLower(package.Name) + "/" + packagePathCase.ToLower(version.GetString()!));
         }
         // RID publish may consume runtime packages absent from framework-only locks.
         // Admit the locally available 10.0.10 packages selected by this development baseline.
@@ -1527,7 +1537,7 @@ public sealed class CaptureSession
     }
 
     private static bool LifecycleAlias(string path) => path is not null && path.Length <= MaximumRepositoryNameLength
-        && !path.Contains('\\') && Relative(path);
+        && !path.Contains('\\', StringComparison.Ordinal) && Relative(path);
 
     private void ValidateMove(CapturedMove move, CapturedInvocation[] invocations)
     {
@@ -1552,7 +1562,7 @@ public sealed class CaptureSession
             string directory = "generated/repo/artifacts/configurator/" + pair.Surface + "/";
             if (!move.SourcePath.StartsWith(directory, StringComparison.Ordinal)) continue;
             string tail = move.SourcePath[directory.Length..];
-            int separator = tail.IndexOf('/');
+            int separator = tail.IndexOf('/', StringComparison.Ordinal);
             Require(separator is > 0 and <= 128 && tail[..separator].All(character =>
                 char.IsAsciiLetterOrDigit(character) || character == '-'), "CAPTURE_MOVE_PAIRING_INVALID");
             string extension = tail[..separator].StartsWith("win-", StringComparison.Ordinal) ? ".exe" : "";
@@ -1773,6 +1783,7 @@ public sealed class CaptureSession
     {
         string? root = Environment.GetEnvironmentVariable("CONFIGURATOR_CAPTURE_SESSION");
         if (root is null) return;
+        ArgumentNullException.ThrowIfNull(start);
         Require(start.ArgumentList is ["msbuild", "eng/configurator/Configurator.Release.proj", "-nologo", "-verbosity:quiet",
             "-target:WriteConfiguratorReleaseContract", var surface, var output]
             && surface.StartsWith("-property:ConfiguratorSurface=", StringComparison.Ordinal)

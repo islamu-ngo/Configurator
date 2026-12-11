@@ -9,6 +9,7 @@
     <RestoreLockedMode Condition="Exists('packages.lock.json')">true</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Configurator.AgentWorkflow.Tests" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

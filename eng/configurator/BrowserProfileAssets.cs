@@ -1,11 +1,3 @@
-#:property RestorePackagesWithLockFile=false
-#:property PublishAot=false
-#:property NuGetLockFilePath=$(BaseIntermediateOutputPath)browser-profile-worker.packages.lock.json
-#:property JsonSerializerIsReflectionEnabledByDefault=true
-#:property AssemblyName=Configurator.BrowserProfileWorkerBuilder
-#:property RootNamespace=Configurator.Engineering
-#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
-
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
@@ -13,8 +5,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Configurator.BuildCapture;
-
-return await ProfileWorkerBuilder.RunAsync(args);
 
 internal static class ProfileWorkerBuilder
 {
@@ -28,7 +18,7 @@ internal static class ProfileWorkerBuilder
     private static readonly string[] Inputs =
     [
         PackageDirectory + "/package.json", PackageDirectory + "/package-lock.json",
-        PackageDirectory + "/profile-crypto-entry.js", "eng/configurator/BuildBrowserProfileWorker.cs", LegalRecord
+        PackageDirectory + "/profile-crypto-entry.js", "eng/configurator/BrowserProfileAssets.cs", LegalRecord
     ];
     private static readonly Dictionary<string, string> Tools = new(StringComparer.Ordinal)
     {
@@ -63,7 +53,7 @@ internal static class ProfileWorkerBuilder
                 await BuildAsync(Path.GetFullPath(root), operation == "--check");
                 return 0;
             }
-            Console.Error.WriteLine("Usage: BuildBrowserProfileWorker.cs --self-test | --review-closure directory output | (--write|--check) root");
+            Console.Error.WriteLine("Usage: BuildBrowser.cs profile-worker --self-test | --review-closure directory output | (--write|--check) root");
             return 64;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException

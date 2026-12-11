@@ -34,7 +34,7 @@ internal static class BuildCaptureHost
         var properties = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (string argument in arguments)
         {
-            int equals = argument.IndexOf('=');
+            int equals = argument.IndexOf('=', StringComparison.Ordinal);
             CaptureSession.Require(equals > 0, "CAPTURE_HOST_PROPERTY_INVALID");
             properties[argument[..equals]] = argument[(equals + 1)..];
         }
@@ -417,7 +417,8 @@ internal static class BuildCaptureHost
             string type = parameter.ParameterType;
             bool required = false, output = false;
             if (name.Length is 0 or > 256 || !name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_') ||
-                type.Length is 0 or > 4096 || !type.All(character => char.IsAsciiLetterOrDigit(character) || "._+[]`,= ".Contains(character)) ||
+                type.Length is 0 or > 4096 || !type.All(character =>
+                    char.IsAsciiLetterOrDigit(character) || "._+[]`,= ".Contains(character, StringComparison.Ordinal)) ||
                 parameter.Required.Length > 0 && !bool.TryParse(parameter.Required, out required) ||
                 parameter.Output.Length > 0 && !bool.TryParse(parameter.Output, out output))
                 return new { availability = "unavailable", parameters = empty };

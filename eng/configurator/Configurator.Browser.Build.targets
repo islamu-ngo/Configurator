@@ -9,10 +9,10 @@
     <PropertyGroup>
       <_ConfiguratorProfileWorkerPublishDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'profile-worker-publish'))</_ConfiguratorProfileWorkerPublishDirectory>
     </PropertyGroup>
-    <!-- Retire stale public files while retaining the SDK's compilation and AOT caches. -->
-    <RemoveDir Directories="$(_ConfiguratorProfileWorkerPublishDirectory)" />
+    <!-- Captured publication stays a separate SDK child graph with a fresh output directory. -->
+    <RemoveDir Condition="'$(ConfiguratorCaptureSession)' != ''" Directories="$(_ConfiguratorProfileWorkerPublishDirectory)" />
     <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
-      Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../Configurator.Browser.Worker/Configurator.Browser.Worker.csproj&quot; --configuration &quot;$(Configuration)&quot; --output &quot;$(_ConfiguratorProfileWorkerPublishDirectory)&quot; --tl:off -p:UseArtifactsOutput=true -p:ArtifactsPath=&quot;$(ConfiguratorProfileWorkerArtifactsPath)&quot; -p:RestoreLockedMode=true" />
+      Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowser.cs&quot; -- publish-worker &quot;$(MSBuildProjectDirectory)/../..&quot; &quot;$(Configuration)&quot; &quot;$(ConfiguratorProfileWorkerArtifactsPath)&quot; &quot;$(_ConfiguratorProfileWorkerPublishDirectory)&quot;" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(MSBuildProjectDirectory)/../Configurator.Browser.Worker/Configurator.Browser.Worker.csproj" Target="Publish"
       Properties="Configuration=$(Configuration);PublishDir=$(_ConfiguratorProfileWorkerPublishDirectory);RestoreLockedMode=true" />
@@ -34,10 +34,10 @@
     </PropertyGroup>
     <RemoveDir Condition="'$(ConfiguratorCaptureSession)' != ''" Directories="$(_BrowserDiscoveryDirectory)" />
     <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
-          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowserDiscovery.cs&quot; -- &quot;$(MSBuildProjectDirectory)/../..&quot; &quot;$(_BrowserDiscoveryDirectory)&quot;" />
+          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowser.cs&quot; -- discovery &quot;$(MSBuildProjectDirectory)/../..&quot; &quot;$(_BrowserDiscoveryDirectory)&quot;" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(MSBuildProjectFullPath)" Operation="browser-discovery"
-      Arguments="$(MSBuildProjectDirectory)/../..;$(_BrowserDiscoveryDirectory)" />
+      Arguments="discovery;$(MSBuildProjectDirectory)/../..;$(_BrowserDiscoveryDirectory)" />
     <ReadLinesFromFile File="$(_BrowserDiscoveryDirectory).discovery-files">
       <Output TaskParameter="Lines" ItemName="_BrowserDiscoveryRelativePath" />
     </ReadLinesFromFile>
@@ -50,14 +50,14 @@
 
   <Target Name="VerifyBrowserEditorAssets" BeforeTargets="PrepareForPublish">
     <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
-          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowserEditor.cs&quot; -- --check &quot;$(MSBuildProjectDirectory)/../..&quot;" />
+          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowser.cs&quot; -- editor --check &quot;$(MSBuildProjectDirectory)/../..&quot;" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
-      Project="$(MSBuildProjectFullPath)" Operation="editor" Arguments="--check;$(MSBuildProjectDirectory)/../.." />
+      Project="$(MSBuildProjectFullPath)" Operation="editor" Arguments="editor;--check;$(MSBuildProjectDirectory)/../.." />
   </Target>
   <Target Name="VerifyBrowserProfileAssets" BeforeTargets="PrepareForPublish">
     <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(MSBuildProjectDirectory)/../.."
-          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowserProfileWorker.cs&quot; -- --check &quot;$(MSBuildProjectDirectory)/../..&quot;" />
+          Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/../../eng/configurator/BuildBrowser.cs&quot; -- profile-worker --check &quot;$(MSBuildProjectDirectory)/../..&quot;" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
-      Project="$(MSBuildProjectFullPath)" Operation="profile-worker" Arguments="--check;$(MSBuildProjectDirectory)/../.." />
+      Project="$(MSBuildProjectFullPath)" Operation="profile-worker" Arguments="profile-worker;--check;$(MSBuildProjectDirectory)/../.." />
   </Target>
 </Project>

@@ -8,7 +8,7 @@ using YamlDotNet.RepresentationModel;
 
 namespace Configurator.AgentWorkflow;
 
-public static class Program
+internal static class Program
 {
     private const int Invalid = 2;
     private const int Usage = 64;
@@ -163,8 +163,8 @@ public static class Program
             : [];
 
     private static bool SafeRelativePath(string path) =>
-        !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Contains('\\') &&
-        !path.Contains(':') && !path.Any(char.IsControl) &&
+        !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) &&
+        path.IndexOfAny(['\\', ':']) < 0 && !path.Any(char.IsControl) &&
         path.Split('/').All(segment => segment.Length > 0 && segment is not "." and not "..");
 
     private static int ValidateCommit(string[] command)
@@ -187,8 +187,8 @@ public static class Program
     private static bool IsLiteralFilePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path is "." or ".." || path[0] == ':' ||
-            Path.IsPathRooted(path) || path.Contains('\\') || path.EndsWith('/') ||
-            path.IndexOfAny(['*', '?', '[', ']', '\0']) >= 0 || path.Any(char.IsControl) || Directory.Exists(path))
+            Path.IsPathRooted(path) || path.EndsWith('/') ||
+            path.IndexOfAny(['\\', '*', '?', '[', ']', '\0']) >= 0 || path.Any(char.IsControl) || Directory.Exists(path))
         {
             return false;
         }

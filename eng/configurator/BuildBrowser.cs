@@ -1,12 +1,25 @@
 #:property PublishAot=false
+#:property RestorePackagesWithLockFile=false
+#:property NuGetLockFilePath=$(BaseIntermediateOutputPath)browser-builder.packages.lock.json
+#:property JsonSerializerIsReflectionEnabledByDefault=true
+#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
+#:include BrowserEditorAssets.cs
+#:include BrowserProfileAssets.cs
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-if (args is not [string root, string output])
-    throw new ArgumentException("Expected repository root and discovery staging directory.");
+if (args is ["editor", .. string[] editorArguments])
+    return await BrowserEditorBuilder.RunAsync(editorArguments);
+if (args is ["profile-worker", .. string[] profileArguments])
+    return await ProfileWorkerBuilder.RunAsync(profileArguments);
+if (args is ["publish-worker", string workerRoot, string configuration, string artifacts, string stage])
+    return await PublishWorkerAsync(workerRoot, configuration, artifacts, stage);
+if (args is not ["discovery", string root, string output])
+    throw new ArgumentException("Expected editor, profile-worker, discovery, or publish-worker operation.");
 
 const string discovery = ".well-known/agent-skills/";
 const string schema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
@@ -91,6 +104,90 @@ files.Add("llms.txt", Encoding.UTF8.GetBytes("# Configurator\n\n"
 foreach ((string relative, byte[] bytes) in files)
     WriteOutput(relative, bytes);
 WriteOutput(".discovery-files", Encoding.UTF8.GetBytes(string.Join('\n', files.Keys.Order(StringComparer.Ordinal)) + "\n"));
+return 0;
+
+static async Task<int> PublishWorkerAsync(string root, string configuration, string artifacts, string stage)
+{
+    var publication = new DirectoryInfo(Path.GetFullPath(stage));
+    RequireUnlinked(publication);
+    DirectoryInfo parent = publication.Parent ?? throw new ArgumentException("Expected a worker staging directory.");
+    RequireUnlinked(parent);
+    parent.Create();
+    DirectoryInfo scratch = parent.CreateSubdirectory($".worker-publish-{Guid.NewGuid():N}");
+    try
+    {
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetFullPath(root), UseShellExecute = false };
+        foreach (string argument in new[]
+        {
+            "publish", "src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj",
+            "--configuration", configuration, "--output", scratch.FullName, "--tl:off",
+            "-p:UseArtifactsOutput=true", $"-p:ArtifactsPath={Path.GetFullPath(artifacts)}", "-p:RestoreLockedMode=true"
+        })
+            start.ArgumentList.Add(argument);
+        using Process child = Process.Start(start) ?? throw new InvalidOperationException("Worker publication did not start.");
+        await child.WaitForExitAsync().ConfigureAwait(false);
+        if (child.ExitCode != 0) return child.ExitCode;
+
+        var source = new DirectoryInfo(Path.Combine(scratch.FullName, "wwwroot"));
+        if (!File.Exists(Path.Combine(source.FullName, "profile-worker.js")) ||
+            !File.Exists(Path.Combine(source.FullName, "_framework", "dotnet.js")))
+            throw new InvalidDataException("The independent profile worker publication is incomplete.");
+        ReconcileWorkerDirectory(source, new DirectoryInfo(Path.Combine(publication.FullName, "wwwroot")), scratch);
+        return 0;
+    }
+    finally
+    {
+        scratch.Delete(recursive: true);
+    }
+}
+
+static void ReconcileWorkerDirectory(DirectoryInfo source, DirectoryInfo destination, DirectoryInfo scratch)
+{
+    RequireUnlinked(source);
+    RequireUnlinked(destination);
+    StringComparer names = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    var published = source.EnumerateFileSystemInfos().ToDictionary(entry => entry.Name, names);
+    foreach (FileSystemInfo entry in published.Values)
+        RequireUnlinked(entry);
+    destination.Create();
+    foreach (FileSystemInfo existing in destination.GetFileSystemInfos())
+    {
+        RequireUnlinked(existing);
+        if (!published.TryGetValue(existing.Name, out FileSystemInfo? replacement) ||
+            (existing is DirectoryInfo) != (replacement is DirectoryInfo))
+        {
+            if (existing is DirectoryInfo directory) directory.Delete(recursive: true);
+            else existing.Delete();
+        }
+    }
+
+    foreach (FileSystemInfo entry in published.Values)
+    {
+        string target = Path.Combine(destination.FullName, entry.Name);
+        if (entry is DirectoryInfo directory)
+        {
+            ReconcileWorkerDirectory(directory, new DirectoryInfo(target), scratch);
+            continue;
+        }
+        var file = (FileInfo)entry;
+        var previous = new FileInfo(target);
+        if (previous.Exists && previous.Length == file.Length && SameBytes(file, previous))
+            continue;
+        // Stage a replacement before moving it over the old entry, never writing through it.
+        string pending = Path.Combine(scratch.FullName, ".replacement");
+        using (FileStream input = file.OpenRead())
+        using (FileStream output = File.Open(pending, FileMode.CreateNew, FileAccess.Write))
+            input.CopyTo(output);
+        File.Move(pending, target, overwrite: true);
+    }
+}
+
+static bool SameBytes(FileInfo source, FileInfo destination)
+{
+    using FileStream first = source.OpenRead();
+    using FileStream second = destination.OpenRead();
+    return SHA256.HashData(first).AsSpan().SequenceEqual(SHA256.HashData(second));
+}
 
 void WriteOutput(string relative, byte[] bytes)
 {
@@ -118,7 +215,7 @@ void WriteOutput(string relative, byte[] bytes)
 static void RequireUnlinked(FileSystemInfo item)
 {
     if (item.LinkTarget is not null || item.Exists && (item.Attributes & FileAttributes.ReparsePoint) != 0)
-        throw new InvalidDataException("Discovery outputs cannot be links.");
+        throw new InvalidDataException("Browser staging entries cannot be links.");
 }
 
 byte[] ReadMarkdown(string path)

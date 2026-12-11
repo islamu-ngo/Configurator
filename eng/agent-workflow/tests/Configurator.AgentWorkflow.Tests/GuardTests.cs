@@ -3,23 +3,24 @@ using System.Text;
 namespace Configurator.AgentWorkflow.Tests;
 
 [NotInParallel("AgentWorkflowConsole")]
-public sealed class GuardTests
+internal sealed class GuardTests
 {
     [Test]
     public async Task IntentsYamlMustBeOneValidDocument()
     {
         using var fixture = new IntentFixture();
         string path = fixture.Path;
-        File.WriteAllText(path, IntentFixture.ValidYaml, new UTF8Encoding(false));
+        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml, new UTF8Encoding(false)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(0);
 
-        File.WriteAllText(path, "intents:\n  - id: [\n", new UTF8Encoding(false));
+        await File.WriteAllTextAsync(path, "intents:\n  - id: [\n", new UTF8Encoding(false)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
 
-        File.WriteAllText(path, IntentFixture.ValidYaml, Encoding.Unicode);
+        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml, Encoding.Unicode).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
 
-        File.WriteAllText(path, IntentFixture.ValidYaml + "---\n" + IntentFixture.ValidYaml);
+        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml + "---\n" + IntentFixture.ValidYaml)
+            .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
         await Assert.That(Invoke(["validate-intents", string.Empty])).IsEqualTo(2);
     }
@@ -33,7 +34,7 @@ public sealed class GuardTests
     public async Task InvalidIntentStructureRejectsWithSafeDiagnostic(string yaml)
     {
         using var fixture = new IntentFixture();
-        File.WriteAllText(fixture.Path, yaml);
+        await File.WriteAllTextAsync(fixture.Path, yaml).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
     }
 
@@ -55,7 +56,8 @@ public sealed class GuardTests
     public async Task InvalidIntentSemanticsRejectAtCommandBoundary(string before, string after)
     {
         using var fixture = new IntentFixture();
-        File.WriteAllText(fixture.Path, IntentFixture.ValidYaml.Replace(before, after, StringComparison.Ordinal));
+        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml.Replace(before, after, StringComparison.Ordinal))
+            .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
     }
 
@@ -63,8 +65,9 @@ public sealed class GuardTests
     public async Task DuplicateIntentIdentityRejects()
     {
         using var fixture = new IntentFixture();
-        File.WriteAllText(fixture.Path, IntentFixture.ValidYaml +
-            IntentFixture.ValidYaml[IntentFixture.ValidYaml.IndexOf("  - id:", StringComparison.Ordinal)..]);
+        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml +
+            IntentFixture.ValidYaml[IntentFixture.ValidYaml.IndexOf("  - id:", StringComparison.Ordinal)..])
+            .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
     }
 
@@ -72,7 +75,7 @@ public sealed class GuardTests
     public async Task ValidIntentAllowsFutureEditGlobs()
     {
         using var fixture = new IntentFixture();
-        File.WriteAllText(fixture.Path, IntentFixture.ValidYaml);
+        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(0);
     }
 
@@ -80,7 +83,9 @@ public sealed class GuardTests
     public async Task RejectedReferenceProducesOnlyFixedCode()
     {
         using var fixture = new IntentFixture();
-        File.WriteAllText(fixture.Path, IntentFixture.ValidYaml.Replace("AGENTS.md", "docs/private-sentinel.md", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(fixture.Path,
+            IntentFixture.ValidYaml.Replace("AGENTS.md", "docs/private-sentinel.md", StringComparison.Ordinal))
+            .ConfigureAwait(continueOnCapturedContext: false);
         TextWriter originalOutput = Console.Out;
         TextWriter originalError = Console.Error;
         using var output = new StringWriter();

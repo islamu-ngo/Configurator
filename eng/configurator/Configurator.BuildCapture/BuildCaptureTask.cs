@@ -107,6 +107,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
     public bool Initialize(string taskName, IDictionary<string, string> factoryIdentityParameters,
         IDictionary<string, TaskPropertyInfo> parameterGroup, string taskBody, IBuildEngine taskFactoryLoggingHost)
     {
+        ArgumentNullException.ThrowIfNull(factoryIdentityParameters);
         ValidateIdentity(factoryIdentityParameters);
         return Initialize(taskName, parameterGroup, taskBody, taskFactoryLoggingHost);
     }
@@ -115,6 +116,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
         new CapturedBuildTask((ITask)Activator.CreateInstance(_implementation)!, _session, _project, _directory, _parameters);
     public ITask CreateTask(IBuildEngine taskFactoryLoggingHost, IDictionary<string, string> taskIdentityParameters)
     {
+        ArgumentNullException.ThrowIfNull(taskIdentityParameters);
         ValidateIdentity(taskIdentityParameters);
         return CreateTask(taskFactoryLoggingHost);
     }
@@ -133,7 +135,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
     }
 }
 
-public sealed class CapturedBuildTask(ITask implementation, string sessionPath, string project, string directory, TaskPropertyInfo[] parameters)
+internal sealed class CapturedBuildTask(ITask implementation, string sessionPath, string project, string directory, TaskPropertyInfo[] parameters)
     : IGeneratedTask, ICancelableTask, IDisposable
 {
     private readonly HashSet<string> _boundParameters = new(StringComparer.OrdinalIgnoreCase);
@@ -141,11 +143,15 @@ public sealed class CapturedBuildTask(ITask implementation, string sessionPath, 
     public ITaskHost HostObject { get => implementation.HostObject; set => implementation.HostObject = value; }
     public void SetPropertyValue(TaskPropertyInfo property, object value)
     {
+        ArgumentNullException.ThrowIfNull(property);
         _boundParameters.Add(property.Name);
         implementation.GetType().GetProperty(property.Name)!.SetValue(implementation, value);
     }
-    public object GetPropertyValue(TaskPropertyInfo property) =>
-        implementation.GetType().GetProperty(property.Name)!.GetValue(implementation)!;
+    public object GetPropertyValue(TaskPropertyInfo property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return implementation.GetType().GetProperty(property.Name)!.GetValue(implementation)!;
+    }
 
     public bool Execute()
     {

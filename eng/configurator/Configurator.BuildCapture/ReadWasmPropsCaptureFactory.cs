@@ -16,8 +16,8 @@ public sealed class ReadWasmPropsCaptureFactory : ITaskFactory
     public bool Initialize(string taskName, IDictionary<string, TaskPropertyInfo> parameterGroup,
         string taskBody, IBuildEngine taskFactoryLoggingHost)
     {
-        bool valid = taskName == ReadWasmPropsProfile.Name && parameterGroup.Count == 0
-            && taskBody.Trim() == ReadWasmPropsProfile.Body;
+        bool valid = taskName == ReadWasmPropsProfile.Name && parameterGroup is { Count: 0 }
+            && taskBody is not null && taskBody.Trim() == ReadWasmPropsProfile.Body;
         _initializationHost = valid ? taskFactoryLoggingHost : null;
         return valid;
     }
@@ -28,14 +28,18 @@ public sealed class ReadWasmPropsCaptureFactory : ITaskFactory
 
     public ITask CreateTask(IBuildEngine taskFactoryLoggingHost) => new ReadWasmPropsCaptureTask(
         _initializationHost ?? throw new InvalidOperationException("CAPTURE_JSON_INITIALIZATION_FAILED"), taskFactoryLoggingHost);
-    public void CleanupTask(ITask task) => ((ReadWasmPropsCaptureTask)task).Dispose();
+    public void CleanupTask(ITask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ((ReadWasmPropsCaptureTask)task).Dispose();
+    }
 }
 
 /// <summary>
 /// Retains native parameters without touching the SDK reader. The synchronous
 /// native-context acknowledgement is required before loading any delegated code.
 /// </summary>
-public sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
+internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
 {
     private readonly object _gate = new();
     private readonly IBuildEngine _initializationHost;
