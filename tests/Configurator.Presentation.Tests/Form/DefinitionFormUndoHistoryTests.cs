@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionFormUndoHistoryTests
+internal sealed class DefinitionFormUndoHistoryTests
 {
     [Test]
     public async Task UndoRedoRestoresValuesOmissionsAndListRowIdentityWithBoundedCapacity()
@@ -95,7 +95,7 @@ public sealed class DefinitionFormUndoHistoryTests
         await Assert.That(form.Undo()).IsTrue();
         await Assert.That(form.CanRedo).IsTrue();
 
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
 
         await Assert.That(form.ReadValue(["apiKey"])).IsNull();
         // Neither Redo nor Undo may ever resurrect "super-secret-value-abcdef1234567890".
@@ -123,7 +123,7 @@ public sealed class DefinitionFormUndoHistoryTests
         while (form.Undo())
             await Assert.That(form.ReadValue(["apiKey"])).IsNull();
 
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         form.EditValue(["apiKey"], "another-secret-token-0987654321");
         form.Dispose();
 

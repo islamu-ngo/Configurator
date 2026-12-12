@@ -5,13 +5,13 @@ using System.Text.Json;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class RecursiveConformanceTests
+internal sealed class RecursiveConformanceTests
 {
     [Test]
     public async Task PublicRootDocumentsAdoptOnceWithLiteralValuesAndOmissions()
     {
         using Stream casesStream = Resource("Conformance.Cases");
-        using JsonDocument cases = JsonDocument.Parse(casesStream);
+        using JsonDocument cases = await JsonDocument.ParseAsync(casesStream).ConfigureAwait(continueOnCapturedContext: true);
         foreach (JsonElement item in cases.RootElement.GetProperty("cases").EnumerateArray())
         {
             JsonElement values = item.GetProperty("values");
@@ -28,7 +28,7 @@ public sealed class RecursiveConformanceTests
                 _ => throw new InvalidDataException("Unknown conformance definition.")
             });
             using var bytes = new MemoryStream();
-            definitionStream.CopyTo(bytes);
+            await definitionStream.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
             using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
             using var session = form.OpenDocument();
             byte[] envelope = Encoding.UTF8.GetBytes(
@@ -54,7 +54,7 @@ public sealed class RecursiveConformanceTests
             AnswerSnapshot snapshot = form.Snapshot();
             foreach (JsonProperty property in values.EnumerateObject())
             {
-                await Assert.That(JsonElement.DeepEquals(snapshot.Values[property.Name], property.Value))
+                await Assert.That(JsonElement.DeepEquals(element1: snapshot.Values[property.Name], element2: property.Value))
                     .IsTrue().Because(identity);
                 await Assert.That(form.AnswerOrigin([property.Name]))
                     .IsEqualTo(DefinitionAnswerOrigin.Explicit).Because(identity);

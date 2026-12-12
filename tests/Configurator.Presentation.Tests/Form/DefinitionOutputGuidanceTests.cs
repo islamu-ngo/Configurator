@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionOutputGuidanceTests
+internal sealed class DefinitionOutputGuidanceTests
 {
     [Test]
     public async Task GuidanceRequiresAcknowledgementAndUsesLiveConditionsWithoutNavigation()
@@ -22,7 +22,7 @@ public sealed class DefinitionOutputGuidanceTests
         form.SelectLocale("en");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(1);
-        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: false));
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
         var updated = form.CaptureOutputExportContext(form.InputRevision, ["settings"]);
         form.RecordOutputExport(updated, ["settings"], DefinitionOutputDeliveryKind.ClipboardCopied);

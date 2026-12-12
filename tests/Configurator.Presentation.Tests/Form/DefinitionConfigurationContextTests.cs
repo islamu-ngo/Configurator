@@ -8,7 +8,7 @@ using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionConfigurationContextTests
+internal sealed class DefinitionConfigurationContextTests
 {
     [Test]
     public async Task CompatiblePairCommitsOneRevisionAndInvalidPairLeavesAnswersUntouched()
@@ -16,13 +16,13 @@ public sealed class DefinitionConfigurationContextTests
         using var form = new DefinitionFormModel(Definition().Preparation);
         int changes = 0;
         form.InputChanged += (_, _) => changes++;
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(1);
         await Assert.That(changes).IsEqualTo(1);
         await Assert.That(form.Snapshot().Values["recipe"].GetString()).IsEqualTo("split");
         await Assert.That(form.Snapshot().Values["scope"].GetString()).IsEqualTo("dashboard");
-        await Assert.That(form.SelectConfigurationContext("combined", "dashboard")).IsFalse();
-        await Assert.That(form.SelectConfigurationContext("unknown", "all")).IsFalse();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "combined", scopeId: "dashboard")).IsFalse();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "unknown", scopeId: "all")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(1);
         await Assert.That(changes).IsEqualTo(1);
         await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("dashboard");
@@ -37,7 +37,7 @@ public sealed class DefinitionConfigurationContextTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         await Assert.That(form.HasWorkspaceChanges).IsFalse();
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.Projection.HasChanges).IsTrue();
         await Assert.That(form.Undo()).IsTrue();
         await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("all");
@@ -52,11 +52,11 @@ public sealed class DefinitionConfigurationContextTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.Validate().IsReady).IsTrue();
         await Assert.That(form.Projection.Progress.Missing).IsEqualTo(0);
         await Assert.That(form.Projection.RelevantEntries.Any(entry => entry.FieldId == "workerSecret")).IsFalse();
-        await Assert.That(form.SelectConfigurationContext("combined", "all")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "combined", scopeId: "all")).IsTrue();
         await Assert.That(form.Validate().IsReady).IsFalse();
     }
 
@@ -66,9 +66,9 @@ public sealed class DefinitionConfigurationContextTests
         using var form = new DefinitionFormModel(Definition().Preparation);
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("combined", _ => pending.Task);
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         pending.SetResult("""{"worker":"synthetic-worker-administrator","dashboard":"synthetic-dashboard-session"}"""u8.ToArray());
-        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5))).Succeeded).IsFalse();
+        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("workerSecret")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(1);
     }
@@ -79,7 +79,7 @@ public sealed class DefinitionConfigurationContextTests
         using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["workerNote"], JsonSerializer.SerializeToElement("retained-worker-note"));
         form.SetValue(["dashboardNote"], JsonSerializer.SerializeToElement("replace-dashboard-note"));
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         using DefinitionDocumentSession document = form.OpenDocument();
         byte[] source = document.ReadSource();
         await Assert.That(Encoding.UTF8.GetString(source)).DoesNotContain("retained-worker-note");
@@ -98,7 +98,7 @@ public sealed class DefinitionConfigurationContextTests
     {
         using var form = new DefinitionFormModel(DefinitionWithSharedNotes().Preparation);
         form.SetValue(["shared"], JsonSerializer.SerializeToElement(new { workerNote = "retained-worker-note", dashboardNote = "dashboard-note" }));
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         using DefinitionDocumentSession document = form.OpenDocument();
         byte[] source = document.ReadSource();
         await Assert.That(Encoding.UTF8.GetString(source)).DoesNotContain("retained-worker-note");
@@ -119,9 +119,9 @@ public sealed class DefinitionConfigurationContextTests
         form.SetValue(["shared"], JsonSerializer.SerializeToElement(new { workerNote = 7, dashboardNote = "dashboard-note" }));
         form.EditValue(["shared", "workerNote"], "invalid-number");
         await Assert.That(form.HasInputErrors).IsTrue();
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.HasInputErrors).IsFalse();
-        await Assert.That(form.SelectConfigurationContext("combined", "all")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "combined", scopeId: "all")).IsTrue();
         await Assert.That(form.HasInputErrors).IsTrue();
         await Assert.That(form.ReadDraftText(["shared", "workerNote"])).IsEqualTo("invalid-number");
     }
@@ -134,9 +134,9 @@ public sealed class DefinitionConfigurationContextTests
         byte[] source = document.ReadSource();
         var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionDocumentParseResult> parse = document.ParseAsync(_ => pending.Task);
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         pending.SetResult(source);
-        using DefinitionDocumentParseResult result = await parse.WaitAsync(TimeSpan.FromSeconds(5));
+        using DefinitionDocumentParseResult result = await parse.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("dashboard");
         await Assert.That(form.InputRevision).IsEqualTo(1);
@@ -148,7 +148,7 @@ public sealed class DefinitionConfigurationContextTests
         using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.Validate().IsReady).IsTrue();
         await Assert.That(form.Snapshot().Values.ContainsKey("workerSecret")).IsTrue();
         using DefinitionArtifact? complete = DefinitionArtifactComposer.Compose(form.Definition, "dashboard", form.Snapshot()).Artifact;
@@ -158,7 +158,7 @@ public sealed class DefinitionConfigurationContextTests
         await Assert.That(Encoding.UTF8.GetString(draft.Artifact!.Bytes.Span)).DoesNotContain("synthetic-worker-administrator");
         await Assert.That(DefinitionArtifactComposer.Compose(form.Definition, "combined", form.Snapshot()).Succeeded).IsFalse();
         await Assert.That(form.EligibleArtifacts.Select(item => item.Id).SequenceEqual(["dashboard"])).IsTrue();
-        await Assert.That(form.SelectConfigurationContext("combined", "all")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "combined", scopeId: "all")).IsTrue();
         await Assert.That(form.Validate().IsReady).IsTrue();
     }
 
@@ -168,7 +168,7 @@ public sealed class DefinitionConfigurationContextTests
         Definition definition = Definition();
         using var first = new DefinitionFormModel(definition.Preparation);
         using var second = new DefinitionFormModel(definition.Preparation);
-        await Assert.That(first.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(first.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(second.ConfigurationContext!.RecipeId).IsEqualTo("combined");
         long revision = first.InputRevision;
         first.SetDisclosureOverride(FieldDisclosure.Advanced);
@@ -184,8 +184,8 @@ public sealed class DefinitionConfigurationContextTests
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.ContainsKey("workerSecret")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("dashboardSecret")).IsFalse();
     }
@@ -197,7 +197,7 @@ public sealed class DefinitionConfigurationContextTests
         form.SetValue(["workerSecret"], JsonSerializer.SerializeToElement("synthetic-worker-administrator"));
         form.SetValue(["dashboardSecret"], JsonSerializer.SerializeToElement("synthetic-dashboard-session"));
         var operation = new DefinitionPresentationOperation(form.Definition, "combined", form.Snapshot());
-        using PresentationOutcome prepared = await operation.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome prepared = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Encoding.UTF8.GetString(prepared.Output.Span)).Contains("synthetic-worker-administrator");
         var pending = new TaskCompletionSource<PresentationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var discarded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -207,10 +207,10 @@ public sealed class DefinitionConfigurationContextTests
         workspace.CompletionDiscarded += (_, _) => discarded.TrySetResult();
         form.InputChanged += (_, _) => workspace.Deactivate();
         Task execution = workspace.ExecuteAsync(Guid.NewGuid());
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         pending.SetResult(prepared);
-        await execution.WaitAsync(TimeSpan.FromSeconds(5));
-        await discarded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await discarded.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.Output.IsEmpty).IsTrue();
         await Assert.That(workspace.Result).IsNull();
         await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("dashboard");

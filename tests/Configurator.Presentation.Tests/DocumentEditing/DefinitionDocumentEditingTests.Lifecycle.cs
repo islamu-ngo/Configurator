@@ -3,7 +3,7 @@ namespace Configurator.Presentation.Tests;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionDocumentEditingTests
+internal sealed partial class DefinitionDocumentEditingTests
 {
     [Test]
     [Arguments(DefinitionSessionPrivacy.BrowserNoSecrets, false)]
@@ -18,7 +18,7 @@ public sealed partial class DefinitionDocumentEditingTests
         {
             read = true;
             return Task.FromResult(Envelope("""{"text":"ok"}"""));
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(read).IsEqualTo(allowed);
         await Assert.That(parsed.Succeeded).IsEqualTo(allowed);
         await Assert.That(session.Coverage.Count > 0).IsTrue();
@@ -45,20 +45,20 @@ public sealed partial class DefinitionDocumentEditingTests
             entered.SetResult();
             return release.Task;
         }, cancellationToken: cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         switch (action)
         {
             case "edit": form.SetValue(["text"], JsonSerializer.SerializeToElement("newer")); break;
-            case "revoke": form.SetSecretEntryEnabled(false); break;
+            case "revoke": form.SetSecretEntryEnabled(enabled: false); break;
             case "replace": form.OpenDocument().Dispose(); break;
             case "dispose": form.Dispose(); break;
             case "text": session.InvalidateText(); break;
             case "session": session.Dispose(); break;
-            default: cancellation.Cancel(); break;
+            default: await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true); break;
         }
         byte[] bytes = Envelope("""{"text":"late"}""");
         release.SetResult(bytes);
-        using var parsed = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        using var parsed = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(parsed.Succeeded).IsFalse();
         await Assert.That(bytes.All(value => value == 0)).IsTrue();
         if (action == "edit") await Assert.That(form.Snapshot().Values["text"].GetString()).IsEqualTo("newer");
@@ -83,23 +83,23 @@ public sealed partial class DefinitionDocumentEditingTests
         Task<DefinitionDocumentApplyResult> pending = Task.Run(async () =>
         {
             entered.SetResult();
-            await release.Task;
+            await release.Task.ConfigureAwait(continueOnCapturedContext: true);
             return session.Apply(result.Candidate!, cancellation.Token);
         });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         switch (action)
         {
             case "text": session.InvalidateText(); break;
             case "edit": form.SetValue(["text"], JsonSerializer.SerializeToElement("newer")); break;
-            case "revoke": form.SetSecretEntryEnabled(false); break;
+            case "revoke": form.SetSecretEntryEnabled(enabled: false); break;
             case "replace": form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env").Dispose(); break;
             case "dispose": form.Dispose(); break;
             case "candidate": result.Dispose(); break;
-            default: cancellation.Cancel(); break;
+            default: await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true); break;
         }
         long revision = form.InputRevision;
         release.SetResult();
-        DefinitionDocumentApplyResult applied = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        DefinitionDocumentApplyResult applied = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(applied.Succeeded).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         if (action == "cancel") await Assert.That(session.Apply(result.Candidate!).Succeeded).IsFalse();
@@ -113,7 +113,7 @@ public sealed partial class DefinitionDocumentEditingTests
         using var session = form.OpenDocument();
         using var cancellation = new CancellationTokenSource();
         using var parsed = session.Parse(Envelope("""{"text":"candidate"}"""), cancellationToken: cancellation.Token);
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(session.Apply(parsed.Candidate!).Succeeded).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -159,10 +159,10 @@ public sealed partial class DefinitionDocumentEditingTests
             entered.SetResult();
             return release.Task;
         });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         using var current = session.Parse(Envelope("""{"text":"current"}"""));
         release.SetResult(Envelope("""{"text":"stale"}"""));
-        using var old = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        using var old = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(old.Succeeded).IsFalse();
         await Assert.That(session.Apply(current.Candidate!).Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values["text"].GetString()).IsEqualTo("current");
@@ -187,19 +187,19 @@ public sealed partial class DefinitionDocumentEditingTests
                 parsed.SetResult();
                 return new ValueTask(release.Task);
             });
-        await parsed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await parsed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(bytes.All(value => value == 0)).IsTrue();
         switch (action)
         {
             case "edit": form.SetValue(["text"], JsonSerializer.SerializeToElement("newer")); break;
             case "text": session.InvalidateText(); break;
-            case "revoke": form.SetSecretEntryEnabled(false); break;
+            case "revoke": form.SetSecretEntryEnabled(enabled: false); break;
             case "replace": form.OpenDocument().Dispose(); break;
             default: form.Dispose(); break;
         }
         long revision = form.InputRevision;
         release.SetResult();
-        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Candidate).IsNull();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -211,9 +211,26 @@ public sealed partial class DefinitionDocumentEditingTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument();
-        using var result = await session.ParseAsync(_ => throw new IOException("synthetic-private-path"));
+        using var result = await session.ParseAsync(_ => throw new IOException("synthetic-private-path")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("document-read-failed");
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain("synthetic-private-path");
+        await Assert.That(form.InputRevision).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task FailedYieldRetiresParsedCandidateWithoutPublishingItsAnswers()
+    {
+        using var form = new DefinitionFormModel(Definition().Preparation);
+        using var session = form.OpenDocument();
+        byte[] source = Envelope("""{"text":"private-candidate"}""");
+        using var result = await session.ParseAsync(_ => Task.FromResult(source),
+            cooperativeYield: _ => throw new InvalidOperationException("private-candidate"))
+            .ConfigureAwait(continueOnCapturedContext: true);
+
+        await Assert.That(result.Diagnostics.Single().Code).IsEqualTo("document-parse-failed");
+        await Assert.That(result.Candidate).IsNull();
+        await Assert.That(source.All(value => value == 0)).IsTrue();
+        await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain("private-candidate");
         await Assert.That(form.InputRevision).IsEqualTo(0);
     }
 }

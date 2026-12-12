@@ -2,7 +2,7 @@ namespace Configurator.Presentation.Tests.Store;
 
 using Configurator.Presentation.Store;
 
-public sealed class StoreCatalogViewModelTests
+internal sealed class StoreCatalogViewModelTests
 {
     [Test]
     public async Task LoadsProjectCardsWithLatestRevision()
@@ -10,7 +10,7 @@ public sealed class StoreCatalogViewModelTests
         var projects = SampleProjects();
         using var catalog = new StoreCatalogViewModel(new FakeProvider(projects));
 
-        await Assert.That(await catalog.LoadAsync(CancellationToken.None)).IsTrue();
+        await Assert.That(await catalog.LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
 
         await Assert.That(catalog.Projects.Count).IsEqualTo(2);
         await Assert.That(catalog.Projects[0].Name).IsEqualTo("Zulu");
@@ -26,7 +26,7 @@ public sealed class StoreCatalogViewModelTests
     public async Task SearchMatchesEveryTermAcrossDiscoveryMetadata()
     {
         using var catalog = new StoreCatalogViewModel(new FakeProvider(SampleProjects()));
-        await catalog.LoadAsync(CancellationToken.None);
+        await catalog.LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
 
         catalog.SearchQuery = "OFFLINE islamu.core";
 
@@ -48,7 +48,7 @@ public sealed class StoreCatalogViewModelTests
     {
         using var catalog = new StoreCatalogViewModel(new ThrowingProvider());
 
-        await Assert.That(await catalog.LoadAsync(CancellationToken.None)).IsFalse();
+        await Assert.That(await catalog.LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
 
         await Assert.That(catalog.Projects).IsEmpty();
         await Assert.That(catalog.LoadFailed).IsTrue();
@@ -64,7 +64,7 @@ public sealed class StoreCatalogViewModelTests
         catalog.Dispose();
         provider.Complete(SampleProjects());
 
-        await Assert.That(await loading).IsFalse();
+        await Assert.That(await loading.ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(catalog.Projects).IsEmpty();
     }
 
@@ -81,7 +81,7 @@ public sealed class StoreCatalogViewModelTests
             int collectionUpdatesOnContext = 0;
             catalog.Projects.CollectionChanged += (_, _) =>
             {
-                if (ReferenceEquals(SynchronizationContext.Current, capturedContext))
+                if (ReferenceEquals(objA: SynchronizationContext.Current, objB: capturedContext))
                     collectionUpdatesOnContext++;
             };
 
@@ -89,7 +89,7 @@ public sealed class StoreCatalogViewModelTests
             await Assert.That(catalog.IsLoading).IsTrue();
             provider.Complete(SampleProjects());
 
-            await Assert.That(await loading).IsTrue();
+            await Assert.That(await loading.ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
             await Assert.That(catalog.IsLoading).IsFalse();
             await Assert.That(collectionUpdatesOnContext).IsGreaterThan(0);
 
@@ -117,8 +117,8 @@ public sealed class StoreCatalogViewModelTests
 
     private static DefinitionStoreProject[] SampleProjects() =>
     [
-        Project("zulu", "Zulu", "Offline setup", "islamu.core", ["server"], 2),
-        Project("alpha", "Alpha", "Local preparation", "islamu.workflow", ["workflow"], 1),
+        Project(id: "zulu", name: "Zulu", description: "Offline setup", applicationId: "islamu.core", ["server"], 2),
+        Project(id: "alpha", name: "Alpha", description: "Local preparation", applicationId: "islamu.workflow", ["workflow"], 1),
     ];
 
     private static DefinitionStoreProject Project(

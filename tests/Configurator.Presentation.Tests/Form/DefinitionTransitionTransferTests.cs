@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionTransitionTransferTests
+internal sealed class DefinitionTransitionTransferTests
 {
     [Test]
     public async Task InvalidDraftIsUncheckedAndOnlyExplicitAdoptionReplacesIt()
@@ -83,7 +83,7 @@ public sealed class DefinitionTransitionTransferTests
         }
         form.EditValue(["source"], "Ready");
         await Assert.That(form.ReviewOutputTransition("identity").Candidates.Count).IsEqualTo(1);
-        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: false));
         await Assert.That(form.ReviewOutputTransition("identity").Candidates.Count).IsEqualTo(0);
     }
 
@@ -148,7 +148,7 @@ public sealed class DefinitionTransitionTransferTests
               ]}}}
             """);
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())).Preparation);
-        form.SetValue(["source"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["source"], JsonSerializer.SerializeToElement(value: false));
         form.EditValue(["sourceTwo"], "Second");
         var review = form.ReviewOutputTransition("identity");
         await Assert.That(review.Candidates.Count).IsEqualTo(2);

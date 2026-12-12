@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DerivedValueWorstBreakTests
+internal sealed class DerivedValueWorstBreakTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
@@ -60,7 +60,7 @@ public sealed class DerivedValueWorstBreakTests
         using (var positive = session.CreateWorkspace(currentId,
             new DefinitionPresentationOperation(definition.Preparation, "card", answers)))
         {
-            await positive.ExecuteAsync(Guid.NewGuid()).WaitAsync(Limit);
+            await positive.ExecuteAsync(Guid.NewGuid()).WaitAsync(Limit).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(positive.Result is DefinitionPreparationMetadata { Succeeded: true }).IsTrue();
             await Assert.That(positive.Output.Span.SequenceEqual(Encoding.UTF8.GetBytes(expected))).IsTrue();
         }
@@ -69,7 +69,7 @@ public sealed class DerivedValueWorstBreakTests
         WorkspaceId.TryCreate(Guid.NewGuid().ToString("N"), out var idA);
         using var workspace = session.CreateWorkspace(idA, held);
         Task running = workspace.ExecuteAsync(Guid.NewGuid());
-        ReadOnlyMemory<byte> owned = await held.Prepared.Task.WaitAsync(Limit);
+        ReadOnlyMemory<byte> owned = await held.Prepared.Task.WaitAsync(Limit).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(owned.Span.SequenceEqual(Encoding.UTF8.GetBytes(expected))).IsTrue();
@@ -78,7 +78,7 @@ public sealed class DerivedValueWorstBreakTests
             // Exercise the two owners' actual lifecycle entry points. This is a layer control,
             // not a claim that a form event alone deactivates an arbitrary workspace.
             if (reopen) { a.Dispose(); workspace.Dispose(); }
-            else { a.SetSecretEntryEnabled(false); workspace.Deactivate(); }
+            else { a.SetSecretEntryEnabled(enabled: false); workspace.Deactivate(); }
             Definition? reopened = reopen ? DefinitionCodec.ParseJson(definition.CanonicalBytes) : null;
             using var b = reopened is not null ? new DefinitionFormModel(reopened.Preparation,
                 DefinitionSessionPrivacy.BrowserNoSecrets) : null;
@@ -94,8 +94,8 @@ public sealed class DerivedValueWorstBreakTests
             }
             string before = JsonSerializer.Serialize(live.OutputWorkflow);
             held.Release.TrySetResult();
-            await running.WaitAsync(Limit);
-            await workspace.WaitForPendingOperationsAsync().WaitAsync(Limit);
+            await running.WaitAsync(Limit).ConfigureAwait(continueOnCapturedContext: true);
+            await workspace.WaitForPendingOperationsAsync().WaitAsync(Limit).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(workspace.Output.IsEmpty && workspace.Result is null).IsTrue();
             if (replacement is not null)
                 await Assert.That(replacement.Output.IsEmpty && replacement.Result is null && !replacement.IsBusy).IsTrue();
@@ -126,9 +126,9 @@ public sealed class DerivedValueWorstBreakTests
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<PresentationOutcome> ExecuteAsync(CancellationToken cancellationToken)
         {
-            PresentationOutcome result = await inner.ExecuteAsync(cancellationToken);
+            PresentationOutcome result = await inner.ExecuteAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             Prepared.SetResult(result.Output);
-            await Release.Task; // Intentional noncooperating completed worker; no change to publication checks.
+            await Release.Task.ConfigureAwait(continueOnCapturedContext: true); // Intentional noncooperating completed worker; no change to publication checks.
             return result;
         }
     }

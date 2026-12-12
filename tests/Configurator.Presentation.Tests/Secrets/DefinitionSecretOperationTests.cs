@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSecretOperationTests
+internal sealed class DefinitionSecretOperationTests
 {
     private static readonly string[] OriginalRows = ["synthetic-removed-password", "synthetic-survivor-password"];
     private static readonly string[] ReorderedRows = ["synthetic-survivor-password", "synthetic-removed-password"];
@@ -13,16 +13,16 @@ public sealed class DefinitionSecretOperationTests
     public async Task ReentrantConsentRevocationCannotPublishAGeneratedSecret()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         bool revoked = false;
         form.ViewChanged += (_, _) =>
         {
             if (revoked || !form.SecretOperation.IsRunning) return;
             revoked = true;
-            form.SetSecretEntryEnabled(false);
+            form.SetSecretEntryEnabled(enabled: false);
         };
 
-        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
+        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(revoked).IsTrue();
         await Assert.That(result.Succeeded).IsFalse();
@@ -35,15 +35,15 @@ public sealed class DefinitionSecretOperationTests
     public async Task RenewedConsentAllowsExplicitGenerationWithoutRestoringClearedSecrets()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        string[] path = [form.Fields.Single().Definition.Id];
-        await Assert.That((await form.GenerateSecretAsync(path)).Succeeded).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
+        await Assert.That((await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.ReadValue(path)).IsNull();
         await Assert.That(form.CanGenerateSecret(path)).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.ReadValue(path)).IsNull();
         await Assert.That(form.CanGenerateSecret(path)).IsTrue();
-        await Assert.That((await form.GenerateSecretAsync(path)).Succeeded).IsTrue();
+        await Assert.That((await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
     }
 
     [Test]
@@ -52,13 +52,13 @@ public sealed class DefinitionSecretOperationTests
     public async Task ObserverFailureCannotStrandWorkOrMisreportACommittedAnswer(bool afterCommit)
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         form.ViewChanged += (_, _) =>
         {
             if (afterCommit ? form.SecretOperation.Code == "secret-generated" : form.SecretOperation.IsRunning)
                 throw new InvalidOperationException("synthetic-observer-failure");
         };
-        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
+        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.SecretOperation.IsRunning).IsFalse();
         await Assert.That(result.Succeeded).IsEqualTo(afterCommit);
         await Assert.That(form.ReadValue(path) is not null).IsEqualTo(afterCommit);
@@ -74,9 +74,9 @@ public sealed class DefinitionSecretOperationTests
         field["format"] = "email-address";
         field["x-configurator"]!["secret"]!["constraints"]!["allowedSymbols"] = "";
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         form.EditValue(path, "synthetic@example.invalid");
-        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
+        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("secret-generated-value-invalid");
         await Assert.That(form.ReadValue(path)!.Value.GetString()).IsEqualTo("synthetic@example.invalid");
@@ -88,9 +88,9 @@ public sealed class DefinitionSecretOperationTests
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
         source["configuration"]!["readOnly"] = true;
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         await Assert.That(form.CanGenerateSecret(path)).IsFalse();
-        await Assert.That((await form.GenerateSecretAsync(path)).Code).IsEqualTo("secret-operation-unavailable");
+        await Assert.That((await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-operation-unavailable");
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
     }
 
@@ -98,7 +98,7 @@ public sealed class DefinitionSecretOperationTests
     public async Task SecondRequestIsRejectedAndCancellationPreservesThePreviousValue()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         form.EditValue(path, "synthetic-previous-password");
         using var cancellation = new CancellationTokenSource();
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -107,13 +107,13 @@ public sealed class DefinitionSecretOperationTests
             cooperativeYield: async _ =>
             {
                 reached.SetResult();
-                await release.Task;
+                await release.Task.ConfigureAwait(continueOnCapturedContext: true);
             });
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await Assert.That((await form.GenerateSecretAsync(path)).Code).IsEqualTo("secret-busy");
-        cancellation.Cancel();
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-busy");
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         release.SetResult();
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Code).IsEqualTo("secret-cancelled");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-cancelled");
         await Assert.That(form.ReadValue(path)!.Value.GetString()).IsEqualTo("synthetic-previous-password");
         await Assert.That(form.SecretOperation.Code).IsEqualTo("secret-cancelled");
         await Assert.That(form.SecretOperation.IsRunning).IsFalse();
@@ -130,8 +130,8 @@ public sealed class DefinitionSecretOperationTests
           """);
         source["requiredCapabilities"]!.AsArray().RemoveAt(2);
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
-        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
+        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.HasGeneratedPassword).IsTrue();
         string original = form.CopyGeneratedPassword()!;
@@ -140,7 +140,7 @@ public sealed class DefinitionSecretOperationTests
         await Assert.That(JsonSerializer.Serialize(form.SecretOperation)).DoesNotContain(original);
         form.DismissSecretResult();
         await Assert.That(form.CopyGeneratedPassword()).IsNull();
-        await form.GenerateSecretAsync(path);
+        await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
         form.EditValue(path, "synthetic-edit");
         await Assert.That(form.CopyGeneratedPassword()).IsNull();
     }
@@ -160,7 +160,7 @@ public sealed class DefinitionSecretOperationTests
         };
         source["requiredCapabilities"]!.AsArray().Insert(2, "schema.array");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] root = [form.Fields.Single().Definition.Id];
+        string[] root = [form.Fields.Single().Definition.Id.ToString()];
         form.SetValue(root, JsonSerializer.SerializeToElement(OriginalRows));
         string[] path = [root[0], "0"];
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -168,14 +168,14 @@ public sealed class DefinitionSecretOperationTests
         Task<DefinitionSecretOperationResult> pending = form.GenerateSecretAsync(path, cooperativeYield: async _ =>
         {
             reached.SetResult();
-            await release.Task;
+            await release.Task.ConfigureAwait(continueOnCapturedContext: true);
         });
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         if (reorder)
             form.SetValue(root, JsonSerializer.SerializeToElement(ReorderedRows));
         else await Assert.That(form.RemoveListItem(root, 0)).IsTrue();
         release.SetResult();
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Code).IsEqualTo("secret-stale");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-stale");
         await Assert.That(form.ReadValue(path)!.Value.GetString()).IsEqualTo("synthetic-survivor-password");
     }
 
@@ -214,7 +214,7 @@ public sealed class DefinitionSecretOperationTests
         source["requiredCapabilities"]!.AsArray().Insert(variant ? 6 : 3, variant ? "schema.variant" : "schema.map");
         if (variant) source["requiredCapabilities"]!.AsArray().Insert(3, "schema.const");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] root = [form.Fields.Single().Definition.Id];
+        string[] root = [form.Fields.Single().Definition.Id.ToString()];
         form.SetValue(root, JsonSerializer.SerializeToElement(variant
             ? new Dictionary<string, string> { ["kind"] = "first", ["value"] = "synthetic-old-password" }
             : new Dictionary<string, string> { ["synthetic-private-key"] = "synthetic-old-password" }));
@@ -224,9 +224,9 @@ public sealed class DefinitionSecretOperationTests
         Task<DefinitionSecretOperationResult> pending = form.GenerateSecretAsync(path, cooperativeYield: async _ =>
         {
             reached.SetResult();
-            await release.Task;
+            await release.Task.ConfigureAwait(continueOnCapturedContext: true);
         });
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.SecretOperation.ToString()).DoesNotContain("synthetic-private-key");
         await Assert.That(JsonSerializer.Serialize(form.SecretOperation)).DoesNotContain("synthetic-private-key");
         await Assert.That(JsonSerializer.Serialize(form.SecretOperation)).DoesNotContain(form.SecretOperation.EditorIdentity!);
@@ -234,7 +234,7 @@ public sealed class DefinitionSecretOperationTests
         else form.SetValue(root, JsonSerializer.SerializeToElement(new Dictionary<string, string>
         { ["synthetic-renamed-key"] = "synthetic-old-password" }));
         release.SetResult();
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Code).IsEqualTo("secret-stale");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-stale");
         await Assert.That(form.ReadValue(path)).IsNull();
     }
 
@@ -242,19 +242,19 @@ public sealed class DefinitionSecretOperationTests
     public async Task ConsentRevocationRejectsPendingGeneration()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionSecretOperationResult> pending = form.GenerateSecretAsync(path, cooperativeYield: async _ =>
         {
             reached.SetResult();
-            await release.Task;
+            await release.Task.ConfigureAwait(continueOnCapturedContext: true);
         });
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.CanGenerateSecret(path)).IsFalse();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         release.SetResult();
-        DefinitionSecretOperationResult result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        DefinitionSecretOperationResult result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("secret-stale");
         await Assert.That(form.ReadValue(path)).IsNull();
@@ -267,20 +267,20 @@ public sealed class DefinitionSecretOperationTests
         foreach (bool dispose in new[] { false, true })
         {
             using var form = new DefinitionFormModel(Definition().Preparation);
-            string[] path = [form.Fields.Single().Definition.Id];
+            string[] path = [form.Fields.Single().Definition.Id.ToString()];
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Task<DefinitionSecretOperationResult> pending = form.GenerateSecretAsync(path, cooperativeYield: async _ =>
             {
                 reached.SetResult();
-                await release.Task;
+                await release.Task.ConfigureAwait(continueOnCapturedContext: true);
             });
-            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
             if (dispose) form.Dispose();
             else form.EditValue(path, "synthetic-explicit-value");
             using var replacement = new DefinitionFormModel(Definition().Preparation);
             release.SetResult();
-            await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Code).IsEqualTo("secret-stale");
+            await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("secret-stale");
             if (!dispose) await Assert.That(form.ReadValue(path)!.Value.GetString()).IsEqualTo("synthetic-explicit-value");
             await Assert.That(form.CopyGeneratedPassword()).IsNull();
             await Assert.That(replacement.Snapshot().Values.Count).IsEqualTo(0);
@@ -291,8 +291,8 @@ public sealed class DefinitionSecretOperationTests
     public async Task GenerationAppliesValidatedValueAndRecordsGeneratedOrigin()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        string[] path = [form.Fields.Single().Definition.Id];
-        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path);
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
+        DefinitionSecretOperationResult result = await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.Validate().IsReady).IsTrue();
         await Assert.That(form.AnswerOrigin(path)).IsEqualTo(DefinitionAnswerOrigin.Generated);

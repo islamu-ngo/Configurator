@@ -4,7 +4,7 @@ using System.Collections;
 using System.Globalization;
 using System.Resources;
 
-public sealed class PresentationLocalizationTests
+internal sealed class PresentationLocalizationTests
 {
     [Test]
     public async Task EveryShippedResourceHasBothLanguagesAndValidSubstitutions()
@@ -18,16 +18,16 @@ public sealed class PresentationLocalizationTests
         await Assert.That(englishKeys.Length).IsGreaterThan(0);
         foreach (string key in englishKeys)
             foreach (string locale in new[] { "en", "ar" })
-                await Assert.That(PresentationStrings.Format(key, locale, 12, 64).Length).IsGreaterThan(0);
+                await Assert.That(PresentationStrings.Format(key: key, locale: locale, 12, 64).Length).IsGreaterThan(0);
     }
 
     [Test]
     public async Task UnsupportedLocaleFallsBackAndDiagnosticDoesNotEchoUnknownInput()
     {
-        await Assert.That(PresentationStrings.Get("Configure", "fr-FR")).IsEqualTo(PresentationStrings.Get("Configure", "en"));
-        await Assert.That(PresentationStrings.Get("Configure", "invalid_locale_!")).IsEqualTo(PresentationStrings.Get("Configure", "en"));
-        await Assert.That(PresentationStrings.Get("Configure", "ar-SA")).IsEqualTo(PresentationStrings.Get("Configure", "ar"));
-        await Assert.That(PresentationStrings.Diagnostic("synthetic-private-value", "ar").Contains("synthetic-private-value", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(PresentationStrings.Get(key: "Configure", locale: "fr-FR")).IsEqualTo(PresentationStrings.Get(key: "Configure", locale: "en"));
+        await Assert.That(PresentationStrings.Get(key: "Configure", locale: "invalid_locale_!")).IsEqualTo(PresentationStrings.Get(key: "Configure", locale: "en"));
+        await Assert.That(PresentationStrings.Get(key: "Configure", locale: "ar-SA")).IsEqualTo(PresentationStrings.Get(key: "Configure", locale: "ar"));
+        await Assert.That(PresentationStrings.Diagnostic(code: "synthetic-private-value", locale: "ar").Contains("synthetic-private-value", StringComparison.Ordinal)).IsFalse();
     }
 
     [Test]
@@ -37,7 +37,7 @@ public sealed class PresentationLocalizationTests
         CultureInfo hostUiCulture = CultureInfo.CurrentUICulture;
         using var english = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation);
         using var arabic = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation);
-        string[] path = [english.Fields.Single().Definition.Id];
+        string[] path = [english.Fields.Single().Definition.Id.ToString()];
         english.SelectLocale("en");
         arabic.SelectLocale("ar");
         string englishMessage = english.GetSecretValidation(path).Requirements[0].Message;

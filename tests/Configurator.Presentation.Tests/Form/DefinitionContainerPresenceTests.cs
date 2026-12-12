@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionContainerPresenceTests
+internal sealed class DefinitionContainerPresenceTests
 {
     [Test]
     public async Task ClearingAbsentRequiredChildPreservesOptionalAncestorAndRevision()
@@ -68,10 +68,10 @@ public sealed class DefinitionContainerPresenceTests
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(form.SupplyList(["private"])).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.SupplyList(["private"])).IsTrue();
         await Assert.That(form.Snapshot().Values["private"].GetRawText()).IsEqualTo("[]");
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.ContainsKey("private")).IsFalse();
         await Assert.That(form.SupplyList(["private"])).IsFalse();
     }

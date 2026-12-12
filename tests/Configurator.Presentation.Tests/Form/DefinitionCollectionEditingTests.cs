@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionCollectionEditingTests
+internal sealed class DefinitionCollectionEditingTests
 {
     [Test]
     public async Task ViewNotificationsPreserveCurrentEditingIdentityAndDrafts()
@@ -30,7 +30,7 @@ public sealed class DefinitionCollectionEditingTests
         };
 
         form.SetDiscovery("settings");
-        form.SetEditorExpanded(["rows", "0"], true);
+        form.SetEditorExpanded(["rows", "0"], expanded: true);
         form.SetDisclosureOverride(FieldDisclosure.Advanced);
 
         await Assert.That(views).IsEqualTo(3);
@@ -122,7 +122,7 @@ public sealed class DefinitionCollectionEditingTests
             .IsEqualTo(DefinitionAnswerOrigin.Explicit);
         form.ResetValue(["rows"]);
         await form.ImportAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>(
-            """{"rows":[{"metadata":{"name":"imported"},"settings":{"enabled":true}}]}"""u8.ToArray()));
+            """{"rows":[{"metadata":{"name":"imported"},"settings":{"enabled":true}}]}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.AnswerOrigin(["rows", "0", "metadata", "name"]))
             .IsEqualTo(DefinitionAnswerOrigin.Imported);
         form.AddListItem(["rows"]);
@@ -148,7 +148,7 @@ public sealed class DefinitionCollectionEditingTests
         form.RemoveListItem(["rows"], 0);
 
         await Assert.That(form.IsEditorVisible(["rows", "0", "metadata", "name"])).IsTrue();
-        form.SetAllSectionsExpanded(false);
+        form.SetAllSectionsExpanded(expanded: false);
         await Assert.That(form.IsEditorVisible(["rows", "0", "metadata", "name"])).IsFalse();
     }
 
@@ -167,13 +167,13 @@ public sealed class DefinitionCollectionEditingTests
         form.EditValue(["rows", "0", "password"], "synthetic-secret-draft");
         await Assert.That(form.ReadDraftText(["rows", "0", "password"])).IsEqualTo("synthetic-secret-draft");
         form.SetDiscovery("password");
-        form.SetAllSectionsExpanded(false);
-        form.SetSecretEntryEnabled(false);
+        form.SetAllSectionsExpanded(expanded: false);
+        form.SetSecretEntryEnabled(enabled: false);
 
         await Assert.That(form.ReadDraftText(["rows", "0", "password"])).IsNull();
         await Assert.That(form.HasInputError(["rows", "0", "password"])).IsFalse();
         await Assert.That(form.EditValue(["rows", "0", "password"], "late-secret-draft")).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.ReadDraftText(["rows", "0", "password"])).IsNull();
         await Assert.That(form.Snapshot().Values["rows"][0].TryGetProperty("password", out _)).IsFalse();
     }
@@ -197,7 +197,7 @@ public sealed class DefinitionCollectionEditingTests
         form.AddListItem(["rows"]);
         string identity = form.GetEditorIdentity(["rows", "1", "settings", "enabled"]);
         form.EditValue(["rows", "1", "settings", "enabled"], "not-a-boolean");
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         form.SetDisclosureOverride(FieldDisclosure.Essential);
         await Assert.That(form.IsEditorVisible(["rows", "1", "settings", "enabled"])).IsTrue();
         form.SetDisclosureOverride(FieldDisclosure.Advanced);
@@ -210,6 +210,25 @@ public sealed class DefinitionCollectionEditingTests
         await Assert.That(form.EditValue(["rows", "0", "settings", "enabled"], "false")).IsTrue();
         await Assert.That(form.ReadDraftText(["rows", "0", "settings", "enabled"])).IsNull();
         await Assert.That(form.HasInputErrors).IsFalse();
+    }
+
+    [Test]
+    public async Task OmittingAnUnmaterializedRowMemberKeepsTheRowAndDoesNotSupplyItsParent()
+    {
+        using var form = new DefinitionFormModel(Definition().Preparation);
+        await Assert.That(form.AddListItem(["rows"])).IsTrue();
+        long identity = form.GetListRowIdentities(["rows"]).Single();
+        long revision = form.InputRevision;
+
+        await Assert.That(form.SetValue(["rows", "0", "metadata", "name"], null)).IsTrue();
+        await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
+        await Assert.That(form.Snapshot().Values["rows"][0].TryGetProperty("metadata", out _)).IsFalse();
+        await Assert.That(form.Snapshot().Omitted).Contains(DefinitionPath.Parse("/rows/0/metadata/name"));
+        await Assert.That(form.GetListRowIdentities(["rows"]).Single()).IsEqualTo(identity);
+
+        await Assert.That(form.EditValue(["rows", "0", "metadata", "name"], "ordinary")).IsTrue();
+        await Assert.That(form.Snapshot().Omitted).IsEmpty();
+        await Assert.That(form.Snapshot().Values["rows"][0].GetProperty("metadata").GetProperty("name").GetString()).IsEqualTo("ordinary");
     }
 
     [Test]
@@ -245,13 +264,13 @@ public sealed class DefinitionCollectionEditingTests
         await Assert.That(form.CanEdit(["rows", "0", "metadata", "name"])).IsTrue();
         await Assert.That(form.CanEdit(["rows", "0", "password"])).IsFalse();
         await Assert.That(form.SetValue(["rows", "0", "password"], JsonSerializer.SerializeToElement("synthetic-private-row"))).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         form.SetValue(["rows", "0", "metadata", "name"], JsonSerializer.SerializeToElement("safe"));
         form.SetValue(["rows", "0", "password"], JsonSerializer.SerializeToElement("synthetic-private-row"));
         form.AddListItem(["rows"]);
         form.SetValue(["rows", "1", "metadata", "name"], JsonSerializer.SerializeToElement("removed"));
         form.RemoveListItem(["rows"], 1);
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         JsonElement rows = form.Snapshot().Values["rows"];
         await Assert.That(rows.GetArrayLength()).IsEqualTo(1);
         await Assert.That(rows[0].GetProperty("metadata").GetProperty("name").GetString()).IsEqualTo("safe");

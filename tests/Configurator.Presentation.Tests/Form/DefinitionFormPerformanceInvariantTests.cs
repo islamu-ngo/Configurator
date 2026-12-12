@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionFormPerformanceInvariantTests
+internal sealed class DefinitionFormPerformanceInvariantTests
 {
     [Test]
     public async Task OptionalMissingComputesExactCountWithoutMaterializingDiscoveryEntries()
@@ -38,7 +38,7 @@ public sealed class DefinitionFormPerformanceInvariantTests
         IReadOnlyDictionary<string, FieldState> first = projection.FieldStatesById;
         IReadOnlyDictionary<string, FieldState> second = projection.FieldStatesById;
 
-        await Assert.That(ReferenceEquals(first, second)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: first, objB: second)).IsTrue();
         await Assert.That(first.Count).IsEqualTo(30);
         await Assert.That(first[DefinitionProfile.FieldId("req0000").ToString()].IsRequired).IsTrue();
         await Assert.That(first[DefinitionProfile.FieldId("opt0000").ToString()].IsRequired).IsFalse();

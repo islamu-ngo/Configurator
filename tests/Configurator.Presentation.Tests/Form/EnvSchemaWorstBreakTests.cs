@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Dotenv;
 
-public sealed class EnvSchemaWorstBreakTests
+internal sealed class EnvSchemaWorstBreakTests
 {
     private const string Source = """
         # @defaultRequired=false
@@ -22,29 +22,29 @@ public sealed class EnvSchemaWorstBreakTests
     public async Task RevocationWhileExportAwaitsItsFinalSinkInvalidatesDeliveryBeforeReturning()
     {
         using var slot = new EnvSchemaWorkspaceAdmission();
-        var ws = ((EnvSchemaWorkspaceOutcome.Opened)slot.Open(Encoding.UTF8.GetBytes(Source),
+        var ws = ((EnvSchemaWorkspaceOpened)slot.Open(Encoding.UTF8.GetBytes(Source),
             EnvironmentDestinationDialect.Compose, DefinitionSessionPrivacy.BrowserNoSecrets,
             DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal))).Workspace;
-        ws.Form.SetSecretEntryEnabled(true);
-        ws.Form.SetValue(["CONTROL"], JsonSerializer.SerializeToElement(true));
+        ws.Form.SetSecretEntryEnabled(enabled: true);
+        ws.Form.SetValue(["CONTROL"], JsonSerializer.SerializeToElement(value: true));
         ws.Form.EditValue(["LABEL"], Canary);
-        var receipt = await ws.PrepareAsync([ws.Form.Definition.Artifacts.Single().Id], false);
-        await Assert.That(receipt?.Succeeded).IsEqualTo(true);
+        var receipt = await ws.PrepareAsync([ws.Form.Definition.Artifacts.Single().Id], draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(receipt?.Succeeded).IsEqualTo(expected: true);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sink = new List<string>();
         var pending = ws.ExportAsync(receipt!, async (artifacts, token) =>
         {
             entered.SetResult(token);
-            await gate.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None);
+            await gate.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             token.ThrowIfCancellationRequested();
             sink.Add(Encoding.UTF8.GetString(artifacts.Single().Bytes.Span));
         }).AsTask();
-        var finalToken = await entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        ws.Form.SetSecretEntryEnabled(false);
+        var finalToken = await entered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true);
+        ws.Form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(finalToken.IsCancellationRequested).IsTrue();
         gate.SetResult();
-        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(15))).IsFalse();
+        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(sink.Count).IsEqualTo(0);
     }
 
@@ -55,51 +55,51 @@ public sealed class EnvSchemaWorstBreakTests
     {
         using var slot = new EnvSchemaWorkspaceAdmission();
         var bytes = Encoding.UTF8.GetBytes(Source);
-        LocalEnvWorkspace Open() => ((EnvSchemaWorkspaceOutcome.Opened)slot.Open(bytes, EnvironmentDestinationDialect.DockerRun,
+        LocalEnvWorkspace Open() => ((EnvSchemaWorkspaceOpened)slot.Open(bytes, EnvironmentDestinationDialect.DockerRun,
             DefinitionSessionPrivacy.BrowserNoSecrets, DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal))).Workspace;
         LocalEnvWorkspace first = Open();
         string[] ids = [first.Form.Definition.Artifacts.Single().Id];
         static void Supply(LocalEnvWorkspace ws)
         {
-            ws.Form.SetSecretEntryEnabled(true);
-            if (!ws.Form.SetValue(["CONTROL"], JsonSerializer.SerializeToElement(true)) ||
+            ws.Form.SetSecretEntryEnabled(enabled: true);
+            if (!ws.Form.SetValue(["CONTROL"], JsonSerializer.SerializeToElement(value: true)) ||
                 !ws.Form.EditValue(["LABEL"], Canary)) throw new InvalidOperationException("fixture-not-admitted");
         }
         Supply(first);
-        var earlier = await first.PrepareAsync(ids, false);
-        await Assert.That(earlier?.Succeeded).IsEqualTo(true);
+        var earlier = await first.PrepareAsync(ids, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(earlier?.Succeeded).IsEqualTo(expected: true);
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = first.PrepareAsync(ids, false, async _ =>
+        var pending = first.PrepareAsync(ids, draft: false, async _ =>
         {
             reached.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         }).AsTask();
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true);
         var current = first;
         if (replace) current = Open();
-        else current.Form.SetSecretEntryEnabled(false);
+        else current.Form.SetSecretEntryEnabled(enabled: false);
         release.SetResult();
-        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(15))).IsNull();
-        await Assert.That(await current.ExportAsync(earlier!, (_, _) => throw new InvalidOperationException())).IsFalse();
+        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true)).IsNull();
+        await Assert.That(await current.ExportAsync(earlier!, (_, _) => throw new InvalidOperationException()).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(current.Form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(current.Form.CanUndo).IsFalse();
-        await Assert.That(await current.PrepareAsync(ids, false)).IsNull();
-        var lockedDraft = await current.PrepareAsync(ids, true);
-        await Assert.That(lockedDraft?.Succeeded).IsEqualTo(false);
+        await Assert.That(await current.PrepareAsync(ids, draft: false).ConfigureAwait(continueOnCapturedContext: true)).IsNull();
+        var lockedDraft = await current.PrepareAsync(ids, draft: true).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(lockedDraft?.Succeeded).IsEqualTo(expected: false);
         string publicState = JsonSerializer.Serialize(new { current.Origin, lockedDraft, earlier });
         await Assert.That(publicState.Contains(Canary, StringComparison.OrdinalIgnoreCase)).IsFalse();
         Supply(current);
-        var fresh = await current.PrepareAsync(ids, false);
-        await Assert.That(fresh?.Succeeded).IsEqualTo(true);
+        var fresh = await current.PrepareAsync(ids, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(fresh?.Succeeded).IsEqualTo(expected: true);
         var sink = new List<string>();
         await Assert.That(await current.ExportAsync(fresh!, (artifacts, token) =>
         {
             token.ThrowIfCancellationRequested();
             sink.Add(Encoding.UTF8.GetString(artifacts.Single().Bytes.Span));
             return ValueTask.CompletedTask;
-        })).IsTrue();
+        }).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(sink.Single().Contains("RESULT=SYNTHETIC-GUARD-CANARY\n", StringComparison.Ordinal)).IsTrue();
-        await Assert.That(await current.ExportAsync(fresh!, (_, _) => throw new InvalidOperationException())).IsFalse();
+        await Assert.That(await current.ExportAsync(fresh!, (_, _) => throw new InvalidOperationException()).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
     }
 }

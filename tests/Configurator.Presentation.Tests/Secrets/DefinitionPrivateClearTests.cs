@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionPrivateClearTests
+internal sealed class DefinitionPrivateClearTests
 {
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(5);
 
@@ -41,14 +41,14 @@ public sealed class DefinitionPrivateClearTests
         WorkspaceId.TryCreate("old-output", out WorkspaceId oldId);
         using var workspace = session.CreateWorkspace(oldId,
             new DefinitionPresentationOperation(definition.Preparation, "config", form.Snapshot()));
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> oldOutput = workspace.Output;
         await Assert.That(oldOutput.IsEmpty).IsFalse();
         var pendingRead = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pendingRead.Task);
 
         bool reentered = false;
-        form.Fields.Single(field => field.Definition.Id == "password").PropertyChanged += (_, args) =>
+        form.GetFieldEditor("password").Input.PropertyChanged += (_, args) =>
         {
             if (reentered || args.PropertyName != nameof(DefinitionFieldInput.Text)) return;
             reentered = true;
@@ -59,7 +59,7 @@ public sealed class DefinitionPrivateClearTests
         form.InputChanged += failing;
         form.InputChanged += (_, _) => workspace.Deactivate();
         AggregateException? failure = null;
-        try { form.SetSecretEntryEnabled(false); }
+        try { form.SetSecretEntryEnabled(enabled: false); }
         catch (AggregateException exception) { failure = exception; }
         finally { form.InputChanged -= failing; }
 
@@ -71,7 +71,7 @@ public sealed class DefinitionPrivateClearTests
         await Assert.That(form.Snapshot().Values["rows"][0].TryGetProperty("password", out _)).IsFalse();
         await Assert.That(form.GetEditorIdentity(["rows", "0", "name"])).IsEqualTo(identity);
         await Assert.That(form.Projection.Entries.Single(entry => entry.FieldId == "password").IsProvided).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         form.EditValue(["title"], "current-public");
         using var replacement = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         if (replaceForm) form.Dispose();
@@ -80,11 +80,11 @@ public sealed class DefinitionPrivateClearTests
         WorkspaceId.TryCreate("current-output", out WorkspaceId currentId);
         using var currentWorkspace = session.CreateWorkspace(currentId,
             new DefinitionPresentationOperation(definition.Preparation, "config", current.Snapshot()));
-        await currentWorkspace.ExecuteAsync(Guid.NewGuid());
+        await currentWorkspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> currentOutput = currentWorkspace.Output;
         byte[] late = """{"settings":{"password":"synthetic-late-secret"}}"""u8.ToArray();
         pendingRead.SetResult(late);
-        DefinitionImportResult result = await import.WaitAsync(SignalTimeout);
+        DefinitionImportResult result = await import.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("import-stale");
@@ -110,12 +110,12 @@ public sealed class DefinitionPrivateClearTests
     public async Task ClearPreservesPublicRootsAndClearsProtectedRootsInOneRevision()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        form.Fields.Single(field => field.Definition.Id == "title").Text = "public-title";
-        form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
-        form.Fields.Single(field => field.Definition.Id == "password").Text = "synthetic-password";
-        DefinitionFieldInput settings = form.Fields.Single(field => field.Definition.Id == "settings");
+        form.GetFieldEditor("title").Input.Text = "public-title";
+        form.GetFieldEditor("token").Input.Text = "synthetic-token";
+        form.GetFieldEditor("password").Input.Text = "synthetic-password";
+        DefinitionFieldInput settings = form.GetFieldEditor("settings").Input;
         settings.Text = """{"name":"public-sibling","password":"nested-secret"}""";
-        form.Fields.Single(field => field.Definition.Id == "password").Text = new string('x', 65_537);
+        form.GetFieldEditor("password").Input.Text = new string('x', 65_537);
         long before = form.InputRevision;
         int revisions = 0;
         form.InputChanged += (_, _) => revisions++;
@@ -143,9 +143,9 @@ public sealed class DefinitionPrivateClearTests
             if (args.PropertyName != nameof(DefinitionFieldInput.Text)) return;
             observedRevision = Task.Run(form.Snapshot).WaitAsync(SignalTimeout).GetAwaiter().GetResult().InputRevision;
         };
-        form.Fields.Single(field => field.Definition.Id == "settings").PropertyChanged += subscriber;
+        form.GetFieldEditor("settings").Input.PropertyChanged += subscriber;
         try { form.SetValue(["settings", "name"], JsonSerializer.SerializeToElement("public-sibling")); }
-        finally { form.Fields.Single(field => field.Definition.Id == "settings").PropertyChanged -= subscriber; }
+        finally { form.GetFieldEditor("settings").Input.PropertyChanged -= subscriber; }
         await Assert.That(observedRevision).IsEqualTo(1);
     }
 
@@ -157,7 +157,7 @@ public sealed class DefinitionPrivateClearTests
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => read.Task);
         form.ClearPrivateState();
         read.SetResult("""{"password":"late-secret"}"""u8.ToArray());
-        await Assert.That((await import.WaitAsync(SignalTimeout)).Succeeded).IsFalse();
+        await Assert.That((await import.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(1);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
     }
@@ -167,20 +167,20 @@ public sealed class DefinitionPrivateClearTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         bool cleared = false;
-        form.Fields.Single(field => field.Definition.Id == "token").PropertyChanged += (_, args) =>
+        form.GetFieldEditor("token").Input.PropertyChanged += (_, args) =>
         {
             if (cleared || args.PropertyName != nameof(DefinitionFieldInput.Text)) return;
             cleared = true;
             form.ClearPrivateState();
         };
         byte[] source = """{"title":"public-title","token":"synthetic-token","password":"synthetic-password","settings":{"password":"nested-secret"}}"""u8.ToArray();
-        await form.ImportAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>(source));
+        await form.ImportAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>(source)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(cleared).IsTrue();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(2);
         await Assert.That(form.Snapshot().Values.ContainsKey("title")).IsTrue();
         await Assert.That(form.Snapshot().Values["settings"].ValueKind).IsEqualTo(JsonValueKind.Object);
         await Assert.That(form.Snapshot().Values["settings"].EnumerateObject().Any()).IsFalse();
-        await Assert.That(form.Fields.Single(field => field.Definition.Id == "settings").Text).DoesNotContain("nested-secret");
+        await Assert.That(form.GetFieldEditor("settings").Input.Text).DoesNotContain("nested-secret");
         await Assert.That(source.All(value => value == 0)).IsTrue();
     }
 
@@ -188,21 +188,21 @@ public sealed class DefinitionPrivateClearTests
     public async Task ClearFencesPendingImportAndStillCompletesWhenSubscriberThrows()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
-        form.Fields.Single(field => field.Definition.Id == "password").Text = "synthetic-password";
+        form.GetFieldEditor("token").Input.Text = "synthetic-token";
+        form.GetFieldEditor("password").Input.Text = "synthetic-password";
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => read.Task);
         int invalidations = 0;
         form.InputChanged += (_, _) => invalidations++;
         System.ComponentModel.PropertyChangedEventHandler subscriber = (_, _) => throw new InvalidOperationException("synthetic-subscriber");
-        form.Fields.Single(field => field.Definition.Id == "token").PropertyChanged += subscriber;
+        form.GetFieldEditor("token").Input.PropertyChanged += subscriber;
         Exception? observed = null;
         try { form.ClearPrivateState(); }
-        catch (Exception exception) { observed = exception; }
-        finally { form.Fields.Single(field => field.Definition.Id == "token").PropertyChanged -= subscriber; }
+        catch (AggregateException exception) { observed = exception; }
+        finally { form.GetFieldEditor("token").Input.PropertyChanged -= subscriber; }
         byte[] source = """{"password":"late-secret"}"""u8.ToArray();
         read.SetResult(source);
-        DefinitionImportResult result = await import.WaitAsync(SignalTimeout);
+        DefinitionImportResult result = await import.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed).IsNotNull();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(invalidations).IsEqualTo(1);
@@ -214,7 +214,7 @@ public sealed class DefinitionPrivateClearTests
     public async Task FailingInputSubscriberCannotSkipRemainingInvalidationObservers()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        form.Fields.Single(field => field.Definition.Id == "token").Text = "synthetic-token";
+        form.GetFieldEditor("token").Input.Text = "synthetic-token";
         EventHandler failing = (_, _) => throw new InvalidOperationException("synthetic-subscriber");
         int invalidations = 0;
         form.InputChanged += failing;
@@ -232,7 +232,7 @@ public sealed class DefinitionPrivateClearTests
     public async Task ClearPrunesNestedProtectedDraftsDiagnosticsAndOriginsWhileKeepingPublicDrafts()
     {
         using var form = new DefinitionFormModel(MixedSourceDefinition().Preparation);
-        DefinitionFieldInput owner = form.Fields.Single(field => field.Definition.Id == "owner");
+        DefinitionFieldInput owner = form.GetFieldEditor("owner").Input;
         form.EditValue(["owner", "count"], "not-an-integer");
         form.EditValue(["owner", "secretCount"], "not-a-secret-integer");
         form.SetValue(["owner", "name"], JsonSerializer.SerializeToElement("public-sibling"));
@@ -264,7 +264,7 @@ public sealed class DefinitionPrivateClearTests
     {
         using var form = new DefinitionFormModel(MixedSourceDefinition().Preparation);
         await Assert.That(form.SetNull(["nullableOwner"])).IsTrue();
-        DefinitionFieldInput nullableOwner = form.Fields.Single(field => field.Definition.Id == "nullableOwner");
+        DefinitionFieldInput nullableOwner = form.GetFieldEditor("nullableOwner").Input;
         nullableOwner.Text = "not-json-{";
         await Assert.That(nullableOwner.InputDiagnosticCode).IsNotNull();
 
@@ -284,7 +284,7 @@ public sealed class DefinitionPrivateClearTests
         await Assert.That(form.SetValue(["owner", "name"], JsonSerializer.SerializeToElement("keep-owner-name"))).IsTrue();
         await Assert.That(form.SetValue(["owner", "lockedGroup"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["publicChild"] = "inside-sensitive-group" }))).IsTrue();
-        form.Fields.Single(field => field.Definition.Id == "unmatchedVariant").Text = """{"extra":"unmatched-raw"}""";
+        form.GetFieldEditor("unmatchedVariant").Input.Text = """{"extra":"unmatched-raw"}""";
 
         form.ClearPrivateState();
 
@@ -299,7 +299,7 @@ public sealed class DefinitionPrivateClearTests
         await Assert.That(snapshot.Values["mixedMap"].GetProperty("entry-a").TryGetProperty("token", out _)).IsFalse();
         await Assert.That(snapshot.Values["secretMap"].EnumerateObject().Any()).IsFalse();
         await Assert.That(snapshot.Omitted.Any(path =>
-            path.Segments.Any(segment => string.Equals(segment, "synthetic-dyn-key", StringComparison.Ordinal)))).IsFalse();
+            path.Segments.Any(segment => string.Equals(a: segment, b: "synthetic-dyn-key", StringComparison.Ordinal)))).IsFalse();
 
         await Assert.That(snapshot.Values["mixedRows"].GetArrayLength()).IsEqualTo(1);
         await Assert.That(snapshot.Values["mixedRows"][0].GetProperty("label").GetString()).IsEqualTo("row-0");

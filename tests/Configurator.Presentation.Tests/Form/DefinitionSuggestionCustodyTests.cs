@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSuggestionCustodyTests
+internal sealed class DefinitionSuggestionCustodyTests
 {
     [Test]
     public async Task ReviewCannotCrossFormsOrSurviveDisposal()
@@ -58,7 +58,7 @@ public sealed class DefinitionSuggestionCustodyTests
         var candidate = review.Candidates.Single();
         await Assert.That(candidate.RequiresMasking).IsTrue();
         await Assert.That(form.ReadTransferPreview(review, candidate.Id)).IsNull();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.ReadTransferPreview(review, candidate.Id)).IsNull();
         await Assert.That(form.ApplyTransfer(review, [candidate.Id]).Succeeded).IsFalse();
         await Assert.That(form.ReadValue(["source"])).IsNull();

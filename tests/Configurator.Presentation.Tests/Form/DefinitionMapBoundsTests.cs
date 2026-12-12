@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionMapBoundsTests
+internal sealed class DefinitionMapBoundsTests
 {
     [Test]
     public async Task MaterializingAnAncestorCannotBypassTheMapBound()

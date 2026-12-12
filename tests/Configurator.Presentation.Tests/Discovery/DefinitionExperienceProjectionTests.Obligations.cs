@@ -5,8 +5,33 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionExperienceProjectionTests
+internal sealed partial class DefinitionExperienceProjectionTests
 {
+    [Test]
+    public async Task ControllerDiscoverySeparatesExactNamesFromGeneratedIdentifiers()
+    {
+        string alias = DefinitionProfile.FieldId("other flag").ToString();
+        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
+        source["configuration"] = JsonNode.Parse($$$$$$"""
+        {"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
+          "other flag":{"type":"boolean","x-configurator":{"sensitivity":"public","initialValue":true}},
+          "{{{{{{alias}}}}}}":{"type":"boolean","x-configurator":{"sensitivity":"public","initialValue":false}},
+          "port":{"type":"integer","x-configurator":{"sensitivity":"public",
+            "applicableWhen":{"op":"equals","reference":{"scope":"root","path":"/{{{{{{alias}}}}}}"},"value":true}}}}}
+        """);
+        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
+        source["requiredCapabilities"] = JsonNode.Parse("""
+        ["predicate.root","projection.literal","schema.boolean","schema.integer","schema.object","values.initial"]
+        """);
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
+        var port = form.Projection.Entries.Single(entry => entry.FieldId == "port");
+        await Assert.That(port.IsActive).IsFalse();
+        string controller = port.ActiveControllerFields.Single();
+        await Assert.That(form.GetFieldEditor(controller).Input.Definition.Name).IsEqualTo(alias);
+        await Assert.That(form.Projection.IsFieldVisible("f-malformed")).IsFalse();
+        await Assert.That(form.GetRootFieldPath("f-malformed").Single()).IsEqualTo("f-malformed");
+    }
+
     [Test]
     public async Task InvalidSecretDraftIsNotCountedAsDeferredWork()
     {

@@ -3,8 +3,26 @@ namespace Configurator.Presentation.Tests;
 using System.Text;
 using Configurator.Core.Definitions;
 
-public sealed partial class SectionStatusAndNavigationTests
+internal sealed partial class SectionStatusAndNavigationTests
 {
+    [Test]
+    public async Task ScalarRenderEpochsSeparateLocalEditsFromWorkspaceDisclosureChanges()
+    {
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation);
+        long optional = form.GetSectionScalarEpoch("optional-sec");
+        long identity = form.GetSectionScalarEpoch("identity-sec");
+        long issuer = form.GetRootScalarEpoch("extraIssuer");
+
+        await Assert.That(form.EditValue(["optionalPort"], "8080")).IsTrue();
+        await Assert.That(form.GetSectionScalarEpoch("optional-sec") > optional).IsTrue();
+        await Assert.That(form.GetSectionScalarEpoch("identity-sec")).IsEqualTo(identity);
+        await Assert.That(form.GetRootScalarEpoch("extraIssuer")).IsEqualTo(issuer);
+
+        form.SetDisclosureOverride(FieldDisclosure.Advanced);
+        await Assert.That(form.GetSectionScalarEpoch("identity-sec") > identity).IsTrue();
+        await Assert.That(form.GetRootScalarEpoch("extraIssuer") > issuer).IsTrue();
+    }
+
     [Test]
     public async Task MultiSegmentPointersSeparateNestedSectionOwnershipWithoutDoubleCounting()
     {
@@ -147,7 +165,7 @@ public sealed partial class SectionStatusAndNavigationTests
         await Assert.That(nextDiag!.FieldId).IsEqualTo("worker");
 
         long staleRevision = form.InputRevision;
-        await Assert.That(form.SelectConfigurationContext("split", "dashboard")).IsTrue();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).IsTrue();
         await Assert.That(form.Projection.ContextSummary!.Summary).IsEqualTo("Separate processes · Dashboard only");
         await Assert.That(string.Join("|", form.Projection.ContextSummary.ComponentTitles)).IsEqualTo("Dashboard");
         await Assert.That(string.Join("|", form.Projection.ContextSummary.ArtifactFileNames)).IsEqualTo("dashboard.json");
@@ -158,7 +176,7 @@ public sealed partial class SectionStatusAndNavigationTests
 
         // Late context confirmation from a superseded revision is rejected without mutating state.
         long currentRevision = form.InputRevision;
-        await Assert.That(form.SelectConfigurationContext("standalone", "all", expectedInputRevision: staleRevision)).IsFalse();
+        await Assert.That(form.SelectConfigurationContext(recipeId: "standalone", scopeId: "all", staleRevision)).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(currentRevision);
         await Assert.That(form.Projection.ContextSummary.ScopeId).IsEqualTo("dashboard");
     }
@@ -198,6 +216,23 @@ public sealed partial class SectionStatusAndNavigationTests
         form.EditValue(["optionalPort"], "8080");
         await Assert.That(form.Projection.ProgressSummary.OptionalInvalidCount).IsEqualTo(0);
         await Assert.That(form.Projection.ProgressSummary.IsReadyForExport).IsTrue();
+    }
+
+    [Test]
+    public async Task ErrorNavigationExcludesMissingWorkWithoutMutatingTheForm()
+    {
+        using var form = new DefinitionFormModel(SplitPointerWizardDefinition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        form.EditValue(["optionalPort"], "invalid-port");
+        long revision = form.InputRevision;
+
+        WorkspaceActionableTarget? required = form.ResolveNextRequiredTarget("db-sec");
+        WorkspaceActionableTarget? error = form.ResolveNextErrorTarget("db-sec");
+
+        await Assert.That(required?.DefinitionPath.ToPointer()).IsEqualTo("/database/password");
+        await Assert.That(error?.DefinitionPath.ToPointer()).IsEqualTo("/optionalPort");
+        await Assert.That(form.InputRevision).IsEqualTo(revision);
+        form.ResetValue(["optionalPort"]);
+        await Assert.That(form.ResolveNextErrorTarget()).IsNull();
     }
 
     [Test]

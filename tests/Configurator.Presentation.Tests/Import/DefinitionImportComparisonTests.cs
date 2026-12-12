@@ -4,7 +4,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionImportComparisonTests
+internal sealed class DefinitionImportComparisonTests
 {
     [Test]
     [Arguments(false)]
@@ -19,7 +19,7 @@ public sealed class DefinitionImportComparisonTests
             return Task.FromResult<ReadOnlyMemory<byte>>(malformed
                 ? """{"synthetic-obsolete-credential":"synthetic-private-value" """u8.ToArray()
                 : """{"name":"imported","synthetic-obsolete-credential":"synthetic-private-value"}"""u8.ToArray());
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(reads).IsEqualTo(0);
         await Assert.That(result.Code).IsEqualTo("import-secret-consent-required");
@@ -38,7 +38,7 @@ public sealed class DefinitionImportComparisonTests
         form.EditValue(["count"], "synthetic-invalid-draft");
         AnswerSnapshot original = form.Snapshot();
         DefinitionImportResult result = await form.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"count":7}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"count":7}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("answer-conflict");
@@ -59,8 +59,8 @@ public sealed class DefinitionImportComparisonTests
         dirty.EditValue(["count"], "synthetic-invalid-draft");
         AnswerSnapshot original = dirty.Snapshot();
         DefinitionAnswerOrigin origin = dirty.AnswerOrigin(["count"]);
-        DefinitionImportComparisonResult first = await empty.CompareAsync("config", ReadValid);
-        DefinitionImportComparisonResult second = await dirty.CompareAsync("config", ReadValid);
+        DefinitionImportComparisonResult first = await empty.CompareAsync("config", ReadValid).ConfigureAwait(continueOnCapturedContext: true);
+        DefinitionImportComparisonResult second = await dirty.CompareAsync("config", ReadValid).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(first.Succeeded).IsTrue();
         await Assert.That(second.Succeeded).IsTrue();
@@ -99,11 +99,11 @@ public sealed class DefinitionImportComparisonTests
 
         DefinitionImportComparisonResult compared = await form.CompareAsync(
             "config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"options":{"db":{"host":"synthetic-canary-secret"}}}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"options":{"db":{"host":"synthetic-canary-secret"}}}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(compared.Succeeded).IsTrue();
         await Assert.That(form.ImportAutofillCode).IsEqualTo("answer-conflict");
         await Assert.That(form.ImportAutofillSchema).IsNotNull();
-        await Assert.That(form.ImportAutofillSchema!.FieldId).IsEqualTo("options");
+        await Assert.That(form.ImportAutofillSchema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(form.ImportAutofillSchema.RelativePath).IsEquivalentTo(["db", "host"]);
 
         DefinitionImportSchemaExplanation? explained = form.ExplainImportSchema(form.ImportAutofillSchema);
@@ -119,7 +119,7 @@ public sealed class DefinitionImportComparisonTests
         form.SetValue(["options", "labels", "synthetic-private-map-key"], JsonSerializer.SerializeToElement("old"));
         await form.CompareAsync(
             "config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"options":{"labels":{"synthetic-private-map-key":"synthetic-canary-secret"}}}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"options":{"labels":{"synthetic-private-map-key":"synthetic-canary-secret"}}}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportAutofillCode).IsEqualTo("answer-conflict");
         await Assert.That(form.ImportAutofillSchema).IsNotNull();
         DefinitionImportSchemaExplanation? mapExplained = form.ExplainImportSchema(form.ImportAutofillSchema);
@@ -136,10 +136,10 @@ public sealed class DefinitionImportComparisonTests
         form.EditValue(["count"], "not-an-integer");
         await form.CompareAsync(
             "config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"count":4}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"count":4}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportAutofillCode).IsEqualTo("answer-conflict");
         await Assert.That(form.ImportAutofillSchema).IsNotNull();
-        await Assert.That(form.ImportAutofillSchema!.FieldId).IsEqualTo("count");
+        await Assert.That(form.ImportAutofillSchema!.FieldId.ToString()).IsEqualTo("count");
     }
 
     [Test]
@@ -151,7 +151,7 @@ public sealed class DefinitionImportComparisonTests
         {
             consumed = true;
             return ReadValid(CancellationToken.None);
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("import-secret-consent-required");
         await Assert.That(consumed).IsFalse();
@@ -175,18 +175,18 @@ public sealed class DefinitionImportComparisonTests
             entered.SetResult();
             return release.Task;
         }, cancellationToken: cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         switch (action)
         {
-            case "revoke": form.SetSecretEntryEnabled(false); break;
+            case "revoke": form.SetSecretEntryEnabled(enabled: false); break;
             case "edit": form.SetValue(["name"], JsonSerializer.SerializeToElement("later")); break;
             case "clear": form.ClearImportComparison(); break;
             case "dispose": form.Dispose(); break;
-            case "cancel": cancellation.Cancel(); break;
+            case "cancel": await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true); break;
         }
         byte[] bytes = """{"count":7}"""u8.ToArray();
         release.SetResult(bytes);
-        DefinitionImportComparisonResult result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        DefinitionImportComparisonResult result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Report).IsNull();
@@ -205,10 +205,10 @@ public sealed class DefinitionImportComparisonTests
             entered.SetResult();
             return release.Task;
         });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        DefinitionImportComparisonResult current = await form.CompareAsync("config", ReadValid);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        DefinitionImportComparisonResult current = await form.CompareAsync("config", ReadValid).ConfigureAwait(continueOnCapturedContext: true);
         release.SetResult("""{"count":9}"""u8.ToArray());
-        DefinitionImportComparisonResult stale = await older.WaitAsync(TimeSpan.FromSeconds(10));
+        DefinitionImportComparisonResult stale = await older.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(current.Succeeded).IsTrue();
         await Assert.That(stale.Succeeded).IsFalse();
@@ -242,29 +242,34 @@ public sealed class DefinitionImportComparisonTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var cancellation = new CancellationTokenSource();
-        if (adoption) await form.CompareAsync("config", ReadValid);
+        if (adoption) await form.CompareAsync("config", ReadValid).ConfigureAwait(continueOnCapturedContext: true);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[] bytes = """{"count":7}"""u8.ToArray();
         Task pending = adoption
             ? form.AdoptImportComparisonAsync(Yield, cancellation.Token)
             : form.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>(bytes), Yield, cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         switch (action)
         {
             case "edit": form.SetValue(["name"], JsonSerializer.SerializeToElement("later")); break;
-            case "revoke": form.SetSecretEntryEnabled(false); break;
+            case "revoke": form.SetSecretEntryEnabled(enabled: false); break;
             case "clear": form.ClearImportComparison(); break;
             case "dispose": form.Dispose(); break;
-            case "cancel": cancellation.Cancel(); break;
+            case "cancel": await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true); break;
         }
         release.SetResult();
-        await pending.WaitAsync(TimeSpan.FromSeconds(10));
         if (adoption)
-            await Assert.That(((Task<DefinitionImportResult>)pending).Result.Succeeded).IsFalse();
+        {
+            var result = await ((Task<DefinitionImportResult>)pending).WaitAsync(TimeSpan.FromSeconds(10))
+                .ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(result.Succeeded).IsFalse();
+        }
         else
         {
-            await Assert.That(((Task<DefinitionImportComparisonResult>)pending).Result.Succeeded).IsFalse();
+            var result = await ((Task<DefinitionImportComparisonResult>)pending).WaitAsync(TimeSpan.FromSeconds(10))
+                .ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(result.Succeeded).IsFalse();
             await Assert.That(bytes.All(value => value == 0)).IsTrue();
         }
         if (action != "dispose") await Assert.That(form.Snapshot().Values.ContainsKey("count")).IsFalse();
@@ -273,7 +278,7 @@ public sealed class DefinitionImportComparisonTests
         async ValueTask Yield(CancellationToken _)
         {
             entered.TrySetResult();
-            await release.Task;
+            await release.Task.ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -294,13 +299,13 @@ public sealed class DefinitionImportComparisonTests
             Task.FromResult<ReadOnlyMemory<byte>>("""
                 {"rows":[{"count":"synthetic-private-value"}],
                  "map":{"synthetic-private-key":"synthetic-private-value"}}
-                """u8.ToArray()));
+                """u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Report!.Compatibility).IsEqualTo(DefinitionImportCompatibility.ChangesRequired);
         foreach (string field in new[] { "rows", "map" })
         {
-            DefinitionImportFinding finding = result.Report.Findings.First(item => item.Schema?.FieldId == field);
+            DefinitionImportFinding finding = result.Report.Findings.First(item => item.Schema?.FieldId.ToString() == field);
             DefinitionImportSchemaExplanation? explanation = form.ExplainImportFinding(finding);
             await Assert.That(explanation).IsNotNull();
             await Assert.That(explanation!.Path.SequenceEqual([field])).IsTrue();
@@ -318,7 +323,7 @@ public sealed class DefinitionImportComparisonTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportComparisonResult result = await form.CompareAsync("config",
-            _ => throw new IOException("synthetic-private-path"));
+            _ => throw new IOException("synthetic-private-path")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("import-read-failed");
         await Assert.That(form.ImportComparison).IsNull();
@@ -343,7 +348,7 @@ public sealed class DefinitionImportComparisonTests
             """u8.ToArray());
         using var form = new DefinitionFormModel(definition.Preparation);
         DefinitionImportComparisonResult compared = await form.CompareAsync("config", _ =>
-            Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"known","private-entry":1}"""u8.ToArray()));
+            Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"known","private-entry":1}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(compared.Succeeded).IsTrue();
         await Assert.That(compared.Report!.Compatibility).IsEqualTo(DefinitionImportCompatibility.Compatible);
@@ -371,14 +376,14 @@ public sealed class DefinitionImportComparisonTests
             workspace.Deactivate();
             workspace.Activate();
         };
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         object? prepared = workspace.Result;
         OperationGeneration generation = workspace.Generation;
         await Assert.That(workspace.Output.Span.SequenceEqual("""{"count":7}"""u8)).IsTrue();
-        DefinitionImportComparisonResult result = await form.CompareAsync("config", ReadValid);
+        DefinitionImportComparisonResult result = await form.CompareAsync("config", ReadValid).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(ReferenceEquals(workspace.Result, prepared)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: workspace.Result, objB: prepared)).IsTrue();
         await Assert.That(workspace.Generation).IsEqualTo(generation);
         await Assert.That(workspace.Output.Span.SequenceEqual("""{"count":7}"""u8)).IsTrue();
     }

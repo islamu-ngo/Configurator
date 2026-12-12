@@ -6,7 +6,7 @@ using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DerivedSuggestionPrivacyTests
+internal sealed class DerivedSuggestionPrivacyTests
 {
     internal static JsonObject Source() => JsonNode.Parse("""
         {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -33,7 +33,7 @@ public sealed class DerivedSuggestionPrivacyTests
         using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         var target = DefinitionPath.Parse("/target");
         await Assert.That(form.ReviewSuggestion(target).Candidates.Count).IsEqualTo(0);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         form.EditValue(["label"], "sample");
         form.EditValue(["gate"], "yes");
         var review = form.ReviewSuggestion(target);
@@ -44,7 +44,7 @@ public sealed class DerivedSuggestionPrivacyTests
             DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(replacement.ApplyTransfer(review, [candidate.Id]).Succeeded).IsFalse();
         await Assert.That(form.ApplyTransfer(review, [candidate.Id]).Succeeded).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(replacement.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(form.ApplyTransfer(review, [candidate.Id]).Succeeded).IsFalse();
@@ -72,7 +72,7 @@ public sealed class DerivedSuggestionPrivacyTests
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
         await Assert.That(form.ApplyTransfer(review, [candidate.Id]).Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values["target"].ValueEquals("north-blue")).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
         await Assert.That(form.Snapshot().Values["label"].ValueEquals("North / BLUE")).IsTrue();
     }

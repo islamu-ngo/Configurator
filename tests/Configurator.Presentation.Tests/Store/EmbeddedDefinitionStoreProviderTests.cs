@@ -6,13 +6,13 @@ using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Presentation.Store;
 
-public sealed class EmbeddedDefinitionStoreProviderTests
+internal sealed class EmbeddedDefinitionStoreProviderTests
 {
     [Test]
     public async Task VersionNamedSnapshotAdmitsExactCanonicalBytesWithSeparateAlias()
     {
         Definition definition = Revision(Definition(), 7, "v0.1");
-        JsonObject project = Project("demo", "Demo", definition);
+        JsonObject project = Project(id: "demo", name: "Demo", definition);
         JsonObject revision = project["revisions"]![0]!.AsObject();
         revision["softwareVersion"] = "v0.1";
         revision["development"] = false;
@@ -22,10 +22,10 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         resources.Add("Configurator.Store.definitions/demo/demo-v0.1.json", definition.CanonicalBytes.ToArray());
         using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
 
-        DefinitionStoreResult opened = await provider.OpenAsync("demo", 7);
+        DefinitionStoreResult opened = await provider.OpenAsync("demo", 7).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(opened).IsTypeOf<DefinitionStoreResult.Success>();
-        var success = (DefinitionStoreResult.Success)opened;
+        await Assert.That(opened).IsTypeOf<DefinitionStoreSuccess>();
+        var success = (DefinitionStoreSuccess)opened;
         await Assert.That(success.Definition.Digest).IsEqualTo(definition.Digest);
         await Assert.That(string.Join(',', success.Definition.ApplicationVersions)).IsEqualTo("v0.1");
     }
@@ -35,17 +35,17 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     {
         Definition first = Revision(Definition(), 1, "1.2.3");
         Definition second = Revision(first, 2, "2.0.0");
-        JsonObject missing = Project("demo", "Demo", first);
+        JsonObject missing = Project(id: "demo", name: "Demo", first);
         missing["revisions"]![0]!["compatibleVersions"] = new JsonArray("1.2.4");
-        JsonObject collision = Project("demo", "Demo", first, second);
+        JsonObject collision = Project(id: "demo", name: "Demo", first, second);
         collision["revisions"]![1]!["compatibleVersions"] = new JsonArray("2.0.0", "1.2.3");
-        JsonObject competing = Project("alternate", "Alternate", second);
+        JsonObject competing = Project(id: "alternate", name: "Alternate", second);
         competing["revisions"]![0]!["compatibleVersions"] = new JsonArray("2.0.0", "1.2.3");
-        JsonObject development = Project("demo", "Demo", first);
+        JsonObject development = Project(id: "demo", name: "Demo", first);
         development["revisions"]![0]!["development"] = true;
         development["revisions"]![0]!["compatibleVersions"] = new JsonArray("1.2.3", "1.2.4");
 
-        foreach (JsonObject index in new[] { Index(missing), Index(collision), Index(Project("demo", "Demo", first), competing), Index(development) })
+        foreach (JsonObject index in new[] { Index(missing), Index(collision), Index(Project(id: "demo", name: "Demo", first), competing), Index(development) })
             await Assert.That(() => DefinitionStoreIndexParser.ParseIndex(Encoding.UTF8.GetBytes(index.ToJsonString())))
                 .Throws<DefinitionStoreException>();
     }
@@ -54,12 +54,12 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     public async Task PresentationAssemblyContainsTheCuratedStore()
     {
         using var provider = new EmbeddedDefinitionStoreProvider();
-        IReadOnlyList<DefinitionStoreProject> projects = await provider.LoadAsync();
+        IReadOnlyList<DefinitionStoreProject> projects = await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
         DefinitionStoreProject project = projects.Single(item => item.ProjectId == "minimal-self-hosted");
-        DefinitionStoreResult result = await provider.OpenAsync(project.ProjectId, project.Revisions[0].Revision);
+        DefinitionStoreResult result = await provider.OpenAsync(project.ProjectId, project.Revisions[0].Revision).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(projects.Count).IsGreaterThanOrEqualTo(2);
-        await Assert.That(result).IsTypeOf<DefinitionStoreResult.Success>();
+        await Assert.That(result).IsTypeOf<DefinitionStoreSuccess>();
     }
 
     [Test]
@@ -67,21 +67,21 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     {
         Definition first = Definition();
         Definition second = Revision(first, 2, "2.0.0");
-        JsonObject demo = Project("demo", "Zulu", first, second);
-        JsonObject other = Project("other", "Alpha", first);
+        JsonObject demo = Project(id: "demo", name: "Zulu", first, second);
+        JsonObject other = Project(id: "other", name: "Alpha", first);
         var resources = Resources(Index(demo, other), (first, "demo"), (second, "demo"), (first, "other"));
         using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
 
         IReadOnlyList<DefinitionStoreProject>[] loads = await Task.WhenAll(
-            Enumerable.Range(0, 16).Select(_ => provider.LoadAsync()));
+            Enumerable.Range(start: 0, count: 16).Select(_ => provider.LoadAsync())).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(loads.All(projects => ReferenceEquals(projects, loads[0]))).IsTrue();
+        await Assert.That(loads.All(projects => ReferenceEquals(objA: projects, objB: loads[0]))).IsTrue();
         await Assert.That(string.Join(',', loads[0].Select(project => project.Name))).IsEqualTo("Alpha,Zulu");
         await Assert.That(string.Join(',', loads[0][1].Revisions.Select(revision => revision.Revision))).IsEqualTo("2,1");
         await Assert.That(resources.Names.Count(name => name == "Configurator.Store.index.json")).IsEqualTo(1);
-        DefinitionStoreResult opened = await provider.OpenAsync("demo", 1);
-        await Assert.That(opened).IsTypeOf<DefinitionStoreResult.Success>();
-        var success = (DefinitionStoreResult.Success)opened;
+        DefinitionStoreResult opened = await provider.OpenAsync("demo", 1).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(opened).IsTypeOf<DefinitionStoreSuccess>();
+        var success = (DefinitionStoreSuccess)opened;
         await Assert.That(success.Definition.Digest).IsEqualTo(first.Digest);
         await Assert.That(resources.Names.All(name => name.StartsWith("Configurator.Store.", StringComparison.Ordinal))).IsTrue();
     }
@@ -90,12 +90,12 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     public async Task MissingProjectsAndRevisionsHaveDistinctTypedResults()
     {
         Definition definition = Definition();
-        var resources = Resources(Index(Project("demo", "Demo", definition)), (definition, "demo"));
+        var resources = Resources(Index(Project(id: "demo", name: "Demo", definition)), (definition, "demo"));
         using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
-        await provider.LoadAsync();
+        await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await provider.OpenAsync("missing", 1)).IsTypeOf<DefinitionStoreResult.ProjectNotFound>();
-        await Assert.That(await provider.OpenAsync("demo", 2)).IsTypeOf<DefinitionStoreResult.RevisionNotFound>();
+        await Assert.That(await provider.OpenAsync("missing", 1).ConfigureAwait(continueOnCapturedContext: true)).IsTypeOf<DefinitionStoreProjectNotFound>();
+        await Assert.That(await provider.OpenAsync("demo", 2).ConfigureAwait(continueOnCapturedContext: true)).IsTypeOf<DefinitionStoreRevisionNotFound>();
     }
 
     [Test]
@@ -105,7 +105,7 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         foreach (string member in members)
         {
             Definition definition = Definition();
-            JsonObject project = Project("demo", "Demo", definition);
+            JsonObject project = Project(id: "demo", name: "Demo", definition);
             JsonObject revision = project["revisions"]![0]!.AsObject();
             if (member == "familyId") project[member] = "71cdd5fa-4adc-49fb-9f6a-349807670c31";
             else if (member == "applicationId") project[member] = "other.application";
@@ -124,11 +124,11 @@ public sealed class EmbeddedDefinitionStoreProviderTests
             var resources = Resources(Index(project));
             resources.Add($"Configurator.Store.{revision["snapshotPath"]!.GetValue<string>()}", definition.CanonicalBytes.ToArray());
             using var provider = new EmbeddedDefinitionStoreProvider(resources.Open);
-            await provider.LoadAsync();
+            await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-            DefinitionStoreResult result = await provider.OpenAsync("demo", selectedRevision);
+            DefinitionStoreResult result = await provider.OpenAsync("demo", selectedRevision).ConfigureAwait(continueOnCapturedContext: true);
 
-            await Assert.That(result).IsTypeOf<DefinitionStoreResult.SnapshotMismatch>();
+            await Assert.That(result).IsTypeOf<DefinitionStoreSnapshotMismatch>();
         }
     }
 
@@ -136,17 +136,17 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     public async Task MissingMalformedAndOversizedSnapshotsFailClosed()
     {
         Definition definition = Definition();
-        byte[] index = Encoding.UTF8.GetBytes(Index(Project("demo", "Demo", definition)).ToJsonString());
+        byte[] index = Encoding.UTF8.GetBytes(Index(Project(id: "demo", name: "Demo", definition)).ToJsonString());
         foreach (byte[]? snapshot in new byte[]?[] { null, [], "private-canary"u8.ToArray(), new byte[4 * 1024 * 1024 + 1] })
         {
             using var provider = new EmbeddedDefinitionStoreProvider(name => name == "Configurator.Store.index.json"
                 ? new MemoryStream(index, writable: false)
                 : snapshot is null ? null : new MemoryStream(snapshot, writable: false));
-            await provider.LoadAsync();
+            await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-            DefinitionStoreResult result = await provider.OpenAsync("demo", 1);
+            DefinitionStoreResult result = await provider.OpenAsync("demo", 1).ConfigureAwait(continueOnCapturedContext: true);
 
-            await Assert.That(result).IsTypeOf<DefinitionStoreResult.CorruptAsset>();
+            await Assert.That(result).IsTypeOf<DefinitionStoreCorruptAsset>();
             await Assert.That(result.ToString()).DoesNotContain("private-canary");
         }
     }
@@ -156,12 +156,12 @@ public sealed class EmbeddedDefinitionStoreProviderTests
     {
         foreach (string path in new[] { "../private-canary.json", "https://private-canary.example/a.json", "definitions/demo/%2e%2e/a.json", "definitions/other/1.json" })
         {
-            JsonNode index = Index(Project("demo", "Demo", Definition()));
+            JsonNode index = Index(Project(id: "demo", name: "Demo", Definition()));
             index["projects"]![0]!["revisions"]![0]!["snapshotPath"] = path;
             await Assert.That(() => DefinitionStoreIndexParser.ParseIndex(Encoding.UTF8.GetBytes(index.ToJsonString())))
                 .Throws<DefinitionStoreException>();
         }
-        JsonNode unknown = Index(Project("demo", "Demo", Definition()));
+        JsonNode unknown = Index(Project(id: "demo", name: "Demo", Definition()));
         unknown["projects"]![0]!["answer"] = "private-canary";
         await Assert.That(() => DefinitionStoreIndexParser.ParseIndex(Encoding.UTF8.GetBytes(unknown.ToJsonString())))
             .Throws<DefinitionStoreException>();
@@ -173,7 +173,7 @@ public sealed class EmbeddedDefinitionStoreProviderTests
         }
         foreach (string repository in new[] { "javascript:private-canary", "http://publisher.example/demo", "https://private-canary@publisher.example/demo", "https://publisher.example/demo?answer=private-canary", "https://publisher.example/%2e%2e/demo" })
         {
-            JsonNode index = Index(Project("demo", "Demo", Definition()));
+            JsonNode index = Index(Project(id: "demo", name: "Demo", Definition()));
             index["projects"]![0]!["sourceRepository"] = repository;
             await Assert.That(() => DefinitionStoreIndexParser.ParseIndex(Encoding.UTF8.GetBytes(index.ToJsonString())))
                 .Throws<DefinitionStoreException>();

@@ -2,7 +2,7 @@ namespace Configurator.Presentation.Tests;
 
 using System.Text.Json;
 
-public sealed class DefinitionScalarEditingTests
+internal sealed class DefinitionScalarEditingTests
 {
     [Test]
     [Arguments("string", "", "\"\"")]
@@ -21,7 +21,7 @@ public sealed class DefinitionScalarEditingTests
     [Arguments("integer", "2", "2")]
     public async Task ScalarTextKeepsDeclaredTypeAndExplicitAbsence(string type, string text, string? expected)
     {
-        await Assert.That(DefinitionScalarEditing.TryParse(type, text, default, out JsonElement? value)).IsTrue();
+        await Assert.That(DefinitionScalarEditing.TryParse(@type: type, text: text, default, out JsonElement? value)).IsTrue();
         await Assert.That(value?.GetRawText()).IsEqualTo(expected);
     }
 
@@ -42,7 +42,7 @@ public sealed class DefinitionScalarEditingTests
     [Arguments("array", "[]")]
     public async Task RejectedScalarTextProducesNoReplacementValue(string type, string text)
     {
-        await Assert.That(DefinitionScalarEditing.TryParse(type, text, default, out JsonElement? value)).IsFalse();
+        await Assert.That(DefinitionScalarEditing.TryParse(@type: type, text: text, default, out JsonElement? value)).IsFalse();
         await Assert.That(value).IsNull();
     }
 
@@ -50,9 +50,9 @@ public sealed class DefinitionScalarEditingTests
     public async Task ScalarTextLimitRejectsOversizedDraftWithoutTruncatingAcceptedText()
     {
         string maximum = new('a', 65_536);
-        await Assert.That(DefinitionScalarEditing.TryParse("string", maximum, default, out JsonElement? accepted)).IsTrue();
+        await Assert.That(DefinitionScalarEditing.TryParse(@type: "string", text: maximum, default, out JsonElement? accepted)).IsTrue();
         await Assert.That(accepted!.Value.GetString()).IsEqualTo(maximum);
-        await Assert.That(DefinitionScalarEditing.TryParse("string", maximum + "b", default, out JsonElement? rejected)).IsFalse();
+        await Assert.That(DefinitionScalarEditing.TryParse(@type: "string", text: maximum + "b", default, out JsonElement? rejected)).IsFalse();
         await Assert.That(rejected).IsNull();
     }
 }

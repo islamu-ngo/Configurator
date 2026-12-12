@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSessionPrivacyTests
+internal sealed class DefinitionSessionPrivacyTests
 {
     [Test]
     public async Task TypedSecretWithoutSensitivityRequiresConsentAndRevocationRemovesIt()
@@ -17,11 +17,11 @@ public sealed class DefinitionSessionPrivacyTests
         source["requiredCapabilities"]!.AsArray().Insert(3, "schema.secret");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation,
             DefinitionSessionPrivacy.BrowserNoSecrets);
-        string[] path = [form.Fields.Single().Definition.Id, "password"];
+        string[] path = [form.Fields.Single().Definition.Id.ToString(), "password"];
         await Assert.That(form.CanEdit(path)).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.EditValue(path, "synthetic-secret")).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.ReadValue(path)).IsNull();
     }
 
@@ -46,7 +46,7 @@ public sealed class DefinitionSessionPrivacyTests
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task);
         provider.Text = "local";
         pending.SetResult("""{"settings":{"name":"late","password":"synthetic-late-secret"}}"""u8.ToArray());
-        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5))).Succeeded).IsFalse();
+        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("password").GetString())
             .IsEqualTo("synthetic-switch-back-secret");
         DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition.Preparation, "config", form.Snapshot());
@@ -61,7 +61,7 @@ public sealed class DefinitionSessionPrivacyTests
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/settings/password"), out JsonElement secret)).IsTrue();
         await Assert.That(secret.GetString()).IsEqualTo("synthetic-switch-back-secret");
         provider.Text = "local";
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values["settings"].TryGetProperty("password", out _)).IsFalse();
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("name").GetString()).IsEqualTo("safe");
     }
@@ -77,15 +77,42 @@ public sealed class DefinitionSessionPrivacyTests
     }
 
     [Test]
+    public async Task RejectedContainerDraftsPreserveTheAcceptedAnswerAndRetireTheBudgetDiagnostic()
+    {
+        using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
+        DefinitionFieldInput field = form.Fields.Single();
+        const string accepted = """{"name":"accepted"}""";
+        field.Text = accepted;
+        long revision = form.InputRevision;
+
+        field.Text = new string('x', 65_537);
+        await Assert.That(field.InputDiagnosticCode).IsEqualTo("answer-budget-exceeded");
+        await Assert.That(field.Text).IsEqualTo(accepted);
+        await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
+
+        // A malformed draft has no parsed replacement. Its raw text still requires a consent check.
+        field.Text = """{"password":"synthetic-private-draft" """;
+        await Assert.That(field.InputDiagnosticCode).IsEqualTo("input-type-invalid");
+        await Assert.That(field.Text).IsEqualTo(accepted);
+        await Assert.That(form.Snapshot().Values["settings"].GetRawText()).IsEqualTo(accepted);
+        await Assert.That(form.InputRevision).IsEqualTo(revision + 2);
+
+        field.Text = """{"name":"corrected"}""";
+        await Assert.That(field.InputDiagnosticCode).IsNull();
+        await Assert.That(form.Snapshot().Values["settings"].GetProperty("name").GetString()).IsEqualTo("corrected");
+        await Assert.That(form.InputRevision).IsEqualTo(revision + 3);
+    }
+
+    [Test]
     public async Task RevocationClearsOnlySecretLeavesAndFencesPendingImport()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.Fields.Single().Text = """{"name":"safe","password":"synthetic-secret"}""";
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task);
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         pending.SetResult("""{"settings":{"name":"late","password":"late-secret"}}"""u8.ToArray());
-        await Assert.That((await import).Succeeded).IsFalse();
+        await Assert.That((await import.ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         JsonElement value = form.Snapshot().Values["settings"];
         await Assert.That(value.GetProperty("name").GetString()).IsEqualTo("safe");
         await Assert.That(value.TryGetProperty("password", out _)).IsFalse();
@@ -102,15 +129,15 @@ public sealed class DefinitionSessionPrivacyTests
         source["requiredCapabilities"] = new JsonArray("projection.copy", "projection.object", "schema.integer", "schema.object");
         source["artifacts"]![0]!["projection"]!["members"]!["settings"]!["reference"]!["path"] = "/f0";
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         form.Fields.Single().Text = "not-an-integer";
-        form.SetAllSectionsExpanded(false);
+        form.SetAllSectionsExpanded(expanded: false);
         await Assert.That(form.HasInputErrors).IsTrue();
         await Assert.That(form.VisibleFields.Count).IsEqualTo(1);
         form.Fields.Single().Text = "42";
         await Assert.That(form.HasInputErrors).IsFalse();
         await Assert.That(form.VisibleFields.Count).IsEqualTo(1);
-        form.SetAllSectionsExpanded(false);
+        form.SetAllSectionsExpanded(expanded: false);
         await Assert.That(form.VisibleFields.Count).IsEqualTo(0);
     }
 
@@ -118,7 +145,7 @@ public sealed class DefinitionSessionPrivacyTests
     public async Task AggregateBudgetRejectsEditsWithoutBreakingValidationAndCanBeCorrected()
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(0, 17).Select(index =>
+        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(start: 0, count: 17).Select(index =>
             new KeyValuePair<string, JsonNode?>($"f{index}", JsonNode.Parse($$"""
             {
                 "type":"string",
@@ -150,10 +177,10 @@ public sealed class DefinitionSessionPrivacyTests
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.Fields.Single().Text = """{"name":"safe"}""";
         using PresentationOutcome strict = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot())
-            .ExecuteAsync(CancellationToken.None);
+            .ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(((DefinitionPreparationMetadata)strict.CoreResult).Succeeded).IsFalse();
         using PresentationOutcome draft = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot(), prepareDraft: true)
-            .ExecuteAsync(CancellationToken.None);
+            .ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         var metadata = (DefinitionPreparationMetadata)draft.CoreResult;
         await Assert.That(metadata.Succeeded).IsTrue();
         await Assert.That(metadata.IsDraft).IsTrue();
@@ -167,7 +194,7 @@ public sealed class DefinitionSessionPrivacyTests
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.Fields.Single().Text = """{"name":"safe","password":"synthetic-vault-marker-729"}""";
         using PresentationOutcome outcome = await new DefinitionPresentationOperation(Definition().Preparation, "config", form.Snapshot())
-            .ExecuteAsync(CancellationToken.None);
+            .ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(JsonSerializer.Serialize(outcome.CoreResult)).DoesNotContain("synthetic-vault-marker-729");
     }
 
@@ -181,7 +208,7 @@ public sealed class DefinitionSessionPrivacyTests
         {
             consumed = true;
             return Task.FromResult<ReadOnlyMemory<byte>>(bytes);
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("import-secret-consent-required");
         await Assert.That(consumed).IsFalse();
@@ -200,7 +227,7 @@ public sealed class DefinitionSessionPrivacyTests
         byte[] bytes = """{"settings":{"synthetic-obsolete-key":"synthetic-private-value"}}"""u8.ToArray();
         using var browser = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         DefinitionImportResult result = await browser.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>(bytes));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>(bytes)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(bytes.All(item => item == 0)).IsTrue();
         await Assert.That(result.ToString()).DoesNotContain("synthetic-private");

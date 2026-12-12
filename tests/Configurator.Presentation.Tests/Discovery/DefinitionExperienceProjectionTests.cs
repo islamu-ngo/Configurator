@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionExperienceProjectionTests
+internal sealed partial class DefinitionExperienceProjectionTests
 {
     [Test]
     public async Task CorrectionCanPreserveDiscoveryWithoutChangingAnswersOrConsent()
@@ -47,7 +47,7 @@ public sealed partial class DefinitionExperienceProjectionTests
         using var workspace = session.CreateWorkspace(workspaceId,
             new DefinitionPresentationOperation(form.Definition, "config", form.Snapshot()));
         form.InputChanged += (_, _) => workspace.Deactivate();
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         await Assert.That(form.Experiences.Single(item => item.Id == "guided").Description)
             .IsEqualTo("Experience description");
@@ -59,7 +59,7 @@ public sealed partial class DefinitionExperienceProjectionTests
         form.SelectExperience("complete");
         form.SelectExperience("guided");
         await Assert.That(form.IsEditorVisible(["token"])).IsTrue();
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         form.SetDisclosureOverride(FieldDisclosure.Essential);
         await Assert.That(form.IsEditorVisible(["enabled"])).IsTrue();
         await Assert.That(form.IsEditorVisible(["token"])).IsFalse();
@@ -143,7 +143,7 @@ public sealed partial class DefinitionExperienceProjectionTests
         await Assert.That(visibleToObserver).IsTrue();
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
         await Assert.That(form.Snapshot().Values["options"].GetProperty("limit").GetInt32()).IsEqualTo(7);
-        form.SetEditorExpanded(["options"], false);
+        form.SetEditorExpanded(["options"], expanded: false);
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsFalse();
     }
 
@@ -175,13 +175,13 @@ public sealed partial class DefinitionExperienceProjectionTests
         using var workspace = session.CreateWorkspace(workspaceId,
             new DefinitionPresentationOperation(form.Definition, "config", form.Snapshot()));
         form.InputChanged += (_, _) => workspace.Deactivate();
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> output = workspace.Output;
         long revision = form.InputRevision;
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         form.SetDiscovery("enabled");
         form.FocusEditor(["enabled"]);
-        form.SetAllSectionsExpanded(false);
+        form.SetAllSectionsExpanded(expanded: false);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(Encoding.UTF8.GetString(workspace.Output.Span)).IsEqualTo("""{"enabled":false}""");
 
@@ -240,17 +240,17 @@ public sealed partial class DefinitionExperienceProjectionTests
         using var form = new DefinitionFormModel(
             DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         long revision = form.InputRevision;
-        await Assert.That(form.SetEditorExpanded(["options"], true)).IsTrue();
+        await Assert.That(form.SetEditorExpanded(["options"], expanded: true)).IsTrue();
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         form.EditValue(["options", "limit"], "invalid");
-        form.SetEditorExpanded(["options"], false);
+        form.SetEditorExpanded(["options"], expanded: false);
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
         await Assert.That(form.Projection.SectionProgress["configure"].Invalid).IsEqualTo(1);
         await Assert.That(form.Projection.SectionProgress["configure"].Required).IsEqualTo(1);
         form.EditValue(["options", "limit"], "7");
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsTrue();
-        form.SetEditorExpanded(["options"], false);
+        form.SetEditorExpanded(["options"], expanded: false);
         await Assert.That(form.IsEditorVisible(["options", "limit"])).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision + 2);
     }
@@ -296,6 +296,31 @@ public sealed partial class DefinitionExperienceProjectionTests
         await Assert.That(form.Projection.Sections.Any(section => section.Title == "Network settings")).IsTrue();
         await Assert.That(form.Projection.Discovery.Facets[DefinitionDiscoveryFacet.Section]
             .Count(option => option.Count > 0)).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task RootSectionAndGroupPathsStayDistinctFromAnEmptyPathList()
+    {
+        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
+        source["presentation"] = JsonNode.Parse("""
+        {"defaultJourney":"configure","navigation":"sections",
+         "sections":[{"id":"empty","title":"Empty","pointers":[]},
+                     {"id":"root","title":"Root","pointers":[""],
+                      "groups":[{"id":"all","title":"All","pointers":[""]}]}],
+         "journeys":[{"id":"configure","title":"Configure","sections":["empty","root"]}]}
+        """);
+        using var form = new DefinitionFormModel(
+            DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
+
+        DefinitionFormSection root = form.Projection.Sections.Single(section => section.Id == "root");
+        await Assert.That(root.Paths.Single().Segments).IsEmpty();
+        await Assert.That(root.Groups.Single().Paths.Single().ToPointer()).IsEqualTo(string.Empty);
+        await Assert.That(root.Fields).IsEmpty();
+        await Assert.That(form.Projection.Sections.Single(section => section.Id == "empty").Paths).IsEmpty();
+
+        await Assert.That(form.EditValue(["enabled"], "true")).IsTrue();
+        await Assert.That(form.Projection.ChangedSectionIds).Contains("root");
+        await Assert.That(form.Projection.ChangedSectionIds).DoesNotContain("empty");
     }
 
     [Test]
@@ -346,12 +371,15 @@ public sealed partial class DefinitionExperienceProjectionTests
             DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
         form.AddListItem(["rows"]);
         var entries = form.Projection.Entries;
-        string endpointId = form.Definition.Fields.Single(field => field.Name == "endpoint/url").Id;
+        string endpointId = form.Definition.Fields.Single(field => field.Name == "endpoint/url").Id.ToString();
         DefinitionDiscoveryEntry endpoint = entries.Single(entry => entry.FieldId == endpointId);
         DefinitionDiscoveryEntry Child(string name) => entries.Single(entry =>
             entry.FieldId == "rows" && entry.RelativePath.SequenceEqual(["0", name]));
 
         await Assert.That(endpointId).IsNotEqualTo("endpoint/url");
+        DefinitionPath endpointPath = form.Sections.Single(section => section.Fields.Contains(endpointId))
+            .Paths.Single(path => path.Segments.SequenceEqual(["endpoint/url"]));
+        await Assert.That(endpointPath.ToPointer()).IsEqualTo("/endpoint~1url");
         await Assert.That(endpoint.IsRequired).IsTrue();
         await Assert.That(endpoint.IsProvided).IsFalse();
         await Assert.That(endpoint.OutputArtifactIds).IsEquivalentTo(["config"]);
@@ -421,9 +449,9 @@ public sealed partial class DefinitionExperienceProjectionTests
         await Assert.That(form.SelectExperience("unknown")).IsFalse();
         await Assert.That(form.SelectExperience("guided")).IsTrue();
         form.SetDisclosureOverride(null);
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         await Assert.That(form.IsEditorVisible(["token"])).IsTrue();
-        form.SetAllSectionsExpanded(false);
+        form.SetAllSectionsExpanded(expanded: false);
         await Assert.That(form.IsEditorVisible(["token"])).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(viewChanges).IsEqualTo(2);
@@ -435,7 +463,7 @@ public sealed partial class DefinitionExperienceProjectionTests
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
 
         await Assert.That(form.VisibleFields.Count).IsEqualTo(1);
-        await Assert.That(form.VisibleFields.Single().Definition.Id).IsEqualTo("enabled");
+        await Assert.That(form.VisibleFields.Single().Definition.Id.ToString()).IsEqualTo("enabled");
         await Assert.That(form.CanEdit(["token"])).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsFalse();
     }

@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionDirectEditingTests
+internal sealed class DefinitionDirectEditingTests
 {
     [Test]
     public async Task DirectVisibilityExposesOrdinaryAdvancedFieldsWithoutSupplyingAnswers()
@@ -64,7 +64,7 @@ public sealed class DefinitionDirectEditingTests
             editorVisibility: DefinitionEditorVisibilityPolicy.Direct);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(form.SetValue(["text"], JsonSerializer.SerializeToElement(string.Empty))).IsTrue();
-        await Assert.That(form.SetValue(["flag"], JsonSerializer.SerializeToElement(false))).IsTrue();
+        await Assert.That(form.SetValue(["flag"], JsonSerializer.SerializeToElement(value: false))).IsTrue();
         await Assert.That(form.Snapshot().Values["text"].GetString()).IsEqualTo(string.Empty);
         await Assert.That(form.Snapshot().Values["flag"].GetBoolean()).IsFalse();
         await Assert.That(form.AnswerOrigin(["text"])).IsEqualTo(DefinitionAnswerOrigin.Explicit);

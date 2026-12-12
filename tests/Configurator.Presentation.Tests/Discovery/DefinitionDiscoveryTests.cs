@@ -3,7 +3,7 @@ namespace Configurator.Presentation.Tests;
 using System.Text;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionDiscoveryTests
+internal sealed class DefinitionDiscoveryTests
 {
     [Test]
     public async Task DiscoveryFindsAnAdmittedTagButNotTheSuppliedAnswer()
@@ -180,7 +180,7 @@ public sealed class DefinitionDiscoveryTests
 
         DefinitionDiscoverySnapshot result = DefinitionDiscovery.Search(entries,
             Select(DefinitionDiscoveryFacet.Applicability, "inactive"));
-        await Assert.That(ReferenceEquals(result.Matches.Single().Entry, inactive)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: result.Matches.Single().Entry, objB: inactive)).IsTrue();
         await Assert.That(inactive.IsActive).IsFalse();
         await Assert.That(inactive.IsReady).IsFalse();
         await Assert.That(inactive.NeedsAttention).IsTrue();
@@ -447,6 +447,6 @@ public sealed class DefinitionDiscoveryTests
         FieldSensitivity sensitivity = FieldSensitivity.Public, string[]? path = null,
         string[]? terms = null, string? help = null, string? instructions = null,
         string[]? artifacts = null, string[]? keys = null, int order = 0) =>
-        new(id, path ?? [], title, section, section, DefinitionNodeType.Text, sensitivity, active, required, provided, ready,
-            attention, deferred, origin, terms, help, instructions, artifacts ?? ["env", "env"], keys, order);
+        new(id, path ?? [], title: title, sectionId: section, sectionTitle: section, DefinitionNodeType.Text, sensitivity, isActive: active, isRequired: required, isProvided: provided, isReady: ready,
+            needsAttention: attention, isSecretDeferred: deferred, origin, terms, help: help, instructions: instructions, outputArtifactIds: artifacts ?? ["env", "env"], bindingKeys: keys, order);
 }

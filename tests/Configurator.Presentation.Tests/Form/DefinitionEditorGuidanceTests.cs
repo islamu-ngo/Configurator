@@ -2,7 +2,7 @@ namespace Configurator.Presentation.Tests;
 
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionEditorGuidanceTests
+internal sealed class DefinitionEditorGuidanceTests
 {
     [Test]
     public async Task EditorGuidanceLocalizesDeclaredTitlesWithoutChangingLinkDestinations()

@@ -5,14 +5,14 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
 
-public sealed class DefinitionWorkspaceChangeTests
+internal sealed class DefinitionWorkspaceChangeTests
 {
     [Test]
     public async Task AdmittedProfileStartsCleanAndUndoReturnsToItsBaseline()
     {
         Definition packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation);
-        await AdoptProfile(packed, form);
+        await AdoptProfile(packed, form).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.HasWorkspaceChanges).IsFalse();
         await Assert.That(form.Projection.HasChanges).IsFalse();
         await Assert.That(form.Projection.ChangedSectionIds.Count).IsEqualTo(0);
@@ -32,12 +32,12 @@ public sealed class DefinitionWorkspaceChangeTests
     {
         Definition packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation);
-        await AdoptProfile(packed, form);
+        await AdoptProfile(packed, form).ConfigureAwait(continueOnCapturedContext: true);
         form.EditValue(["name"], "earlier-edit");
         long editedRevision = form.InputRevision;
 
         DefinitionImportComparisonResult compared = await form.CompareAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"port":8080}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"port":8080}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(compared.Succeeded).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(editedRevision);
         await Assert.That(form.HasWorkspaceChanges).IsTrue();
@@ -57,12 +57,12 @@ public sealed class DefinitionWorkspaceChangeTests
     {
         Definition packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation);
-        await AdoptProfile(packed, form);
+        await AdoptProfile(packed, form).ConfigureAwait(continueOnCapturedContext: true);
         form.EditValue(["name"], "local-edit");
         long editedRevision = form.InputRevision;
 
         DefinitionImportComparisonResult failed = await form.CompareAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("{"u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("{"u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(failed.Succeeded).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(editedRevision);
         await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["identity"]);
@@ -73,7 +73,7 @@ public sealed class DefinitionWorkspaceChangeTests
         long winningRevision = form.InputRevision;
         heldRead.SetResult("""{"name":"late-source","port":8080}"""u8.ToArray());
 
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("import-stale");
         await Assert.That(form.InputRevision).IsEqualTo(winningRevision);
         await Assert.That(form.ReadValue(["name"])?.GetString()).IsEqualTo("local-edit");
         await Assert.That(form.ReadValue(["port"])?.GetInt32()).IsEqualTo(8443);
@@ -90,7 +90,7 @@ public sealed class DefinitionWorkspaceChangeTests
     {
         Definition packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation);
-        await AdoptProfile(packed, form);
+        await AdoptProfile(packed, form).ConfigureAwait(continueOnCapturedContext: true);
         form.EditValue(["port"], "invalid-number");
         await Assert.That(form.HasWorkspaceChanges).IsTrue();
         await Assert.That(form.Projection.ChangedSectionIds.ToArray()).IsEquivalentTo(["network"]);
@@ -108,7 +108,7 @@ public sealed class DefinitionWorkspaceChangeTests
     {
         Definition packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation);
-        await AdoptProfile(packed, form);
+        await AdoptProfile(packed, form).ConfigureAwait(continueOnCapturedContext: true);
         form.EditValue(["password"], "synthetic-private-draft");
 
         await Assert.That(form.Projection.HasChanges).IsTrue();
@@ -130,11 +130,11 @@ public sealed class DefinitionWorkspaceChangeTests
                 ["name"] = JsonSerializer.SerializeToElement("admitted-name")
             }),
             ProfileProtectionMode.ImportUpgradeOnly,
-            Guid.Parse("8aa6ab83-1c62-49b9-a209-0b7eb94b734f"),
-            Guid.Parse("56d78672-2cac-489c-8b3d-ea2187b21faf"), "fixture", "fixture");
+            profileId: Guid.Parse("8aa6ab83-1c62-49b9-a209-0b7eb94b734f"),
+            snapshotId: Guid.Parse("56d78672-2cac-489c-8b3d-ea2187b21faf"), definitionSource: "fixture", environmentContext: "fixture");
         try
         {
-            await Assert.That(await new DefinitionFormModel.ProfileActions(packed, form).OpenAsync(_ => Task.FromResult(ProfilePayloadCodec.Admit(bytes)))).IsTrue();
+            await Assert.That(await new DefinitionProfileActions(packed, form).OpenAsync(_ => Task.FromResult(ProfilePayloadCodec.Admit(bytes))).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

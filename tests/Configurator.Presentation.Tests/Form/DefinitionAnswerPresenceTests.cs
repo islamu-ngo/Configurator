@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionAnswerPresenceTests
+internal sealed class DefinitionAnswerPresenceTests
 {
     [Test]
     public async Task ProvenanceTracksMutationRatherThanEqualityAndInvalidEditsAreNotAcceptedOrigins()
@@ -16,7 +16,7 @@ public sealed class DefinitionAnswerPresenceTests
         await Assert.That(form.AnswerOrigin(["defaultText"])).IsEqualTo(DefinitionAnswerOrigin.Explicit);
         form.ResetValue(["defaultText"]);
         await Assert.That(form.AnswerOrigin(["defaultText"])).IsEqualTo(DefinitionAnswerOrigin.Defaulted);
-        await form.ImportAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"text":""}"""u8.ToArray()));
+        await form.ImportAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"text":""}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.AnswerOrigin(["text"])).IsEqualTo(DefinitionAnswerOrigin.Imported);
         form.EditValue(["count"], "invalid");
         await Assert.That(form.AnswerOrigin(["count"])).IsEqualTo(DefinitionAnswerOrigin.Omitted);
@@ -27,7 +27,7 @@ public sealed class DefinitionAnswerPresenceTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportResult result = await form.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"text":""}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"text":""}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values.ContainsKey("text")).IsTrue();
         using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(form.Definition, "config", form.Snapshot()).Artifact;
@@ -50,7 +50,7 @@ public sealed class DefinitionAnswerPresenceTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["text"], JsonSerializer.SerializeToElement(""));
-        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: false));
         form.SetValue(["count"], JsonSerializer.SerializeToElement(0));
         form.SupplyObject(["options"]);
         form.SupplyList(["items"]);
@@ -89,7 +89,7 @@ public sealed class DefinitionAnswerPresenceTests
         form.SetValue(["text"], JsonSerializer.SerializeToElement("current"));
         await Assert.That(form.InputRevision).IsEqualTo(before + 1);
         read.SetResult("""{"text":"current"}"""u8.ToArray());
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("import-stale");
         await Assert.That(form.Snapshot().Values["text"].GetString()).IsEqualTo("current");
     }
 
@@ -97,7 +97,7 @@ public sealed class DefinitionAnswerPresenceTests
     public async Task RepeatedInvalidDraftFencesHeldImportWithoutAcceptedValueChange()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        DefinitionFieldInput count = form.Fields.Single(field => field.Definition.Id == "count");
+        DefinitionFieldInput count = form.GetFieldEditor("count").Input;
         count.Text = "invalid";
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> pending = form.ImportAsync("config", _ => read.Task);
@@ -106,7 +106,7 @@ public sealed class DefinitionAnswerPresenceTests
         await Assert.That(form.InputRevision).IsEqualTo(before + 1);
         await Assert.That(form.HasInputErrors).IsTrue();
         read.SetResult("""{"text":"late"}"""u8.ToArray());
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("import-stale");
     }
 
     [Test]
@@ -148,10 +148,10 @@ public sealed class DefinitionAnswerPresenceTests
     public async Task DenialClearsSecretDraftsButRetainsInvalidPublicDraftsAndTypedSiblings()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         form.EditValue(["options", "secret"], "synthetic-secret");
         form.EditValue(["options", "count"], "invalid");
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.HasInputErrors).IsTrue();
         await Assert.That(form.Snapshot().Values["options"].GetRawText()).IsEqualTo("{}");
         await Assert.That(form.EditValue(["options", "secret"], "")).IsFalse();
@@ -171,7 +171,7 @@ public sealed class DefinitionAnswerPresenceTests
         await Assert.That(form.InputRevision).IsEqualTo(2);
         await Assert.That(form.Snapshot().Values.ContainsKey("options")).IsFalse();
         read.SetResult("""{"text":"late"}"""u8.ToArray());
-        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("import-stale");
     }
 
     [Test]
@@ -187,8 +187,8 @@ public sealed class DefinitionAnswerPresenceTests
     public async Task EmptySecretIsStillConsentGatedThroughDirectFieldText()
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        form.Fields.Single(field => field.Definition.Id == "secretText").Text = "";
-        form.Fields.Single(field => field.Definition.Id == "options").Text = """{"secret":""}""";
+        form.GetFieldEditor("secretText").Input.Text = "";
+        form.GetFieldEditor("options").Input.Text = """{"secret":""}""";
         await Assert.That(form.Snapshot().Values.ContainsKey("secretText")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("options")).IsFalse();
         await Assert.That(form.SetValue(["secretText"], JsonSerializer.SerializeToElement(""))).IsFalse();
@@ -201,14 +201,14 @@ public sealed class DefinitionAnswerPresenceTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         DefinitionImportResult rejected = await form.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json)));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(rejected.Code).IsEqualTo("import-secret-consent-required");
         await Assert.That(form.Snapshot().Values.ContainsKey("text")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey(field)).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         DefinitionImportResult accepted = await form.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json)));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(accepted.Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values[field].GetRawText()).IsEqualTo(expected);
     }

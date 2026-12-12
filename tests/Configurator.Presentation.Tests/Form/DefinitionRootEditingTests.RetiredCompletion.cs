@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionRootEditingTests
+internal sealed partial class DefinitionRootEditingTests
 {
     [Test]
     public async Task ReusedCoordinatesCannotAuthorizeRetiredRootCompletion()
@@ -19,7 +19,7 @@ public sealed partial class DefinitionRootEditingTests
         form.SelectVariant(["provider"], 1);
         form.SelectVariant(["provider"], 0);
         release.SetResult("""{"provider":{"kind":"first","value":91}}"""u8.ToArray());
-        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10))).Succeeded).IsFalse();
+        await Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         await Assert.That(form.GetEditorIdentity(["provider", "value"])).IsNotEqualTo(original);
         await Assert.That(form.Snapshot().Values["provider"].TryGetProperty("value", out _)).IsFalse();
     }
@@ -34,7 +34,7 @@ public sealed partial class DefinitionRootEditingTests
         form.SetValue(["provider"], JsonSerializer.SerializeToElement(supplied));
         using DefinitionArtifact artifact = DefinitionArtifactComposer.Compose(form.Definition, "config", form.Snapshot()).Artifact!;
         using DefinitionPreparedAdoption adoption = DefinitionPresentationOperation.Adopt(artifact);
-        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> retiredBytes = outcome.Output;
         var completion = new TaskCompletionSource<PresentationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var discarded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -53,18 +53,18 @@ public sealed partial class DefinitionRootEditingTests
             entered.SetResult();
             return release.Task;
         });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         string original = form.GetEditorIdentity(["provider", "value"]);
         form.SelectVariant(["provider"], 1);
         form.SelectVariant(["provider"], 0);
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         byte[] bytes = """{"answerContractVersion":"0.0.1","values":{"provider":{"kind":"first","value":91}},"omitted":[]}"""u8.ToArray();
         release.SetResult(bytes);
         completion.SetResult(outcome);
-        await execution.WaitAsync(TimeSpan.FromSeconds(10));
-        await discarded.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        using DefinitionDocumentParseResult parsed = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        await execution.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await discarded.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        using DefinitionDocumentParseResult parsed = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(parsed.Succeeded).IsFalse();
         await Assert.That(bytes.All(value => value == 0)).IsTrue();
         await Assert.That(form.GetEditorIdentity(["provider", "value"])).IsNotEqualTo(original);

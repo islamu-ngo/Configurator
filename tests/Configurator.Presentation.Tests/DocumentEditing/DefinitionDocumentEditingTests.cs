@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionDocumentEditingTests
+internal sealed partial class DefinitionDocumentEditingTests
 {
     [Test]
     public async Task CanonicalPreservesFalseNullEmptyAndDistinguishesResetFromOmit()
@@ -12,12 +12,12 @@ public sealed partial class DefinitionDocumentEditingTests
         using var form = new DefinitionFormModel(Definition().Preparation);
         form.SetValue(["reset"], JsonSerializer.SerializeToElement("old"));
         form.SetValue(["omit"], JsonSerializer.SerializeToElement("old"));
-        DefinitionFieldInput facade = form.Fields.Single(field => field.Definition.Id == "text");
+        DefinitionFieldInput facade = form.GetFieldEditor("text").Input;
         int events = 0;
         form.InputChanged += (_, _) => events++;
         long before = form.InputRevision;
         using var session = form.OpenDocument();
-        using var result = session.Parse(Envelope("""{"flag":false,"nullable":null,"text":"","literal.dot":"exact"}""", """["/omit"]"""));
+        using var result = session.Parse(Envelope(values: """{"flag":false,"nullable":null,"text":"","literal.dot":"exact"}""", omitted: """["/omit"]"""));
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(before);
         DefinitionDocumentApplyResult applied = session.Apply(result.Candidate!);
@@ -32,7 +32,7 @@ public sealed partial class DefinitionDocumentEditingTests
         await Assert.That(answers.Values.ContainsKey("reset")).IsFalse();
         await Assert.That(answers.Omitted.Contains(DefinitionPath.Parse("/omit"))).IsTrue();
         await Assert.That(form.AnswerOrigin(["text"])).IsEqualTo(DefinitionAnswerOrigin.Explicit);
-        await Assert.That(ReferenceEquals(facade, form.Fields.Single(field => field.Definition.Id == "text"))).IsTrue();
+        await Assert.That(ReferenceEquals(objA: facade, objB: form.GetFieldEditor("text").Input)).IsTrue();
         facade.Text = "later";
         await Assert.That(form.Snapshot().Values["text"].GetString()).IsEqualTo("later");
         await Assert.That(session.Apply(result.Candidate!).Succeeded).IsFalse();
@@ -102,7 +102,7 @@ public sealed partial class DefinitionDocumentEditingTests
             "invalidArray" => Envelope("""{"rows":[42]}"""),
             "fieldBudget" => Envelope("{\"text\":\"" + new string('x', 65_537) + "\"}"),
             "depth" => Envelope("""{"rows":""" + new string('[', 33) + "0" + new string(']', 33) + "}"),
-            _ => Envelope("""{"text":"new"}""", """["/text"]""")
+            _ => Envelope(values: """{"text":"new"}""", omitted: """["/text"]""")
         };
         using var result = session.Parse(bytes);
         await Assert.That(result.Succeeded).IsFalse();
@@ -170,7 +170,7 @@ public sealed partial class DefinitionDocumentEditingTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         DefinitionImportResult imported = await form.ImportAsync("json", _ =>
-            Task.FromResult<ReadOnlyMemory<byte>>("""{"pair":{"left":["a"],"right":["b"]}}"""u8.ToArray()));
+            Task.FromResult<ReadOnlyMemory<byte>>("""{"pair":{"left":["a"],"right":["b"]}}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(imported.Succeeded).IsTrue();
         await Assert.That(form.AnswerOrigin(["pair"])).IsEqualTo(DefinitionAnswerOrigin.Imported);
         using var session = form.OpenDocument();
@@ -267,7 +267,7 @@ public sealed partial class DefinitionDocumentEditingTests
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
         using var session = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
-        byte[] source = Encoding.UTF8.GetBytes(string.Join('\n', Enumerable.Range(0, 120).Select(i => $"PRIVATE_{i}=value")));
+        byte[] source = Encoding.UTF8.GetBytes(string.Join('\n', Enumerable.Range(start: 0, count: 120).Select(i => $"PRIVATE_{i}=value")));
         using var parsed = session.Parse(source);
         await Assert.That(parsed.Diagnostics.Count).IsEqualTo(100);
         await Assert.That(parsed.DiagnosticsTruncated).IsTrue();
@@ -303,9 +303,9 @@ public sealed partial class DefinitionDocumentEditingTests
     public async Task CanonicalRoundtripRetainsDormantSuppliedAnswersWithoutActivatingThem()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        form.SetValue(["controller"], JsonSerializer.SerializeToElement(true));
+        form.SetValue(["controller"], JsonSerializer.SerializeToElement(value: true));
         form.SetValue(["active"], JsonSerializer.SerializeToElement("retained"));
-        form.SetValue(["controller"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["controller"], JsonSerializer.SerializeToElement(value: false));
         using var session = form.OpenDocument();
         using var parsed = session.Parse(session.ReadSource());
         await Assert.That(parsed.Succeeded).IsTrue();
@@ -345,7 +345,7 @@ public sealed partial class DefinitionDocumentEditingTests
         using var environment = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
         using var parsed = environment.Parse("TEXT=old\n"u8.ToArray());
         await Assert.That(environment.EnvironmentScope!.Mappings.Any(item => item.Key == "ACTIVE")).IsFalse();
-        form.SetValue(["controller"], JsonSerializer.SerializeToElement(true));
+        form.SetValue(["controller"], JsonSerializer.SerializeToElement(value: true));
         await Assert.That(environment.Apply(parsed.Candidate!).Succeeded).IsFalse();
         using var reopened = form.OpenDocument(DefinitionDocumentRepresentation.Environment, "env");
         await Assert.That(reopened.EnvironmentScope!.Mappings.Any(item => item.Key == "ACTIVE")).IsTrue();

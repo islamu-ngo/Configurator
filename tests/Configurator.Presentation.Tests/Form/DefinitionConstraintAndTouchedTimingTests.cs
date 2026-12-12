@@ -3,7 +3,7 @@ namespace Configurator.Presentation.Tests;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionConstraintAndTouchedTimingTests
+internal sealed class DefinitionConstraintAndTouchedTimingTests
 {
     [Test]
     [Arguments("error", true)]
@@ -12,7 +12,7 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
     {
         using DefinitionFormModel form = Form(severity);
         await Assert.That(form.SetValue(["label"], JsonSerializer.SerializeToElement("not ready"))).IsTrue();
-        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true))).IsTrue();
+        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).IsTrue();
         DefinitionDiagnostic diagnostic = form.Validate().Diagnostics.Single(item => item.ConstraintId == "required-mode");
 
         WorkspaceActionableTarget? target = form.ResolveActionableTarget(diagnostic);
@@ -27,7 +27,7 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
     public async Task DisclosedRequiredFieldKeepsReadinessWithoutPrematureInlineCorrection()
     {
         using DefinitionFormModel form = Form("warning");
-        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true))).IsTrue();
+        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).IsTrue();
         DefinitionValidationResult validation = form.Validate();
 
         await Assert.That(validation.IsReady).IsFalse();
@@ -48,11 +48,11 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
         using DefinitionFormModel form = Form("warning");
         await Assert.That(form.SetValue(["label"], JsonSerializer.SerializeToElement("not ready"))).IsTrue();
         long baseline = form.GetRootScalarEpoch("label");
-        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true))).IsTrue();
+        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).IsTrue();
 
         long failed = form.GetRootScalarEpoch("label");
         await Assert.That(failed > baseline).IsTrue();
-        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false))).IsTrue();
+        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: false))).IsTrue();
         await Assert.That(form.GetRootScalarEpoch("label") > failed).IsTrue();
     }
 
@@ -60,7 +60,7 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
     public async Task ExplicitCheckRevealsInlineCorrectionWithoutChangingReadiness()
     {
         using DefinitionFormModel form = Form("warning");
-        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true))).IsTrue();
+        await Assert.That(form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).IsTrue();
         long before = form.GetRootScalarEpoch("mode");
         long revision = form.InputRevision;
 
@@ -77,13 +77,13 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
     {
         using DefinitionFormModel form = Form("warning");
         form.SetValue(["label"], JsonSerializer.SerializeToElement("not ready"));
-        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true));
+        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true));
         form.SetValue(["mode"], JsonSerializer.SerializeToElement("manual"));
 
         DefinitionConstraintNotice notice = form.GetFieldValidation(["label"]).Constraints.Single();
         await Assert.That(notice.Message).IsEqualTo("Choose the mode.");
         await Assert.That(form.Validate().IsReady).IsTrue();
-        await Assert.That(form.ResolveNextActionableTarget(form.Sections[0].Id, errorsOnly: true)).IsNull();
+        await Assert.That(form.ResolveNextErrorTarget(form.Sections[0].Id)).IsNull();
         await Assert.That(form.SelectLocale("ar")).IsTrue();
         await Assert.That(form.GetFieldValidation(["label"]).Constraints.Single().Message).IsEqualTo("اختر الوضع.");
         await Assert.That(form.Projection.SectionStatuses.Values.SelectMany(section => section.Constraints)
@@ -95,7 +95,7 @@ public sealed class DefinitionConstraintAndTouchedTimingTests
     public async Task ReplacingAnswersClearsTheExplicitCheck()
     {
         using DefinitionFormModel form = Form("warning");
-        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true));
+        form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true));
         form.CheckConfiguration();
         await Assert.That(form.GetFieldValidation(["mode"]).Reasons).Contains(DefinitionFieldCorrectionReason.Required);
 

@@ -4,7 +4,7 @@ using System.Text;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 
-public sealed class SecretGeneratorSessionTests
+internal sealed class SecretGeneratorSessionTests
 {
     [Test]
     public async Task PreviewDoesNotMutateAnswersUntilExplicitApply()
@@ -14,7 +14,7 @@ public sealed class SecretGeneratorSessionTests
         await Assert.That(session).IsNotNull();
         await Assert.That(session!.CanGenerate).IsTrue();
 
-        DefinitionSecretOperationResult preview = await session.GeneratePreviewAsync();
+        DefinitionSecretOperationResult preview = await session.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(preview.Succeeded).IsTrue();
         await Assert.That(session.HasCandidate).IsTrue();
         await Assert.That(session.CanApply).IsTrue();
@@ -27,7 +27,7 @@ public sealed class SecretGeneratorSessionTests
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
 
-        DefinitionSecretOperationResult applied = await session.ApplyAsync();
+        DefinitionSecretOperationResult applied = await session.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(applied.Succeeded).IsTrue();
         await Assert.That(form.ReadValue(["password"])!.Value.GetString()).IsEqualTo(previewValue);
         await Assert.That(form.AnswerOrigin(["password"])).IsEqualTo(DefinitionAnswerOrigin.Generated);
@@ -41,18 +41,18 @@ public sealed class SecretGeneratorSessionTests
         using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
-        DefinitionSecretOperationResult preview = await session.GeneratePreviewAsync();
+        DefinitionSecretOperationResult preview = await session.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(preview.Succeeded).IsTrue();
         await Assert.That(session.HasCandidate).IsTrue();
 
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
 
         await Assert.That(session.HasCandidate).IsFalse();
         await Assert.That(session.CanApply).IsFalse();
         await Assert.That(session.CanGenerate).IsFalse();
         await Assert.That(session.CopyPreview()).IsNull();
 
-        DefinitionSecretOperationResult applyAfterRevoke = await session.ApplyAsync();
+        DefinitionSecretOperationResult applyAfterRevoke = await session.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(applyAfterRevoke.Succeeded).IsFalse();
         await Assert.That(form.ReadValue(["password"])).IsNull();
     }
@@ -63,10 +63,10 @@ public sealed class SecretGeneratorSessionTests
         using var form = new DefinitionFormModel(PasswordAndNoteDefinition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(["password"])!;
 
-        await Assert.That((await session.GeneratePreviewAsync()).Succeeded).IsTrue();
+        await Assert.That((await session.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         form.EditValue(["note"], "edited-after-preview");
 
-        DefinitionSecretOperationResult staleApply = await session.ApplyAsync();
+        DefinitionSecretOperationResult staleApply = await session.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(staleApply.Succeeded).IsFalse();
         await Assert.That(staleApply.Code).IsEqualTo("secret-stale");
         await Assert.That(form.ReadValue(["password"])).IsNull();
@@ -86,11 +86,11 @@ public sealed class SecretGeneratorSessionTests
         session.UpdateOptions(new SecretGenerationOptions { Length = 10 });
         await Assert.That(session.MeetsEntropyFloor).IsFalse();
         await Assert.That(session.MeetsPolicy).IsFalse();
-        await Assert.That((await session.GeneratePreviewAsync()).Succeeded).IsFalse();
+        await Assert.That((await session.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
 
         session.UpdateOptions(SecretGenerationOptions.FromBounds(session.Bounds));
         await Assert.That(session.MeetsPolicy).IsTrue();
-        await Assert.That((await session.GeneratePreviewAsync()).Succeeded).IsTrue();
+        await Assert.That((await session.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
 
         session.Cancel();
         await Assert.That(session.HasCandidate).IsFalse();

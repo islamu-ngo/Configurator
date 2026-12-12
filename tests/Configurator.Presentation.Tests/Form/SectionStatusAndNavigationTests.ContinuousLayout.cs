@@ -3,7 +3,7 @@ namespace Configurator.Presentation.Tests;
 using System.Text;
 using Configurator.Core.Definitions;
 
-public sealed partial class SectionStatusAndNavigationTests
+internal sealed partial class SectionStatusAndNavigationTests
 {
     [Test]
     public async Task ContinuousVisibilityExposesAllSectionsAndLockedSecretsWhilePreservingSelectedExperienceOnRoundTrip()
@@ -70,13 +70,13 @@ public sealed partial class SectionStatusAndNavigationTests
         await Assert.That(form.IsEditorExpanded(["endpoint"])).IsTrue();
 
         // Collapsing once immediately hides the optional child without needing two clicks.
-        await Assert.That(form.SetEditorExpanded(["endpoint"], false)).IsTrue();
+        await Assert.That(form.SetEditorExpanded(["endpoint"], expanded: false)).IsTrue();
         await Assert.That(form.IsEditorExpanded(["endpoint"])).IsFalse();
         await Assert.That(form.IsEditorVisible(["endpoint", "optionalPort"])).IsFalse();
 
         // Expanding again restores both flags without mutating answers.
         long revision = form.InputRevision;
-        await Assert.That(form.SetEditorExpanded(["endpoint"], true)).IsTrue();
+        await Assert.That(form.SetEditorExpanded(["endpoint"], expanded: true)).IsTrue();
         await Assert.That(form.IsEditorExpanded(["endpoint"])).IsTrue();
         await Assert.That(form.IsEditorVisible(["endpoint", "optionalPort"])).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(revision);

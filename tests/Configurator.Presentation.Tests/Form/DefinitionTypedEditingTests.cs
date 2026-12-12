@@ -4,7 +4,7 @@ using System.Text.Json;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionTypedEditingTests
+internal sealed class DefinitionTypedEditingTests
 {
     [Test]
     public async Task LiteralMapPathsKeepIndependentEditorFacts()
@@ -42,10 +42,10 @@ public sealed class DefinitionTypedEditingTests
         await Assert.That(form.SetValue(["map"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["synthetic-private-key"] = "synthetic-private-value" }))).IsFalse();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.SetValue(["map"], JsonSerializer.SerializeToElement(
             new Dictionary<string, string> { ["synthetic-private-key"] = "synthetic-private-value" }))).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values["map"].EnumerateObject().Count()).IsEqualTo(0);
     }
 

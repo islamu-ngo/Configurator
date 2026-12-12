@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using Configurator.Core.Definitions;
 
-public sealed class PresentationDualUxAndWidgetProjectionTests
+internal sealed class PresentationDualUxAndWidgetProjectionTests
 {
     [Test]
     public async Task DualUxNamingAndWorkstream1MetadataProjectWithoutMaterializingDefaultText()
@@ -34,7 +34,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
         // defaultText never materializes into snapshot/answers.
         await Assert.That(form.Snapshot().Values.ContainsKey("customScript")).IsFalse();
 
-        // Deprecation guidance on fields & choices + BooleanLabels + ItemTitlePointer + UniqueBy + OrderedPropertyNames.
+        // Deprecation guidance on fields & choices + BooleanLabels + ItemTitlePath + UniqueBy + OrderedPropertyNames.
         DefinitionEditorPresentation mode = form.GetEditorPresentation(["legacyMode"])!;
         await Assert.That(mode.IsDeprecated).IsTrue();
         await Assert.That(mode.DeprecationGuidance).IsEqualTo("Use providerMode instead.");
@@ -48,7 +48,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
         await Assert.That(toggle.BooleanLabels.FalseLabel).IsEqualTo("Plaintext allowed");
 
         DefinitionEditorPresentation rows = form.GetEditorPresentation(["tenants"])!;
-        await Assert.That(rows.ItemTitlePointer).IsEqualTo("/slug");
+        await Assert.That(rows.ItemTitlePath).IsEqualTo(DefinitionPath.FromSegments(["slug"]));
         await Assert.That(rows.UniqueBy.Count).IsEqualTo(2);
 
         DefinitionEditorPresentation obj = form.GetEditorPresentation(["endpoint"])!;
@@ -78,7 +78,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
 
             var sections = new StringBuilder();
             sections.Append("""{"id":"sec0","title":"S0","pointers":["/controller" """);
-            var perSection = new List<string>[Math.Max(1, controlledSectionCount)];
+            var perSection = new List<string>[Math.Max(val1: 1, val2: controlledSectionCount)];
             for (int s = 0; s < perSection.Length; s++) perSection[s] = [];
             for (int i = 0; i < controlledFieldCount; i++) perSection[i % perSection.Length].Add($"/dep{i}");
 
@@ -99,7 +99,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
                 }
             }
 
-            var sectionIds = string.Join(",", Enumerable.Range(0, perSection.Length).Select(s => $"\"sec{s}\""));
+            var sectionIds = string.Join(",", Enumerable.Range(start: 0, count: perSection.Length).Select(s => $"\"sec{s}\""));
             string json = $$$"""
                 {
                   "schemaVersion":"0.0.1","profile":"bounded-v0.0.1",
@@ -131,14 +131,14 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
 
         foreach ((int fields, int sections, string expectedEn, string expectedAr) in directMatrix)
         {
-            await Assert.That(PresentationStrings.FormatControllerImpact("en", fields, sections)).IsEqualTo(expectedEn);
-            await Assert.That(PresentationStrings.FormatControllerImpact("ar", fields, sections)).IsEqualTo(expectedAr);
+            await Assert.That(PresentationStrings.FormatControllerImpact("en", controlledFields: fields, controlledSections: sections)).IsEqualTo(expectedEn);
+            await Assert.That(PresentationStrings.FormatControllerImpact("ar", controlledFields: fields, controlledSections: sections)).IsEqualTo(expectedAr);
         }
 
         // End-to-end DefinitionFormModel projection check for EN & AR.
         foreach ((int fields, int sections, string expectedEn, string expectedAr) in directMatrix.Where(c => c.Fields <= 11 && c.Sections <= 3))
         {
-            using var form = new DefinitionFormModel(BuildControllerDefinition(fields, sections).Preparation, DefinitionSessionPrivacy.NativeComplete);
+            using var form = new DefinitionFormModel(BuildControllerDefinition(controlledFieldCount: fields, controlledSectionCount: sections).Preparation, DefinitionSessionPrivacy.NativeComplete);
             form.SelectLocale("en");
             await Assert.That(form.GetEditorPresentation(["controller"])!.ControllerImpactSummary).IsEqualTo(expectedEn);
 
@@ -158,6 +158,12 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
 
         await Assert.That(collapsedHealthy.InitiallyCollapsed).IsTrue();
         await Assert.That(collapsedHealthy.IsExpanded).IsFalse();
+        if (collapsedHealthy.Fields is IList<string> fields)
+            await Assert.That(() => { fields[0] = "secretToken"; }).Throws<NotSupportedException>();
+        await Assert.That(collapsedHealthy.Fields.Single()).IsEqualTo("optionalBroken");
+        await Assert.That(collapsedHealthy.Paths.Single().Segments).IsEquivalentTo(["optionalBroken"]);
+        if (collapsedHealthy.Paths is IList<DefinitionPath> paths)
+            await Assert.That(() => { paths[0] = DefinitionPath.FromSegments(["secretToken"]); }).Throws<NotSupportedException>();
 
         // Missing required leaf inside collapsed group auto-expands the group immediately.
         await Assert.That(collapsedRequired.InitiallyCollapsed).IsTrue();
@@ -182,19 +188,19 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
         await Assert.That(form.ReadDraftText(["secretToken"])).IsNull();
 
         // Enable consent, set secret, and verify discovery search excludes secret values & private map keys.
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.CanEdit(["secretToken"])).IsTrue();
         await Assert.That(form.EditValue(["secretToken"], "top-secret-password-value-9999")).IsTrue();
 
-        form.SetDiscoverySelection(new DefinitionDiscoverySelection(query: "top-secret-password"));
+        form.SetDiscoverySelection(new DefinitionDiscoverySelection("top-secret-password"));
         await Assert.That(form.Projection.Matches).IsEmpty();
 
-        form.SetDiscoverySelection(new DefinitionDiscoverySelection(query: "secretToken"));
+        form.SetDiscoverySelection(new DefinitionDiscoverySelection("secretToken"));
         await Assert.That(form.Projection.Matches.Any(match => match.Entry.FieldId == "secretToken")).IsTrue();
 
         // Private map key is redacted from discovery search and entry metadata.
         form.AddMapEntry(["privateMap"], "hidden-customer-key");
-        form.SetDiscoverySelection(new DefinitionDiscoverySelection(query: "hidden-customer-key"));
+        form.SetDiscoverySelection(new DefinitionDiscoverySelection("hidden-customer-key"));
         await Assert.That(form.Projection.Matches).IsEmpty();
         await Assert.That(form.Projection.Entries.Any(entry =>
             entry.Title.Contains("hidden-customer-key", StringComparison.Ordinal))).IsFalse();
@@ -315,6 +321,7 @@ public sealed class PresentationDualUxAndWidgetProjectionTests
             "items": {
               "type": "object",
               "additionalProperties": false,
+              "x-configurator": { "sensitivity": "public" },
               "required": ["region", "slug"],
               "properties": {
                 "region": { "type": "string", "x-configurator": { "sensitivity": "public" } },

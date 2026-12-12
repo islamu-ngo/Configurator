@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionCorrectionFactsTests
+internal sealed class DefinitionCorrectionFactsTests
 {
     private static readonly decimal[] ExpectedBounds = [1m, 9m];
 
@@ -95,7 +95,7 @@ public sealed class DefinitionCorrectionFactsTests
     {
         using Stream source = typeof(DefinitionCorrectionFactsTests).Assembly.GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
-        source.CopyTo(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
         using JsonDocument supplied = JsonDocument.Parse(values);
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), supplied.RootElement)).IsTrue();
@@ -326,7 +326,7 @@ public sealed class DefinitionCorrectionFactsTests
         await Assert.That(form.GetFieldValidation(["owner"]).CanApplySuggestion).IsFalse();
         await Assert.That(form.GetFieldValidation(["owner", "token"]).CanEdit).IsFalse();
         await Assert.That(form.GetFieldValidation(["owner", "token"]).CanApplySuggestion).IsFalse();
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.GetFieldValidation(["owner", "token"]).CanEdit).IsTrue();
         await Assert.That(form.GetFieldValidation(["owner", "token"]).CanApplySuggestion).IsFalse();
         await Assert.That(form.GetFieldValidation(["owner", "mode"]).RequiresMasking).IsFalse();
@@ -409,7 +409,7 @@ public sealed class DefinitionCorrectionFactsTests
         internal int Count { get; private set; }
         private void OnStarted(Activity activity)
         {
-            if (activity.OperationName == "ValidationCompleted" && ReferenceEquals(activity.Parent, _activity)) Count++;
+            if (activity.OperationName == "ValidationCompleted" && ReferenceEquals(objA: activity.Parent, objB: _activity)) Count++;
         }
         public void Dispose() => _listener.Dispose();
     }

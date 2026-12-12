@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionReviewStateTests
+internal sealed class DefinitionReviewStateTests
 {
     [Test]
     public async Task RawConsentRefusalDoesNotPretendToIdentifyImportedFields()
@@ -24,7 +24,7 @@ public sealed class DefinitionReviewStateTests
         {
             consumed = true;
             return Task.FromResult<ReadOnlyMemory<byte>>("""{"secret":"synthetic-private-import"}"""u8.ToArray());
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Code).IsEqualTo("import-secret-consent-required");
         await Assert.That(consumed).IsFalse();
         await Assert.That(result.Succeeded).IsFalse();
@@ -66,7 +66,7 @@ public sealed class DefinitionReviewStateTests
         form.EditValue(["note"], "retained");
         form.EditValue(["count"], "7");
         form.EditValue(["count"], "invalid-number");
-        DefinitionImportResult result = await Import(form, """{"enabled":false}""");
+        DefinitionImportResult result = await Import(form, """{"enabled":false}""").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.AnswerOrigin(["name"])).IsEqualTo(DefinitionAnswerOrigin.Defaulted);
@@ -80,14 +80,14 @@ public sealed class DefinitionReviewStateTests
     public async Task PrefillMayReplaceOnlyPristineDefaults()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        DefinitionImportResult result = await Import(form, """{"name":"prefilled"}""");
+        DefinitionImportResult result = await Import(form, """{"name":"prefilled"}""").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.AnswerOrigin(["name"])).IsEqualTo(DefinitionAnswerOrigin.Imported);
 
         using var explicitForm = new DefinitionFormModel(Definition().Preparation);
         explicitForm.EditValue(["name"], "authored");
         long revision = explicitForm.InputRevision;
-        DefinitionImportResult conflict = await Import(explicitForm, """{"name":"different"}""");
+        DefinitionImportResult conflict = await Import(explicitForm, """{"name":"different"}""").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(conflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(explicitForm.InputRevision).IsEqualTo(revision);
     }
@@ -96,7 +96,7 @@ public sealed class DefinitionReviewStateTests
     public async Task EqualValueImportStillRecordsDeliberateImport()
     {
         using var form = new DefinitionFormModel(Definition().Preparation);
-        DefinitionImportResult result = await Import(form, """{"name":"authored"}""");
+        DefinitionImportResult result = await Import(form, """{"name":"authored"}""").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(form.AnswerOrigin(["name"])).IsEqualTo(DefinitionAnswerOrigin.Imported);
         await Assert.That(form.AnswerOrigin(["enabled"])).IsEqualTo(DefinitionAnswerOrigin.Defaulted);

@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionRootEditingTests
+internal sealed partial class DefinitionRootEditingTests
 {
     private static readonly int[] RootRows = [1, 2];
 
@@ -26,7 +26,7 @@ public sealed partial class DefinitionRootEditingTests
         await Assert.That(form.GetEditorPresentation(root)!.Schema.Variants.Count).IsEqualTo(2);
         await Assert.That(form.GetVariantTitle(root, 0)).IsEqualTo("first");
         await Assert.That(form.IsEditorVisible(root)).IsTrue();
-        await Assert.That(form.SetEditorExpanded(root, true)).IsTrue();
+        await Assert.That(form.SetEditorExpanded(root, expanded: true)).IsTrue();
         await Assert.That(form.IsEditorExpanded(root)).IsTrue();
         await Assert.That(form.SelectVariant(root, 0)).IsTrue();
         await Assert.That(form.IsEditorExpanded(value)).IsTrue();
@@ -67,7 +67,7 @@ public sealed partial class DefinitionRootEditingTests
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
         using var form = new DefinitionFormModel(definition.Preparation);
-        string key = form.Fields.Single().Definition.Id;
+        string key = form.Fields.Single().Definition.Id.ToString();
         DefinitionPath root = DefinitionPath.FromSegments([]);
         DefinitionPath rows = DefinitionPath.FromSegments([key]);
         DefinitionPath survivorCount = DefinitionPath.FromSegments([key, "1", "count"]);
@@ -78,7 +78,7 @@ public sealed partial class DefinitionRootEditingTests
             [key] = JsonSerializer.Deserialize<JsonElement>("""[{"count":1},{"count":2}]""")
         };
         await Assert.That((await form.ImportAsync("config", _ =>
-            Task.FromResult<ReadOnlyMemory<byte>>(JsonSerializer.SerializeToUtf8Bytes(imported)))).Succeeded).IsTrue();
+            Task.FromResult<ReadOnlyMemory<byte>>(JsonSerializer.SerializeToUtf8Bytes(imported))).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         await Assert.That(form.AddMapEntry(root, key)).IsFalse();
         await Assert.That(form.AddMapEntry(root, "new/entry")).IsTrue();
         string survivor = form.GetEditorIdentity(survivorCount);
@@ -121,7 +121,7 @@ public sealed partial class DefinitionRootEditingTests
                  "x-configurator":{"sensitivity":"public","suggestedValue":4}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray()).Preparation);
-        string key = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id;
+        string key = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id.ToString();
         DefinitionPath path = DefinitionPath.FromSegments([key]);
         form.EditValue(DefinitionPath.Parse("/literal~1key"), "untouched");
         await Assert.That(form.GetEditorPresentation(path)!.Choices.Count).IsEqualTo(3);
@@ -148,6 +148,27 @@ public sealed partial class DefinitionRootEditingTests
     }
 
     [Test]
+    public async Task RequiredBranchFieldUsesItsLiteralKeyAndRetiresOnBranchChange()
+    {
+        JsonObject source = JsonNode.Parse(Variant().CanonicalBytes.Span)!.AsObject();
+        JsonNode branch = source["configuration"]!["oneOf"]![0]!;
+        const string key = "queue/token";
+        branch["properties"]![key] = branch["properties"]!["value"]!.DeepClone();
+        branch["required"]!.AsArray().Add(key);
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
+        var root = DefinitionPath.FromSegments([]);
+        await Assert.That(form.SelectVariant(root, 0)).IsTrue();
+        DefinitionNodeState missing = form.Validate().Nodes.Single(node => node.IsRequired && node.IsMissing);
+        await Assert.That(form.TryResolveCorrectionPath(missing.FieldId, missing.Location, out var path)).IsTrue();
+        await Assert.That(path.Segments.Single()).IsEqualTo(key);
+        await Assert.That(form.GetFieldValidation(path).Reasons).IsNotEmpty();
+
+        await Assert.That(form.SelectVariant(root, 1)).IsTrue();
+        var current = new DefinitionCorrectionLocation(form.InputRevision, []);
+        await Assert.That(form.TryResolveCorrectionPath(missing.FieldId, current, out _)).IsFalse();
+    }
+
+    [Test]
     public async Task RootVariantSelectionAllowsTypedChildCorrection()
     {
         using var form = new DefinitionFormModel(Variant().Preparation);
@@ -163,7 +184,7 @@ public sealed partial class DefinitionRootEditingTests
         using var form = new DefinitionFormModel(Map().Preparation);
         DefinitionFieldInput anchor = form.Fields.Single();
         await Assert.That((await form.ImportAsync("config", _ =>
-            Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"kept","entry":7}"""u8.ToArray()))).Succeeded).IsTrue();
+            Task.FromResult<ReadOnlyMemory<byte>>("""{"anchor":"kept","entry":7}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         await Assert.That(form.AnswerOrigin(["entry"])).IsEqualTo(DefinitionAnswerOrigin.Imported);
         using var document = form.OpenDocument();
         using var parsed = document.Parse(
@@ -175,7 +196,7 @@ public sealed partial class DefinitionRootEditingTests
         await Assert.That(document.Apply(parsed.Candidate!).Succeeded).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(before + 1);
         await Assert.That(changes).IsEqualTo(1);
-        await Assert.That(ReferenceEquals(form.Fields.Single(), anchor)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: form.Fields.Single(), objB: anchor)).IsTrue();
         await Assert.That(anchor.Text).IsEqualTo("kept");
         await Assert.That(form.Snapshot().Values["entry"].GetInt32()).IsEqualTo(9);
     }
@@ -310,7 +331,7 @@ public sealed partial class DefinitionRootEditingTests
         source["configuration"]!["properties"]!["literal/key"] = JsonNode.Parse(
             """{"type":"integer","x-configurator":{"sensitivity":"public"}}""");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
-        string generated = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id;
+        string generated = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id.ToString();
         DefinitionPath entry = DefinitionPath.FromSegments([generated]);
         DefinitionPath property = DefinitionPath.Parse("/literal~1key");
         await Assert.That(form.AddMapEntry([], generated)).IsTrue();
@@ -322,6 +343,47 @@ public sealed partial class DefinitionRootEditingTests
         await Assert.That(form.EditValue(entry, null)).IsTrue();
         await Assert.That(form.Snapshot().Omitted.Contains(entry)).IsTrue();
         await Assert.That(form.Snapshot().Omitted.Contains(property)).IsFalse();
+        await Assert.That(form.Snapshot().Values["literal/key"].GetInt32()).IsEqualTo(9);
+    }
+
+    [Test]
+    public async Task RootCorrectionResolvesTheDeclaredKeyEvenWhenItLooksLikeAnotherFieldsId()
+    {
+        JsonObject source = JsonNode.Parse(Map().CanonicalBytes.Span)!.AsObject();
+        const string key = "f-d4f546b199897b7ad61bfe305857ca98b2c75d4c2d1cd132de2ed67a6287f9df";
+        var properties = source["configuration"]!["properties"]!;
+        properties["a~/b"] = properties["anchor"]!.DeepClone();
+        properties[key] = properties["anchor"]!.DeepClone();
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
+        string id = form.Fields.Single(field => field.Definition.Name == key).Definition.Id.ToString();
+        var location = new DefinitionCorrectionLocation(form.InputRevision, []);
+
+        await Assert.That(form.TryResolveCorrectionPath(id, location, out var literal)).IsTrue();
+        await Assert.That(literal.Segments.Single()).IsEqualTo(key);
+        await Assert.That(form.TryResolveCorrection(id, location, out var editor)).IsTrue();
+        await Assert.That(editor.Single()).IsEqualTo(id);
+    }
+
+    [Test]
+    public async Task PrivateClearRetiresDynamicOmissionsThatLookLikeDeclaredFieldIds()
+    {
+        JsonObject source = JsonNode.Parse(Map().CanonicalBytes.Span)!.AsObject();
+        source["configuration"]!["properties"]!["literal/key"] = JsonNode.Parse(
+            """{"type":"integer","x-configurator":{"sensitivity":"public"}}""");
+        source["configuration"]!["additionalProperties"] = JsonNode.Parse(
+            """{"type":"string","x-configurator":{"sensitivity":"secret"}}""");
+        using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(JsonSerializer.SerializeToUtf8Bytes(source)).Preparation);
+        string generated = form.Fields.Single(field => field.Definition.Name == "literal/key").Definition.Id.ToString();
+        var entry = DefinitionPath.FromSegments([generated]);
+        await Assert.That(form.EditValue(DefinitionPath.Parse("/literal~1key"), "9")).IsTrue();
+        await Assert.That(form.AddMapEntry([], generated)).IsTrue();
+        await Assert.That(form.EditValue(entry, "synthetic-private")).IsTrue();
+        await Assert.That(form.EditValue(entry, null)).IsTrue();
+        await Assert.That(form.Snapshot().Omitted.Contains(entry)).IsTrue();
+
+        await Assert.That(form.ClearPrivateState()).IsTrue();
+
+        await Assert.That(form.Snapshot().Omitted.Contains(entry)).IsFalse();
         await Assert.That(form.Snapshot().Values["literal/key"].GetInt32()).IsEqualTo(9);
     }
 
@@ -358,10 +420,10 @@ public sealed partial class DefinitionRootEditingTests
             DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.EditValue(["anchor"], "safe");
         await Assert.That(form.EditValue(["private-entry"], "synthetic-secret")).IsTrue();
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.ContainsKey("private-entry")).IsFalse();
         await Assert.That(form.Snapshot().Values["anchor"].GetString()).IsEqualTo("safe");
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("private-entry")).IsFalse();
     }
 
@@ -379,16 +441,16 @@ public sealed partial class DefinitionRootEditingTests
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
         using var form = new DefinitionFormModel(definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        string key = form.Fields.Single().Definition.Id;
+        string key = form.Fields.Single().Definition.Id.ToString();
         DefinitionPath path = DefinitionPath.FromSegments([key]);
         form.EditValue(DefinitionPath.Parse("/literal~1key"), "untouched");
         form.AddMapEntry(DefinitionPath.FromSegments([]), key);
         await Assert.That(form.CanGenerateSecret(path)).IsTrue();
         await Assert.That(form.GetSecretValidation(path, showErrors: true).IsActive).IsTrue();
-        await Assert.That((await form.GenerateSecretAsync(path)).Succeeded).IsTrue();
+        await Assert.That((await form.GenerateSecretAsync(path).ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values[key].GetString()!.Length).IsEqualTo(24);
         await Assert.That(form.AnswerOrigin(path)).IsEqualTo(DefinitionAnswerOrigin.Generated);
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
         await Assert.That(form.Snapshot().Values.ContainsKey(key)).IsFalse();
         await Assert.That(form.GetSecretValidation(path).IsDeferred).IsTrue();
         await Assert.That(form.Snapshot().Values["literal/key"].GetString()).IsEqualTo("untouched");

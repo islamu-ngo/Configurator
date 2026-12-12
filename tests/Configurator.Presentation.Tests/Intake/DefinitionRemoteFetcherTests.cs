@@ -10,7 +10,7 @@ using Configurator.Core.Definitions;
 using Configurator.Presentation.Intake;
 using Configurator.Presentation.Tests.Store;
 
-public sealed class DefinitionRemoteFetcherTests
+internal sealed class DefinitionRemoteFetcherTests
 {
     private static readonly IPAddress PublicAddress = IPAddress.Parse("93.184.216.34");
     private static readonly TimeSpan TestDeadline = TimeSpan.FromSeconds(2);
@@ -39,9 +39,9 @@ public sealed class DefinitionRemoteFetcherTests
             (_, _, _) => { connections++; throw new SocketException(); },
             TimeProvider.System);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync(uri);
+        DefinitionRemoteResult result = await fetcher.FetchAsync(uri).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.InvalidUri>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteInvalidUri>();
         await Assert.That(resolutions).IsEqualTo(0);
         await Assert.That(connections).IsEqualTo(0);
     }
@@ -84,9 +84,9 @@ public sealed class DefinitionRemoteFetcherTests
             (_, _, _) => { connections++; throw new SocketException(); },
             TimeProvider.System);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.BlockedHost>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteBlockedHost>();
         await Assert.That(connections).IsEqualTo(0);
     }
 
@@ -99,89 +99,94 @@ public sealed class DefinitionRemoteFetcherTests
             (_, _, _) => { connections++; throw new SocketException(); },
             TimeProvider.System);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.BlockedHost>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteBlockedHost>();
         await Assert.That(connections).IsEqualTo(0);
     }
 
     [Test]
     public async Task DeclaredOversizePayloadIsRejectedWithoutReadingBody()
     {
-        await using var server = new TestServer(async (stream, cancellationToken) =>
+        var server = new TestServer(async (stream, cancellationToken) =>
         {
-            await WriteHeaders(stream, "200 OK", "application/json", DefinitionRemoteFetcher.MaximumPayloadBytes + 1L, cancellationToken);
+            await WriteHeaders(stream, status: "200 OK", contentType: "application/json", DefinitionRemoteFetcher.MaximumPayloadBytes + 1L, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         });
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.PayloadTooLarge>();
+        await Assert.That(result).IsTypeOf<DefinitionRemotePayloadTooLarge>();
     }
 
     [Test]
     public async Task InfiniteStreamStopsAtPayloadBoundary()
     {
-        await using var server = new TestServer(async (stream, cancellationToken) =>
+        var server = new TestServer(async (stream, cancellationToken) =>
         {
-            await WriteHeaders(stream, "200 OK", "application/json", null, cancellationToken);
+            await WriteHeaders(stream, status: "200 OK", contentType: "application/json", null, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             byte[] chunk = new byte[81920];
-            while (true) await stream.WriteAsync(chunk, cancellationToken);
+            while (true) await stream.WriteAsync(chunk, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         });
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
         DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json")
-            .WaitAsync(TestDeadline);
+            .WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.PayloadTooLarge>();
+        await Assert.That(result).IsTypeOf<DefinitionRemotePayloadTooLarge>();
     }
 
     [Test]
     public async Task FifteenSecondTimeoutUsesControlledClock()
     {
         var time = new ManualTimeProvider();
-        await using var server = new TestServer((_, cancellationToken) =>
+        var server = new TestServer((_, cancellationToken) =>
             Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server, time);
 
         Task<DefinitionRemoteResult> pending = fetcher.FetchAsync("https://public.example/definition.json");
-        await server.RequestReceived.Task.WaitAsync(TestDeadline);
+        await server.RequestReceived.Task.WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true);
         time.FireDueTimers();
-        DefinitionRemoteResult result = await pending.WaitAsync(TestDeadline);
+        DefinitionRemoteResult result = await pending.WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(DefinitionRemoteFetcher.RequestTimeout).IsEqualTo(TimeSpan.FromSeconds(15));
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.NetworkError>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteNetworkError>();
     }
 
     [Test]
     public async Task CallerCancellationRemainsCancellation()
     {
-        await using var server = new TestServer((_, cancellationToken) =>
+        var server = new TestServer((_, cancellationToken) =>
             Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
         using var cancellation = new CancellationTokenSource();
 
         Task<DefinitionRemoteResult> pending = fetcher.FetchAsync("https://public.example/definition.json", cancellation.Token);
-        await server.RequestReceived.Task.WaitAsync(TestDeadline);
-        await cancellation.CancelAsync();
+        await server.RequestReceived.Task.WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(async () => await pending.WaitAsync(TestDeadline)).Throws<OperationCanceledException>();
+        await Assert.That(async () => await pending.WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
     }
 
     [Test]
     public async Task RedirectIsNotFollowed()
     {
-        await using var server = new TestServer(async (stream, cancellationToken) =>
+        var server = new TestServer(async (stream, cancellationToken) =>
         {
             byte[] headers = Encoding.ASCII.GetBytes(
                 "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/private\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            await stream.WriteAsync(headers, cancellationToken);
+            await stream.WriteAsync(headers, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         });
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.NetworkError>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteNetworkError>();
         await Assert.That(server.RequestCount).IsEqualTo(1);
     }
 
@@ -192,17 +197,18 @@ public sealed class DefinitionRemoteFetcherTests
     {
         Definition expected = EmbeddedDefinitionStoreProviderTests.Definition();
         byte[] body = expected.CanonicalBytes.ToArray();
-        await using var server = new TestServer(async (stream, cancellationToken) =>
+        var server = new TestServer(async (stream, cancellationToken) =>
         {
-            await WriteHeaders(stream, "200 OK", contentType, body.Length, cancellationToken);
-            await stream.WriteAsync(body, cancellationToken);
+            await WriteHeaders(stream, status: "200 OK", contentType: contentType, body.Length, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
+            await stream.WriteAsync(body, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         });
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync($"https://public.example/{path}");
+        DefinitionRemoteResult result = await fetcher.FetchAsync($"https://public.example/{path}").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.Success>();
-        var success = (DefinitionRemoteResult.Success)result;
+        await Assert.That(result).IsTypeOf<DefinitionRemoteSuccess>();
+        var success = (DefinitionRemoteSuccess)result;
         await Assert.That(success.Definition.Digest).IsEqualTo(expected.Digest);
     }
 
@@ -210,28 +216,30 @@ public sealed class DefinitionRemoteFetcherTests
     public async Task InvalidDefinitionReturnsValueSafeParseError()
     {
         byte[] body = Encoding.UTF8.GetBytes("{\"private-canary\":true}");
-        await using var server = new TestServer(async (stream, cancellationToken) =>
+        var server = new TestServer(async (stream, cancellationToken) =>
         {
-            await WriteHeaders(stream, "200 OK", "application/json", body.Length, cancellationToken);
-            await stream.WriteAsync(body, cancellationToken);
+            await WriteHeaders(stream, status: "200 OK", contentType: "application/json", body.Length, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
+            await stream.WriteAsync(body, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         });
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.ParseError>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteParseError>();
     }
 
     [Test]
     public async Task EmptyRemoteResponseReturnsParseError()
     {
-        await using var server = new TestServer(async (stream, cancellationToken) =>
-            await WriteHeaders(stream, "200 OK", "application/json", 0, cancellationToken));
+        var server = new TestServer(async (stream, cancellationToken) =>
+            await WriteHeaders(stream, status: "200 OK", contentType: "application/json", 0, cancellationToken).ConfigureAwait(continueOnCapturedContext: true));
+        await using var serverLifetime = server.ConfigureAwait(continueOnCapturedContext: true);
         using var fetcher = Fetcher(server);
 
-        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json");
+        DefinitionRemoteResult result = await fetcher.FetchAsync("https://public.example/definition.json").ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result).IsTypeOf<DefinitionRemoteResult.ParseError>();
+        await Assert.That(result).IsTypeOf<DefinitionRemoteParseError>();
     }
 
     private static DefinitionRemoteFetcher Fetcher(TestServer server, TimeProvider? timeProvider = null) => new(
@@ -245,7 +253,7 @@ public sealed class DefinitionRemoteFetcherTests
         Socket? socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), cancellationToken);
+            await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             var stream = new NetworkStream(socket, ownsSocket: true);
             socket = null;
             return stream;
@@ -291,15 +299,16 @@ public sealed class DefinitionRemoteFetcherTests
 
         private async Task ServeAsync(Func<Stream, CancellationToken, Task> respond)
         {
-            using TcpClient client = await _listener.AcceptTcpClientAsync(_lifetime.Token);
+            using TcpClient client = await _listener.AcceptTcpClientAsync(_lifetime.Token).ConfigureAwait(continueOnCapturedContext: true);
             Interlocked.Increment(ref _requestCount);
             using NetworkStream transport = client.GetStream();
-            await using var stream = new SslStream(transport);
+            var stream = new SslStream(transport);
+            await using var streamLifetime = stream.ConfigureAwait(continueOnCapturedContext: true);
             await stream.AuthenticateAsServerAsync(
-                new SslServerAuthenticationOptions { ServerCertificate = Certificate }, _lifetime.Token);
-            await ReadRequestHeadersAsync(stream, _lifetime.Token);
+                new SslServerAuthenticationOptions { ServerCertificate = Certificate }, _lifetime.Token).ConfigureAwait(continueOnCapturedContext: true);
+            await ReadRequestHeadersAsync(stream, _lifetime.Token).ConfigureAwait(continueOnCapturedContext: true);
             RequestReceived.TrySetResult();
-            await respond(stream, _lifetime.Token);
+            await respond(stream, _lifetime.Token).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         private static X509Certificate2 CreateCertificate()
@@ -311,7 +320,7 @@ public sealed class DefinitionRemoteFetcherTests
             request.CertificateExtensions.Add(names.Build());
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
                 new OidCollection { new("1.3.6.1.5.5.7.3.1") }, critical: false));
-            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            return request.CreateSelfSigned(notBefore: DateTimeOffset.UtcNow.AddDays(-1), notAfter: DateTimeOffset.UtcNow.AddDays(1));
         }
 
         private static async Task ReadRequestHeadersAsync(Stream stream, CancellationToken cancellationToken)
@@ -319,7 +328,7 @@ public sealed class DefinitionRemoteFetcherTests
             byte[] header = new byte[4];
             for (int position = 0; position < 16 * 1024; position++)
             {
-                int read = await stream.ReadAsync(header.AsMemory(3, 1), cancellationToken);
+                int read = await stream.ReadAsync(header.AsMemory(start: 3, length: 1), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
                 if (read == 0) throw new IOException("Incomplete request headers.");
                 if (header is [13, 10, 13, 10]) return;
                 header[0] = header[1];
@@ -331,9 +340,9 @@ public sealed class DefinitionRemoteFetcherTests
 
         public async ValueTask DisposeAsync()
         {
-            await _lifetime.CancelAsync();
-            _listener.Stop();
-            try { await _completion.WaitAsync(TestDeadline); }
+            await _lifetime.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+            _listener.Dispose();
+            try { await _completion.WaitAsync(TestDeadline).ConfigureAwait(continueOnCapturedContext: true); }
             catch (Exception failure) when (failure is OperationCanceledException or IOException or SocketException) { }
             Certificate.Dispose();
             _lifetime.Dispose();

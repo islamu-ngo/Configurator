@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSecretValidationTests
+internal sealed class DefinitionSecretValidationTests
 {
     [Test]
     public async Task InactiveInvalidSecretRetainsItsAnswerWithoutActiveErrors()
@@ -18,8 +18,8 @@ public sealed class DefinitionSecretValidationTests
           """);
         source["requiredCapabilities"]!.AsArray().Insert(0, "predicate.root");
         using var form = new DefinitionFormModel(DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())).Preparation);
-        string[] path = [form.Fields.Single(field => field.Definition.Name == "password").Definition.Id];
-        string[] provider = [form.Fields.Single(field => field.Definition.Name == "provider").Definition.Id];
+        string[] path = [form.Fields.Single(field => field.Definition.Name == "password").Definition.Id.ToString()];
+        string[] provider = [form.Fields.Single(field => field.Definition.Name == "provider").Definition.Id.ToString()];
         form.EditValue(provider, "active");
         form.EditValue(path, "short");
         await Assert.That(form.GetSecretValidation(path).Failures.Count).IsGreaterThan(0);
@@ -34,12 +34,12 @@ public sealed class DefinitionSecretValidationTests
     public async Task UntouchedDeferredAndCorrectedFieldsHaveDistinctFeedback()
     {
         using var form = new DefinitionFormModel(DefinitionSecretOperationTests.Definition().Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        string[] path = [form.Fields.Single().Definition.Id];
+        string[] path = [form.Fields.Single().Definition.Id.ToString()];
         DefinitionSecretValidation untouched = form.GetSecretValidation(path);
         await Assert.That(untouched.IsDeferred).IsTrue();
         await Assert.That(untouched.Failures).IsEmpty();
         await Assert.That(untouched.Requirements.Count).IsGreaterThan(0);
-        form.SetSecretEntryEnabled(true);
+        form.SetSecretEntryEnabled(enabled: true);
         await Assert.That(form.GetSecretValidation(path).ShowErrors).IsFalse();
         form.EditValue(path, "short");
         DefinitionSecretValidation invalid = form.GetSecretValidation(path);
