@@ -33,7 +33,7 @@ public sealed class CompositionResult
     }
 
     public static CompositionResult Failed(CompositionFailureCode code) =>
-        new(null, null, default, new CompositionFailure(code));
+        new(artifact: null, serializedBytes: null, digest: default, new CompositionFailure(code));
 
     public override string ToString() =>
         $"{nameof(CompositionResult)}:Succeeded={Succeeded}:ArtifactKind={ArtifactKind}:Failure={Failure.Code}";

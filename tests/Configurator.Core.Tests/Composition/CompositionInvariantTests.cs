@@ -2,7 +2,7 @@ namespace Configurator.Core.Tests;
 
 using System.Reflection;
 
-public sealed class CompositionInvariantTests
+internal sealed class CompositionInvariantTests
 {
     [Test]
     public async Task KeyShapeMatrixIsClosedAndCollisionAware() =>
@@ -12,7 +12,7 @@ public sealed class CompositionInvariantTests
             "duplicate-case",
             "duplicate-normalization",
             "non-scalar-key",
-            "null-key");
+            "null-key").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task YamlGrammarMatrixRejectsEveryForbiddenFeature() =>
@@ -23,7 +23,7 @@ public sealed class CompositionInvariantTests
             "tag",
             "merge-key",
             "directive",
-            "unsupported-node");
+            "unsupported-node").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task ScalarParityMatrixPinsCoreOwnedConversion() =>
@@ -34,7 +34,7 @@ public sealed class CompositionInvariantTests
             "boolean-exact",
             "integer-invariant",
             "null-exact",
-            "locale-number");
+            "locale-number").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task DocumentShapeMatrixRejectsAmbiguousStreams() =>
@@ -45,7 +45,7 @@ public sealed class CompositionInvariantTests
             "scalar-root",
             "sequence-root",
             "multiple-documents",
-            "trailing-document-content");
+            "trailing-document-content").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task ParserCeilingsPinExactBoundariesAndCheckedArithmetic()
@@ -67,7 +67,7 @@ public sealed class CompositionInvariantTests
             CompositionMatrix.ParserCeilings,
             "exact-boundary",
             "boundary-plus-one",
-            "checked-overflow");
+            "checked-overflow").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -80,7 +80,7 @@ public sealed class CompositionInvariantTests
             "escaped-root",
             "overlong-path",
             "reserved-name",
-            "normalization-collision");
+            "normalization-collision").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task FilesystemIdentityMatrixRequiresProvableSafeEntries() =>
@@ -92,7 +92,7 @@ public sealed class CompositionInvariantTests
             "hard-link",
             "special-file",
             "cycle",
-            "unsupported-semantics");
+            "unsupported-semantics").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task DirectoryMutationMatrixPinsBothSnapshotBarriers() =>
@@ -103,7 +103,7 @@ public sealed class CompositionInvariantTests
             "renamed-after-discovery",
             "replaced-after-open",
             "resized-after-open",
-            "retargeted-before-commit");
+            "retargeted-before-commit").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task ConflictAndOrderingMatrixIsDeterministicAndOrdinal() =>
@@ -112,7 +112,7 @@ public sealed class CompositionInvariantTests
             "duplicate-fragment",
             "conflicting-fragment",
             "ordinal-order",
-            "locale-independent-order");
+            "locale-independent-order").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task CancellationMatrixCoversEveryPipelineStage() =>
@@ -124,7 +124,7 @@ public sealed class CompositionInvariantTests
             "during-normalization",
             "during-validation",
             "during-serialization",
-            "at-publication-commit");
+            "at-publication-commit").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task SmugglingMatrixRejectsEveryForeignAuthority() =>
@@ -135,7 +135,7 @@ public sealed class CompositionInvariantTests
             "application-data",
             "publication-evidence",
             "acceptance-evidence",
-            "tenant-user-authority");
+            "tenant-user-authority").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task DeterministicParityMatrixPinsEveryCoreAuthority() =>
@@ -148,7 +148,7 @@ public sealed class CompositionInvariantTests
             "digest-identity",
             "coverage-identity",
             "legal-identity",
-            "diagnostic-identity");
+            "diagnostic-identity").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task FailureAndProfileMatricesAreClosedAndValueFree()
@@ -160,7 +160,7 @@ public sealed class CompositionInvariantTests
             "no-key-value",
             "no-exception-text",
             "no-provider-coordinate",
-            "no-tenant-user-id");
+            "no-tenant-user-id").ConfigureAwait(continueOnCapturedContext: false);
         await AssertMatrix(
             CompositionMatrix.ProfileAdmission,
             "unknown-profile",
@@ -168,7 +168,7 @@ public sealed class CompositionInvariantTests
             "evidence-mismatch",
             "target-incompatible",
             "no-clamp",
-            "no-fallback");
+            "no-fallback").ConfigureAwait(continueOnCapturedContext: false);
 
         PropertyInfo[] vectorProperties = typeof(CompositionVector).GetProperties(
             BindingFlags.Public | BindingFlags.Instance);

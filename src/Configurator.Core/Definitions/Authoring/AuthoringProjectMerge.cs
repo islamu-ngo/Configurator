@@ -2,151 +2,198 @@ namespace Configurator.Core.Definitions.Authoring;
 
 using System.Text.Json;
 using Configurator.Core.Composition;
+using static Configurator.Core.Definitions.Authoring.AuthoringProjectTree;
 
 /// <summary>Assembles a trusted capture plan, never opening sources or admitting partial definitions.</summary>
-internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, CancellationToken token)
+internal sealed class AuthoringProjectMerge(CompositionBudget budget, CancellationToken token)
 {
-    private CompositionMap _root = null!;
-    private readonly Dictionary<string, HashSet<string>> _envTargets = new(StringComparer.Ordinal);
+    private readonly AuthoringProjectTree _tree = new(budget, token);
     private readonly Dictionary<string, HashSet<string>> _layout = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _required = new(StringComparer.Ordinal);
-    private DefinitionSourceSpan _at = new(documentIndex: 0, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
-    private int _ordinal;
 
     internal Definition Assemble(AuthoringProjectPlan plan)
     {
         try
         {
-            token.ThrowIfCancellationRequested();
-            if (plan.Sources.IsDefaultOrEmpty || plan.Sources.Length > 64 || plan.Edges.IsDefault || plan.Edges.Length > 256)
-                throw Invalid();
-            var incoming = new AuthoringProjectEdge?[plan.Sources.Length];
-            foreach (var edge in plan.Edges)
+            _tree.Token.ThrowIfCancellationRequested();
+            var incoming = IncomingEdges(plan);
+            var first = Source(plan, 0, incoming[0]);
+            var root = ReadBody(first);
+            Initialize(root);
+            var enrichment = new AuthoringProjectEnrichment(_tree, root);
+            for (int ordinal = 1; ordinal < plan.Sources.Length; ordinal++)
             {
-                if (edge.From < 0 || edge.From >= incoming.Length || edge.To <= 0 || edge.To >= incoming.Length)
-                    throw Invalid();
-                if (incoming[edge.To] is { } prior && !prior.Selection.Equivalent(edge.Selection)) throw Invalid();
-                incoming[edge.To] ??= edge;
-            }
-            for (_ordinal = 0; _ordinal < plan.Sources.Length; _ordinal++)
-            {
-                token.ThrowIfCancellationRequested();
-                var source = plan.Sources[_ordinal];
-                _at = new(documentIndex: _ordinal, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
-                if (source.Ordinal != _ordinal || source.Bytes.IsDefault || _ordinal > 0 && incoming[_ordinal] is null)
-                    throw Invalid();
+                var source = Source(plan, ordinal, incoming[ordinal]);
                 if (source.Kind == AuthoringProjectKind.EnvSpec)
                 {
-                    if (_ordinal == 0 || source.Body is not null) throw Invalid();
-                    Env(source, incoming[_ordinal]!);
-                    continue;
+                    if (source.Body is not null) throw _tree.Invalid();
+                    enrichment.Env(source, incoming[ordinal]!);
                 }
-                if (source.Kind is not (AuthoringProjectKind.Yaml or AuthoringProjectKind.Json) || source.Body is null)
-                    throw Invalid();
-                var body = Map(Own(source.Body, 1));
-                if (_ordinal == 0)
-                {
-                    _root = body;
-                    if (Get(body, "configuration") is not CompositionMap || Get(body, "$schema") is not { } schema ||
-                        Text(schema) != DefinitionAuthoringCodec.SchemaId) throw Invalid();
-                    if (Get(Map(Get(body, "configuration")), "required") is { } required)
-                        foreach (var item in Seq(required).Entries)
-                            if (!_required.Add(Text(item))) throw Conflict(item);
-                    if (Get(body, "presentation") is { } layout)
-                        foreach (var key in new[] { "sections", "journeys" })
-                            if (Get(Map(layout), key) is { } list)
-                                foreach (var item in Seq(list).Entries) LayoutId(key, item);
-                }
-                else Fragment(body);
+                else Fragment(root: root, body: ReadBody(source));
             }
-            if (Mutable(_root).Remove("augment", out var augment)) Augment(Map(augment));
-            if (Get(_root, "outputs") is CompositionMap outputs)
-            {
-                var ids = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var (name, value) in outputs.Entries.OrderBy(kv => kv.Value.SourceSpan?.DocumentIndex))
-                {
-                    var output = Map(value);
-                    var id = Get(output, "id") is { } explicitId ? Text(explicitId) : DefinitionAuthoringCompiler.OutputId(name);
-                    if (!ids.Add(id)) throw Conflict(output);
-                }
-            }
-            var configuration = Map(Get(_root, "configuration"));
-            if (_required.Count != 0 && (Get(configuration, "properties") is not CompositionMap fields ||
-                _required.Any(k => !fields.Entries.ContainsKey(k)))) throw Invalid(Get(configuration, "required"));
-            var map = DefinitionSourceMap.FromSyntax(_root);
-            byte[] bytes = CompositionNormalizer.WriteJson(_root, token);
-            using var json = JsonDocument.Parse(bytes);
-            var doc = new DefinitionAuthoringDocument(json.RootElement, bytes, map);
-            token.ThrowIfCancellationRequested();
-            var result = DefinitionAuthoringCompiler.Compile(doc, budget, _envTargets);
-            token.ThrowIfCancellationRequested();
-            return result;
+            if (Mutable(root).Remove("augment", out var augment)) enrichment.Augment(_tree.Map(augment));
+            Validate(root);
+            return Compile(root, enrichment);
         }
         catch (DefinitionException ex)
         {
             throw new AuthoringProjectException(ex.Code.Contains("limit", StringComparison.Ordinal)
-                ? CompositionFailureCode.LimitExceeded : CompositionFailureCode.ContractInvalid, ex.SourceSpan ?? _at);
+                ? CompositionFailureCode.LimitExceeded : CompositionFailureCode.ContractInvalid, ex.SourceSpan ?? _tree.At);
         }
-        catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, _at); }
+        catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, _tree.At); }
     }
 
-    private void Fragment(CompositionMap body)
+    private AuthoringProjectEdge?[] IncomingEdges(AuthoringProjectPlan plan)
+    {
+        if (plan.Sources.IsDefaultOrEmpty || plan.Sources.Length > 64 || plan.Edges.IsDefault || plan.Edges.Length > 256)
+            throw _tree.Invalid();
+        var incoming = new AuthoringProjectEdge?[plan.Sources.Length];
+        foreach (var edge in plan.Edges)
+        {
+            if (!HasValidEndpoints(edge, incoming.Length)) throw _tree.Invalid();
+            if (incoming[edge.To] is { } prior && !prior.Selection.Equivalent(edge.Selection)) throw _tree.Invalid();
+            incoming[edge.To] ??= edge;
+        }
+        return incoming;
+    }
+
+    private static bool HasValidEndpoints(AuthoringProjectEdge edge, int sourceCount) =>
+        edge.From >= 0 && edge.From < sourceCount && edge.To > 0 && edge.To < sourceCount;
+
+    private AuthoringProjectSource Source(AuthoringProjectPlan plan, int ordinal, AuthoringProjectEdge? incoming)
+    {
+        _tree.Token.ThrowIfCancellationRequested();
+        var source = plan.Sources[ordinal];
+        _tree.At = new(documentIndex: ordinal, startLine: 1, startColumn: 1, endLine: 1, endColumn: 1);
+        if (source.Ordinal != ordinal || source.Bytes.IsDefault || ordinal > 0 && incoming is null)
+            throw _tree.Invalid();
+        return source;
+    }
+
+    private CompositionMap ReadBody(AuthoringProjectSource source)
+    {
+        if (source.Kind is not (AuthoringProjectKind.Yaml or AuthoringProjectKind.Json) || source.Body is null)
+            throw _tree.Invalid();
+        return _tree.Map(_tree.Own(source.Body, 1));
+    }
+
+    private void Initialize(CompositionMap body)
+    {
+        if (Get(body, "configuration") is not CompositionMap configuration || Get(body, "$schema") is not { } schema ||
+            _tree.Text(schema) != DefinitionAuthoringCodec.SchemaId) throw _tree.Invalid();
+        if (Get(configuration, "required") is { } required)
+            foreach (var item in _tree.Seq(required).Entries)
+                if (!_tree.Required.Add(_tree.Text(item))) throw _tree.Conflict(item);
+        if (Get(body, "presentation") is { } layout) InitializeLayout(layout);
+    }
+
+    private void InitializeLayout(CompositionNode layout)
+    {
+        foreach (var key in new[] { "sections", "journeys" })
+            if (Get(_tree.Map(layout), key) is { } list)
+                foreach (var item in _tree.Seq(list).Entries) LayoutId(key, item);
+    }
+
+    private void Validate(CompositionMap root)
+    {
+        if (Get(root, "outputs") is CompositionMap outputs)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (name, value) in outputs.Entries.OrderBy(kv => kv.Value.SourceSpan?.DocumentIndex))
+            {
+                var output = _tree.Map(value);
+                var id = Get(output, "id") is { } explicitId ? _tree.Text(explicitId) : DefinitionAuthoringCompiler.OutputId(name);
+                if (!ids.Add(id)) throw _tree.Conflict(output);
+            }
+        }
+        var configuration = _tree.Map(Get(root, "configuration"));
+        if (_tree.Required.Count != 0 && (Get(configuration, "properties") is not CompositionMap fields ||
+            _tree.Required.Any(k => !fields.Entries.ContainsKey(k)))) throw _tree.Invalid(Get(configuration, "required"));
+    }
+
+    private Definition Compile(CompositionMap root, AuthoringProjectEnrichment enrichment)
+    {
+        var map = DefinitionSourceMap.FromSyntax(root);
+        byte[] bytes = CompositionNormalizer.WriteJson(root, _tree.Token);
+        using var json = JsonDocument.Parse(bytes);
+        var doc = new DefinitionAuthoringDocument(json.RootElement, bytes, map);
+        _tree.Token.ThrowIfCancellationRequested();
+        var result = DefinitionAuthoringCompiler.Compile(doc, _tree.Budget, enrichment.EnvTargets);
+        _tree.Token.ThrowIfCancellationRequested();
+        return result;
+    }
+
+    private void Fragment(CompositionMap root, CompositionMap body)
     {
         foreach (var (member, value) in body.Entries)
         {
-            _at = value.SourceSpan!.Value;
-            var input = Map(value);
+            _tree.At = value.SourceSpan!.Value;
+            var input = _tree.Map(value);
             switch (member)
             {
                 case "configuration":
-                    foreach (var (name, section) in input.Entries)
-                    {
-                        var config = Map(Get(_root, member));
-                        if (name == "required") Required(config, Seq(section));
-                        else if (name is "$defs" or "properties")
-                        {
-                            foreach (var (key, declaration) in Map(section).Entries)
-                            {
-                                if (name == "properties" && Get(Map(declaration), "x-configurator") is CompositionMap meta
-                                    && Get(meta, "order") is { } rank) throw Invalid(rank);
-                                Put(Child(config, name), key, declaration);
-                            }
-                        }
-                        else throw Invalid(section);
-                    }
+                    Configuration(root: root, input: input);
                     break;
                 case "predicates":
                 case "outputs":
-                    Disjoint(target: Child(_root, member), source: input);
+                    _tree.Disjoint(target: _tree.Child(root, member), source: input);
                     break;
                 case "presentation":
-                    foreach (var (key, items) in input.Entries)
-                    {
-                        if (key is not ("sections" or "journeys")) throw Invalid(items);
-                        var target = Items(Child(_root, member), key);
-                        foreach (var item in Seq(items).Entries)
-                        {
-                            LayoutId(key, item);
-                            Append(target, item);
-                        }
-                    }
+                    Presentation(root: root, input: input);
                     break;
                 case "localization":
-                    foreach (var (key, locales) in input.Entries)
-                    {
-                        if (key != "translations") throw Invalid(locales);
-                        var translations = Child(Child(_root, member), key);
-                        foreach (var (locale, data) in Map(locales).Entries)
-                        {
-                            var translation = Child(translations, locale);
-                            foreach (var (part, entry) in Map(data).Entries)
-                                if (part == "overrides") Disjoint(target: Child(translation, part), source: Map(entry));
-                                else if (part == "direction") Put(translation, part, entry);
-                                else throw Invalid(entry);
-                        }
-                    }
+                    Localization(root: root, input: input);
                     break;
-                default: throw Invalid(value);
+                default: throw _tree.Invalid(value);
+            }
+        }
+    }
+
+    private void Configuration(CompositionMap root, CompositionMap input)
+    {
+        foreach (var (name, section) in input.Entries)
+        {
+            var config = _tree.Map(Get(root, "configuration"));
+            if (name == "required") Required(config, _tree.Seq(section));
+            else if (name is "$defs" or "properties")
+            {
+                foreach (var (key, declaration) in _tree.Map(section).Entries)
+                {
+                    if (name == "properties" && Get(_tree.Map(declaration), "x-configurator") is CompositionMap meta
+                        && Get(meta, "order") is { } rank) throw _tree.Invalid(rank);
+                    _tree.Put(_tree.Child(config, name), key, declaration);
+                }
+            }
+            else throw _tree.Invalid(section);
+        }
+    }
+
+    private void Presentation(CompositionMap root, CompositionMap input)
+    {
+        foreach (var (key, items) in input.Entries)
+        {
+            if (key is not ("sections" or "journeys")) throw _tree.Invalid(items);
+            var target = _tree.Items(_tree.Child(root, "presentation"), key);
+            foreach (var item in _tree.Seq(items).Entries)
+            {
+                LayoutId(key, item);
+                _tree.Append(target, item);
+            }
+        }
+    }
+
+    private void Localization(CompositionMap root, CompositionMap input)
+    {
+        foreach (var (key, locales) in input.Entries)
+        {
+            if (key != "translations") throw _tree.Invalid(locales);
+            var translations = _tree.Child(_tree.Child(root, "localization"), key);
+            foreach (var (locale, data) in _tree.Map(locales).Entries)
+            {
+                var translation = _tree.Child(translations, locale);
+                foreach (var (part, entry) in _tree.Map(data).Entries)
+                    if (part == "overrides") _tree.Disjoint(target: _tree.Child(translation, part), source: _tree.Map(entry));
+                    else if (part == "direction") _tree.Put(translation, part, entry);
+                    else throw _tree.Invalid(entry);
             }
         }
     }
@@ -156,83 +203,21 @@ internal sealed partial class AuthoringProjectMerge(CompositionBudget budget, Ca
         var local = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in required.Entries)
         {
-            string key = Text(item);
-            if (!local.Add(key)) throw Conflict(item);
-            if (_required.Add(key)) Append(Items(config, "required"), item);
+            string key = _tree.Text(item);
+            if (!local.Add(key)) throw _tree.Conflict(item);
+            if (_tree.Required.Add(key)) _tree.Append(_tree.Items(config, "required"), item);
         }
     }
 
     private void LayoutId(string key, CompositionNode item)
     {
         if (!_layout.TryGetValue(key, out var seen)) _layout.Add(key, seen = new(StringComparer.Ordinal));
-        if (!seen.Add(Text(Get(Map(item), "id")))) throw Conflict(item);
-        if (key == "sections" && Get(Map(item), "groups") is { } groups)
+        if (!seen.Add(_tree.Text(Get(_tree.Map(item), "id")))) throw _tree.Conflict(item);
+        if (key == "sections" && Get(_tree.Map(item), "groups") is { } groups)
         {
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var group in Seq(groups).Entries)
-                if (!ids.Add(Text(Get(Map(group), "id")))) throw Conflict(group);
+            foreach (var group in _tree.Seq(groups).Entries)
+                if (!ids.Add(_tree.Text(Get(_tree.Map(group), "id")))) throw _tree.Conflict(group);
         }
-    }
-
-    // Nothing in a capture Body is mutated. Rebase spans once, on nodes owned exclusively by this merge.
-    private CompositionNode Own(CompositionNode node, int depth)
-    {
-        token.ThrowIfCancellationRequested();
-        budget.Node(depth);
-        var s = node.SourceSpan;
-        var span = s is { } p ? new DefinitionSourceSpan(documentIndex: _ordinal, startLine: p.StartLine, startColumn: p.StartColumn, endLine: p.EndLine, endColumn: p.EndColumn) : _at;
-        if (node is CompositionMap map)
-        {
-            var entries = new SortedDictionary<string, CompositionNode>(StringComparer.Ordinal);
-            foreach (var (k, v) in map.Entries) entries.Add(k, Own(v, depth + 1));
-            return new CompositionMap(entries) { SourceSpan = span };
-        }
-        if (node is CompositionSequence seq)
-            return new CompositionSequence(seq.Entries.Select(n => Own(n, depth + 1)).ToList()) { SourceSpan = span };
-        return node with { SourceSpan = span };
-    }
-
-    private AuthoringProjectException Invalid(CompositionNode? node = null) =>
-        new(CompositionFailureCode.InvalidDocument, node?.SourceSpan ?? _at);
-    private AuthoringProjectException Conflict(CompositionNode node) =>
-        new(CompositionFailureCode.SourceConflict, node.SourceSpan ?? _at);
-    private static CompositionNode? Get(CompositionMap map, string key) => map.Entries.GetValueOrDefault(key);
-    private CompositionMap Map(CompositionNode? n) => n as CompositionMap ?? throw Invalid(n);
-    private CompositionSequence Seq(CompositionNode? n) => n as CompositionSequence ?? throw Invalid(n);
-    private string Text(CompositionNode? n) => n is CompositionScalar { Kind: CompositionScalarKind.String, Value: { } s } ? s : throw Invalid(n);
-    private static SortedDictionary<string, CompositionNode> Mutable(CompositionMap m) => (SortedDictionary<string, CompositionNode>)m.Entries;
-    private void Disjoint(CompositionMap target, CompositionMap source)
-    {
-        foreach (var (key, node) in source.Entries) Put(target, key, node);
-    }
-    private void Put(CompositionMap m, string key, CompositionNode v)
-    {
-        token.ThrowIfCancellationRequested();
-        if (m.Entries.ContainsKey(key)) throw Conflict(v);
-        if (m.Entries.Count >= CompositionLimits.DefaultMappingEntries)
-            throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded, v.SourceSpan ?? _at);
-        Mutable(m).Add(key, v);
-    }
-    private CompositionMap Child(CompositionMap parent, string key)
-    {
-        if (Get(parent, key) is { } found) return Map(found);
-        budget.Node(1);
-        var child = new CompositionMap(new SortedDictionary<string, CompositionNode>(StringComparer.Ordinal)) { SourceSpan = _at };
-        Put(parent, key, child);
-        return child;
-    }
-    private CompositionSequence Items(CompositionMap parent, string key)
-    {
-        if (Get(parent, key) is { } found) return Seq(found);
-        budget.Node(1);
-        var list = new CompositionSequence(new List<CompositionNode>()) { SourceSpan = _at };
-        Put(parent, key, list);
-        return list;
-    }
-    private void Append(CompositionSequence seq, CompositionNode value)
-    {
-        if (seq.Entries.Count >= CompositionLimits.DefaultSequenceEntries)
-            throw new AuthoringProjectException(CompositionFailureCode.LimitExceeded, value.SourceSpan ?? _at);
-        ((List<CompositionNode>)seq.Entries).Add(value);
     }
 }

@@ -5,7 +5,7 @@ using Configurator.Core.Composition;
 
 namespace Configurator.Artifacts.Tests.Composition;
 
-public sealed class CompositionDirectoryTests
+internal sealed class CompositionDirectoryTests
 {
     [Test]
     [Arguments(Architecture.X64, 0x10000, 0x20000)]
@@ -19,18 +19,33 @@ public sealed class CompositionDirectoryTests
     }
 
     [Test]
+    public async Task UnknownOpenModeRefusesAnOtherwiseReadableFile()
+    {
+        using var directory = new DirectoryFixture();
+        await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: "input.yaml"), contents: "key: value").ConfigureAwait(continueOnCapturedContext: true);
+        using var root = LinuxDirectoryInterop.NativeMethods.OpenRoot(directory.Path);
+        using var readable = LinuxDirectoryInterop.NativeMethods.OpenRelative(root, "input.yaml",
+            LinuxDirectoryInterop.RelativeOpenMode.File);
+        await Assert.That(readable.IsInvalid).IsFalse();
+        await Assert.That(() =>
+        {
+            using var refused = LinuxDirectoryInterop.NativeMethods.OpenRelative(root, "input.yaml", default);
+        }).Throws<CompositionException>();
+    }
+
+    [Test]
     public async Task UnknownAbiAndIncompleteStatxIdentityRefuse()
     {
         await Assert.That(() => LinuxDirectoryInterop.GetOpenFlags(Architecture.X86))
-            .Throws<Configurator.Artifacts.Composition.CompositionException>();
+            .Throws<CompositionException>();
         var missing = new LinuxDirectoryInterop.NativeIdentity { Mask = 0x7fe };
-        await Assert.That(() => missing.Validate()).Throws<Configurator.Artifacts.Composition.CompositionException>();
+        await Assert.That(() => missing.Validate()).Throws<CompositionException>();
         var invalidTimestamp = new LinuxDirectoryInterop.NativeIdentity
         {
             Mask = 0x7ff,
             ModifyNanoseconds = 1_000_000_000
         };
-        await Assert.That(() => invalidTimestamp.Validate()).Throws<Configurator.Artifacts.Composition.CompositionException>();
+        await Assert.That(() => invalidTimestamp.Validate()).Throws<CompositionException>();
     }
 
     [Test]
@@ -45,10 +60,10 @@ public sealed class CompositionDirectoryTests
             for (int entry = 0; entry < 2727; entry++)
                 yaml.Append("  item").Append(entry).Append(": {}\n");
             yaml.Append("  last: ").Append(exceed && group == 15 ? "{}" : "value").Append('\n');
-            File.WriteAllText(Path.Combine(directory.Path, $"{group:D2}.yaml"), yaml.ToString());
+            await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: $"{group:D2}.yaml"), contents: yaml.ToString()).ConfigureAwait(continueOnCapturedContext: true);
         }
         var barrier = new CallbackBarrier(() => { });
-        CompositionResult result = await Compile(directory.Path, barrier);
+        CompositionResult result = await Compile(directory.Path, barrier).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsEqualTo(!exceed);
         await Assert.That(result.Failure.Code).IsEqualTo(
             exceed ? CompositionFailureCode.LimitExceeded : CompositionFailureCode.None);
@@ -72,15 +87,15 @@ public sealed class CompositionDirectoryTests
                     .Append('<', 65000).Append('"');
             }
             json.Append('}');
-            File.WriteAllText(Path.Combine(directory.Path, $"{file}.json"), json.ToString());
+            await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: $"{file}.json"), contents: json.ToString()).ConfigureAwait(continueOnCapturedContext: true);
         }
         using var cancellation = new CancellationTokenSource();
         var barrier = new CallbackBarrier(() =>
         {
-            File.WriteAllText(Path.Combine(directory.Path, "added.json"), "{}");
+            File.WriteAllText(path: Path.Combine(path1: directory.Path, path2: "added.json"), contents: "{}");
             if (cancel) cancellation.Cancel();
         });
-        CompositionResult result = await Compile(directory.Path, barrier, cancellation.Token);
+        CompositionResult result = await Compile(directory.Path, barrier, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Failure.Code).IsEqualTo(CompositionFailureCode.LimitExceeded);
         await Assert.That(result.SerializedBytes.IsEmpty).IsTrue();
         await Assert.That(barrier.Calls).IsEqualTo(0);
@@ -95,30 +110,30 @@ public sealed class CompositionDirectoryTests
     public async Task RealDirectoryMutationAtBarrierRejectsCandidate(string mutation)
     {
         using var directory = new DirectoryFixture();
-        string file = Path.Combine(directory.Path, "a.json");
-        File.WriteAllText(file, "{\"a\":1}");
+        string file = Path.Combine(path1: directory.Path, path2: "a.json");
+        await File.WriteAllTextAsync(path: file, contents: "{\"a\":1}").ConfigureAwait(continueOnCapturedContext: true);
         var barrier = new CallbackBarrier(() =>
         {
             switch (mutation)
             {
-                case "add": File.WriteAllText(Path.Combine(directory.Path, "b.json"), "{}"); break;
+                case "add": File.WriteAllText(path: Path.Combine(path1: directory.Path, path2: "b.json"), contents: "{}"); break;
                 case "remove": File.Delete(file); break;
                 case "replace":
-                    File.Move(file, Path.Combine(directory.Path, "retained.json"));
-                    File.WriteAllText(file, "{\"a\":2}");
+                    File.Move(sourceFileName: file, destFileName: Path.Combine(path1: directory.Path, path2: "retained.json"));
+                    File.WriteAllText(path: file, contents: "{\"a\":2}");
                     break;
                 case "retarget":
-                    Directory.Move(directory.Path, directory.Path + "-retained");
+                    Directory.Move(sourceDirName: directory.Path, destDirName: directory.Path + "-retained");
                     Directory.CreateDirectory(directory.Path);
-                    File.WriteAllText(file, "{\"a\":1}");
+                    File.WriteAllText(path: file, contents: "{\"a\":1}");
                     break;
                 case "link":
                     File.Delete(file);
-                    File.CreateSymbolicLink(file, "missing.json");
+                    File.CreateSymbolicLink(path: file, pathToTarget: "missing.json");
                     break;
             }
         });
-        CompositionResult result = await Compile(directory.Path, barrier);
+        CompositionResult result = await Compile(directory.Path, barrier).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Failure.Code).IsEqualTo(CompositionFailureCode.SourceChanged);
         await Assert.That(result.SerializedBytes.IsEmpty).IsTrue();
         await Assert.That(barrier.Calls).IsEqualTo(1);
@@ -130,14 +145,14 @@ public sealed class CompositionDirectoryTests
     public async Task ObservedCancellationWinsBeforeRecheckAndClearsOutput(bool mutate)
     {
         using var directory = new DirectoryFixture();
-        File.WriteAllText(Path.Combine(directory.Path, "a.json"), "{\"a\":1}");
+        await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: "a.json"), contents: "{\"a\":1}").ConfigureAwait(continueOnCapturedContext: true);
         using var cancellation = new CancellationTokenSource();
         var barrier = new CallbackBarrier(() =>
         {
-            if (mutate) File.Delete(Path.Combine(directory.Path, "a.json"));
+            if (mutate) File.Delete(Path.Combine(path1: directory.Path, path2: "a.json"));
             cancellation.Cancel();
         });
-        CompositionResult result = await Compile(directory.Path, barrier, cancellation.Token);
+        CompositionResult result = await Compile(directory.Path, barrier, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Failure.Code).IsEqualTo(CompositionFailureCode.Cancelled);
         await Assert.That(result.SerializedBytes.IsEmpty).IsTrue();
         await Assert.That(barrier.Calls).IsEqualTo(1);
@@ -152,31 +167,31 @@ public sealed class CompositionDirectoryTests
     public async Task UnsafeRealEntriesRefuseWithoutBarrier(string entry)
     {
         using var directory = new DirectoryFixture();
-        string file = Path.Combine(directory.Path, "a.json");
-        File.WriteAllText(file, "{}");
+        string file = Path.Combine(path1: directory.Path, path2: "a.json");
+        await File.WriteAllTextAsync(path: file, contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
         switch (entry)
         {
             case "symlink":
-                File.CreateSymbolicLink(Path.Combine(directory.Path, "b.json"), "a.json");
+                File.CreateSymbolicLink(path: Path.Combine(path1: directory.Path, path2: "b.json"), pathToTarget: "a.json");
                 break;
             case "hardlink":
-                if (Link(Encoding.UTF8.GetBytes(file + '\0'),
-                    Encoding.UTF8.GetBytes(Path.Combine(directory.Path, "b.json") + '\0')) != 0)
+                if (Link(source: Encoding.UTF8.GetBytes(file + '\0'),
+                    target: Encoding.UTF8.GetBytes(Path.Combine(path1: directory.Path, path2: "b.json") + '\0')) != 0)
                     throw new IOException("native-link-fixture");
                 break;
             case "fifo":
-                if (MakeFifo(Encoding.UTF8.GetBytes(Path.Combine(directory.Path, "b.json") + '\0'), 0x180) != 0)
+                if (MakeFifo(Encoding.UTF8.GetBytes(Path.Combine(path1: directory.Path, path2: "b.json") + '\0'), 0x180) != 0)
                     throw new IOException("native-fifo-fixture");
                 break;
             case "hidden":
-                File.WriteAllText(Path.Combine(directory.Path, ".hidden.json"), "{}");
+                await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: ".hidden.json"), contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
                 break;
             case "collision":
-                File.WriteAllText(Path.Combine(directory.Path, "A.json"), "{}");
+                await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: "A.json"), contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
                 break;
         }
         var barrier = new CallbackBarrier(() => { });
-        CompositionResult result = await Compile(directory.Path, barrier);
+        CompositionResult result = await Compile(directory.Path, barrier).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Failure.Code).IsEqualTo(entry switch
         {
             "hidden" => CompositionFailureCode.UnsafePath,
@@ -191,14 +206,14 @@ public sealed class CompositionDirectoryTests
     public async Task InvalidParseAndEntryCancellationNeverInvokeBarrier()
     {
         using var directory = new DirectoryFixture();
-        File.WriteAllText(Path.Combine(directory.Path, "a.json"), "[]");
+        await File.WriteAllTextAsync(path: Path.Combine(path1: directory.Path, path2: "a.json"), contents: "[]").ConfigureAwait(continueOnCapturedContext: true);
         var barrier = new CallbackBarrier(() => { });
-        CompositionResult invalid = await Compile(directory.Path, barrier);
+        CompositionResult invalid = await Compile(directory.Path, barrier).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(invalid.Failure.Code).IsEqualTo(CompositionFailureCode.InvalidDocument);
         await Assert.That(invalid.SerializedBytes.IsEmpty).IsTrue();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        CompositionResult cancelled = await Compile(directory.Path, barrier, cancellation.Token);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        CompositionResult cancelled = await Compile(directory.Path, barrier, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(cancelled.Failure.Code).IsEqualTo(CompositionFailureCode.Cancelled);
         await Assert.That(cancelled.SerializedBytes.IsEmpty).IsTrue();
         await Assert.That(barrier.Calls).IsEqualTo(0);
@@ -230,7 +245,7 @@ public sealed class CompositionDirectoryTests
     private sealed class DirectoryFixture : IDisposable
     {
         internal string Path { get; } = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(), "composition-" + Guid.NewGuid().ToString("N"));
+            path1: System.IO.Path.GetTempPath(), path2: "composition-" + Guid.NewGuid().ToString("N"));
 
         internal DirectoryFixture()
         {

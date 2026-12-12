@@ -1,0 +1,28 @@
+Change-Id: CHG-01M9P4PS2AN7S9PNA3XEMTD517
+Title: "Handle authoring and composition failures consistently"
+Type: fix
+Scope: self-hosting
+Summary: "Catch the shared authoring and composition exceptions and preserve cancellation during input acquisition."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Catch the shared authoring and composition exceptions and preserve cancellation during input acquisition."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Catch AuthoringProjectException and CompositionException and pass an asynchronous stream opener to BoundedFileInput."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Catch AuthoringProjectException and CompositionException and pass an asynchronous stream opener to BoundedFileInput."

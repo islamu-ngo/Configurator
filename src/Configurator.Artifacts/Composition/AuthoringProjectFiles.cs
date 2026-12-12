@@ -46,8 +46,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         string prefix = "";
         foreach (string part in parts)
         {
-            if (part is "" or "." or ".." || part.StartsWith('~') ||
-                part.Any(c => char.IsControl(c) || c is ':' or '\\' or '%' or '*' or '?' or '[' or ']'))
+            if (IsUnsafeComponent(part))
                 throw new CompositionException(CompositionFailureCode.UnsafePath);
             prefix = prefix.Length == 0 ? part : prefix + "/" + part;
             string key = prefix.Normalize(NormalizationForm.FormC);
@@ -58,7 +57,11 @@ internal sealed class AuthoringProjectFiles : IDisposable
         return path;
     }
 
-    internal async ValueTask<ImmutableArray<byte>> CaptureAsync(string path, CancellationToken token, bool isRoot = false)
+    private static bool IsUnsafeComponent(string part) =>
+        part is "" or "." or ".." || part.StartsWith('~') ||
+        part.Any(c => char.IsControl(c) || c is ':' or '\\' or '%' or '*' or '?' or '[' or ']');
+
+    internal async ValueTask<ImmutableArray<byte>> CaptureAsync(string path, bool isRoot, CancellationToken token)
     {
         using var parent = Parent(_root, path, recheck: false, token);
         var directory = parent ?? _root;
@@ -130,7 +133,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
             {
                 token.ThrowIfCancellationRequested();
                 prefix = i == 0 ? parts[i] : prefix + "/" + parts[i];
-                var next = NativeMethods.OpenRelative(current ?? root, parts[i], directory: true);
+                var next = NativeMethods.OpenRelative(current ?? root, parts[i], RelativeOpenMode.Directory);
                 current?.Dispose();
                 current = next;
                 var identity = NativeIdentity.ReadHandle(current);
@@ -151,7 +154,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         var named = NativeIdentity.ReadRelative(parent, Path.GetFileName(path));
         if (!named.IsRegularFile || named.LinkCount != 1) throw new CompositionException(CompositionFailureCode.UnsafeEntry);
         // Resolve the full path beneath the original root, not just beneath a previously opened parent.
-        var file = NativeMethods.OpenRelative(root, path, directory: false, nonBlocking: true);
+        var file = NativeMethods.OpenRelative(root, path, RelativeOpenMode.NonBlockingFile);
         try
         {
             identity = NativeIdentity.ReadHandle(file);
@@ -177,7 +180,7 @@ internal sealed class AuthoringProjectFiles : IDisposable
         // Trusted explicit absolute entry; resolve its parent from '/', not via a path-following open().
         // Mounts on the way to the project root are allowed. Once at root, mount crossings are not.
         using var slash = NativeMethods.OpenRoot("/");
-        return NativeMethods.OpenRelative(slash, path.Length == 1 ? "." : path[1..], directory: true, allowMountCrossing: true);
+        return NativeMethods.OpenRelative(slash, path.Length == 1 ? "." : path[1..], RelativeOpenMode.DirectoryAcrossMounts);
     }
 
     private static void RequireSameDirectory(NativeIdentity left, NativeIdentity right)

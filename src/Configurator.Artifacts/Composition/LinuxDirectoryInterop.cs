@@ -43,12 +43,18 @@ internal static partial class LinuxDirectoryInterop
         internal readonly bool IsSpecial => !IsRegularFile && !IsDirectory && !IsLink;
 
         internal readonly bool StableEquals(NativeIdentity other) =>
-            DeviceMajor == other.DeviceMajor && DeviceMinor == other.DeviceMinor
-            && Inode == other.Inode && LinkCount == other.LinkCount && Mode == other.Mode
-            && UserId == other.UserId && GroupId == other.GroupId
-            && DeviceTypeMajor == other.DeviceTypeMajor && DeviceTypeMinor == other.DeviceTypeMinor
-            && Size == other.Size && Blocks == other.Blocks && BlockSize == other.BlockSize
-            && ModifySeconds == other.ModifySeconds && ModifyNanoseconds == other.ModifyNanoseconds
+            SameObject(other) && SameMetadata(other);
+
+        private readonly bool SameObject(NativeIdentity other) =>
+            DeviceMajor == other.DeviceMajor && DeviceMinor == other.DeviceMinor && Inode == other.Inode
+            && DeviceTypeMajor == other.DeviceTypeMajor && DeviceTypeMinor == other.DeviceTypeMinor;
+
+        private readonly bool SameMetadata(NativeIdentity other) =>
+            LinkCount == other.LinkCount && Mode == other.Mode && UserId == other.UserId && GroupId == other.GroupId
+            && Size == other.Size && Blocks == other.Blocks && BlockSize == other.BlockSize && SameTimestamps(other);
+
+        private readonly bool SameTimestamps(NativeIdentity other) =>
+            ModifySeconds == other.ModifySeconds && ModifyNanoseconds == other.ModifyNanoseconds
             && ChangeSeconds == other.ChangeSeconds && ChangeNanoseconds == other.ChangeNanoseconds;
 
         internal readonly void Validate()
@@ -84,6 +90,14 @@ internal static partial class LinuxDirectoryInterop
         }
     }
 
+    internal enum RelativeOpenMode
+    {
+        File = 1,
+        NonBlockingFile,
+        Directory,
+        DirectoryAcrossMounts
+    }
+
     internal static class NativeMethods
     {
         internal static SafeFileHandle OpenRoot(string root)
@@ -95,14 +109,22 @@ internal static partial class LinuxDirectoryInterop
             return new SafeFileHandle((IntPtr)descriptor, ownsHandle: true);
         }
 
-        internal static SafeFileHandle OpenRelative(SafeFileHandle root, string relative, bool directory,
-            bool allowMountCrossing = false, bool nonBlocking = false)
+        internal static SafeFileHandle OpenRelative(SafeFileHandle root, string relative, RelativeOpenMode mode)
         {
             var flags = GetOpenFlags(RuntimeInformation.ProcessArchitecture);
+            const ulong noCrossDevice = 0x01UL;
+            var (openFlags, mountRestriction) = mode switch
+            {
+                RelativeOpenMode.File => (0, noCrossDevice),
+                RelativeOpenMode.NonBlockingFile => (0x800, noCrossDevice),
+                RelativeOpenMode.Directory => (flags.Directory, noCrossDevice),
+                RelativeOpenMode.DirectoryAcrossMounts => (flags.Directory, 0UL),
+                _ => throw new CompositionException(CompositionFailureCode.UnsafeEntry)
+            };
             var how = new OpenHow
             {
-                Flags = (ulong)(0x80000 | flags.NoFollow | (directory ? flags.Directory : 0) | (nonBlocking ? 0x800 : 0)),
-                Resolve = 0x02UL | 0x04UL | 0x08UL | (allowMountCrossing ? 0UL : 0x01UL)
+                Flags = (ulong)(0x80000 | flags.NoFollow | openFlags),
+                Resolve = 0x02UL | 0x04UL | 0x08UL | mountRestriction
             };
             long descriptor = SystemCall(437, root, relative, ref how, 24);
             if (descriptor < 0)
@@ -111,9 +133,9 @@ internal static partial class LinuxDirectoryInterop
             return new SafeFileHandle(checked((IntPtr)descriptor), ownsHandle: true);
         }
 
-        internal static NativeIdentity OpenIdentity(SafeFileHandle root, string relative, bool directory)
+        internal static NativeIdentity OpenDirectoryIdentity(SafeFileHandle root, string relative)
         {
-            using SafeFileHandle handle = OpenRelative(root, relative, directory);
+            using SafeFileHandle handle = OpenRelative(root, relative, RelativeOpenMode.Directory);
             return NativeIdentity.ReadHandle(handle);
         }
     }

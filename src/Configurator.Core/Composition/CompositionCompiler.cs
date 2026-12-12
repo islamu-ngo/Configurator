@@ -30,27 +30,7 @@ public sealed class CompositionCompiler
     {
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var budget = new CompositionBudget(_limits);
-            var fragments = new List<CompositionMap>();
-            int bytes = 0;
-            foreach (CompositionSource source in sources)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ReadOnlyMemory<byte> input = source switch
-                {
-                    CompositionJsonSource json => json.Bytes,
-                    CompositionYamlSource yaml => yaml.Bytes,
-                    _ => throw new CompositionException(CompositionFailureCode.InvalidSource)
-                };
-                bytes = checked(bytes + input.Length);
-                if (bytes > _limits.AggregateSourceBytes)
-                    throw new CompositionException(CompositionFailureCode.LimitExceeded);
-                fragments.Add(source is CompositionJsonSource
-                    ? CompositionNormalizer.ParseJson(input, _limits, cancellationToken, budget)
-                    : CompositionYamlParser.Parse(input, _limits, cancellationToken, budget));
-            }
-            CompositionMap normalized = CompositionNormalizer.Merge(fragments, _limits, cancellationToken);
+            CompositionMap normalized = ReadAndMerge(sources, cancellationToken);
             if (normalized.Entries.Count > _limits.MappingEntries)
                 throw new CompositionException(CompositionFailureCode.LimitExceeded);
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,4 +59,28 @@ public sealed class CompositionCompiler
         }
     }
 
+    private CompositionMap ReadAndMerge(IEnumerable<CompositionSource> sources, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var budget = new CompositionBudget(_limits);
+        var fragments = new List<CompositionMap>();
+        int bytes = 0;
+        foreach (CompositionSource source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ReadOnlyMemory<byte> input = source switch
+            {
+                CompositionJsonSource json => json.Bytes,
+                CompositionYamlSource yaml => yaml.Bytes,
+                _ => throw new CompositionException(CompositionFailureCode.InvalidSource)
+            };
+            bytes = checked(bytes + input.Length);
+            if (bytes > _limits.AggregateSourceBytes)
+                throw new CompositionException(CompositionFailureCode.LimitExceeded);
+            fragments.Add(source is CompositionJsonSource
+                ? CompositionNormalizer.ParseJson(input, _limits, cancellationToken, budget)
+                : CompositionYamlParser.Parse(input, _limits, cancellationToken, budget));
+        }
+        return CompositionNormalizer.Merge(fragments, _limits, cancellationToken);
+    }
 }

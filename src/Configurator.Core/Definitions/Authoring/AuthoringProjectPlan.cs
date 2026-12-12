@@ -29,10 +29,3 @@ internal sealed record AuthoringProjectEdge
 
 internal sealed record AuthoringProjectPlan(
     ImmutableArray<AuthoringProjectSource> Sources, ImmutableArray<AuthoringProjectEdge> Edges);
-
-internal sealed class AuthoringProjectException(CompositionFailureCode code, DefinitionSourceSpan? span = null)
-    : Exception("Authoring project refused.")
-{
-    internal CompositionFailureCode Code { get; } = code;
-    internal DefinitionSourceSpan? Span { get; } = span;
-}

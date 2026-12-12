@@ -7,7 +7,7 @@ using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class AuthoringProjectMergeTests
+internal sealed class AuthoringProjectMergeTests
 {
     private const string Native = """
         configuration:
@@ -19,7 +19,7 @@ public sealed class AuthoringProjectMergeTests
           required: [zebra]
         """;
     private const string Env = "# @public @tag(group)\nALPHA=\n# @tag(group)\nSECRET=\n# @public\nREST=value\n";
-    private static readonly AuthoringProjectSelection Selection = new("app.env", ["ALPHA", "#group"], ["SECRET"], "fail");
+    private static readonly AuthoringProjectSelection Selection = new("app.env", Pick: ["ALPHA", "#group"], Omit: ["SECRET"], "fail");
 
     [Test]
     public async Task MixedSourcesApplyRootOrderAndAugmentWithOriginalEnvCoordinates()
@@ -27,7 +27,7 @@ public sealed class AuthoringProjectMergeTests
         var root = Root();
         root["configuration"]!["x-configurator"]!["propertyOrder"] = new JsonArray("ALPHA", "zebra");
         root["augment"] = JsonNode.Parse("""{"/ALPHA":{"title":"Field","x-configurator":{"tags":["ops"],"sensitivity":"sensitive"},"required":true}}""");
-        var definition = Merge(root, Native, Env, Selection);
+        var definition = Merge(root, native: Native, env: Env, Selection);
         await Assert.That(definition.Preparation.Configuration.Properties.Keys.ToHashSet().SetEquals(["ALPHA", "zebra"])).IsTrue();
         await Assert.That(definition.Preparation.Configuration.Keywords.GetProperty("x-configurator").GetProperty("propertyOrder")[0].GetString()).IsEqualTo("ALPHA");
         var alpha = definition.Preparation.Configuration.Properties["ALPHA"].Keywords;
@@ -65,7 +65,7 @@ public sealed class AuthoringProjectMergeTests
             case "unknown-tag": options = options with { Pick = ["#unknown"] }; break;
             case "unknown-key": options = options with { Omit = ["ALP"] }; break;
             case "identity": native += "\nidentity:\n  revision: 1\n"; break;
-            case "duplicate-key": native = native.Replace("zebra", "ALPHA", StringComparison.Ordinal); break;
+            case "duplicate-key": native = native.Replace(oldValue: "zebra", newValue: "ALPHA", StringComparison.Ordinal); break;
             case "duplicate-binding": root["outputs"]!["app.env"]!["bindings"] = JsonNode.Parse("""{"ALPHA":"/zebra"}"""); break;
             case "weakening":
                 options = options with { Omit = [] };
@@ -81,7 +81,7 @@ public sealed class AuthoringProjectMergeTests
             case "dangling-binding": root["outputs"]!["out.json"]!["bindings"] = JsonNode.Parse("""{"/key":"/SECRET"}"""); break;
             default: throw new ArgumentOutOfRangeException(nameof(scenario));
         }
-        var failure = await Assert.That(() => Merge(root, native, env, options)).Throws<AuthoringProjectException>();
+        var failure = await Assert.That(() => Merge(root, native: native, env: env, options)).Throws<AuthoringProjectException>();
         await Assert.That(failure!.Span.HasValue).IsTrue();
         if (ordinal >= 0) await Assert.That(failure.Span!.Value.DocumentIndex).IsEqualTo(ordinal);
     }
@@ -114,7 +114,7 @@ public sealed class AuthoringProjectMergeTests
             Discover(1, AuthoringProjectKind.Yaml, fragment, budget)],
             [new AuthoringProjectEdge
             {
-                From = 0, Slot = 0, To = 1, Selection = AuthoringProjectSelection.Default, Span = new(0, 1, 1, 1, 2)
+                From = 0, Slot = 0, To = 1, Selection = AuthoringProjectSelection.Default, Span = new(documentIndex: 0, startLine: 1, startColumn: 1, endLine: 1, endColumn: 2)
             }]), budget, default);
         await Assert.That(actual.CanonicalBytes.Span.SequenceEqual(expected.CanonicalBytes.Span)).IsTrue();
         await Assert.That(actual.Preparation.SourceMap.TryGetSpan("/configuration/properties/zebra", out var span)).IsTrue();
@@ -124,13 +124,13 @@ public sealed class AuthoringProjectMergeTests
     [Test]
     public async Task RevisionDraftChangesOnlyRootTokenAndPreservesOriginalCapture()
     {
-        string original = Root().ToJsonString().Replace("\"revision\":9", "\"revision\" : 9", StringComparison.Ordinal);
+        string original = Root().ToJsonString().Replace(oldValue: "\"revision\":9", newValue: "\"revision\" : 9", StringComparison.Ordinal);
         var budget = new CompositionBudget(CompositionLimits.Default);
         var root = Discover(0, AuthoringProjectKind.Json, original, budget);
         var child = Discover(1, AuthoringProjectKind.Yaml, Native, budget);
         var draft = DefinitionAuthoringIdentityEditor.ReviseRoot(new([root, child], []), 10);
         await Assert.That(Encoding.UTF8.GetString(draft.AsSpan()))
-            .IsEqualTo(original.Replace("\"revision\" : 9", "\"revision\" : 10", StringComparison.Ordinal));
+            .IsEqualTo(original.Replace(oldValue: "\"revision\" : 9", newValue: "\"revision\" : 10", StringComparison.Ordinal));
         await Assert.That(Encoding.UTF8.GetString(root.Bytes.AsSpan())).IsEqualTo(original);
         await Assert.That(Encoding.UTF8.GetString(child.Bytes.AsSpan())).IsEqualTo(Native);
     }
@@ -153,7 +153,7 @@ public sealed class AuthoringProjectMergeTests
             Discover(0, AuthoringProjectKind.Json, root.ToJsonString(), budget),
             Discover(1, AuthoringProjectKind.Yaml, native, budget),
             Discover(2, AuthoringProjectKind.EnvSpec, env, budget)];
-        var span = new DefinitionSourceSpan(0, 1, 1, 1, 2);
+        var span = new DefinitionSourceSpan(documentIndex: 0, startLine: 1, startColumn: 1, endLine: 1, endColumn: 2);
         return DefinitionAuthoringCompiler.Merge(new(sources, [
             new AuthoringProjectEdge { From = 0, Slot = 0, To = 1, Selection = AuthoringProjectSelection.Default, Span = span },
             new AuthoringProjectEdge { From = 0, Slot = 1, To = 2, Selection = options, Span = span }]), budget, default);

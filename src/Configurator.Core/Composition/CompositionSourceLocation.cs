@@ -29,66 +29,52 @@ internal readonly record struct CompositionSourceLocation
         ReadOnlySpan<byte> originalBytes, int bomBytes, long contentByteOffset, bool standaloneCrBreaksLine)
     {
         int clampedContent = (int)Math.Clamp(value: contentByteOffset, min: 0, max: Math.Max(val1: 0, val2: originalBytes.Length - bomBytes));
-        int target = bomBytes + clampedContent;
+        return ScanUtf8(originalBytes, bomBytes: bomBytes, target: bomBytes + clampedContent, standaloneCrBreaksLine, InvalidUtf8.CountByte);
+    }
+
+    internal static CompositionSourceLocation FromInvalidUtf8(
+        ReadOnlySpan<byte> originalBytes, int bomBytes, bool standaloneCrBreaksLine) =>
+        ScanUtf8(originalBytes, bomBytes: bomBytes, target: originalBytes.Length, standaloneCrBreaksLine, InvalidUtf8.Stop);
+
+    private enum InvalidUtf8 { CountByte, Stop }
+
+    private static CompositionSourceLocation ScanUtf8(ReadOnlySpan<byte> bytes, int bomBytes, int target,
+        bool standaloneCrBreaksLine, InvalidUtf8 invalid)
+    {
         int line = 1;
         int column = 1;
         int index = bomBytes;
-
         while (index < target)
         {
-            byte current = originalBytes[index];
-            if (current == (byte)'\n')
+            bool beforeLf = index + 1 < bytes.Length && bytes[index + 1] == (byte)'\n';
+            int newline = LineBreakWidth((char)bytes[index], beforeLf, target - index, standaloneCrBreaksLine);
+            if (newline > 0)
             {
                 line++;
                 column = 1;
-                index++;
+                index += newline;
                 continue;
             }
 
-            if (current == (byte)'\r')
+            OperationStatus status = Rune.DecodeFromUtf8(bytes[index..target], out _, out int consumed);
+            if (status != OperationStatus.Done || consumed <= 0)
             {
-                if (index + 1 < originalBytes.Length && originalBytes[index + 1] == (byte)'\n')
-                {
-                    if (index + 1 < target)
-                    {
-                        line++;
-                        column = 1;
-                        index += 2;
-                        continue;
-                    }
-
-                    column++;
-                    index++;
-                    continue;
-                }
-
-                if (standaloneCrBreaksLine)
-                {
-                    line++;
-                    column = 1;
-                    index++;
-                    continue;
-                }
-
-                column++;
-                index++;
-                continue;
+                if (invalid == InvalidUtf8.Stop) return new CompositionSourceLocation(line: line, column: column, index);
+                consumed = 1;
             }
-
-            OperationStatus status = Rune.DecodeFromUtf8(originalBytes[index..target], out _, out int bytesConsumed);
-            if (status == OperationStatus.Done && bytesConsumed > 0)
-            {
-                column++;
-                index += bytesConsumed;
-            }
-            else
-            {
-                column++;
-                index++;
-            }
+            column++;
+            index += consumed;
         }
-
         return new CompositionSourceLocation(line: line, column: column, target);
+    }
+
+    // A coordinate between CR and LF still belongs to the previous line.
+    private static int LineBreakWidth(char current, bool beforeLf, int remaining, bool standaloneCrBreaksLine)
+    {
+        if (current == '\n') return 1;
+        if (current != '\r') return 0;
+        if (beforeLf) return remaining > 1 ? 2 : 0;
+        return standaloneCrBreaksLine ? 1 : 0;
     }
 
     internal static CompositionSourceLocation FromJsonLineAndBytePosition(
@@ -129,39 +115,14 @@ internal readonly record struct CompositionSourceLocation
 
         while (index < target)
         {
-            char current = textWithoutBom[index];
-            if (current == '\n')
+            bool beforeLf = index + 1 < textWithoutBom.Length && textWithoutBom[index + 1] == '\n';
+            int newline = LineBreakWidth(textWithoutBom[index], beforeLf, target - index, standaloneCrBreaksLine: true);
+            if (newline > 0)
             {
                 line++;
                 column = 1;
-                byteOffset++;
-                index++;
-                continue;
-            }
-
-            if (current == '\r')
-            {
-                if (index + 1 < textWithoutBom.Length && textWithoutBom[index + 1] == '\n')
-                {
-                    if (index + 1 < target)
-                    {
-                        line++;
-                        column = 1;
-                        byteOffset += 2;
-                        index += 2;
-                        continue;
-                    }
-
-                    column++;
-                    byteOffset++;
-                    index++;
-                    continue;
-                }
-
-                line++;
-                column = 1;
-                byteOffset++;
-                index++;
+                byteOffset += newline;
+                index += newline;
                 continue;
             }
 
@@ -181,57 +142,5 @@ internal readonly record struct CompositionSourceLocation
         }
 
         return new CompositionSourceLocation(line: line, column: column, byteOffset);
-    }
-
-    internal static CompositionSourceLocation FromInvalidUtf8(
-        ReadOnlySpan<byte> originalBytes, int bomBytes, bool standaloneCrBreaksLine)
-    {
-        int line = 1;
-        int column = 1;
-        int index = bomBytes;
-
-        while (index < originalBytes.Length)
-        {
-            byte current = originalBytes[index];
-            if (current == (byte)'\n')
-            {
-                line++;
-                column = 1;
-                index++;
-                continue;
-            }
-
-            if (current == (byte)'\r')
-            {
-                if (index + 1 < originalBytes.Length && originalBytes[index + 1] == (byte)'\n')
-                {
-                    line++;
-                    column = 1;
-                    index += 2;
-                    continue;
-                }
-
-                if (standaloneCrBreaksLine)
-                {
-                    line++;
-                    column = 1;
-                    index++;
-                    continue;
-                }
-
-                column++;
-                index++;
-                continue;
-            }
-
-            OperationStatus status = Rune.DecodeFromUtf8(originalBytes[index..], out _, out int bytesConsumed);
-            if (status != OperationStatus.Done || bytesConsumed <= 0)
-                return new CompositionSourceLocation(line: line, column: column, index);
-
-            column++;
-            index += bytesConsumed;
-        }
-
-        return new CompositionSourceLocation(line: line, column: column, originalBytes.Length);
     }
 }

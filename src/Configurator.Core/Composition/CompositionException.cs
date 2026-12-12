@@ -1,19 +1,18 @@
 namespace Configurator.Core.Composition;
 
-using System.Buffers;
-using System.Text;
-using System.Text.Json;
-using Configurator.Core.Definitions;
-
-internal sealed class CompositionException : Exception
+public sealed class CompositionException : Exception
 {
+    public CompositionException() : this("Setup composition failed.") { }
+    private CompositionException(string message) : this(message, null) { }
+    private CompositionException(string message, Exception? innerException) : base(message, innerException) { }
+
     internal CompositionException(CompositionFailureCode code, CompositionSourceLocation? location = null)
-        : base("Setup composition failed.")
+        : this()
     {
         Code = code;
         Location = location;
     }
 
-    internal CompositionFailureCode Code { get; }
+    public CompositionFailureCode Code { get; } = CompositionFailureCode.InvalidSource;
     internal CompositionSourceLocation? Location { get; }
 }

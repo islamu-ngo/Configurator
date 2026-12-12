@@ -16,24 +16,7 @@ internal sealed record AuthoringProjectDeclarations(
         if (kind == AuthoringProjectKind.EnvSpec)
             return new(new(ordinal, kind, bytes, null), []);
 
-        CompositionMap root;
-        try
-        {
-            root = kind switch
-            {
-                AuthoringProjectKind.Json => CompositionNormalizer.ParseJson(bytes.AsMemory(),
-                    CompositionLimits.Default, token, budget, CompositionKeyPolicy.Exact),
-                AuthoringProjectKind.Yaml => CompositionYamlParser.Parse(bytes.AsMemory(),
-                    CompositionLimits.Default, token, budget, CompositionKeyPolicy.Exact),
-                _ => throw new AuthoringProjectException(CompositionFailureCode.InvalidDocument)
-            };
-        }
-        catch (CompositionException ex)
-        {
-            var loc = ex.Location;
-            throw new AuthoringProjectException(ex.Code, new(documentIndex: ordinal, startLine: loc?.Line ?? 1, startColumn: loc?.Column ?? 1,
-                endLine: loc?.Line ?? 1, endColumn: loc?.Column ?? 1));
-        }
+        var root = ParseRoot(ordinal, kind, bytes, budget, token);
         var includes = ImmutableArray.CreateBuilder<AuthoringProjectInclude>();
         if (root.Entries.TryGetValue("includes", out var node))
         {
@@ -55,6 +38,28 @@ internal sealed record AuthoringProjectDeclarations(
         return new(new(ordinal, kind, bytes, body), includes.ToImmutable());
     }
 
+    private static CompositionMap ParseRoot(int ordinal, AuthoringProjectKind kind, ImmutableArray<byte> bytes,
+        CompositionBudget budget, CancellationToken token)
+    {
+        try
+        {
+            return kind switch
+            {
+                AuthoringProjectKind.Json => CompositionNormalizer.ParseJson(bytes.AsMemory(),
+                    CompositionLimits.Default, token, budget, CompositionKeyPolicy.Exact),
+                AuthoringProjectKind.Yaml => CompositionYamlParser.Parse(bytes.AsMemory(),
+                    CompositionLimits.Default, token, budget, CompositionKeyPolicy.Exact),
+                _ => throw new AuthoringProjectException(CompositionFailureCode.InvalidDocument)
+            };
+        }
+        catch (CompositionException ex)
+        {
+            var loc = ex.Location;
+            throw new AuthoringProjectException(ex.Code, new(documentIndex: ordinal, startLine: loc?.Line ?? 1, startColumn: loc?.Column ?? 1,
+                endLine: loc?.Line ?? 1, endColumn: loc?.Column ?? 1));
+        }
+    }
+
     private static CompositionNode Freeze(CompositionNode node) => node switch
     {
         CompositionMap map => map with
@@ -71,40 +76,46 @@ internal sealed record AuthoringProjectDeclarations(
         if (node is not CompositionMap map || map.Entries.Keys.Any(k =>
                 k is not ("path" or "format" or "output" or "pick" or "omit" or "onUnsupported")))
             throw Invalid(span);
-        string path = StringMember("path") ?? throw Invalid(span);
-        string? format = StringMember("format");
-        AuthoringProjectKind kind;
-        if (format == "env-spec") kind = AuthoringProjectKind.EnvSpec;
-        else if (format is not null) throw Invalid(span);
-        else if (path.EndsWith(".json", StringComparison.Ordinal)) kind = AuthoringProjectKind.Json;
-        else if (path.EndsWith(".yaml", StringComparison.Ordinal) || path.EndsWith(".yml", StringComparison.Ordinal))
-            kind = AuthoringProjectKind.Yaml;
-        else throw Invalid(span);
+        string path = StringMember(map, "path", span) ?? throw Invalid(span);
+        var kind = IncludeKind(path: path, format: StringMember(map, "format", span), span);
 
         if (kind != AuthoringProjectKind.EnvSpec)
         {
             if (map.Entries.Count != 1) throw Invalid(span);
             return new(path, kind, AuthoringProjectSelection.Default, span);
         }
-        var output = StringMember("output");
-        var onUnsupported = StringMember("onUnsupported") ?? AuthoringProjectSelection.Default.OnUnsupported;
+        var output = StringMember(map, "output", span);
+        var onUnsupported = StringMember(map, "onUnsupported", span) ?? AuthoringProjectSelection.Default.OnUnsupported;
         if (output is "" || onUnsupported is not ("fail" or "manual-secret")) throw Invalid(span);
-        return new(path, kind, new(output, Pick: Selectors("pick", ["*"]), Omit: Selectors("omit", []), onUnsupported), span);
+        return new(path, kind, new(output, Pick: Selectors(map, "pick", ["*"], span),
+            Omit: Selectors(map, "omit", [], span), onUnsupported), span);
+    }
 
-        string? StringMember(string name) => !map.Entries.TryGetValue(name, out var value) ? null
+    private static string? StringMember(CompositionMap map, string name, DefinitionSourceSpan span) =>
+        !map.Entries.TryGetValue(name, out var value) ? null
             : value is CompositionScalar { Kind: CompositionScalarKind.String, Value: { } s } ? s : throw Invalid(span);
 
-        ImmutableArray<string> Selectors(string key, ImmutableArray<string> fallback)
-        {
-            if (!map.Entries.TryGetValue(key, out var value)) return fallback;
-            if (value is not CompositionSequence list || list.Entries.Count == 0) throw Invalid(span);
-            var set = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var entry in list.Entries)
-                if (entry is not CompositionScalar { Kind: CompositionScalarKind.String, Value: { Length: > 0 } s } ||
-                    !ValidSelector(s) || !set.Add(s)) throw Invalid(span);
-            if (set.Count > 1 && set.Contains("*")) throw Invalid(span);
-            return [.. set];
-        }
+    private static AuthoringProjectKind IncludeKind(string path, string? format, DefinitionSourceSpan span)
+    {
+        if (format == "env-spec") return AuthoringProjectKind.EnvSpec;
+        if (format is not null) throw Invalid(span);
+        if (path.EndsWith(".json", StringComparison.Ordinal)) return AuthoringProjectKind.Json;
+        if (path.EndsWith(".yaml", StringComparison.Ordinal) || path.EndsWith(".yml", StringComparison.Ordinal))
+            return AuthoringProjectKind.Yaml;
+        throw Invalid(span);
+    }
+
+    private static ImmutableArray<string> Selectors(CompositionMap map, string key, ImmutableArray<string> fallback,
+        DefinitionSourceSpan span)
+    {
+        if (!map.Entries.TryGetValue(key, out var value)) return fallback;
+        if (value is not CompositionSequence list || list.Entries.Count == 0) throw Invalid(span);
+        var set = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entry in list.Entries)
+            if (entry is not CompositionScalar { Kind: CompositionScalarKind.String, Value: { Length: > 0 } s } ||
+                !ValidSelector(s) || !set.Add(s)) throw Invalid(span);
+        if (set.Count > 1 && set.Contains("*")) throw Invalid(span);
+        return [.. set];
     }
 
     private static bool ValidSelector(string s) => s == "*" || (s[0] == '#'

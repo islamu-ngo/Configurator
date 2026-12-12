@@ -26,7 +26,7 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         Func<AuthoringProjectPlan, CompositionBudget, CancellationToken, T> merge,
         ICompositionPublicationCommitBarrier barrier, CancellationToken cancellationToken)
         => await CompileAsync(entry, (plan, budget, _, _, token) => merge(plan, budget, token),
-            barrier, null, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            barrier, reservedNames: null, maximumBytes: null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 
     internal static async ValueTask<T> CompileAsync<T>(string entry,
         Func<AuthoringProjectPlan, CompositionBudget, AuthoringProjectFiles, ImmutableArray<string>, CancellationToken, T> merge,
@@ -39,7 +39,7 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
             if (!OperatingSystem.IsLinux()) throw new CompositionException(CompositionFailureCode.UnsupportedFilesystem);
             _ = LinuxDirectoryInterop.GetOpenFlags(RuntimeInformation.ProcessArchitecture);
             if (!Path.IsPathFullyQualified(entry) || entry.Length > 4096 ||
-                entry.Contains('\0') || Path.GetFullPath(entry) != entry)
+                entry.Contains('\0', StringComparison.Ordinal) || Path.GetFullPath(entry) != entry)
                 throw new CompositionException(CompositionFailureCode.UnsafePath);
             string name = Path.GetFileName(entry);
             var kind = Path.GetExtension(name) switch
@@ -64,9 +64,8 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
             cancellationToken.ThrowIfCancellationRequested();
             return candidate;
         }
-        catch (OperationCanceledException) { throw new AuthoringProjectException(CompositionFailureCode.Cancelled); }
+        catch (OperationCanceledException) { throw new OperationCanceledException(cancellationToken); }
         catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
-        catch (Core.Composition.CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
             // Containment reason: Report missing native filesystem support without exposing loader details through the authoring API.
@@ -86,21 +85,21 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         if (stem.Length > 129) return false;
         // The Store supplies the authoritative slug/version split. The reader only validates
         // whether this component is eligible; it never interprets it as a software version.
-        for (int separator = stem.IndexOf('-'); separator > 0 && separator <= 64;
+        for (int separator = stem.IndexOf('-', StringComparison.Ordinal); separator > 0 && separator <= 64;
             separator = stem.IndexOf('-', separator + 1))
         {
             ReadOnlySpan<char> slug = stem.AsSpan(start: 0, length: separator);
             ReadOnlySpan<char> version = stem.AsSpan(separator + 1);
-            if (version.Length is < 1 or > 64 || !char.IsAsciiLetterOrDigit(version[0]) ||
-                !char.IsAsciiLetterOrDigit(version[^1]) || version.Contains("..", StringComparison.Ordinal))
-                continue;
-            if (slug[0] == '-' || slug[^1] == '-' ||
-                slug.ContainsAnyExcept(SlugCharacters) || version.ContainsAnyExcept(VersionCharacters))
-                continue;
-            return true;
+            if (IsVersionComponent(version) && slug[0] != '-' && slug[^1] != '-' &&
+                !slug.ContainsAnyExcept(SlugCharacters)) return true;
         }
         return false;
     }
+
+    private static bool IsVersionComponent(ReadOnlySpan<char> version) =>
+        version.Length is >= 1 and <= 64 && char.IsAsciiLetterOrDigit(version[0]) &&
+        char.IsAsciiLetterOrDigit(version[^1]) && !version.Contains("..", StringComparison.Ordinal) &&
+        !version.ContainsAnyExcept(VersionCharacters);
 
     internal static async ValueTask RecheckAsync(AuthoringProjectFiles files, CancellationToken token)
     {
@@ -119,16 +118,12 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         token.ThrowIfCancellationRequested();
         if (_visits.TryGetValue(path, out var existing))
         {
-            if (existing.Height < 0 || existing.Kind != kind || !existing.Selection.Equivalent(selection))
-                throw new AuthoringProjectException(CompositionFailureCode.SourceConflict, declaringSpan);
-            // A shallow first visit must not hide a deeper route through the same finished subtree.
-            if (depth + existing.Height > DepthLimit) throw Limit(declaringSpan);
-            return existing.Height;
+            return existing.ReuseHeight(kind, selection, depth, declaringSpan);
         }
         if (depth > DepthLimit || _sources.Count >= FileLimit) throw Limit(declaringSpan);
         int ordinal = _sources.Count;
         _visits.Add(path, new(ordinal, kind, selection, -1));
-        var bytes = await files.CaptureAsync(path, token, ordinal == 0).ConfigureAwait(continueOnCapturedContext: false);
+        var bytes = await files.CaptureAsync(path, ordinal == 0, token).ConfigureAwait(continueOnCapturedContext: false);
         var parsed = AuthoringProjectDeclarations.Discover(ordinal, kind, bytes, _budget, EdgeLimit - _declaredEdges, token);
         // Keep the graph's per-file cap; a standalone root retains the document cap.
         if (ordinal == 0 && parsed.Includes.Length != 0) files.RequireProjectRootSize(bytes.Length);
@@ -137,32 +132,47 @@ internal sealed class AuthoringProjectReader(AuthoringProjectFiles files, HashSe
         int height = 0;
         for (int slot = 0; slot < parsed.Includes.Length; slot++)
         {
-            var include = parsed.Includes[slot];
-            try
-            {
-                string target = files.Validate(include.Path);
-                int slash = target.IndexOf('/');
-                if (reservedNames?.Contains(slash < 0 ? target : target[..slash]) == true)
-                    throw new CompositionException(CompositionFailureCode.UnsafePath);
-                int to = _visits.TryGetValue(target, out var visited) ? visited.Ordinal : _sources.Count;
-                _edges.Add(new AuthoringProjectEdge
-                {
-                    From = ordinal,
-                    Slot = slot,
-                    To = to,
-                    Selection = include.Selection,
-                    Span = include.Span
-                });
-                int childHeight = await VisitAsync(target, include.Kind, include.Selection, depth + 1, include.Span)
-                    .ConfigureAwait(continueOnCapturedContext: false);
-                height = Math.Max(val1: height, val2: 1 + childHeight);
-            }
-            catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, include.Span); }
+            int childHeight = await VisitIncludeAsync(parsed.Includes[slot], ordinal: ordinal, slot: slot, depth: depth)
+                .ConfigureAwait(continueOnCapturedContext: false);
+            height = Math.Max(val1: height, val2: 1 + childHeight);
         }
         _visits[path] = new(ordinal, kind, selection, height);
         return height;
     }
 
+    private async ValueTask<int> VisitIncludeAsync(AuthoringProjectInclude include, int ordinal, int slot, int depth)
+    {
+        try
+        {
+            string target = files.Validate(include.Path);
+            int slash = target.IndexOf('/', StringComparison.Ordinal);
+            if (reservedNames?.Contains(slash < 0 ? target : target[..slash]) == true)
+                throw new CompositionException(CompositionFailureCode.UnsafePath);
+            int to = _visits.TryGetValue(target, out var visited) ? visited.Ordinal : _sources.Count;
+            _edges.Add(new AuthoringProjectEdge
+            {
+                From = ordinal,
+                Slot = slot,
+                To = to,
+                Selection = include.Selection,
+                Span = include.Span
+            });
+            return await VisitAsync(target, include.Kind, include.Selection, depth + 1, include.Span)
+                .ConfigureAwait(continueOnCapturedContext: false);
+        }
+        catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code, include.Span); }
+    }
+
     private static AuthoringProjectException Limit(DefinitionSourceSpan? span) => new(CompositionFailureCode.LimitExceeded, span);
-    private sealed record Visit(int Ordinal, AuthoringProjectKind Kind, AuthoringProjectSelection Selection, int Height);
+    private sealed record Visit(int Ordinal, AuthoringProjectKind Kind, AuthoringProjectSelection Selection, int Height)
+    {
+        internal int ReuseHeight(AuthoringProjectKind kind, AuthoringProjectSelection selection, int depth, DefinitionSourceSpan? declaringSpan)
+        {
+            if (Height < 0 || Kind != kind || !Selection.Equivalent(selection))
+                throw new AuthoringProjectException(CompositionFailureCode.SourceConflict, declaringSpan);
+            // A shallow first visit must not hide a deeper route through the same finished subtree.
+            if (depth + Height > DepthLimit) throw Limit(declaringSpan);
+            return Height;
+        }
+    }
 }

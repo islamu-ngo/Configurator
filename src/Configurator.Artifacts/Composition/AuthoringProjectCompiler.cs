@@ -22,6 +22,7 @@ public static class AuthoringProjectCompiler
     public static async ValueTask<AuthoringProjectSourceCapture> CaptureSourceAsync(string absoluteEntry,
         ReadOnlyMemory<byte> observedRoot, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(absoluteEntry);
         try
         {
             return await AuthoringProjectReader.CompileAsync(absoluteEntry, (plan, budget, files, _, token) =>
@@ -30,10 +31,10 @@ public static class AuthoringProjectCompiler
                     throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
                 return new AuthoringProjectSourceCapture(
                     DefinitionAuthoringCompiler.Merge(plan, budget, token), files.CaptureHashes());
-            }, CompositionImmediatePublicationCommitBarrier.Instance, null, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            }, CompositionImmediatePublicationCommitBarrier.Instance, reservedNames: null, maximumBytes: null, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (AuthoringProjectException ex) { throw PublicFailure(ex, cancellationToken); }
-        catch (DefinitionException) { throw new AuthoringProjectCaptureException(CompositionFailureCode.InvalidDocument); }
+        catch (DefinitionException) { throw new AuthoringProjectException(CompositionFailureCode.InvalidDocument); }
     }
 
     private static async ValueTask<AuthoringProjectCapture> CaptureAsync(string entry, HashSet<string>? reserved,
@@ -45,43 +46,23 @@ public static class AuthoringProjectCompiler
                 new AuthoringProjectCapture(DefinitionAuthoringCompiler.Merge(plan, budget, ct), names),
                 CompositionImmediatePublicationCommitBarrier.Instance, reserved, null, token).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (AuthoringProjectException ex) { throw PublicFailure(ex, token); }
-        catch (DefinitionException) { throw new AuthoringProjectCaptureException(CompositionFailureCode.InvalidDocument); }
+        catch (DefinitionException) { throw new AuthoringProjectException(CompositionFailureCode.InvalidDocument); }
     }
 
-    internal static async ValueTask<AuthoringProjectInput> OpenAsync(string entry, ReadOnlyMemory<byte> observedRoot,
-        int maximumBytes, ICompositionPublicationCommitBarrier barrier, CancellationToken token)
-    {
-        try
+    internal static ValueTask<AuthoringProjectInput> OpenAsync(string entry, ReadOnlyMemory<byte> observedRoot,
+        int maximumBytes, ICompositionPublicationCommitBarrier barrier, CancellationToken token) =>
+        AuthoringProjectReader.CompileAsync(entry, (plan, budget, files, _, ct) =>
         {
-            return await AuthoringProjectReader.CompileAsync(entry, (plan, budget, files, _, ct) =>
-            {
-                if (!plan.Sources[0].Bytes.AsSpan().SequenceEqual(observedRoot.Span))
-                    throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
-                return new AuthoringProjectInput(DefinitionAuthoringCompiler.Merge(plan, budget, ct), plan, files);
-            }, barrier, null, maximumBytes, token).ConfigureAwait(continueOnCapturedContext: false);
-        }
-        catch (AuthoringProjectException ex) { throw PublicFailure(ex, token); }
-    }
-
-    internal static AuthoringProjectCaptureException PublicFailure(AuthoringProjectException exception, CancellationToken token)
-    {
-        if (exception.Code == CompositionFailureCode.Cancelled) throw new OperationCanceledException(token);
-        return new(exception.Code, exception.Span);
-    }
+            if (!plan.Sources[0].Bytes.AsSpan().SequenceEqual(observedRoot.Span))
+                throw new AuthoringProjectException(CompositionFailureCode.SourceChanged);
+            return new AuthoringProjectInput(DefinitionAuthoringCompiler.Merge(plan, budget, ct), plan, files);
+        }, barrier, null, maximumBytes, token);
 }
 
 public sealed record AuthoringProjectCapture(Definition Definition, ImmutableArray<string> DeclaredFiles);
 
 public sealed record AuthoringProjectSourceCapture(Definition Definition, ImmutableArray<AuthoringProjectFileHash> Files);
 public sealed record AuthoringProjectFileHash(string LogicalName, string Sha256);
-
-public sealed class AuthoringProjectCaptureException(CompositionFailureCode code, DefinitionSourceSpan? span = null)
-    : Exception("Authoring project refused.")
-{
-    public CompositionFailureCode Code { get; } = code;
-    public DefinitionSourceSpan? Span { get; } = span;
-}
 
 internal sealed class AuthoringProjectInput(Definition definition, AuthoringProjectPlan plan, AuthoringProjectFiles manifest)
 {
@@ -103,13 +84,8 @@ internal sealed class AuthoringProjectInput(Definition definition, AuthoringProj
             return (bytes.AsMemory(),
                 DefinitionAuthoringCompiler.Merge(plan with { Sources = updated.MoveToImmutable() }, budget, token));
         }
-        catch (AuthoringProjectException ex) { throw AuthoringProjectCompiler.PublicFailure(ex, token); }
-        catch (Configurator.Core.Composition.CompositionException ex) { throw new AuthoringProjectCaptureException(ex.Code); }
+        catch (CompositionException ex) { throw new AuthoringProjectException(ex.Code); }
     }
 
-    internal async ValueTask RecheckAsync(CancellationToken token)
-    {
-        try { await AuthoringProjectReader.RecheckAsync(manifest, token).ConfigureAwait(continueOnCapturedContext: false); }
-        catch (AuthoringProjectException ex) { throw AuthoringProjectCompiler.PublicFailure(ex, token); }
-    }
+    internal ValueTask RecheckAsync(CancellationToken token) => AuthoringProjectReader.RecheckAsync(manifest, token);
 }

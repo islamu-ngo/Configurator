@@ -1,6 +1,5 @@
 Configurator.Artifacts.BoundedFileInput
 Configurator.Artifacts.Composition.AuthoringProjectCapture
-Configurator.Artifacts.Composition.AuthoringProjectCaptureException
 Configurator.Artifacts.Composition.AuthoringProjectCompiler
 Configurator.Artifacts.Composition.AuthoringProjectFileHash
 Configurator.Artifacts.Composition.AuthoringProjectSourceCapture

@@ -30,113 +30,115 @@ internal static class CompositionTestContract
 
     internal static readonly CompositionVector[] Vectors =
     [
-        new(CompositionMatrix.KeyShape, "duplicate-exact", "duplicate-key"),
-        new(CompositionMatrix.KeyShape, "duplicate-case", "key-collision"),
-        new(CompositionMatrix.KeyShape, "duplicate-normalization", "key-collision"),
-        new(CompositionMatrix.KeyShape, "non-scalar-key", "invalid-key"),
-        new(CompositionMatrix.KeyShape, "null-key", "invalid-key"),
+        new(CompositionMatrix.KeyShape, Case: "duplicate-exact", ExpectedCode: "duplicate-key"),
+        new(CompositionMatrix.KeyShape, Case: "duplicate-case", ExpectedCode: "key-collision"),
+        new(CompositionMatrix.KeyShape, Case: "duplicate-normalization", ExpectedCode: "key-collision"),
+        new(CompositionMatrix.KeyShape, Case: "non-scalar-key", ExpectedCode: "invalid-key"),
+        new(CompositionMatrix.KeyShape, Case: "null-key", ExpectedCode: "invalid-key"),
 
-        new(CompositionMatrix.YamlGrammar, "alias", "unsupported-yaml-grammar"),
-        new(CompositionMatrix.YamlGrammar, "anchor", "unsupported-yaml-grammar"),
-        new(CompositionMatrix.YamlGrammar, "tag", "unsupported-yaml-grammar"),
-        new(CompositionMatrix.YamlGrammar, "merge-key", "unsupported-yaml-grammar"),
-        new(CompositionMatrix.YamlGrammar, "directive", "unsupported-yaml-grammar"),
-        new(CompositionMatrix.YamlGrammar, "unsupported-node", "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "alias", ExpectedCode: "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "anchor", ExpectedCode: "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "tag", ExpectedCode: "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "merge-key", ExpectedCode: "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "directive", ExpectedCode: "unsupported-yaml-grammar"),
+        new(CompositionMatrix.YamlGrammar, Case: "unsupported-node", ExpectedCode: "unsupported-yaml-grammar"),
 
-        new(CompositionMatrix.ScalarParity, "quoted-string", "accepted"),
-        new(CompositionMatrix.ScalarParity, "unquoted-string", "accepted"),
-        new(CompositionMatrix.ScalarParity, "boolean-exact", "accepted"),
-        new(CompositionMatrix.ScalarParity, "integer-invariant", "accepted"),
-        new(CompositionMatrix.ScalarParity, "null-exact", "accepted"),
-        new(CompositionMatrix.ScalarParity, "locale-number", "invalid-scalar"),
+        new(CompositionMatrix.ScalarParity, Case: "quoted-string", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ScalarParity, Case: "unquoted-string", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ScalarParity, Case: "boolean-exact", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ScalarParity, Case: "integer-invariant", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ScalarParity, Case: "null-exact", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ScalarParity, Case: "locale-number", ExpectedCode: "invalid-scalar"),
 
-        new(CompositionMatrix.DocumentShape, "empty-stream", "invalid-document"),
-        new(CompositionMatrix.DocumentShape, "empty-document", "invalid-document"),
-        new(CompositionMatrix.DocumentShape, "scalar-root", "invalid-document"),
-        new(CompositionMatrix.DocumentShape, "sequence-root", "invalid-document"),
-        new(CompositionMatrix.DocumentShape, "multiple-documents", "invalid-document"),
-        new(CompositionMatrix.DocumentShape, "trailing-document-content", "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "empty-stream", ExpectedCode: "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "empty-document", ExpectedCode: "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "scalar-root", ExpectedCode: "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "sequence-root", ExpectedCode: "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "multiple-documents", ExpectedCode: "invalid-document"),
+        new(CompositionMatrix.DocumentShape, Case: "trailing-document-content", ExpectedCode: "invalid-document"),
 
-        new(CompositionMatrix.ParserCeilings, "exact-boundary", "accepted"),
-        new(CompositionMatrix.ParserCeilings, "boundary-plus-one", "limit-exceeded"),
-        new(CompositionMatrix.ParserCeilings, "checked-overflow", "limit-exceeded"),
+        new(CompositionMatrix.ParserCeilings, Case: "exact-boundary", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ParserCeilings, Case: "boundary-plus-one", ExpectedCode: "limit-exceeded"),
+        new(CompositionMatrix.ParserCeilings, Case: "checked-overflow", ExpectedCode: "limit-exceeded"),
 
-        new(CompositionMatrix.PathSafety, "rooted-path", "unsafe-path"),
-        new(CompositionMatrix.PathSafety, "absolute-path", "unsafe-path"),
-        new(CompositionMatrix.PathSafety, "parent-traversal", "unsafe-path"),
-        new(CompositionMatrix.PathSafety, "escaped-root", "unsafe-path"),
-        new(CompositionMatrix.PathSafety, "overlong-path", "limit-exceeded"),
-        new(CompositionMatrix.PathSafety, "reserved-name", "unsafe-path"),
-        new(CompositionMatrix.PathSafety, "normalization-collision", "path-collision"),
+        new(CompositionMatrix.PathSafety, Case: "rooted-path", ExpectedCode: "unsafe-path"),
+        new(CompositionMatrix.PathSafety, Case: "absolute-path", ExpectedCode: "unsafe-path"),
+        new(CompositionMatrix.PathSafety, Case: "parent-traversal", ExpectedCode: "unsafe-path"),
+        new(CompositionMatrix.PathSafety, Case: "escaped-root", ExpectedCode: "unsafe-path"),
+        new(CompositionMatrix.PathSafety, Case: "overlong-path", ExpectedCode: "limit-exceeded"),
+        new(CompositionMatrix.PathSafety, Case: "reserved-name", ExpectedCode: "unsafe-path"),
+        new(CompositionMatrix.PathSafety, Case: "normalization-collision", ExpectedCode: "path-collision"),
 
-        new(CompositionMatrix.FilesystemIdentity, "symbolic-link", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "reparse-point", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "junction", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "hard-link", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "special-file", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "cycle", "unsafe-entry"),
-        new(CompositionMatrix.FilesystemIdentity, "unsupported-semantics", "unsupported-filesystem"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "symbolic-link", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "reparse-point", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "junction", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "hard-link", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "special-file", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "cycle", ExpectedCode: "unsafe-entry"),
+        new(CompositionMatrix.FilesystemIdentity, Case: "unsupported-semantics", ExpectedCode: "unsupported-filesystem"),
 
-        new(CompositionMatrix.DirectoryMutation, "added-after-discovery", "source-changed"),
-        new(CompositionMatrix.DirectoryMutation, "removed-after-discovery", "source-changed"),
-        new(CompositionMatrix.DirectoryMutation, "renamed-after-discovery", "source-changed"),
-        new(CompositionMatrix.DirectoryMutation, "replaced-after-open", "source-changed"),
-        new(CompositionMatrix.DirectoryMutation, "resized-after-open", "source-changed"),
-        new(CompositionMatrix.DirectoryMutation, "retargeted-before-commit", "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "added-after-discovery", ExpectedCode: "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "removed-after-discovery", ExpectedCode: "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "renamed-after-discovery", ExpectedCode: "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "replaced-after-open", ExpectedCode: "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "resized-after-open", ExpectedCode: "source-changed"),
+        new(CompositionMatrix.DirectoryMutation, Case: "retargeted-before-commit", ExpectedCode: "source-changed"),
 
-        new(CompositionMatrix.ConflictOrdering, "duplicate-fragment", "source-conflict"),
-        new(CompositionMatrix.ConflictOrdering, "conflicting-fragment", "source-conflict"),
-        new(CompositionMatrix.ConflictOrdering, "ordinal-order", "accepted"),
-        new(CompositionMatrix.ConflictOrdering, "locale-independent-order", "accepted"),
+        new(CompositionMatrix.ConflictOrdering, Case: "duplicate-fragment", ExpectedCode: "source-conflict"),
+        new(CompositionMatrix.ConflictOrdering, Case: "conflicting-fragment", ExpectedCode: "source-conflict"),
+        new(CompositionMatrix.ConflictOrdering, Case: "ordinal-order", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ConflictOrdering, Case: "locale-independent-order", ExpectedCode: "accepted"),
 
-        new(CompositionMatrix.Cancellation, "before-discovery", "cancelled"),
-        new(CompositionMatrix.Cancellation, "during-read", "cancelled"),
-        new(CompositionMatrix.Cancellation, "during-parser", "cancelled"),
-        new(CompositionMatrix.Cancellation, "during-normalization", "cancelled"),
-        new(CompositionMatrix.Cancellation, "during-validation", "cancelled"),
-        new(CompositionMatrix.Cancellation, "during-serialization", "cancelled"),
-        new(CompositionMatrix.Cancellation, "at-publication-commit", "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "before-discovery", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "during-read", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "during-parser", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "during-normalization", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "during-validation", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "during-serialization", ExpectedCode: "cancelled"),
+        new(CompositionMatrix.Cancellation, Case: "at-publication-commit", ExpectedCode: "cancelled"),
 
-        new(CompositionMatrix.Smuggling, "secret-material", "forbidden-authority"),
-        new(CompositionMatrix.Smuggling, "provider-coordinate", "forbidden-authority"),
-        new(CompositionMatrix.Smuggling, "application-data", "forbidden-authority"),
-        new(CompositionMatrix.Smuggling, "publication-evidence", "forbidden-authority"),
-        new(CompositionMatrix.Smuggling, "acceptance-evidence", "forbidden-authority"),
-        new(CompositionMatrix.Smuggling, "tenant-user-authority", "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "secret-material", ExpectedCode: "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "provider-coordinate", ExpectedCode: "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "application-data", ExpectedCode: "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "publication-evidence", ExpectedCode: "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "acceptance-evidence", ExpectedCode: "forbidden-authority"),
+        new(CompositionMatrix.Smuggling, Case: "tenant-user-authority", ExpectedCode: "forbidden-authority"),
 
-        new(CompositionMatrix.DeterministicParity, "json", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "yaml", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "directory", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "byte-identity", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "digest-identity", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "coverage-identity", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "legal-identity", "accepted"),
-        new(CompositionMatrix.DeterministicParity, "diagnostic-identity", "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "json", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "yaml", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "directory", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "byte-identity", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "digest-identity", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "coverage-identity", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "legal-identity", ExpectedCode: "accepted"),
+        new(CompositionMatrix.DeterministicParity, Case: "diagnostic-identity", ExpectedCode: "accepted"),
 
-        new(CompositionMatrix.ValueFreeFailure, "closed-code", "accepted"),
-        new(CompositionMatrix.ValueFreeFailure, "no-source-path", "accepted"),
-        new(CompositionMatrix.ValueFreeFailure, "no-key-value", "accepted"),
-        new(CompositionMatrix.ValueFreeFailure, "no-exception-text", "accepted"),
-        new(CompositionMatrix.ValueFreeFailure, "no-provider-coordinate", "accepted"),
-        new(CompositionMatrix.ValueFreeFailure, "no-tenant-user-id", "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "closed-code", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "no-source-path", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "no-key-value", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "no-exception-text", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "no-provider-coordinate", ExpectedCode: "accepted"),
+        new(CompositionMatrix.ValueFreeFailure, Case: "no-tenant-user-id", ExpectedCode: "accepted"),
 
-        new(CompositionMatrix.ProfileAdmission, "unknown-profile", "profile-disabled"),
-        new(CompositionMatrix.ProfileAdmission, "disabled-profile", "profile-disabled"),
-        new(CompositionMatrix.ProfileAdmission, "evidence-mismatch", "profile-disabled"),
-        new(CompositionMatrix.ProfileAdmission, "target-incompatible", "profile-disabled"),
-        new(CompositionMatrix.ProfileAdmission, "no-clamp", "profile-disabled"),
-        new(CompositionMatrix.ProfileAdmission, "no-fallback", "profile-disabled")
+        new(CompositionMatrix.ProfileAdmission, Case: "unknown-profile", ExpectedCode: "profile-disabled"),
+        new(CompositionMatrix.ProfileAdmission, Case: "disabled-profile", ExpectedCode: "profile-disabled"),
+        new(CompositionMatrix.ProfileAdmission, Case: "evidence-mismatch", ExpectedCode: "profile-disabled"),
+        new(CompositionMatrix.ProfileAdmission, Case: "target-incompatible", ExpectedCode: "profile-disabled"),
+        new(CompositionMatrix.ProfileAdmission, Case: "no-clamp", ExpectedCode: "profile-disabled"),
+        new(CompositionMatrix.ProfileAdmission, Case: "no-fallback", ExpectedCode: "profile-disabled")
     ];
 
-    internal static readonly CompositionWorstBreak WorstBreak = new(
-        Barrier: "publication-commit",
-        DirectoryMutation: "retargeted-open-entry",
-        ParserAttack: "alias-bomb-at-final-ceiling",
-        ExpectedCode: "source-changed",
-        ExpectedArtifacts: 0,
-        UsesSleep: false,
-        UsesPolling: false,
-        UsesMockFilesystem: false);
+    internal static readonly CompositionWorstBreak WorstBreak = new()
+    {
+        Barrier = "publication-commit",
+        DirectoryMutation = "retargeted-open-entry",
+        ParserAttack = "alias-bomb-at-final-ceiling",
+        ExpectedCode = "source-changed",
+        ExpectedArtifacts = 0,
+        UsesSleep = false,
+        UsesPolling = false,
+        UsesMockFilesystem = false
+    };
 
     internal static CompositionVector[] For(CompositionMatrix matrix) =>
         Vectors.Where(vector => vector.Matrix == matrix).ToArray();
@@ -175,12 +177,14 @@ internal sealed record CompositionVector(
     string Case,
     string ExpectedCode);
 
-internal sealed record CompositionWorstBreak(
-    string Barrier,
-    string DirectoryMutation,
-    string ParserAttack,
-    string ExpectedCode,
-    int ExpectedArtifacts,
-    bool UsesSleep,
-    bool UsesPolling,
-    bool UsesMockFilesystem);
+internal sealed record CompositionWorstBreak
+{
+    public required string Barrier { get; init; }
+    public required string DirectoryMutation { get; init; }
+    public required string ParserAttack { get; init; }
+    public required string ExpectedCode { get; init; }
+    public required int ExpectedArtifacts { get; init; }
+    public required bool UsesSleep { get; init; }
+    public required bool UsesPolling { get; init; }
+    public required bool UsesMockFilesystem { get; init; }
+}

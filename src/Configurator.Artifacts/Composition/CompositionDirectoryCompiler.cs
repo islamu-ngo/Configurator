@@ -45,8 +45,3 @@ public sealed class CompositionDirectoryCompiler
         }
     }
 }
-
-internal sealed class CompositionException(CompositionFailureCode code) : Exception
-{
-    internal CompositionFailureCode Code { get; } = code;
-}
