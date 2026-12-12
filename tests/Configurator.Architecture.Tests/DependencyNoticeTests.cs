@@ -6,38 +6,38 @@ using TUnit.Core;
 namespace Configurator.Architecture.Tests;
 
 [NotInParallel]
-public sealed class DependencyNoticeTests
+internal sealed class DependencyNoticeTests
 {
     [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task SupplementalReviewRejectsMissingVersionAndDifferentPackageHash(bool matchingVersion)
     {
-        string root = Path.Combine(Path.GetTempPath(), $"configurator-notices-{Guid.NewGuid():N}");
-        string cache = Path.Combine(root, "cache");
-        string package = Path.Combine(cache, "fixture.package/1.0.0");
-        string review = Path.Combine(root, "eng/configurator/dependency-notices/fixture.package",
-            matchingVersion ? "1.0.0" : "2.0.0");
+        string root = Path.Combine(path1: Path.GetTempPath(), path2: $"configurator-notices-{Guid.NewGuid():N}");
+        string cache = Path.Combine(path1: root, path2: "cache");
+        string package = Path.Combine(path1: cache, path2: "fixture.package/1.0.0");
+        string review = Path.Combine(path1: root, path2: "eng/configurator/dependency-notices/fixture.package",
+            path3: matchingVersion ? "1.0.0" : "2.0.0");
         Directory.CreateDirectory(package);
         Directory.CreateDirectory(review);
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(root, "Configurator.slnx"), "<Solution />");
-            string project = Path.Combine(root, "Fixture.csproj");
-            await File.WriteAllTextAsync(project,
-                """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
-            await File.WriteAllTextAsync(Path.Combine(package, "fixture.package.nuspec"),
-                "<package><metadata><id>Fixture.Package</id><version>1.0.0</version></metadata></package>");
+            await File.WriteAllTextAsync(path: Path.Combine(path1: root, path2: "Configurator.slnx"), contents: "<Solution />").ConfigureAwait(continueOnCapturedContext: true);
+            string project = Path.Combine(path1: root, path2: "Fixture.csproj");
+            await File.WriteAllTextAsync(path: project,
+                contents: """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""").ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: package, path2: "fixture.package.nuspec"),
+                contents: "<package><metadata><id>Fixture.Package</id><version>1.0.0</version></metadata></package>").ConfigureAwait(continueOnCapturedContext: true);
             string restoredHash = Convert.ToBase64String(new byte[64]);
-            await File.WriteAllTextAsync(Path.Combine(package, ".nupkg.metadata"),
-                JsonSerializer.Serialize(new { contentHash = restoredHash }));
+            await File.WriteAllTextAsync(path: Path.Combine(path1: package, path2: ".nupkg.metadata"),
+                contents: JsonSerializer.Serialize(new { contentHash = restoredHash })).ConfigureAwait(continueOnCapturedContext: true);
             string reviewedHash = matchingVersion
                 ? Convert.ToBase64String(Enumerable.Repeat((byte)1, 64).ToArray()) : restoredHash;
-            await File.WriteAllTextAsync(Path.Combine(review, "manifest.json"),
-                JsonSerializer.Serialize(new { contentHash = reviewedHash }));
-            await File.WriteAllTextAsync(Path.Combine(review, "NOTICE"), "Synthetic component notice.");
-            string assets = Path.Combine(root, "project.assets.json");
-            await File.WriteAllTextAsync(assets, JsonSerializer.Serialize(new
+            await File.WriteAllTextAsync(path: Path.Combine(path1: review, path2: "manifest.json"),
+                contents: JsonSerializer.Serialize(new { contentHash = reviewedHash })).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: review, path2: "NOTICE"), contents: "Synthetic component notice.").ConfigureAwait(continueOnCapturedContext: true);
+            string assets = Path.Combine(path1: root, path2: "project.assets.json");
+            await File.WriteAllTextAsync(path: assets, contents: JsonSerializer.Serialize(new
             {
                 packageFolders = new Dictionary<string, object> { [cache] = new { } },
                 libraries = new Dictionary<string, object>
@@ -50,13 +50,13 @@ public sealed class DependencyNoticeTests
                         files = Array.Empty<string>()
                     }
                 }
-            }));
-            string output = Path.Combine(root, "output");
+            })).ConfigureAwait(continueOnCapturedContext: true);
+            string output = Path.Combine(path1: root, path2: "output");
             var rejected = await ReleaseTestPaths.Run("dotnet", "run", ".ci/scripts/write-dependency-notices.cs", "--",
-                assets, output, project, "linux-x64");
+                assets, output, project, "linux-x64").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(rejected.ExitCode).IsEqualTo(65).Because(rejected.Output);
-            await Assert.That(File.Exists(Path.Combine(output, "fixture.package/1.0.0/supplemental/NOTICE"))).IsFalse();
-            await Assert.That(File.Exists(Path.Combine(output, "packages.json"))).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(path1: output, path2: "fixture.package/1.0.0/supplemental/NOTICE"))).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(path1: output, path2: "packages.json"))).IsFalse();
         }
         finally { Directory.Delete(root, recursive: true); }
     }

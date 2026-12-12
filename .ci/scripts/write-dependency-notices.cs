@@ -2,7 +2,7 @@
 #:property PublishAot=false
 #:property AssemblyName=Configurator.DependencyNotices
 #:property RootNamespace=Configurator.Ci
-#:project ../../eng/configurator/Configurator.BuildCapture/Configurator.BuildCapture.csproj
+#:project ../../eng/configurator/Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj
 
 using System.Text.Json;
 using System.Diagnostics;
@@ -10,7 +10,7 @@ using Configurator.BuildCapture;
 
 if (args is not [var assetsPath, var outputPath, var projectPath, var runtime]) return 64;
 CaptureSession.Consume(assetsPath);
-using JsonDocument assets = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
+using JsonDocument assets = JsonDocument.Parse(await File.ReadAllBytesAsync(assetsPath).ConfigureAwait(false));
 string[] caches = assets.RootElement.GetProperty("packageFolders").EnumerateObject().Select(item => item.Name).ToArray();
 DirectoryInfo? root = new(Path.GetDirectoryName(Path.GetFullPath(projectPath))!);
 while (root is not null && !File.Exists(Path.Combine(root.FullName, "Configurator.slnx"))) root = root.Parent;
@@ -71,10 +71,15 @@ using (Process process = Process.Start(start)!)
     Task<string> output = process.StandardOutput.ReadToEndAsync();
     Task<string> error = process.StandardError.ReadToEndAsync();
     using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-    try { await process.WaitForExitAsync(deadline.Token); }
+    try { await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false); }
     catch (OperationCanceledException) { process.Kill(entireProcessTree: true); throw; }
-    if (process.ExitCode != 0) { Console.Error.WriteLine(await error); return process.ExitCode; }
-    frameworkInventory = await output;
+    if (process.ExitCode != 0)
+    {
+        string diagnostic = await error.ConfigureAwait(false);
+        await Console.Error.WriteLineAsync(diagnostic).ConfigureAwait(false);
+        return process.ExitCode;
+    }
+    frameworkInventory = await output.ConfigureAwait(false);
 }
 }
 {
@@ -87,7 +92,7 @@ using (Process process = Process.Start(start)!)
         if (!frameworks.Contains(pack.GetProperty("FrameworkName").GetString()!)) continue;
         string id = pack.GetProperty("NuGetPackageId").GetString()!;
         string version = pack.GetProperty("NuGetPackageVersion").GetString()!;
-        string relative = id.ToLowerInvariant() + "/" + version.ToLowerInvariant();
+        string relative = NuGetPathSegment(id) + "/" + NuGetPathSegment(version);
         string? package = caches.Select(cache => Path.Combine(cache, relative)).FirstOrDefault(Directory.Exists);
         if (package is null) throw new InvalidDataException("Selected SDK runtime-pack notices are missing.");
         string destination = Path.Combine(outputPath, relative);
@@ -122,11 +127,15 @@ using (var stream = File.Create(Path.Combine(outputPath, "packages.json")))
 Console.WriteLine($"Retained original metadata and license/notice files for {count} dependency packages.");
 return 0;
 
+// NuGet directories use invariant lowercase even on case-sensitive file systems.
+static string NuGetPathSegment(string value) =>
+    string.Create(value.Length, value, static (destination, source) => source.AsSpan().ToLowerInvariant(destination));
+
 static bool WriteSupplementalNotices(string supplementalRoot, string packageIdentity, string package, string destination, string? assetsHash)
 {
     string[] identity = packageIdentity.Split('/');
-    string id = identity[0].ToLowerInvariant();
-    string version = identity[1].ToLowerInvariant();
+    string id = NuGetPathSegment(identity[0]);
+    string version = NuGetPathSegment(identity[1]);
     string reviewRoot = Path.Combine(supplementalRoot, id);
     if (!Directory.Exists(reviewRoot)) return true;
     string review = Path.Combine(reviewRoot, version);

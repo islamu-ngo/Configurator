@@ -1,4 +1,8 @@
 <Project>
+  <!-- SDK 10 also discovers PDBs beside referenced assemblies from earlier builds. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true' and '$(DebugType)' == 'none'">
+    <AllowedReferenceRelatedFileExtensions>$(AllowedReferenceRelatedFileExtensions.Replace('.pdb;', ''))</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(ConfiguratorReproducibleToolPackage)' == 'true' and '$(Configuration)' == 'Release'">
     <!-- A fixed archive entry timestamp is not a release date. -->
     <DeterministicTimestamp Condition="'$(DeterministicTimestamp)' == '' and '$(SOURCE_DATE_EPOCH)' == ''">1704067200</DeterministicTimestamp>
