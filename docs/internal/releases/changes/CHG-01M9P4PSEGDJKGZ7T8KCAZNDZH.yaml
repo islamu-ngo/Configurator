@@ -1,0 +1,29 @@
+Change-Id: CHG-01M9P4PSEGDJKGZ7T8KCAZNDZH
+Title: "Separate the Browser workspace from its executable host"
+Type: fix
+Scope: browser
+Summary: "Reference the workspace assembly for reusable components and keep the Worker graph independent."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Reference the workspace assembly for reusable components and keep the Worker graph independent."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: documented
+    Detail: "The Browser workspace remains independent of native artifact storage."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Reference Configurator.Browser.Workspace for components and use its static asset paths. The executable remains the application host."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Reference Configurator.Browser.Workspace for components and use its static asset paths. The executable remains the application host."

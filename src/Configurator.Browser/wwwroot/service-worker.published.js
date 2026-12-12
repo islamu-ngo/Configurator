@@ -14,8 +14,11 @@ const publicAssets = new Set([
     '_content/MudBlazor/MudBlazor.min.css', '_content/MudBlazor/MudBlazor.min.js',
     'icons/configurator-192.svg', 'icons/configurator-512.svg'
 ]);
+// The app stylesheet imports this fingerprinted Razor bundle. Admit only its exact manifest URL.
+const workspaceStyles = /^_content\/Configurator\.Browser\.Workspace\/Configurator\.Browser\.Workspace\.[a-z0-9]{10}\.bundle\.scp\.css$/;
 const assets = self.assetsManifest.assets.filter(asset =>
-    asset.url.startsWith('_framework/') || asset.url.startsWith('profile-worker/') || publicAssets.has(asset.url));
+    asset.url.startsWith('_framework/') || asset.url.startsWith('profile-worker/') ||
+    publicAssets.has(asset.url) || workspaceStyles.test(asset.url));
 const requiredUrls = new Set(assets.map(asset => new URL(asset.url, scope).href));
 const appUrls = requiredUrls;
 const activeClients = new Set();

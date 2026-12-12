@@ -1,7 +1,7 @@
 # ADR: Browser workspace presentation and contextual help
 
 Date: 2026-10-23
-Updated: 2026-10-24
+Updated: 2026-12-12
 Status: Accepted design; runtime qualification and limits belong in
 [Operations](../OPERATIONS.md#browser-custody-and-offline-verification).
 Owners: Presentation and Browser.
@@ -20,6 +20,27 @@ Keep one `DefinitionFormModel` per workspace. Core and Presentation retain
 parsing, typed presence, invalid drafts, validation, provenance, row identities
 and preparation authority. Browser composes those owners rather than copying
 answers into presentation controls.
+
+### Browser assembly boundary
+
+The WebAssembly executable starts the host, loads the workspace and publishes
+the application. The Razor class library `Configurator.Browser.Workspace`
+owns `App`, routes, components, styles, embedded definitions and localizations.
+Public component types belong to the library because the Razor renderer,
+router and component tests consume them. This keeps the executable's entry
+point internal and lets the tests reference the same components without
+loading the executable or introducing a second host.
+
+The library depends on Core and Presentation. It shares the profile wire
+contract as source with the independently published Worker. Loading the
+Worker assembly into the UI would break the custody boundary. This split
+changes assembly discovery and scoped CSS publication. Route discovery
+starts at the assembly containing `App`. Publish the library's fingerprinted
+stylesheet with the application and admit it to the offline cache only
+when the public asset manifest lists it. See [Browser UI](../BROWSER_UI.md)
+and [packaging](../PACKAGING.md).
+
+### Workspace interaction
 
 Separate authored experience from detail. A nullable shared disclosure override
 follows the experience when unset; explicit Essential, Standard and All active

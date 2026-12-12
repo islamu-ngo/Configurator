@@ -1,0 +1,275 @@
+@implements IDisposable
+@using System.Globalization
+@using System.Text.Json
+
+@{
+    string type = Schema.JsonType;
+    var actionForm = Form;
+    IReadOnlyList<string> actionPath = Path.ToArray();
+    long actionRevision = Form.InputRevision;
+    long actionControlGeneration = _controlGeneration;
+    long actionGeneration = _actionGeneration;
+    string error = View.Error;
+    var correctionFacts = View.CorrectionFacts;
+    bool canEdit = correctionFacts.CanEdit;
+    bool required = View.Required;
+    bool isSecret = View.IsSecret;
+    bool isMasked = correctionFacts.RequiresMasking;
+    string? describedBy = View.BuildDescribedBy(isMasked, error);
+}
+
+<div class="configuration-setting-row"
+     data-field="@View.FieldKey"
+     data-field-state="@View.CompactFieldState"
+     data-field-origin="@View.CompactFieldOrigin"
+     @onfocusin="NotifyFocused"
+     @onfocusin:stopPropagation="true">
+    @if (isSecret && !canEdit)
+    {
+        <div class="configuration-setting-row__head">
+            <span class="configuration-setting-row__label">
+                @View.Title
+                @if (required && !SectionAllRequired)
+                {
+                    <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span>
+                }
+                <span class="configuration-field__compact-status sr-only"
+                      data-compact-status
+                      data-field-state="@View.CompactFieldState"
+                      data-field-origin="@View.CompactFieldOrigin"
+                      aria-label="@View.CompactStatusLabel">@View.CompactStatusLabel</span>
+            </span>
+            <div class="configuration-setting-row__actions">
+                <ConfigurationFieldActions Locale="@Form.Locale"
+                                           Schema="Schema"
+                                           Presentation="View.Metadata"
+                                           EffectiveSensitivity="@View.EffectiveSensitivity"
+                                           Path="Path"
+                                           ControlId="@View.ControlId"
+                                           Title="@View.Title"
+                                           Required="@required"
+                                           InputRevision="actionRevision"
+                                           Facts="correctionFacts"
+                                           SecretsEnabled="@View.SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
+            </div>
+        </div>
+        <div class="configuration-setting-row__locked">
+            @if (View.IsRetainedByProfile)
+            {
+                <p class="configuration-setting-row__help" data-profile-retained>@View.Ui("ProfileRetainedHelp")</p>
+            }
+            else
+            {
+                <p class="configuration-setting-row__help" data-secret-denied>@View.Ui("FieldSecretDenied")</p>
+                @if (RequestSecretConsent.HasDelegate)
+                {
+                    <button type="button" class="button button--secondary configuration-setting-row__btn"
+                            data-action="field-secret-consent"
+                            @onclick="RequestSecretConsent">@View.Ui("ReviewSecretConsent")</button>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <div class="configuration-setting-row__head">
+            <label id="@(View.ControlId + "-label")" for="@View.ControlId" class="configuration-setting-row__label"
+                   @onclick="() => FocusControlAsync()">
+                @View.Title
+                @if (required && !SectionAllRequired)
+                {
+                    <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span>
+                }
+                <span class="configuration-field__compact-status sr-only"
+                      data-compact-status
+                      data-field-state="@View.CompactFieldState"
+                      data-field-origin="@View.CompactFieldOrigin"
+                      aria-label="@View.CompactStatusLabel">@View.CompactStatusLabel</span>
+                @if (!string.IsNullOrWhiteSpace(View.Metadata?.Units))
+                {
+                    <span class="configuration-field__units" data-field-units>@View.Metadata.Units</span>
+                }
+                @if (View.Metadata?.IsDeprecated == true)
+                {
+                    <span class="configuration-field__badge configuration-field__badge--deprecated" data-field-deprecated>@View.Ui("FieldDeprecated")</span>
+                }
+                @if (View.Metadata?.IsController == true)
+                {
+                    <span class="configuration-field__badge configuration-field__badge--controller" data-controller-impact>@View.Metadata.ControllerImpactSummary</span>
+                }
+            </label>
+            <div class="configuration-setting-row__actions">
+                <ConfigurationFieldActions Locale="@Form.Locale"
+                                           Schema="Schema"
+                                           Presentation="View.Metadata"
+                                           EffectiveSensitivity="@View.EffectiveSensitivity"
+                                           Path="Path"
+                                           ControlId="@View.ControlId"
+                                           Title="@View.Title"
+                                           Required="@required"
+                                           InputRevision="actionRevision"
+                                           Facts="correctionFacts"
+                                           SecretsEnabled="@View.SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
+            </div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(View.Metadata?.DeprecationGuidance))
+        {
+            <p class="configuration-setting-row__help" data-deprecation-guidance>@View.Metadata.DeprecationGuidance</p>
+        }
+        <div class="configuration-setting-row__control" @onkeydown="HandleControlKeyDownAsync" @onkeydown:stopPropagation="true">
+            @if (View.UseSwitch)
+            {
+                <button @ref="_controlElement"
+                        id="@View.ControlId"
+                        type="button"
+                        role="switch"
+                        class="configuration-setting-row__switch @(View.Value is { ValueKind: JsonValueKind.True } ? "configuration-setting-row__switch--on" : "")"
+                        aria-checked="@View.SwitchAriaChecked"
+                        aria-labelledby="@(View.ControlId + "-label")"
+                        aria-describedby="@describedBy"
+                        disabled="@(!canEdit)"
+                        @onclick="() => ToggleSwitch(actionForm, actionPath, actionRevision, actionControlGeneration)">
+                    <span>@View.SwitchLabelText</span>
+                </button>
+            }
+            else if (View.HasChoices || (type == "boolean" && !isMasked))
+            {
+                <select @ref="_controlElement"
+                        id="@View.ControlId"
+                        name="@View.ControlId"
+                        class="configuration-setting-row__select"
+                        value="@(isMasked ? string.Empty : View.Selection)"
+                        disabled="@(!canEdit)"
+                        required="@required"
+                        aria-invalid="@View.HasError(error).ToString().ToLowerInvariant()"
+                        aria-labelledby="@(View.ControlId + "-label")"
+                        aria-describedby="@describedBy"
+                        @onchange="args => EditSelect(args, actionForm, actionPath, actionRevision, actionControlGeneration)">
+                    <option value="">@View.SelectionLabel(string.Empty)</option>
+                    @if (View.HasChoices)
+                    {
+                        int choiceIndex = 0;
+                        @foreach (JsonElement choice in View.Choices.EnumerateArray())
+                        {
+                            int index = choiceIndex++;
+                            <option value="@ConfigurationFieldDisplay.ChoiceIdentity(index)">@View.ChoiceLabel(index, choice)</option>
+                        }
+                    }
+                    else
+                    {
+                        <option value="true">@(View.Metadata?.BooleanLabels?.TrueLabel ?? View.Ui("Yes"))</option>
+                        <option value="false">@(View.Metadata?.BooleanLabels?.FalseLabel ?? View.Ui("No"))</option>
+                    }
+                </select>
+            }
+            else if (View.UseSlider && View.TryGetSliderBounds(out double sliderMin, out double sliderMax, out double sliderStep))
+            {
+                <div class="configuration-setting-row__slider" data-widget="slider">
+                    <input type="range"
+                           class="configuration-field__slider-range"
+                           min="@sliderMin.ToString(CultureInfo.InvariantCulture)"
+                           max="@sliderMax.ToString(CultureInfo.InvariantCulture)"
+                           step="@sliderStep.ToString(CultureInfo.InvariantCulture)"
+                           value="@View.TextFor(canEdit)"
+                           disabled="@(!canEdit)"
+                           aria-labelledby="@(View.ControlId + "-label")"
+                           @oninput="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: false)"
+                           @onchange="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: true)" />
+                    <input @ref="_controlElement"
+                           id="@View.ControlId"
+                           name="@View.ControlId"
+                           class="configuration-setting-row__input"
+                           type="text"
+                           inputmode="@View.InputModeToken"
+                           autocomplete="off"
+                           spellcheck="false"
+                           value="@View.TextFor(canEdit)"
+                           disabled="@(!canEdit)"
+                           required="@required"
+                           aria-invalid="@View.HasError(error).ToString().ToLowerInvariant()"
+                           aria-describedby="@describedBy"
+                           @oninput="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: false)"
+                           @onchange="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: true)" />
+                </div>
+            }
+            else if (View.IsMultilineWidget && !isMasked)
+            {
+                <textarea @ref="_controlElement"
+                          id="@View.ControlId"
+                          name="@View.ControlId"
+                          class="configuration-setting-row__input configuration-setting-row__input--multiline"
+                          rows="@View.ResolvedRows"
+                          spellcheck="false"
+                          placeholder="@View.Metadata?.Placeholder"
+                          value="@View.TextFor(canEdit)"
+                          disabled="@(!canEdit)"
+                          required="@required"
+                          aria-invalid="@View.HasError(error).ToString().ToLowerInvariant()"
+                          aria-describedby="@describedBy"
+                          @oninput="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: false)"
+                          @onchange="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: true)"></textarea>
+            }
+            else
+            {
+                <input @ref="_controlElement"
+                       id="@View.ControlId"
+                       name="@View.ControlId"
+                       class="configuration-setting-row__input"
+                       type="@(isMasked && !_secretRevealed ? "password" : "text")"
+                       inputmode="@View.InputModeToken"
+                       autocomplete="@View.Autocomplete(canEdit)"
+                       spellcheck="false"
+                       placeholder="@(isMasked ? null : View.Metadata?.Placeholder)"
+                       value="@View.TextFor(canEdit)"
+                       readonly="@(View.IsMultilineSecret && !_secretRevealed)"
+                       disabled="@(!canEdit)"
+                       required="@required"
+                       aria-invalid="@View.HasError(error).ToString().ToLowerInvariant()"
+                       aria-describedby="@describedBy"
+                       @oninput="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: false)"
+                       @onchange="args => EditScalarText(args.Value?.ToString(), actionForm, actionPath, actionRevision, actionControlGeneration, changeOnly: true)" />
+            }
+            @if (isSecret && canEdit && type == "string")
+            {
+                <ConfigurationSecretActions Form="Form" Schema="Schema" Location="View.EditorPath" ControlId="@View.ControlId" Title="@View.Title"
+                                            Value="@View.TextFor(canEdit)" Revealed="_secretRevealed" RevealedChanged="SetSecretRevealed" />
+            }
+        </div>
+        @if (View.HasHelp(isMasked))
+        {
+            <p id="@(View.ControlId + "-help")" class="configuration-setting-row__help">
+                @if (View.InputPurposeHelp is { } purposeHelp) { <span>@purposeHelp</span> }
+                @if (View.IsMultilineSecret) { <span>@View.Ui("SecretMultilineHelp")</span> }
+            </p>
+        }
+        @if (!string.IsNullOrWhiteSpace(View.Metadata?.IfOmittedDisplay))
+        {
+            <p class="configuration-setting-row__help" data-if-omitted>@View.Metadata.IfOmittedDisplay</p>
+        }
+        @if (Schema.Secret is not null && canEdit)
+        {
+            <ul class="configuration-setting-row__rules" id="@(View.ControlId + "-rules")">
+                @foreach (var rule in Form.GetSecretValidation(View.EditorPath).Requirements)
+                {
+                    <li data-secret-rule="@rule.Code">@rule.Message</li>
+                }
+            </ul>
+        }
+        @if (View.HasError(error))
+        {
+            <p id="@(View.ControlId + "-error")" class="configuration-setting-row__error" role="alert">@View.ErrorMessage(error)</p>
+        }
+    }
+</div>

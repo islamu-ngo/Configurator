@@ -1,0 +1,298 @@
+@implements IAsyncDisposable
+@using Configurator.Core.Definitions
+@using Configurator.Presentation
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+
+<div @ref="_mountElement" class="configuration-section-fields" data-configuration-mount
+     data-mount-generation="@_mountGeneration.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+     data-mount-state="@(Busy ? "pending" : "complete")" data-discovery-state="@(Discovering ? "pending" : "complete")"
+     data-pending-fields="@(Discovering ? "unknown" : PendingCount.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+     aria-busy="@Busy.ToString().ToLowerInvariant()">
+    @if (LiteralRoot)
+    {
+        var root = _plan.Roots[0];
+        @if (root.Admitted)
+        {
+            <ConfigurationField @key="root.Identity" Form="Form" Schema="Form.Definition.Configuration"
+                                Path="Array.Empty<string>()" LiteralPath="true" MountNode="root" MountRevision="_planRevision"
+                                Validation="Validation" RequiredOverride="true"
+                                TitleOverride="@Form.GetEditorPresentation(root.Location)!.Title"
+                                FocusFirstControl="@(FocusField == string.Empty)" FocusGeneration="FocusGeneration" FocusPath="FocusPath" />
+        }
+    }
+    @if (Groups.Count > 0 && SectionId is not null && !LiteralRoot)
+    {
+        var groupedIds = Groups.Where(group => group.IsApplicable).SelectMany(group => group.Fields).ToHashSet(StringComparer.Ordinal);
+        FieldState[] ungroupedFields = _fields.Active.Where(state => !groupedIds.Contains(state.Id.ToString())).ToArray();
+        @RenderFieldCollection(ungroupedFields)
+        <div class="configuration-section-fields__groups">
+            @foreach (var group in Groups)
+            {
+                if (!group.IsApplicable) continue;
+                var groupFieldSet = group.Fields.ToHashSet(StringComparer.Ordinal);
+                FieldState[] groupFields = _fields.Active.Where(state => groupFieldSet.Contains(state.Id.ToString())).ToArray();
+                if (groupFields.Length == 0) continue;
+                <section @key="group.Id" class="configuration-section-group" data-group="@group.Id"
+                         data-group-expanded="@(group.IsExpanded ? "true" : "false")">
+                    <button type="button" class="configuration-section-group__toggle" data-group-toggle
+                            aria-expanded="@(group.IsExpanded ? "true" : "false")"
+                            aria-label="@string.Format(System.Globalization.CultureInfo.GetCultureInfo(Form.Locale), Configurator.Browser.Resources.BrowserStrings.Get(group.IsExpanded ? "GroupCollapseLabel" : "GroupExpandLabel", Form.Locale), group.Title)"
+                            @onclick="() => Form.SetGroupExpanded(SectionId, group.Id, !group.IsExpanded)">
+                        <span>@group.Title</span>
+                        <span aria-hidden="true">@(group.IsExpanded ? "−" : "+")</span>
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(group.Description) && (!ContinuousMode || group.IsExpanded))
+                    {
+                        <p class="configuration-section-group__description" hidden="@(!group.IsExpanded)" inert="@(!group.IsExpanded)">@group.Description</p>
+                    }
+                    @if (ContinuousMode)
+                    {
+                        @if (group.IsExpanded)
+                        {
+                            <div class="configuration-section-group__fields">
+                                @RenderFieldCollection(groupFields)
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="configuration-section-group__fields" hidden="@(!group.IsExpanded)" inert="@(!group.IsExpanded)">
+                            @foreach (FieldState state in groupFields)
+                            {
+                                @if (PrepareSlot(state, continuous: false) is var slot && slot.MountNode is { } node)
+                                {
+                                    <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                                }
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+    }
+    else if (!LiteralRoot)
+    {
+        @RenderFieldCollection(_fields.Active)
+    }
+</div>
+@if (Busy)
+{
+    <p class="configuration-section-fields__status" role="status" data-mount-status="pending">@Configurator.Browser.Resources.BrowserStrings.Get("SectionSettingsLoading", Form.Locale)</p>
+}
+
+@code {
+    private readonly record struct PreparedSlot
+    {
+        public required string Key { get; init; }
+        public required FieldState State { get; init; }
+        public required DefinitionFieldInput Input { get; init; }
+        public required DefinitionNode Schema { get; init; }
+        public required DefinitionPath Location { get; init; }
+        public required string Identity { get; init; }
+        public required bool Focused { get; init; }
+        public required bool ContinuousScalar { get; init; }
+        public required ConfigurationMountNode? MountNode { get; init; }
+    }
+
+    private PreparedSlot PrepareSlot(FieldState state, bool continuous)
+    {
+        string key = state.Id.ToString();
+        var editor = Form.GetFieldEditor(key);
+        DefinitionPath location = DefinitionPath.FromSegments([editor.Input.Definition.Name]);
+        string identity = Form.GetEditorIdentity(location);
+        bool focused = string.Equals(FocusField, key, StringComparison.Ordinal);
+        bool scalar = continuous && !ConfigurationSectionFieldsView.IsComplexField(editor.Schema);
+        ConfigurationMountNode? mountNode = scalar ? null : ResolvePlanNode(state.Id);
+        return new PreparedSlot
+        {
+            Key = key,
+            State = state,
+            Input = editor.Input,
+            Schema = editor.Schema,
+            Location = location,
+            Identity = identity,
+            Focused = focused,
+            ContinuousScalar = scalar,
+            MountNode = mountNode
+        };
+    }
+
+    private RenderFragment RenderFieldCollection(FieldState[] items)
+    {
+        if (!ContinuousMode || items.Length <= VirtualizeRowThreshold)
+        {
+            return @<text>
+                @foreach (FieldState item in items)
+                {
+                    PreparedSlot slot = PrepareSlot(item, continuous: ContinuousMode);
+                    @if (slot.ContinuousScalar)
+                    {
+                        <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                                 Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                                 RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                                 FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                                 FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                    }
+                    else if (slot.MountNode is { } node)
+                    {
+                        <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                    }
+                }
+            </text>;
+        }
+
+        int directCount = Math.Min(DirectSliceCount, items.Length);
+        int pinnedIndex = ConfigurationSectionFieldsView.ResolvePinnedFocusIndex(items, FocusField);
+        if (pinnedIndex >= directCount)
+        {
+            FieldState[] middleSlice = items[directCount..pinnedIndex];
+            FieldState pinnedItem = items[pinnedIndex];
+            FieldState[] tailSlice = pinnedIndex + 1 < items.Length ? items[(pinnedIndex + 1)..] : [];
+            return @<text>
+                @for (int index = 0; index < directCount; index++)
+                {
+                    PreparedSlot slot = PrepareSlot(items[index], continuous: true);
+                    @if (slot.ContinuousScalar)
+                    {
+                        <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                                 Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                                 RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                                 FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                                 FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                    }
+                    else if (slot.MountNode is { } node)
+                    {
+                        <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                    }
+                }
+                @if (middleSlice.Length > 0)
+                {
+                    <div class="configuration-section-fields__virtual-region" style="@($"min-block-size:{middleSlice.Length * 56}px")">
+                        <Virtualize @key="@($"middle-{_sliceTopologyVersion}")" TItem="FieldState"
+                                    ItemsProvider="@(request => ConfigurationSectionFieldsView.ProvideSlice(middleSlice, request))"
+                                    ItemSize="72" OverscanCount="2" Context="item">
+                            @{
+                                PreparedSlot slot = PrepareSlot(item, continuous: true);
+                            }
+                            @if (slot.ContinuousScalar)
+                            {
+                                <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                                         Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                                         RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                                         FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                                         FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                            }
+                            else if (slot.MountNode is { } node)
+                            {
+                                <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                            }
+                        </Virtualize>
+                    </div>
+                }
+                <div class="configuration-section-fields__pinned-slot" data-pinned-focus-slot="@pinnedItem.Id.ToString()">
+                    @{
+                        PreparedSlot pinnedSlot = PrepareSlot(pinnedItem, continuous: true);
+                    }
+                    @if (pinnedSlot.ContinuousScalar)
+                    {
+                        <ConfigurationSettingRow @key="pinnedSlot.Key" Form="Form" Schema="pinnedSlot.Schema" Path="Form.GetRootFieldPath(pinnedSlot.Key)"
+                                                 Identity="@pinnedSlot.Identity" Location="pinnedSlot.Location" Validation="Validation"
+                                                 RequiredOverride="pinnedSlot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@pinnedSlot.Focused"
+                                                 FocusGeneration="@(pinnedSlot.Focused ? FocusGeneration : 0L)"
+                                                 FocusPath="@(pinnedSlot.Focused ? FocusPath : Array.Empty<string>())" />
+                    }
+                    else if (pinnedSlot.MountNode is { } pinnedNode)
+                    {
+                        <div @key="pinnedSlot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(pinnedSlot, pinnedNode)</div>
+                    }
+                </div>
+                @if (tailSlice.Length > 0)
+                {
+                    <div class="configuration-section-fields__virtual-region" style="@($"min-block-size:{tailSlice.Length * 56}px")">
+                        <Virtualize @key="@($"tail-{_sliceTopologyVersion}")" TItem="FieldState"
+                                    ItemsProvider="@(request => ConfigurationSectionFieldsView.ProvideSlice(tailSlice, request))"
+                                    ItemSize="72" OverscanCount="2" Context="item">
+                            @{
+                                PreparedSlot slot = PrepareSlot(item, continuous: true);
+                            }
+                            @if (slot.ContinuousScalar)
+                            {
+                                <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                                         Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                                         RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                                         FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                                         FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                            }
+                            else if (slot.MountNode is { } node)
+                            {
+                                <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                            }
+                        </Virtualize>
+                    </div>
+                }
+            </text>;
+        }
+
+        FieldState[] remaining = items[directCount..];
+        return @<text>
+            @for (int index = 0; index < directCount; index++)
+            {
+                PreparedSlot slot = PrepareSlot(items[index], continuous: true);
+                @if (slot.ContinuousScalar)
+                {
+                    <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                             Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                             RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                             FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                             FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                }
+                else if (slot.MountNode is { } node)
+                {
+                    <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                }
+            }
+            <div class="configuration-section-fields__virtual-region" style="@($"min-block-size:{remaining.Length * 56}px")">
+                <Virtualize @key="@($"rest-{_sliceTopologyVersion}")" TItem="FieldState"
+                            ItemsProvider="@(request => ConfigurationSectionFieldsView.ProvideSlice(remaining, request))"
+                            ItemSize="72" OverscanCount="2" Context="item">
+                    @{
+                        PreparedSlot slot = PrepareSlot(item, continuous: true);
+                    }
+                    @if (slot.ContinuousScalar)
+                    {
+                        <ConfigurationSettingRow @key="slot.Key" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                                 Identity="@slot.Identity" Location="slot.Location" Validation="Validation"
+                                                 RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired" FocusFirstControl="@slot.Focused"
+                                                 FocusGeneration="@(slot.Focused ? FocusGeneration : 0L)"
+                                                 FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+                    }
+                    else if (slot.MountNode is { } node)
+                    {
+                        <div @key="slot.Key" class="configuration-section-fields__slot">@RenderComplexSlotBody(slot, node)</div>
+                    }
+                </Virtualize>
+            </div>
+        </text>;
+    }
+
+    private RenderFragment RenderComplexSlotBody(PreparedSlot slot, ConfigurationMountNode node) => @<text>
+        @if (node.Admitted)
+        {
+            <ConfigurationField @key="slot.Input" Form="Form" Schema="slot.Schema" Path="Form.GetRootFieldPath(slot.Key)"
+                                MountNode="node" MountRevision="_planRevision" Validation="Validation" RequiredOverride="slot.State.IsRequired" SectionAllRequired="SectionAllRequired"
+                                FocusFirstControl="@slot.Focused" FocusGeneration="FocusGeneration"
+                                FocusPath="@(slot.Focused ? FocusPath : Array.Empty<string>())" />
+        }
+        else
+        {
+            <div class="configuration-section-fields__placeholder" aria-hidden="true">
+                @(Form.GetEditorPresentation([slot.Key])?.Title ?? DefinitionDisplayText.Resolve(slot.State.Definition.Title, slot.Key))
+            </div>
+        }
+    </text>;
+
+    private ConfigurationMountNode? ResolvePlanNode(DefinitionFieldId fieldId) =>
+        _fields.Indices.TryGetValue(fieldId, out int planIndex) && planIndex < _plan.Roots.Count
+            ? _plan.Roots[planIndex]
+            : null;
+}

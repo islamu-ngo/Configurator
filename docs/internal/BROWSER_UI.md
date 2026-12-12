@@ -10,7 +10,7 @@
 
 ## Portable profile integration
 
-`BrowserProfileVaultController` (`src/Configurator.Browser/Profiles/BrowserProfileVaultController.cs`, `sealed class`, `IAsyncDisposable`) owns encrypted profile worker custody, comparison fields, `ProfileRecoveryReference`, export invalidation, `IsBusy` state for `HasWork`, and direct `Form.InputChanged` worker/recovery-reference retirement across transient panel mounts. Passphrase methods accept `ReadOnlyMemory<byte>` / owned `byte[]` exclusively (zero `string` passphrase fields or parameters) and zero buffers in `finally`. `ConfigurationEditor.Profiles.cs` binds one controller per `DefinitionFormModel` lifetime and retires/disposes it **before** `_form.Dispose()` across `OnParametersSet`, `DiscardAsync`, and `DisposeAsync`. `ConfigurationVaultPanel` (`IDisposable`-only pure content view) renders inside the `Profiles` right-side utility dock panel, keeps its six passphrase inputs, reveal toggles, and selected file handles strictly view-local, encodes UTF-8 bytes and wipes all local credentials synchronously **before** awaiting async controller calls, and clears + re-renders on `CredentialsCleared` and `Dispose()`.
+`BrowserProfileVaultController` (`src/Configurator.Browser/Workspace/Profiles/BrowserProfileVaultController.cs`, `sealed class`, `IAsyncDisposable`) owns encrypted profile worker custody, comparison fields, `ProfileRecoveryReference`, export invalidation, `IsBusy` state for `HasWork`, and direct `Form.InputChanged` worker/recovery-reference retirement across transient panel mounts. Passphrase methods accept `ReadOnlyMemory<byte>` / owned `byte[]` exclusively (zero `string` passphrase fields or parameters) and zero buffers in `finally`. `ConfigurationEditor.Profiles.cs` binds one controller per `DefinitionFormModel` lifetime and retires/disposes it **before** `_form.Dispose()` across `OnParametersSet`, `DiscardAsync`, and `DisposeAsync`. `ConfigurationVaultPanel` (`IDisposable`-only pure content view) renders inside the `Profiles` right-side utility dock panel, keeps its six passphrase inputs, reveal toggles, and selected file handles strictly view-local, encodes UTF-8 bytes and wipes all local credentials synchronously **before** awaiting async controller calls, and clears + re-renders on `CredentialsCleared` and `Dispose()`.
 
 `WorkspaceHeader` leads as a single compact primary row with the definition title, tabular progress + `[data-status-slot="reserved"]` (`CLS = 0`, keeping idle `workspace-ready` text in `.sr-only` while displaying real updates inline), workflow stage buttons (`Configure`, `Review`, `Files`), an always-visible interactive secret posture chip (`[data-workspace-consent-chip]`, toggling `Trust & Privacy`) paired directly beside a one-click `Revoke` button (`[data-action="revoke-secret-entry"]`) whenever secrets are unlocked, a narrow-viewport (`<= 60rem`) lazy-mounted `MudMenu` **Tools** trigger (`[data-action="open-workspace-tools"]` with `[data-tools-utility]`), and a right-aligned **Advanced** progressive-disclosure toggle (`[data-action="toggle-advanced-options"]`, counting only genuine `#workspace-advanced-options` overrides). `#workspace-advanced-options` stays `hidden` and `inert` at initial load and reveals the Scope toggle chip (`[data-action="change-scope"]` controlling `#configuration-context`), **Output task** selector (`#configuration-output`), `[data-configure-ribbon]` (experience/detail/density, Humanized/Technical naming, Undo/Redo, `?` shortcuts), and `[data-digest-disclosure]` source metadata passed from `Launch` (which keeps `<h1 id="launch-heading" class="sr-only">` for `FocusOnNavigate` without stacking a duplicate hero header). Outer `.configuration-editor__controls` uses a semantic `<div role="group">` container instead of `<fieldset>` so navigation/region landmarks are never nested inside a form fieldset. `ConfigurationConfigurePanel` owns the sticky, focus-safe `13–16rem` `ConfigurationNavigation` section rail (`aria-label="Sections"`, semantic `<ol data-stepper-track>`, color + non-color state glyphs + `.sr-only` state labels, de-noised desktop rows without `[data-wizard-optional-available]` spam, and `<= 60rem` single-row horizontal stepper with `Step X of N · Title`, keyboard-dismissible `All steps ▾` jump menu, RTL-safe `syncActiveNavScroll` horizontal centering, and sticky bottom `Previous`/`Next`/`Review` bar) beside `.configuration-configure-panel__main` (`52rem` reading measure) containing the segmented `[data-layout-switcher]` (`SectionBySection` / `AllSections`, preserving `ActiveScrollspySectionId` back to `SectionBySection`) and `.configuration-configure-panel__fields`. Fresh workspaces launch with zero `[data-onboarding-cue]` strip and zero stacked bottom accordions; a quiet single-line `WorkspaceStatusFooter` (`[data-workspace-status-footer]`, linking to `Trust & Privacy`) closes the workbench, and an optional pure-Blazor zero-storage 4-step `WorkspaceQuickTour` (`BrowserNavigationState.IsQuickTourOpen`) opens strictly on explicit user click from `KeyboardShortcutsDialog` or `/help`. The topbar `LanguagePicker` (`[data-action="toggle-language-picker"]` -> `[data-locale]`) is the single canonical locale selector. Its English/Arabic resource pair
 labels modes, the single reviewed algorithm, recipient selection, recovery limits
@@ -93,11 +93,18 @@ Store, Open configuration and Help are route destinations; the configuration
 workspace remains owned by Presentation and the Browser editor.
 
 `BrowserStrings` contains both interface catalogs, including Developer chrome and
-import-review labels; both languages are embedded in the main assembly. Shared
+import-review labels; both languages are embedded in the `Configurator.Browser.Workspace` assembly. Shared
 diagnostic, import-finding, compatibility and autofill guidance comes from
 Presentation's explicit-locale resources. Counts use the workspace culture,
 without changing process culture. Machine finding codes and severity attributes
 remain stable while their displayed descriptions localize.
+
+The WebAssembly entry point calls `AddBrowserWorkspace` to register the
+workspace services and `InitializeBrowserWorkspaceAsync` before running the
+host. The [Razor class library](adr/ADR-browser-workspace-presentation.md#browser-assembly-boundary) owns `App`, pages, scoped styles, services
+and embedded examples. The router uses the assembly containing `App`.
+Keep workspace components in `src/Configurator.Browser/Workspace/` and
+deployable public files in `src/Configurator.Browser/wwwroot/`.
 
 `Configurator.Browser.csproj` owns Release AOT compilation; `global.json` selects
 the SDK and workload set. CI and the Browser container build explicitly provision
@@ -362,7 +369,7 @@ and correction transitions. `IBrowserPendingChanges` lets
 `BrowserNavigationState` resolve Apply/Discard/Stay before its separate
 accepted-workspace loss confirmation. It rechecks the registration lease before
 capturing the resulting work generation. Locale/theme changes preserve the
-private model. Both Developer resource sets ship in the main assembly, avoiding
+private model. Both Developer resource sets ship in the `Configurator.Browser.Workspace` assembly, avoiding
 answer-time satellite requests.
 
 Locale metadata carries the current public phrase dictionary as well as label,
@@ -413,8 +420,14 @@ mechanisms in [Blazor globalization](https://learn.microsoft.com/en-us/aspnet/co
 Output tasks come from admitted `presentation.outputSelector` metadata, never
 an inferred `/operation` field or enum order. `BrowserLaunchSelection` retains
 explicit-entry intent; Launch/Open pass only a deliberate entry into a fresh
-editor. `DefinitionFormModel.SelectOutput` maps the exact root data name to its
-editor ID and uses the existing typed mutation. A resolver fallback and ordinary
+editor. `DefinitionFormModel.SelectOutput` checks the option and edits the
+admitted selector location. `ConfigurationCorrectionNavigator` resolves the
+editor ID to its literal data name and compares the complete path with each
+output or deployment selector. A parent or sibling takes the normal field
+correction route. Configure and Review exclude the exact selector from
+ordinary fields. Other children of its container remain available in both
+section layouts, including after an edit rebuilds the visible controls.
+A resolver fallback and ordinary
 rerenders cannot replace initialized, supplied or omitted answer state.
 The current Event example and separate optional-store family are revision 2,
 with Environment/platform inclusion initialization and meaningful localized
@@ -446,7 +459,7 @@ not a completed comparison owned by the form.
 `BrowserNavigationState` leases derive locale/direction from their registered
 form rather than storing a second language preference. A real locale change
 refreshes chrome; stale leases cannot refresh or clear the current provider.
-English and Arabic UI resources are embedded in the main assembly for offline
+English and Arabic UI resources are embedded in the `Configurator.Browser.Workspace` assembly for offline
 use. Appearance direction remains an explicit override of the derived direction.
 
 The Review panel derives complete-ready, secret-deferred or blocked presentation
@@ -760,11 +773,16 @@ compact `44×44px` phone trigger below `48rem`, and `<bdi dir="ltr">` wrapping a
 pure-Blazor zero-storage 4-step `WorkspaceQuickTour` (strictly user-initiated from `?` or `/help`), `ISnackbar` Undo/Redo notifications
 (`Ctrl+Z`/`Ctrl+Shift+Z` via `DefinitionFormUndoHistory` with synchronous secret purge on
 consent revocation), collapsible groups auto-expanding on validation errors, and the
-read-only `/explore/{FamilyId}` route (`Pages.Explore`) consuming
+read-only `/explore/{FamilyId}` route (`Pages.Explore`) using admitted section
+field membership for grouping and consuming
 the admitted definition's output-reach index at each displayed field's literal
 path for localized, non-interactive field badges, as well as
 `BrowserDefinitionRegistry` and `IDefinitionStoreProvider` with zero `DefinitionFormModel`
 or `Configurator.Artifacts` dependencies. Automated bUnit component suites and compiled `Configurator.Architecture.Tests` verify local contracts and custody boundaries; published Release/AOT browser execution (`Configurator.BrowserQualification`) and human assistive-technology (`NVDA`/`Orca`/`VoiceOver`) testing remain separate qualification gates.
+
+At 27rem and below, `NavMenu` keeps the home link's mark and accessible
+name and hides the brand text. Up to 48rem the header can wrap whole
+control groups so the language, theme and settings actions stay reachable.
 
 `BrowserNavigationState` and `WorkspaceNavigationGuard` confirm route departure.
 Cancellation keeps the workspace. Confirmation invalidates current operations

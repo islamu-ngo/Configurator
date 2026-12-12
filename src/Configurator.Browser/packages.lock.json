@@ -2,12 +2,6 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "Microsoft.AspNetCore.App.Internal.Assets": {
-        "type": "Direct",
-        "requested": "[10.0.10, )",
-        "resolved": "10.0.10",
-        "contentHash": "8k0KoYKvNrSqP8E3oDJMBVKavlTEE6BacdLGtEDcxv9Hz0XxWFkD6JdLJsxXUlGeAfZ6YfvWmxKenl73qeCTSA=="
-      },
       "Microsoft.AspNetCore.Components.WebAssembly": {
         "type": "Direct",
         "requested": "[10.0.16, )",
@@ -38,17 +32,6 @@
         "requested": "[10.0.10, )",
         "resolved": "10.0.10",
         "contentHash": "gvkxv3MsFo+okExR2N8eo1asV/xnfSSvp8duAGyQARar/V+OStp4QfkFI1Ek6SkT3k7U3+3XLj2nqDFJaEL8Cg=="
-      },
-      "MudBlazor": {
-        "type": "Direct",
-        "requested": "[9.12.0, )",
-        "resolved": "9.12.0",
-        "contentHash": "T6PQUCJe60UTSy3u1F8R2nuC06Cox6WEhon5GA2/AZNVI1WstlPSJZdGPyp6pHFpWdjPpla65piLpyJsbW+1rA==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Components": "10.0.1",
-          "Microsoft.AspNetCore.Components.Web": "10.0.1",
-          "Microsoft.Extensions.Localization": "10.0.1"
-        }
       },
       "Microsoft.AspNetCore.Authorization": {
         "type": "Transitive",
@@ -82,18 +65,6 @@
         "dependencies": {
           "Microsoft.AspNetCore.Components": "10.0.16",
           "Microsoft.Extensions.Validation": "10.0.16"
-        }
-      },
-      "Microsoft.AspNetCore.Components.Web": {
-        "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "zMR4eTLEfhgRwQBMYFLUwujyCyG+aXm5GrGEfZ2rOBw+Ae7m9Qkq3WG2Go9lH/pqgEuHZ3xTTCs1+p+bTipvZQ==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Components": "10.0.16",
-          "Microsoft.AspNetCore.Components.Forms": "10.0.16",
-          "Microsoft.Extensions.DependencyInjection": "10.0.16",
-          "Microsoft.Extensions.Primitives": "10.0.16",
-          "Microsoft.JSInterop": "10.0.16"
         }
       },
       "Microsoft.AspNetCore.Metadata": {
@@ -258,6 +229,15 @@
           "Microsoft.JSInterop": "10.0.16"
         }
       },
+      "configurator.browser.workspace": {
+        "type": "Project",
+        "dependencies": {
+          "Configurator.Core": "[0.0.1, )",
+          "Configurator.Presentation": "[0.0.1, )",
+          "Microsoft.AspNetCore.Components.Web": "[10.0.16, )",
+          "MudBlazor": "[9.12.0, )"
+        }
+      },
       "configurator.core": {
         "type": "Project",
         "dependencies": {
@@ -283,6 +263,19 @@
         "requested": "[8.4.2, )",
         "resolved": "8.4.2",
         "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
+      },
+      "Microsoft.AspNetCore.Components.Web": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "zMR4eTLEfhgRwQBMYFLUwujyCyG+aXm5GrGEfZ2rOBw+Ae7m9Qkq3WG2Go9lH/pqgEuHZ3xTTCs1+p+bTipvZQ==",
+        "dependencies": {
+          "Microsoft.AspNetCore.Components": "10.0.16",
+          "Microsoft.AspNetCore.Components.Forms": "10.0.16",
+          "Microsoft.Extensions.DependencyInjection": "10.0.16",
+          "Microsoft.Extensions.Primitives": "10.0.16",
+          "Microsoft.JSInterop": "10.0.16"
+        }
       },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "CentralTransitive",
@@ -315,6 +308,17 @@
         "contentHash": "DBqfxE5p/mFWbrJECJHtSUL5PYVjcdFabCdhiolUiMAUNGAI56m2yxKKcpXvWczgNk0YECquO9lC5kh1T9nzig==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
+        }
+      },
+      "MudBlazor": {
+        "type": "CentralTransitive",
+        "requested": "[9.12.0, )",
+        "resolved": "9.12.0",
+        "contentHash": "T6PQUCJe60UTSy3u1F8R2nuC06Cox6WEhon5GA2/AZNVI1WstlPSJZdGPyp6pHFpWdjPpla65piLpyJsbW+1rA==",
+        "dependencies": {
+          "Microsoft.AspNetCore.Components": "10.0.1",
+          "Microsoft.AspNetCore.Components.Web": "10.0.1",
+          "Microsoft.Extensions.Localization": "10.0.1"
         }
       },
       "YamlDotNet": {

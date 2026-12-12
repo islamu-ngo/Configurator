@@ -1,0 +1,365 @@
+@page "/explore/{FamilyId}"
+@implements IDisposable
+@using System.Globalization
+@using Configurator.Browser.Resources
+@using Configurator.Core.Definitions
+@using Configurator.Presentation.Store
+@inject BrowserDefinitionRegistry Registry
+@inject IDefinitionStoreProvider StoreProvider
+
+<PageTitle>@(_definition?.Title ?? T("ExploreTitle")) · Configurator</PageTitle>
+<div class="explore-page" lang="@Culture.Locale" dir="@Culture.Direction">
+    <nav class="explore-page__nav">
+        <a href="">@T("BackToCatalogue")</a>
+    </nav>
+
+    @if (_loading)
+    {
+        <p role="status">@T("DirectoryLoading")</p>
+    }
+    else if (_definition is null)
+    {
+        <section class="explore-page__empty" role="status">
+            <h1>@T("ExploreTitle")</h1>
+            <p>@T("ProjectUnavailable")</p>
+            <a href="open">@T("OpenFileOrLink")</a>
+        </section>
+    }
+    else
+    {
+        <article class="explore-page__card" data-explore-definition="@_definition.FamilyId.ToString("D")">
+            <header class="explore-page__header">
+                <p class="eyebrow">@T("ExploreTitle")</p>
+                <h1><bdi>@_definition.Title</bdi></h1>
+                <p class="notice explore-page__readonly" role="note">@T("ExploreReadOnlyNote")</p>
+                <div class="actions">
+                    <a class="button"
+                       href="@($"launch/{_definition.FamilyId:D}?digest={_definition.Digest.Value}")">@T("ExploreOpenConfiguration")</a>
+                    @if (_storeProject is { } storeProject)
+                    {
+                        <a class="button button--secondary"
+                           href="@($"store/{storeProject.ProjectId}?appVersion={Uri.EscapeDataString(_definition.ApplicationVersions[0])}")">@T("DirectorySource"): <bdi>@storeProject.Name</bdi></a>
+                    }
+                </div>
+            </header>
+
+            <details class="explore-page__details" data-digest-disclosure>
+                <summary>@T("SourceDetails")</summary>
+                <dl class="explore-page__identity">
+                    <dt>@T("Publisher")</dt><dd><bdi>@_definition.Publisher</bdi></dd>
+                    <dt>@T("ApplicationId")</dt><dd><bdi dir="ltr">@_definition.ApplicationId</bdi></dd>
+                    <dt>@T("Family")</dt><dd><bdi dir="ltr">@_definition.FamilyId.ToString("D")</bdi></dd>
+                    <dt>@T("SoftwareVersion")</dt><dd><bdi dir="ltr">@_definition.ApplicationVersions[0]</bdi>@(_storeRevision?.Development == true ? $" · {T("DevelopmentVersion")}" : "")</dd>
+                    <dt>@T("Digest")</dt><dd><code dir="ltr">@_definition.Digest.Value</code></dd>
+                    <dt>@T("ApplicationVersions")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.ApplicationVersions)</bdi></dd>
+                    <dt>@T("Locales")</dt><dd><bdi dir="ltr">@string.Join(", ", _definition.Preparation.Locales)</bdi></dd>
+                    @if (_storeProject is not null)
+                    {
+                        <dt>@T("License")</dt><dd><bdi dir="ltr">@_storeProject.License</bdi></dd>
+                        <dt>@T("SourceRepository")</dt><dd><a href="@_storeProject.SourceRepository" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">@_storeProject.SourceRepository</bdi></a></dd>
+                    }
+                </dl>
+            </details>
+
+            @{
+                IReadOnlyList<ExploreSectionGroup> filteredGroups = BuildFilteredSections(_definition);
+            }
+            <section class="explore-page__section-list" aria-labelledby="explore-sections-heading">
+                <h2 id="explore-sections-heading">@T("ExploreSectionsHeading")</h2>
+                <div class="explore-page__controls">
+                    <div class="explore-page__filter-input">
+                        <label for="explore-filter">@T("ExploreFilterLabel")</label>
+                        <input id="explore-filter" class="form-control" type="search" maxlength="128"
+                               placeholder="@T("ExploreFilterPlaceholder")"
+                               @bind="_filterQuery" @bind:event="oninput" />
+                    </div>
+                    <div class="explore-page__requirement-filters" role="group" aria-label="@T("ExploreFilterLabel")">
+                        <button type="button" class="button button--secondary explore-page__filter-chip"
+                                data-explore-requirement="all"
+                                aria-pressed="@(_requirementFilter == "all" ? "true" : "false")"
+                                @onclick='() => _requirementFilter = "all"'>@T("ExploreRequirementAll")</button>
+                        <button type="button" class="button button--secondary explore-page__filter-chip"
+                                data-explore-requirement="required"
+                                aria-pressed="@(_requirementFilter == "required" ? "true" : "false")"
+                                @onclick='() => _requirementFilter = "required"'>@T("Required")</button>
+                        <button type="button" class="button button--secondary explore-page__filter-chip"
+                                data-explore-requirement="secret"
+                                aria-pressed="@(_requirementFilter == "secret" ? "true" : "false")"
+                                @onclick='() => _requirementFilter = "secret"'>@T("DiscoveryOption_secret")</button>
+                    </div>
+                </div>
+                @if (filteredGroups.Count > 0)
+                {
+                    <nav class="explore-page__outline" data-explore-outline aria-label="@T("ExploreSectionsOutline")">
+                        @foreach (ExploreSectionGroup sectionGroup in filteredGroups)
+                        {
+                            <a class="explore-page__jump" data-explore-jump="@sectionGroup.Id"
+                               href="@($"#explore-sec-{sectionGroup.Id}")">
+                                <bdi>@sectionGroup.Title</bdi>
+                                <span dir="ltr">(@sectionGroup.Fields.Count)</span>
+                            </a>
+                        }
+                    </nav>
+                }
+                else
+                {
+                    <div class="explore-page__empty" data-explore-empty role="status">
+                        <p>@T("ExploreNoMatches")</p>
+                        <button type="button" class="button button--secondary" data-action="clear-explore-filter"
+                                @onclick="ClearFilter">@T("ResetFiltersAction")</button>
+                    </div>
+                }
+                @foreach (ExploreSectionGroup sectionGroup in filteredGroups)
+                {
+                    <section id="@($"explore-sec-{sectionGroup.Id}")" class="explore-page__section" data-explore-section="@sectionGroup.Id" @key="sectionGroup.Id">
+                        <h3>@sectionGroup.Title</h3>
+                        @if (!string.IsNullOrWhiteSpace(sectionGroup.Description))
+                        {
+                            <p class="form-help">@sectionGroup.Description</p>
+                        }
+                        <ul class="explore-page__fields">
+                            @foreach (FieldDefinition field in sectionGroup.Fields)
+                            {
+                                <li class="explore-page__field" data-explore-field="@field.Name" @key="field.Id">
+                                    <div class="explore-page__field-top">
+                                        <strong>@field.DisplayTitle</strong>
+                                        <bdi dir="ltr"><code dir="ltr">@field.Name</code></bdi>
+                                        <span class="explore-page__badge">@OutputReachLabel(_definition.Preparation.OutputReach.GetReach(DefinitionPath.FromSegments([field.Name])))</span>
+                                        @if (field.Required)
+                                        {
+                                            <span class="explore-page__badge explore-page__badge--required">@T("Required")</span>
+                                        }
+                                        @if (field.Sensitivity != FieldSensitivity.Public)
+                                        {
+                                            <span class="explore-page__badge">@SensitivityLabel(field.Sensitivity)</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(field.PresentationMetadata.Units))
+                                        {
+                                            <span class="explore-page__badge">@field.PresentationMetadata.Units</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(field.PresentationMetadata.DeprecationGuidance))
+                                        {
+                                            <span class="explore-page__badge explore-page__badge--warn">@T("FieldDeprecated")</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(field.Help))
+                                    {
+                                        <p class="explore-page__help">@field.Help</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(field.PresentationMetadata.DefaultText))
+                                    {
+                                        <p class="explore-page__meta">@field.PresentationMetadata.DefaultText</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(field.PresentationMetadata.DeprecationGuidance))
+                                    {
+                                        <p class="explore-page__meta">@field.PresentationMetadata.DeprecationGuidance</p>
+                                    }
+                                    @if (field.OptionMetadata.Count > 0)
+                                    {
+                                        <ul class="explore-page__choices">
+                                            @foreach (DefinitionChoice choice in field.OptionMetadata)
+                                            {
+                                                <li><code dir="ltr">@choice.WireToken</code> — @choice.DisplayLabel@if (!string.IsNullOrWhiteSpace(choice.Explanation)) { <text>: @choice.Explanation</text> }</li>
+                                            }
+                                        </ul>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </section>
+
+            <section class="explore-page__artifacts" aria-labelledby="explore-artifacts-heading">
+                <h2 id="explore-artifacts-heading">@T("ExploreArtifactsHeading")</h2>
+                <ul>
+                    @foreach (ArtifactDefinition artifact in _definition.Preparation.Artifacts)
+                    {
+                        <li data-explore-artifact="@artifact.Id">
+                            <strong><bdi dir="ltr">@artifact.FileName</bdi></strong> · <bdi dir="ltr">@artifact.Format.ToToken()</bdi> · <bdi dir="ltr">@artifact.ApplySemantics.ToToken()</bdi>
+                            @if (!string.IsNullOrWhiteSpace(artifact.Description))
+                            {
+                                <p class="form-help">@artifact.Description</p>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        </article>
+    }
+</div>
+
+@code {
+    [Parameter] public string FamilyId { get; set; } = string.Empty;
+    [Parameter, SupplyParameterFromQuery(Name = "revision")] public long? RequestedRevision { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "digest")] public string? RequestedDigest { get; set; }
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
+
+    private sealed record ExploreSectionGroup(string Id, string Title, string? Description, IReadOnlyList<FieldDefinition> Fields);
+
+    private Definition? _definition;
+    private DefinitionStoreProject? _storeProject;
+    private DefinitionStoreRevision? _storeRevision;
+    private bool _loading;
+    private bool _disposed;
+    private string _filterQuery = string.Empty;
+    private string _requirementFilter = "all";
+    private CancellationTokenSource _lifetime = new();
+    private (string FamilyId, long? Revision, string? Digest)? _loadedKey;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (FamilyId, RequestedRevision, RequestedDigest);
+        if (_loadedKey == key) return;
+        _loadedKey = key;
+        _filterQuery = string.Empty;
+        _requirementFilter = "all";
+
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        _lifetime = new CancellationTokenSource();
+        CancellationToken ct = _lifetime.Token;
+
+        _definition = null;
+        _storeProject = null;
+        _storeRevision = null;
+        if (!Guid.TryParse(FamilyId, out Guid family)) return;
+
+        _loading = true;
+        try
+        {
+            IReadOnlyList<DefinitionStoreProject> projects = await StoreProvider.LoadAsync(ct);
+            if (_disposed || ct.IsCancellationRequested) return;
+            var candidates = projects.Where(project => project.FamilyId == family)
+                .SelectMany(project => project.Revisions.Select(revision => (Project: project, Revision: revision)))
+                .Where(candidate => (RequestedDigest is null || candidate.Revision.Digest == RequestedDigest)
+                    && (RequestedRevision is null || candidate.Revision.Revision == RequestedRevision))
+                .OrderByDescending(candidate => candidate.Revision.Revision);
+
+            Definition? local = Registry.Current.Definitions
+                .Where(item => item.FamilyId == family
+                    && (string.IsNullOrWhiteSpace(RequestedDigest) || item.Digest.Value == RequestedDigest)
+                    && (RequestedRevision is null || item.Revision == RequestedRevision))
+                .OrderByDescending(item => item.Revision)
+                .FirstOrDefault();
+
+            if (local is not null)
+            {
+                _definition = local;
+                (_storeProject, _storeRevision) = candidates.FirstOrDefault(candidate =>
+                    DefinitionStoreIndexParser.MatchesDefinition(candidate.Project, candidate.Revision, local));
+                return;
+            }
+
+            if (candidates.FirstOrDefault() is ({ } project, { } revision))
+            {
+                DefinitionStoreResult opened = await StoreProvider.OpenAsync(project.ProjectId, revision.Revision, ct);
+                if (_disposed || ct.IsCancellationRequested) return;
+                if (opened is DefinitionStoreSuccess success
+                    && DefinitionStoreIndexParser.MatchesDefinition(project, revision, success.Definition))
+                {
+                    _definition = success.Definition;
+                    _storeProject = project;
+                    _storeRevision = revision;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (DefinitionStoreException) { }
+        finally
+        {
+            if (!_disposed) _loading = false;
+        }
+    }
+
+    private static IReadOnlyList<ExploreSectionGroup> BuildSections(Definition definition)
+    {
+        if (definition.Preparation.Presentation is not { Sections.Count: > 0 } presentation)
+            return [new ExploreSectionGroup("settings", definition.Title, null, definition.Preparation.Fields)];
+
+        var fieldsById = definition.Preparation.Fields.ToDictionary(field => field.Id);
+        var covered = new HashSet<DefinitionFieldId>();
+        var groups = new List<ExploreSectionGroup>(presentation.Sections.Count);
+
+        foreach (DefinitionSection section in presentation.Sections)
+        {
+            var fields = new List<FieldDefinition>();
+            foreach (DefinitionFieldId id in section.Fields)
+            {
+                if (fieldsById.TryGetValue(id, out FieldDefinition? field) && covered.Add(id))
+                    fields.Add(field);
+            }
+            if (fields.Count > 0)
+                groups.Add(new ExploreSectionGroup(section.Id, section.Title, section.Description, fields));
+        }
+
+        FieldDefinition[] remaining = definition.Preparation.Fields.Where(f => !covered.Contains(f.Id)).ToArray();
+        if (remaining.Length > 0)
+            groups.Add(new ExploreSectionGroup("other", definition.Title, null, remaining));
+
+        return groups;
+    }
+
+    private IReadOnlyList<ExploreSectionGroup> BuildFilteredSections(Definition definition)
+    {
+        IReadOnlyList<ExploreSectionGroup> all = BuildSections(definition);
+        string query = _filterQuery.Trim();
+        bool hasQuery = query.Length > 0;
+        if (!hasQuery && _requirementFilter == "all")
+            return all;
+
+        var filtered = new List<ExploreSectionGroup>(all.Count);
+        foreach (ExploreSectionGroup group in all)
+        {
+            FieldDefinition[] matching = group.Fields.Where(field => MatchesField(group, field, query)).ToArray();
+            if (matching.Length > 0)
+                filtered.Add(group with { Fields = matching });
+        }
+        return filtered;
+    }
+
+    private bool MatchesField(ExploreSectionGroup group, FieldDefinition field, string query)
+    {
+        if (_requirementFilter == "required" && !field.Required) return false;
+        if (_requirementFilter == "secret" && field.Sensitivity == FieldSensitivity.Public) return false;
+        if (query.Length == 0) return true;
+        return field.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || field.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || group.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(field.Help) && field.Help.Contains(query, StringComparison.OrdinalIgnoreCase))
+            || field.OptionMetadata.Any(choice =>
+                choice.DisplayLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || choice.WireToken.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ClearFilter()
+    {
+        _filterQuery = string.Empty;
+        _requirementFilter = "all";
+    }
+
+    private string SensitivityLabel(FieldSensitivity sensitivity) => sensitivity switch
+    {
+        FieldSensitivity.Secret => T("DiscoveryOption_secret"),
+        FieldSensitivity.Sensitive => T("DiscoveryOption_sensitive"),
+        _ => T("DiscoveryOption_public")
+    };
+
+    private string OutputReachLabel(DefinitionOutputReach reach) => T(reach switch
+    {
+        DefinitionOutputReach.Never => "OutputReachNever",
+        DefinitionOutputReach.Conditional => "OutputReachConditional",
+        DefinitionOutputReach.Always => "OutputReachAlways",
+        _ => throw new InvalidOperationException("Unknown output reach.")
+    });
+
+    private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

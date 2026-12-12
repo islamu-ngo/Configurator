@@ -5,7 +5,7 @@
 > **Status:** Proposed by CTO review; not user-approved or implemented
 > **Owner:** Browser
 > **Last Verified:** 2026-10-31
-> **Source Anchors:** src/Configurator.Browser/Components/Configuration/ConfigurationEditor.razor.cs, src/Configurator.Presentation/Form/DefinitionFormModel.cs, docs/internal/BROWSER_UI.md
+> **Source Anchors:** src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationEditor.razor.cs, src/Configurator.Presentation/Form/DefinitionFormModel.cs, docs/internal/BROWSER_UI.md
 
 ## Context
 
@@ -78,4 +78,4 @@ The same implementation plan retains Developer transaction/editor work in phases
 5-6, with its own custody/atomicity invariants and dependency gate. This guided
 ownership record does not approve those dependencies or close those phases. See
 [Browser UI](../BROWSER_UI.md) and the full
-[implementation plan](../../../dev/active/browser-ux-simplification/browser-ux-simplification-plan.md).
+[archived implementation plan](../../../dev/zarchive/browser-ux-simplification/browser-ux-simplification-plan.md).

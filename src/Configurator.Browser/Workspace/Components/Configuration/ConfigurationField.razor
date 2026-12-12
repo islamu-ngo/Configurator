@@ -1,0 +1,429 @@
+@implements IDisposable
+@using System.Globalization
+@using System.Text.Json
+
+<div class="configuration-field @(View.Type is "object" or "array" ? "configuration-field--group" : "")"
+     data-field="@FieldPathKey"
+     @onfocusin="NotifyFocused" @onfocusin:stopPropagation="true"
+     @onfocusout="NotifyBlurred" @onfocusout:stopPropagation="true">
+    @if (!View.IsVisible)
+    {
+        <div class="configuration-field__collapsed">
+            <div><strong>@View.Title</strong><p class="configuration-field__help">@View.Help</p></div>
+            @if (View.CanEdit)
+            {
+                <button type="button" class="button button--secondary" data-action="expand-field"
+                        aria-expanded="false" @onclick="ExpandEditor">@View.UiFormat("ConfigureProject", View.Title)</button>
+            }
+            else if (View.IsRetainedByProfile)
+            {
+                <p class="configuration-field__help" data-profile-retained>@View.Ui("ProfileRetainedHelp")</p>
+            }
+            else if (View.IsSecret)
+            {
+                <p data-secret-denied>@View.Ui("FieldSecretDenied")</p>
+                @if (RequestSecretConsent.HasDelegate)
+                {
+                    <button type="button" class="button button--secondary" data-action="field-secret-consent" @onclick="RequestSecretConsent">@View.Ui("ReviewSecretConsent")</button>
+                }
+            }
+        </div>
+    }
+    else
+    {
+    string type = View.Type;
+    var actionForm = Form;
+    IReadOnlyList<string> actionPath = CurrentPathSnapshot;
+    long actionRevision = Form.InputRevision;
+    long actionGeneration = Edits.ActionGeneration;
+    string error = View.Error;
+    var correctionFacts = View.CorrectionFacts;
+    bool canEdit = correctionFacts.CanEdit;
+    bool required = View.Required;
+    bool isSecret = View.IsSecret;
+    bool isMasked = correctionFacts.RequiresMasking;
+    bool useSwitch = View.UseSwitch;
+    bool useRadios = View.UseRadios;
+    bool useChoiceCards = View.UseChoiceCards;
+    bool useCheckboxGroup = View.UseCheckboxGroup;
+    @if (type is "object" or "array" && !useCheckboxGroup)
+    {
+        <fieldset @ref="_group" tabindex="-1" aria-describedby="@View.BuildScalarDescribedBy(isMasked)"
+                  aria-invalid="@((View.Invalid || error.Length > 0).ToString().ToLowerInvariant())" disabled="@(!canEdit)">
+            <legend>@View.Title @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span> }
+                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="View.Metadata" EffectiveSensitivity="@View.EffectiveSensitivity" Path="Path" ControlId="@View.ControlId" Title="@View.Title" Required="@required" InputRevision="actionRevision"
+                                           Facts="correctionFacts" SecretsEnabled="@View.SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => Edits.OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Edits.Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Edits.Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => Edits.SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
+            </legend>
+            @if (Schema.Variants.Count > 0)
+            {
+                <MudSelect T="string" @ref="_variantControl" Label="@View.UiFormat("FieldVariantType", View.Title)" InputId="@(View.ControlId + "-variant")"
+                           Value="@View.VariantSelection" Disabled="@(!canEdit)" data-variant-owner="@View.ControlId"
+                           ValueChanged="@(choice => Edits.ChooseVariant(choice, actionForm, actionPath, actionRevision, actionGeneration))">
+                    @for (int variant = 0; variant < Schema.Variants.Count; variant++)
+                    {
+                        int variantIndex = variant;
+                        <MudSelectItem T="string" Value="@ConfigurationFieldDisplay.ChoiceIdentity(variantIndex)">@Form.GetVariantTitle(View.EditorPath, variantIndex)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            @if (View.HasOptionalChildren)
+            {
+                <button type="button" class="button button--secondary configuration-field__disclosure"
+                        data-action="expand-optional" aria-expanded="@View.OptionalEditorsExpanded.ToString().ToLowerInvariant()"
+                        @onclick="ToggleOptionalEditors">
+                    @View.Ui(View.OptionalEditorsExpanded ? "HideOptionalSettings" : "ShowOptionalSettings")
+                </button>
+            }
+            @if (View.Value is { ValueKind: JsonValueKind.Null })
+            {
+                <p class="configuration-field__help">@View.Ui("FieldNullSupplied")</p>
+            }
+            else if (type == "object")
+            {
+                var objectSchema = View.ObjectSchema;
+                IReadOnlySet<string> requiredProperties = objectSchema.RequiredSet;
+                @if (View.Value is null)
+                {
+                    <button type="button" class="button button--secondary" data-action="supply-object"
+                            @onclick="@(() => { if (Edits.IsCurrentAction(actionForm, actionPath, actionRevision, actionGeneration)) Edits.SupplyObject(); })">@View.UiFormat("SupplyFieldObject", View.Title)</button>
+                }
+                bool focusRemaining = FocusFirstControl || Edits.FocusObjectChildren;
+                @foreach (var childMount in MountNode.Children)
+                {
+                    string childId = childMount.Location.Segments[^1];
+                    string[] childPath = ChildPath(childId);
+                    bool declared = objectSchema.Properties.TryGetValue(childId, out var childSchema);
+                    childSchema ??= objectSchema.AdditionalProperties!;
+                    bool focusChild = declared && focusRemaining && CanFocus(childSchema, childPath);
+                    if (focusChild) focusRemaining = false;
+                    @if (childMount.Admitted && declared)
+                    {
+                    <ConfigurationField @key="childMount.Identity" Form="Form" Schema="childSchema" Path="childPath" LiteralPath="LiteralPath" MountNode="childMount" MountRevision="MountRevision" Validation="Validation" ValidationChanged="ValidationChanged"
+                                        RequiredOverride="@requiredProperties.Contains(childId)"
+                                        InheritedSecret="isSecret" FocusFirstControl="focusChild" FocusGeneration="FocusGeneration" FocusPath="@(Edits.FocusObjectChildren ? PendingFocusPath : FocusPath)" />
+                    }
+                    else if (childMount.Admitted)
+                    {
+                    <div class="configuration-field__row" @key="childMount.Identity">
+                        <ConfigurationField Form="Form" Schema="childSchema" Path="childPath" LiteralPath="LiteralPath" MountNode="childMount" MountRevision="MountRevision"
+                                            Validation="Validation" ValidationChanged="ValidationChanged" TitleOverride="@childId"
+                                            InheritedSecret="isSecret"
+                                            FocusFirstControl="@(Edits.FocusMapEntry == childId || FocusFirstControl && FocusPath.Count > Path.Count && FocusPath[Path.Count] == childId)"
+                                            FocusGeneration="@(Edits.FocusMapEntry == childId ? Edits.MapFocusGeneration : FocusGeneration)"
+                                            FocusPath="@(Edits.FocusMapEntry == childId ? PendingFocusPath : FocusPath)" />
+                        <button type="button" class="button button--secondary" data-action="remove-map-entry"
+                                @onclick="@(() => Edits.RemoveMapEntry(childId, actionForm, actionPath, actionRevision, actionGeneration))">@View.Ui("RemoveFieldEntry")</button>
+                    </div>
+                    }
+                }
+                @if (objectSchema.AdditionalProperties is not null)
+                {
+                    <MudTextField T="string" @ref="_mapKeyControl" Label="@View.UiFormat("FieldNewEntryKey", View.Title)" InputId="@(View.ControlId + "-new-key")"
+                                  Value="@Edits.NewMapKey" MaxLength="65536" Immediate="true" Disabled="@(!canEdit)"
+                                  Error="Edits.InvalidMapKey" ErrorText="@View.Ui("FieldInvalidMapKey")"
+                                  ValueChanged="@(key => Edits.UpdateMapKey(key, actionForm, actionPath, actionRevision, actionGeneration))" />
+                    <button type="button" class="button button--secondary" data-action="add-map-entry" disabled="@(!canEdit)"
+                            @onclick="@(() => Edits.AddMapEntry(actionForm, actionPath, actionRevision, actionGeneration))">@View.Ui("AddFieldEntry")</button>
+                }
+            }
+            else
+            {
+                @if (View.Value is null)
+                {
+                    <button type="button" class="button button--secondary" data-action="supply-list"
+                            @onclick="@(() => { if (Edits.IsCurrentAction(actionForm, actionPath, actionRevision, actionGeneration)) Edits.SupplyList(); })">@View.UiFormat("SupplyFieldList", View.Title)</button>
+                }
+                @foreach (var childMount in MountNode.Children)
+                {
+                    int row = int.Parse(childMount.Location.Segments[^1], CultureInfo.InvariantCulture);
+                    @if (childMount.Admitted)
+                    {
+                    <div class="configuration-field__row" data-list-item-index="@row" @key="childMount.Identity">
+                        @{
+                            string? dynamicTitle = View.ArrayItemTitle(row);
+                            bool duplicateRow = View.IsDuplicateArrayItem(row);
+                        }
+                        <p class="configuration-field__item-heading"><strong data-item-title>@(dynamicTitle ?? (View.UiFormat("FieldListItem", View.Title) + " " + (row + 1)))</strong></p>
+                        @if (duplicateRow)
+                        {
+                            <p class="configuration-field__duplicate" role="status" data-duplicate-key>@View.Ui("DuplicateUniqueKey")</p>
+                        }
+                        <ConfigurationField Form="Form" Schema="View.ItemSchema" Path="@ChildPath(row.ToString(CultureInfo.InvariantCulture))" LiteralPath="LiteralPath" MountNode="childMount" MountRevision="MountRevision" Validation="Validation" ValidationChanged="ValidationChanged"
+                                            TitleOverride="@View.UiFormat("FieldListItem", View.Title)" RequiredOverride="true"
+                                            InheritedSecret="isSecret" FocusFirstControl="@(row == Edits.FocusNewRow || FocusFirstControl && (FocusPath.Count > Path.Count ? FocusPath[Path.Count] == row.ToString(CultureInfo.InvariantCulture) : row == (FocusRow >= 0 ? FocusRow : 0)))" FocusGeneration="FocusGeneration" FocusPath="@(row == Edits.FocusNewRow ? PendingFocusPath : FocusPath)" />
+                        <button type="button" class="button button--secondary" data-action="remove-item" aria-label="@View.UiFormat("RemoveFieldItem", View.Title, row + 1)"
+                                @onclick="@(() => { if (Edits.IsCurrentAction(actionForm, actionPath, actionRevision, actionGeneration)) Edits.Remove(row); })">@View.Ui("RemoveItem") @(row + 1)</button>
+                    </div>
+                    }
+                }
+                <button @ref="_addButton" type="button" class="button button--secondary" data-action="add-item" disabled="@(View.Count >= View.MaximumItems)"
+                        @onclick="@(() => { if (Edits.IsCurrentAction(actionForm, actionPath, actionRevision, actionGeneration)) Edits.Add(); })">@View.UiFormat("AddFieldItem", View.Title)</button>
+                <p>@View.UiFormat("FieldItemCount", View.Count, View.MaximumItems)</p>
+            }
+        </fieldset>
+    }
+    else
+    {
+        @if (isSecret && !canEdit)
+        {
+            <div class="configuration-field__heading">
+                <p class="configuration-field__label"><strong>@View.Title</strong> @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span> }</p>
+                <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="View.Metadata" EffectiveSensitivity="@View.EffectiveSensitivity" Path="Path" ControlId="@View.ControlId" Title="@View.Title" Required="@required" InputRevision="actionRevision"
+                                           Facts="correctionFacts" SecretsEnabled="@View.SecretsEnabled"
+                                           OnCopyWireKey="CopyWireKeyAsync"
+                                           OnOmit="@(() => Edits.OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnReset="@(() => Edits.Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnSuggest="@(() => Edits.Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           OnNull="@(() => Edits.SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                           GetBindings="GetBindingsDelegate" />
+            </div>
+            @if (View.IsRetainedByProfile)
+            {
+                <p class="configuration-field__help" data-profile-retained>@View.Ui("ProfileRetainedHelp")</p>
+            }
+            else
+            {
+                <p data-secret-denied>@View.Ui("FieldSecretDenied")</p>
+                @if (RequestSecretConsent.HasDelegate)
+                {
+                    <button type="button" class="button button--secondary" data-action="field-secret-consent" @onclick="RequestSecretConsent">@View.Ui("ReviewSecretConsent")</button>
+                }
+            }
+        }
+        else
+        {
+        <div class="configuration-field__heading">
+            <div class="configuration-field__identity">
+                @if (useRadios || useChoiceCards || useCheckboxGroup)
+                {
+                    <span id="@(View.ControlId + "-label")" class="configuration-field__label">@View.Title
+                        @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span> }
+                        @if (!string.IsNullOrWhiteSpace(View.Metadata?.Units)) { <span class="configuration-field__units" data-field-units>@View.Metadata.Units</span> }
+                        @if (View.Metadata?.IsDeprecated == true) { <span class="configuration-field__badge configuration-field__badge--deprecated" data-field-deprecated>@View.Ui("FieldDeprecated")</span> }
+                        @if (View.Metadata?.IsController == true) { <span class="configuration-field__badge configuration-field__badge--controller" data-controller-impact>@View.Metadata.ControllerImpactSummary</span> }
+                    </span>
+                }
+                else
+                {
+                    <label id="@(View.ControlId + "-label")" for="@View.ControlId" @onclick="() => FocusScalarAsync()">@View.Title
+                        @if (required && !SectionAllRequired) { <span class="configuration-field__requirement" data-requirement-badge="required">@View.Ui("Required")</span> }
+                        @if (!string.IsNullOrWhiteSpace(View.Metadata?.Units)) { <span class="configuration-field__units" data-field-units>@View.Metadata.Units</span> }
+                        @if (View.Metadata?.IsDeprecated == true) { <span class="configuration-field__badge configuration-field__badge--deprecated" data-field-deprecated>@View.Ui("FieldDeprecated")</span> }
+                        @if (View.Metadata?.IsController == true) { <span class="configuration-field__badge configuration-field__badge--controller" data-controller-impact>@View.Metadata.ControllerImpactSummary</span> }
+                    </label>
+                }
+            </div>
+            <ConfigurationFieldActions Locale="@Form.Locale" Schema="Schema" Presentation="View.Metadata" EffectiveSensitivity="@View.EffectiveSensitivity" Path="Path" ControlId="@View.ControlId" Title="@View.Title" Required="@required" InputRevision="actionRevision"
+                                       Facts="correctionFacts" SecretsEnabled="@View.SecretsEnabled"
+                                       OnCopyWireKey="CopyWireKeyAsync"
+                                       OnOmit="@(() => Edits.OmitCurrent(actionForm, actionPath, actionRevision, actionGeneration))"
+                                       OnReset="@(() => Edits.Reset(actionForm, actionPath, actionRevision, actionGeneration))"
+                                       OnSuggest="@(() => Edits.Suggest(actionForm, actionPath, actionRevision, actionGeneration))"
+                                       OnNull="@(() => Edits.SupplyNull(actionForm, actionPath, actionRevision, actionGeneration))"
+                                       GetBindings="GetBindingsDelegate" />
+        </div>
+        @if (!string.IsNullOrWhiteSpace(View.Metadata?.DeprecationGuidance))
+        {
+            <p class="configuration-field__help" data-deprecation-guidance>@View.Metadata.DeprecationGuidance</p>
+        }
+        @if (useCheckboxGroup)
+        {
+            var editForm = Form;
+            IReadOnlyList<string> editPath = actionPath;
+            long editRevision = Form.InputRevision;
+            long editControlGeneration = Edits.ControlGeneration;
+            <CheckboxGroupField @ref="_checkboxGroup" Name="@View.ControlId" Legend="@View.Title" Options="View.ItemChoiceOptions"
+                                Selected="View.SelectedItemIdentities" Disabled="@(!canEdit)" Required="@required"
+                                Invalid="@(error.Length > 0)" DescribedBy="@View.BuildScalarDescribedBy(isMasked)"
+                                SelectionToggled="toggle => { if (Edits.ToggleItem(toggle.Identity, toggle.Selected, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }" />
+        }
+        else if (View.HasChoices || type == "boolean" && !isMasked)
+        {
+            var editForm = Form;
+            IReadOnlyList<string> editPath = actionPath;
+            long editRevision = Form.InputRevision;
+            long editControlGeneration = Edits.ControlGeneration;
+            @if (useChoiceCards)
+            {
+                <ChoiceCardsField @ref="_choiceCards" Name="@View.ControlId" Legend="@View.Title" Options="View.ChoiceOptions"
+                                  Selected="@View.Selection" Disabled="@(!canEdit)" Required="@required"
+                                  Invalid="@(View.Invalid || error.Length > 0)" DescribedBy="@View.BuildScalarDescribedBy(isMasked)"
+                                  SelectionChanged="value => { if (Edits.Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }" />
+            }
+            else if (useSwitch)
+            {
+                <label class="configuration-field__switch">
+                    <input id="@View.ControlId" type="checkbox" role="switch" aria-checked="@View.SwitchAriaChecked"
+                           aria-labelledby="@(View.ControlId + "-label")"
+                           aria-describedby="@View.BuildScalarDescribedBy(isMasked)"
+                           checked="@(View.Value is { ValueKind: JsonValueKind.True })"
+                           disabled="@(!canEdit)"
+                           @onchange="@(args => { string next = args.Value is true ? "true" : "false"; if (Edits.Edit(new ChangeEventArgs { Value = next }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; })" />
+                    <span>@View.SwitchLabelText</span>
+                </label>
+            }
+            else if (useRadios && !View.HasChoices)
+            {
+                <div class="configuration-field__radios" @ref="_radioGroup">
+                    <MudRadioGroup T="string" Name="@View.ControlId" Value="@View.Selection" Disabled="@(!canEdit)"
+                                   Required="@required" aria-invalid="@((View.Invalid || error.Length > 0).ToString().ToLowerInvariant())"
+                                   aria-labelledby="@(View.ControlId + "-label")" aria-describedby="@View.BuildScalarDescribedBy(isMasked)"
+                                   ValueChanged="value => { if (Edits.Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
+                        <MudRadio T="string" Value="@string.Empty" AriaLabel="@View.Ui("NotSupplied")">
+                            <span id="@(View.ControlId + "-absence-label")">@View.Ui("NotSupplied")</span>
+                        </MudRadio>
+                        <MudRadio T="string" Value="@("true")" AriaLabel="@(View.Metadata?.BooleanLabels?.TrueLabel ?? View.Ui("Yes"))">
+                            <span id="@(View.ControlId + "-yes-label")">@(View.Metadata?.BooleanLabels?.TrueLabel ?? View.Ui("Yes"))</span>
+                        </MudRadio>
+                        <MudRadio T="string" Value="@("false")" AriaLabel="@(View.Metadata?.BooleanLabels?.FalseLabel ?? View.Ui("No"))">
+                            <span id="@(View.ControlId + "-no-label")">@(View.Metadata?.BooleanLabels?.FalseLabel ?? View.Ui("No"))</span>
+                        </MudRadio>
+                    </MudRadioGroup>
+                </div>
+            }
+            else if (useRadios)
+            {
+                <div class="configuration-field__radios" @ref="_radioGroup">
+                    <MudRadioGroup T="string" Name="@View.ControlId" Value="@View.Selection" Disabled="@(!canEdit)"
+                                   Required="@required" aria-invalid="@((View.Invalid || error.Length > 0).ToString().ToLowerInvariant())"
+                                   aria-labelledby="@(View.ControlId + "-label")" aria-describedby="@View.BuildScalarDescribedBy(isMasked)"
+                                   ValueChanged="value => { if (Edits.Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
+                        @{ int enumIndex = 0; }
+                        @foreach (JsonElement choice in View.Choices.EnumerateArray())
+                        {
+                            int index = enumIndex++;
+                            var choiceMeta = View.Metadata?.Choices.ElementAtOrDefault(index);
+                            <MudRadio T="string" Value="@ConfigurationFieldDisplay.ChoiceIdentity(index)" AriaLabel="@View.ChoiceLabel(index, choice)">
+                                <span>@View.ChoiceLabel(index, choice)</span>
+                                @if (!string.IsNullOrWhiteSpace(choiceMeta?.Explanation))
+                                {
+                                    <span class="configuration-field__help" data-choice-explanation="@choiceMeta.Value"> — @choiceMeta.Explanation</span>
+                                }
+                            </MudRadio>
+                        }
+                    </MudRadioGroup>
+                </div>
+            }
+            else
+            {
+            <div class="configuration-field__choice">
+            <AppSelectField @key="Edits.ControlGeneration" ChoiceSchema="Schema" NamingMode="@Form.WorkspaceNamingMode" Locale="@Form.Locale" @ref="_choiceControl" InputId="@View.ControlId" Value="@(isMasked ? string.Empty : View.Selection)" Variant="Variant.Outlined"
+                       ToStringFunc="View.SelectionLabel" QuickSearchInterval="@TimeSpan.FromMilliseconds(700)"
+                       Margin="Margin.Dense" Disabled="@(!canEdit)" Required="@required" Error="@(View.Invalid || error.Length > 0)"
+                       ErrorId="@(View.ControlId + "-error")" HelperId="@(View.HasHelp(isMasked) ? View.ControlId + "-help" : null)"
+                       ErrorText="@(View.Invalid ? View.Ui("FieldInputTypeInvalid") : error)"
+                       UserAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = View.ControlId + "-label", ["lang"] = Form.Locale })"
+                       ValueChanged="value => { if (Edits.Edit(new ChangeEventArgs { Value = value }, editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }">
+                <MudSelectItem T="string" Value="@string.Empty" Disabled="@isMasked">@View.SelectionLabel(string.Empty)</MudSelectItem>
+                @{
+                    int choiceIndex = 0;
+                }
+                @foreach (JsonElement choice in View.Choices.EnumerateArray())
+                {
+                    int index = choiceIndex++;
+                    var choiceMeta = View.Metadata?.Choices.ElementAtOrDefault(index);
+                    <MudSelectItem T="string" Value="@ConfigurationFieldDisplay.ChoiceIdentity(index)">
+                        <span class="configuration-field__choice-option">
+                            <span class="configuration-field__choice-title">@View.ChoiceLabel(index, choice)</span>
+                            @if (!isMasked && (!string.IsNullOrWhiteSpace(choiceMeta?.Explanation) || !string.IsNullOrWhiteSpace(choiceMeta?.DeprecationGuidance)))
+                            {
+                                <span class="configuration-field__choice-desc" data-choice-explanation="@choiceMeta!.Value">
+                                    @choiceMeta.Explanation@if (!string.IsNullOrWhiteSpace(choiceMeta.DeprecationGuidance)) { <span> @choiceMeta.DeprecationGuidance</span> }
+                                </span>
+                            }
+                        </span>
+                    </MudSelectItem>
+                }
+            </AppSelectField>
+            </div>
+            }
+        }
+        else if (View.UseSlider && View.TryGetSliderBounds(out double sliderMin, out double sliderMax, out double sliderStep))
+        {
+            var editForm = Form;
+            IReadOnlyList<string> editPath = actionPath;
+            long editRevision = Form.InputRevision;
+            long editControlGeneration = Edits.ControlGeneration;
+            <div class="configuration-field__slider-pair" data-widget="slider">
+                <input type="range" class="configuration-field__slider-range"
+                       min="@sliderMin.ToString(CultureInfo.InvariantCulture)"
+                       max="@sliderMax.ToString(CultureInfo.InvariantCulture)"
+                       step="@sliderStep.ToString(CultureInfo.InvariantCulture)"
+                       value="@View.TextFor(canEdit)"
+                       disabled="@(!canEdit)"
+                       aria-labelledby="@(View.ControlId + "-label")"
+                       @oninput="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }"
+                       @onchange="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration, changeOnly: true)) editRevision = editForm.InputRevision; }" />
+                <div class="configuration-field__input"
+                     @oninput="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }"
+                     @onchange="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration, changeOnly: true)) editRevision = editForm.InputRevision; }">
+                    <AppTextField @ref="_textControl" InputId="@View.ControlId" Value="@View.TextFor(canEdit)" Masked="false"
+                                  Multiline="false" InputMode="@(type == "integer" ? InputMode.numeric : InputMode.@decimal)"
+                                  Disabled="@(!canEdit)" Required="@required" Error="@(View.Invalid || error.Length > 0)"
+                                  InputAttributes="@View.BuildInputAttributes(correctionFacts, error)"
+                                  ErrorText="@(View.Invalid ? View.Ui("FieldInputTypeInvalid") : error)" />
+                </div>
+            </div>
+        }
+        else
+        {
+            var editForm = Form;
+            IReadOnlyList<string> editPath = actionPath;
+            long editRevision = Form.InputRevision;
+            long editControlGeneration = Edits.ControlGeneration;
+            <div class="configuration-field__input"
+                 @oninput="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration)) editRevision = editForm.InputRevision; }"
+                 @onchange="args => { if (Edits.EditText(args.Value?.ToString(), editForm, editPath, editRevision, editControlGeneration, changeOnly: true)) editRevision = editForm.InputRevision; }"
+                 @onkeydown="HandleInputKeyDownAsync" @onkeydown:stopPropagation="true">
+                <AppTextField @ref="_textControl" InputId="@View.ControlId" Value="@View.TextFor(canEdit)" Masked="@(isMasked && !Edits.SecretRevealed)"
+                              Multiline="@(View.IsMultilineSecret || View.IsMultilineWidget)" Rows="@View.ResolvedRows" ReadOnly="@(View.IsMultilineSecret && !Edits.SecretRevealed)"
+                              InputMode="@(type == "integer" ? InputMode.numeric : type == "number" ? InputMode.@decimal : InputMode.text)"
+                              Disabled="@(!canEdit)" Required="@required" Error="@(View.Invalid || error.Length > 0)"
+                              InputAttributes="@View.BuildInputAttributes(correctionFacts, error)"
+                              ErrorText="@(View.Invalid ? View.Ui("FieldInputTypeInvalid") : error)" />
+            </div>
+            @if (isSecret && canEdit && type == "string")
+            {
+                <ConfigurationSecretActions Form="Form" Schema="Schema" Location="View.EditorPath" ControlId="@View.ControlId" Title="@View.Title"
+                                            Value="@View.TextFor(canEdit)" Revealed="Edits.SecretRevealed" RevealedChanged="Edits.SetSecretRevealed" />
+            }
+        }
+        }
+    }
+    @if (View.HasHelp(isMasked))
+    {
+        <p id="@(View.ControlId + "-help")" class="configuration-field__help">
+            @if (isMasked && type == "boolean") { <span>@View.Ui("FieldBooleanHelp")</span> }
+            @if (View.InputPurposeHelp is { } purposeHelp) { <span>@purposeHelp</span> }
+            @if (View.IsMultilineSecret) { <span>@View.Ui("SecretMultilineHelp")</span> }
+        </p>
+    }
+    @if (!string.IsNullOrWhiteSpace(View.Metadata?.IfOmittedDisplay))
+    {
+        <p class="configuration-field__help" data-if-omitted>@View.Metadata.IfOmittedDisplay</p>
+    }
+    @if (Schema.Secret is not null && canEdit)
+    {
+        <ul class="configuration-field__help" id="@(View.ControlId + "-rules")">
+            @foreach (var rule in Form.GetSecretValidation(View.EditorPath).Requirements)
+            {
+                <li data-secret-rule="@rule.Code">@rule.Message</li>
+            }
+        </ul>
+    }
+    @if (View.ConstraintAdvisory is { Length: > 0 } advisory)
+    {
+        <p id="@(View.ControlId + "-advisory")" class="configuration-field__advisory" data-constraint-advisory>@advisory</p>
+    }
+    @if (type is "object" or "array" || !canEdit || useRadios || useChoiceCards)
+    {
+        <p id="@(View.ControlId + "-error")" class="configuration-field__error">@(View.Invalid ? View.Ui("FieldInputTypeInvalid") : error)</p>
+    }
+    }
+</div>

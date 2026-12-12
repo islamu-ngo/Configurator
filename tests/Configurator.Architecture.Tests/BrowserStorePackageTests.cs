@@ -6,27 +6,36 @@ using Configurator.Presentation.Store;
 namespace Configurator.Architecture.Tests;
 
 [Category("Packaging")]
-public sealed class BrowserStorePackageTests
+internal sealed class BrowserStorePackageTests
 {
+    // Both generator invocations build Core in the same SDK output directory.
+    private const string StoreBuild = "definition-store-build";
+
     [Test]
     public async Task PublishedBrowserPackageOmitsLegacyStaticStoreAndEmbedsPresentationStore()
     {
-        string directory = Path.Combine(ReleaseTestPaths.PackageRoot, "browser/wwwroot");
-        await Assert.That(Directory.Exists(Path.Combine(directory, "definition-store"))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(directory, "js/browser-store.js"))).IsFalse();
+        string directory = Path.Combine(path1: ReleaseTestPaths.PackageRoot, path2: "browser/wwwroot");
+        await Assert.That(Directory.Exists(Path.Combine(path1: directory, path2: "definition-store"))).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(path1: directory, path2: "js/browser-store.js"))).IsFalse();
 
-        string workerAssets = await File.ReadAllTextAsync(Path.Combine(directory, "service-worker-assets.js"));
-        using JsonDocument assets = JsonDocument.Parse(workerAssets[workerAssets.IndexOf('{')..(workerAssets.LastIndexOf('}') + 1)]);
+        string workerAssets = await File.ReadAllTextAsync(Path.Combine(path1: directory, path2: "service-worker-assets.js")).ConfigureAwait(continueOnCapturedContext: true);
+        using JsonDocument assets = JsonDocument.Parse(workerAssets[workerAssets.IndexOf('{', StringComparison.Ordinal)..(workerAssets.LastIndexOf('}') + 1)]);
         Dictionary<string, string> inventory = assets.RootElement.GetProperty("assets").EnumerateArray()
-            .ToDictionary(asset => asset.GetProperty("url").GetString()!, asset => asset.GetProperty("hash").GetString()!,
+            .ToDictionary(keySelector: asset => asset.GetProperty("url").GetString()!, elementSelector: asset => asset.GetProperty("hash").GetString()!,
                 StringComparer.Ordinal);
 
         await Assert.That(inventory.Keys.Any(url => url.StartsWith("definition-store/", StringComparison.Ordinal))).IsFalse();
         await Assert.That(inventory.ContainsKey("js/browser-store.js")).IsFalse();
         await Assert.That(inventory.Keys.Any(url => url.StartsWith("_framework/Configurator.Presentation.", StringComparison.Ordinal))).IsTrue();
 
+        string stylesheet = ReleaseTestPaths.WorkspaceStylesheet(directory);
+        await Assert.That(inventory.Keys.Where(path =>
+            path.StartsWith(ReleaseTestPaths.WorkspaceStylesDirectory, StringComparison.Ordinal)
+            && path.EndsWith(".bundle.scp.css", StringComparison.Ordinal))).IsEquivalentTo([stylesheet]);
         foreach (string relative in new[]
         {
+            "Configurator.Browser.styles.css",
+            stylesheet,
             "_content/MudBlazor/MudBlazor.min.css",
             "_content/MudBlazor/MudBlazor.min.js",
             "js/browser-appearance.js",
@@ -37,36 +46,38 @@ public sealed class BrowserStorePackageTests
         })
         {
             await Assert.That(inventory.ContainsKey(relative)).IsTrue().Because(relative);
-            byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(directory, relative));
+            byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(path1: directory, path2: relative)).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(bytes).IsNotEmpty().Because(relative);
             await Assert.That(inventory[relative]).IsEqualTo("sha256-" + Convert.ToBase64String(SHA256.HashData(bytes)));
         }
 
-        string serviceWorker = await File.ReadAllTextAsync(Path.Combine(directory, "service-worker.js"));
+        string serviceWorker = await File.ReadAllTextAsync(Path.Combine(path1: directory, path2: "service-worker.js")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(serviceWorker).DoesNotContain("browser-store.js");
         await Assert.That(serviceWorker).DoesNotContain("definition-store/");
     }
 
     [Test]
+    [NotInParallel(StoreBuild)]
     public async Task EmbeddedStoreProviderMatchesGeneratedCheckedInStoreCatalog()
     {
-        string tempRoot = Path.Combine(Path.GetTempPath(), "configurator-store-check-" + Guid.NewGuid().ToString("N"));
+        string tempRoot = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-store-check-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(tempRoot);
-            string package = Path.Combine(tempRoot, "candidate");
+            string package = Path.Combine(path1: tempRoot, path2: "candidate");
             var build = await ReleaseTestPaths.Run("dotnet", "run", "--file",
                 "eng/configurator/BuildDefinitionStore.cs", "--",
-                "--source", Path.Combine(ReleaseTestPaths.Root, "store"),
+                "--source", Path.Combine(path1: ReleaseTestPaths.Root, path2: "store"),
                 "--output", package,
-                "--schema", Path.Combine(tempRoot, "curation.schema.json"),
-                "--write");
+                "--schema", Path.Combine(path1: tempRoot, path2: "curation.schema.json"),
+                "--write").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(build.ExitCode).IsEqualTo(0).Because(build.Output);
 
             IReadOnlyList<DefinitionStoreProject> expected =
-                DefinitionStoreIndexParser.ParseIndex(await File.ReadAllBytesAsync(Path.Combine(package, "index.json")));
+                DefinitionStoreIndexParser.ParseIndex(await File.ReadAllBytesAsync(Path.Combine(path1: package, path2: "index.json")).ConfigureAwait(continueOnCapturedContext: true));
 
             using var provider = new EmbeddedDefinitionStoreProvider();
-            IReadOnlyList<DefinitionStoreProject> embedded = await provider.LoadAsync();
+            IReadOnlyList<DefinitionStoreProject> embedded = await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
 
             await Assert.That(embedded.Count).IsEqualTo(expected.Count);
             await Assert.That(embedded.Select(project => project.ProjectId).Order(StringComparer.Ordinal).ToArray())
@@ -80,9 +91,9 @@ public sealed class BrowserStorePackageTests
                 await Assert.That(match.Revisions.Count).IsEqualTo(project.Revisions.Count);
                 foreach (DefinitionStoreRevision revision in project.Revisions)
                 {
-                    DefinitionStoreResult opened = await provider.OpenAsync(project.ProjectId, revision.Revision);
-                    await Assert.That(opened).IsTypeOf<DefinitionStoreResult.Success>().Because($"{project.ProjectId}@{revision.Revision}");
-                    var success = (DefinitionStoreResult.Success)opened;
+                    DefinitionStoreResult opened = await provider.OpenAsync(project.ProjectId, revision.Revision).ConfigureAwait(continueOnCapturedContext: true);
+                    await Assert.That(opened).IsTypeOf<DefinitionStoreSuccess>().Because($"{project.ProjectId}@{revision.Revision}");
+                    var success = (DefinitionStoreSuccess)opened;
                     await Assert.That(success.Definition.Digest.Value).IsEqualTo(revision.Digest);
                 }
             }
@@ -94,25 +105,26 @@ public sealed class BrowserStorePackageTests
     }
 
     [Test]
+    [NotInParallel(StoreBuild)]
     public async Task StorePublishesOnlyCanonicalBytesAndKeepsPreviousPackageOnRefusedProject()
     {
         if (!OperatingSystem.IsLinux()) return; // Declared-project capture is a Linux-native feature.
         string temp = Directory.CreateTempSubdirectory("configurator-store-candidate-").FullName;
         try
         {
-            string source = Path.Combine(temp, "source");
-            string project = Directory.CreateDirectory(Path.Combine(source, "alpha")).FullName;
-            string previous = Path.Combine(temp, "previous");
-            string candidate = Path.Combine(temp, "candidate");
-            string schema = Path.Combine(temp, "curation.schema.json");
-            string entry = Path.Combine(project, "alpha-1.0.json");
+            string source = Path.Combine(path1: temp, path2: "source");
+            string project = Directory.CreateDirectory(Path.Combine(path1: source, path2: "alpha")).FullName;
+            string previous = Path.Combine(path1: temp, path2: "previous");
+            string candidate = Path.Combine(path1: temp, path2: "candidate");
+            string schema = Path.Combine(path1: temp, path2: "curation.schema.json");
+            string entry = Path.Combine(path1: project, path2: "alpha-1.0.json");
             async Task<(int ExitCode, string Output)> Write(string target) =>
                 await ReleaseTestPaths.Run("dotnet", "run", "--file", "eng/configurator/BuildDefinitionStore.cs", "--",
-                    "--source", source, "--output", target, "--schema", schema, "--write");
+                    "--source", source, "--output", target, "--schema", schema, "--write").ConfigureAwait(continueOnCapturedContext: true);
             static Dictionary<string, string> Inventory(string root) => Directory
-                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
-                .ToDictionary(path => Path.GetRelativePath(root, path).Replace('\\', '/'),
-                    path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparer.Ordinal);
+                .EnumerateFiles(path: root, searchPattern: "*", SearchOption.AllDirectories)
+                .ToDictionary(keySelector: path => Path.GetRelativePath(relativeTo: root, path: path).Replace(oldChar: '\\', newChar: '/'),
+                    elementSelector: path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparer.Ordinal);
 
             var root = JsonNode.Parse("""
                 {
@@ -124,31 +136,31 @@ public sealed class BrowserStorePackageTests
                   "outputs":{"service.json":{"id":"settings","format":"json"}}
                 }
                 """)!.AsObject();
-            await File.WriteAllTextAsync(entry, root.ToJsonString());
-            (int exit, string output) = await Write(previous);
+            await File.WriteAllTextAsync(path: entry, contents: root.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
+            (int exit, string output) = await Write(previous).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(0).Because(output);
             Dictionary<string, string> frozen = Inventory(previous);
             await Assert.That(frozen.Keys).IsEquivalentTo(["index.json", "definitions/alpha/alpha-1.0.json"]);
 
-            string fragments = Directory.CreateDirectory(Path.Combine(project, "fragments")).FullName;
-            string fragment = Path.Combine(fragments, "configuration.json");
+            string fragments = Directory.CreateDirectory(Path.Combine(path1: project, path2: "fragments")).FullName;
+            string fragment = Path.Combine(path1: fragments, path2: "configuration.json");
             var fields = root["configuration"]!.AsObject();
             var split = new JsonObject { ["configuration"] = new JsonObject { ["properties"] = fields["properties"]!.DeepClone() } };
             fields.Remove("properties");
             root["includes"] = new JsonArray(new JsonObject { ["path"] = "./fragments/configuration.json" });
-            await File.WriteAllTextAsync(entry, root.ToJsonString());
-            await File.WriteAllTextAsync(fragment, split.ToJsonString());
-            (exit, output) = await Write(candidate);
+            await File.WriteAllTextAsync(path: entry, contents: root.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllTextAsync(path: fragment, contents: split.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
+            (exit, output) = await Write(candidate).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(0).Because(output);
             await Assert.That(Inventory(candidate)).IsEquivalentTo(frozen);
 
-            await File.WriteAllTextAsync(Path.Combine(fragments, "undeclared.json"), "{}");
-            (exit, output) = await Write(previous);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: fragments, path2: "undeclared.json"), contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
+            (exit, output) = await Write(previous).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(1).Because(output);
             await Assert.That(output).Contains("store-layout-invalid");
             await Assert.That(Inventory(previous)).IsEquivalentTo(frozen);
-            string rejected = Path.Combine(temp, "rejected");
-            (exit, output) = await Write(rejected);
+            string rejected = Path.Combine(path1: temp, path2: "rejected");
+            (exit, output) = await Write(rejected).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(1).Because(output);
             await Assert.That(Directory.Exists(rejected)).IsFalse();
         }

@@ -7,6 +7,7 @@
     <Project Path="src/Configurator.Terminal/Configurator.Terminal.csproj" />
     <Project Path="src/Configurator.Desktop/Configurator.Desktop.csproj" />
     <Project Path="src/Configurator.Browser/Configurator.Browser.csproj" />
+    <Project Path="src/Configurator.Browser/Workspace/Configurator.Browser.Workspace.csproj" />
     <Project Path="src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj" />
     <Project Path="src/Configurator.Browser.Host/Configurator.Browser.Host.csproj" />
   </Folder>
@@ -27,6 +28,7 @@
     <Project Path="eng/analyzers/Configurator.CodeStyle.CodeFixes/Configurator.CodeStyle.CodeFixes.csproj" />
     <Project Path="eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj" />
     <Project Path="eng/configurator/Configurator.BuildCapture/Configurator.BuildCapture.csproj" />
+    <Project Path="eng/configurator/Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj" />
     <Project Path="eng/configurator/Configurator.DefinitionSchemaGenerator/Configurator.DefinitionSchemaGenerator.csproj" />
     <Project Path="eng/configurator/Configurator.CommandSchemaGenerator/Configurator.CommandSchemaGenerator.csproj" />
     <Project Path="eng/agent-workflow/src/Configurator.AgentWorkflow/Configurator.AgentWorkflow.csproj" />

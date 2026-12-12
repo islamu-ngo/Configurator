@@ -6,7 +6,7 @@ using Configurator.Artifacts;
 using Configurator.Core;
 using Configurator.Presentation;
 
-public sealed class DependencyDirectionTests
+internal sealed class DependencyDirectionTests
 {
     [Test]
     public async Task CoreFriendsMatchTheReviewedAssemblyList()
@@ -15,13 +15,13 @@ public sealed class DependencyDirectionTests
             "Configurator.Artifacts",
             "Configurator.Artifacts.Tests",
             "Configurator.Core.Tests"
-        ]);
+        ]).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
     public async Task PresentationGrantsInternalAccessOnlyToItsOwningTestAssembly()
     {
-        await AssertReviewedFriends(typeof(PresentationWorkspace).Assembly, ["Configurator.Presentation.Tests"]);
+        await AssertReviewedFriends(typeof(PresentationWorkspace).Assembly, ["Configurator.Presentation.Tests"]).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -31,7 +31,33 @@ public sealed class DependencyDirectionTests
             "Configurator.Artifacts.Tests",
             "Configurator.Cli",
             "Configurator.Cli.Tests"
-        ]);
+        ]).ConfigureAwait(continueOnCapturedContext: true);
+    }
+
+    [Test]
+    [Arguments("Cli")]
+    [Arguments("Terminal")]
+    [Arguments("Desktop")]
+    [Arguments("Browser")]
+    [Arguments("Browser.Workspace")]
+    [Arguments("Browser.Host")]
+    [Arguments("Browser.Worker")]
+    public async Task ClientFriendsMatchTheReviewedAssemblyList(string owner)
+    {
+        string[] expected = owner switch
+        {
+            "Cli" => ["Configurator.Cli.Tests", "Configurator.Architecture.Tests",
+                "Configurator.CommandSchemaGenerator", "Configurator.RatchetGenerator"],
+            "Terminal" => ["Configurator.Terminal.Tests"],
+            "Browser.Workspace" => ["Configurator.Browser.Tests"],
+            "Desktop" => ["Configurator.Desktop.Tests", "Configurator.Desktop.NativeHost"],
+            "Browser" or "Browser.Host" or "Browser.Worker" => [],
+            _ => throw new ArgumentOutOfRangeException(nameof(owner))
+        };
+        string path = await ReleaseTestPaths.ProductAssemblyAsync(owner).ConfigureAwait(continueOnCapturedContext: true);
+        Assembly assembly = Assembly.LoadFile(path);
+        await Assert.That(assembly.GetName().Name).IsEqualTo($"Configurator.{owner}");
+        await AssertReviewedFriends(assembly, expected).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -39,9 +65,10 @@ public sealed class DependencyDirectionTests
     [Arguments("Configurator.Terminal")]
     [Arguments("Configurator.Desktop")]
     [Arguments("Configurator.Browser")]
+    [Arguments("Configurator.Browser.Workspace")]
     public async Task FriendGuardRejectsProductClients(string client)
     {
-        await Assert.That(HasExactFriends(["Configurator.Presentation.Tests", client], ["Configurator.Presentation.Tests"]))
+        await Assert.That(HasExactFriends(actual: ["Configurator.Presentation.Tests", client], expected: ["Configurator.Presentation.Tests"]))
             .IsFalse();
     }
 
@@ -50,15 +77,15 @@ public sealed class DependencyDirectionTests
     [Arguments(2)]
     public async Task FriendGuardRequiresEachReviewedGrantExactlyOnce(int copies)
     {
-        await Assert.That(HasExactFriends(Enumerable.Repeat("Configurator.Presentation.Tests", copies),
-            ["Configurator.Presentation.Tests"])).IsFalse();
+        await Assert.That(HasExactFriends(actual: Enumerable.Repeat("Configurator.Presentation.Tests", copies),
+            expected: ["Configurator.Presentation.Tests"])).IsFalse();
     }
 
     private static async Task AssertReviewedFriends(Assembly assembly, string[] expected)
     {
         string[] actual = assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
             .Select(attribute => attribute.AssemblyName).ToArray();
-        await Assert.That(HasExactFriends(actual, expected)).IsTrue()
+        await Assert.That(HasExactFriends(actual: actual, expected: expected)).IsTrue()
             .Because($"{assembly.GetName().Name} grants access to [{string.Join(", ", actual)}]; reviewed grants: [{string.Join(", ", expected)}]");
     }
 
