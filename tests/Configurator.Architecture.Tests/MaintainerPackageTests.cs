@@ -8,29 +8,29 @@ using TUnit.Core;
 namespace Configurator.Architecture.Tests;
 
 [Category("Packaging")]
-public sealed class MaintainerPackageTests
+internal sealed class MaintainerPackageTests
 {
     [Test]
     public async Task InstalledCliValidatesAndEnforcesHostProtectedCreateContract()
     {
         string package = ReleaseTestPaths.NativeCliPackage;
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-installed-cli-" + Guid.NewGuid().ToString("N"));
-        await Assert.That(Path.GetRelativePath(ReleaseTestPaths.Root, directory)
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-installed-cli-" + Guid.NewGuid().ToString("N"));
+        await Assert.That(Path.GetRelativePath(relativeTo: ReleaseTestPaths.Root, path: directory)
             .StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)).IsTrue();
         Directory.CreateDirectory(directory);
         try
         {
-            string installed = Path.Combine(directory, "installed");
+            string installed = Path.Combine(path1: directory, path2: "installed");
             Directory.CreateDirectory(installed);
-            foreach (string source in Directory.EnumerateDirectories(package, "*", SearchOption.AllDirectories))
-                Directory.CreateDirectory(Path.Combine(installed, Path.GetRelativePath(package, source)));
-            foreach (string source in Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories))
-                File.Copy(source, Path.Combine(installed, Path.GetRelativePath(package, source)));
-            string executable = Path.Combine(installed, ReleaseTestPaths.CliExecutableName);
+            foreach (string source in Directory.EnumerateDirectories(path: package, searchPattern: "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(path1: installed, path2: Path.GetRelativePath(relativeTo: package, path: source)));
+            foreach (string source in Directory.EnumerateFiles(path: package, searchPattern: "*", SearchOption.AllDirectories))
+                File.Copy(sourceFileName: source, destFileName: Path.Combine(path1: installed, path2: Path.GetRelativePath(relativeTo: package, path: source)));
+            string executable = Path.Combine(path1: installed, path2: ReleaseTestPaths.CliExecutableName);
             if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(executable, File.GetUnixFileMode(Path.Combine(package, ReleaseTestPaths.CliExecutableName)));
+                File.SetUnixFileMode(executable, File.GetUnixFileMode(Path.Combine(path1: package, path2: ReleaseTestPaths.CliExecutableName)));
 
-            string workspace = Path.Combine(directory, "workspace");
+            string workspace = Path.Combine(path1: directory, path2: "workspace");
             Directory.CreateDirectory(workspace);
             byte[] definition = """
                 {"schemaVersion":"0.0.1","profile":"bounded-v0.0.1","familyId":"ac899fc7-d7f7-4ef3-9926-7f447387fe8c",
@@ -44,36 +44,36 @@ public sealed class MaintainerPackageTests
                     "projection":{"op":"object","members":{"name":{"op":"copy","reference":{"scope":"root","path":"/service.name"}}}}}]}
                 """u8.ToArray();
             _ = DefinitionCodec.ParseJson(definition);
-            await File.WriteAllBytesAsync(Path.Combine(workspace, "definition.json"), definition);
-            string answers = Path.Combine(workspace, "answers.json");
-            await File.WriteAllTextAsync(answers, """{"answerContractVersion":"0.0.1","values":{"service.name":"synthetic-installed-service"},"omitted":[]}""");
-            string artifact = Path.Combine(workspace, "service.json");
+            await File.WriteAllBytesAsync(Path.Combine(path1: workspace, path2: "definition.json"), definition).ConfigureAwait(continueOnCapturedContext: true);
+            string answers = Path.Combine(path1: workspace, path2: "answers.json");
+            await File.WriteAllTextAsync(path: answers, contents: """{"answerContractVersion":"0.0.1","values":{"service.name":"synthetic-installed-service"},"omitted":[]}""").ConfigureAwait(continueOnCapturedContext: true);
+            string artifact = Path.Combine(path1: workspace, path2: "service.json");
             byte[] expected = """{"name":"synthetic-installed-service"}"""u8.ToArray();
 
-            var validate = await ReleaseTestPaths.RunInDirectory(workspace, executable, "artifact", "validate",
-                "--definition", "definition.json", "--artifact", "config", "--input", "answers.json", "--machine");
-            await AssertInstalledReceipt(validate, "validate", 0, "none", expected);
+            var validate = await ReleaseTestPaths.RunInDirectory(workingDirectory: workspace, executable: executable, "artifact", "validate",
+                "--definition", "definition.json", "--artifact", "config", "--input", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true);
+            await AssertInstalledReceipt(validate, "validate", 0, "none", expected).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(File.Exists(artifact)).IsFalse();
 
             string[] create = ["artifact", "create", "--definition", "definition.json", "--artifact", "config",
                 "--input", "answers.json", "--output", "service.json", "--machine"];
-            var written = await ReleaseTestPaths.RunInDirectory(workspace, executable, create);
+            var written = await ReleaseTestPaths.RunInDirectory(workingDirectory: workspace, executable: executable, create).ConfigureAwait(continueOnCapturedContext: true);
             if (!OperatingSystem.IsLinux())
             {
-                await AssertInstalledReceipt(written, "create", 74, "blocked", expected);
+                await AssertInstalledReceipt(written, "create", 74, "blocked", expected).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(File.Exists(artifact)).IsFalse();
                 await Assert.That(Directory.GetFiles(workspace).Length).IsEqualTo(2);
                 Console.WriteLine($"COHORT installed-protected-create unsupported-refusal-verified rid={ReleaseTestPaths.NativeCliRid}");
                 return;
             }
-            await AssertInstalledReceipt(written, "create", 0, "written", expected);
-            await Assert.That((await File.ReadAllBytesAsync(artifact)).SequenceEqual(expected)).IsTrue();
+            await AssertInstalledReceipt(written, "create", 0, "written", expected).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That((await File.ReadAllBytesAsync(artifact).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(expected)).IsTrue();
             await Assert.That(File.GetUnixFileMode(artifact)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
-            await File.WriteAllTextAsync(answers, """{"answerContractVersion":"0.0.1","values":{"service.name":"synthetic-replacement"},"omitted":[]}""");
-            var conflict = await ReleaseTestPaths.RunInDirectory(workspace, executable, create);
-            await AssertInstalledReceipt(conflict, "create", 74, "conflict", """{"name":"synthetic-replacement"}"""u8.ToArray());
-            await Assert.That((await File.ReadAllBytesAsync(artifact)).SequenceEqual(expected)).IsTrue();
+            await File.WriteAllTextAsync(path: answers, contents: """{"answerContractVersion":"0.0.1","values":{"service.name":"synthetic-replacement"},"omitted":[]}""").ConfigureAwait(continueOnCapturedContext: true);
+            var conflict = await ReleaseTestPaths.RunInDirectory(workingDirectory: workspace, executable: executable, create).ConfigureAwait(continueOnCapturedContext: true);
+            await AssertInstalledReceipt(conflict, "create", 74, "conflict", """{"name":"synthetic-replacement"}"""u8.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That((await File.ReadAllBytesAsync(artifact).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(expected)).IsTrue();
             await Assert.That(File.GetUnixFileMode(artifact)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
             Console.WriteLine($"COHORT installed-protected-create executed-create-and-conflict rid={ReleaseTestPaths.NativeCliRid}");
         }
@@ -123,9 +123,9 @@ public sealed class MaintainerPackageTests
     public async Task PublishedCliSchemaDiscoveryMatchesDistributedContract(string kind, string fileName, string id)
     {
         string package = ReleaseTestPaths.NativeCliPackage;
-        string executable = Path.Combine(package, ReleaseTestPaths.CliExecutableName);
-        var result = await ReleaseTestPaths.RunInDirectory(package, executable,
-            "schema", "export", "--kind", kind, "--machine");
+        string executable = Path.Combine(path1: package, path2: ReleaseTestPaths.CliExecutableName);
+        var result = await ReleaseTestPaths.RunInDirectory(workingDirectory: package, executable: executable,
+            "schema", "export", "--kind", kind, "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
         await Assert.That(result.StandardError).IsEmpty();
         await Assert.That(Encoding.UTF8.GetByteCount(result.Output)).IsLessThanOrEqualTo(65_536);
@@ -146,14 +146,14 @@ public sealed class MaintainerPackageTests
         await Assert.That(schema.GetProperty("authoringContractVersion").GetString()).IsEqualTo("0.0.1");
         await Assert.That(schema.GetProperty("runtimeSchemaVersion").GetString()).IsEqualTo("0.0.1");
         await Assert.That(schema.GetProperty("answerContractVersion").GetString()).IsEqualTo("0.0.1");
-        byte[] distributedBytes = await File.ReadAllBytesAsync(Path.Combine(package, "schemas", fileName));
+        byte[] distributedBytes = await File.ReadAllBytesAsync(Path.Combine(path1: package, path2: "schemas", path3: fileName)).ConfigureAwait(continueOnCapturedContext: true);
         using JsonDocument distributed = JsonDocument.Parse(distributedBytes);
         await Assert.That(distributed.RootElement.GetProperty("$id").GetString()).IsEqualTo(id);
-        await Assert.That(JsonElement.DeepEquals(schema.GetProperty("document"), distributed.RootElement)).IsTrue();
+        await Assert.That(JsonElement.DeepEquals(element1: schema.GetProperty("document"), element2: distributed.RootElement)).IsTrue();
         await Assert.That(schema.GetProperty("digest").GetString())
             .IsEqualTo(ReleaseTestPaths.Hash(DefinitionProfile.CanonicalizeJson(distributedBytes)));
         using JsonDocument runtime = JsonDocument.Parse(
-            await File.ReadAllBytesAsync(Path.Combine(package, "schemas/setup-definition.schema.json")));
+            await File.ReadAllBytesAsync(Path.Combine(path1: package, path2: "schemas/setup-definition.schema.json")).ConfigureAwait(continueOnCapturedContext: true));
         await Assert.That(schema.GetProperty("capabilities").EnumerateArray().Select(item => item.GetString()))
             .IsEquivalentTo(runtime.RootElement.GetProperty("properties").GetProperty("requiredCapabilities")
                 .GetProperty("items").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
@@ -163,24 +163,24 @@ public sealed class MaintainerPackageTests
     public async Task PublishedCliCompilesOneSourceWithoutStoreAndRetainsImmutableRelease()
     {
         string package = ReleaseTestPaths.NativeCliPackage;
-        string executable = Path.Combine(package, ReleaseTestPaths.CliExecutableName);
+        string executable = Path.Combine(path1: package, path2: ReleaseTestPaths.CliExecutableName);
         foreach (string relative in new[] { "schemas/configurator-authoring.schema.json",
             "skills/configurator-integrate/SKILL.md", "skills/configurator-integrate/resources/authoring.md",
             "skills/configurator-integrate/resources/schema-import.md", "skills/configurator-integrate/resources/store-contribution.md" })
         {
-            string distributed = Path.Combine(package, relative);
+            string distributed = Path.Combine(path1: package, path2: relative);
             await Assert.That(File.Exists(distributed)).IsTrue().Because(relative);
-            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(distributed)))
-                .IsEqualTo(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(Path.Combine(ReleaseTestPaths.Root, relative))));
+            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(distributed).ConfigureAwait(continueOnCapturedContext: true)))
+                .IsEqualTo(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: relative)).ConfigureAwait(continueOnCapturedContext: true)));
         }
 
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-maintainer-package-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-maintainer-package-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string source = Path.Combine(directory, "configurator.json");
-            string output = Path.Combine(directory, "release.json");
-            await File.WriteAllTextAsync(source, """
+            string source = Path.Combine(path1: directory, path2: "configurator.json");
+            string output = Path.Combine(path1: directory, path2: "release.json");
+            await File.WriteAllTextAsync(path: source, contents: """
                 {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
                  "identity":{"familyId":"d8b0a60f-27ee-4262-a2b3-3af0e12d5034","revision":1},
                  "project":{"id":"example.service","name":"Example Service"},
@@ -189,9 +189,9 @@ public sealed class MaintainerPackageTests
                     "properties":{"SERVICE_PORT":{"type":"integer","minimum":1,"maximum":65535,
                     "x-configurator":{"sensitivity":"public","initialValue":8080}}}},
                  "outputs":{".env":{"format":"dotenv","bindings":{"SERVICE_PORT":{"scope":"root","path":"/SERVICE_PORT"}}}}}
-                """);
-            byte[] original = await File.ReadAllBytesAsync(source);
-            var check = await ReleaseTestPaths.Run(executable, "definition", "check", "--source", source, "--machine");
+                """).ConfigureAwait(continueOnCapturedContext: true);
+            byte[] original = await File.ReadAllBytesAsync(source).ConfigureAwait(continueOnCapturedContext: true);
+            var check = await ReleaseTestPaths.Run(executable, "definition", "check", "--source", source, "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(check.ExitCode).IsEqualTo(0).Because(check.Output);
             using (JsonDocument result = JsonDocument.Parse(check.Output))
             {
@@ -200,15 +200,15 @@ public sealed class MaintainerPackageTests
                 await Assert.That(result.RootElement.GetProperty("authoringContractVersion").GetString()).IsEqualTo("0.0.1");
                 await Assert.That(result.RootElement.GetProperty("runtimeSchemaVersion").GetString()).IsEqualTo("0.0.1");
             }
-            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(source)))
+            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(source).ConfigureAwait(continueOnCapturedContext: true)))
                 .IsEqualTo(ReleaseTestPaths.Hash(original));
 
-            var build = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine");
+            var build = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(build.ExitCode).IsEqualTo(0).Because(build.Output);
-            byte[] compiled = await File.ReadAllBytesAsync(output);
+            byte[] compiled = await File.ReadAllBytesAsync(output).ConfigureAwait(continueOnCapturedContext: true);
             Definition admitted = DefinitionCodec.ParseJson(compiled);
             await Assert.That(admitted.ApplicationId).IsEqualTo("example.service");
-            await Assert.That(admitted.Preparation.Fields.Single().Id).IsEqualTo("SERVICE_PORT");
+            await Assert.That(admitted.Preparation.Fields.Single().Id).IsEqualTo(DefinitionFieldId.Parse("SERVICE_PORT"));
             await Assert.That(admitted.ApplicationVersions).IsEquivalentTo(["1.0.0"]);
             await Assert.That(compiled.SequenceEqual(admitted.CanonicalBytes.ToArray())).IsTrue();
             using (JsonDocument receipt = JsonDocument.Parse(build.Output))
@@ -218,15 +218,15 @@ public sealed class MaintainerPackageTests
                 await Assert.That(receipt.RootElement.GetProperty("artifacts")[0].GetProperty("digest").GetString())
                     .IsEqualTo(ReleaseTestPaths.Hash(compiled));
             }
-            var repeat = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine");
+            var repeat = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(repeat.ExitCode).IsEqualTo(0).Because(repeat.Output);
-            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(output)))
+            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(output).ConfigureAwait(continueOnCapturedContext: true)))
                 .IsEqualTo(ReleaseTestPaths.Hash(compiled));
 
-            await File.WriteAllTextAsync(source, (await File.ReadAllTextAsync(source)).Replace("8080", "8081", StringComparison.Ordinal));
-            var conflict = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine");
+            await File.WriteAllTextAsync(path: source, contents: (await File.ReadAllTextAsync(source).ConfigureAwait(continueOnCapturedContext: true)).Replace(oldValue: "8080", newValue: "8081", StringComparison.Ordinal)).ConfigureAwait(continueOnCapturedContext: true);
+            var conflict = await ReleaseTestPaths.Run(executable, "definition", "build", "--source", source, "--output", output, "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(conflict.ExitCode).IsNotEqualTo(0);
-            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(output)))
+            await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(output).ConfigureAwait(continueOnCapturedContext: true)))
                 .IsEqualTo(ReleaseTestPaths.Hash(compiled));
         }
         finally

@@ -6,7 +6,7 @@ using TUnit.Core;
 namespace Configurator.Architecture.Tests;
 
 [NotInParallel]
-public sealed class ReleaseContractTests
+internal sealed class ReleaseContractTests
 {
     private static readonly string[] OperatorSchemas =
     [
@@ -24,19 +24,19 @@ public sealed class ReleaseContractTests
     [Arguments("PublishConfiguratorBrowser", "ConfiguratorNativeImportComparisonProbe")]
     public async Task ProductionPackagingRejectsMeasurementCandidatesBeforeTouchingOutput(string target, string probe)
     {
-        string output = Path.Combine(Path.GetTempPath(), $"configurator-probe-release-{Guid.NewGuid():N}");
-        string existing = Path.Combine(output, "browser", "existing.txt");
+        string output = Path.Combine(path1: Path.GetTempPath(), path2: $"configurator-probe-release-{Guid.NewGuid():N}");
+        string existing = Path.Combine(path1: output, path2: "browser", path3: "existing.txt");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(existing)!);
-            await File.WriteAllTextAsync(existing, "existing package");
+            await File.WriteAllTextAsync(path: existing, contents: "existing package").ConfigureAwait(continueOnCapturedContext: true);
             var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
                 "-nologo", "-verbosity:quiet", $"-t:{target}", $"-p:{probe}=true",
-                "-p:ConfiguratorRid=linux-x64", $"-p:ConfiguratorOutputRoot={output}");
+                "-p:ConfiguratorRid=linux-x64", $"-p:ConfiguratorOutputRoot={output}").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsNotEqualTo(0);
             await Assert.That(result.Output).Contains("CONFIGURATOR_PROBE_RELEASE_FORBIDDEN");
-            await Assert.That(await File.ReadAllTextAsync(existing)).IsEqualTo("existing package");
-            await Assert.That(Directory.GetFiles(output, "*", SearchOption.AllDirectories)).IsEquivalentTo([existing]);
+            await Assert.That(await File.ReadAllTextAsync(existing).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo("existing package");
+            await Assert.That(Directory.GetFiles(path: output, searchPattern: "*", SearchOption.AllDirectories)).IsEquivalentTo([existing]);
         }
         finally { Directory.Delete(output, recursive: true); }
     }
@@ -47,14 +47,14 @@ public sealed class ReleaseContractTests
     [Arguments("desktop", "islamu-configurator-desktop", 1)]
     public async Task EvaluatedReleaseContractPreservesStandaloneAndSupportedHosts(string surface, string executable, int ridCount)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"configurator-release-test-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(path1: Path.GetTempPath(), path2: $"configurator-release-test-{Guid.NewGuid():N}.json");
         try
         {
             var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
                 "-nologo", "-verbosity:quiet", "-t:WriteConfiguratorReleaseContract",
-                $"-p:ConfiguratorSurface={surface}", $"-p:ConfiguratorContractOutput={path}");
+                $"-p:ConfiguratorSurface={surface}", $"-p:ConfiguratorContractOutput={path}").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
-            using JsonDocument contract = JsonDocument.Parse(File.ReadAllBytes(path));
+            using JsonDocument contract = JsonDocument.Parse(await File.ReadAllBytesAsync(path).ConfigureAwait(continueOnCapturedContext: true));
             JsonElement root = contract.RootElement;
             await Assert.That(root.GetProperty("executableName").GetString()).IsEqualTo(executable);
             await Assert.That(root.GetProperty("runtimeIdentifiers").GetArrayLength()).IsEqualTo(ridCount);
@@ -84,7 +84,7 @@ public sealed class ReleaseContractTests
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
             "-nologo", "-verbosity:quiet", "-t:ValidateConfiguratorRelease",
-            "-p:ConfiguratorSurface=cli", $"-p:ConfiguratorRid={rid}");
+            "-p:ConfiguratorSurface=cli", $"-p:ConfiguratorRid={rid}").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
     }
 
@@ -94,34 +94,34 @@ public sealed class ReleaseContractTests
     [Arguments("desktop")]
     public async Task SchemaRefreshRemovesRetiredSchemasAndPreservesUnrelatedPackageContent(string surface)
     {
-        string outputRoot = Path.Combine(Path.GetTempPath(), $"configurator-schema-refresh-{Guid.NewGuid():N}");
-        string package = Path.Combine(outputRoot, surface, "linux-x64");
-        string schemas = Path.Combine(package, "schemas");
-        string[] currentSchemas = OperatorSchemas.Select(name => Path.Combine(ReleaseTestPaths.Root, "schemas", name)).ToArray();
+        string outputRoot = Path.Combine(path1: Path.GetTempPath(), path2: $"configurator-schema-refresh-{Guid.NewGuid():N}");
+        string package = Path.Combine(path1: outputRoot, path2: surface, path3: "linux-x64");
+        string schemas = Path.Combine(path1: package, path2: "schemas");
+        string[] currentSchemas = OperatorSchemas.Select(name => Path.Combine(path1: ReleaseTestPaths.Root, path2: "schemas", path3: name)).ToArray();
         try
         {
             Directory.CreateDirectory(schemas);
-            Directory.CreateDirectory(Path.Combine(package, "contracts"));
-            File.WriteAllText(Path.Combine(schemas, "retired.schema.json"), "retired schema");
-            File.WriteAllText(Path.Combine(package, "keep.txt"), "unrelated package content");
-            File.WriteAllText(Path.Combine(package, "contracts", "keep.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(path1: package, path2: "contracts"));
+            await File.WriteAllTextAsync(path: Path.Combine(path1: schemas, path2: "retired.schema.json"), contents: "retired schema").ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: package, path2: "keep.txt"), contents: "unrelated package content").ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: package, path2: "contracts", path3: "keep.json"), contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
 
             var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
                 "-nologo", "-verbosity:quiet", "-t:RefreshConfiguratorSchemas",
-                $"-p:ConfiguratorSurface={surface}", "-p:ConfiguratorRid=linux-x64", $"-p:ConfiguratorOutputRoot={outputRoot}");
+                $"-p:ConfiguratorSurface={surface}", "-p:ConfiguratorRid=linux-x64", $"-p:ConfiguratorOutputRoot={outputRoot}").ConfigureAwait(continueOnCapturedContext: true);
 
             await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
             await Assert.That(currentSchemas).IsNotEmpty();
-            await Assert.That(Directory.GetFiles(schemas, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(schemas, path)))
+            await Assert.That(Directory.GetFiles(path: schemas, searchPattern: "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(relativeTo: schemas, path: path)))
                 .IsEquivalentTo(currentSchemas.Select(Path.GetFileName));
             foreach (string source in currentSchemas)
             {
-                await Assert.That(ReleaseTestPaths.Hash(File.ReadAllBytes(Path.Combine(schemas, Path.GetFileName(source)))))
-                    .IsEqualTo(ReleaseTestPaths.Hash(File.ReadAllBytes(source)));
+                await Assert.That(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(Path.Combine(path1: schemas, path2: Path.GetFileName(source))).ConfigureAwait(continueOnCapturedContext: true)))
+                    .IsEqualTo(ReleaseTestPaths.Hash(await File.ReadAllBytesAsync(source).ConfigureAwait(continueOnCapturedContext: true)));
             }
-            await Assert.That(File.Exists(Path.Combine(schemas, "retired.schema.json"))).IsFalse();
-            await Assert.That(File.ReadAllText(Path.Combine(package, "keep.txt"))).IsEqualTo("unrelated package content");
-            await Assert.That(File.ReadAllText(Path.Combine(package, "contracts", "keep.json"))).IsEqualTo("{}");
+            await Assert.That(File.Exists(Path.Combine(path1: schemas, path2: "retired.schema.json"))).IsFalse();
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(path1: package, path2: "keep.txt")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo("unrelated package content");
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(path1: package, path2: "contracts", path3: "keep.json")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo("{}");
         }
         finally { Directory.Delete(outputRoot, recursive: true); }
     }
@@ -138,7 +138,7 @@ public sealed class ReleaseContractTests
     public async Task UnsupportedReleaseContractFailsClosed(string property)
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
-            "-nologo", "-verbosity:quiet", "-t:ValidateConfiguratorRelease", property);
+            "-nologo", "-verbosity:quiet", "-t:ValidateConfiguratorRelease", property).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
     }
 
@@ -150,7 +150,7 @@ public sealed class ReleaseContractTests
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
             "-nologo", "-verbosity:quiet", "-t:ValidateConfiguratorRelease",
-            "-p:ConfiguratorSurface=terminal", $"-p:ConfiguratorRid={rid}");
+            "-p:ConfiguratorSurface=terminal", $"-p:ConfiguratorRid={rid}").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
     }
 
@@ -159,7 +159,7 @@ public sealed class ReleaseContractTests
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild", "eng/configurator/Configurator.Release.proj",
             "-nologo", "-verbosity:quiet", "-t:ValidateConfiguratorRelease",
-            "-p:ConfiguratorSurface=desktop", "-p:ConfiguratorRid=win-x64");
+            "-p:ConfiguratorSurface=desktop", "-p:ConfiguratorRid=win-x64").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
     }
 }

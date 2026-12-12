@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Configurator.Artifacts;
@@ -11,13 +12,11 @@ using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Presentation;
-using TUnit.Assertions;
-using TUnit.Assertions.Extensions;
-using TUnit.Core;
+using RuntimeArchitecture = System.Runtime.InteropServices.Architecture;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class StandaloneArchitectureTests
+internal sealed class StandaloneArchitectureTests
 {
     [Test]
     [Arguments("Core")]
@@ -27,12 +26,13 @@ public sealed class StandaloneArchitectureTests
     [Arguments("Terminal")]
     [Arguments("Desktop")]
     [Arguments("Browser")]
+    [Arguments("Browser.Workspace")]
     [Arguments("Browser.Host")]
     public async Task EvaluatedSourceAndProjectInputsRemainInsideConfigurator(string owner)
     {
         var result = await ReleaseTestPaths.Run("dotnet", "msbuild",
-            $"src/Configurator.{owner}/Configurator.{owner}.csproj", "-nologo",
-            "-verbosity:quiet", "-getItem:Compile,ProjectReference,EmbeddedResource,PackageReference");
+            $"{ReleaseTestPaths.ProductDirectory(owner)}/Configurator.{owner}.csproj", "-nologo",
+            "-verbosity:quiet", "-getItem:Compile,ProjectReference,EmbeddedResource,PackageReference").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
         using JsonDocument evaluation = JsonDocument.Parse(result.Output);
         string rootPrefix = Path.TrimEndingDirectorySeparator(ReleaseTestPaths.Root) + Path.DirectorySeparatorChar;
@@ -63,7 +63,7 @@ public sealed class StandaloneArchitectureTests
                 .Where(path => ValidationImplementationFiles.Contains(Path.GetFileName(path), StringComparer.Ordinal))
                 .ToArray();
             await Assert.That(validationInputs).IsEquivalentTo(
-                ValidationImplementationFiles.Select(file => Path.Combine(capabilityPath, file)).ToArray()
+                ValidationImplementationFiles.Select(file => Path.Combine(path1: capabilityPath, path2: file)).ToArray()
             ).Because("Validation implementation inputs must exist exactly once in their owning capability folder.");
         }
     }
@@ -85,23 +85,11 @@ public sealed class StandaloneArchitectureTests
     [Arguments("Terminal")]
     [Arguments("Desktop")]
     [Arguments("Browser")]
+    [Arguments("Browser.Workspace")]
     [Arguments("Browser.Host")]
     public async Task CompiledProductClosureHasNoEventOrTestDependency(string owner)
     {
-        string path = Path.Combine(ReleaseTestPaths.Root, $"src/Configurator.{owner}/bin/Release/net10.0/Configurator.{owner}.dll");
-        if (owner == "Browser.Worker")
-        {
-            var browser = await ReleaseTestPaths.Run("dotnet", "msbuild",
-                "src/Configurator.Browser/Configurator.Browser.csproj", "-nologo", "-verbosity:quiet",
-                "-p:Configuration=Release", "-getProperty:ConfiguratorProfileWorkerArtifactsPath");
-            await Assert.That(browser.ExitCode).IsEqualTo(0).Because(browser.Output);
-            var worker = await ReleaseTestPaths.Run("dotnet", "msbuild",
-                "src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj", "-nologo", "-verbosity:quiet",
-                "-p:Configuration=Release", "-p:UseArtifactsOutput=true",
-                "-p:ArtifactsPath=" + browser.Output.Trim(), "-getProperty:TargetPath");
-            await Assert.That(worker.ExitCode).IsEqualTo(0).Because(worker.Output);
-            path = worker.Output.Trim();
-        }
+        string path = await ReleaseTestPaths.ProductAssemblyAsync(owner).ConfigureAwait(continueOnCapturedContext: true);
         using var stream = File.OpenRead(path);
         using var pe = new PEReader(stream);
         MetadataReader metadata = pe.GetMetadataReader();
@@ -122,12 +110,12 @@ public sealed class StandaloneArchitectureTests
         if (owner == "Core")
             await Assert.That(references.Where(name => !name.StartsWith("System.", StringComparison.Ordinal)
                 && name is not ("System" or "netstandard" or "YamlDotNet" or "BouncyCastle.Cryptography"))).IsEmpty();
-        if (owner is "Browser" or "Browser.Worker")
+        if (owner is "Browser" or "Browser.Workspace" or "Browser.Worker")
         {
             await Assert.That(references.Any(name => name.StartsWith("Avalonia", StringComparison.Ordinal)
                 || name is "Terminal.Gui" or "Spectre.Console")).IsFalse();
         }
-        if (owner is "Browser" or "Browser.Worker" or "Browser.Host")
+        if (owner is "Browser" or "Browser.Workspace" or "Browser.Worker" or "Browser.Host")
         {
             await Assert.That(references.Where(name =>
                 name.Contains("SecretKit", StringComparison.OrdinalIgnoreCase)
@@ -141,8 +129,8 @@ public sealed class StandaloneArchitectureTests
     [Test]
     public async Task DockerfileDockerignoreAdmitsEveryBrowserBuildGraphSourceFile()
     {
-        string dockerignorePath = Path.Combine(ReleaseTestPaths.Root, "src/Configurator.Browser/Dockerfile.dockerignore");
-        (bool IsNegation, Regex Pattern)[] rules = ParseDockerignoreRules(await File.ReadAllLinesAsync(dockerignorePath));
+        string dockerignorePath = Path.Combine(path1: ReleaseTestPaths.Root, path2: "src/Configurator.Browser/Dockerfile.dockerignore");
+        (bool IsNegation, Regex Pattern)[] rules = ParseDockerignoreRules(await File.ReadAllLinesAsync(dockerignorePath).ConfigureAwait(continueOnCapturedContext: true));
 
         string[] projectRoots =
         [
@@ -155,6 +143,7 @@ public sealed class StandaloneArchitectureTests
         HashSet<string> requiredExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".cs",
+            ".csproj",
             ".razor",
             ".resx"
         };
@@ -162,15 +151,16 @@ public sealed class StandaloneArchitectureTests
         List<string> excludedFiles = [];
         foreach (string projectRoot in projectRoots)
         {
-            string fullRoot = Path.Combine(ReleaseTestPaths.Root, projectRoot);
-            foreach (string fullFile in Directory.EnumerateFiles(fullRoot, "*", SearchOption.AllDirectories))
+            string fullRoot = Path.Combine(path1: ReleaseTestPaths.Root, path2: projectRoot);
+            foreach (string fullFile in Directory.EnumerateFiles(path: fullRoot, searchPattern: "*", SearchOption.AllDirectories))
             {
-                string relative = Path.GetRelativePath(ReleaseTestPaths.Root, fullFile).Replace('\\', '/');
+                string relative = Path.GetRelativePath(relativeTo: ReleaseTestPaths.Root, path: fullFile).Replace(oldChar: '\\', newChar: '/');
                 string[] segments = relative.Split('/');
                 if (segments.Any(segment => segment is "bin" or "obj"))
                     continue;
 
                 bool isSource = requiredExtensions.Contains(Path.GetExtension(relative))
+                    || relative.EndsWith("/packages.lock.json", StringComparison.OrdinalIgnoreCase)
                     || relative.EndsWith(".razor.css", StringComparison.OrdinalIgnoreCase);
                 if (!isSource)
                     continue;
@@ -191,6 +181,8 @@ public sealed class StandaloneArchitectureTests
             "tests/Configurator.Core.Tests/Configurator.Core.Tests.csproj",
             "src/Configurator.Browser/bin/Release/net10.0/Configurator.Browser.dll",
             "src/Configurator.Browser/obj/Release/net10.0/temp.cs",
+            "src/Configurator.Browser/Workspace/obj/Release/net10.0/temp.cs",
+            "src/Configurator.Browser/Workspace/bin/Release/net10.0/Configurator.Browser.Workspace.dll",
             "artifacts/configurator/browser/wwwroot/index.html",
             ".env",
             "src/Configurator.Browser/.env.local",
@@ -314,15 +306,21 @@ public sealed class StandaloneArchitectureTests
     [Arguments("Terminal", typeof(CliCommandSchemaMetadata), "Configurator.Cli")]
     [Arguments("Desktop", typeof(CliCommandSchemaMetadata), "Configurator.Cli")]
     [Arguments("Browser", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
+    [Arguments("Browser.Workspace", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
     [Arguments("Browser.Host", typeof(ProtectedArtifactWriter), "Configurator.Artifacts")]
     public async Task CompiledDependencyGuardRejectsForbiddenLocalEdges(
         string owner, Type forbiddenDependency, string forbiddenAssembly)
     {
+        Type? browserRegistry = owner == "Browser"
+            ? System.Reflection.Assembly.LoadFile(await ReleaseTestPaths.ProductAssemblyAsync("Browser.Workspace").ConfigureAwait(continueOnCapturedContext: true))
+                .GetType("Configurator.Browser.Services.BrowserDefinitionRegistry", throwOnError: true)
+            : null;
         Type[] allowedTypes = AllowedFirstPartyDependencies(owner).Select(name => name switch
         {
             "Configurator.Core" => typeof(Definition),
             "Configurator.Artifacts" => typeof(ProtectedArtifactWriter),
             "Configurator.Presentation" => typeof(PresentationWorkspace),
+            "Configurator.Browser.Workspace" => browserRegistry!,
             _ => throw new InvalidOperationException($"No compiled canary type for {name}.")
         }).ToArray();
         using var allowedImage = CompileDependencyCanary(owner, allowedTypes);
@@ -362,7 +360,8 @@ public sealed class StandaloneArchitectureTests
         "Cli" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
         "Terminal" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
         "Desktop" => ["Configurator.Core", "Configurator.Artifacts", "Configurator.Presentation"],
-        "Browser" => ["Configurator.Core", "Configurator.Presentation"],
+        "Browser" => ["Configurator.Browser.Workspace"],
+        "Browser.Workspace" => ["Configurator.Core", "Configurator.Presentation"],
         _ => throw new ArgumentOutOfRangeException(nameof(owner), owner, "Unknown product owner.")
     };
 
@@ -373,8 +372,8 @@ public sealed class StandaloneArchitectureTests
         || package.StartsWith("Spectre.Console", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsCodeStyleCompilerInput(JsonElement item) =>
-        string.Equals(Path.GetFileName(item.GetProperty("FullPath").GetString()),
-            "Configurator.CodeStyle.Analyzers.csproj", StringComparison.Ordinal)
+        string.Equals(a: Path.GetFileName(item.GetProperty("FullPath").GetString()),
+            b: "Configurator.CodeStyle.Analyzers.csproj", StringComparison.Ordinal)
         && item.TryGetProperty("OutputItemType", out JsonElement itemType) && itemType.GetString() == "Analyzer"
         && item.TryGetProperty("ReferenceOutputAssembly", out JsonElement runtimeReference)
         && runtimeReference.GetString() == "false";
@@ -434,26 +433,28 @@ public sealed class StandaloneArchitectureTests
         await Assert.That(() => ProtectedArtifactWriter.WritePublic(publicStream, ArtifactKind.Configuration, result.Artifact.Bytes))
             .Throws<IOException>();
         await Assert.That(publicStream.Length).IsEqualTo(0);
-        await Assert.That(new ProtectedArtifactWriter().IsAvailable).IsEqualTo(OperatingSystem.IsLinux());
+        bool supported = OperatingSystem.IsLinux()
+            && RuntimeInformation.ProcessArchitecture is RuntimeArchitecture.X64 or RuntimeArchitecture.Arm64;
+        await Assert.That(new ProtectedArtifactWriter().IsAvailable).IsEqualTo(supported);
     }
 
     [Test]
     public async Task GeneratedContractMatchesCompiledSchemas()
     {
-        using JsonDocument baseline = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, "eng/configurator/generated/frozen-contract-baseline.json")));
+        using JsonDocument baseline = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: "eng/configurator/generated/frozen-contract-baseline.json")).ConfigureAwait(continueOnCapturedContext: true));
         await Assert.That(baseline.RootElement.GetProperty("definitionSchemaSha256").GetString())
             .IsEqualTo(ReleaseTestPaths.Hash(System.Text.Encoding.UTF8.GetBytes(DefinitionSchema.Generate())));
         await Assert.That(baseline.RootElement.GetProperty("authoringSchemaSha256").GetString())
             .IsEqualTo(ReleaseTestPaths.Hash(System.Text.Encoding.UTF8.GetBytes(DefinitionAuthoringSchema.Generate())));
         await Assert.That(baseline.RootElement.GetProperty("commandSchemaSha256").GetString())
             .IsEqualTo(ReleaseTestPaths.Hash(CliCommandSchemaMetadata.GenerateSchema()));
-        await Assert.That(File.ReadAllText(Path.Combine(ReleaseTestPaths.Root, "schemas/setup-definition.schema.json")))
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: "schemas/setup-definition.schema.json")).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(DefinitionSchema.Generate());
-        await Assert.That(File.ReadAllText(Path.Combine(ReleaseTestPaths.Root, "schemas/configurator-authoring.schema.json")))
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: "schemas/configurator-authoring.schema.json")).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(DefinitionAuthoringSchema.Generate());
-        await Assert.That(File.ReadAllText(Path.Combine(ReleaseTestPaths.Root, "schemas/configurator-answers.schema.json")))
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: "schemas/configurator-answers.schema.json")).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(DefinitionSchema.GenerateAnswers());
-        await Assert.That(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, CliCommandSchemaMetadata.RelativePath)))
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: CliCommandSchemaMetadata.RelativePath)).ConfigureAwait(continueOnCapturedContext: true))
             .IsEquivalentTo(CliCommandSchemaMetadata.GenerateSchema());
         await Assert.That(baseline.RootElement.GetProperty("signedPublicationEnabled").GetBoolean()).IsFalse();
     }

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Configurator.Architecture.Tests;
 
 [NotInParallel]
-public sealed class SupportQualificationTests
+internal sealed class SupportQualificationTests
 {
     private const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string Fixture = """
@@ -23,7 +23,7 @@ public sealed class SupportQualificationTests
     [Test]
     public async Task ProjectionReturnsValidatedIdentityAndAdmissionWithoutQualifyingMissingRows()
     {
-        var result = await Validate(Fixture, projection: true);
+        var result = await Validate(Fixture, projection: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0);
         var data = JsonNode.Parse(result.Output)!;
         await Assert.That(data["productSourceInputsDigest"]!.GetValue<string>()).IsEqualTo(Digest);
@@ -37,7 +37,7 @@ public sealed class SupportQualificationTests
     [Test]
     public async Task InvalidReceiptsRejectWithoutEchoingInput()
     {
-        var cases = new List<string> { "{}", Fixture.Replace("\"format\":", "\"format\":\"duplicate\",\"format\":", StringComparison.Ordinal) };
+        var cases = new List<string> { "{}", Fixture.Replace(oldValue: "\"format\":", newValue: "\"format\":\"duplicate\",\"format\":", StringComparison.Ordinal) };
         foreach (string field in new[] { "payloadDigest", "toolVersion", "records" })
         {
             var node = JsonNode.Parse(Fixture)!.AsObject();
@@ -64,7 +64,7 @@ public sealed class SupportQualificationTests
         var duplicate = JsonNode.Parse(Fixture)!;
         duplicate["records"]!.AsArray().Add(duplicate["records"]![0]!.DeepClone());
         cases.Add(duplicate.ToJsonString());
-        cases.Add(Fixture.Replace(Digest, new string('b', 64), StringComparison.Ordinal));
+        cases.Add(Fixture.Replace(oldValue: Digest, newValue: new string('b', 64), StringComparison.Ordinal));
         foreach (string field in new[] { "productSourceInputsDigest", "buildRecipeDigest", "payloadDigest" })
         {
             var stale = JsonNode.Parse(Fixture)!;
@@ -76,7 +76,7 @@ public sealed class SupportQualificationTests
         {
             foreach (bool projection in new[] { false, true })
             {
-                var result = await Validate(cases[index], projection);
+                var result = await Validate(cases[index], projection).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(result.ExitCode).IsEqualTo(1).Because($"Negative fixture {index}, projection {projection}");
                 await Assert.That(result.Output.Trim()).IsEqualTo("SUPPORT_QUALIFICATION_REJECTED");
             }
@@ -115,7 +115,7 @@ public sealed class SupportQualificationTests
                 record["passedCount"] = 0;
                 record["artifactCreated"] = false;
             }
-            var result = await Validate(node.ToJsonString());
+            var result = await Validate(node.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(0);
             await Assert.That(result.Output).Contains($"\"{status}\":1");
         }
@@ -127,24 +127,24 @@ public sealed class SupportQualificationTests
         foreach (string mode in new[] { "--self-test", "--schema-check" })
         {
             var result = await ReleaseTestPaths.Run("dotnet", "run", "--file",
-                "eng/configurator/ValidateSupportQualification.cs", "--", mode);
+                "eng/configurator/ValidateSupportQualification.cs", "--", mode).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(0);
         }
     }
 
     private static async Task<(int ExitCode, string Output)> Validate(string input, bool projection = false)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"support-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(path1: Path.GetTempPath(), path2: $"support-{Guid.NewGuid():N}.json");
         try
         {
-            await File.WriteAllTextAsync(path, input);
+            await File.WriteAllTextAsync(path: path, contents: input).ConfigureAwait(continueOnCapturedContext: true);
             string[] arguments = projection
                 ? ["--projection", "--source", Digest, "--build", Digest, "--payload", Digest, "--receipt", path]
                 : ["--receipt", path, "--source", Digest, "--build", Digest, "--payload", Digest];
             return await ReleaseTestPaths.Run("dotnet", projection
                 ? ["run", "--file", "eng/configurator/ValidateSupportQualification.cs", "--", .. arguments]
-                : [Path.Combine(ReleaseTestPaths.Root, "artifacts/release-verifier/support/Configurator.SupportQualification.dll"),
-                    .. arguments]);
+                : [Path.Combine(path1: ReleaseTestPaths.Root, path2: "artifacts/release-verifier/support/Configurator.SupportQualification.dll"),
+                    .. arguments]).ConfigureAwait(continueOnCapturedContext: true);
         }
         finally { File.Delete(path); }
     }
