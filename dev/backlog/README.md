@@ -2,8 +2,8 @@
 
 > **Audience:** Maintainers | Contributors | AI agents
 > **Status:** Current triage index across backlog documents (`dev/active/` is reserved for currently promoted plans)
-> **Last Verified:** 2026-12-01 (archive routing only)
-> **Review basis:** Four archived triads reconciled against their task ledgers; no new runtime verification. Baseline Group 1–5 inventory verified 2026-11-24.
+> **Last Verified:** 2026-12-12 (archive routing only)
+> **Review basis:** Archived task ledgers and recorded verification results. Baseline Group 1–5 inventory verified 2026-11-24.
 > **Baseline Commit:** `6996800` (`main`, after Group 1 `browser-launch-readiness` Phases 1–6 archived to `dev/zarchive/`)
 > **Archived Workstreams:** See [remaining gates from archived workstreams](#remaining-gates-from-archived-workstreams). Archival does not close verification, history or release gates.
 
@@ -40,7 +40,7 @@ Tackle open local Linux work in this dependency-driven order (**Group 1 -> Group
 ### Group 3 — Cross-Client UI/UX & Terminal Pre-Freeze Polish
 - **Combines across:** [`browser-navigation-separation-context.md`](../zarchive/browser-navigation-separation/browser-navigation-separation-context.md) (line 72), [`browser-ui-ux-redesign-followups.md`](browser-ui-ux-redesign-followups.md) (Slice A `S18`/`S27`, `S04`), [`configuration-experience-plan-coverage-gaps-2026-11-15.md`](../report/configuration-experience-plan-coverage-gaps-2026-11-15.md) (`G02`, `G03`, `G05`, `G11`), and [`terminal-hardening-follow-ups.md`](terminal-hardening-follow-ups.md) (Rows 1–3, 5–7).
 - **Concrete scope:**
-  - **Browser UX:** Implement `<= 47.5rem` mobile full-screen section-index drill-down ([`DESIGN.md`](../../src/Configurator.Browser/DESIGN.md), line 64); reduce [`ConfigurationNavigation.razor`](../../src/Configurator.Browser/Components/Configuration/ConfigurationNavigation.razor) (lines 42–74) multi-badge clutter and surface `HasNewlyRelevantSettings` ([`SectionStatusProjection.cs`](../../src/Configurator.Presentation/Form/SectionStatusProjection.cs), line 31); surface `AvailableOptionalCount` and `HiddenOptionalTitles` in `ConfigurationConfigurePanel.razor` & `ConfigurationField.razor`; add custom-theme contrast failure rejection (`S18`), persisted `textScale`/`motion`/`layout`/`detail` + **Reset presentation** (`S27`), non-shifting short inline help (`S04`), and remove stale combobox text in `DESIGN.md` line 136.
+  - **Browser UX:** Implement `<= 47.5rem` mobile full-screen section-index drill-down ([`DESIGN.md`](../../src/Configurator.Browser/DESIGN.md), line 64); reduce [`ConfigurationNavigation.razor`](../../src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationNavigation.razor) multi-badge clutter and surface `HasNewlyRelevantSettings` ([`SectionStatusProjection.cs`](../../src/Configurator.Presentation/Form/SectionStatusProjection.cs), line 31); surface `AvailableOptionalCount` and `HiddenOptionalTitles` in `ConfigurationConfigurePanel.razor` & `ConfigurationField.razor`; add custom-theme contrast failure rejection (`S18`), persisted `textScale`/`motion`/`layout`/`detail` + **Reset presentation** (`S27`), non-shifting short inline help (`S04`), and remove stale combobox text in `DESIGN.md` line 136.
   - **Terminal UX & Hardening:** Replace [`TerminalWindow.cs`](../../src/Configurator.Terminal/Views/TerminalWindow.cs) (lines 741–788) Configure stage's one-field-at-a-time 24-button wrap with a scrollable section field list (`G11`); surface `HasNewlyRelevantSettings` & `HiddenOptionalTitles`; enforce 64 MiB aggregate local registry byte cap in `TerminalDefinitionSelection.cs`; add `--output-directory` & `--culture en|ar` (`TerminalProgram.cs`, `TerminalApplication.cs`); support `StringInfo` grapheme-cluster deletion in `TerminalSecretBuffer.cs`; add missing `_` mnemonics & strict non-fallback AR parity tests; create an automated `eng/configurator/` real-PTY harness; benchmark/cache `TerminalFieldEditor.Slots`.
 
 ### Group 4 — Next Product Horizon: Shared Core Extractions, `SecretKit` Pilot, Declarative `.NET` Probes & Connected Self-Hosted Apply
@@ -67,10 +67,38 @@ These are follow-up notes, not promoted execution plans. Each links to its archi
 
 | Follow-up | Open scope |
 |---|---|
+| [Architecture remediation](#architecture-remediation-follow-up) | Browser Worker build provenance and native evidence for protected-write refusal |
 | [Desktop SukiUI adoption](desktop-sukiui-adoption-followups.md) | `TASK-1.3` distribution clearance, RID/package and accessibility qualification, separate baseline failures and conditional history |
 | [Ecosystem dogfooding, CLI and Browser performance](ecosystem-dogfooding-cli-and-perf-followups.md) | Phase 7 recorded-history preflight, conditional Configurator/Event history, Browser Track B and external adoption evidence |
 | [Browser UI/UX polish](browser-ui-ux-polish-followups.md) | `POST-1` published Browser, `POST-2` human assistive technology, scoped exit caveats and seven conditional history packets |
 | [Desktop operator workbench](desktop-operator-workbench-followups.md) | Operator-host recovery, full visual/AT evidence, usability and performance, merge, distribution and conditional history |
+
+### Architecture remediation follow-up
+
+Archived on December 12, 2026 under
+`dev/zarchive/configurator-architecture-quality-remediation/`. The local
+`plan.md`, `context.md` and `tasks.md` record 5,201 passing results and
+39 of 41 acceptance items checked. The two unchecked items preserve the
+limits of the available evidence.
+
+The earlier `candidate_input_invalid` release fixture failure recorded in
+`OPERATIONS.md` is resolved locally. All 516 release engineering cases have
+passing evidence across retained runs and targeted reruns.
+
+- **Browser Worker provenance remains open.** The full capture rejected
+  17 task starts. Bind the SDK task hosts, JSON factories, compression and
+  WebAssembly commands to verified inputs, outputs and completion receipts.
+  Require a sealed and independently verified Worker graph before claiming
+  complete provenance. See the [packaging contract](../../docs/internal/PACKAGING.md)
+  and the local checklist in `dev/backlog/browser-worker-build-provenance.md`.
+- **Native refusal evidence remains open.** Run the [existing CI matrix](../../.github/workflows/build-test.yml)
+  on Windows and macOS. Retain the results for
+  `HostAvailabilityDoesNotInferWindowsOrMacProtection`, including refusal
+  at preparation and commit with no files created. This is separate from
+  [enabling protected saves on additional hosts](configurator-native-host-evidence.md).
+- **Historical baseline limitation.** Four original source files remain
+  unavailable. The current measurements stand separately. Reopen historical
+  reconstruction only if the missing files can be recovered by digest.
 
 ## Earlier Backlog & Report Inventory (Baseline 2026-11-24)
 
@@ -118,7 +146,6 @@ These are follow-up notes, not promoted execution plans. Each links to its archi
 
 1. **Non-Linux Protected Save & Multi-RID Hardware Gate:** No Windows 10/11 NTFS, macOS Intel/ARM64 APFS, or Linux ARM64 physical hosts with second unprivileged principals or OS code-signing/notarization custody exist in this environment (`STATUS.md:29-32,117-140`). Local Linux builds/unit checks must never claim cross-OS protected saving or signed publication.
 2. **Human Accessibility, Zoom & Arabic Typography Gate:** Physical screen-reader/braille evaluation (`en`/`ar`), manual `200%`/`400%` reflow checks, Terminal Arabic SSH/tmux shaping, Safari/Firefox/mobile browsers, and scholarly I-VSD target trials cannot be replaced by headless unit suites or Linux Chromium tests.
-3. **Quarantined Release-Engineering Baseline (`OPERATIONS.md:2711`):** `TrustedVerifierPackagingTests` and `ReleaseCandidateVerificationTests` currently fail `GovernedReleaseFixture.CloseRelease` with `candidate_input_invalid`. Do not absorb unrelated test rot into unrelated feature slices; investigate inside **Group 5** or its own dedicated fix.
 
 ---
 

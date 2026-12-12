@@ -133,8 +133,8 @@ trust transfer. See [Packaging](PACKAGING.md), [Testing](TESTING.md), and the
 
 The [current I-VSD assessment](../../islamic-value-sensitive-design/workstreams/i-vsd-configurator-architecture-quality-remediation.md#findings)
 owns finding lifecycle and mitigation IDs; the
-[remediation task ledger](../../dev/active/configurator-architecture-quality-remediation/tasks.md)
-owns execution numbering and task status. All eight pairs are open in the
+[architecture remediation follow-up](../../dev/backlog/README.md#architecture-remediation-follow-up)
+records the archived execution ledger and outstanding evidence. All eight pairs are open in the
 assessment. The checks below describe the evidence needed; listing them does
 not mark them passed or waive any gate.
 
