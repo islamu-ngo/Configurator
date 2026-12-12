@@ -19,12 +19,10 @@ internal static class DefinitionSchemaLowering
         if (schema["properties"] is JsonObject properties)
         {
             PreserveAuthoredOrder(schema: schema, properties: properties, schemaPath, sourceMap);
-            foreach ((string name, JsonNode? child) in properties)
-                if (child is JsonObject property) Lower(property, schemaPath + "/properties/" + Escape(name), sourceMap);
+            LowerMembers(properties, schemaPath + "/properties/", sourceMap);
         }
         if (schema["$defs"] is JsonObject definitions)
-            foreach ((string name, JsonNode? child) in definitions)
-                if (child is JsonObject definition) Lower(definition, schemaPath + "/$defs/" + Escape(name), sourceMap);
+            LowerMembers(definitions, schemaPath + "/$defs/", sourceMap);
         foreach (string member in new[] { "items", "additionalProperties" })
             if (schema[member] is JsonObject nested) Lower(nested, schemaPath + "/" + member, sourceMap);
         if (schema["oneOf"] is JsonArray variants)
@@ -33,11 +31,22 @@ internal static class DefinitionSchemaLowering
                     Lower(variant, schemaPath + "/oneOf/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), sourceMap);
     }
 
+    private static void LowerMembers(JsonObject members, string prefix, DefinitionSourceMap sourceMap)
+    {
+        foreach ((string name, JsonNode? child) in members)
+            if (child is JsonObject schema) Lower(schema, prefix + Escape(name), sourceMap);
+    }
+
     private static void SynthesizeEnum(JsonObject schema)
     {
         if (schema.ContainsKey("enum") || schema[Extension] is not JsonObject metadata
             || metadata["choices"] is not JsonArray choices) return;
         if (!IsScalar(schema["type"]) || choices.Count is < 1 or > 256) throw new DefinitionException(DefinitionDiagnosticCodes.ChoicesInvalid);
+        schema["enum"] = ReadChoiceValues(choices);
+    }
+
+    private static JsonArray ReadChoiceValues(JsonArray choices)
+    {
         var values = new JsonArray();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonNode? choice in choices)
@@ -47,7 +56,7 @@ internal static class DefinitionSchemaLowering
                 throw new DefinitionException(DefinitionDiagnosticCodes.ChoicesInvalid);
             values.Add(value?.DeepClone());
         }
-        schema["enum"] = values;
+        return values;
     }
 
     /// <summary>
@@ -69,17 +78,29 @@ internal static class DefinitionSchemaLowering
     {
         if (schema[Extension]?["secret"] is not JsonObject secret || secret["generation"] is not JsonObject generation
             || secret["kind"] is not JsonValue kindValue || !kindValue.TryGetValue(out string? kind)) return;
-        if (kind == "password" && generation["length"] is JsonValue length && length.TryGetValue(out int characters))
-        {
-            if (!schema.ContainsKey("minLength")) schema["minLength"] = characters;
-            return;
-        }
-        if (kind is not ("opaque-token" or "symmetric-key") || generation["bytes"] is not JsonValue bytesValue
+        if (kind == "password") InferPasswordSize(schema: schema, generation: generation);
+        if (kind is "opaque-token" or "symmetric-key") InferKeySize(schema: schema, secret: secret, generation: generation);
+    }
+
+    private static void InferPasswordSize(JsonObject schema, JsonObject generation)
+    {
+        if (generation["length"] is JsonValue length && length.TryGetValue(out int characters)
+            && !schema.ContainsKey("minLength")) schema["minLength"] = characters;
+    }
+
+    private static void InferKeySize(JsonObject schema, JsonObject secret, JsonObject generation)
+    {
+        if (generation["bytes"] is not JsonValue bytesValue
             || !bytesValue.TryGetValue(out int bytes) || secret["encoding"] is not JsonValue encodingValue
             || !encodingValue.TryGetValue(out string? encoding)) return;
         if (secret["constraints"] is not JsonObject constraints) secret["constraints"] = constraints = new JsonObject();
         if (!constraints.ContainsKey("minBytes")) constraints["minBytes"] = bytes;
         if (!constraints.ContainsKey("maxBytes")) constraints["maxBytes"] = bytes;
+        InferEncodedLength(schema, encoding, bytes);
+    }
+
+    private static void InferEncodedLength(JsonObject schema, string encoding, int bytes)
+    {
         int encoded = encoding switch
         {
             "hex" => bytes * 2,
@@ -104,9 +125,7 @@ internal static class DefinitionSchemaLowering
     private static void PreserveAuthoredOrder(JsonObject schema, JsonObject properties, string schemaPath,
         DefinitionSourceMap sourceMap)
     {
-        if (properties.Count < 2 || schema[Extension] is JsonObject declared && declared.ContainsKey("propertyOrder")
-            || properties.Any(property => property.Value?[Extension]?["order"] is not null))
-            return;
+        if (properties.Count < 2 || HasExplicitOrder(schema: schema, properties: properties)) return;
         var positioned = new List<(string Name, DefinitionSourceSpan Span)>(properties.Count);
         foreach ((string name, _) in properties)
         {
@@ -119,6 +138,10 @@ internal static class DefinitionSchemaLowering
         if (schema[Extension] is not JsonObject metadata) schema[Extension] = metadata = new JsonObject();
         metadata["propertyOrder"] = new JsonArray(authored.Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
     }
+
+    private static bool HasExplicitOrder(JsonObject schema, JsonObject properties) =>
+        schema[Extension] is JsonObject declared && declared.ContainsKey("propertyOrder")
+        || properties.Any(property => property.Value?[Extension]?["order"] is not null);
 
     private static string Escape(string name) =>
         name.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal);

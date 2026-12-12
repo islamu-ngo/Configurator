@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionQualityGuidanceTests
+internal sealed class DefinitionQualityGuidanceTests
 {
     [Test]
     [Arguments(false)]
@@ -52,8 +52,8 @@ public sealed class DefinitionQualityGuidanceTests
 
         await Assert.That(weak).IsEquivalentTo(new[]
         {
-            new DefinitionQualityAdvisory("weak-secret-boolean", "/configuration/properties/secretFlag"),
-            new DefinitionQualityAdvisory("weak-secret-length", "/configuration/properties/shortSecret")
+            new DefinitionQualityAdvisory(Code: "weak-secret-boolean", SchemaPath: "/configuration/properties/secretFlag"),
+            new DefinitionQualityAdvisory(Code: "weak-secret-length", SchemaPath: "/configuration/properties/shortSecret")
         });
         await Assert.That(validation.IsReady).IsTrue();
         await Assert.That(validation.Diagnostics.Any(item => item.Code is "weak-secret-boolean" or "weak-secret-length"))
@@ -77,10 +77,10 @@ public sealed class DefinitionQualityGuidanceTests
 
         await Assert.That(guidance).IsEquivalentTo(new[]
         {
-            new DefinitionQualityAdvisory("choice-missing-guidance", "/configuration/properties/required/enum/0"),
-            new DefinitionQualityAdvisory("choice-missing-guidance", "/configuration/properties/required/enum/1"),
-            new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/required"),
-            new DefinitionQualityAdvisory("choice-missing-guidance", "/configuration/properties/choice/x-configurator/choices/0")
+            new DefinitionQualityAdvisory(Code: "choice-missing-guidance", SchemaPath: "/configuration/properties/required/enum/0"),
+            new DefinitionQualityAdvisory(Code: "choice-missing-guidance", SchemaPath: "/configuration/properties/required/enum/1"),
+            new DefinitionQualityAdvisory(Code: "required-setting-missing-guidance", SchemaPath: "/configuration/properties/required"),
+            new DefinitionQualityAdvisory(Code: "choice-missing-guidance", SchemaPath: "/configuration/properties/choice/x-configurator/choices/0")
         });
         await Assert.That(admitted.Preparation.Configuration.Properties.ContainsKey("required")).IsTrue();
     }
@@ -144,9 +144,9 @@ public sealed class DefinitionQualityGuidanceTests
         DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted.Preparation).ToArray();
 
         await Assert.That(findings).Contains(
-            new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/conditionalHost"));
+            new DefinitionQualityAdvisory(Code: "required-setting-missing-guidance", SchemaPath: "/configuration/properties/conditionalHost"));
         await Assert.That(findings).Contains(
-            new DefinitionQualityAdvisory("required-secret-missing-guidance", "/configuration/properties/conditionalSecret"));
+            new DefinitionQualityAdvisory(Code: "required-secret-missing-guidance", SchemaPath: "/configuration/properties/conditionalSecret"));
         await Assert.That(findings.Any(item => item.SchemaPath == "/configuration/properties/guidedConditional")).IsFalse();
     }
 
@@ -176,11 +176,11 @@ public sealed class DefinitionQualityGuidanceTests
         DefinitionQualityAdvisory[] findings = DefinitionQualityLinter.Lint(admitted.Preparation).ToArray();
 
         await Assert.That(findings).Contains(
-            new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/thenTarget"));
+            new DefinitionQualityAdvisory(Code: "required-setting-missing-guidance", SchemaPath: "/configuration/properties/thenTarget"));
         await Assert.That(findings).Contains(
-            new DefinitionQualityAdvisory("required-secret-missing-guidance", "/configuration/properties/elseTarget"));
+            new DefinitionQualityAdvisory(Code: "required-secret-missing-guidance", SchemaPath: "/configuration/properties/elseTarget"));
         await Assert.That(findings).Contains(
-            new DefinitionQualityAdvisory("required-setting-missing-guidance", "/configuration/properties/depTarget"));
+            new DefinitionQualityAdvisory(Code: "required-setting-missing-guidance", SchemaPath: "/configuration/properties/depTarget"));
     }
 
     [Test]
@@ -286,7 +286,7 @@ public sealed class DefinitionQualityGuidanceTests
     [Test]
     public async Task SectionHighRequiredDensityFlagsMoreThanTwelveUngroupedRequiredLeavesStrictly()
     {
-        static Definition BuildWithRequiredLeaves(int count, bool groupFirstFive)
+        static Definition BuildWithRequiredLeaves(int count, bool groupFirstFive, string? sectionPointer = null)
         {
             var props = new JsonObject
             {
@@ -310,7 +310,7 @@ public sealed class DefinitionQualityGuidanceTests
                     ["id"] = "density",
                     ["title"] = "Density",
                     ["description"] = "Density boundary section.",
-                    ["pointers"] = pointers,
+                    ["pointers"] = sectionPointer is null ? pointers : new JsonArray(sectionPointer),
                     ["groups"] = groupFirstFive
                         ? new JsonArray(new JsonObject
                         {
@@ -367,5 +367,9 @@ public sealed class DefinitionQualityGuidanceTests
         Definition thirteenWithGroup = BuildWithRequiredLeaves(13, groupFirstFive: true);
         await Assert.That(DefinitionQualityLinter.Lint(thirteenWithGroup.Preparation)
             .Any(item => item.Code == "section-high-required-density")).IsFalse();
+
+        Definition wholeDocument = BuildWithRequiredLeaves(13, groupFirstFive: false, "");
+        await Assert.That(DefinitionQualityLinter.Lint(wholeDocument.Preparation)
+            .Any(item => item.Code == "section-high-required-density")).IsTrue();
     }
 }

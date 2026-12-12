@@ -11,7 +11,8 @@ using Configurator.Core.Composition;
 /// </summary>
 public static class DefinitionAuthoringCompiler
 {
-    public static Definition Compile(DefinitionAuthoringDocument document) => Compile(document, null, null);
+    public static Definition Compile(DefinitionAuthoringDocument document) =>
+        Compile(document, budget: null, projectTargets: null);
 
     internal static Definition Merge(AuthoringProjectPlan plan, CompositionBudget budget, CancellationToken cancellationToken) =>
         new AuthoringProjectMerge(budget, cancellationToken).Assemble(plan);
@@ -32,26 +33,7 @@ public static class DefinitionAuthoringCompiler
             Only(identity, "familyId", "revision");
             JsonObject project = root["project"]!.DeepClone().AsObject();
             if (!project.ContainsKey("publisher")) project["publisher"] = project["name"]!.DeepClone();
-            var locales = new SortedSet<string>(StringComparer.Ordinal) { "en" };
-            if (root["localization"] is JsonObject localization)
-            {
-                locales.Clear();
-                locales.Add(localization["defaultLocale"]!.GetValue<string>());
-                foreach ((string locale, _) in localization["translations"]!.AsObject()) locales.Add(locale);
-            }
-            var runtime = new JsonObject
-            {
-                ["schemaVersion"] = DefinitionProfile.RuntimeSchemaVersion,
-                ["familyId"] = identity["familyId"]!.DeepClone(),
-                ["revision"] = identity["revision"]!.DeepClone(),
-                ["project"] = project,
-                ["applicationVersions"] = root["applicationVersions"]!.DeepClone(),
-                ["entryPoints"] = root.ContainsKey("entryPoints") ? root["entryPoints"]!.DeepClone() : new JsonArray("setup"),
-                ["locales"] = new JsonArray(locales.Select(locale => (JsonNode?)JsonValue.Create(locale)).ToArray()),
-                ["configuration"] = LowerConfiguration(root["configuration"]!, document.SourceMap)
-            };
-            foreach (string name in new[] { "presentation", "localization", "annotations", "deployment" })
-                if (root.ContainsKey(name)) runtime[name] = root[name]!.DeepClone();
+            var runtime = RuntimeEnvelope(root: root, identity: identity, project: project, document.SourceMap);
             DefinitionLocalizationLowering.Lower(runtime);
             runtime["artifacts"] = DefinitionOutputLowering.Lower(outputs: root["outputs"]!.AsObject(), configuration: runtime["configuration"]!.AsObject(),
                 budget, projectTargets);
@@ -71,6 +53,33 @@ public static class DefinitionAuthoringCompiler
             // Containment reason: Treat missing required members and malformed node shapes during lowering as an invalid authored document.
             throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringInvalid).WithLocation(document.SourceMap, "");
         }
+    }
+
+    private static JsonObject RuntimeEnvelope(JsonObject root, JsonObject identity, JsonObject project, DefinitionSourceMap sourceMap)
+    {
+        var locales = ReadLocales(root);
+        var runtime = new JsonObject
+        {
+            ["schemaVersion"] = DefinitionProfile.RuntimeSchemaVersion,
+            ["familyId"] = identity["familyId"]!.DeepClone(),
+            ["revision"] = identity["revision"]!.DeepClone(),
+            ["project"] = project,
+            ["applicationVersions"] = root["applicationVersions"]!.DeepClone(),
+            ["entryPoints"] = root.ContainsKey("entryPoints") ? root["entryPoints"]!.DeepClone() : new JsonArray("setup"),
+            ["locales"] = new JsonArray(locales.Select(locale => (JsonNode?)JsonValue.Create(locale)).ToArray()),
+            ["configuration"] = LowerConfiguration(root["configuration"]!, sourceMap)
+        };
+        foreach (string name in new[] { "presentation", "localization", "annotations", "deployment" })
+            if (root.ContainsKey(name)) runtime[name] = root[name]!.DeepClone();
+        return runtime;
+    }
+
+    private static SortedSet<string> ReadLocales(JsonObject root)
+    {
+        if (root["localization"] is not JsonObject localization) return new(StringComparer.Ordinal) { "en" };
+        var locales = new SortedSet<string>(StringComparer.Ordinal) { localization["defaultLocale"]!.GetValue<string>() };
+        foreach ((string locale, _) in localization["translations"]!.AsObject()) locales.Add(locale);
+        return locales;
     }
 
     private static JsonObject LowerConfiguration(JsonNode source, DefinitionSourceMap sourceMap)

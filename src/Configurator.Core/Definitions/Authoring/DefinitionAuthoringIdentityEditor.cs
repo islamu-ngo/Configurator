@@ -54,7 +54,8 @@ public static class DefinitionAuthoringIdentityEditor
             string token = member == "familyId"
                 ? style == ScalarStyle.SingleQuoted ? "'" + replacement + "'" : JsonSerializer.Serialize(replacement)
                 : replacement;
-            changed = Encoding.UTF8.GetBytes(string.Concat(str0: source.AsSpan(0, start), str1: token, str2: source.AsSpan(end)));
+            changed = Encoding.UTF8.GetBytes(string.Concat(
+                str0: source.AsSpan(start: 0, length: start), str1: token, str2: source.AsSpan(end)));
         }
         else
         {
@@ -91,11 +92,13 @@ public static class DefinitionAuthoringIdentityEditor
         int bom = source.Length > 0 && source[0] == '\uFEFF' ? 1 : 0;
         using var textReader = new StringReader(source[bom..]);
         var parser = new Parser(textReader);
+        return FindIdentityValue(parser, member, bom);
+    }
+
+    private static (int Start, int End, ScalarStyle Style) FindIdentityValue(Parser parser, string member, int bom)
+    {
         int depth = 0;
-        bool identity = false;
-        bool rootKey = true;
-        bool identityKey = true;
-        bool selected = false;
+        var position = new IdentityPosition(member);
         while (parser.MoveNext())
         {
             switch (parser.Current)
@@ -107,19 +110,41 @@ public static class DefinitionAuthoringIdentityEditor
                 case MappingEnd:
                 case SequenceEnd:
                     depth--;
-                    if (depth == 1) rootKey = true;
+                    position.EndContainer(depth);
                     break;
-                case Scalar scalar when depth == 1:
-                    if (rootKey) identity = scalar.Value == "identity";
-                    rootKey = !rootKey;
-                    break;
-                case Scalar scalar when depth == 2 && identity:
-                    if (identityKey) selected = scalar.Value == member;
-                    else if (selected) return (checked((int)scalar.Start.Index + bom), checked((int)scalar.End.Index + bom), scalar.Style);
-                    identityKey = !identityKey;
-                    break;
+                case Scalar scalar when position.VisitScalar(scalar, depth):
+                    return (checked((int)scalar.Start.Index + bom), checked((int)scalar.End.Index + bom), scalar.Style);
             }
         }
         throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringIdentitySpan);
+    }
+
+    private sealed class IdentityPosition(string member)
+    {
+        private bool _identity;
+        private bool _identityKey = true;
+        private bool _selected;
+        private bool _rootKey = true;
+
+        internal void EndContainer(int depth)
+        {
+            if (depth == 1) _rootKey = true;
+        }
+
+        internal bool VisitScalar(Scalar scalar, int depth)
+        {
+            if (depth == 1)
+            {
+                if (_rootKey) _identity = scalar.Value == "identity";
+                _rootKey = !_rootKey;
+            }
+            else if (depth == 2 && _identity)
+            {
+                if (_identityKey) _selected = scalar.Value == member;
+                else if (_selected) return true;
+                _identityKey = !_identityKey;
+            }
+            return false;
+        }
     }
 }

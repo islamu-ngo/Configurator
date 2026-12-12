@@ -4,7 +4,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests;
 
-public sealed class DefinitionSchemaImporterTests
+internal sealed class DefinitionSchemaImporterTests
 {
     [Test]
     public async Task NullableProviderDomainChangeRequiresExplicitAcknowledgment()
@@ -22,7 +22,7 @@ public sealed class DefinitionSchemaImporterTests
         DefinitionSchemaImportResult imported = DefinitionSchemaImporter.Import(Encoding.UTF8.GetBytes(schema),
             acceptBoundedSemantics: true);
         await Assert.That(imported.Transformations.Contains(
-            new("converted", "schema-nullable-variant-domain", "/properties/provider/oneOf", 0))).IsTrue();
+            new(Classification: "converted", Code: "schema-nullable-variant-domain", Location: "/properties/provider/oneOf", 0))).IsTrue();
     }
 
     [Test]
@@ -40,7 +40,7 @@ public sealed class DefinitionSchemaImporterTests
         catch (DefinitionSchemaImportException exception)
         {
             await Assert.That(exception.Transformations.Contains(
-                new("unsupported", "schema-keyword-unsupported", "/$defs/unused/pattern", 0))).IsTrue();
+                new(Classification: "unsupported", Code: "schema-keyword-unsupported", Location: "/$defs/unused/pattern", 0))).IsTrue();
             await Assert.That(System.Text.Json.JsonSerializer.Serialize(exception.Transformations))
                 .DoesNotContain("synthetic-private");
         }
@@ -77,7 +77,7 @@ public sealed class DefinitionSchemaImporterTests
             .Throws<DefinitionSchemaImportException>();
         DefinitionSchemaImportResult imported = DefinitionSchemaImporter.Import(Encoding.UTF8.GetBytes(schema), acceptBoundedSemantics: true);
         await Assert.That(imported.Transformations.Where(item => item.Code == "schema-numeric-bounded-domain").ToArray())
-            .IsEquivalentTo([new DefinitionSchemaTransformation("converted", "schema-numeric-bounded-domain", "/properties/count/type", 0)]);
+            .IsEquivalentTo([new DefinitionSchemaTransformation(Classification: "converted", Code: "schema-numeric-bounded-domain", Location: "/properties/count/type", 0)]);
         await Assert.That(imported.Configuration.GetProperty("properties").GetProperty("count").GetProperty("maximum").GetInt32()).IsEqualTo(20);
     }
 
@@ -260,7 +260,7 @@ public sealed class DefinitionSchemaImporterTests
             """;
         DefinitionSchemaImportResult imported = DefinitionSchemaImporter.Import(Encoding.UTF8.GetBytes(schema));
         await Assert.That(imported.Configuration.GetProperty("properties").GetProperty("provider").GetProperty("oneOf").GetArrayLength()).IsEqualTo(2);
-        string ambiguous = schema.Replace("\"const\":\"remote\"", "\"const\":\"local\"", StringComparison.Ordinal);
+        string ambiguous = schema.Replace(oldValue: "\"const\":\"remote\"", newValue: "\"const\":\"local\"", StringComparison.Ordinal);
         await Assert.That(() => DefinitionSchemaImporter.Import(Encoding.UTF8.GetBytes(ambiguous), acceptBoundedSemantics: true))
             .Throws<DefinitionSchemaImportException>();
     }
@@ -277,9 +277,9 @@ public sealed class DefinitionSchemaImporterTests
         string output = imported.Configuration.GetRawText();
         await Assert.That(output.Contains("synthetic-", StringComparison.Ordinal)).IsFalse();
         await Assert.That(output.Contains("initialValue", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(imported.Transformations.Contains(new("discarded", "schema-default-discarded", "/properties/a~1b~0c/default", 0))).IsTrue();
-        await Assert.That(imported.Transformations.Contains(new("discarded", "schema-examples-discarded", "/properties/a~1b~0c/examples", 0))).IsTrue();
-        await Assert.That(imported.Transformations.Contains(new("advisory", "schema-format-advisory", "/properties/a~1b~0c/format", 0))).IsTrue();
+        await Assert.That(imported.Transformations.Contains(new(Classification: "discarded", Code: "schema-default-discarded", Location: "/properties/a~1b~0c/default", 0))).IsTrue();
+        await Assert.That(imported.Transformations.Contains(new(Classification: "discarded", Code: "schema-examples-discarded", Location: "/properties/a~1b~0c/examples", 0))).IsTrue();
+        await Assert.That(imported.Transformations.Contains(new(Classification: "advisory", Code: "schema-format-advisory", Location: "/properties/a~1b~0c/format", 0))).IsTrue();
         var field = imported.Configuration.GetProperty("properties").GetProperty("a/b~c");
         await Assert.That(field.GetProperty("format").GetString()).IsEqualTo("uri");
         await Assert.That(field.GetProperty("readOnly").GetBoolean()).IsTrue();
@@ -301,7 +301,7 @@ public sealed class DefinitionSchemaImporterTests
         }
         catch (DefinitionSchemaImportException exception)
         {
-            await Assert.That(exception.Transformations.Contains(new("unsupported", "schema-keyword-unsupported", "/properties/entry/pattern", 0))).IsTrue();
+            await Assert.That(exception.Transformations.Contains(new(Classification: "unsupported", Code: "schema-keyword-unsupported", Location: "/properties/entry/pattern", 0))).IsTrue();
             await Assert.That(exception.Transformations.Any(item => item.Classification == "discarded")).IsTrue();
             await Assert.That(exception.ToString().Contains("synthetic-", StringComparison.Ordinal)).IsFalse();
             await Assert.That(exception.Transformations.Any(item => item.ToString().Contains("synthetic-", StringComparison.Ordinal))).IsFalse();
@@ -324,7 +324,7 @@ public sealed class DefinitionSchemaImporterTests
         DefinitionSchemaImportResult imported = DefinitionSchemaImporter.Import(Encoding.UTF8.GetBytes(schema), references);
         var item = imported.Configuration.GetProperty("properties").GetProperty("map").GetProperty("additionalProperties").GetProperty("items");
         await Assert.That(item.GetProperty("x-configurator").GetProperty("sensitivity").GetString()).IsEqualTo("secret");
-        await Assert.That(imported.Transformations.Contains(new("discarded", "schema-default-discarded", "/$defs/map/additionalProperties/items/default", 1))).IsTrue();
+        await Assert.That(imported.Transformations.Contains(new(Classification: "discarded", Code: "schema-default-discarded", Location: "/$defs/map/additionalProperties/items/default", 1))).IsTrue();
         await Assert.That(imported.Transformations.Any(entry => entry.ToString().Contains("private-directory", StringComparison.Ordinal))).IsFalse();
         await Assert.That(item.TryGetProperty("default", out _)).IsFalse();
     }
@@ -364,7 +364,7 @@ public sealed class DefinitionSchemaImporterTests
         catch (DefinitionSchemaImportException exception)
         {
             await Assert.That(exception.Code).IsEqualTo("schema-bounded-semantics-required");
-            await Assert.That(exception.Transformations.Contains(new("converted", "schema-numeric-bounded-domain", "/properties/count/type", 0))).IsTrue();
+            await Assert.That(exception.Transformations.Contains(new(Classification: "converted", Code: "schema-numeric-bounded-domain", Location: "/properties/count/type", 0))).IsTrue();
             await Assert.That(exception.Transformations is ICollection<DefinitionSchemaTransformation> { IsReadOnly: true }).IsTrue();
             await Assert.That(exception.Transformations.Any(item => item.Classification == "unsupported")).IsFalse();
         }

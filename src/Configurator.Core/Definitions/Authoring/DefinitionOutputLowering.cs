@@ -56,20 +56,8 @@ internal sealed class DefinitionOutputLowering
         if (output.Any(pair => !OutputMembers.Contains(pair.Key, StringComparer.Ordinal)))
             throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMember);
         string format = output["format"]!.GetValue<string>();
-        bool bound = output.ContainsKey("bindings") || output.ContainsKey("includeBindings") || output.ContainsKey("bindObject");
-        JsonNode projection;
-        if (output.ContainsKey("projection"))
-        {
-            if (bound) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-            projection = output["projection"]!.DeepClone();
-        }
-        else if (bound) projection = Project(format, Bindings(fileName));
-        else
-        {
-            if (format is not ("json" or "yaml")) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-            projection = Copy(new JsonObject { ["scope"] = "root", ["path"] = "" });
-        }
-        if (output["when"] is { } when) Guard(projection.AsObject(), when);
+        JsonNode projection = Projection(output, fileName: fileName, format: format);
+        if (output["when"] is { } when) DefinitionOutputProjection.Guard(projection.AsObject(), when);
         var artifact = new JsonObject
         {
             ["id"] = output.ContainsKey("id") ? output["id"]!.DeepClone() : JsonValue.Create(OutputId(fileName)),
@@ -84,12 +72,17 @@ internal sealed class DefinitionOutputLowering
         return artifact;
     }
 
-    /// <summary>Combines an output-level guard with any guard already on the projection.</summary>
-    private static void Guard(JsonObject projection, JsonNode when)
+    private JsonNode Projection(JsonObject output, string fileName, string format)
     {
-        projection["when"] = projection["when"] is { } existing
-            ? new JsonObject { ["op"] = "all", ["operands"] = new JsonArray(existing.DeepClone(), when.DeepClone()) }
-            : when.DeepClone();
+        bool bound = output.ContainsKey("bindings") || output.ContainsKey("includeBindings") || output.ContainsKey("bindObject");
+        if (output.ContainsKey("projection"))
+        {
+            if (bound) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
+            return output["projection"]!.DeepClone();
+        }
+        if (bound) return DefinitionOutputProjection.Project(format, Bindings(fileName));
+        if (format is not ("json" or "yaml")) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
+        return DefinitionOutputProjection.Copy(new JsonObject { ["scope"] = "root", ["path"] = "" });
     }
 
     /// <summary>Resolves the effective target-to-projection map of one output, following includes without cycles.</summary>
@@ -100,76 +93,69 @@ internal sealed class DefinitionOutputLowering
         if (_outputs[fileName] is not JsonObject output) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         string format = output["format"]!.GetValue<string>();
         var bindings = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
-        if (output["includeBindings"] is { } includes)
-            foreach (JsonNode? include in includes.AsArray())
-            {
-                string included = include!.GetValue<string>();
-                if (!_outputs.ContainsKey(included) || !SameTargets(left: _outputs[included]!["format"]!.GetValue<string>(), right: format))
-                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-                foreach ((string target, JsonNode node) in Bindings(included)) bindings[target] = node.DeepClone();
-            }
+        if (output["includeBindings"] is { } includes) IncludeBindings(includes.AsArray(), format, bindings);
         if (output["bindObject"] is { } objects)
             foreach (JsonNode? entry in objects.AsArray())
                 foreach ((string target, JsonNode node) in ObjectBindings(format, entry!)) bindings[target] = node;
-        if (output["bindings"] is JsonObject explicitBindings)
-        {
-            if (explicitBindings.Count == 0) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-            foreach ((string target, JsonNode? value) in explicitBindings)
-            {
-                if (_projectTargets?.TryGetValue(fileName, out var fromFragment) == true &&
-                    fromFragment.Contains(target) && bindings.ContainsKey(target))
-                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringTargetOverlap);
-                bindings[target] = Binding(value);
-            }
-        }
+        if (output["bindings"] is JsonObject explicitBindings) ExplicitBindings(fileName, explicitBindings, bindings);
         if (bindings.Count is < 1 or > MaximumBindings) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
         _resolving.Remove(fileName);
         _resolved[fileName] = bindings;
         return bindings;
     }
 
+    private void IncludeBindings(JsonArray includes, string format, SortedDictionary<string, JsonNode> bindings)
+    {
+        foreach (JsonNode? include in includes)
+        {
+            string included = include!.GetValue<string>();
+            if (!_outputs.ContainsKey(included) || !SameTargets(left: _outputs[included]!["format"]!.GetValue<string>(), right: format))
+                throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
+            foreach ((string target, JsonNode node) in Bindings(included)) bindings[target] = node.DeepClone();
+        }
+    }
+
+    private void ExplicitBindings(string fileName, JsonObject declarations, SortedDictionary<string, JsonNode> bindings)
+    {
+        if (declarations.Count == 0) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
+        foreach ((string target, JsonNode? value) in declarations)
+        {
+            if (_projectTargets?.TryGetValue(fileName, out var fromFragment) == true &&
+                fromFragment.Contains(target) && bindings.ContainsKey(target))
+                throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringTargetOverlap);
+            bindings[target] = DefinitionOutputProjection.Binding(value);
+        }
+    }
+
     /// <summary>Dotenv bindings target keys; JSON and YAML bindings share the JSON Pointer target space.</summary>
     private static bool SameTargets(string left, string right) => left == right || left is "json" or "yaml" && right is "json" or "yaml";
 
-    private static JsonObject Binding(JsonNode? value)
-    {
-        if (value is JsonValue pointer && pointer.TryGetValue(out string? path))
-            return Copy(new JsonObject { ["scope"] = "root", ["path"] = path });
-        if (value is not JsonObject declaration) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-
-        JsonObject members = declaration.DeepClone().AsObject();
-        bool guarded = members.TryGetPropertyValue("when", out JsonNode? guard);
-        members.Remove("when");
-        JsonObject projection = members switch
-        {
-            { Count: 1 } when members.ContainsKey("literal") =>
-                new() { ["op"] = "literal", ["value"] = members["literal"]?.DeepClone() },
-            { Count: 1 } when members["derive"] is JsonObject expression =>
-                new() { ["op"] = "derive", ["expression"] = expression.DeepClone() },
-            { Count: 1 } when members["from"] is JsonValue source && source.TryGetValue(out string? from) =>
-                Copy(new JsonObject { ["scope"] = "root", ["path"] = from }),
-            { Count: 2 or 3 } when members.ContainsKey("encoding") &&
-                members["from"] is JsonValue encodedSource && encodedSource.TryGetValue(out string? encodedFrom) &&
-                (members.Count == 2 || members.ContainsKey("separator")) =>
-                EncodedCopy(members, encodedFrom),
-            { Count: 1 } when members["reference"] is JsonObject reference => Copy(reference.DeepClone().AsObject()),
-            { Count: 2 } when members.ContainsKey("scope") && members.ContainsKey("path") => Copy(members),
-            _ => throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping)
-        };
-        if (guarded) Guard(projection, guard ?? throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid));
-        return projection;
-    }
-
-    private static JsonObject EncodedCopy(JsonObject binding, string path)
-    {
-        JsonObject projection = Copy(new JsonObject { ["scope"] = "root", ["path"] = path });
-        projection["encoding"] = binding["encoding"]?.DeepClone();
-        if (binding.ContainsKey("separator")) projection["separator"] = binding["separator"]?.DeepClone();
-        return projection;
-    }
-
     /// <summary>Binds each member of a configuration object, named by its key, optionally filtered and nested.</summary>
     private List<KeyValuePair<string, JsonNode>> ObjectBindings(string format, JsonNode entry)
+    {
+        var (source, target, declaration) = ObjectBindingPaths(format, entry);
+        string[] members = ObjectMembers(source);
+        var only = Names(declaration["only"]);
+        var except = Names(declaration["except"]);
+        ValidateFilter(members, only);
+        ValidateFilter(members, except);
+        DefinitionPath sourceRoot = DefinitionPath.Parse(source);
+        DefinitionPath targetRoot = DefinitionPath.Parse(target ?? "");
+        var bindings = new List<KeyValuePair<string, JsonNode>>();
+        foreach (string member in members)
+        {
+            if (only is not null && !only.Contains(member) || except?.Contains(member) == true) continue;
+            string targetKey = format == "dotenv" ? member : DefinitionPath.FromSegments([.. targetRoot.Segments, member]).ToPointer();
+            bindings.Add(new(targetKey, DefinitionOutputProjection.Copy(new JsonObject
+            {
+                ["scope"] = "root",
+                ["path"] = DefinitionPath.FromSegments([.. sourceRoot.Segments, member]).ToPointer()
+            })));
+        }
+        return bindings;
+    }
+
+    private static (string Source, string? Target, JsonObject Declaration) ObjectBindingPaths(string format, JsonNode entry)
     {
         JsonObject declaration = entry is JsonValue shorthand && shorthand.TryGetValue(out string? sourcePath)
             ? new JsonObject { ["source"] = sourcePath } : entry as JsonObject ?? throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
@@ -179,26 +165,13 @@ internal sealed class DefinitionOutputLowering
         string? target = declaration["target"]?.GetValue<string>();
         if (format == "dotenv" && target is not null || format is not ("dotenv" or "json" or "yaml"))
             throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-        string[] members = ObjectMembers(source);
-        var only = Names(declaration["only"]);
-        var except = Names(declaration["except"]);
-        if (only?.Any(name => !members.Contains(name, StringComparer.Ordinal)) == true
-            || except?.Any(name => !members.Contains(name, StringComparer.Ordinal)) == true)
+        return (source, target, declaration);
+    }
+
+    private static void ValidateFilter(string[] members, HashSet<string>? filter)
+    {
+        if (filter?.Any(name => !members.Contains(name, StringComparer.Ordinal)) == true)
             throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-        DefinitionPath sourceRoot = DefinitionPath.Parse(source);
-        DefinitionPath targetRoot = DefinitionPath.Parse(target ?? "");
-        var bindings = new List<KeyValuePair<string, JsonNode>>();
-        foreach (string member in members)
-        {
-            if (only is not null && !only.Contains(member) || except?.Contains(member) == true) continue;
-            string targetKey = format == "dotenv" ? member : DefinitionPath.FromSegments([.. targetRoot.Segments, member]).ToPointer();
-            bindings.Add(new(targetKey, Copy(new JsonObject
-            {
-                ["scope"] = "root",
-                ["path"] = DefinitionPath.FromSegments([.. sourceRoot.Segments, member]).ToPointer()
-            })));
-        }
-        return bindings;
     }
 
     /// <summary>Lists the declared members of an object schema in the lowered configuration, following local refs.</summary>
@@ -226,42 +199,6 @@ internal sealed class DefinitionOutputLowering
     private static HashSet<string>? Names(JsonNode? names) => names is null ? null
         : names.AsArray().Select(name => name!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
 
-    private static JsonNode Project(string format, SortedDictionary<string, JsonNode> bindings)
-    {
-        if (format == "markdown") throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-        var members = new JsonObject();
-        var paths = new List<IReadOnlyList<string>>();
-        JsonNode? rootProjection = null;
-        foreach ((string target, JsonNode value) in bindings)
-        {
-            if (format == "dotenv")
-            {
-                if (!IsDotenvKey(target)) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-                members.Add(target, value.DeepClone());
-                continue;
-            }
-            if (format is not ("json" or "yaml")) throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringMapping);
-            IReadOnlyList<string> segments = DefinitionPath.Parse(target).Segments;
-            foreach (IReadOnlyList<string> previous in paths)
-                if (previous.Take(Math.Min(val1: previous.Count, val2: segments.Count))
-                    .SequenceEqual(segments.Take(Math.Min(val1: previous.Count, val2: segments.Count)), StringComparer.Ordinal))
-                    throw new DefinitionException(DefinitionDiagnosticCodes.AuthoringTargetOverlap);
-            paths.Add(segments);
-            if (segments.Count == 0) { rootProjection = value.DeepClone(); continue; }
-            JsonObject current = members;
-            for (int index = 0; index < segments.Count - 1; index++)
-            {
-                if (!current.ContainsKey(segments[index]))
-                    current[segments[index]] = new JsonObject { ["op"] = "object", ["members"] = new JsonObject() };
-                current = current[segments[index]]!["members"]!.AsObject();
-            }
-            current.Add(segments[^1], value.DeepClone());
-        }
-        return rootProjection ?? new JsonObject { ["op"] = "object", ["members"] = members };
-    }
-
-    private static JsonObject Copy(JsonObject reference) => new() { ["op"] = "copy", ["reference"] = reference };
-
     internal static void Charge(JsonNode? node, CompositionBudget budget, int depth)
     {
         budget.Node(depth);
@@ -279,6 +216,4 @@ internal sealed class DefinitionOutputLowering
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static bool ValidIdentifier(string value) => value.Length is > 0 and <= 128 && char.IsAsciiLetter(value[0])
         && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_');
-    private static bool IsDotenvKey(string key) => key.Length > 0 && (char.IsAsciiLetter(key[0]) || key[0] == '_')
-        && key.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
 }

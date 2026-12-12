@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionRevisionComparisonTests
+internal sealed class DefinitionRevisionComparisonTests
 {
     [Test]
     public async Task IdenticalDefinitionsReportZeroChangesAndCanonicalIdentity()
@@ -12,7 +12,7 @@ public sealed class DefinitionRevisionComparisonTests
         Definition baseline = DefinitionAuthoringTests.Compile();
         Definition candidate = DefinitionAuthoringTests.Compile();
 
-        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline: baseline, candidate: candidate);
 
         await Assert.That(report.SameFamily).IsTrue();
         await Assert.That(report.CanonicalIdentical).IsTrue();
@@ -78,7 +78,7 @@ public sealed class DefinitionRevisionComparisonTests
         Definition baseline = DefinitionAuthoringTests.Compile(baseJson.ToJsonString());
         Definition candidate = DefinitionAuthoringTests.Compile(nextJson.ToJsonString());
 
-        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline: baseline, candidate: candidate);
 
         await Assert.That(report.SameFamily).IsTrue();
         await Assert.That(report.CanonicalIdentical).IsFalse();
@@ -88,53 +88,53 @@ public sealed class DefinitionRevisionComparisonTests
         // Display-only edit classified strictly as DisplayOnly
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.DisplayOnly,
-            DefinitionRevisionChangeCategory.DisplayTextChanged,
-            "/configuration/properties/SERVICE_HOST",
-            "modified"));
+            Category: DefinitionRevisionChangeCategory.DisplayTextChanged,
+            Path: "/configuration/properties/SERVICE_HOST",
+            Detail: "modified"));
 
         // Behavioral classifications
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.ConstraintChanged,
-            "/configuration/properties/SERVICE_PORT",
-            "modified"));
+            Category: DefinitionRevisionChangeCategory.ConstraintChanged,
+            Path: "/configuration/properties/SERVICE_PORT",
+            Detail: "modified"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.InitialValueChanged,
-            "/configuration/properties/SERVICE_PORT",
-            "modified"));
+            Category: DefinitionRevisionChangeCategory.InitialValueChanged,
+            Path: "/configuration/properties/SERVICE_PORT",
+            Detail: "modified"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.SensitivityChanged,
-            "/configuration/properties/SERVICE_HOST",
-            "public->secret"));
+            Category: DefinitionRevisionChangeCategory.SensitivityChanged,
+            Path: "/configuration/properties/SERVICE_HOST",
+            Detail: "public->secret"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.SecretPolicyChanged,
-            "/configuration/properties/SERVICE_TOKEN",
-            "added"));
+            Category: DefinitionRevisionChangeCategory.SecretPolicyChanged,
+            Path: "/configuration/properties/SERVICE_TOKEN",
+            Detail: "added"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.ActivationChanged,
-            "/configuration/properties/OPTIONAL_FLAG",
-            "added"));
+            Category: DefinitionRevisionChangeCategory.ActivationChanged,
+            Path: "/configuration/properties/OPTIONAL_FLAG",
+            Detail: "added"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.RequirednessChanged,
-            "/configuration/properties/OPTIONAL_FLAG",
-            "added"));
+            Category: DefinitionRevisionChangeCategory.RequirednessChanged,
+            Path: "/configuration/properties/OPTIONAL_FLAG",
+            Detail: "added"));
 
         // Zero guessed renames: strict removal + addition
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.FieldRemoved,
-            "/configuration/properties/LEGACY_SETTING",
-            "removed"));
+            Category: DefinitionRevisionChangeCategory.FieldRemoved,
+            Path: "/configuration/properties/LEGACY_SETTING",
+            Detail: "removed"));
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.FieldAdded,
-            "/configuration/properties/NEW_SETTING",
-            "added"));
+            Category: DefinitionRevisionChangeCategory.FieldAdded,
+            Path: "/configuration/properties/NEW_SETTING",
+            Detail: "added"));
 
         // Output changes keyed by artifact ID
         await Assert.That(report.Changes.Any(change =>
@@ -142,9 +142,9 @@ public sealed class DefinitionRevisionComparisonTests
             && change.Category == DefinitionRevisionChangeCategory.OutputMappingChanged)).IsTrue();
         await Assert.That(report.Changes).Contains(new DefinitionRevisionChange(
             DefinitionRevisionImpactKind.Behavioral,
-            DefinitionRevisionChangeCategory.OutputAdded,
-            "/artifacts/extra",
-            "added"));
+            Category: DefinitionRevisionChangeCategory.OutputAdded,
+            Path: "/artifacts/extra",
+            Detail: "added"));
     }
 
     [Test]
@@ -159,7 +159,7 @@ public sealed class DefinitionRevisionComparisonTests
         Definition baseline = DefinitionAuthoringTests.Compile(baseJson.ToJsonString());
         Definition candidate = DefinitionAuthoringTests.Compile(nextJson.ToJsonString());
 
-        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline: baseline, candidate: candidate);
 
         await Assert.That(report.HasBehavioralChanges).IsFalse();
         await Assert.That(report.HasDisplayOnlyChanges).IsTrue();
@@ -183,7 +183,7 @@ public sealed class DefinitionRevisionComparisonTests
         outputs[".env"]!["title"] = "Renamed primary output";
         Definition candidate = DefinitionAuthoringTests.Compile(source.ToJsonString());
 
-        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline: baseline, candidate: candidate);
 
         DefinitionRevisionChange[] expected =
         [
@@ -206,7 +206,7 @@ public sealed class DefinitionRevisionComparisonTests
         source["project"]!["name"] = "Renamed Service";
         Definition candidate = DefinitionAuthoringTests.Compile(source.ToJsonString());
 
-        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline, candidate);
+        DefinitionRevisionComparisonReport report = DefinitionRevisionComparison.Compare(baseline: baseline, candidate: candidate);
 
         DefinitionRevisionChange[] expected =
         [

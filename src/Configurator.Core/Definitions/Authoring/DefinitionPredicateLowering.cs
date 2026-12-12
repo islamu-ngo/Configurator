@@ -24,47 +24,67 @@ internal sealed class DefinitionPredicateLowering
     /// <summary>Removes <c>predicates</c> from the authoring root and inlines every reference in place.</summary>
     internal static void Lower(JsonObject root, CompositionBudget? budget = null)
     {
+        JsonObject declared = Declarations(root);
+        var lowering = new DefinitionPredicateLowering(declared, budget);
+        foreach ((string name, _) in declared) _ = lowering.Expand(name);
+        root.Remove("predicates");
+        if (root["configuration"] is JsonObject configuration) lowering.Schema(configuration);
+        if (root["outputs"] is JsonObject outputs) lowering.Outputs(outputs);
+        if (root["presentation"] is JsonObject presentation) lowering.Presentation(presentation);
+        if (root["deployment"] is JsonObject deployment) lowering.Replace(deployment, "when");
+    }
+
+    private static JsonObject Declarations(JsonObject root)
+    {
         JsonObject declared = root["predicates"] as JsonObject ?? new JsonObject();
         if (root.ContainsKey("predicates") && root["predicates"] is not JsonObject)
             throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
         if (declared.Count > MaximumPredicates) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateLimit);
         foreach ((string name, _) in declared)
-            if (name.Length is 0 or > 64 || !char.IsAsciiLetter(name[0])
-                || !name.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'))
-                throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
-        var lowering = new DefinitionPredicateLowering(declared, budget);
-        foreach ((string name, _) in declared) _ = lowering.Expand(name);
-        root.Remove("predicates");
-        if (root["configuration"] is JsonObject configuration) lowering.Schema(configuration);
-        if (root["outputs"] is JsonObject outputs)
-            foreach ((_, JsonNode? output) in outputs)
-                if (output is JsonObject artifact)
-                {
-                    lowering.Replace(artifact, "when");
-                    if (artifact["projection"] is JsonObject projection) lowering.Projection(projection);
-                    if (artifact["bindings"] is JsonObject bindings)
-                        foreach ((_, JsonNode? binding) in bindings)
-                            if (binding is JsonObject declaration) lowering.Replace(declaration, "when");
-                }
-        if (root["presentation"] is JsonObject presentation)
+            if (!ValidName(name)) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
+        return declared;
+    }
+
+    private static bool ValidName(string name) =>
+        name.Length is > 0 and <= 64 && char.IsAsciiLetter(name[0])
+        && name.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
+
+    private void Outputs(JsonObject outputs)
+    {
+        foreach ((_, JsonNode? output) in outputs)
         {
-            if (presentation["outputSelector"]?["options"] is JsonArray options)
-                foreach (JsonNode? option in options)
-                    if (option?["nextActions"] is JsonArray actions)
-                        foreach (JsonNode? action in actions)
-                            if (action is JsonObject nextAction) lowering.Replace(nextAction, "proposedWhen");
-            foreach (string collection in new[] { "sections", "journeys" })
-                if (presentation[collection] is JsonArray items)
-                    foreach (JsonNode? item in items)
-                        if (item is JsonObject entry)
-                        {
-                            lowering.Replace(entry, "applicableWhen");
-                            if (entry["groups"] is JsonArray groups)
-                                foreach (JsonNode? group in groups)
-                                    if (group is JsonObject member) lowering.Replace(member, "applicableWhen");
-                        }
+            if (output is not JsonObject artifact) continue;
+            Replace(artifact, "when");
+            if (artifact["projection"] is JsonObject projection) Projection(projection);
+            if (artifact["bindings"] is JsonObject bindings)
+                foreach ((_, JsonNode? binding) in bindings)
+                    if (binding is JsonObject declaration) Replace(declaration, "when");
         }
-        if (root["deployment"] is JsonObject deployment) lowering.Replace(deployment, "when");
+    }
+
+    private void Presentation(JsonObject presentation)
+    {
+        if (presentation["outputSelector"]?["options"] is JsonArray options)
+            foreach (JsonNode? option in options)
+                if (option?["nextActions"] is JsonArray actions) ReplaceEach(actions, "proposedWhen");
+        foreach (string collection in new[] { "sections", "journeys" })
+            if (presentation[collection] is JsonArray items) ReplaceApplicability(items);
+    }
+
+    private void ReplaceApplicability(JsonArray items)
+    {
+        foreach (JsonNode? item in items)
+        {
+            if (item is not JsonObject entry) continue;
+            Replace(entry, "applicableWhen");
+            if (entry["groups"] is JsonArray groups) ReplaceEach(groups, "applicableWhen");
+        }
+    }
+
+    private void ReplaceEach(JsonArray items, string member)
+    {
+        foreach (JsonNode? item in items)
+            if (item is JsonObject entry) Replace(entry, member);
     }
 
     /// <summary>Expands one named predicate once; its height is the longest chain of named references below it.</summary>
@@ -86,13 +106,7 @@ internal sealed class DefinitionPredicateLowering
     {
         if (predicate is not JsonObject node) throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
         if (node["op"] is JsonValue operation && operation.TryGetValue(out string? op) && op == ReferenceOperation)
-        {
-            if (node.Count != 2 || node["name"] is not JsonValue reference || !reference.TryGetValue(out string? name))
-                throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
-            (JsonNode tree, int height) = Expand(name);
-            if (_budget is not null) DefinitionOutputLowering.Charge(tree, _budget, 1);
-            return (tree.DeepClone(), height + 1);
-        }
+            return InlineReference(node);
         JsonObject copy = node.DeepClone().AsObject();
         int deepest = 0;
         if (copy["operands"] is JsonArray operands)
@@ -106,35 +120,50 @@ internal sealed class DefinitionPredicateLowering
         return (copy, deepest);
     }
 
+    private (JsonNode Tree, int Height) InlineReference(JsonObject node)
+    {
+        if (node.Count != 2 || node["name"] is not JsonValue reference || !reference.TryGetValue(out string? name))
+            throw new DefinitionException(DefinitionDiagnosticCodes.PredicateInvalid);
+        (JsonNode tree, int height) = Expand(name);
+        if (_budget is not null) DefinitionOutputLowering.Charge(tree, _budget, 1);
+        return (tree.DeepClone(), height + 1);
+    }
+
     private void Replace(JsonObject owner, string member)
     {
         if (owner[member] is { } predicate) owner[member] = Inline(predicate).Tree;
     }
 
+    private void SchemaMetadata(JsonObject metadata)
+    {
+        Replace(metadata, "applicableWhen");
+        Replace(metadata, "requiredWhen");
+        if (metadata["constraints"] is JsonArray constraints)
+            foreach (JsonNode? item in constraints)
+                if (item is JsonObject constraint)
+                {
+                    Replace(constraint, "when");
+                    Replace(constraint, "assert");
+                }
+        if (metadata["suggestedFrom"] is JsonObject suggestedFrom) Replace(suggestedFrom, "when");
+    }
+
     private void Schema(JsonObject schema)
     {
-        if (schema["x-configurator"] is JsonObject metadata)
-        {
-            Replace(metadata, "applicableWhen");
-            Replace(metadata, "requiredWhen");
-            if (metadata["constraints"] is JsonArray constraints)
-                foreach (JsonNode? item in constraints)
-                    if (item is JsonObject constraint)
-                    {
-                        Replace(constraint, "when");
-                        Replace(constraint, "assert");
-                    }
-            if (metadata["suggestedFrom"] is JsonObject suggestedFrom) Replace(suggestedFrom, "when");
-        }
+        if (schema["x-configurator"] is JsonObject metadata) SchemaMetadata(metadata);
         foreach (string container in new[] { "properties", "$defs" })
             if (schema[container] is JsonObject children)
                 foreach ((_, JsonNode? child) in children)
                     if (child is JsonObject nested) Schema(nested);
         foreach (string member in new[] { "items", "additionalProperties" })
             if (schema[member] is JsonObject nested) Schema(nested);
-        if (schema["oneOf"] is JsonArray variants)
-            foreach (JsonNode? variant in variants)
-                if (variant is JsonObject nested) Schema(nested);
+        if (schema["oneOf"] is JsonArray variants) Variants(variants);
+    }
+
+    private void Variants(JsonArray variants)
+    {
+        foreach (JsonNode? variant in variants)
+            if (variant is JsonObject nested) Schema(nested);
     }
 
     private void Projection(JsonObject projection)
