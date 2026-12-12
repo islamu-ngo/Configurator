@@ -18,7 +18,7 @@ internal sealed record TerminalDefinitionSelection(
         if (FamilyId is null)
             return await ReadDefinitionAsync(Path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         string[] paths = Directory.EnumerateFiles(Path)
-            .Where(path => System.IO.Path.GetExtension(path).ToLowerInvariant() is ".json" or ".yaml" or ".yml")
+            .Where(path => SourceFormat(path) is not null)
             .Take(4097).ToArray();
         if (paths.Length > 4096)
             throw new InvalidOperationException("registry-limit");
@@ -30,15 +30,26 @@ internal sealed record TerminalDefinitionSelection(
             .Resolve(FamilyId.Value, ApplicationVersion);
     }
 
+    private enum DefinitionFormat { Json, Yaml }
+
+    private static DefinitionFormat? SourceFormat(string path)
+    {
+        string extension = System.IO.Path.GetExtension(path);
+        if (extension.Equals(".json", StringComparison.OrdinalIgnoreCase)) return DefinitionFormat.Json;
+        if (extension.Equals(".yaml", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".yml", StringComparison.OrdinalIgnoreCase)) return DefinitionFormat.Yaml;
+        return null;
+    }
+
     private static async Task<Definition> ReadDefinitionAsync(string path, CancellationToken cancellationToken)
     {
         using BoundedFileInput input = await BoundedFileInput.ReadAsync(path, 4 * 1024 * 1024, cancellationToken)
             .ConfigureAwait(continueOnCapturedContext: false);
         cancellationToken.ThrowIfCancellationRequested();
-        Definition definition = System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+        Definition definition = SourceFormat(path) switch
         {
-            ".json" => DefinitionSourceCodec.ParseJson(input.Bytes),
-            ".yaml" or ".yml" => DefinitionSourceCodec.ParseYaml(input.Bytes),
+            DefinitionFormat.Json => DefinitionSourceCodec.ParseJson(input.Bytes),
+            DefinitionFormat.Yaml => DefinitionSourceCodec.ParseYaml(input.Bytes),
             _ => throw new InvalidOperationException("definition-format")
         };
         cancellationToken.ThrowIfCancellationRequested();
@@ -80,13 +91,23 @@ internal sealed record TerminalDefinitionSelection(
             selection = new(path);
             return true;
         }
-        if (arguments.Length is not (4 or 6)
-            || arguments[0] != "--registry" || string.IsNullOrWhiteSpace(arguments[1])
-            || arguments[2] != "--family" || !Guid.TryParse(arguments[3], out Guid family)
-            || family == Guid.Empty
-            || arguments.Length == 6 && (arguments[4] != "--app-version" || string.IsNullOrWhiteSpace(arguments[5])))
+        return TryParseRegistry(arguments, out selection);
+    }
+
+    private static bool TryParseRegistry(string[] arguments, out TerminalDefinitionSelection? selection)
+    {
+        selection = null;
+        if (arguments.Length is not (4 or 6) || arguments is not ["--registry", var registry, "--family", var id, ..]
+            || string.IsNullOrWhiteSpace(registry) || !Guid.TryParse(id, out Guid family) || family == Guid.Empty)
             return false;
-        selection = new(arguments[1], family, arguments.Length == 6 ? arguments[5] : null);
+        if (arguments.Length == 4)
+        {
+            selection = new(registry, family);
+            return true;
+        }
+        if (arguments is not [_, _, _, _, "--app-version", var version] || string.IsNullOrWhiteSpace(version))
+            return false;
+        selection = new(registry, family, version);
         return true;
     }
 }

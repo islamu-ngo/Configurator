@@ -19,7 +19,7 @@ internal static class TerminalProgram
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["--help"])
         {
-            Console.Out.WriteLine(Usage);
+            await Console.Out.WriteLineAsync(Usage).ConfigureAwait(continueOnCapturedContext: false);
             return 0;
         }
         if (!TerminalDefinitionSelection.TryParse(arguments, out var selection))
@@ -37,8 +37,8 @@ internal static class TerminalProgram
             {
                 return schema switch
                 {
-                    EnvSchemaWorkspaceOutcome.Opened opened => new TerminalApplication(session, null, opened.Workspace).Run(),
-                    EnvSchemaWorkspaceOutcome.Refused refused =>
+                    EnvSchemaWorkspaceOpened opened => new TerminalApplication(session, null, opened.Workspace).Run(),
+                    EnvSchemaWorkspaceRefused refused =>
                         Fail(65, string.Join("\n", refused.DiagnosticCodes.DefaultIfEmpty("env-schema-refused"))),
                     _ => Fail(65, "env-schema-refused")
                 };

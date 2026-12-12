@@ -1,5 +1,7 @@
 namespace Configurator.Terminal;
 
+using Configurator.Presentation;
+
 internal enum TerminalPreparationCode
 {
     Ready,
@@ -9,8 +11,13 @@ internal enum TerminalPreparationCode
     Failed
 }
 
-internal sealed record TerminalPreparationOutcome(TerminalPreparationCode Code,
-    long InputRevision = 0, long Generation = 0, int ArtifactCount = 0,
-    Configurator.Presentation.DefinitionOutputExportContext? ExportContext = null,
-    Configurator.Presentation.LocalPreparationReceipt? LocalReceipt = null,
-    CancellationToken CancellationToken = default);
+internal sealed record TerminalPreparationOutcome
+{
+    internal required TerminalPreparationCode Code { get; init; }
+    internal long InputRevision { get; init; }
+    internal long Generation { get; init; }
+    internal int ArtifactCount { get; init; }
+    internal DefinitionOutputExportContext? ExportContext { get; init; }
+    internal LocalPreparationReceipt? LocalReceipt { get; init; }
+    internal CancellationToken CancellationToken { get; init; }
+}

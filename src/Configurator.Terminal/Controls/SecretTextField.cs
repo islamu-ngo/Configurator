@@ -82,7 +82,7 @@ internal sealed class SecretTextField : TextField
 
     protected override bool OnKeyDownNotHandled(Key key)
     {
-        if (key == Key.Tab || key == Key.Tab.WithShift || key == Key.Esc || key.IsAlt) return false;
+        if (IsNavigationKey(key)) return false;
         if (ReadOnly) return true;
         if (key.IsCtrl || string.IsNullOrEmpty(key.AsGrapheme))
             return true;
@@ -95,6 +95,9 @@ internal sealed class SecretTextField : TextField
             InputRejected?.Invoke(this, EventArgs.Empty);
         return true;
     }
+
+    private static bool IsNavigationKey(Key key) =>
+        key == Key.Tab || key == Key.Tab.WithShift || key == Key.Esc || key.IsAlt;
 
     private bool BlockSensitiveCommand()
     {

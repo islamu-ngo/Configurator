@@ -6,22 +6,22 @@ using Configurator.Core.Definitions;
 using global::Terminal.Gui.ViewBase;
 using global::Terminal.Gui.Views;
 
-internal sealed partial class TerminalWindow
+internal sealed class TerminalConfigurationChoices(TerminalWindow window, TerminalArtifactOperation operation,
+    TerminalEditorNavigation navigation)
 {
     private readonly List<(DefinitionDeploymentRecipe Recipe, DefinitionDeploymentScope Scope,
         DefinitionPath RecipeTitle, DefinitionPath ScopeTitle, Button Button)> _configurationChoices = [];
-    private int _configurationRows;
 
-    private View[] CreateConfigurationChoices()
+    internal View[] CreateConfigurationChoices()
     {
-        var recipes = _operation.Form.ConfigurationRecipes;
+        var recipes = operation.Form.ConfigurationRecipes;
         for (int recipeIndex = 0; recipeIndex < recipes.Count; recipeIndex++)
         {
             DefinitionDeploymentRecipe recipe = recipes[recipeIndex];
             for (int scopeIndex = 0; scopeIndex < recipe.Scopes.Count; scopeIndex++)
             {
                 DefinitionDeploymentScope scope = recipe.Scopes[scopeIndex];
-                Button choice = Button("Configuration", x: 0, y: 2 + _configurationChoices.Count,
+                Button choice = window.Buttons.Create("Configuration", x: 0, y: 2 + _configurationChoices.Count,
                     () => SelectConfigurationContext(recipeId: recipe.Id, scopeId: scope.Id));
                 choice.HotKeySpecifier = (Rune)0xffff;
                 string recipePosition = recipeIndex.ToString(CultureInfo.InvariantCulture);
@@ -34,32 +34,30 @@ internal sealed partial class TerminalWindow
         return _configurationChoices.Select(choice => (View)choice.Button).ToArray();
     }
 
-    private void RefreshConfigurationChoices()
+    internal void RefreshConfigurationChoices()
     {
-        var form = _operation.Form;
+        var form = operation.Form;
         DefinitionConfigurationContext? context = form.ConfigurationContext;
-        _configurationRows = context is null ? 0 : _configurationChoices.Count;
-        bool visible = !_tooSmall && context is not null &&
-            _stage == TerminalWorkbenchStage.Configure;
+        bool visible = !window.TooSmall && context is not null &&
+            window.ActiveStage == TerminalWorkbenchStage.Configure;
         foreach (var choice in _configurationChoices)
         {
             bool selected = context?.RecipeId == choice.Recipe.Id && context.ScopeId == choice.Scope.Id;
-            choice.Button.Text = Safe(LocalizedText(selected ? "Selected" : "Configuration") + ": "
+            choice.Button.Text = TerminalDisplayText.SingleLine(window.LocalizedText(selected ? "Selected" : "Configuration") + ": "
                 + form.LocalizedText(choice.RecipeTitle, choice.Recipe.Title) + " / "
                 + form.LocalizedText(choice.ScopeTitle, choice.Scope.Title));
             choice.Button.Visible = visible;
-            choice.Button.Enabled = !selected && !_operation.IsPublishing && Volatile.Read(ref _closeRequested) == 0;
+            choice.Button.Enabled = !selected && !operation.IsPublishing && !window.Lifetime.IsClosing;
         }
     }
 
     private void SelectConfigurationContext(string recipeId, string scopeId)
     {
-        if (_operation.IsPublishing || !CommitField()) return;
-        if (!_operation.Form.SelectConfigurationContext(recipeId: recipeId, scopeId: scopeId)) { Status("DraftInvalid"); return; }
-        CancelImport();
-        _fieldIndex = 0;
-        _itemIndex = 0;
-        ShowField(preserveLocation: false);
-        Status("InputChanged");
+        if (operation.IsPublishing || !window.CommitField()) return;
+        if (!operation.Form.SelectConfigurationContext(recipeId: recipeId, scopeId: scopeId)) { window.Status("DraftInvalid"); return; }
+        window.Import.CancelImport();
+        navigation.MoveToBoundary(TerminalFieldBoundary.First);
+        window.ShowField(preserveLocation: false);
+        window.Status("InputChanged");
     }
 }

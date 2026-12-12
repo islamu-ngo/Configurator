@@ -12,12 +12,10 @@ internal sealed class TerminalDiscoveryDialog : Dialog
 {
     private readonly DefinitionFormModel _form;
     private readonly IApplication? _application;
-    private readonly TextField _queryField;
-    private readonly Button _filterButton;
-    private readonly ListView _resultsList;
-    private readonly Label _outputReach;
-    private readonly Button _jump;
-    private readonly Button _cancel;
+    private TextField QueryField { get; }
+    private Button FilterButton { get; }
+    private ListView ResultsList { get; }
+    private Label OutputReach { get; }
     private DefinitionDiscoveryFilter _filter = DefinitionDiscoveryFilter.All;
     private IReadOnlyList<DefinitionDiscoveryMatch> _matches = [];
 
@@ -31,68 +29,65 @@ internal sealed class TerminalDiscoveryDialog : Dialog
         Width = 70;
         Height = 18;
 
-        _queryField = new TextField
+        QueryField = this.AddChild(new TextField
         {
             X = 0,
             Y = 0,
             Width = Dim.Fill(22),
             Height = 1
-        };
-        _filterButton = new Button
+        });
+        FilterButton = this.AddChild(new Button
         {
-            X = Pos.Right(_queryField) + 1,
+            X = Pos.Right(QueryField) + 1,
             Y = 0,
             Width = 20,
             Text = $"{TerminalStrings.Get(key: "DialogFilter", locale: form.Locale)}: {_filter}"
-        };
-        _filterButton.Accepting += (_, args) =>
+        });
+        FilterButton.Accepting += (_, args) =>
         {
             args.Handled = true;
             CycleFilter();
         };
-        _resultsList = new ListView
+        ResultsList = this.AddChild(new ListView
         {
             X = 0,
             Y = 2,
             Width = Dim.Fill(),
             Height = Dim.Fill(4),
             CanFocus = true
-        };
-        _outputReach = new Label
+        });
+        OutputReach = this.AddChild(new Label
         {
             X = 0,
-            Y = Pos.Bottom(_resultsList),
+            Y = Pos.Bottom(ResultsList),
             Width = Dim.Fill(),
             Height = 1,
             CanFocus = false,
             TextAlignment = form.Direction == "rtl" ? Alignment.End : Alignment.Start
-        };
-        _resultsList.ValueChanged += (_, _) => UpdateOutputReach();
-        _queryField.ValueChanged += (_, _) => SetSearch(_queryField.Text, _filter);
-        _resultsList.Accepting += (_, args) =>
+        });
+        BindActions();
+        SetSearch(string.Empty, DefinitionDiscoveryFilter.All);
+    }
+
+    private void BindActions()
+    {
+        ResultsList.ValueChanged += (_, _) => UpdateOutputReach();
+        QueryField.ValueChanged += (_, _) => SetSearch(QueryField.Text, _filter);
+        ResultsList.Accepting += (_, args) =>
         {
             args.Handled = true;
-            if (_resultsList.SelectedItem is { } selected) ActivateMatch(selected);
+            if (ResultsList.SelectedItem is { } selected) ActivateMatch(selected);
         };
 
-        _jump = new Button { Text = TerminalStrings.Get(key: "DialogJump", locale: form.Locale), IsDefault = true };
-        _jump.Accepting += (_, args) =>
+        this.AddDialogAction(TerminalStrings.Get(key: "DialogJump", locale: _form.Locale), () =>
         {
-            args.Handled = true;
-            ActivateMatch(_resultsList.SelectedItem ?? 0);
-        };
-        _cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
-        _cancel.Accepting += (_, args) =>
+            ActivateMatch(ResultsList.SelectedItem ?? 0);
+        }, isDefault: true);
+        this.AddDialogAction(TerminalStrings.Get(key: "DialogCancel", locale: _form.Locale), () =>
         {
-            args.Handled = true;
             SelectedPath = null;
             _application?.RequestStop(this);
-        };
-
-        Add(_queryField, _filterButton, _resultsList, _outputReach);
-        AddButton(_jump);
-        AddButton(_cancel);
-        SetSearch(string.Empty, DefinitionDiscoveryFilter.All);
+        });
     }
 
     internal IReadOnlyList<DefinitionDiscoveryMatch> Matches => _matches;
@@ -101,7 +96,7 @@ internal sealed class TerminalDiscoveryDialog : Dialog
     internal void SetSearch(string query, DefinitionDiscoveryFilter filter = DefinitionDiscoveryFilter.All)
     {
         _filter = filter;
-        _filterButton.Text = $"{TerminalStrings.Get(key: "DialogFilter", locale: _form.Locale)}: {_filter}";
+        FilterButton.Text = $"{TerminalStrings.Get(key: "DialogFilter", locale: _form.Locale)}: {_filter}";
         string bounded = query.Length > 256 ? query[..256] : query;
         DefinitionDiscoverySnapshot snapshot = DefinitionDiscovery.Search(
             _form.Projection.Entries,
@@ -115,20 +110,20 @@ internal sealed class TerminalDiscoveryDialog : Dialog
             string raw = $"{flag} {e.SectionTitle} / {e.Title}";
             return new string(raw.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
         }).ToArray();
-        _resultsList.SetSource(new ObservableCollection<string>(items));
-        if (items.Length > 0) _resultsList.SelectedItem = 0;
+        ResultsList.SetSource(new ObservableCollection<string>(items));
+        if (items.Length > 0) ResultsList.SelectedItem = 0;
         UpdateOutputReach();
     }
 
     private void UpdateOutputReach()
     {
-        if (_resultsList.SelectedItem is not int index || index < 0 || index >= _matches.Count)
+        if (ResultsList.SelectedItem is not int index || index < 0 || index >= _matches.Count)
         {
-            _outputReach.Text = string.Empty;
+            OutputReach.Text = string.Empty;
             return;
         }
 
-        _outputReach.Text = TerminalStrings.Get(key: _matches[index].Entry.OutputReach switch
+        OutputReach.Text = TerminalStrings.Get(key: _matches[index].Entry.OutputReach switch
         {
             DefinitionOutputReach.Never => "OutputReachNever",
             DefinitionOutputReach.Conditional => "OutputReachConditional",
@@ -152,6 +147,6 @@ internal sealed class TerminalDiscoveryDialog : Dialog
     {
         DefinitionDiscoveryFilter[] all = Enum.GetValues<DefinitionDiscoveryFilter>();
         int next = (Array.IndexOf(all, _filter) + 1) % all.Length;
-        SetSearch(_queryField.Text, all[next]);
+        SetSearch(QueryField.Text, all[next]);
     }
 }

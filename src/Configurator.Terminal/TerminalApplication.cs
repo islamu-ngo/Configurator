@@ -27,7 +27,7 @@ internal sealed class TerminalApplication(PresentationSession session, Definitio
         workspace.Activate();
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
         Configurator.Engineering.MeasureNativePreparation.ObserveLoopCadence(
-            Application.MaximumIterationsPerSecond, Application.DefaultMaximumIterationsPerSecond);
+            inherited: Application.MaximumIterationsPerSecond, frameworkDefault: Application.DefaultMaximumIterationsPerSecond);
 #endif
         // Dispatch and drawing can occupy separate iterations before terminal output completes.
         Application.MaximumIterationsPerSecond = 120;

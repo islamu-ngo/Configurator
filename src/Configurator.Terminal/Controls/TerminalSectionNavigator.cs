@@ -11,7 +11,7 @@ using global::Terminal.Gui.Views;
 internal sealed class TerminalSectionNavigator : FrameView
 {
     private readonly DefinitionFormModel _form;
-    private readonly NavigatorListView _list;
+    private NavigatorListView SectionList { get; }
     private readonly List<SectionStatusProjection> _sections = [];
     private readonly Func<Key, bool>? _onShortcutKey;
     private Action<string>? _onSectionSelected;
@@ -29,20 +29,19 @@ internal sealed class TerminalSectionNavigator : FrameView
         Title = TerminalStrings.Get(key: "SectionNavigatorTitle", locale: form.Locale);
         CanFocus = true;
 
-        _list = new NavigatorListView(onShortcutKey)
+        SectionList = this.AddChild(new NavigatorListView(onShortcutKey)
         {
             X = 0,
             Y = 0,
             Width = Dim.Fill(),
             Height = Dim.Fill(),
             CanFocus = true
-        };
-        _list.Accepting += (_, args) =>
+        });
+        SectionList.Accepting += (_, args) =>
         {
             args.Handled = true;
-            if (_list.SelectedItem is { } selected) ActivateIndex(selected);
+            if (SectionList.SelectedItem is { } selected) ActivateIndex(selected);
         };
-        Add(_list);
         Refresh();
     }
 
@@ -62,14 +61,14 @@ internal sealed class TerminalSectionNavigator : FrameView
         }
 
         string[] items = _sections.Select(status => FormatSectionLine(status, _form.Locale)).ToArray();
-        _list.SetSource(new ObservableCollection<string>(items));
+        SectionList.SetSource(new ObservableCollection<string>(items));
 
         string? currentSectionId = projection.Navigation.CurrentSectionId;
         int currentIndex = currentSectionId is null
             ? 0
             : _sections.FindIndex(item => string.Equals(a: item.SectionId, b: currentSectionId, StringComparison.Ordinal));
         if (currentIndex >= 0 && items.Length > 0)
-            _list.SelectedItem = currentIndex;
+            SectionList.SelectedItem = currentIndex;
     }
 
     internal bool ActivateIndex(int index)
@@ -84,7 +83,7 @@ internal sealed class TerminalSectionNavigator : FrameView
 
     internal bool ToggleSelectedReviewed()
     {
-        int index = _list.SelectedItem ?? -1;
+        int index = SectionList.SelectedItem ?? -1;
         string? sectionId = index >= 0 && index < _sections.Count
             ? _sections[index].SectionId
             : _form.CurrentSectionId;
@@ -96,14 +95,17 @@ internal sealed class TerminalSectionNavigator : FrameView
         return true;
     }
 
-    internal static string FormatSectionLine(SectionStatusProjection status, string locale)
-    {
-        string icon = status.ConfigurationStatus == SectionConfigurationStatus.OutsideSelectedScope ? "[-]"
+    private static string SectionIcon(SectionStatusProjection status) =>
+        status.ConfigurationStatus == SectionConfigurationStatus.OutsideSelectedScope ? "[-]"
             : status.Progress.Invalid > 0 ? "[!]"
             : status.Progress.Missing > 0 || status.Progress.Deferred > 0 ? "[*]"
             : status.Coverage == SectionReviewCoverage.Reviewed || (status.Progress.Required > 0 && status.Progress.Ready == status.Progress.Required) ? "[v]"
             : status.Coverage == SectionReviewCoverage.Opened ? "[o]"
             : "[ ]";
+
+    internal static string FormatSectionLine(SectionStatusProjection status, string locale)
+    {
+        string icon = SectionIcon(status);
         string counts = status.Progress.Required > 0
             ? string.Create(TerminalStrings.Culture(locale), $" ({status.Progress.Ready}/{status.Progress.Required})")
             : string.Empty;
@@ -140,7 +142,7 @@ internal sealed class TerminalSectionNavigator : FrameView
         jump.Accepting += (_, args) =>
         {
             args.Handled = true;
-            navigator.ActivateIndex(navigator._list.SelectedItem ?? -1);
+            navigator.ActivateIndex(navigator.SectionList.SelectedItem ?? -1);
         };
         using var cancel = new Button { Text = TerminalStrings.Get(key: "DialogCancel", locale: form.Locale) };
         cancel.Accepting += (_, args) =>

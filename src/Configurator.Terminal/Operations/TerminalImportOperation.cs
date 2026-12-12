@@ -8,6 +8,8 @@ using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using global::Terminal.Gui.App;
 
+internal enum TerminalImportMode { Import, Compare, AdoptComparison }
+
 /// <summary>Owns physical input and cooperative comparison or adoption until cleanup on the current UI owner.</summary>
 internal sealed class TerminalImportOperation : IDisposable
 {
@@ -40,8 +42,7 @@ internal sealed class TerminalImportOperation : IDisposable
         lock (_gate)
         {
             if (_disposed || _active is not null) return false;
-            var attempt = new Attempt(++_generation, artifactId, _form.InputRevision, _form.Definition,
-                compare: false, adoption: true);
+            var attempt = new Attempt(++_generation, artifactId, _form.InputRevision, _form.Definition, TerminalImportMode.AdoptComparison);
             _active = attempt;
             _completion = RunAsync(attempt, null);
             Observe(_completion);
@@ -53,13 +54,14 @@ internal sealed class TerminalImportOperation : IDisposable
     internal bool IsBusy { get { lock (_gate) return _active is not null; } }
     internal Task Completion { get { lock (_gate) return _completion; } }
 
-    internal bool Start(string path, string artifactId, bool compare = false)
+    internal bool Start(string path, string artifactId, TerminalImportMode mode = TerminalImportMode.Import)
     {
+        if (mode is not (TerminalImportMode.Import or TerminalImportMode.Compare)) return false;
         lock (_gate)
         {
             if (_disposed || _active is not null) return false;
             _form.ClearImportComparison();
-            var attempt = new Attempt(++_generation, artifactId, _form.InputRevision, _form.Definition, compare);
+            var attempt = new Attempt(++_generation, artifactId, _form.InputRevision, _form.Definition, mode);
             _active = attempt;
             _completion = RunAsync(attempt, path);
             Observe(_completion);
@@ -89,22 +91,8 @@ internal sealed class TerminalImportOperation : IDisposable
         var result = new TerminalImportResult(IsCurrent: true, Succeeded: false, "import-failed");
         try
         {
-            if (!attempt.Adoption)
-            {
-                if (_read is null)
-                {
-                    attempt.Input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path!)),
-                        CompositionLimits.DefaultAggregateSourceBytes, attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
-                    attempt.Bytes = attempt.Input.Bytes;
-                }
-                else
-                {
-                    // Injected external readers may also block before their first asynchronous suspension.
-                    attempt.Bytes = await Task.Run(() => _read(path!, attempt.Token), attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
-                }
-                if (attempt.Bytes.Length is < 1 or > CompositionLimits.DefaultAggregateSourceBytes)
-                    throw new InvalidDataException();
-            }
+            if (attempt.Mode != TerminalImportMode.AdoptComparison)
+                await ReadAsync(attempt, path!).ConfigureAwait(continueOnCapturedContext: false);
             lock (_gate)
             {
                 if (!IsCurrent(attempt))
@@ -128,32 +116,54 @@ internal sealed class TerminalImportOperation : IDisposable
         }
         finally
         {
-            Clear(attempt.Bytes);
-            attempt.Input?.Dispose();
-            attempt.Bytes = ReadOnlyMemory<byte>.Empty;
-            Task cancellation;
+            await RetireAsync(attempt, result).ConfigureAwait(continueOnCapturedContext: false);
+        }
+    }
+
+    private async Task ReadAsync(Attempt attempt, string path)
+    {
+        if (_read is null)
+        {
+            attempt.Input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path)),
+                CompositionLimits.DefaultAggregateSourceBytes, attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
+            attempt.Bytes = attempt.Input.Bytes;
+        }
+        else
+        {
+            // Injected external readers may also block before their first asynchronous suspension.
+            attempt.Bytes = await Task.Run(() => _read(path, attempt.Token), attempt.Token).ConfigureAwait(continueOnCapturedContext: false);
+        }
+        if (attempt.Bytes.Length is < 1 or > CompositionLimits.DefaultAggregateSourceBytes)
+            throw new InvalidDataException();
+    }
+
+    private async Task RetireAsync(Attempt attempt, TerminalImportResult result)
+    {
+        Clear(attempt.Bytes);
+        attempt.Input?.Dispose();
+        attempt.Bytes = ReadOnlyMemory<byte>.Empty;
+        Task cancellation;
+        lock (_gate)
+        {
+            attempt.Retiring = true;
+            cancellation = attempt.Cancellation;
+        }
+        try { await cancellation.ConfigureAwait(continueOnCapturedContext: false); }
+        finally
+        {
+            attempt.Source.Dispose();
             lock (_gate)
+                if (ReferenceEquals(objA: _active, objB: attempt)) _active = null;
+            TerminalImportResult settled = result;
+            TryDispatch(() =>
             {
-                attempt.Retiring = true;
-                cancellation = attempt.Cancellation;
-            }
-            try { await cancellation.ConfigureAwait(continueOnCapturedContext: false); }
-            finally
-            {
-                attempt.Source.Dispose();
                 lock (_gate)
-                    if (ReferenceEquals(objA: _active, objB: attempt)) _active = null;
-                TerminalImportResult settled = result;
-                TryDispatch(() =>
                 {
-                    lock (_gate)
-                    {
-                        if (_disposed) return;
-                        if (attempt.Generation != _generation) settled = settled with { IsCurrent = false };
-                    }
-                    Settled?.Invoke(this, settled);
-                });
-            }
+                    if (_disposed) return;
+                    if (attempt.Generation != _generation) settled = settled with { IsCurrent = false };
+                }
+                Settled?.Invoke(this, settled);
+            });
         }
     }
 
@@ -167,14 +177,15 @@ internal sealed class TerminalImportOperation : IDisposable
                 if (!IsCurrent(attempt)) return;
                 attempt.Applying = true;
             }
-            if (!attempt.Adoption)
+            if (attempt.Mode != TerminalImportMode.AdoptComparison)
             {
                 DefinitionImportComparisonResult compared = await _form.CompareAsync(attempt.ArtifactId,
-                    _ => Task.FromResult(attempt.Bytes), _cooperativeYield, attempt.Token);
-                attempt.Result = new(IsCurrent: true, compared.Succeeded, compared.Code) { IsComparison = attempt.Compare };
-                if (!compared.Succeeded || attempt.Compare) return;
+                    _ => Task.FromResult(attempt.Bytes), _cooperativeYield, attempt.Token).ConfigureAwait(continueOnCapturedContext: true);
+                bool comparisonOnly = attempt.Mode == TerminalImportMode.Compare;
+                attempt.Result = new(IsCurrent: true, compared.Succeeded, compared.Code) { IsComparison = comparisonOnly };
+                if (!compared.Succeeded || comparisonOnly) return;
             }
-            DefinitionImportResult imported = await _form.AdoptImportComparisonAsync(_cooperativeYield, attempt.Token);
+            DefinitionImportResult imported = await _form.AdoptImportComparisonAsync(_cooperativeYield, attempt.Token).ConfigureAwait(continueOnCapturedContext: true);
             attempt.Result = new(IsCurrent: true, imported.Succeeded, imported.Code);
         }
         catch (Exception exception)
@@ -233,23 +244,20 @@ internal sealed class TerminalImportOperation : IDisposable
 
     private sealed class Attempt
     {
-        internal Attempt(long generation, string artifactId, long revision, PreparationDefinition definition, bool compare,
-            bool adoption = false)
+        internal Attempt(long generation, string artifactId, long revision, PreparationDefinition definition, TerminalImportMode mode)
         {
             Generation = generation;
             ArtifactId = artifactId;
             InputRevision = revision;
             Definition = definition;
-            Compare = compare;
-            Adoption = adoption;
+            Mode = mode;
             Token = Source.Token;
         }
         internal long Generation { get; }
         internal string ArtifactId { get; }
         internal long InputRevision { get; }
         internal PreparationDefinition Definition { get; }
-        internal bool Compare { get; }
-        internal bool Adoption { get; }
+        internal TerminalImportMode Mode { get; }
         internal CancellationTokenSource Source { get; } = new();
         internal CancellationToken Token { get; }
         internal Task Cancellation { get; set; } = Task.CompletedTask;

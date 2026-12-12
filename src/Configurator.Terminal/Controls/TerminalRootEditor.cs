@@ -9,8 +9,12 @@ using Configurator.Presentation;
 internal sealed class TerminalRootEditor(DefinitionFormModel form)
 {
     internal IReadOnlyList<TerminalFieldEditor.Slot> Slots =>
-        Expand(new(form, null, [], form.Definition.Configuration,
-            TerminalStrings.Get(key: "ConfigurationRoot", locale: form.Locale))).ToArray();
+        Expand(new(form, DefinitionPath.FromSegments([]))
+        {
+            Field = null,
+            Schema = form.Definition.Configuration,
+            FallbackTitle = TerminalStrings.Get(key: "ConfigurationRoot", locale: form.Locale)
+        }).ToArray();
 
     internal IEnumerable<TerminalFieldEditor.Slot> Expand(TerminalFieldEditor.Slot current)
     {
@@ -19,62 +23,81 @@ internal sealed class TerminalRootEditor(DefinitionFormModel form)
         if (TerminalFieldEditor.Value(current) is { ValueKind: JsonValueKind.Null }) yield break;
         if (current.Schema.Type == DefinitionNodeType.Mapping)
         {
-            DefinitionNode active = current.ObjectSchema;
-            foreach ((string name, DefinitionNode property) in active.Properties)
-                foreach (var slot in Expand(new(form, current.Field, [.. current.Path, name], property)))
-                    yield return slot;
-            if (active.AdditionalProperties is { } entry &&
-                TerminalFieldEditor.Value(current) is { ValueKind: JsonValueKind.Object } mapping)
-            {
-                bool protectKeys = form.GetFieldValidation(current.Location).HasProtectedDescendants ||
-                    IsProtectedSchema(entry);
-                int ordinal = 0;
-                foreach (JsonProperty property in mapping.EnumerateObject().Where(property =>
-                    !active.Properties.ContainsKey(property.Name)))
-                {
-                    ordinal++;
-                    string trimmed = protectKeys ? string.Empty : property.Name.Trim();
-                    string fallback = trimmed.Length > 0
-                        ? trimmed
-                        : TerminalStrings.Get(key: "MapEntry", locale: form.Locale) + " " + ordinal.ToString(TerminalStrings.Culture(form.Locale));
-                    foreach (var slot in Expand(new(form, current.Field, [.. current.Path, property.Name], entry, fallback,
-                        PreferFallbackTitle: !protectKeys && trimmed.Length > 0)))
-                        yield return slot;
-                }
-            }
+            foreach (var slot in ExpandMapping(current)) yield return slot;
         }
         else if (current.IsObjectList)
         {
-            DefinitionFieldValidation listFacts = form.GetFieldValidation(current.Location);
-            string? titlePointer = !listFacts.HasProtectedDescendants
-                ? form.GetEditorPresentation(current.Location)?.ItemTitlePointer
-                : null;
-            JsonElement? arrayValue = titlePointer is not null ? TerminalFieldEditor.Value(current) : null;
-            int count = TerminalFieldEditor.ItemCount(current);
-            for (int index = 0; index < count; index++)
-            {
-                string? resolvedTitle = titlePointer is not null &&
-                    arrayValue is { ValueKind: JsonValueKind.Array } array &&
-                    index < array.GetArrayLength()
-                    ? ResolveScalarPointer(array[index], titlePointer)
-                    : null;
-                foreach (var slot in Expand(new(form, current.Field,
-                    [.. current.Path, index.ToString(CultureInfo.InvariantCulture)], current.Schema.Items!,
-                    resolvedTitle, PreferFallbackTitle: !string.IsNullOrEmpty(resolvedTitle))))
-                    yield return slot;
-            }
+            foreach (var slot in ExpandList(current)) yield return slot;
         }
     }
 
-    private static string? ResolveScalarPointer(JsonElement element, string pointer)
+    private IEnumerable<TerminalFieldEditor.Slot> ExpandMapping(TerminalFieldEditor.Slot current)
     {
-        if (string.IsNullOrEmpty(pointer)) return null;
-        string trimmed = pointer.StartsWith('/') ? pointer[1..] : pointer;
-        JsonElement current = element;
-        foreach (string rawSegment in trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        DefinitionNode active = current.ObjectSchema;
+        foreach ((string name, DefinitionNode property) in active.Properties)
+            foreach (var slot in Expand(new(form, current.ChildLocation(name)) { Field = current.Field, Schema = property }))
+                yield return slot;
+        if (active.AdditionalProperties is { } entry &&
+            TerminalFieldEditor.Value(current) is { ValueKind: JsonValueKind.Object } mapping)
+            foreach (var slot in ExpandEntries(current, active: active, entry: entry, mapping)) yield return slot;
+    }
+
+    private IEnumerable<TerminalFieldEditor.Slot> ExpandEntries(
+        TerminalFieldEditor.Slot current, DefinitionNode active, DefinitionNode entry, JsonElement mapping)
+    {
+        bool protectKeys = form.GetFieldValidation(current.Location).HasProtectedDescendants ||
+            IsProtectedSchema(entry);
+        int ordinal = 0;
+        foreach (JsonProperty property in mapping.EnumerateObject().Where(property =>
+            !active.Properties.ContainsKey(property.Name)))
         {
-            string segment = rawSegment.Replace(oldValue: "~1", newValue: "/", StringComparison.Ordinal)
-                .Replace(oldValue: "~0", newValue: "~", StringComparison.Ordinal);
+            ordinal++;
+            string trimmed = protectKeys ? string.Empty : property.Name.Trim();
+            string fallback = trimmed.Length > 0
+                ? trimmed
+                : TerminalStrings.Get(key: "MapEntry", locale: form.Locale) + " " + ordinal.ToString(TerminalStrings.Culture(form.Locale));
+            foreach (var slot in Expand(new(form, current.ChildLocation(property.Name))
+            {
+                Field = current.Field,
+                Schema = entry,
+                FallbackTitle = fallback,
+                PreferFallbackTitle = !protectKeys && trimmed.Length > 0
+            }))
+                yield return slot;
+        }
+    }
+
+    private IEnumerable<TerminalFieldEditor.Slot> ExpandList(TerminalFieldEditor.Slot current)
+    {
+        DefinitionFieldValidation listFacts = form.GetFieldValidation(current.Location);
+        DefinitionPath? titlePath = !listFacts.HasProtectedDescendants
+            ? form.GetEditorPresentation(current.Location)?.ItemTitlePath
+            : null;
+        JsonElement? arrayValue = titlePath is not null ? TerminalFieldEditor.Value(current) : null;
+        int count = TerminalFieldEditor.ItemCount(current);
+        for (int index = 0; index < count; index++)
+        {
+            string? resolvedTitle = titlePath is not null &&
+                arrayValue is { ValueKind: JsonValueKind.Array } array &&
+                index < array.GetArrayLength()
+                ? ResolveScalarPointer(array[index], titlePath)
+                : null;
+            foreach (var slot in Expand(new(form, current.ChildLocation(index.ToString(CultureInfo.InvariantCulture)))
+            {
+                Field = current.Field,
+                Schema = current.Schema.Items!,
+                FallbackTitle = resolvedTitle,
+                PreferFallbackTitle = !string.IsNullOrEmpty(resolvedTitle)
+            }))
+                yield return slot;
+        }
+    }
+
+    private static string? ResolveScalarPointer(JsonElement element, DefinitionPath path)
+    {
+        JsonElement current = element;
+        foreach (string segment in path.Segments)
+        {
             if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(segment, out current))
                 return null;
         }

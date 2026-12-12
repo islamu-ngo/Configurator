@@ -9,14 +9,26 @@ using Configurator.Presentation;
 /// <summary>Expands object rows into typed leaves with independent navigation for each nested list.</summary>
 internal sealed class TerminalFieldEditor
 {
-    internal sealed record Slot(DefinitionFormModel Form, DefinitionFieldInput? Field, string[] Path, DefinitionNode Schema,
-        string? FallbackTitle = null, bool PreferFallbackTitle = false)
+    internal sealed record Slot
     {
+        internal Slot(DefinitionFormModel form, DefinitionPath location)
+        {
+            Form = form;
+            Location = location;
+            // Capture the logical row before an edit can move a different row to this location.
+            Identity = form.GetEditorIdentity(location);
+        }
+
+        internal DefinitionFormModel Form { get; }
+        internal DefinitionPath Location { get; }
+        internal string Identity { get; }
+        internal required DefinitionFieldInput? Field { get; init; }
+        internal required DefinitionNode Schema { get; init; }
+        internal string? FallbackTitle { get; init; }
+        internal bool PreferFallbackTitle { get; init; }
         internal DefinitionFieldInput Input => Field ?? throw new InvalidOperationException("root-editor-has-no-field");
         internal JsonElement Metadata => Schema.Keywords;
-        internal DefinitionPath Location => DefinitionPath.FromSegments(Field is null ? Path : [Field.Definition.Name, .. Path]);
-        internal string Identity { get; } = Form.GetEditorIdentity(
-            DefinitionPath.FromSegments(Field is null ? Path : [Field.Definition.Name, .. Path]));
+        internal DefinitionPath ChildLocation(string segment) => DefinitionPath.FromSegments([.. Location.Segments, segment]);
         internal DefinitionEditorPresentation? Presentation => Form.GetEditorPresentation(Location);
         internal string Title => PreferFallbackTitle && !string.IsNullOrEmpty(FallbackTitle)
             ? FallbackTitle
@@ -33,7 +45,6 @@ internal sealed class TerminalFieldEditor
             ? DefinitionValidator.SelectVariant(Schema, value) ?? Schema : Schema;
         internal string ScalarType => IsList ? Schema.Items!.JsonType : Type;
         internal bool RequiresMasking => Form.GetFieldValidation(Location).RequiresMasking;
-        internal string[] FullPath => Field is null ? Path : [Field.Definition.Id, .. Path];
         internal bool IsCheckboxGroup => IsList && !RequiresMasking
             && !Form.GetFieldValidation(Location).HasProtectedDescendants
             && Presentation?.Widget == DefinitionFieldWidget.CheckboxGroup;
@@ -55,7 +66,11 @@ internal sealed class TerminalFieldEditor
         .Distinct(StringComparer.Ordinal).Where(_form.Projection.IsFieldVisible).SelectMany(id =>
         {
             var (input, schema) = _form.GetFieldEditor(id);
-            return _root.Expand(new(_form, input, [], schema));
+            return _root.Expand(new(_form, DefinitionPath.FromSegments([input.Definition.Name]))
+            {
+                Field = input,
+                Schema = schema
+            });
         }).ToArray();
 
     internal static string Read(Slot slot, int listIndex = 0)
@@ -64,11 +79,13 @@ internal sealed class TerminalFieldEditor
         DefinitionPath path = EditLocation(slot, listIndex);
         if (slot.Form.ReadDraftText(path) is { } draft) return draft;
         JsonNode? value = Node(slot);
-        if (slot.IsList)
-            value = value is JsonArray array && listIndex >= 0 && listIndex < array.Count ? array[listIndex] : null;
+        if (slot.IsList) value = ListValue(value, listIndex);
         return value is JsonValue scalar && scalar.TryGetValue<string>(out var text)
             ? text : value?.ToJsonString() ?? string.Empty;
     }
+
+    private static JsonNode? ListValue(JsonNode? value, int index) =>
+        value is JsonArray array && index >= 0 && index < array.Count ? array[index] : null;
 
     internal static int ItemCount(Slot slot) => Node(slot) is JsonArray array ? array.Count : 0;
     internal static int MaximumItems(Slot slot) => (int)(slot.Form.GetFieldValidation(slot.Location).Bounds
@@ -109,14 +126,16 @@ internal sealed class TerminalFieldEditor
         DefinitionFieldValidation facts = slot.Form.GetFieldValidation(append ? slot.Location : path);
         JsonElement metadata = slot.IsList ? slot.Schema.Items!.Keywords : slot.Metadata;
         if (facts.RequiresMasking || facts.HasProtectedDescendants) return [];
-        if (facts.AllowedValues.Count > 0)
-            return facts.AllowedValues.Select(choice => choice.ValueKind == JsonValueKind.String
-                ? choice.GetString()! : choice.GetRawText()).ToArray();
-        if (append && metadata.TryGetProperty("enum", out JsonElement declared) && declared.ValueKind == JsonValueKind.Array)
-            return declared.EnumerateArray().Select(choice => choice.ValueKind == JsonValueKind.String
-                ? choice.GetString()! : choice.GetRawText()).ToArray();
-        return [];
+        if (facts.AllowedValues.Count > 0) return facts.AllowedValues.Select(ChoiceLabel).ToArray();
+        return append ? DeclaredChoices(metadata) : [];
     }
+
+    private static string[] DeclaredChoices(JsonElement metadata) =>
+        metadata.TryGetProperty("enum", out JsonElement declared) && declared.ValueKind == JsonValueKind.Array
+            ? declared.EnumerateArray().Select(ChoiceLabel).ToArray() : [];
+
+    private static string ChoiceLabel(JsonElement choice) =>
+        choice.ValueKind == JsonValueKind.String ? choice.GetString()! : choice.GetRawText();
 
     internal static string FormatDisplayValue(Slot slot, int listIndex = 0)
     {
@@ -129,7 +148,7 @@ internal sealed class TerminalFieldEditor
     }
 
     internal static DefinitionPath EditLocation(Slot slot, int index) => slot.IsList
-        ? DefinitionPath.FromSegments([.. slot.Location.Segments, index.ToString(CultureInfo.InvariantCulture)]) : slot.Location;
+        ? slot.ChildLocation(index.ToString(CultureInfo.InvariantCulture)) : slot.Location;
 
     internal static int ChoiceIndex(Slot slot, int index = 0)
     {
@@ -138,13 +157,15 @@ internal sealed class TerminalFieldEditor
             value = value is { ValueKind: JsonValueKind.Array } rows && index < rows.GetArrayLength() ? rows[index] : null;
         if (value is null) return -1;
         JsonElement metadata = slot.IsList ? slot.Schema.Items!.Keywords : slot.Metadata;
-        if (metadata.TryGetProperty("enum", out JsonElement choices))
-        {
-            for (int choice = 0; choice < choices.GetArrayLength(); choice++)
-                if (JsonElement.DeepEquals(element1: choices[choice], element2: value.Value)) return choice;
-            return -1;
-        }
+        if (metadata.TryGetProperty("enum", out JsonElement choices)) return FindChoiceIndex(choices: choices, value: value.Value);
         return value.Value.ValueKind == JsonValueKind.True ? 1 : value.Value.ValueKind == JsonValueKind.False ? 0 : -1;
+    }
+
+    private static int FindChoiceIndex(JsonElement choices, JsonElement value)
+    {
+        for (int choice = 0; choice < choices.GetArrayLength(); choice++)
+            if (JsonElement.DeepEquals(element1: choices[choice], element2: value)) return choice;
+        return -1;
     }
 
     internal static bool SelectChoice(Slot slot, int choice, int index = 0)
@@ -195,22 +216,26 @@ internal sealed class TerminalFieldEditor
         if (!slot.Form.GetFieldValidation(slot.Location).CanEdit) return false;
         if (slot.IsObject || slot.IsObjectList) return text.Length == 0;
         string normalized = ResolveEditableChoiceToken(slot, text);
-        if (slot.IsList)
-        {
-            JsonArray array = Node(slot) as JsonArray ?? [];
-            if (listIndex < 0 || listIndex > array.Count) return false;
-            if (listIndex == array.Count && normalized.Length == 0) return true;
-            if (array.Count >= MaximumItems(slot) && listIndex == array.Count) return false;
-            DefinitionPath itemPath = EditLocation(slot, listIndex);
-            if (listIndex < array.Count) return slot.Form.EditValue(itemPath, normalized);
-            if (!DefinitionScalarEditing.TryParse(@type: slot.ScalarType, text: normalized, slot.Schema.Items!.Keywords, out JsonElement? scalar))
-            {
-                return AddItem(slot) && slot.Form.EditValue(itemPath, normalized);
-            }
-            if (scalar is null) return true;
-            return AddItem(slot) && slot.Form.EditValue(itemPath, normalized);
-        }
-        return slot.Form.EditValue(slot.Location, normalized);
+        return slot.IsList ? WriteListItem(slot, listIndex, normalized) : slot.Form.EditValue(slot.Location, normalized);
+    }
+
+    private static bool WriteListItem(Slot slot, int listIndex, string normalized)
+    {
+        int count = ItemCount(slot);
+        if (listIndex < 0 || listIndex > count) return false;
+        if (listIndex == count && normalized.Length == 0) return true;
+        if (count >= MaximumItems(slot) && listIndex == count) return false;
+        DefinitionPath itemPath = EditLocation(slot, listIndex);
+        if (listIndex < count) return slot.Form.EditValue(itemPath, normalized);
+        return AppendListItem(slot, itemPath, normalized);
+    }
+
+    private static bool AppendListItem(Slot slot, DefinitionPath itemPath, string normalized)
+    {
+        // An invalid draft still needs a row for correction. A parsed omission leaves the append slot empty.
+        if (DefinitionScalarEditing.TryParse(@type: slot.ScalarType, text: normalized, slot.Schema.Items!.Keywords,
+            out JsonElement? scalar) && scalar is null) return true;
+        return AddItem(slot) && slot.Form.EditValue(itemPath, normalized);
     }
 
     private static string ResolveEditableChoiceToken(Slot slot, string text)

@@ -35,23 +35,34 @@ internal static class TerminalStrings
                 : Get("DeprecatedBadge");
             parts.Add(badge);
         }
-        if (metadata.TryGetProperty("x-configurator", out JsonElement extension) &&
-            extension.TryGetProperty("secret", out JsonElement secret))
-            parts.Add(Get(secret.GetProperty("acquisition").GetString() switch
-            {
-                "issuer" => "CredentialIssuer",
-                "local" => "CredentialCreate",
-                _ => "CredentialExisting"
-            }));
-        parts.AddRange(presentation.Choices.Where(choice => choice.Explanation is { Length: > 0 } || choice.IsDeprecated)
-            .Select(choice => choice.Label
-                + (choice.HasCopyableWireToken && choice.WireToken != choice.Label ? $" ({choice.WireToken})" : "")
-                + (choice.IsDeprecated && choice.DeprecationGuidance is { Length: > 0 } dep
-                    ? $" [{Get("DeprecatedBadge")}: {dep}]" : "")
-                + (choice.Explanation is { Length: > 0 } exp ? ": " + exp : "")));
+        if (CredentialHelpKey(metadata) is { } credentialKey) parts.Add(Get(credentialKey));
+        parts.AddRange(presentation.Choices.Where(HasChoiceHelp)
+            .Select(choice => FormatChoiceHelp(choice, locale)));
         parts.AddRange(presentation.Links.Select(link => link.Title + ": " + link.Url.OriginalString));
         return string.Join("\n", parts);
     }
+
+    private static string? CredentialHelpKey(JsonElement metadata)
+    {
+        if (!metadata.TryGetProperty("x-configurator", out JsonElement extension) ||
+            !extension.TryGetProperty("secret", out JsonElement secret)) return null;
+        return secret.GetProperty("acquisition").GetString() switch
+        {
+            "issuer" => "CredentialIssuer",
+            "local" => "CredentialCreate",
+            _ => "CredentialExisting"
+        };
+    }
+
+    private static bool HasChoiceHelp(DefinitionChoicePresentation choice) =>
+        choice.Explanation is { Length: > 0 } || choice.IsDeprecated;
+
+    private static string FormatChoiceHelp(DefinitionChoicePresentation choice, string locale) =>
+        choice.Label
+        + (choice.HasCopyableWireToken && choice.WireToken != choice.Label ? $" ({choice.WireToken})" : "")
+        + (choice.IsDeprecated && choice.DeprecationGuidance is { Length: > 0 } dep
+            ? $" [{Get(key: "DeprecatedBadge", locale: locale)}: {dep}]" : "")
+        + (choice.Explanation is { Length: > 0 } exp ? ": " + exp : "");
 
     /// <summary>Wraps inert public guidance lines without interpreting markup, links or terminal escape sequences.</summary>
     internal static IReadOnlyList<string> WrapLines(string text, int width)
@@ -82,15 +93,23 @@ internal static class TerminalStrings
         }
         return lines;
     }
+
+    private static string PublicationStateKey(ProtectedArtifactPublicationReceipt receipt, TerminalArtifactResult result, int installed)
+    {
+        if (receipt.Failed) return "PublicationFailed";
+        if (receipt.IsUnknown) return "PublicationUnknown";
+        if (!receipt.IsSettled) return "PublicationInProgress";
+        if (result.Succeeded) return "ProtectedDraftSaved";
+        return installed > 0 ? "PartialBundle" : "ProtectedDraftFailed";
+    }
+
     internal static string FormatReceipt(ProtectedArtifactPublicationReceipt receipt, int index, string locale = "en")
     {
         string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         var result = new TerminalArtifactResult(receipt.Outcomes,
             receipt.CompletionCode ?? ProtectedArtifactBundleCompletionCode.Completed, receipt.CleanupFailed);
         int installed = receipt.Outcomes.Count(item => item.Result is { InstallationEstablished: true });
-        string state = receipt.Failed ? Get("PublicationFailed") : receipt.IsUnknown ? Get("PublicationUnknown")
-            : !receipt.IsSettled ? Get("PublicationInProgress") : Get(result.Succeeded ? "ProtectedDraftSaved"
-                : installed > 0 ? "PartialBundle" : "ProtectedDraftFailed");
+        string state = Get(PublicationStateKey(receipt, result, installed));
         if (receipt.Outcomes.Count > 0)
         {
             index = Math.Clamp(value: index, min: 0, max: receipt.Outcomes.Count - 1);

@@ -28,7 +28,7 @@ choice does not authorize an exact layout or imply delivered Browser parity.
 
 | Area | Current adapter | Planned direction or limit |
 |---|---|---|
-| Form workspace | Responsive `80×24` 3-stage Master-Detail workbench (`1:Configure`, `2:Review & Import` stacked dynamically without fixed-row overlaps, `3:Files & Save`), `Width=32` `TerminalSectionNavigator` Master outline (`[!]`/`[*]`/`[v]`/`[o]`/`[ ]`, calling `RecordSectionOpened` and `SetSectionReviewed`) docked at `>= 88` cols (`Sections…` modal at `76–87` cols), scrollable `HelpPane`, 5-shortcut `StatusBar` (`F2`/`F3`/`Ctrl+E`/`F1`/`F10` with `BindKeyToApplication = true`), `TerminalShortcutsDialog` (`?`/`F1`), focus-fenced Vim keys (`j`/`k`/`g`/`G`/`/`/`m` guarded by `!FocusedIsTextInput()`), shared `F7`/`F8`/`F9` jumps, `TerminalDiscoveryDialog` (`F3`), localized `TerminalChoiceDialog`, rich metadata (`Units`, `DefaultText`, `DeprecationGuidance`), `Ctrl+Z` undo, and public trimmed `MapKey` / `ItemTitlePointer` titles while masking private maps. | Screen reader, braille, and complete platform accessibility qualification remain separate evidence. |
+| Form workspace | Responsive `80×24` 3-stage Master-Detail workbench (`1:Configure`, `2:Review & Import` stacked dynamically without fixed-row overlaps, `3:Files & Save`), `Width=32` `TerminalSectionNavigator` Master outline (`[!]`/`[*]`/`[v]`/`[o]`/`[ ]`, calling `RecordSectionOpened` and `SetSectionReviewed`) docked at `>= 88` cols (`Sections…` modal at `76–87` cols), scrollable `HelpPane`, 5-shortcut `StatusBar` (`F2`/`F3`/`Ctrl+E`/`F1`/`F10` with `BindKeyToApplication = true`), `TerminalShortcutsDialog` (`?`/`F1`), focus-fenced Vim keys (`j`/`k`/`g`/`G`/`/`/`m` guarded by `!FocusedIsTextInput()`), shared `F7`/`F8`/`F9` jumps, `TerminalDiscoveryDialog` (`F3`), localized `TerminalChoiceDialog`, rich metadata (`Units`, `DefaultText`, `DeprecationGuidance`), `Ctrl+Z` undo, and public trimmed `MapKey` / `ItemTitlePath` titles while masking private maps. | Screen reader, braille, and complete platform accessibility qualification remain separate evidence. |
 | Secret custody | Shared generation/derivation, quick generate, modal `TerminalSecretGeneratorDialog` (`Pos.Center()`, backed by `DefinitionSecretGeneratorSession`, `128`-bit entropy floor, masked preview in `TerminalSecretBuffer`, synchronous zeroing on `Esc`/Cancel/Apply/Dispose), masked buffers, guarded reveal/copy without OSC52 fallbacks, and explicit clearing. | Managed strings and external OS clipboard history cannot be universally erased. |
 | Local files | Bounded import, comparison, deliberate Fill fields, preparation and create-only protected publication. | File pickers only select paths; they do not provide protected save. |
 | Developer editing | Centered `TerminalDocumentDialog` (`Ctrl+E`) backed by `DefinitionDocumentSession` enforcing a `256 KiB` interactive limit, pre-apply `DefinitionDocumentChange` diff summary, `document-stale` revision fencing, and `CryptographicOperations.ZeroMemory` clearing (canonical public-scope envelope, secret branches excluded). | Schema authoring and unconstrained whole-definition editing remain out of scope; changes never mutate an active session's frozen identity. |
@@ -164,6 +164,12 @@ commits the current typed field and calls
 `DefinitionFormModel.SelectConfigurationContext` once. The terminal has no
 document editor or independent recipe state.
 
+`TerminalWindow.JumpToSection` tries the section's admitted paths in order,
+skips the whole-document path, then falls back to the section's fields.
+If a nested target is inactive, the fallback resolves the field ID to its
+literal root property name before selecting the container.
+The form reveals the editor before the window moves focus.
+
 `TerminalArtifactOperation` derives its available destinations from
 `DefinitionFormModel.EligibleArtifacts`. On input change it removes ineligible
 selections, moves an obsolete current destination to the declared primary or
@@ -269,6 +275,15 @@ excluded, and `CryptographicOperations.ZeroMemory` clearing); it is not a raw
 definition or schema editor. Visibility, effective sensitivity,
 snapshots, input revisions, activation and validation remain parent-owned.
 Nested leaves use the strongest parent sensitivity to prevent disclosure.
+
+`TerminalEditorNavigation` tracks the selected field and scalar-list item.
+It resolves correction locations against the same visible slots used for
+field labels, including the row index when a correction targets a list item.
+`TerminalWindow` owns focus, draft buffers, cancellation and dialog lifetime.
+
+`TerminalImportOperation` records one mode for each attempt. A comparison
+stops after inspection. Direct import inspects before applying. Adoption
+uses the retained comparison without reading the file a second time.
 
 Typed enum choices use ordinal-to-`JsonElement` identity; duplicate or translated
 labels remain distinct. Core selects discriminator branches, not a terminal
