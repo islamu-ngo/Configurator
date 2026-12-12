@@ -11,7 +11,7 @@ using Configurator.Core.Profiles;
 namespace Configurator.Cli.Tests;
 
 [NotInParallel("profile-container")]
-public sealed partial class CliProfileCommandTests
+internal sealed partial class CliProfileCommandTests
 {
     private static readonly string[] ExpectedOperations =
         ["adopt", "diff", "inspect", "list", "recovery-check", "save", "slots", "unlock", "upgrade-plan"];
@@ -21,7 +21,7 @@ public sealed partial class CliProfileCommandTests
     {
         var io = new CliFixture();
 
-        CliExitCode exit = await io.RunAsync("profile", "--help", "--machine");
+        CliExitCode exit = await io.RunAsync("profile", "--help", "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
@@ -39,7 +39,7 @@ public sealed partial class CliProfileCommandTests
 
         CliExitCode exit = await io.RunAsync("profile", "save", "--store", "/synthetic/profile-store",
             "--definition", "definition.json", "--input", "-", "--mode", "import-upgrade-only",
-            "--environment-context", "synthetic-environment", "--passphrase-stdin", "--machine");
+            "--environment-context", "synthetic-environment", "--passphrase-stdin", "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Code(io)).IsEqualTo("stdin-conflict");
@@ -53,7 +53,7 @@ public sealed partial class CliProfileCommandTests
 
         CliExitCode exit = await io.RunAsync("profile", "save", "--store", "/synthetic/profile-store",
             "--definition", "definition.json", "--input", "answers.json",
-            "--mode", "import-upgrade-only", "--environment-context", "synthetic-environment", "--device", "--machine");
+            "--mode", "import-upgrade-only", "--environment-context", "synthetic-environment", "--device", "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Code(io)).IsEqualTo("device-only-acknowledgement-required");
@@ -70,7 +70,7 @@ public sealed partial class CliProfileCommandTests
         CliExitCode exit = await io.RunAsync("profile", "save", "--store", "/synthetic/profile-store",
             "--definition", "definition.json", "--input", "answers.json",
             "--mode", "import-upgrade-only", "--environment-context", "synthetic-environment",
-            "--passphrase-stdin", option, value, "--machine");
+            "--passphrase-stdin", option, value, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Code(io)).IsEqualTo("profile-policy-unsupported");
@@ -87,7 +87,7 @@ public sealed partial class CliProfileCommandTests
         string[] mode = machine ? ["--machine"] : ["--text"];
 
         CliExitCode exit = await io.RunAsync(["profile", "unlock", "--input", "profile.cfgvault",
-            "--passphrase-stdin", "--passphrase-file", privatePath, .. mode]);
+            "--passphrase-stdin", "--passphrase-file", privatePath, .. mode]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(io.MaximumRead).IsEqualTo(0);
@@ -106,7 +106,7 @@ public sealed partial class CliProfileCommandTests
         const string sentinel = "synthetic-secret-value-sentinel";
 
         CliExitCode exit = await io.RunAsync("profile", "unlock", "--input", "profile.cfgvault",
-            option, sentinel, "--machine");
+            option, sentinel, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain(sentinel);
@@ -121,7 +121,7 @@ public sealed partial class CliProfileCommandTests
 
         CliExitCode exit = await io.RunAsync("profile", "adopt", "--input", "profile.cfgvault",
             "--definition", "definition.json", "--artifact", "config", "--output", "-",
-            "--passphrase-stdin", "--machine");
+            "--passphrase-stdin", "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Code(io)).IsEqualTo("restricted-stdout");
@@ -133,16 +133,16 @@ public sealed partial class CliProfileCommandTests
     [Arguments(true)]
     public async Task PortableUnlockUsesBoundedSecretInputAndEmitsOnlySafeStatus(bool machine)
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         var error = new CliFixture();
         var input = new TrackingInput(io);
-        CliExitCode exit = await Run(io, error, input, "profile", "unlock", "--input", "profile.cfgvault",
-            "--passphrase-file", "private-passphrase-path-sentinel", machine ? "--machine" : "--text");
+        CliExitCode exit = await Run(output: io, error: error, input, "profile", "unlock", "--input", "profile.cfgvault",
+            "--passphrase-file", "private-passphrase-path-sentinel", machine ? "--machine" : "--text").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(input.Bounds["private-passphrase-path-sentinel"]).IsEqualTo(1024);
         await Assert.That(input.CredentialCopies.All(bytes => bytes.Span.IndexOfAnyExcept((byte)0) < 0)).IsTrue();
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("profile-unlocked-status-only");
         if (machine) await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
     }
@@ -153,7 +153,7 @@ public sealed partial class CliProfileCommandTests
     [Arguments("wrong")]
     public async Task CredentialFailuresNeverDiscloseInputsOrPaths(string scenario)
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         io.Files["private-passphrase-path-sentinel"] = scenario switch
         {
             "oversized" => new byte[1025],
@@ -161,25 +161,25 @@ public sealed partial class CliProfileCommandTests
             _ => "wrong-private-passphrase-sentinel"u8.ToArray()
         };
         var error = new CliFixture();
-        CliExitCode exit = await Run(io, error, io, "profile", "unlock", "--input", "profile.cfgvault",
-            "--passphrase-file", "private-passphrase-path-sentinel", "--machine");
+        CliExitCode exit = await Run(output: io, error: error, io, "profile", "unlock", "--input", "profile.cfgvault",
+            "--passphrase-file", "private-passphrase-path-sentinel", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Data);
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(io.Files.ContainsKey("target.json")).IsFalse();
     }
 
     [Test]
     public async Task BlindAdoptionWritesRetainedSecretsOnlyThroughRestrictedDestination()
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         var error = new CliFixture();
-        CliExitCode exit = await Run(io, error, io, "profile", "adopt", "--input", "profile.cfgvault",
+        CliExitCode exit = await Run(output: io, error: error, io, "profile", "adopt", "--input", "profile.cfgvault",
             "--definition", "definition.json", "--artifact", "config", "--output", "target.json",
-            "--passphrase-file", "private-passphrase-path-sentinel", "--machine");
+            "--passphrase-file", "private-passphrase-path-sentinel", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         using JsonDocument artifact = JsonDocument.Parse(io.Files["target.json"]);
         await Assert.That(artifact.RootElement.GetProperty("name").GetString()).IsEqualTo("private-answer-marker");
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         JsonObject malformed = JsonNode.Parse(io.StandardOutput)!.AsObject();
         JsonObject malformedArtifact = malformed["artifacts"]![0]!.AsObject();
@@ -190,7 +190,7 @@ public sealed partial class CliProfileCommandTests
 
         // Evaluate the generated conditional's prohibited required-field combination against
         // this actual malformed artifact. This checks the generated digest constraint only.
-        JsonObject schema = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
+        JsonObject schema = CliMachineSchema.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
         JsonObject digestRule = schema["allOf"]!.AsArray().OfType<JsonObject>()
             .Single(rule => rule["then"]?["properties"]?["artifacts"]?["items"]?["not"] is not null);
         JsonObject profileCondition = digestRule["if"]!["anyOf"]!.AsArray().OfType<JsonObject>()
@@ -208,19 +208,19 @@ public sealed partial class CliProfileCommandTests
     [Test]
     public async Task ConflictingHistoricalRevisionCannotAdoptRetainedAnswers()
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         io.Files["source.json"] = io.Files["definition.json"].ToArray();
         JsonNode target = JsonNode.Parse(io.Files["definition.json"])!;
         target["project"]!["name"] = "Changed same revision";
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(target.ToJsonString());
         var error = new CliFixture();
-        CliExitCode exit = await Run(io, error, io, "profile", "adopt", "--input", "profile.cfgvault",
+        CliExitCode exit = await Run(output: io, error: error, io, "profile", "adopt", "--input", "profile.cfgvault",
             "--definition", "definition.json", "--source-definition", "source.json",
             "--artifact", "config", "--output", "target.json",
-            "--passphrase-file", "private-passphrase-path-sentinel", "--machine");
+            "--passphrase-file", "private-passphrase-path-sentinel", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Data);
         await Assert.That(io.Files.ContainsKey("target.json")).IsFalse();
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -228,32 +228,32 @@ public sealed partial class CliProfileCommandTests
     [Arguments("upgrade-plan")]
     public async Task PlanningReportsRevalidationWithoutExportingRetainedValues(string operation)
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         var error = new CliFixture();
-        CliExitCode exit = await Run(io, error, io, "profile", operation, "--input", "profile.cfgvault",
-            "--definition", "definition.json", "--passphrase-file", "private-passphrase-path-sentinel", "--machine");
+        CliExitCode exit = await Run(output: io, error: error, io, "profile", operation, "--input", "profile.cfgvault",
+            "--definition", "definition.json", "--passphrase-file", "private-passphrase-path-sentinel", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("profile-revalidation-required");
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
     }
 
     [Test]
     public async Task InspectionAndSlotsNeverClaimAuthenticationOrConsumeCredentials()
     {
-        var io = await EncryptedFixture();
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
         var error = new CliFixture();
         foreach (string operation in new[] { "inspect", "slots" })
         {
             var input = new TrackingInput(io);
-            CliExitCode exit = await Run(io, error, input, "profile", operation, "--input", "profile.cfgvault", "--machine");
+            CliExitCode exit = await Run(output: io, error: error, input, "profile", operation, "--input", "profile.cfgvault", "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(CliExitCode.Success);
             await Assert.That(input.Bounds.ContainsKey("private-passphrase-path-sentinel")).IsFalse();
             string output = Encoding.UTF8.GetString(io.StandardOutput);
             await Assert.That(output).Contains("profile-container-unverified");
             await Assert.That(output).Contains("profile-a256gcm");
             await Assert.That(output).Contains("profile-pbkdf2-hmac-sha512-600000");
-            await SafeSinks(io, error);
+            await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -264,13 +264,13 @@ public sealed partial class CliProfileCommandTests
         io.Files["-"] = io.Files["answers.json"];
         var error = new CliFixture();
         var input = new TrackingInput(io);
-        CliExitCode exit = await Run(io, error, input, "profile", "save", "--mode", "unencrypted-target",
+        CliExitCode exit = await Run(output: io, error: error, input, "profile", "save", "--mode", "unencrypted-target",
             "--definition", "definition.json", "--input", "-", "--artifact", "config",
-            "--output", "target.json", "--machine");
+            "--output", "target.json", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(input.Reads.Count(path => path == "-")).IsEqualTo(1);
         await Assert.That(io.Files.ContainsKey("target.json")).IsTrue();
-        await SafeSinks(io, error);
+        await SafeSinks(output: io, error: error).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -278,15 +278,15 @@ public sealed partial class CliProfileCommandTests
     [Arguments(true)]
     public async Task ExecutablePassphraseStdinKeepsActualOutputAndErrorStreamsValueFree(bool wrongPassphrase)
     {
-        var io = await EncryptedFixture();
-        string root = Path.Combine(Path.GetTempPath(), "configurator-cli-stream-" + Guid.NewGuid().ToString("N"));
+        var io = await EncryptedFixture().ConfigureAwait(continueOnCapturedContext: true);
+        string root = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-cli-stream-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            string path = Path.Combine(root, "private-profile-path-sentinel.cfgvault");
-            await File.WriteAllBytesAsync(path, io.Files["profile.cfgvault"]);
-            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,
-                OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
+            string path = Path.Combine(path1: root, path2: "private-profile-path-sentinel.cfgvault");
+            await File.WriteAllBytesAsync(path, io.Files["profile.cfgvault"]).ConfigureAwait(continueOnCapturedContext: true);
+            var start = new ProcessStartInfo(Path.Combine(path1: AppContext.BaseDirectory,
+                path2: OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,
@@ -303,11 +303,11 @@ public sealed partial class CliProfileCommandTests
                 Task<string> stderr = process.StandardError.ReadToEndAsync(timeout.Token);
                 await process.StandardInput.BaseStream.WriteAsync(wrongPassphrase
                     ? "wrong-private-passphrase-sentinel"u8.ToArray()
-                    : io.Files["private-passphrase-path-sentinel"], timeout.Token);
+                    : io.Files["private-passphrase-path-sentinel"], timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
                 process.StandardInput.Close();
-                await process.WaitForExitAsync(timeout.Token);
-                string output = await stdout;
-                string error = await stderr;
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+                string output = await stdout.ConfigureAwait(continueOnCapturedContext: true);
+                string error = await stderr.ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(process.ExitCode).IsEqualTo((int)(wrongPassphrase ? CliExitCode.Data : CliExitCode.Success));
                 await Assert.That(error).IsEqualTo("");
                 foreach (string sentinel in new[] { "private-answer-marker", "synthetic-portable-passphrase",
@@ -334,13 +334,13 @@ public sealed partial class CliProfileCommandTests
         // Admit the fixture independently so parser rejection cannot stand in for custody evidence.
         await Assert.That(DefinitionValidator.Validate(admitted.Preparation, answers).IsReady).IsTrue();
         byte[] payload = ProfilePayloadCodec.Serialize(admitted, answers, ProfileProtectionMode.ImportUpgradeOnly,
-            Guid.NewGuid(), Guid.NewGuid(), "synthetic", "synthetic-environment");
+            profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), definitionSource: "synthetic", environmentContext: "synthetic-environment");
         try
         {
             using UnlockedProfile profile = ProfilePayloadCodec.Admit(payload);
             using var codec = new NativeProfileContainerCodec();
             using ProfileSealedSnapshot sealedProfile = await ProfileRecipientLifecycle.SealAsync(profile, codec,
-                new ReadOnlyMemory<byte>[] { "synthetic-portable-passphrase"u8.ToArray() });
+                new ReadOnlyMemory<byte>[] { "synthetic-portable-passphrase"u8.ToArray() }).ConfigureAwait(continueOnCapturedContext: true);
             io.Files["profile.cfgvault"] = sealedProfile.CopyContainer();
             io.Files["private-passphrase-path-sentinel"] = "synthetic-portable-passphrase"u8.ToArray();
             return io;
@@ -350,7 +350,7 @@ public sealed partial class CliProfileCommandTests
 
     private static Task<CliExitCode> Run(CliFixture output, CliFixture error, ICliInput input, params string[] arguments) =>
         new CliApplication(root => new LocalProfileVaultStore(root), () => new ForbiddenKeyring()).RunAsync(
-            new(arguments, CliMode.Text, new(input, output, error, output.AuthoringFiles, 65_536, output.MaximumBytes)));
+            new(arguments, CliMode.Text, new(input, output: output, error: error, output.AuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: output.MaximumBytes)));
 
     private static async Task SafeSinks(CliFixture output, CliFixture error)
     {
@@ -374,7 +374,7 @@ public sealed partial class CliProfileCommandTests
         {
             Bounds[path] = maximumBytes;
             Reads.Add(path);
-            CliInputBuffer buffer = await input.ReadAsync(path, maximumBytes, cancellationToken);
+            CliInputBuffer buffer = await input.ReadAsync(path, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             if (path == "private-passphrase-path-sentinel") CredentialCopies.Add(buffer.Bytes);
             return buffer;
         }
@@ -400,7 +400,7 @@ public sealed partial class CliProfileCommandTests
             ProfileFileKind kind, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
         {
             Writes++;
-            return _store.SaveAsync(profileId, snapshotId, kind, bytes, cancellationToken);
+            return _store.SaveAsync(profileId: profileId, snapshotId: snapshotId, kind, bytes, cancellationToken);
         }
     }
 

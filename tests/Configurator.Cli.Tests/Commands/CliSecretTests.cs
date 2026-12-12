@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliSecretTests
+internal sealed class CliSecretTests
 {
     private const string GeneratedDigest = """
         {"kind":"digest","acquisition":"local","algorithm":"SHA256","encoding":"hex",
@@ -17,7 +17,7 @@ public sealed class CliSecretTests
     public async Task NonlocalAcquisitionRefusesSecretGeneration(string acquisition)
     {
         var io = SecretFixture("{\"kind\":\"password\",\"acquisition\":\"" + acquisition + "\"}");
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
 
@@ -27,7 +27,7 @@ public sealed class CliSecretTests
         var io = SecretFixture("""{"kind":"digest","acquisition":"local","algorithm":"SHA256","encoding":"hex","generation":{"input":"entered"}}""");
         io.Files["-"] = "abc"u8.ToArray();
         await Assert.That(await io.RunAsync("secret", "derive", "--definition", "definition.json", "--pointer", "/password",
-            "--input", "answers.json", "--output", "new.json", "--secret-input-stdin", "--machine"))
+            "--input", "answers.json", "--output", "new.json", "--secret-input-stdin", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument answer = JsonDocument.Parse(io.Files["new.json"]);
         await Assert.That(answer.RootElement.GetProperty("values").GetProperty("password").GetString())
@@ -76,7 +76,7 @@ public sealed class CliSecretTests
         if (algorithm is not null) specification["algorithm"] = algorithm;
         if (encoding is not null) specification["encoding"] = encoding;
         var io = SecretFixture(specification.ToJsonString());
-        await Assert.That(await Generate(io, sidecar ? ["--generated-password-output", "password.txt"] : []))
+        await Assert.That(await Generate(io, sidecar ? ["--generated-password-output", "password.txt"] : []).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(io.Files.ContainsKey("new.json")).IsTrue();
         await Assert.That(io.Files.ContainsKey("password.txt")).IsEqualTo(sidecar);
@@ -87,29 +87,29 @@ public sealed class CliSecretTests
     public async Task NativePublicationCreatesRestrictedFilesAndRefusesExistingDestinations()
     {
         var io = SecretFixture(GeneratedDigest);
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-secret-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-secret-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string sidecar = Path.Combine(directory, "password.txt");
-            string outputPath = Path.Combine(directory, "answers.json");
+            string sidecar = Path.Combine(path1: directory, path2: "password.txt");
+            string outputPath = Path.Combine(path1: directory, path2: "answers.json");
             using var output = new MemoryStream();
             using var error = new MemoryStream();
             var writer = new CliProgram.SystemWriter(output);
             var invocation = new CliInvocation(["secret", "generate", "--definition", "definition.json", "--pointer", "/password",
                 "--input", "answers.json", "--output", outputPath, "--generated-password-output", sidecar, "--machine"],
-                CliMode.Machine, new(io, writer, new CliProgram.SystemWriter(error), CliFixture.RejectingAuthoringFiles, 65_536, 4 * 1024 * 1024));
-            CliExitCode first = await new CliApplication().RunAsync(invocation);
+                CliMode.Machine, new(io, output: writer, error: new CliProgram.SystemWriter(error), CliFixture.RejectingAuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024));
+            CliExitCode first = await new CliApplication().RunAsync(invocation).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(first).IsEqualTo(OperatingSystem.IsLinux() ? CliExitCode.Success : CliExitCode.Blocked);
             await Assert.That(Encoding.UTF8.GetString(output.ToArray())).DoesNotContain(directory);
             if (OperatingSystem.IsLinux())
             {
                 await Assert.That(File.GetUnixFileMode(sidecar)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 await Assert.That(File.GetUnixFileMode(outputPath)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                byte[] original = await File.ReadAllBytesAsync(sidecar);
+                byte[] original = await File.ReadAllBytesAsync(sidecar).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(original.Length).IsEqualTo(32);
-                await Assert.That(await new CliApplication().RunAsync(invocation)).IsEqualTo(CliExitCode.Blocked);
-                byte[] retained = await File.ReadAllBytesAsync(sidecar);
+                await Assert.That(await new CliApplication().RunAsync(invocation).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
+                byte[] retained = await File.ReadAllBytesAsync(sidecar).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(retained.AsSpan().SequenceEqual(original)).IsTrue();
                 System.Security.Cryptography.CryptographicOperations.ZeroMemory(retained);
                 System.Security.Cryptography.CryptographicOperations.ZeroMemory(original);
@@ -132,7 +132,7 @@ public sealed class CliSecretTests
         string[] arguments = ["secret", "generate", "--definition", "definition.json", "--pointer", "/password",
             "--input", "answers.json", "--output", "new.json", "--generated-password-output", "password.txt", "--machine"];
         CliExitCode exit = await new CliApplication().RunAsync(new(arguments, CliMode.Machine,
-            new(io, io, io, CliFixture.RejectingAuthoringFiles, 65_536, 4 * 1024 * 1024)), cancellation.Token);
+            new(io, output: io, error: io, CliFixture.RejectingAuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024)), cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Cancelled);
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(receipt.RootElement.GetProperty("artifacts")[0].GetProperty("installation").GetString()).IsEqualTo("established");
@@ -146,7 +146,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(GeneratedDigest);
         io.ArtifactPublished = _ => io.Files["new.json"] = "other-writer"u8.ToArray();
-        await Assert.That(await Generate(io, "--generated-password-output", "password.txt")).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await Generate(io, "--generated-password-output", "password.txt").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("password.txt")).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(io.Files["new.json"])).IsEqualTo("other-writer");
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -157,7 +157,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(Password);
         io.ArtifactDestinationsBlocked = true;
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
 
@@ -165,7 +165,7 @@ public sealed class CliSecretTests
     public async Task NestedArrayPointerPreservesOtherRows()
     {
         var io = NestedFixture();
-        await Assert.That(await GenerateAt(io, "/users/1/password")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await GenerateAt(io, "/users/1/password").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument answer = JsonDocument.Parse(io.Files["new.json"]);
         JsonElement users = answer.RootElement.GetProperty("values").GetProperty("users");
         await Assert.That(users[0].GetProperty("password").GetString()).IsEqualTo("synthetic-first-row");
@@ -180,7 +180,7 @@ public sealed class CliSecretTests
         answers["values"]!.AsObject().Clear();
         answers["omitted"] = new System.Text.Json.Nodes.JsonArray("/password");
         io.Files["answers.json"] = Encoding.UTF8.GetBytes(answers.ToJsonString());
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument output = JsonDocument.Parse(io.Files["new.json"]);
         await Assert.That(output.RootElement.GetProperty("values").GetProperty("password").GetString()!.Length).IsEqualTo(32);
         await Assert.That(output.RootElement.GetProperty("omitted").EnumerateArray().Any()).IsFalse();
@@ -194,7 +194,7 @@ public sealed class CliSecretTests
         answers["values"]!.AsObject().Remove("users");
         answers["omitted"] = new System.Text.Json.Nodes.JsonArray("/users");
         io.Files["answers.json"] = Encoding.UTF8.GetBytes(answers.ToJsonString());
-        await Assert.That(await GenerateAt(io, "/users/1/password")).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await GenerateAt(io, "/users/1/password").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
 
@@ -205,7 +205,7 @@ public sealed class CliSecretTests
         var definition = System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(io.Files["definition.json"]))!;
         definition["configuration"]!["properties"]!["users"]!["readOnly"] = true;
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(definition.ToJsonString());
-        await Assert.That(await GenerateAt(io, "/users/1/password")).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await GenerateAt(io, "/users/1/password").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
     }
 
     [Test]
@@ -217,7 +217,7 @@ public sealed class CliSecretTests
             "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\",\"x-configurator\":{\"secret\":" + Password + "}}}");
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(definition.ToJsonString());
         io.Files["answers.json"] = "{\"answerContractVersion\":\"0.0.1\",\"values\":{\"service.name\":\"private-answer-marker\",\"accounts\":{\"private/account~name\":\"synthetic-existing\"}},\"omitted\":[]}"u8.ToArray();
-        await Assert.That(await GenerateAt(io, "/accounts/private~1account~0name")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await GenerateAt(io, "/accounts/private~1account~0name").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private~1account");
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private/account");
         using JsonDocument answer = JsonDocument.Parse(io.Files["new.json"]);
@@ -249,7 +249,7 @@ public sealed class CliSecretTests
         };
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(definition.ToJsonString());
         io.Files["answers.json"] = "{\"answerContractVersion\":\"0.0.1\",\"values\":{\"service.name\":\"private-answer-marker\",\"enabled\":true,\"accounts\":{\"@entry\":{\"0\":\"unchanged\"},\"foo\":\"synthetic-existing\"}},\"omitted\":[]}"u8.ToArray();
-        await Assert.That(await GenerateAt(io, "/accounts/@entry/0")).IsEqualTo(CliExitCode.Blocked);
+        await Assert.That(await GenerateAt(io, "/accounts/@entry/0").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
 
@@ -259,7 +259,7 @@ public sealed class CliSecretTests
         var io = SecretFixture("""{"kind":"digest","acquisition":"local","algorithm":"SHA256","encoding":"hex","generation":{"input":"entered"}}""");
         io.Files["private.txt"] = new byte[65_537];
         await Assert.That(await io.RunAsync("secret", "derive", "--definition", "definition.json", "--pointer", "/password",
-            "--input", "answers.json", "--output", "new.json", "--secret-input-file", "private.txt", "--machine"))
+            "--input", "answers.json", "--output", "new.json", "--secret-input-file", "private.txt", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
@@ -268,7 +268,7 @@ public sealed class CliSecretTests
     public async Task GenerationChangesOnlyTheSelectedAnswerAndHidesItsDigest()
     {
         var io = SecretFixture(Password);
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument answer = JsonDocument.Parse(io.Files["new.json"]);
         await Assert.That(answer.RootElement.GetProperty("values").GetProperty("password").GetString()!.Length).IsEqualTo(32);
         await Assert.That(answer.RootElement.GetProperty("values").GetProperty("service.name").GetString()).IsEqualTo("private-answer-marker");
@@ -283,7 +283,7 @@ public sealed class CliSecretTests
         var io = SecretFixture("""{"kind":"digest","acquisition":"local","algorithm":"SHA256","encoding":"hex","generation":{"input":"entered"}}""");
         io.Files["secret.txt"] = "abc"u8.ToArray();
         await Assert.That(await io.RunAsync("secret", "derive", "--definition", "definition.json", "--pointer", "/password",
-            "--input", "answers.json", "--output", "new.json", "--secret-input-file", "secret.txt", "--machine"))
+            "--input", "answers.json", "--output", "new.json", "--secret-input-file", "secret.txt", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument answer = JsonDocument.Parse(io.Files["new.json"]);
         await Assert.That(answer.RootElement.GetProperty("values").GetProperty("password").GetString())
@@ -296,7 +296,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(Password);
         io.Files["answers.json"] = "{\"answerContractVersion\":\"0.0.1\",\"values\":{},\"omitted\":[]}"u8.ToArray();
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(receipt.RootElement.GetProperty("readiness").GetProperty("state").GetString()).IsEqualTo("incomplete");
         await Assert.That(io.Files.ContainsKey("new.json")).IsTrue();
@@ -307,7 +307,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(GeneratedDigest);
         io.ArtifactFailurePath = "password.txt";
-        await Assert.That(await Generate(io, "--generated-password-output", "password.txt")).IsEqualTo(CliExitCode.Io);
+        await Assert.That(await Generate(io, "--generated-password-output", "password.txt").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Io);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
         await Assert.That(io.Files.ContainsKey("password.txt")).IsFalse();
     }
@@ -316,7 +316,7 @@ public sealed class CliSecretTests
     public async Task DestinationsMustBeDistinctAndCannotReplaceTheInput()
     {
         var io = SecretFixture(GeneratedDigest);
-        await Assert.That(await Generate(io, "--generated-password-output", "./new.json")).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await Generate(io, "--generated-password-output", "./new.json").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
 
@@ -324,7 +324,7 @@ public sealed class CliSecretTests
     public async Task GeneratedInputRequiresAnExplicitPlaintextDestination()
     {
         var io = SecretFixture(GeneratedDigest);
-        await Assert.That(await Generate(io)).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await Generate(io).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("generated-password-output-required");
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
     }
@@ -334,7 +334,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(GeneratedDigest);
         io.Files["password.txt"] = "preserved"u8.ToArray();
-        await Assert.That(await Generate(io, "--generated-password-output", "password.txt"))
+        await Assert.That(await Generate(io, "--generated-password-output", "password.txt").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Blocked);
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
         await Assert.That(Encoding.UTF8.GetString(io.Files["password.txt"])).IsEqualTo("preserved");
@@ -345,7 +345,7 @@ public sealed class CliSecretTests
     {
         var io = SecretFixture(GeneratedDigest);
         io.ArtifactFailurePath = "new.json";
-        await Assert.That(await Generate(io, "--generated-password-output", "password.txt"))
+        await Assert.That(await Generate(io, "--generated-password-output", "password.txt").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Io);
         await Assert.That(io.Files.ContainsKey("password.txt")).IsTrue();
         await Assert.That(io.Files.ContainsKey("new.json")).IsFalse();
@@ -364,7 +364,7 @@ public sealed class CliSecretTests
     {
         var io = new CliFixture();
         await Assert.That(await io.RunAsync("secret", "derive", "--definition", "definition.json",
-            "--pointer", "/password", "--input", "answers.json", "--output", "new.json", "--machine"))
+            "--pointer", "/password", "--input", "answers.json", "--output", "new.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Usage);
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(receipt.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString())
@@ -376,7 +376,7 @@ public sealed class CliSecretTests
     public async Task PrivateValuesCannotBeSuppliedInArguments()
     {
         var io = new CliFixture();
-        await Assert.That(await io.RunAsync("secret", "derive", "--secret", "synthetic-private-marker", "--machine"))
+        await Assert.That(await io.RunAsync("secret", "derive", "--secret", "synthetic-private-marker", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("synthetic-private-marker");
     }

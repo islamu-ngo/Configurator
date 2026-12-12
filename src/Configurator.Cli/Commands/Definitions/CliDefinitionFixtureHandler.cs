@@ -19,34 +19,7 @@ internal static class CliDefinitionFixtureHandler
         cancellationToken.ThrowIfCancellationRequested();
 
         DefinitionFixtureRunReport report = DefinitionFixtureRunner.Run(definition, suite, cancellationToken);
-        CliMachineFixtureCase[] cases = report.Results
-            .Select(result => new CliMachineFixtureCase(
-                CaseId: result.CaseId,
-                Kind: result.Kind,
-                Outcome: result.Outcome switch
-                {
-                    DefinitionFixtureCaseOutcome.Passed => "passed",
-                    DefinitionFixtureCaseOutcome.PassedExpectedRefusal => "passed-expected-refusal",
-                    _ => "failed"
-                },
-                result.ExpectedRefusal,
-                result.FailureCode,
-                ObservedDiagnosticCodes: result.ObservedDiagnosticCodes.Take(32).ToArray(),
-                ObservedArtifactIds: result.ObservedArtifactIds.Take(64).ToArray()))
-            .ToArray();
-
-        var machineReport = new CliMachineFixtureReport(
-            DefinitionDigest: report.DefinitionDigest,
-            FixtureDigest: report.FixtureDigest,
-            EngineVersion: report.EngineVersion,
-            Scope: report.Scope,
-            ClaimBoundary: report.ClaimBoundary,
-            report.Passed,
-            TotalCases: report.TotalCases,
-            PassedCases: report.PassedCases,
-            FailedCases: report.FailedCases,
-            ExpectedRefusalCases: report.ExpectedRefusalCases,
-            cases);
+        CliMachineFixtureReport machineReport = MachineReport(report);
 
         if (report.Passed)
         {
@@ -67,12 +40,50 @@ internal static class CliDefinitionFixtureHandler
                 Severity: "error"))
             .ToArray();
 
-        return new(CliExitCode.Validation, diagnostics, [], CliResults.EmptyCoverage(),
-            new("incomplete", missingKeys: ["fixture-failed"], blockedKeys: []))
+        return new()
         {
+            Exit = CliExitCode.Validation,
+            Diagnostics = diagnostics,
+            Readiness = new("incomplete", missingKeys: ["fixture-failed"], blockedKeys: []),
             DefinitionDigest = definition.Digest.Value,
             Preparation = "not-evaluated",
             FixtureReport = machineReport
+        };
+    }
+
+    private static CliMachineFixtureReport MachineReport(DefinitionFixtureRunReport report)
+    {
+        CliMachineFixtureCase[] cases = report.Results
+            .Select(result => new CliMachineFixtureCase
+            {
+                CaseId = result.CaseId,
+                Kind = result.Kind,
+                Outcome = result.Outcome switch
+                {
+                    DefinitionFixtureCaseOutcome.Passed => "passed",
+                    DefinitionFixtureCaseOutcome.PassedExpectedRefusal => "passed-expected-refusal",
+                    _ => "failed"
+                },
+                ExpectedRefusal = result.ExpectedRefusal,
+                FailureCode = result.FailureCode,
+                ObservedDiagnosticCodes = result.ObservedDiagnosticCodes.Take(32).ToArray(),
+                ObservedArtifactIds = result.ObservedArtifactIds.Take(64).ToArray()
+            })
+            .ToArray();
+
+        return new()
+        {
+            DefinitionDigest = report.DefinitionDigest,
+            FixtureDigest = report.FixtureDigest,
+            EngineVersion = report.EngineVersion,
+            Scope = report.Scope,
+            ClaimBoundary = report.ClaimBoundary,
+            Passed = report.Passed,
+            TotalCases = report.TotalCases,
+            PassedCases = report.PassedCases,
+            FailedCases = report.FailedCases,
+            ExpectedRefusalCases = report.ExpectedRefusalCases,
+            Cases = cases
         };
     }
 }

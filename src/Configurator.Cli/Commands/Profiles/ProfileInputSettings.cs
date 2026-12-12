@@ -12,9 +12,19 @@ internal class ProfileCredentialSettings : CliCommandSettings
     [CommandOption("--device")]
     public bool Device { get; set; }
 
+    protected bool HasPassphrase => PassphraseStdin || PassphraseFile is not null;
+    protected bool HasCredentials => Device || HasPassphrase;
+
     protected override string? ValidateValues() => base.ValidateValues()
-        ?? (PassphraseStdin && PassphraseFile is not null ? "passphrase-input-conflict" : null)
-        ?? (PassphraseFile is "" or "-" ? "passphrase-file-invalid" : null);
+        ?? ValidatePassphrase(PassphraseStdin, PassphraseFile);
+
+    protected static string? ValidatePassphrase(bool stdin, string? file) =>
+        stdin && file is not null ? "passphrase-input-conflict" :
+        file is "" or "-" ? "passphrase-file-invalid" : null;
+
+    protected static string? ValidateConfirmation(bool stdin, string? file) =>
+        stdin && file is not null ? "passphrase-confirmation-conflict" :
+        file is "" or "-" ? "passphrase-confirmation-file-invalid" : null;
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
         base.Bind(family: family, operation: operation, invocationMode) with
@@ -38,11 +48,17 @@ internal class ProfileInputSettings : ProfileCredentialSettings
         ?? (Input is null && Store is null ? "profile-input-required" : null);
 
     protected override string? ValidateValues() => base.ValidateValues()
-        ?? (Input is not null && Store is not null ? "profile-input-conflict" : null)
-        ?? (Input is "" or "-" || Store is "" or "-" ? "profile-local-input-required" : null)
-        ?? (Store is not null && (ProfileId is null || SnapshotId is null) ? "profile-identity-required" : null)
-        ?? (ProfileId == Guid.Empty || SnapshotId == Guid.Empty ? "profile-identity-invalid" : null)
+        ?? ValidateSource()
+        ?? ValidateIdentity()
         ?? (RecipientIndex is < 0 or >= ProfileContainerPolicy.MaximumRecipients ? "recipient-invalid" : null);
+
+    private string? ValidateSource() =>
+        Input is not null && Store is not null ? "profile-input-conflict" :
+        Input is "" or "-" || Store is "" or "-" ? "profile-local-input-required" : null;
+
+    private string? ValidateIdentity() =>
+        Store is not null && (ProfileId is null || SnapshotId is null) ? "profile-identity-required" :
+        ProfileId == Guid.Empty || SnapshotId == Guid.Empty ? "profile-identity-invalid" : null;
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
         base.Bind(family: family, operation: operation, invocationMode) with
@@ -53,8 +69,8 @@ internal class ProfileUnlockSettings : ProfileInputSettings
 {
     protected virtual bool RequiresUnlock => true;
     protected override string? ValidateValues() => base.ValidateValues()
-        ?? (Device && (PassphraseStdin || PassphraseFile is not null) ? "passphrase-input-conflict" : null)
-        ?? (RequiresUnlock && !Device && !PassphraseStdin && PassphraseFile is null ? "passphrase-input-required" : null)
+        ?? (Device && HasPassphrase ? "passphrase-input-conflict" : null)
+        ?? (RequiresUnlock && !HasCredentials ? "passphrase-input-required" : null)
         ?? (Device && Store is null ? "device-store-required" : null);
 }
 
@@ -73,7 +89,7 @@ internal class ProfilePlanSettings : ProfileUnlockSettings
     protected override string? ValidateRequired() => base.ValidateRequired()
         ?? (string.IsNullOrEmpty(Definition) ? "definition-required" : null);
     protected override string? ValidateValues() => base.ValidateValues()
-        ?? (Comparison && (Device || PassphraseStdin || PassphraseFile is not null) ? "profile-credentials-inapplicable" : null)
+        ?? (Comparison && HasCredentials ? "profile-credentials-inapplicable" : null)
         ?? (Baseline is "" or "-" ? "baseline-local-file-required" : null)
         ?? (Definition == "-" || SourceDefinition is "" or "-" ? "definition-local-file-required" : null);
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
@@ -98,12 +114,15 @@ internal sealed class ProfileAdoptSettings : ProfilePlanSettings
     protected override string? ValidateRequired() => base.ValidateRequired()
         ?? (string.IsNullOrEmpty(Artifact) ? "artifact-required" : null)
         ?? (string.IsNullOrEmpty(Output) ? "output-required" : null);
-    protected override string? ValidateValues() => base.ValidateValues()
-        ?? (Comparison ? "comparison-not-restorable" : null)
-        ?? (Baseline is not null ? "baseline-inapplicable" : null)
-        ?? (Output == "-" ? "restricted-stdout" : null)
-        ?? (!IsIdentifier(Artifact!) ? "artifact-invalid" : null)
-        ?? ValidateStdin(Answers, PassphraseStdin ? "-" : null);
+    protected override string? ValidateValues()
+    {
+        if (base.ValidateValues() is { } error) return error;
+        if (Comparison) return "comparison-not-restorable";
+        if (Baseline is not null) return "baseline-inapplicable";
+        if (Output == "-") return "restricted-stdout";
+        if (!IsIdentifier(Artifact!)) return "artifact-invalid";
+        return ValidateStdin(Answers, PassphraseStdin ? "-" : null);
+    }
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
         base.Bind(family: family, operation: operation, invocationMode) with { Artifact = Artifact, Answers = Answers, Output = Output };
 }

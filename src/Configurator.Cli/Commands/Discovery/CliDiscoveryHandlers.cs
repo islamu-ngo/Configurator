@@ -84,18 +84,20 @@ internal static class CliDiscoveryHandlers
     }
 
     internal static CliMachineInfo BuildInfo(bool protectedWriteAvailable) =>
-        new(
-            Application: CliBuildInfo.ApplicationName,
-            Version: CliBuildInfo.Version,
-            Profile: DefinitionProfile.Id,
-            AuthoringContractVersion: ConfiguratorVersion.Current,
-            RuntimeSchemaVersion: DefinitionProfile.RuntimeSchemaVersion,
-            AnswerContractVersion: AnswerSnapshotCodec.ContractVersion,
-            FixtureContractVersion: DefinitionFixtureDocument.ContractVersion,
-            CommandEnvelopeVersion: CliCommandSchemaMetadata.EnvelopeVersion,
-            protectedWriteAvailable,
-            BuildSchemaDescriptors(),
-            DefinitionProfile.Capabilities);
+        new()
+        {
+            Application = CliBuildInfo.ApplicationName,
+            Version = CliBuildInfo.Version,
+            Profile = DefinitionProfile.Id,
+            AuthoringContractVersion = ConfiguratorVersion.Current,
+            RuntimeSchemaVersion = DefinitionProfile.RuntimeSchemaVersion,
+            AnswerContractVersion = AnswerSnapshotCodec.ContractVersion,
+            FixtureContractVersion = DefinitionFixtureDocument.ContractVersion,
+            CommandEnvelopeVersion = CliCommandSchemaMetadata.EnvelopeVersion,
+            ProtectedWriteAvailable = protectedWriteAvailable,
+            Schemas = BuildSchemaDescriptors(),
+            Capabilities = DefinitionProfile.Capabilities
+        };
 
     private static CliCommandResult SchemaList() =>
         CliResults.Success() with
@@ -115,16 +117,18 @@ internal static class CliDiscoveryHandlers
         string digest = ArtifactDigest.Compute(canonical).Value;
         using JsonDocument document = JsonDocument.Parse(canonical);
 
-        var machineSchema = new CliMachineSchema(
-            Kind: command.SchemaKind,
-            Id: id,
-            Digest: digest,
-            Profile: DefinitionProfile.Id,
-            AuthoringContractVersion: ConfiguratorVersion.Current,
-            RuntimeSchemaVersion: DefinitionProfile.RuntimeSchemaVersion,
-            AnswerContractVersion: AnswerSnapshotCodec.ContractVersion,
-            DefinitionProfile.Capabilities,
-            document.RootElement.Clone());
+        var machineSchema = new CliMachineSchema
+        {
+            Kind = command.SchemaKind,
+            Id = id,
+            Digest = digest,
+            Profile = DefinitionProfile.Id,
+            AuthoringContractVersion = ConfiguratorVersion.Current,
+            RuntimeSchemaVersion = DefinitionProfile.RuntimeSchemaVersion,
+            AnswerContractVersion = AnswerSnapshotCodec.ContractVersion,
+            Capabilities = DefinitionProfile.Capabilities,
+            Document = document.RootElement
+        };
 
         if (string.IsNullOrEmpty(command.Output) || command.Output == "-")
         {
@@ -137,24 +141,7 @@ internal static class CliDiscoveryHandlers
             };
         }
 
-        CliMachineArtifact artifact = CliResults.Artifact(
-            kind: "schema-document",
-            mediaType: "application/schema+json",
-            rawBytes,
-            sensitivity: "public",
-            pathIntent: "output",
-            writeStatus: command.DryRun ? "planned" : "not-attempted") with
-        {
-            Id = command.SchemaKind + "-schema"
-        };
-
-        CliCommandResult planned = CliResults.Success([artifact]) with
-        {
-            Schema = machineSchema,
-            DefinitionDigest = digest,
-            Preparation = "ready"
-        };
-
+        CliCommandResult planned = PlanSchemaExport(command, rawBytes, machineSchema);
         if (command.DryRun)
             return planned;
 
@@ -168,6 +155,27 @@ internal static class CliDiscoveryHandlers
             invocation.Io.MaximumBytes,
             cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return ledger.Apply(publication, planned);
+    }
+
+    private static CliCommandResult PlanSchemaExport(CliCommand command, byte[] rawBytes, CliMachineSchema machineSchema)
+    {
+        CliMachineArtifact artifact = CliResults.Artifact(
+            kind: "schema-document",
+            mediaType: "application/schema+json",
+            rawBytes,
+            sensitivity: "public",
+            pathIntent: "output",
+            writeStatus: command.DryRun ? "planned" : "not-attempted") with
+        {
+            Id = command.SchemaKind + "-schema"
+        };
+
+        return CliResults.Success([artifact]) with
+        {
+            Schema = machineSchema,
+            DefinitionDigest = machineSchema.Digest,
+            Preparation = "ready"
+        };
     }
 
     internal static IReadOnlyList<CliMachineSchemaDescriptor> BuildSchemaDescriptors()

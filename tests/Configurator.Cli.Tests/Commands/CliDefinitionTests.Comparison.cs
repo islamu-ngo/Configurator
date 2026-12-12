@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed partial class CliDefinitionTests
+internal sealed partial class CliDefinitionTests
 {
     [Test]
     public async Task DefinitionDiffSeparatesBehavioralAndDisplayOnlyChanges()
@@ -49,11 +49,14 @@ public sealed partial class CliDefinitionTests
           }
         }
         """;
-        File.WriteAllText(baseline, baseSource);
-        File.WriteAllText(displayCandidate, baseSource.Replace("Original endpoint help", "Clarified endpoint help", StringComparison.Ordinal));
-        File.WriteAllText(behavioralCandidate, baseSource.Replace("\"minLength\": 4", "\"minLength\": 8, \"x-configurator\": { \"sensitivity\": \"secret\" }", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(path: baseline, contents: baseSource).ConfigureAwait(continueOnCapturedContext: true);
+        string displaySource = baseSource.Replace(oldValue: "Original endpoint help", newValue: "Clarified endpoint help", StringComparison.Ordinal);
+        string behavioralSource = baseSource.Replace(oldValue: "\"minLength\": 4",
+            newValue: "\"minLength\": 8, \"x-configurator\": { \"sensitivity\": \"secret\" }", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path: displayCandidate, contents: displaySource).ConfigureAwait(continueOnCapturedContext: true);
+        await File.WriteAllTextAsync(path: behavioralCandidate, contents: behavioralSource).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await io.RunAsync("definition", "diff", "--against", baseline, "--source", displayCandidate, "--machine"))
+        await Assert.That(await io.RunAsync("definition", "diff", "--against", baseline, "--source", displayCandidate, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using (JsonDocument displayDoc = JsonDocument.Parse(io.StandardOutput))
@@ -65,7 +68,7 @@ public sealed partial class CliDefinitionTests
             await Assert.That(diff.GetProperty("displayOnlyCount").GetInt32()).IsGreaterThan(0);
         }
 
-        await Assert.That(await io.RunAsync("definition", "diff", "--against", baseline, "--source", behavioralCandidate, "--machine"))
+        await Assert.That(await io.RunAsync("definition", "diff", "--against", baseline, "--source", behavioralCandidate, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using (JsonDocument behavioralDoc = JsonDocument.Parse(io.StandardOutput))
@@ -90,7 +93,7 @@ public sealed partial class CliDefinitionTests
         string executableFixtures = files.Path("fixtures-exec.json");
         string emptyFixtures = files.Path("fixtures-empty.json");
 
-        File.WriteAllText(source, """
+        await File.WriteAllTextAsync(path: source, contents: """
         {
           "$schema": "urn:islamu:configurator:authoring:v0.0.1",
           "identity": {
@@ -119,9 +122,9 @@ public sealed partial class CliDefinitionTests
             }
           }
         }
-        """);
+        """).ConfigureAwait(continueOnCapturedContext: true);
 
-        File.WriteAllText(passingFixtures, """
+        await File.WriteAllTextAsync(path: passingFixtures, contents: """
         {
           "fixtureContractVersion": "0.0.1",
           "cases": [
@@ -147,9 +150,9 @@ public sealed partial class CliDefinitionTests
             }
           ]
         }
-        """);
+        """).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", passingFixtures, "--machine"))
+        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", passingFixtures, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using (JsonDocument passDoc = JsonDocument.Parse(io.StandardOutput))
@@ -164,7 +167,7 @@ public sealed partial class CliDefinitionTests
         }
 
         // Mismatched bytes fails with Validation exit code and explicit failureCode.
-        File.WriteAllText(failingFixtures, """
+        await File.WriteAllTextAsync(path: failingFixtures, contents: """
         {
           "fixtureContractVersion": "0.0.1",
           "cases": [
@@ -181,8 +184,8 @@ public sealed partial class CliDefinitionTests
             }
           ]
         }
-        """);
-        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", failingFixtures, "--machine"))
+        """).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", failingFixtures, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using (JsonDocument failDoc = JsonDocument.Parse(io.StandardOutput))
@@ -192,25 +195,25 @@ public sealed partial class CliDefinitionTests
         }
 
         // Executable keyword rejected fail-closed with Data exit code.
-        File.WriteAllText(executableFixtures, """
+        await File.WriteAllTextAsync(path: executableFixtures, contents: """
         {
           "fixtureContractVersion": "0.0.1",
           "command": "echo forbidden",
           "cases": []
         }
-        """);
-        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", executableFixtures, "--machine"))
+        """).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", executableFixtures, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("fixture-member");
 
         // Vacuous 0-case suite rejected fail-closed with Data exit code.
-        File.WriteAllText(emptyFixtures, """
+        await File.WriteAllTextAsync(path: emptyFixtures, contents: """
         {
           "fixtureContractVersion": "0.0.1",
           "cases": []
         }
-        """);
-        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", emptyFixtures, "--machine"))
+        """).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await io.RunAsync("definition", "test", "--source", source, "--fixtures", emptyFixtures, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("fixture-empty");
     }
@@ -240,7 +243,7 @@ public sealed partial class CliDefinitionTests
             _ => throw new InvalidOperationException("unknown-scenario")
         };
 
-        await Assert.That(await io.RunAsync(arguments)).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await io.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(receipt.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString())
@@ -269,17 +272,17 @@ public sealed partial class CliDefinitionTests
           "outputs": { "config.json": { "id": "config", "format": "json" } }
         }
         """;
-        File.WriteAllText(first, template.Replace("{FAMILY}", "11111111-1111-4111-8111-111111111111", StringComparison.Ordinal));
-        File.WriteAllText(second, template.Replace("{FAMILY}", "22222222-2222-4222-8222-222222222222", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(path: first, contents: template.Replace(oldValue: "{FAMILY}", newValue: "11111111-1111-4111-8111-111111111111", StringComparison.Ordinal)).ConfigureAwait(continueOnCapturedContext: true);
+        await File.WriteAllTextAsync(path: second, contents: template.Replace(oldValue: "{FAMILY}", newValue: "22222222-2222-4222-8222-222222222222", StringComparison.Ordinal)).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await io.RunAsync("definition", "diff", "--against", first, "--source", first, "--machine")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "diff", "--against", first, "--source", first, "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using (JsonDocument same = JsonDocument.Parse(io.StandardOutput))
         {
             await Assert.That(same.RootElement.GetProperty("revisionDiff").GetProperty("canonicalIdentical").GetBoolean()).IsTrue();
             await Assert.That(same.RootElement.GetProperty("revisionDiff").GetProperty("totalChanges").GetInt32()).IsEqualTo(0);
         }
 
-        await Assert.That(await io.RunAsync("definition", "diff", "--against", first, "--source", second, "--machine")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "diff", "--against", first, "--source", second, "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using (JsonDocument cross = JsonDocument.Parse(io.StandardOutput))
         {
             await Assert.That(cross.RootElement.GetProperty("revisionDiff").GetProperty("sameFamily").GetBoolean()).IsFalse();

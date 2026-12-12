@@ -17,23 +17,35 @@ internal sealed class ProfileSlotsSettings : ProfileInputSettings
     [CommandOption("--acknowledge-device-only")]
     public bool AcknowledgeDeviceOnly { get; set; }
 
-    protected override string? ValidateValues() => base.ValidateValues()
-        ?? (Action is not ("inspect" or "reseal") ? "profile-action-invalid" : null)
-        ?? (NewPassphraseStdin && NewPassphraseFile is not null ? "passphrase-input-conflict" : null)
-        ?? (NewPassphraseFile is "" or "-" ? "passphrase-file-invalid" : null)
-        ?? (ConfirmPassphraseStdin && ConfirmPassphraseFile is not null ? "passphrase-confirmation-conflict" : null)
-        ?? (ConfirmPassphraseFile is "" or "-" ? "passphrase-confirmation-file-invalid" : null)
-        ?? ValidateStdin(PassphraseStdin ? "-" : null, NewPassphraseStdin ? "-" : null,
-            ConfirmPassphraseStdin ? "-" : null)
-        ?? (Action == "inspect" && (PassphraseStdin || PassphraseFile is not null || Device
-            || NewPassphraseStdin || NewPassphraseFile is not null || ConfirmPassphraseStdin
-            || ConfirmPassphraseFile is not null) ? "profile-credentials-inapplicable" : null)
-        ?? (Action == "reseal" && Store is null ? "profile-store-required" : null)
-        ?? (Action == "reseal" && !Device && !PassphraseStdin && PassphraseFile is null ? "passphrase-input-required" : null)
-        ?? (Action == "reseal" && Device && (PassphraseStdin || PassphraseFile is not null) ? "passphrase-input-conflict" : null)
-        ?? (Action == "reseal" && !NewPassphraseStdin && NewPassphraseFile is null ? "new-passphrase-input-required" : null)
-        ?? (Action == "reseal" && !ConfirmPassphraseStdin && ConfirmPassphraseFile is null
-            ? "passphrase-confirmation-required" : null);
+    private bool HasNewPassphrase => NewPassphraseStdin || NewPassphraseFile is not null;
+    private bool HasConfirmation => ConfirmPassphraseStdin || ConfirmPassphraseFile is not null;
+
+    protected override string? ValidateValues()
+    {
+        if (base.ValidateValues() is { } error) return error;
+        if (Action is not ("inspect" or "reseal")) return "profile-action-invalid";
+        return ValidatePassphrase(NewPassphraseStdin, NewPassphraseFile)
+            ?? ValidateConfirmation(ConfirmPassphraseStdin, ConfirmPassphraseFile)
+            ?? ValidateStdin(PassphraseStdin ? "-" : null, NewPassphraseStdin ? "-" : null,
+                ConfirmPassphraseStdin ? "-" : null)
+            ?? ValidateAction();
+    }
+
+    private string? ValidateAction()
+    {
+        if (Action == "inspect")
+            return HasCredentials || HasNewPassphrase || HasConfirmation ? "profile-credentials-inapplicable" : null;
+        return ValidateReseal();
+    }
+
+    private string? ValidateReseal()
+    {
+        if (Store is null) return "profile-store-required";
+        if (!HasCredentials) return "passphrase-input-required";
+        if (Device && HasPassphrase) return "passphrase-input-conflict";
+        if (!HasNewPassphrase) return "new-passphrase-input-required";
+        return HasConfirmation ? null : "passphrase-confirmation-required";
+    }
 
     public override CliCommand Bind(string family, string operation, CliMode invocationMode) =>
         base.Bind(family: family, operation: operation, invocationMode) with

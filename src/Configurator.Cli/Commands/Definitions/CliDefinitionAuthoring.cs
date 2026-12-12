@@ -72,7 +72,12 @@ internal static class CliDefinitionAuthoring
         cancellationToken.ThrowIfCancellationRequested();
         return document;
     }
-    internal static bool IsYaml(string path) => Path.GetExtension(path).ToLowerInvariant() is ".yaml" or ".yml";
+    internal static bool IsYaml(string path)
+    {
+        string extension = Path.GetExtension(path);
+        return extension.Equals(".yaml", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".yml", StringComparison.OrdinalIgnoreCase);
+    }
     internal static CliCommandResult Receipt(string kind, bool yaml, ReadOnlyMemory<byte> bytes, string status, string digest, string intent = "output") =>
         CliResults.Success([CliResults.Artifact(kind: kind, mediaType: yaml ? "application/yaml" : "application/json", bytes.Span, sensitivity: "public", pathIntent: intent, writeStatus: status)])
             with
