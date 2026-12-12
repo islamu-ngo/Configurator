@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
 
-public sealed class BrowserDockLayoutTests
+internal sealed partial class BrowserDockLayoutTests
 {
     private static readonly RenderFragment EmptyContent = static builder => { };
 
@@ -66,7 +66,8 @@ public sealed class BrowserDockLayoutTests
         int initialWidth,
         int expectedWidth)
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         int? requested = null;
         int min = side == DockSide.Start ? 240 : 300;
         int max = side == DockSide.Start ? 460 : 620;
@@ -79,7 +80,7 @@ public sealed class BrowserDockLayoutTests
             .Add(p => p.IsRtl, isRtl)
             .Add(p => p.OnResizeRequested, EventCallback.Factory.Create<int>(this, width => requested = width)));
 
-        await handle.Find("[role='separator']").KeyDownAsync(new KeyboardEventArgs { Key = key });
+        await handle.Find("[role='separator']").KeyDownAsync(new KeyboardEventArgs { Key = key }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(requested).IsEqualTo(expectedWidth);
     }
@@ -94,22 +95,23 @@ public sealed class BrowserDockLayoutTests
         state.Open(BrowserDockPanels.InspectorId);
 
         // 1280 - 256 - 360 = 664px >= 420px content floor -> both docked.
-        state.UpdateViewport(1280, isMobile: false, DockScope.Workspace, minimumContentWidth: 420);
+        state.UpdateViewport(1280, isMobile: false, DockScope.Workspace, 420);
         await Assert.That(state.ViewportWidth).IsEqualTo(1280);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
 
         // 1000 - 256 - 360 = 384px < 420px content floor -> lower-priority start panel auto-degrades to overlay.
-        state.UpdateViewport(1000, isMobile: false, DockScope.Workspace, minimumContentWidth: 420);
+        state.UpdateViewport(1000, isMobile: false, DockScope.Workspace, 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
 
         // 760px mobile breakpoint -> overlay mode everywhere.
-        state.UpdateViewport(760, isMobile: true, DockScope.Shell, minimumContentWidth: 420);
+        state.UpdateViewport(760, isMobile: true, DockScope.Shell, 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
 
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         IRenderedComponent<Configurator.Browser.Layout.MainLayout> shell = context.Render<Configurator.Browser.Layout.MainLayout>(parameters =>
             parameters.Add(item => item.Body, builder => builder.AddContent(0, "Workspace")));
         await Assert.That(shell.FindAll("#application-navigation .nav-menu__workspace")).Count().IsEqualTo(1);
@@ -120,27 +122,28 @@ public sealed class BrowserDockLayoutTests
     [Test]
     public async Task UtilityRailSwitchesBetweenSingleActiveInspectorAndDocumentJsonWithRovingFocus()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         IRenderedComponent<ConfigurationEditor> editor = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BrowserFixture.Definition));
 
-        await editor.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs());
+        await editor.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(editor.FindAll("[data-testid='dock-tab-strip-tab']")).IsEmpty();
         await Assert.That(editor.Find("[data-utility-rail-action='inspector']").GetAttribute("aria-expanded")).IsEqualTo("true");
         await Assert.That(editor.Find("[data-utility-rail-action='document']").GetAttribute("aria-expanded")).IsEqualTo("false");
         await Assert.That(editor.FindAll("[data-inspector-pane]")).Count().IsEqualTo(1);
 
-        await editor.Find("[data-workspace-utility-rail] [role='toolbar']").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+        await editor.Find("[data-workspace-utility-rail] [role='toolbar']").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(editor.Find("[data-utility-rail-action='document']").GetAttribute("tabindex")).IsEqualTo("0");
 
-        await editor.Find("[data-utility-rail-action='document']").ClickAsync(new MouseEventArgs());
+        await editor.Find("[data-utility-rail-action='document']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(editor.Find("[data-utility-rail-action='inspector']").GetAttribute("aria-expanded")).IsEqualTo("false");
         await Assert.That(editor.Find("[data-utility-rail-action='document']").GetAttribute("aria-expanded")).IsEqualTo("true");
         await Assert.That(editor.FindAll("[data-developer-panel]")).Count().IsEqualTo(1);
         await Assert.That(editor.FindAll("[data-inspector-pane]")).IsEmpty();
 
-        await editor.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs());
+        await editor.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(editor.Find("[data-utility-rail-action='inspector']").GetAttribute("aria-expanded")).IsEqualTo("true");
         await Assert.That(editor.FindAll("[data-developer-panel]")).IsEmpty();
     }
@@ -148,7 +151,8 @@ public sealed class BrowserDockLayoutTests
     [Test]
     public async Task ShellStartDockHostsStickyFooterAndUtilityRailLeadsNonFormUtilities()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"launch/{BrowserFixture.Family}?digest={BrowserFixture.Definition.Digest.Value}");
         IRenderedComponent<App> app = context.Render<App>();
@@ -183,36 +187,36 @@ public sealed class BrowserDockLayoutTests
         DockPanelEntry inspector = state.GetPanel(BrowserDockPanels.InspectorId)!;
 
         // 1440px with 790px Workspace floor: 1440 - 256 - 360 = 824 >= 790 -> both docked.
-        state.UpdateViewport(1440, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
-        state.UpdateViewport(1440, isMobile: false, DockScope.Workspace, minimumContentWidth: 790);
+        state.UpdateViewport(1440, isMobile: false, DockScope.Shell, 420);
+        state.UpdateViewport(1440, isMobile: false, DockScope.Workspace, 790);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(startNav)).IsFalse();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(inspector)).IsFalse();
 
         // 1280px with 790px Workspace floor: StartNav (priority 10) yields to overlay; Inspector (priority 20) stays docked (920 >= 790).
-        state.UpdateViewport(1280, isMobile: false, DockScope.Workspace, minimumContentWidth: 790);
+        state.UpdateViewport(1280, isMobile: false, DockScope.Workspace, 790);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
 
         // 1149px Worst Break boundary: Inspector (360) cannot fit (1149 - 360 = 789 < 790), freeing width so StartNav (256) stays docked (893 >= 790).
-        state.UpdateViewport(1149, isMobile: false, DockScope.Workspace, minimumContentWidth: 790);
+        state.UpdateViewport(1149, isMobile: false, DockScope.Workspace, 790);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
 
         // 1050px with 790px Workspace floor: Inspector overlays (690 < 790), StartNav stays docked (794 >= 790).
-        state.UpdateViewport(1050, isMobile: false, DockScope.Workspace, minimumContentWidth: 790);
+        state.UpdateViewport(1050, isMobile: false, DockScope.Workspace, 790);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
 
         // Leaving Workspace unregisters Workspace panels and clears stale 790px floor back to 420px Shell floor.
         // At <= 1024px Shell auto-overlays regardless of cleared floor; at 1025px StartNav docks cleanly.
         state.Unregister(BrowserDockPanels.InspectorId);
-        state.UpdateViewport(1024, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
+        state.UpdateViewport(1024, isMobile: false, DockScope.Shell, 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
-        state.UpdateViewport(1025, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
+        state.UpdateViewport(1025, isMobile: false, DockScope.Shell, 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
 
         // 760px mobile breakpoint overlays StartNav.
-        state.UpdateViewport(760, isMobile: true, DockScope.Shell, minimumContentWidth: 420);
+        state.UpdateViewport(760, isMobile: true, DockScope.Shell, 420);
         await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
     }
 
@@ -304,7 +308,8 @@ public sealed class BrowserDockLayoutTests
             """);
         Definition groupedDefinition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(document.ToJsonString()));
 
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         IRenderedComponent<MainLayout> app = context.Render<MainLayout>(
             parameters => parameters.Add(item => item.Body, builder =>
             {
@@ -314,7 +319,7 @@ public sealed class BrowserDockLayoutTests
             }));
         DockLayoutState dockState = context.Services.GetRequiredService<DockLayoutState>();
 
-        await app.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs());
+        await app.Find("[data-utility-rail-action='inspector']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         IRenderedComponent<DockLayoutHost> shellHost = app.FindComponents<DockLayoutHost>()
             .Single(host => host.Instance.Scope == DockScope.Shell);
@@ -335,14 +340,14 @@ public sealed class BrowserDockLayoutTests
                 shellObserver.Id,
                 new BrowserWindowSize { Width = 1130, Height = 800 },
                 Breakpoint.Md,
-                isImmediate: true));
+                isImmediate: true)).ConfigureAwait(continueOnCapturedContext: true);
             await workspaceObserver.NotifyBrowserViewportChangeAsync(new BrowserViewportEventArgs(
                 workspaceObserver.Id,
                 new BrowserWindowSize { Width = 1130, Height = 800 },
                 Breakpoint.Md,
-                isImmediate: true));
-        });
-        await app.InvokeAsync(() => { });
+                isImmediate: true)).ConfigureAwait(continueOnCapturedContext: true);
+        }).ConfigureAwait(continueOnCapturedContext: true);
+        await app.InvokeAsync(() => { }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(dockState.ViewportWidth).IsEqualTo(1130);
         await Assert.That(app.FindAll("[data-dock-scope='shell'].dock-layout-host--has-start")).Count().IsEqualTo(1);
@@ -357,9 +362,9 @@ public sealed class BrowserDockLayoutTests
             shellObserver.Id,
             new BrowserWindowSize { Width = 1440, Height = 900 },
             Breakpoint.Lg,
-            isImmediate: false)));
-        await editor.InvokeAsync(() => editor.Render());
-        await app.InvokeAsync(() => { });
+            isImmediate: false))).ConfigureAwait(continueOnCapturedContext: true);
+        await editor.InvokeAsync(() => editor.Render()).ConfigureAwait(continueOnCapturedContext: true);
+        await app.InvokeAsync(() => { }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(dockState.ViewportWidth).IsEqualTo(1440);
         await Assert.That(notifications).IsLessThanOrEqualTo(2);
@@ -372,9 +377,9 @@ public sealed class BrowserDockLayoutTests
             shellObserver.Id,
             new BrowserWindowSize { Width = 1536, Height = 900 },
             Breakpoint.Xl,
-            isImmediate: false)));
-        await editor.InvokeAsync(() => editor.Render());
-        await app.InvokeAsync(() => { });
+            isImmediate: false))).ConfigureAwait(continueOnCapturedContext: true);
+        await editor.InvokeAsync(() => editor.Render()).ConfigureAwait(continueOnCapturedContext: true);
+        await app.InvokeAsync(() => { }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(dockState.ViewportWidth).IsEqualTo(1536);
         await Assert.That(notifications).IsLessThanOrEqualTo(2);
@@ -387,270 +392,13 @@ public sealed class BrowserDockLayoutTests
             workspaceObserver.Id,
             new BrowserWindowSize { Width = 1280, Height = 720 },
             Breakpoint.Lg,
-            isImmediate: false)));
-        await app.InvokeAsync(() => app.Render());
-        await app.InvokeAsync(() => { });
+            isImmediate: false))).ConfigureAwait(continueOnCapturedContext: true);
+        await app.InvokeAsync(() => app.Render()).ConfigureAwait(continueOnCapturedContext: true);
+        await app.InvokeAsync(() => { }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(dockState.ViewportWidth).IsEqualTo(1280);
         await Assert.That(notifications).IsLessThanOrEqualTo(2);
         await Assert.That(app.FindAll("[data-dock-scope='shell'].dock-layout-host--has-start")).IsEmpty();
         await Assert.That(app.FindAll("[data-dock-scope='workspace'].dock-layout-host--has-end")).Count().IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task WorkspaceUtilitiesAndBrowserDockPanelsExposeFiveNonPersistedDescriptors()
-    {
-        await Assert.That(WorkspaceUtilities.All.Length).IsEqualTo(5);
-        await Assert.That(WorkspaceUtilities.All.Select(item => item.Kind).ToArray()).IsEquivalentTo(
-        [
-            WorkspaceUtilityKind.Inspector,
-            WorkspaceUtilityKind.DocumentJson,
-            WorkspaceUtilityKind.Import,
-            WorkspaceUtilityKind.Profiles,
-            WorkspaceUtilityKind.TrustPrivacy
-        ]);
-
-        DockPanelDescriptor[] descriptors =
-        [
-            BrowserDockPanels.Inspector,
-            BrowserDockPanels.DocumentJson,
-            BrowserDockPanels.Import,
-            BrowserDockPanels.Profiles,
-            BrowserDockPanels.TrustPrivacy
-        ];
-
-        var state = new DockLayoutState();
-        foreach (DockPanelDescriptor descriptor in descriptors)
-        {
-            await Assert.That(descriptor.Scope).IsEqualTo(DockScope.Workspace);
-            await Assert.That(descriptor.Side).IsEqualTo(DockSide.End);
-            await Assert.That(descriptor.PersistState).IsFalse();
-            await Assert.That(descriptor.DefaultWidth).IsEqualTo(360);
-            await Assert.That(descriptor.MinWidth).IsEqualTo(300);
-            await Assert.That(descriptor.MaxWidth).IsEqualTo(620);
-            await Assert.That(descriptor.CanClose).IsTrue();
-            await Assert.That(descriptor.IsResizable).IsTrue();
-            state.Register(descriptor, EmptyContent);
-        }
-
-        state.OpenExclusive(BrowserDockPanels.TrustPrivacyId);
-        DockLayoutSnapshot snapshot = state.CreateSnapshot("workspace.test", DockScope.Workspace);
-        await Assert.That(snapshot.Panels).IsEmpty();
-    }
-
-    [Test]
-    public async Task DockLayoutOpenExclusiveSwitchesUtilitiesAtomicallyWithoutZeroWidthIntermediateRender()
-    {
-        var state = new DockLayoutState();
-        state.Register(BrowserDockPanels.Inspector, EmptyContent);
-        state.Register(BrowserDockPanels.DocumentJson, EmptyContent);
-        state.Register(BrowserDockPanels.Import, EmptyContent);
-        state.Register(BrowserDockPanels.Profiles, EmptyContent);
-        state.Register(BrowserDockPanels.TrustPrivacy, EmptyContent);
-
-        state.OpenExclusive(BrowserDockPanels.InspectorId);
-        await Assert.That(state.GetEffectiveDockedWidth(DockScope.Workspace, DockSide.End)).IsEqualTo(360);
-
-        int notifications = 0;
-        int minObservedEndWidth = int.MaxValue;
-        state.Changed += () =>
-        {
-            notifications++;
-            minObservedEndWidth = Math.Min(minObservedEndWidth, state.GetEffectiveDockedWidth(DockScope.Workspace, DockSide.End));
-        };
-
-        state.OpenExclusive(BrowserDockPanels.ImportId);
-
-        await Assert.That(notifications).IsEqualTo(1);
-        await Assert.That(minObservedEndWidth).IsEqualTo(360);
-        await Assert.That(state.GetPanel(BrowserDockPanels.InspectorId)!.State.IsOpen).IsFalse();
-        await Assert.That(state.GetPanel(BrowserDockPanels.InspectorId)!.State.IsActive).IsFalse();
-        await Assert.That(state.GetPanel(BrowserDockPanels.ImportId)!.State.IsOpen).IsTrue();
-        await Assert.That(state.GetPanel(BrowserDockPanels.ImportId)!.State.IsActive).IsTrue();
-
-        // Mobile overlay switch also happens in one atomic notification without dropping active overlay state.
-        state.UpdateViewport(760, isMobile: true, DockScope.Workspace, DockLayoutState.DefaultMinimumContentWidth);
-        state.OpenExclusive(BrowserDockPanels.ImportId);
-        notifications = 0;
-        bool sawNoActiveOverlay = false;
-        state.Changed += () =>
-        {
-            bool anyActiveOverlay = state.GetPanels(DockScope.Workspace, DockSide.End)
-                .Any(entry => entry.State is { IsOpen: true, IsActive: true });
-            if (!anyActiveOverlay) sawNoActiveOverlay = true;
-        };
-
-        state.OpenExclusive(BrowserDockPanels.TrustPrivacyId);
-
-        await Assert.That(notifications).IsEqualTo(1);
-        await Assert.That(sawNoActiveOverlay).IsFalse();
-        await Assert.That(state.GetPanel(BrowserDockPanels.TrustPrivacyId)!.State.IsOpen).IsTrue();
-        await Assert.That(state.GetPanel(BrowserDockPanels.TrustPrivacyId)!.State.IsActive).IsTrue();
-        await Assert.That(state.GetPanel(BrowserDockPanels.ImportId)!.State.IsOpen).IsFalse();
-    }
-
-    [Test]
-    public async Task WorkspaceUtilityDockCoordinatorEnforcesSingleActiveAndGatesDirtyDocumentSwitch()
-    {
-        var state = new DockLayoutState();
-        state.Register(BrowserDockPanels.Inspector, EmptyContent);
-        state.Register(BrowserDockPanels.DocumentJson, EmptyContent);
-        state.Register(BrowserDockPanels.Import, EmptyContent);
-        state.Register(BrowserDockPanels.Profiles, EmptyContent);
-        state.Register(BrowserDockPanels.TrustPrivacy, EmptyContent);
-
-        bool allowDocumentLeave = true;
-        int retireCount = 0;
-        using var coordinator = new WorkspaceUtilityDockCoordinator(
-            state,
-            () => Task.FromResult(allowDocumentLeave),
-            () => retireCount++);
-
-        await Assert.That(coordinator.IsAnyOpen).IsFalse();
-        await Assert.That(coordinator.ActiveUtility).IsNull();
-
-        await Assert.That(await coordinator.OpenAsync(WorkspaceUtilityKind.Inspector)).IsTrue();
-        await Assert.That(coordinator.ActiveUtility).IsEqualTo(WorkspaceUtilityKind.Inspector);
-
-        await Assert.That(await coordinator.OpenAsync(WorkspaceUtilityKind.DocumentJson)).IsTrue();
-        await Assert.That(coordinator.ActiveUtility).IsEqualTo(WorkspaceUtilityKind.DocumentJson);
-        await Assert.That(state.GetPanels(DockScope.Workspace, DockSide.End).Count(entry => entry.State.IsOpen)).IsEqualTo(1);
-
-        // Dirty Document (JSON) cancellation must leave dock state completely untouched.
-        allowDocumentLeave = false;
-        await Assert.That(await coordinator.OpenAsync(WorkspaceUtilityKind.Import)).IsFalse();
-        await Assert.That(coordinator.ActiveUtility).IsEqualTo(WorkspaceUtilityKind.DocumentJson);
-        await Assert.That(retireCount).IsEqualTo(0);
-        await Assert.That(state.GetPanel(BrowserDockPanels.ImportId)!.State.IsOpen).IsFalse();
-
-        // Allowing leave retires Document and switches atomically to Import.
-        allowDocumentLeave = true;
-        await Assert.That(await coordinator.OpenAsync(WorkspaceUtilityKind.Import)).IsTrue();
-        await Assert.That(retireCount).IsEqualTo(1);
-        await Assert.That(coordinator.ActiveUtility).IsEqualTo(WorkspaceUtilityKind.Import);
-        await Assert.That(state.GetPanel(BrowserDockPanels.DocumentJsonId)!.State.IsOpen).IsFalse();
-
-        // Toggle on active utility closes it cleanly.
-        await Assert.That(await coordinator.ToggleAsync(WorkspaceUtilityKind.Import)).IsTrue();
-        await Assert.That(coordinator.IsAnyOpen).IsFalse();
-        await Assert.That(coordinator.ActiveUtility).IsNull();
-    }
-
-    [Test]
-    public async Task WorkspaceUtilityRailRendersAccessibleVerticalToolbarWithWrappingRovingFocusAndNoAriaPressed()
-    {
-        await using BunitContext context = BrowserFixture.Context();
-        WorkspaceUtilityKind? clicked = null;
-        IRenderedComponent<WorkspaceUtilityRail> rail = context.Render<WorkspaceUtilityRail>(parameters => parameters
-            .Add(item => item.Locale, "en")
-            .Add(item => item.IsRtl, false)
-            .Add(item => item.ActiveUtility, WorkspaceUtilityKind.Profiles)
-            .Add(item => item.ImportAvailable, true)
-            .Add(item => item.SecretsUnlocked, true)
-            .Add(item => item.HasActiveProfile, true)
-            .Add(item => item.UtilitySelected, EventCallback.Factory.Create<WorkspaceUtilityKind>(this, kind => clicked = kind)));
-
-        AngleSharp.Dom.IElement toolbar = rail.Find("[role='toolbar']");
-        await Assert.That(toolbar.GetAttribute("aria-orientation")).IsEqualTo("vertical");
-
-        IReadOnlyList<AngleSharp.Dom.IElement> buttons = rail.FindAll("button[data-utility-rail-action]");
-        await Assert.That(buttons.Select(item => item.GetAttribute("data-utility-rail-action") ?? string.Empty).ToArray())
-            .IsEquivalentTo(["inspector", "document", "import", "profiles", "trust-privacy"]);
-
-        foreach (AngleSharp.Dom.IElement button in buttons)
-        {
-            await Assert.That(button.HasAttribute("aria-pressed")).IsFalse();
-            await Assert.That(button.GetAttribute("aria-label")).IsNotNull().And.IsNotEmpty();
-            await Assert.That(button.GetAttribute("title")).IsNotNull().And.IsNotEmpty();
-            await Assert.That(button.GetAttribute("aria-controls")).IsNotNull().And.IsNotEmpty();
-            AngleSharp.Dom.IElement? visibleLabel = button.QuerySelector("[data-utility-rail-label]");
-            await Assert.That(visibleLabel).IsNotNull();
-            await Assert.That(string.IsNullOrWhiteSpace(visibleLabel!.TextContent)).IsFalse();
-        }
-
-        await Assert.That(rail.Find("[data-utility-rail-action='profiles']").GetAttribute("aria-expanded")).IsEqualTo("true");
-        await Assert.That(rail.Find("[data-utility-rail-action='inspector']").GetAttribute("aria-expanded")).IsEqualTo("false");
-        await Assert.That(rail.FindAll("[data-utility-rail-action='trust-privacy'] [data-utility-status]")).Count().IsEqualTo(1);
-        await Assert.That(rail.FindAll("[data-utility-rail-action='profiles'] [data-utility-status]")).Count().IsEqualTo(1);
-
-        // Wrapping roving tabindex calls FocusAsync on target buttons.
-        int focusCallsBefore = context.JSInterop.Invocations.Count(call => call.Identifier == "Blazor._internal.domWrapper.focus");
-        await toolbar.KeyDownAsync(new KeyboardEventArgs { Key = "End" });
-        await Assert.That(rail.Find("[data-utility-rail-action='trust-privacy']").GetAttribute("tabindex")).IsEqualTo("0");
-        await Assert.That(rail.Find("[data-utility-rail-action='inspector']").GetAttribute("tabindex")).IsEqualTo("-1");
-        await Assert.That(context.JSInterop.Invocations.Count(call => call.Identifier == "Blazor._internal.domWrapper.focus"))
-            .IsGreaterThan(focusCallsBefore);
-
-        await toolbar.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
-        await Assert.That(rail.Find("[data-utility-rail-action='inspector']").GetAttribute("tabindex")).IsEqualTo("0");
-
-        await toolbar.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowUp" });
-        await Assert.That(rail.Find("[data-utility-rail-action='trust-privacy']").GetAttribute("tabindex")).IsEqualTo("0");
-
-        await toolbar.KeyDownAsync(new KeyboardEventArgs { Key = "Home" });
-        await Assert.That(rail.Find("[data-utility-rail-action='inspector']").GetAttribute("tabindex")).IsEqualTo("0");
-
-        await rail.Find("[data-utility-rail-action='import']").ClickAsync(new MouseEventArgs());
-        await Assert.That(clicked).IsEqualTo(WorkspaceUtilityKind.Import);
-
-        // Switching ToolbarLabelsMode to "icons-only" updates CurrentRenderState and omits visible text labels while keeping accessible attributes.
-        rail.Render(parameters => parameters.Add(item => item.ToolbarLabelsMode, "icons-only"));
-        await Assert.That(rail.Find("[data-workspace-utility-rail]").GetAttribute("data-toolbar-labels")).IsEqualTo("icons-only");
-        await Assert.That(rail.FindAll("[data-utility-rail-label]")).IsEmpty();
-        await Assert.That(rail.FindAll("button[data-utility-rail-action]")).Count().IsEqualTo(5);
-
-        // When ImportAvailable is false, Import button is omitted cleanly.
-        rail.Render(parameters => parameters.Add(item => item.ImportAvailable, false));
-        await Assert.That(rail.FindAll("[data-utility-rail-action='import']")).IsEmpty();
-        await Assert.That(rail.FindAll("button[data-utility-rail-action]")).Count().IsEqualTo(4);
-    }
-
-    [Test]
-    public async Task UtilityDockWidthBudgetProtects420PxCanvasAcrossBreakpointsWith44PxRail()
-    {
-        var state = new DockLayoutState();
-        state.Register(BrowserDockPanels.StartNav, EmptyContent);
-        state.Register(BrowserDockPanels.Inspector, EmptyContent);
-        state.Open(BrowserDockPanels.StartNavId);
-
-        // 1440px multi-section Configure (834px floor = 790 + 44 rail): StartNav stays docked while utilities closed (1184 >= 834).
-        state.UpdateViewport(1440, isMobile: false, DockScope.Shell, minimumContentWidth: 420);
-        state.UpdateViewport(1440, isMobile: false, DockScope.Workspace, minimumContentWidth: 834);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
-
-        // Opening 360px utility at 1440px -> 1440 - 256 - 360 = 824 < 834 -> StartNav yields deliberately to overlay while End Dock stays docked.
-        state.OpenExclusive(BrowserDockPanels.InspectorId);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
-
-        // At 1536px -> 1536 - 256 - 360 = 920 >= 834 -> both StartNav and End Dock stay docked side by side.
-        state.UpdateViewport(1536, isMobile: false, DockScope.Workspace, minimumContentWidth: 834);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
-
-        // At 1280px -> StartNav overlays while End Dock stays docked (1280 - 360 = 920 >= 834).
-        state.UpdateViewport(1280, isMobile: false, DockScope.Workspace, minimumContentWidth: 834);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
-
-        // At 1149px -> End Dock (360) cannot fit (789 < 834), yields to overlay while StartNav stays docked (893 >= 834).
-        state.UpdateViewport(1149, isMobile: false, DockScope.Workspace, minimumContentWidth: 834);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
-
-        // Single-section / Review / Files above 960px uses 464px floor (420 + 44 rail); 1149px fits both (1149 - 256 - 360 = 533 >= 464).
-        state.UpdateViewport(1149, isMobile: false, DockScope.Workspace, minimumContentWidth: 464);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsFalse();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
-
-        // At 960px (rail hidden -> 420px floor), End Dock stays docked (600 >= 420) and StartNav overlays (344 < 420).
-        state.UpdateViewport(960, isMobile: false, DockScope.Workspace, minimumContentWidth: 420);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsFalse();
-
-        // At 760px mobile -> both overlay.
-        state.UpdateViewport(760, isMobile: true, DockScope.Workspace, minimumContentWidth: 420);
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.StartNavId)!)).IsTrue();
-        await Assert.That(state.ShouldRenderDockedPanelAsOverlay(state.GetPanel(BrowserDockPanels.InspectorId)!)).IsTrue();
     }
 }

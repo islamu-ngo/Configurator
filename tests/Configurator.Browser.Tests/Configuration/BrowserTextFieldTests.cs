@@ -4,7 +4,7 @@ using Bunit;
 using Configurator.Browser.Components.Common;
 using MudBlazor;
 
-public sealed class BrowserTextFieldTests
+internal sealed class BrowserTextFieldTests
 {
     [Test]
     [Arguments("value")]
@@ -23,7 +23,8 @@ public sealed class BrowserTextFieldTests
     [Arguments("attributes-cleared")]
     public async Task ChangedParametersRefreshTheVisibleControl(string change)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var attributes = new Dictionary<string, object> { ["data-hint"] = "before" };
         var component = context.Render<AppTextField>(parameters => parameters
             .Add(item => item.InputId, "before-id")
@@ -38,13 +39,13 @@ public sealed class BrowserTextFieldTests
             {
                 case "value": parameters.Add(item => item.Value, "after"); break;
                 case "identity": parameters.Add(item => item.InputId, "after-id"); break;
-                case "masked": parameters.Add(item => item.Masked, true); break;
-                case "multiline": parameters.Add(item => item.Multiline, true); break;
-                case "read-only": parameters.Add(item => item.ReadOnly, true); break;
+                case "masked": parameters.Add(item => item.Masked, value: true); break;
+                case "multiline": parameters.Add(item => item.Multiline, value: true); break;
+                case "read-only": parameters.Add(item => item.ReadOnly, value: true); break;
                 case "input-mode": parameters.Add(item => item.InputMode, InputMode.numeric); break;
-                case "disabled": parameters.Add(item => item.Disabled, true); break;
-                case "required": parameters.Add(item => item.Required, true); break;
-                case "error": parameters.Add(item => item.Error, true); break;
+                case "disabled": parameters.Add(item => item.Disabled, value: true); break;
+                case "required": parameters.Add(item => item.Required, value: true); break;
+                case "error": parameters.Add(item => item.Error, value: true); break;
                 case "error-text": parameters.Add(item => item.ErrorText, "after-error"); break;
                 case "attribute-added":
                     parameters.Add(item => item.InputAttributes,
@@ -113,7 +114,8 @@ public sealed class BrowserTextFieldTests
     [Arguments(true)]
     public async Task ReusedAttributeDictionaryChangesRemainVisible(bool replaceWithEquivalentFirst)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var attributes = new Dictionary<string, object> { ["data-hint"] = "before" };
         var component = context.Render<AppTextField>(parameters => parameters
             .Add(item => item.InputId, "mutable-attributes")

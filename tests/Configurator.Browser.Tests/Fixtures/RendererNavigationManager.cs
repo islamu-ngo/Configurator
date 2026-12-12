@@ -11,7 +11,7 @@ internal sealed class RendererNavigationManager : NavigationManager
     internal RendererNavigationManager(BunitContext context)
     {
         _context = context;
-        Initialize("http://localhost/", "http://localhost/");
+        Initialize(baseUri: "http://localhost/", uri: "http://localhost/");
     }
 
     internal Task Completion { get; private set; } = Task.CompletedTask;
@@ -20,10 +20,10 @@ internal sealed class RendererNavigationManager : NavigationManager
         Completion = _context.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             string destination = ToAbsoluteUri(uri).AbsoluteUri;
-            if (!await NotifyLocationChangingAsync(destination, options.HistoryEntryState, false)) return;
+            if (!await NotifyLocationChangingAsync(uri: destination, state: options.HistoryEntryState, isNavigationIntercepted: false).ConfigureAwait(continueOnCapturedContext: true)) return;
             Uri = destination;
             HistoryEntryState = options.HistoryEntryState;
-            NotifyLocationChanged(false);
+            NotifyLocationChanged(isInterceptedLink: false);
         });
 
     protected override void SetNavigationLockState(bool value) { }

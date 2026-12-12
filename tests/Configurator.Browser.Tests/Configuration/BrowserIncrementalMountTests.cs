@@ -1,7 +1,6 @@
 namespace Configurator.Browser.Tests;
 
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Bunit;
@@ -16,14 +15,15 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserIncrementalMountTests
+internal sealed partial class BrowserIncrementalMountTests
 {
     [Test]
     [Arguments(null, "ar", "rtl")]
     [Arguments("en", "en", "ltr")]
     public async Task StartupShowsLocalizedPendingBeforeControls(string? initialLocale, string locale, string direction)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(frames);
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
@@ -35,45 +35,46 @@ public sealed class BrowserIncrementalMountTests
         var component = context.Render<ConfigurationEditor>(parameters => parameters
             .Add(item => item.Definition, definition).Add(item => item.InitialLocale, initialLocale));
 
-        await AssertStartupPendingAsync(component);
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
         var workspace = component.Find(".workspace");
         await Assert.That(workspace.GetAttribute("lang")).IsEqualTo(locale);
         await Assert.That(workspace.GetAttribute("dir")).IsEqualTo(direction);
         await Assert.That(component.Find("#" + workspace.GetAttribute("aria-labelledby")).TextContent)
-            .IsEqualTo(BrowserStrings.Get("WorkspaceTitle", locale));
-        await Assert.That(component.Find("[role='status']").TextContent).IsEqualTo(BrowserStrings.Get("Preparing", locale));
+            .IsEqualTo(BrowserStrings.Get(key: "WorkspaceTitle", locale: locale));
+        await Assert.That(component.Find("[role='status']").TextContent).IsEqualTo(BrowserStrings.Get(key: "Preparing", locale: locale));
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
         await Assert.That(context.Services.GetRequiredService<BrowserNavigationState>().Culture).IsEqualTo((locale, direction));
 
         await component.InvokeAsync(() => component.Render(parameters => parameters
-            .Add(item => item.InitialLocale, locale == "ar" ? "en" : "ar")));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
+            .Add(item => item.InitialLocale, locale == "ar" ? "en" : "ar"))).ConfigureAwait(continueOnCapturedContext: true);
+        await StartAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
+        await CompleteAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form.Locale).IsEqualTo(locale);
     }
 
     [Test]
     public async Task StartupRepeatedBeginAndRenderCannotBypassPaintOrReadImport()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(frames);
         Definition definition = Definition();
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         using var input = new ObservedStream();
-        await component.InvokeAsync(component.Instance.BeginAsync);
-        await component.InvokeAsync(() => component.Render(parameters => parameters.Add(item => item.Definition, definition)));
-        await component.InvokeAsync(component.Instance.BeginAsync);
-        await component.InvokeAsync(() => component.Instance.LoadAsync(input));
+        await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => component.Render(parameters => parameters.Add(item => item.Definition, definition))).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => component.Instance.LoadAsync(input)).ConfigureAwait(continueOnCapturedContext: true);
 
-        await AssertStartupPendingAsync(component);
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(input.Reads).IsEqualTo(0);
         await Assert.That(frames.StartupRequests).IsEqualTo(1);
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
+        await StartAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
+        await CompleteAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
         DefinitionFormModel form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(component.Instance.BeginAsync);
+        await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form).IsSameReferenceAs(form);
         await Assert.That(frames.StartupRequests).IsEqualTo(1);
     }
@@ -81,27 +82,28 @@ public sealed class BrowserIncrementalMountTests
     [Test]
     public async Task StartupNavigationRetiresPendingWorkWithoutLossConfirmation()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(frames);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await AssertStartupPendingAsync(component);
-        Frame obsolete = await frames.NextStartupAsync();
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
+        Frame obsolete = await frames.NextStartupAsync().ConfigureAwait(continueOnCapturedContext: true);
         var navigation = context.Services.GetRequiredService<BrowserNavigationState>();
         bool confirmed = false;
 
         bool left = await component.InvokeAsync(() => navigation.TryLeaveAsync(() =>
         {
             confirmed = true;
-            return Task.FromResult(false);
-        }));
-        await component.InvokeAsync(obsolete.Release);
+            return Task.FromResult(result: false);
+        })).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(obsolete.Release).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(left).IsTrue();
         await Assert.That(confirmed).IsFalse();
         await Assert.That(navigation.IsActive).IsFalse();
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
-        await AssertStartupPendingAsync(component);
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -110,38 +112,38 @@ public sealed class BrowserIncrementalMountTests
     [Arguments("discard")]
     public async Task StartupRetirementRejectsHeldPaint(string transition)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(frames);
-        var host = context.Render<EditorHost>(parameters => parameters
-            .Add(item => item.Definition, Definition()).Add(item => item.Show, true));
-        await AssertStartupPendingAsync(host);
-        Frame obsolete = await frames.NextStartupAsync();
+        var host = RenderEditorHost(context, Definition());
+        await AssertStartupPendingAsync(host).ConfigureAwait(continueOnCapturedContext: true);
+        Frame obsolete = await frames.NextStartupAsync().ConfigureAwait(continueOnCapturedContext: true);
         ConfigurationEditor editor = host.FindComponent<ConfigurationEditor>().Instance;
 
         if (transition == "replacement")
             await host.InvokeAsync(() => host.Render(parameters =>
-                parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2))));
+                parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2)))).ConfigureAwait(continueOnCapturedContext: true);
         else if (transition == "removal")
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, false)));
+            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, value: false))).ConfigureAwait(continueOnCapturedContext: true);
         else
-            await host.InvokeAsync(editor.DiscardAsync);
-        await host.InvokeAsync(obsolete.Release);
+            await host.InvokeAsync(editor.DiscardAsync).ConfigureAwait(continueOnCapturedContext: true);
+        await host.InvokeAsync(obsolete.Release).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(host.FindAll("[data-field]")).IsEmpty();
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
         if (transition == "removal")
         {
-            await frames.ModuleDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await frames.ModuleDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(host.FindAll(".workspace")).IsEmpty();
         }
         else
         {
-            await AssertStartupPendingAsync(host);
-            await StartAsync(host, frames);
+            await AssertStartupPendingAsync(host).ConfigureAwait(continueOnCapturedContext: true);
+            await StartAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
             if (transition == "replacement")
             {
-                await CompleteAsync(host, frames);
+                await CompleteAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(host.FindAll("[data-field^='setting']")).IsEmpty();
             }
             else
@@ -149,8 +151,8 @@ public sealed class BrowserIncrementalMountTests
                 await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
                 await Assert.That(host.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("before-entry");
                 await Assert.That(host.FindAll("input, select, textarea, .configuration-editor__controls, [data-configuration-mount]")).IsEmpty();
-                await host.InvokeAsync(editor.BeginAsync);
-                await CompleteAsync(host, frames);
+                await host.InvokeAsync(editor.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
+                await CompleteAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsTrue();
             }
         }
@@ -163,49 +165,49 @@ public sealed class BrowserIncrementalMountTests
     [Arguments("disposal")]
     public async Task StartupRetirementDuringModuleImportCannotScheduleObsoletePaint(string transition)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdImport: true);
         context.Services.AddSingleton<IJSRuntime>(frames);
-        var host = context.Render<EditorHost>(parameters => parameters
-            .Add(item => item.Definition, Definition()).Add(item => item.Show, true));
-        await frames.ImportRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await AssertStartupPendingAsync(host);
+        var host = RenderEditorHost(context, Definition());
+        await frames.ImportRequested.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await AssertStartupPendingAsync(host).ConfigureAwait(continueOnCapturedContext: true);
         ConfigurationEditor editor = host.FindComponent<ConfigurationEditor>().Instance;
         Task disposal = Task.CompletedTask;
         if (transition == "replacement")
             await host.InvokeAsync(() => host.Render(parameters =>
-                parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2))));
+                parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2)))).ConfigureAwait(continueOnCapturedContext: true);
         else if (transition == "removal")
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, false)));
+            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, value: false))).ConfigureAwait(continueOnCapturedContext: true);
         else if (transition == "discard")
-            await host.InvokeAsync(editor.DiscardAsync);
+            await host.InvokeAsync(editor.DiscardAsync).ConfigureAwait(continueOnCapturedContext: true);
         else
-            await host.InvokeAsync(() => { disposal = editor.DisposeAsync().AsTask(); });
-        await host.InvokeAsync(frames.ReleaseImport);
-        await disposal.WaitAsync(TimeSpan.FromSeconds(5));
+            await host.InvokeAsync(() => { disposal = editor.DisposeAsync().AsTask(); }).ConfigureAwait(continueOnCapturedContext: true);
+        await host.InvokeAsync(frames.ReleaseImport).ConfigureAwait(continueOnCapturedContext: true);
+        await disposal.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(host.FindAll("[data-field]")).IsEmpty();
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
         if (transition is "removal" or "disposal")
         {
-            await frames.ModuleDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await frames.ModuleDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(frames.StartupRequests).IsEqualTo(0);
         }
         else
         {
-            await StartAsync(host, frames);
+            await StartAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(frames.StartupRequests).IsEqualTo(1);
             if (transition == "replacement")
             {
-                await CompleteAsync(host, frames);
+                await CompleteAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(host.FindAll("[data-field^='setting']")).IsEmpty();
             }
             else
             {
                 await Assert.That(host.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("before-entry");
                 await Assert.That(host.FindAll("[data-configuration-mount], input")).IsEmpty();
-                await host.InvokeAsync(editor.BeginAsync);
-                await CompleteAsync(host, frames);
+                await host.InvokeAsync(editor.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
+                await CompleteAsync(host, frames).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
     }
@@ -213,898 +215,27 @@ public sealed class BrowserIncrementalMountTests
     [Test]
     public async Task StartupDiscardReconstructionRetiresAnswersBeforePainting()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(frames);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
+        await StartAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
+        await CompleteAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
         DefinitionFormModel previous = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "retired-answer" });
-        await component.InvokeAsync(component.Instance.DiscardAsync);
+        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "retired-answer" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(component.Instance.DiscardAsync).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(() => previous.Snapshot()).Throws<ObjectDisposedException>();
-        await AssertStartupPendingAsync(component);
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Markup).DoesNotContain("retired-answer");
-        await StartAsync(component, frames);
+        await StartAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("before-entry");
         await Assert.That(component.FindAll("[data-configuration-mount], input")).IsEmpty();
         await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
-        await component.Find("[data-action='start-workspace']").ClickAsync(new MouseEventArgs());
-        await CompleteAsync(component, frames);
+        await component.Find("[data-action='start-workspace']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await CompleteAsync(component, frames).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindComponents<ConfigurationField>()[0].Instance.Form.Snapshot().Values).IsEmpty();
-    }
-
-    [Test]
-    public async Task InitialDiscoveryReportsUnknownAndBusyUntilAllControlsAreDiscovered()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        int mounted = component.FindAll("[data-configuration-mount] input").Count;
-
-        await Assert.That(mounted).IsEqualTo(6);
-        await Assert.That(Busy(component)).IsTrue();
-        await Assert.That(component.Find("[data-configuration-mount]").GetAttribute("data-discovery-state")).IsEqualTo("pending");
-        await Assert.That(component.Find("[data-configuration-mount]").GetAttribute("data-pending-fields")).IsEqualTo("unknown");
-        bool initialBoundary = true;
-        while (Busy(component))
-        {
-            Frame frame = await frames.NextAsync();
-            await Assert.That(frame.Kind).IsEqualTo(initialBoundary ? "nextFrame" : "nextTask");
-            initialBoundary = false;
-            await component.InvokeAsync(frame.Release);
-            int current = component.FindAll("[data-configuration-mount] input").Count;
-            await Assert.That(current - mounted).IsLessThanOrEqualTo(10);
-            mounted = current;
-            if (component.Find("[data-configuration-mount]").GetAttribute("data-discovery-state") == "pending")
-            {
-                await Assert.That(Busy(component)).IsTrue();
-                await Assert.That(component.Find("[data-configuration-mount]").GetAttribute("data-pending-fields")).IsEqualTo("unknown");
-            }
-        }
-
-        await Assert.That(mounted).IsEqualTo(36);
-        await Assert.That(component.Find("[data-configuration-mount]").GetAttribute("data-discovery-state")).IsEqualTo("complete");
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task RemovingARowWithNoNewNodesWaitsForChildFocusAndVisibilitySettlement()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, RowDefinition()));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(DefinitionPath.FromSegments(["items"]),
-            JsonSerializer.SerializeToElement(new[] { new { weight = 7 }, new { weight = 42 }, new { weight = 7 } })));
-        await CompleteAsync(component, frames);
-        var survivor = component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["items", "1", "weight"])).Instance;
-        int focusCalls = frames.FocusCalls;
-
-        await component.FindAll("[data-action='remove-item']")[0].ClickAsync(new MouseEventArgs());
-
-        await Assert.That(Pending(component)).IsEqualTo(0);
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(5);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["items", "0", "weight"])).Instance).IsSameReferenceAs(survivor);
-        await Assert.That(component.Find("[data-field='items.0.weight'] input").GetAttribute("value")).IsEqualTo("42");
-        await Assert.That(Busy(component)).IsTrue();
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls + 1);
-        Frame childRenderTurn = await frames.NextAsync();
-        await component.InvokeAsync(childRenderTurn.Release);
-        await Assert.That(Busy(component)).IsTrue();
-        Frame settlement = await frames.NextAsync();
-        await component.InvokeAsync(settlement.Release);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    [Arguments("edit")]
-    [Arguments("replacement")]
-    [Arguments("disposal")]
-    public async Task RetiredZeroAddSettlementTurnCannotCompleteOrRestoreTheCurrentOwner(string transition)
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var host = context.Render<EditorHost>(parameters => parameters
-            .Add(item => item.Definition, RowDefinition()).Add(item => item.Show, true));
-        await StartAsync(host, frames);
-        await CompleteAsync(host, frames);
-        var original = host.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await host.InvokeAsync(() => original.SetValue(DefinitionPath.FromSegments(["items"]),
-            JsonSerializer.SerializeToElement(new[] { new { weight = 7 }, new { weight = 42 }, new { weight = 7 } })));
-        await CompleteAsync(host, frames);
-        await host.FindAll("[data-action='remove-item']")[0].ClickAsync(new MouseEventArgs());
-        await Assert.That(Pending(host)).IsEqualTo(0);
-        await Assert.That(Busy(host)).IsTrue();
-        Frame obsolete = await frames.NextAsync();
-
-        if (transition == "edit")
-            await host.Find("[data-field='items.0.weight'] input").InputAsync(new ChangeEventArgs { Value = "43" });
-        else if (transition == "replacement")
-        {
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2))));
-            await StartAsync(host, frames);
-        }
-        else
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, false)));
-        await host.InvokeAsync(obsolete.Release);
-
-        if (transition == "disposal")
-        {
-            await Assert.That(host.FindAll("[data-configuration-mount]")).IsEmpty();
-            await Assert.That(() => original.Snapshot()).Throws<ObjectDisposedException>();
-        }
-        else
-        {
-            await Assert.That(Busy(host)).IsTrue();
-            await CompleteAsync(host, frames);
-            await AssertCompleteAsync(host);
-            if (transition == "edit")
-                await Assert.That(host.Find("[data-field='items.0.weight'] input").GetAttribute("value")).IsEqualTo("43");
-            else
-            {
-                await Assert.That(host.FindAll("[data-field^='items']")).IsEmpty();
-                await Assert.That(() => original.Snapshot()).Throws<ObjectDisposedException>();
-            }
-        }
-    }
-
-    [Test]
-    public async Task CompleteReadinessWaitsForVisibilitySettlementAfterTheFinalAdmissionRender()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        var first = component.FindComponents<ConfigurationField>()[0].Instance;
-        long revision = first.Form.InputRevision;
-        while (HasPending(component))
-        {
-            Frame frame = await frames.NextAsync();
-            await component.InvokeAsync(frame.Release);
-        }
-
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await Assert.That(Busy(component)).IsTrue();
-        Frame childRenderTurn = await frames.NextAsync();
-        await component.InvokeAsync(childRenderTurn.Release);
-        await Assert.That(Busy(component)).IsTrue();
-        Frame settlement = await frames.NextAsync();
-        await component.InvokeAsync(settlement.Release);
-
-        await AssertCompleteAsync(component);
-        await Assert.That(first.Form.InputRevision).IsEqualTo(revision);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(first.Path)).Instance).IsSameReferenceAs(first);
-    }
-
-    [Test]
-    [Arguments("edit")]
-    [Arguments("replacement")]
-    [Arguments("disposal")]
-    public async Task RetiredVisibilitySettlementCannotCompleteOrRestoreTheCurrentOwner(string transition)
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var host = context.Render<EditorHost>(parameters => parameters
-            .Add(item => item.Definition, Definition()).Add(item => item.Show, true));
-        await StartAsync(host, frames);
-        var original = host.FindComponents<ConfigurationField>()[0].Instance.Form;
-        while (HasPending(host))
-        {
-            Frame frame = await frames.NextAsync();
-            await host.InvokeAsync(frame.Release);
-        }
-        await Assert.That(Busy(host)).IsTrue();
-        Frame childRenderTurn = await frames.NextAsync();
-        await host.InvokeAsync(childRenderTurn.Release);
-        Frame obsolete = await frames.NextAsync();
-
-        if (transition == "edit")
-            await host.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-settlement-edit" });
-        else if (transition == "replacement")
-        {
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2))));
-            await StartAsync(host, frames);
-        }
-        else
-            await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, false)));
-        await host.InvokeAsync(obsolete.Release);
-
-        if (transition == "disposal")
-        {
-            await Assert.That(host.FindAll("[data-configuration-mount]")).IsEmpty();
-            await Assert.That(() => original.Snapshot()).Throws<ObjectDisposedException>();
-        }
-        else
-        {
-            await Assert.That(Busy(host)).IsTrue();
-            await CompleteAsync(host, frames);
-            await AssertCompleteAsync(host);
-            if (transition == "edit")
-                await Assert.That(original.Snapshot().Values["setting0"].GetString()).IsEqualTo("synthetic-settlement-edit");
-            else
-            {
-                await Assert.That(host.FindAll("[data-field^='setting']")).IsEmpty();
-                await Assert.That(() => original.Snapshot()).Throws<ObjectDisposedException>();
-            }
-        }
-    }
-
-    [Test]
-    public async Task ReplacingRowsWithNoPendingNodesWaitsForVisibilitySettlement()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, RowDefinition()));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(DefinitionPath.FromSegments(["items"]),
-            JsonSerializer.SerializeToElement(new[] { new { weight = 7 }, new { weight = 42 }, new { weight = 7 } })));
-        await CompleteAsync(component, frames);
-
-        await component.InvokeAsync(() => form.SetValue(DefinitionPath.FromSegments(["items"]),
-            JsonSerializer.SerializeToElement(new[] { new { weight = 42 }, new { weight = 7 } })));
-
-        await Assert.That(Pending(component)).IsEqualTo(0);
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(5);
-        await Assert.That(Busy(component)).IsTrue();
-        Frame childRenderTurn = await frames.NextAsync();
-        await component.InvokeAsync(childRenderTurn.Release);
-        await Assert.That(Busy(component)).IsTrue();
-        Frame settlement = await frames.NextAsync();
-        await component.InvokeAsync(settlement.Release);
-        await AssertCompleteAsync(component);
-        await Assert.That(component.Find("[data-field='items.0.weight'] input").GetAttribute("value")).IsEqualTo("42");
-    }
-
-    [Test]
-    public async Task SettledScalarEditsDoNotStartAnotherVisibilitySettlement()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime, holdSettlement: true);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        var first = component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance;
-
-        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-scalar-edit" });
-
-        await AssertCompleteAsync(component);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance).IsSameReferenceAs(first);
-        await Assert.That(component.Find("[data-field='setting0'] input").GetAttribute("value")).IsEqualTo("synthetic-scalar-edit");
-    }
-
-    [Test]
-    [Arguments(false, false)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    [Arguments(true, true)]
-    public async Task EveryBranchSharesTheYieldAllowanceIncludingReadonlyAndLiteralRoots(bool readOnly, bool literalRoot)
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject configuration = Group(new JsonObject { ["first"] = StringGroup(18), ["second"] = StringGroup(18) });
-        configuration["readOnly"] = readOnly;
-        if (literalRoot) configuration["additionalProperties"] = new JsonObject
-        {
-            ["type"] = "string",
-            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-        };
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, WithConfiguration(configuration)));
-        await StartAsync(component, frames);
-        int expectedFields = literalRoot ? 39 : 38;
-        int mounted = component.FindComponents<ConfigurationField>().Count;
-
-        await Assert.That(mounted).IsEqualTo(6);
-        await Assert.That(Pending(component)).IsNull();
-        bool initialBoundary = true;
-        while (Busy(component))
-        {
-            Frame frame = await frames.NextAsync();
-            await Assert.That(frame.Kind).IsEqualTo(initialBoundary ? "nextFrame" : "nextTask");
-            initialBoundary = false;
-            await component.InvokeAsync(frame.Release);
-            int current = component.FindComponents<ConfigurationField>().Count;
-            await Assert.That(current - mounted).IsLessThanOrEqualTo(10);
-            mounted = current;
-        }
-
-        await Assert.That(mounted).IsEqualTo(expectedFields);
-        await Assert.That(component.FindAll("[data-field$='.setting17'] input")).Count().IsEqualTo(2);
-        await Assert.That(component.FindAll("[data-field$='.setting17'] input")
-            .All(input => input.HasAttribute("disabled") == readOnly)).IsTrue();
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    [Arguments(false, false)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    [Arguments(true, true)]
-    public async Task CollectionRemovalRetiresHeldDescendantsAndKeepsSurvivingEditors(bool map, bool literalRoot)
-    {
-        await using var context = BrowserFixture.Context();
-        context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var collection = new JsonObject
-        {
-            ["type"] = map ? "object" : "array",
-            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
-            [map ? "additionalProperties" : "items"] = StringGroup(18)
-        };
-        JsonObject configuration = Group(new JsonObject { ["items"] = collection });
-        if (literalRoot)
-            configuration = new JsonObject
-            {
-                ["type"] = "object",
-                ["additionalProperties"] = configuration,
-                ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-            };
-        string[] collectionPath = literalRoot ? ["group", "items"] : ["items"];
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, WithConfiguration(configuration)));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        DefinitionFormModel form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        if (literalRoot)
-            await component.InvokeAsync(() => form.AddMapEntry(DefinitionPath.FromSegments([]), "group"));
-        await component.InvokeAsync(() => form.SetValue(DefinitionPath.FromSegments(collectionPath),
-            JsonSerializer.SerializeToElement(map ? (object)new Dictionary<string, object> { ["first"] = new { }, ["second"] = new { } }
-                : new object[] { new { }, new { } })));
-        await CompleteAsync(component, frames);
-        string survivor = map ? "second" : "1";
-        var retained = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(field => field.Instance.Path.SequenceEqual([.. collectionPath, survivor, "setting0"])).Instance;
-        string retainedIdentity = form.GetEditorIdentity(DefinitionPath.FromSegments([.. collectionPath, survivor, "setting0"]));
-        var removed = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(field => field.Instance.Path.SequenceEqual([.. collectionPath, map ? "first" : "0", "setting0"])).Instance;
-        object retiredInput = removed.CaptureInput();
-        await component.InvokeAsync(() =>
-        {
-            if (map) form.AddMapEntry(DefinitionPath.FromSegments(collectionPath), "third");
-            else form.AddListItem(DefinitionPath.FromSegments(collectionPath));
-        });
-        Frame obsolete = await frames.NextAsync();
-
-        await component.InvokeAsync(() =>
-        {
-            if (map) form.EditValue(DefinitionPath.FromSegments([.. collectionPath, "first"]), null);
-            else form.RemoveListItem(DefinitionPath.FromSegments(collectionPath), 0);
-        });
-        long revision = form.InputRevision;
-        await component.InvokeAsync(obsolete.Release);
-        await component.InvokeAsync(() => InvokeInputAsync(retiredInput, "synthetic-retired-row"));
-        await CompleteAsync(component, frames);
-
-        string currentSurvivor = map ? "second" : "0";
-        await Assert.That(form.GetEditorIdentity(DefinitionPath.FromSegments([.. collectionPath, currentSurvivor, "setting0"])))
-            .IsEqualTo(retainedIdentity);
-        await Assert.That(component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(field => field.Instance.Path.SequenceEqual([.. collectionPath, currentSurvivor, "setting0"])).Instance)
-            .IsSameReferenceAs(retained);
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(literalRoot ? 41 : 39);
-        await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await Assert.That(component.Markup).DoesNotContain("synthetic-retired-row");
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task DeepCorrectionKeepsItsFocusIntentUntilTheTargetActuallyMounts()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject branch = Group(new JsonObject { ["target"] = new JsonObject { ["type"] = "string" } });
-        for (int index = 11; index >= 0; index--)
-            branch = Group(new JsonObject { ["level" + index] = branch });
-        Definition definition = WithConfiguration(Group(new JsonObject { ["settings"] = branch, ["others"] = StringGroup(36) }));
-        using var form = new DefinitionFormModel(definition.Preparation);
-        string[] focusPath = ["settings", .. Enumerable.Range(0, 12).Select(index => "level" + index), "target"];
-        var component = context.Render<ConfigurationSectionFields>(parameters => parameters
-            .Add(item => item.Form, form).Add(item => item.Fields, form.Validate().Fields)
-            .Add(item => item.FocusField, "settings").Add(item => item.FocusPath, focusPath)
-            .Add(item => item.FocusGeneration, 1));
-        await Assert.That(component.FindAll("[data-field$='.target'] input")).IsEmpty();
-        await Assert.That(Pending(component)).IsNull();
-        int mounted = component.FindComponents<ConfigurationField>().Count;
-        await Assert.That(mounted).IsEqualTo(6);
-        int beforeFocus = frames.FocusCalls;
-
-        while (Busy(component))
-        {
-            Frame frame = await frames.NextAsync();
-            await component.InvokeAsync(frame.Release);
-            int current = component.FindComponents<ConfigurationField>().Count;
-            await Assert.That(current - mounted).IsLessThanOrEqualTo(10);
-            mounted = current;
-        }
-
-        await Assert.That(mounted).IsEqualTo(51);
-        var target = component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(focusPath));
-        await Assert.That(target.FindAll("input")).Count().IsEqualTo(1);
-        await Assert.That(target.Instance.FocusFirstControl).IsTrue();
-        await Assert.That(frames.FocusCalls).IsEqualTo(beforeFocus + 1);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task LiteralBranchReplacementCannotResumeItsRetiredDescendantFrameOrInput()
-    {
-        await using var context = BrowserFixture.Context();
-        context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject source = JsonNode.Parse(BrowserRootEditingTests.Definition("Conformance.RootVariant").CanonicalBytes.Span)!.AsObject();
-        foreach ((JsonNode? branch, int index) in source["configuration"]!["oneOf"]!.AsArray().Select((branch, index) => (branch, index)))
-        {
-            var shape = branch!.AsObject();
-            shape["properties"] = new JsonObject
-            {
-                ["mode"] = new JsonObject
-                {
-                    ["type"] = "string",
-                    ["const"] = index == 0 ? "disk" : "queue",
-                    ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-                },
-                ["settings"] = StringGroup(36)
-            };
-            shape["required"] = new JsonArray("mode", "settings");
-            // The compiled member order names the replaced properties; the rewritten branch keeps authored order.
-            (shape["x-configurator"] as JsonObject)?.Remove("propertyOrder");
-        }
-        var component = context.Render<ConfigurationEditor>(parameters => parameters
-            .Add(item => item.Definition, WithConfiguration(source["configuration"]!.DeepClone().AsObject())));
-        await StartAsync(component, frames);
-        await BrowserRootEditingTests.Choose(component, [], "0");
-        Frame obsolete = await frames.NextAsync();
-        var previous = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance;
-        object oldInput = previous.CaptureInput();
-        string previousIdentity = previous.Form.GetEditorIdentity(DefinitionPath.FromSegments(["settings", "setting0"]));
-
-        await BrowserRootEditingTests.Choose(component, [], "1");
-        long revision = previous.Form.InputRevision;
-        await component.InvokeAsync(obsolete.Release);
-        await component.InvokeAsync(() => InvokeInputAsync(oldInput, "synthetic-retired-branch"));
-        await CompleteAsync(component, frames);
-
-        await Assert.That(previous.Form.InputRevision).IsEqualTo(revision);
-        await Assert.That(previous.Form.Snapshot().Values["mode"].GetString()).IsEqualTo("queue");
-        await Assert.That(previous.Form.GetEditorIdentity(DefinitionPath.FromSegments(["settings", "setting0"])))
-            .IsNotEqualTo(previousIdentity);
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(39);
-        await Assert.That(component.Markup).DoesNotContain("synthetic-retired-branch");
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task NestedConsentRevocationRejectsHeldMountAndRetiredInputBeforeReconsent()
-    {
-        await using var context = BrowserFixture.Context();
-        context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject secret = StringGroup(36);
-        secret["x-configurator"]!["sensitivity"] = "secret";
-        var component = context.Render<ConfigurationEditor>(parameters => parameters
-            .Add(item => item.Definition, WithConfiguration(Group(new JsonObject { ["settings"] = secret }))));
-        await StartAsync(component, frames);
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        var field = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(item => item.Instance.Path.SequenceEqual(["settings", "setting0"]));
-        await field.Find("input").InputAsync(new ChangeEventArgs { Value = "synthetic-nested-secret" });
-        var currentField = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(item => item.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance;
-        object oldInput = currentField.CaptureInput();
-        Frame obsolete = await frames.NextAsync();
-
-        await BrowserFixture.SetSecretConsentAsync(component, false);
-        await component.InvokeAsync(obsolete.Release);
-        await component.InvokeAsync(() => InvokeInputAsync(oldInput, "synthetic-late-nested-secret"));
-        await CompleteAsync(component, frames);
-
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).IsEmpty();
-        await Assert.That(component.Markup).DoesNotContain("synthetic-nested-secret");
-        await Assert.That(component.Markup).DoesNotContain("synthetic-late-nested-secret");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await CompleteAsync(component, frames);
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await Assert.That(component.Find("[data-field='settings.setting0'] input").GetAttribute("value")).IsEqualTo("");
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task ScalarEditsKeepMountedDescendantsAndDoNotSpendAnotherInitialAllowance()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters
-            .Add(item => item.Definition, WithConfiguration(Group(new JsonObject { ["settings"] = StringGroup(36) }))));
-        await StartAsync(component, frames);
-        Frame obsolete = await frames.NextAsync();
-        var field = component.FindComponents<ConfigurationField>()
-            .Single(item => item.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance;
-        long revision = field.Form.InputRevision;
-        int focusCalls = frames.FocusCalls;
-        await Assert.That(Pending(component)).IsNull();
-
-        await component.Find("[data-field='settings.setting0'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-current-input" });
-        await component.InvokeAsync(obsolete.Release);
-
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(6);
-        await Assert.That(Pending(component)).IsEqualTo(31);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(item => item.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance).IsSameReferenceAs(field);
-        await Assert.That(field.Form.InputRevision).IsEqualTo(revision + 1);
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await CompleteAsync(component, frames);
-        await Assert.That(component.Find("[data-field='settings.setting0'] input").GetAttribute("value")).IsEqualTo("synthetic-current-input");
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task AddingADeepRowKeepsFocusUntilItsFirstEditableDescendantMounts()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject item = Group(new JsonObject { ["target"] = new JsonObject { ["type"] = "string" } });
-        for (int index = 0; index < 12; index++) item = Group(new JsonObject { ["nested"] = item });
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition,
-            WithConfiguration(Group(new JsonObject { ["items"] = new JsonObject { ["type"] = "array", ["items"] = item } }))));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SupplyList(DefinitionPath.FromSegments(["items"])));
-        await CompleteAsync(component, frames);
-        int focusCalls = frames.FocusCalls;
-
-        await component.Find("[data-action='add-item']").ClickAsync(new MouseEventArgs());
-        await Assert.That(component.FindAll("[data-field$='.target'] input")).IsEmpty();
-        await Assert.That(Busy(component)).IsTrue();
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["items", "0"])).Instance.FocusFirstControl).IsTrue();
-        await CompleteAsync(component, frames);
-
-        await Assert.That(component.FindAll("[data-field$='.target'] input")).Count().IsEqualTo(1);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.Count > 0 && field.Instance.Path[^1] == "target").Instance.FocusFirstControl).IsTrue();
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls + 1);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task OneContainerYieldsBeforeMountingAllDescendantInputs()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        JsonObject container = source["configuration"]!.DeepClone().AsObject();
-        container["required"] = new JsonArray(Enumerable.Range(0, 36)
-            .Select(index => (JsonNode?)JsonValue.Create("setting" + index)).ToArray());
-        source["familyId"] = "0a7d90e5-0c84-4cc0-9464-e6be8239cc65";
-        source["configuration"] = new JsonObject
-        {
-            ["type"] = "object",
-            ["additionalProperties"] = false,
-            ["required"] = new JsonArray("settings"),
-            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
-            ["properties"] = new JsonObject { ["settings"] = container }
-        };
-        Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, definition));
-        await StartAsync(component, frames);
-
-        int initialInputs = component.FindAll("[data-configuration-mount] input").Count;
-        await Assert.That(initialInputs).IsGreaterThan(0);
-        await Assert.That(initialInputs).IsLessThan(36);
-        await Assert.That(Busy(component)).IsTrue();
-        var first = component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance;
-        long revision = first.Form.InputRevision;
-
-        await CompleteAsync(component, frames);
-
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await AssertCompleteAsync(component);
-        await Assert.That(first.Form.InputRevision).IsEqualTo(revision);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["settings", "setting0"])).Instance).IsSameReferenceAs(first);
-    }
-
-    [Test]
-    public async Task CompleteContentRemainsBusyUntilItsFinalBatchAndDensityPreservesMountedControls()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        Frame firstFrame = await frames.NextAsync();
-        var first = component.FindComponents<ConfigurationField>().Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance;
-        var form = first.Form;
-        long revision = form.InputRevision;
-        await Assert.That(HasPending(component)).IsTrue();
-        await Assert.That(component.FindAll("[data-field='setting35'] input")).IsEmpty();
-        await Assert.That(Busy(component)).IsTrue();
-
-        await component.Find("#configuration-density").ChangeAsync(new ChangeEventArgs { Value = "compact" });
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance).IsSameReferenceAs(first);
-        await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await component.InvokeAsync(firstFrame.Release);
-        while (HasPending(component))
-        {
-            Frame frame = await frames.NextAsync();
-            await component.InvokeAsync(frame.Release);
-        }
-
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await Assert.That(Busy(component)).IsTrue();
-        await CompleteAsync(component, frames);
-        await AssertCompleteAsync(component);
-        await Assert.That(component.FindComponents<ConfigurationField>().All(field => ReferenceEquals(field.Instance.Form, form))).IsTrue();
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance).IsSameReferenceAs(first);
-    }
-
-    [Test]
-    public async Task DetailChangesSupersedeHeldMountWithoutChangingAnswersOrCollapsingOrdinaryControls()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, Definition(advancedTail: true)));
-        await StartAsync(component, frames);
-        var first = component.FindComponents<ConfigurationField>().Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance;
-        long revision = first.Form.InputRevision;
-        Frame obsolete = await frames.NextAsync();
-        await Assert.That(Pending(component)).IsNull();
-        string? generation = component.Find("[data-configuration-mount]").GetAttribute("data-mount-generation");
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" });
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "essential" });
-        int focusCalls = frames.FocusCalls;
-        await component.InvokeAsync(obsolete.Release);
-        await Assert.That(component.Find("[data-configuration-mount]").GetAttribute("data-mount-generation")).IsNotEqualTo(generation);
-        await Assert.That(component.FindComponents<ConfigurationField>()).Count().IsEqualTo(6);
-        await Assert.That(Pending(component)).IsEqualTo(30);
-        await CompleteAsync(component, frames);
-        await Assert.That(component.FindAll("[data-field='setting35'] input")).Count().IsEqualTo(1);
-        await Assert.That(component.FindAll("[data-action='expand-field']")).IsEmpty();
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await Assert.That(first.Form.InputRevision).IsEqualTo(revision);
-        await Assert.That(component.FindComponents<ConfigurationField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting0"])).Instance).IsSameReferenceAs(first);
-
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" });
-        await CompleteAsync(component, frames);
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task RevocationRetiresSecretAndOutputBeforeHeldMountOrOldInputCanResume()
-    {
-        await using var context = BrowserFixture.Context();
-        context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, Definition(advancedTail: true, secret: true)));
-        await StartAsync(component, frames);
-        await CompleteAsync(component, frames);
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await CompleteAsync(component, frames);
-        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "ordinary-retained" });
-        await component.Find("[data-field='setting1'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-retired-secret" });
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        await Assert.That(component.FindAll(".configuration-editor__artifact")).Count().IsEqualTo(1);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        var secret = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
-            .Single(field => field.Instance.Path.SequenceEqual(["setting1"]));
-        object oldInput = secret.Instance.CaptureInput();
-        Frame obsolete = await frames.NextAsync();
-
-        await BrowserFixture.SetSecretConsentAsync(component, false);
-        await Assert.That(form.Snapshot().Values.ContainsKey("setting1")).IsFalse();
-        await Assert.That(component.FindAll("[data-field='setting1'] input")).IsEmpty();
-        int focusCalls = frames.FocusCalls;
-        await component.InvokeAsync(obsolete.Release);
-        await component.InvokeAsync(() => InvokeInputAsync(oldInput, "synthetic-late-secret"));
-        await CompleteAsync(component, frames);
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await Assert.That(form.Snapshot().Values["setting0"].GetString()).IsEqualTo("ordinary-retained");
-        await Assert.That(form.Snapshot().Values.ContainsKey("setting1")).IsFalse();
-        await Assert.That(component.FindAll("[data-field='setting1'] input")).IsEmpty();
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
-        await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await CompleteAsync(component, frames);
-
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await CompleteAsync(component, frames);
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await Assert.That(component.Find("[data-field='setting1'] input").GetAttribute("value")).IsEqualTo("");
-        await Assert.That(component.Markup).DoesNotContain("synthetic-retired-secret");
-        await Assert.That(component.Markup).DoesNotContain("synthetic-late-secret");
-        await AssertCompleteAsync(component);
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
-        await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-    }
-
-    [Test]
-    public async Task DefinitionReplacementCannotMountOrFocusRetiredFields()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await StartAsync(component, frames);
-        Frame obsolete = await frames.NextAsync();
-        var previous = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "retired-answer" });
-        await component.InvokeAsync(() => component.Render(parameters =>
-            parameters.Add(item => item.Definition, Definition(prefix: "replacement", revision: 2))));
-        await StartAsync(component, frames);
-        var current = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        int focusCalls = frames.FocusCalls;
-        await component.InvokeAsync(obsolete.Release);
-        await CompleteAsync(component, frames);
-
-        await Assert.That(ReferenceEquals(previous, current)).IsFalse();
-        await Assert.That(() => previous.Snapshot()).Throws<ObjectDisposedException>();
-        await Assert.That(current.Snapshot().Values).IsEmpty();
-        await Assert.That(component.FindAll("[data-field^='setting']")).IsEmpty();
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await Assert.That(component.Find("[data-field='replacement35'] input").GetAttribute("value")).IsEqualTo("");
-        await Assert.That(component.Markup).DoesNotContain("retired-answer");
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task RemovingEditorFencesHeldFrameAndRetiresItsForm()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var host = context.Render<EditorHost>(parameters => parameters
-            .Add(item => item.Definition, Definition()).Add(item => item.Show, true));
-        await StartAsync(host, frames);
-        Frame obsolete = await frames.NextAsync();
-        var form = host.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await host.InvokeAsync(() => host.Render(parameters => parameters.Add(item => item.Show, false)));
-        await frames.ModuleDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        int focusCalls = frames.FocusCalls;
-        await host.InvokeAsync(obsolete.Release);
-
-        await Assert.That(host.FindAll("[data-field]")).IsEmpty();
-        await Assert.That(host.FindAll("[data-configuration-mount]")).IsEmpty();
-        await Assert.That(() => form.Snapshot()).Throws<ObjectDisposedException>();
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-    }
-
-    [Test]
-    public async Task SectionNavigationRetainsTheAuthoritativeFormButCannotReviveOldSectionFields()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = context.Render<ConfigurationEditor>(parameters =>
-            parameters.Add(item => item.Definition, Definition(sectioned: true)));
-        await StartAsync(component, frames);
-        var navigation = BrowserFixture.SectionNavigation(context, component);
-        Frame obsolete = await frames.NextAsync();
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.Find("[data-field='setting0'] input").InputAsync(new ChangeEventArgs { Value = "retained-section-answer" });
-        await navigation.Find("[data-section='second']").ClickAsync(new MouseEventArgs());
-        int focusCalls = frames.FocusCalls;
-        await component.InvokeAsync(obsolete.Release);
-        await CompleteAsync(component, frames);
-
-        await Assert.That(component.FindAll("[data-section-panel='first']")).IsEmpty();
-        await Assert.That(component.FindAll("[data-field='setting0']")).IsEmpty();
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(18);
-        await Assert.That(component.FindAll("[data-field='setting35'] input")).Count().IsEqualTo(1);
-        await Assert.That(component.FindComponents<ConfigurationField>().All(field => ReferenceEquals(field.Instance.Form, form))).IsTrue();
-        await Assert.That(form.Snapshot().Values["setting0"].GetString()).IsEqualTo("retained-section-answer");
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    [Arguments("search")]
-    [Arguments("review")]
-    public async Task SearchAndReviewCanReachAnUnmountedFieldWithoutCompletingTheRestEarly(string route)
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = RenderWorkspace(context);
-        await StartAsync(component, frames);
-        Frame obsolete = await frames.NextAsync();
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        long revision = form.InputRevision;
-        int focusCalls = frames.FocusCalls;
-        if (route == "search")
-        {
-            await component.Find("#configuration-search").ClickAsync(new MouseEventArgs());
-            await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "setting35" });
-            await component.Find("[data-discovery-result='setting35'] button").ClickAsync(new MouseEventArgs());
-        }
-        else
-        {
-            await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
-            await component.Find("#review-include-omitted").ChangeAsync(new ChangeEventArgs { Value = true });
-            await component.Find("[data-review-path='setting35'] button").ClickAsync(new MouseEventArgs());
-        }
-        await component.InvokeAsync(obsolete.Release);
-        await Assert.That(component.FindAll("[data-field='setting35'] input")).Count().IsEqualTo(1);
-        var target = component.FindComponents<ConfigurationField>().Single(field => field.Instance.Path.SequenceEqual(["setting35"])).Instance;
-        await Assert.That(target.FocusFirstControl).IsTrue();
-        await Assert.That(target.FocusPath.SequenceEqual(["setting35"])).IsTrue();
-        await Assert.That(frames.FocusCalls > focusCalls).IsTrue();
-        await Assert.That(Busy(component)).IsTrue();
-        await Assert.That(HasPending(component)).IsTrue();
-        await CompleteAsync(component, frames);
-        await Assert.That(form.InputRevision).IsEqualTo(revision);
-        if (route == "search") await Assert.That(form.DiscoveryQuery).IsEqualTo("setting35");
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await AssertCompleteAsync(component);
-    }
-
-    [Test]
-    public async Task ReviewNavigationSupersedesPendingSearchFocusWithoutDroppingCurrentFields()
-    {
-        await using var context = BrowserFixture.Context();
-        using var frames = new FrameBoundary(context.JSInterop.JSRuntime);
-        context.Services.AddSingleton<IJSRuntime>(frames);
-        var component = RenderWorkspace(context);
-        await StartAsync(component, frames);
-        Frame initial = await frames.NextAsync();
-        await component.Find("#configuration-search").ClickAsync(new MouseEventArgs());
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "setting35" });
-        await component.Find("[data-discovery-result='setting35'] button").ClickAsync(new MouseEventArgs());
-        Frame correction = await frames.NextAsync();
-        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
-        int focusCalls = frames.FocusCalls;
-        await component.InvokeAsync(initial.Release);
-        await component.InvokeAsync(correction.Release);
-
-        await Assert.That(frames.FocusCalls).IsEqualTo(focusCalls);
-        await Assert.That(component.Find("[data-workflow-step='review']").GetAttribute("aria-current")).IsEqualTo("step");
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await CompleteAsync(component, frames);
-        await Assert.That(component.FindComponents<ConfigurationField>().All(field => !field.Instance.FocusFirstControl)).IsTrue();
-        await Assert.That(component.FindAll("[data-configuration-mount] input")).Count().IsEqualTo(36);
-        await AssertCompleteAsync(component);
     }
 
     private static bool Busy<T>(IRenderedComponent<T> component) where T : class, IComponent =>
@@ -1131,8 +262,8 @@ public sealed class BrowserIncrementalMountTests
         // render-count expectation. Release runs its continuation on the renderer.
         while (Busy(component))
         {
-            Frame frame = await frames.NextAsync();
-            await component.InvokeAsync(frame.Release);
+            Frame frame = await frames.NextAsync().ConfigureAwait(continueOnCapturedContext: true);
+            await component.InvokeAsync(frame.Release).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -1146,9 +277,9 @@ public sealed class BrowserIncrementalMountTests
 
     private static async Task StartAsync<T>(IRenderedComponent<T> component, FrameBoundary frames) where T : class, IComponent
     {
-        await AssertStartupPendingAsync(component);
-        Frame startup = await frames.NextStartupAsync();
-        await component.InvokeAsync(startup.Release);
+        await AssertStartupPendingAsync(component).ConfigureAwait(continueOnCapturedContext: true);
+        Frame startup = await frames.NextStartupAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(startup.Release).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private sealed class ObservedStream : MemoryStream
@@ -1191,105 +322,14 @@ public sealed class BrowserIncrementalMountTests
         }));
     }
 
-    private static Definition Definition(bool advancedTail = false, bool secret = false, string prefix = "setting",
-        long revision = 1, bool sectioned = false)
+    private static IRenderedComponent<EditorHost> RenderEditorHost(BunitContext context, Definition definition)
     {
-        JsonObject source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!.AsObject();
-        var properties = new JsonObject();
-        for (int index = 0; index < 36; index++)
-            properties[prefix + index] = new JsonObject
-            {
-                ["type"] = "string",
-                ["title"] = "Setting " + index,
-                ["x-configurator"] = new JsonObject
-                {
-                    ["sensitivity"] = secret && index == 1 ? "secret" : "public",
-                    ["detail"] = advancedTail && index >= 4 ? "advanced" : "basic"
-                }
-            };
-        source["revision"] = revision;
-        source["configuration"] = new JsonObject
-        {
-            ["type"] = "object",
-            ["additionalProperties"] = false,
-            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
-            ["properties"] = properties
-        };
-        source.Remove("presentation");
-        if (sectioned)
-            source["presentation"] = JsonNode.Parse("""
-                {"defaultJourney":"all","navigation":"sections","sections":[
-                  {"id":"first","title":"First section","pointers":["/setting0","/setting1","/setting2","/setting3","/setting4","/setting5","/setting6","/setting7","/setting8","/setting9","/setting10","/setting11","/setting12","/setting13","/setting14","/setting15","/setting16","/setting17"]},
-                  {"id":"second","title":"Second section","pointers":["/setting18","/setting19","/setting20","/setting21","/setting22","/setting23","/setting24","/setting25","/setting26","/setting27","/setting28","/setting29","/setting30","/setting31","/setting32","/setting33","/setting34","/setting35"]}],
-                 "journeys":[
-                  {"id":"all","title":"All settings","sections":["first","second"]}]}
-                """);
-        source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
-        source["requiredCapabilities"] = new JsonArray("projection.literal", "schema.object", "schema.string");
-        return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        context.ComponentFactories.Add(static () => new EditorHost());
+        return context.Render<EditorHost>(parameters => parameters
+            .Add(item => item.Definition, definition).Add(item => item.Show, value: true));
     }
 
-    private static Definition WithConfiguration(JsonObject configuration)
-    {
-        var source = new JsonObject
-        {
-            ["$schema"] = "urn:islamu:configurator:authoring:v0.0.1",
-            ["identity"] = new JsonObject { ["familyId"] = "0a7d90e5-0c84-4cc0-9464-e6be8239cc65", ["revision"] = 1 },
-            ["project"] = new JsonObject { ["id"] = "synthetic.mount", ["name"] = "Synthetic mount" },
-            ["applicationVersions"] = new JsonArray("1"),
-            ["configuration"] = configuration,
-            ["outputs"] = new JsonObject
-            {
-                ["configuration.json"] = new JsonObject
-                {
-                    ["id"] = "config",
-                    ["format"] = "json",
-                    ["projection"] = new JsonObject { ["op"] = "literal", ["value"] = new JsonObject() }
-                }
-            }
-        };
-        return DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-    }
-
-    private static Definition RowDefinition() => WithConfiguration(Group(new JsonObject
-    {
-        ["items"] = new JsonObject
-        {
-            ["type"] = "array",
-            ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" },
-            ["items"] = Group(new JsonObject
-            {
-                ["weight"] = new JsonObject
-                {
-                    ["type"] = "integer",
-                    ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-                }
-            })
-        }
-    }));
-
-    private static JsonObject StringGroup(int count)
-    {
-        var properties = new JsonObject();
-        for (int index = 0; index < count; index++)
-            properties["setting" + index] = new JsonObject
-            {
-                ["type"] = "string",
-                ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-            };
-        return Group(properties);
-    }
-
-    private static JsonObject Group(JsonObject properties) => new()
-    {
-        ["type"] = "object",
-        ["additionalProperties"] = false,
-        ["required"] = new JsonArray(properties.Select(property => (JsonNode?)JsonValue.Create(property.Key)).ToArray()),
-        ["properties"] = properties,
-        ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
-    };
-
-    public sealed class EditorHost : ComponentBase
+    private sealed class EditorHost : ComponentBase
     {
         [Parameter] public Definition Definition { get; set; } = null!;
         [Parameter] public bool Show { get; set; }
@@ -1346,10 +386,10 @@ public sealed class BrowserIncrementalMountTests
             if (identifier == "import" && args?.FirstOrDefault()?.ToString() == "./js/configuration-rendering.js")
             {
                 ImportRequested.TrySetResult();
-                return (TValue)await _import.Task;
+                return (TValue)await _import.Task.ConfigureAwait(continueOnCapturedContext: true);
             }
             if (identifier.Contains("focus", StringComparison.OrdinalIgnoreCase)) ++FocusCalls;
-            return await _fallback.InvokeAsync<TValue>(identifier, cancellationToken, args);
+            return await _fallback.InvokeAsync<TValue>(identifier, cancellationToken, args).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         public void Dispose()
@@ -1387,7 +427,7 @@ public sealed class BrowserIncrementalMountTests
                     owner._startupFrames.Writer.TryWrite(frame);
                 }
                 else owner._frames.Writer.TryWrite(frame);
-                await frame.Completion.Task;
+                await frame.Completion.Task.ConfigureAwait(continueOnCapturedContext: true);
                 return default!;
             }
 

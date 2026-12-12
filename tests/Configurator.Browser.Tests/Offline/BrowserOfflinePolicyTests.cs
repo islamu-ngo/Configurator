@@ -4,7 +4,7 @@ using Bunit;
 using Configurator.Browser.Models;
 using Microsoft.JSInterop;
 
-public sealed class BrowserOfflinePolicyTests
+internal sealed class BrowserOfflinePolicyTests
 {
     [Test]
     public async Task ReconnectingAfterOfflineInitializationEnablesCleanEntryWithoutReload()
@@ -12,11 +12,12 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         var connectivity = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        connectivity.Notify(true);
+        connectivity.Notify(online: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
         await Assert.That(policy.OfflineReady).IsTrue();
         await Assert.That(policy.IsWorkspaceActive).IsFalse();
@@ -28,11 +29,12 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         var connectivity = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
-        connectivity.Notify(false);
+        connectivity.Notify(online: false);
         await Assert.That(policy.CanFetchDefinition).IsFalse();
         await Assert.That(policy.IsOffline).IsTrue();
     }
@@ -43,21 +45,22 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         var connectivity = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        module.Setup<bool>("beginWorkspace", 1L).SetResult(true);
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        module.Setup<bool>("beginWorkspace", 1L).SetResult(result: true);
         module.SetupVoid("endWorkspace", 2L).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
-        connectivity.Notify(false);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        connectivity.Notify(online: false);
         await Assert.That(policy.IsOffline).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        connectivity.Notify(true);
+        connectivity.Notify(online: true);
         await Assert.That(policy.IsOffline).IsFalse();
         await Assert.That(policy.IsWorkspaceActive).IsTrue();
         await Assert.That(policy.WorkspaceGeneration).IsEqualTo(1L);
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        await policy.EndWorkspaceAsync();
+        await policy.EndWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
     }
 
@@ -66,7 +69,7 @@ public sealed class BrowserOfflinePolicyTests
     {
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
         var subscribed = new TaskCompletionSource<BrowserOfflinePolicy>(TaskCreationOptions.RunContinuationsAsynchronously);
         var subscription = module.Setup<long>("subscribeConnectivity", invocation =>
         {
@@ -74,12 +77,13 @@ public sealed class BrowserOfflinePolicyTests
             return true;
         });
         module.SetupVoid("unsubscribeConnectivity", 1L).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         Task initialization = policy.InitializeAsync().AsTask();
-        BrowserOfflinePolicy receiver = await subscribed.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        receiver.ConnectivityChanged(true);
+        BrowserOfflinePolicy receiver = await subscribed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        receiver.ConnectivityChanged(online: true);
         subscription.SetResult(1L);
-        await initialization.WaitAsync(TimeSpan.FromSeconds(5));
+        await initialization.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
         await Assert.That(policy.OfflineReady).IsTrue();
     }
@@ -89,7 +93,7 @@ public sealed class BrowserOfflinePolicyTests
     {
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
         var subscribed = new TaskCompletionSource<BrowserOfflinePolicy>(TaskCreationOptions.RunContinuationsAsynchronously);
         var subscription = module.Setup<long>("subscribeConnectivity", invocation =>
         {
@@ -102,18 +106,19 @@ public sealed class BrowserOfflinePolicyTests
             unsubscribed = invocation.Arguments.Count == 1 && invocation.Arguments[0] is 7L;
             return unsubscribed;
         }).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         Task initialization = policy.InitializeAsync().AsTask();
-        BrowserOfflinePolicy receiver = await subscribed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        BrowserOfflinePolicy receiver = await subscribed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         Task disposal = policy.DisposeAsync().AsTask();
-        receiver.ConnectivityChanged(true);
+        receiver.ConnectivityChanged(online: true);
         await Assert.That(policy.IsOffline).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
         await Assert.That(disposal.IsCompleted).IsFalse();
         subscription.SetResult(7L);
-        await Task.WhenAll(initialization, disposal).WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(initialization, disposal).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(unsubscribed).IsTrue();
-        receiver.ConnectivityChanged(true);
+        receiver.ConnectivityChanged(online: true);
         await Assert.That(policy.IsOffline).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
     }
@@ -125,14 +130,15 @@ public sealed class BrowserOfflinePolicyTests
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         var connectivity = new ConnectivityNotifications(module);
         var state = module.Setup<BrowserOfflineState>("initialize");
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         Task initialization = policy.InitializeAsync().AsTask();
         Task disposal = policy.DisposeAsync().AsTask();
-        state.SetResult(new(true, true, true));
-        await Task.WhenAll(initialization, disposal).WaitAsync(TimeSpan.FromSeconds(5));
+        state.SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        await Task.WhenAll(initialization, disposal).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(connectivity.IsSubscribed).IsFalse();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsFalse();
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
     }
 
     [Test]
@@ -141,15 +147,16 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         var connectivity = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        connectivity.Notify(false);
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        connectivity.Notify(online: false);
         await Assert.That(policy.IsOffline).IsTrue();
         await Assert.That(connectivity.IsSubscribed).IsTrue();
-        await policy.DisposeAsync();
+        await policy.DisposeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(connectivity.IsSubscribed).IsFalse();
-        connectivity.Notify(true);
+        connectivity.Notify(online: true);
         await Assert.That(policy.IsOffline).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
     }
@@ -160,11 +167,12 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(false, false, true));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = false, OfflineReady = false, Online = true });
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.OfflineReady).IsFalse();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsFalse();
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(policy.IsWorkspaceActive).IsFalse();
     }
 
@@ -174,16 +182,17 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        module.Setup<bool>("beginWorkspace", 1L).SetResult(true);
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        module.Setup<bool>("beginWorkspace", 1L).SetResult(result: true);
         module.SetupVoid("endWorkspace", 2L).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, true))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: true).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.BusyInWorkspace);
-        await policy.EndWorkspaceAsync();
+        await policy.EndWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
     }
 
@@ -193,11 +202,12 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, false))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: false).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.InvalidDefinition);
     }
 
@@ -207,12 +217,13 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
         module.Setup<byte[]?>("readDefinition", BrowserFixture.Definition.Digest.Value)
             .SetResult(BrowserFixture.Revision(2).CanonicalBytes.ToArray());
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        await Assert.That(await policy.ReadRetainedDefinitionAsync(BrowserFixture.Definition.Digest.Value)).IsNull();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await policy.ReadRetainedDefinitionAsync(BrowserFixture.Definition.Digest.Value).ConfigureAwait(continueOnCapturedContext: true)).IsNull();
     }
 
     [Test]
@@ -221,16 +232,17 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
         var beginning = module.Setup<bool>("beginWorkspace", 1L);
         module.SetupVoid("endWorkspace", 2L).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         ValueTask<bool> start = policy.BeginWorkspaceAsync();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
-        await policy.EndWorkspaceAsync();
-        beginning.SetResult(true);
-        await Assert.That(await start).IsFalse();
+        await policy.EndWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true);
+        beginning.SetResult(result: true);
+        await Assert.That(await start.ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(policy.IsWorkspaceActive).IsFalse();
     }
 
@@ -240,16 +252,17 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        module.Setup<bool>("beginWorkspace", 1L).SetResult(true);
-        module.Setup<bool>("beginWorkspace", 2L).SetResult(true);
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        module.Setup<bool>("beginWorkspace", 1L).SetResult(result: true);
+        module.Setup<bool>("beginWorkspace", 2L).SetResult(result: true);
         module.SetupVoid("endWorkspace", 3L).SetVoidResult();
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         long replacedEditor = policy.WorkspaceGeneration;
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
-        await policy.EndWorkspaceAsync(replacedEditor);
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        await policy.EndWorkspaceAsync(replacedEditor).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.IsWorkspaceActive).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
     }
@@ -268,23 +281,24 @@ public sealed class BrowserOfflinePolicyTests
             return true;
         }).SetResult(1L);
         module.SetupVoid("unsubscribeConnectivity", 1L).SetVoidResult();
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(false, false, true));
-        module.Setup<BrowserOfflineState>("retryInitialize").SetResult(new(true, true, true));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = false, OfflineReady = false, Online = true });
+        module.Setup<BrowserOfflineState>("retryInitialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
 
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.OfflineReady).IsFalse();
         await Assert.That(subscriptionCount).IsEqualTo(1);
 
         // Retrying after a failed init must recover readiness without adding a second subscription.
-        await Assert.That(await policy.RetryInitializeAsync()).IsTrue();
+        await Assert.That(await policy.RetryInitializeAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(policy.OfflineReady).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsTrue();
         await Assert.That(subscriptionCount).IsEqualTo(1);
 
-        notify?.Invoke(false);
+        notify?.Invoke(obj: false);
         await Assert.That(policy.IsOffline).IsTrue();
-        notify?.Invoke(true);
+        notify?.Invoke(obj: true);
         await Assert.That(policy.CanFetchDefinition).IsTrue();
     }
 
@@ -294,41 +308,42 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, false, true));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = false, Online = true });
         var retryCall = module.Setup<BrowserOfflineState>("retryInitialize");
-        module.Setup<bool>("beginWorkspace", 1L).SetResult(true);
+        module.Setup<bool>("beginWorkspace", 1L).SetResult(result: true);
         module.SetupVoid("endWorkspace", 2L).SetVoidResult();
 
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.OfflineReady).IsFalse();
 
         Task<bool> retryTask = policy.RetryInitializeAsync().AsTask();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
-        retryCall.SetResult(new(true, true, true));
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        retryCall.SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
 
-        await Assert.That(await retryTask.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await retryTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(policy.IsWorkspaceActive).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
         await Assert.That(policy.OfflineReady).IsFalse();
 
-        await policy.EndWorkspaceAsync();
+        await policy.EndWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         // Disposal mid-retry must also discard the late completion.
         using var disposeContext = new BunitContext();
         var disposeModule = disposeContext.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(disposeModule);
-        disposeModule.Setup<BrowserOfflineState>("initialize").SetResult(new(false, false, true));
+        disposeModule.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = false, OfflineReady = false, Online = true });
         var disposeRetry = disposeModule.Setup<BrowserOfflineState>("retryInitialize");
         var disposablePolicy = new BrowserOfflinePolicy(disposeContext.JSInterop.JSRuntime);
-        await disposablePolicy.InitializeAsync();
+        await disposablePolicy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         Task<bool> pendingRetry = disposablePolicy.RetryInitializeAsync().AsTask();
         Task disposal = disposablePolicy.DisposeAsync().AsTask();
-        disposeRetry.SetResult(new(true, true, true));
+        disposeRetry.SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
 
-        await Task.WhenAll(pendingRetry, disposal).WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.That(await pendingRetry).IsFalse();
+        await Task.WhenAll(pendingRetry, disposal).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await pendingRetry.ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(disposablePolicy.OfflineReady).IsFalse();
         await Assert.That(disposablePolicy.CanFetchDefinition).IsFalse();
     }
@@ -339,25 +354,26 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
 
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         module.Setup<string>("retainDefinition", _ => true).SetResult("retained");
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, true))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: true).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.Retained);
 
         module.Setup<string>("retainDefinition", _ => true).SetResult("capacity-reached");
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, true))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: true).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.CapacityReached);
 
         module.Setup<string>("retainDefinition", _ => true).SetResult("storage-unavailable");
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, true))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: true).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.StorageUnavailable);
 
         module.Setup<string>("retainDefinition", _ => true).SetResult("workspace-active");
-        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, true))
+        await Assert.That(await policy.PrepareOfflineAsync(BrowserFixture.Definition, publicSafeConfirmed: true).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(BrowserOfflineRetentionStatus.BusyInWorkspace);
     }
 
@@ -367,29 +383,30 @@ public sealed class BrowserOfflinePolicyTests
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         _ = new ConnectivityNotifications(module);
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, true));
-        module.Setup<bool>("beginWorkspace", _ => true).SetResult(true);
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        module.Setup<bool>("beginWorkspace", _ => true).SetResult(result: true);
         module.SetupVoid("endWorkspace", _ => true).SetVoidResult();
         string digest = BrowserFixture.Definition.Digest.Value;
 
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        module.Setup<bool>("deleteDefinition", digest).SetResult(true);
-        await Assert.That(await policy.RemoveRetainedDefinitionAsync(digest)).IsTrue();
+        module.Setup<bool>("deleteDefinition", digest).SetResult(result: true);
+        await Assert.That(await policy.RemoveRetainedDefinitionAsync(digest).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
 
         // Workspace activation racing an in-flight delete must reject the late completion.
         var inflightDelete = module.Setup<bool>("deleteDefinition", digest);
         Task<bool> pendingDelete = policy.RemoveRetainedDefinitionAsync(digest).AsTask();
-        await Assert.That(await policy.BeginWorkspaceAsync()).IsTrue();
-        inflightDelete.SetResult(true);
-        await Assert.That(await pendingDelete.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await policy.BeginWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        inflightDelete.SetResult(result: true);
+        await Assert.That(await pendingDelete.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
 
         // Direct delete during active custody must refuse before invoking JS.
         int invocationsBefore = module.Invocations.Count(call => call.Identifier == "deleteDefinition");
-        await Assert.That(await policy.RemoveRetainedDefinitionAsync(digest)).IsFalse();
+        await Assert.That(await policy.RemoveRetainedDefinitionAsync(digest).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(module.Invocations.Count(call => call.Identifier == "deleteDefinition")).IsEqualTo(invocationsBefore);
-        await policy.EndWorkspaceAsync();
+        await policy.EndWorkspaceAsync().ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private sealed class ConnectivityNotifications

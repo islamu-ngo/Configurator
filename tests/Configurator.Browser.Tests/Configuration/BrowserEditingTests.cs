@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 
-public sealed class BrowserEditingTests
+internal sealed class BrowserEditingTests
 {
     private static readonly string?[] ChoiceOrdinals = ["", "0", "1", "2"];
     [Test]
@@ -24,10 +24,11 @@ public sealed class BrowserEditingTests
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale(locale);
         long revision = form.InputRevision;
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var fields = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("settings")).ToArray()));
         var group = fields.Find("[data-field='settings.enabled'] [role='radiogroup']");
         string labelId = group.GetAttribute("aria-labelledby")!;
         await Assert.That(fields.Find($"[id='{labelId}']").TextContent).Contains(expected);
@@ -64,16 +65,17 @@ public sealed class BrowserEditingTests
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """));
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("settings")).ToArray()));
         const string disclosure = "[data-field='settings'] > fieldset > [data-action='expand-optional']";
         long revision = form.InputRevision;
         await Assert.That(field.FindAll(disclosure).Count).IsEqualTo(expected ? 1 : 0);
         if (expected)
         {
-            await field.Find(disclosure).ClickAsync(new MouseEventArgs());
+            await field.Find(disclosure).ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(form.IsEditorExpanded(["settings"])).IsTrue();
         }
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -85,15 +87,16 @@ public sealed class BrowserEditingTests
     {
         var packed = Packed();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "settings").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("settings")).ToArray()));
         await Assert.That(field.FindAll("[data-field='settings.value'] .configuration-field__requirement")).IsEmpty();
-        form.SetValue(["settings", "enabled"], JsonSerializer.SerializeToElement(true));
+        form.SetValue(["settings", "enabled"], JsonSerializer.SerializeToElement(value: true));
         field.Render();
         await Assert.That(field.Find("[data-field='settings.value'] .configuration-field__requirement").TextContent).IsEqualTo("Required");
-        form.SetValue(["settings", "enabled"], JsonSerializer.SerializeToElement(false));
+        form.SetValue(["settings", "enabled"], JsonSerializer.SerializeToElement(value: false));
         field.Render();
         await Assert.That(field.FindAll("[data-field='settings.value'] .configuration-field__requirement")).IsEmpty();
     }
@@ -101,14 +104,16 @@ public sealed class BrowserEditingTests
     public async Task LocalFilePickerUsesDeclaredDefaultLocaleBeforeAnswerCollection()
     {
         var seed = Packed();
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Configurator.Browser.Pages.Open>();
         var input = page.FindComponent<InputFile>();
         await page.InvokeAsync(() => input.UploadFiles(
-            InputFileContent.CreateFromBinary(seed.CanonicalBytes.ToArray(), "synthetic-local.json")));
-        await page.Find("[data-action='open-workspace']").ClickAsync(new MouseEventArgs());
+            InputFileContent.CreateFromBinary(seed.CanonicalBytes.ToArray(), "synthetic-local.json"))).ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-action='open-workspace']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.Find(".configuration-editor").GetAttribute("lang")).IsEqualTo("en");
         await Assert.That(context.Services.GetRequiredService<BrowserNavigationState>().Culture.Locale).IsEqualTo("en");
     }
@@ -118,14 +123,15 @@ public sealed class BrowserEditingTests
     {
         var seed = Packed();
         var registry = new BrowserDefinitionRegistry([seed]);
-        BrowserLaunchSelection selected = BrowserLaunchSelection.Resolve(registry.Current, seed.FamilyId.ToString("D"), "");
+        BrowserLaunchSelection selected = BrowserLaunchSelection.Resolve(registry.Current, familyId: seed.FamilyId.ToString("D"), query: "");
         await Assert.That(selected.Locale).IsEqualTo("en");
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var editor = context.Render<MainLayout>(parameters => parameters.Add(item => item.Body, builder =>
         {
             builder.OpenComponent<ConfigurationEditor>(0);
             builder.AddAttribute(1, nameof(ConfigurationEditor.Definition), seed);
-            builder.AddAttribute(2, nameof(ConfigurationEditor.InitialLocale), "ar");
+            builder.AddAttribute(2, name: nameof(ConfigurationEditor.InitialLocale), value: "ar");
             builder.CloseComponent();
         }));
         var form = editor.FindComponents<ConfigurationField>()[0].Instance.Form;
@@ -133,7 +139,7 @@ public sealed class BrowserEditingTests
         await Assert.That(editor.Find(".configuration-editor").GetAttribute("lang")).IsEqualTo("ar");
         await Assert.That(editor.Find(".configuration-editor").GetAttribute("dir")).IsEqualTo("rtl");
         await Assert.That(editor.Find("[data-field='choice'] label[for]").TextContent).Contains("Translated choice");
-        await BrowserFixture.SwitchLocaleAsync(context, editor, "en");
+        await BrowserFixture.SwitchLocaleAsync(context, editor, "en").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(editor.Find(".configuration-editor").GetAttribute("dir")).IsEqualTo("ltr");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -144,26 +150,27 @@ public sealed class BrowserEditingTests
     {
         var packed = Packed();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "choice").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("choice")).ToArray()));
         await Assert.That(field.FindComponents<MudSelectItem<string>>().Select(item => item.Instance.Value))
             .IsEquivalentTo(ChoiceOrdinals);
         var staleReset = field.FindComponent<ConfigurationFieldActions>().Instance.OnReset;
-        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnSuggest.InvokeAsync());
+        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnSuggest.InvokeAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["choice"].GetInt32()).IsEqualTo(2);
-        await field.InvokeAsync(() => staleReset.InvokeAsync());
+        await field.InvokeAsync(() => staleReset.InvokeAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["choice"].GetInt32()).IsEqualTo(2);
         field.Render();
-        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnNull.InvokeAsync());
+        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnNull.InvokeAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["choice"].ValueKind).IsEqualTo(JsonValueKind.Null);
         field.Render();
-        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnOmit.InvokeAsync());
+        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnOmit.InvokeAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/choice"), out _)).IsFalse();
         field.Render();
         long before = form.InputRevision;
-        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnReset.InvokeAsync());
+        await field.InvokeAsync(() => field.FindComponent<ConfigurationFieldActions>().Instance.OnReset.InvokeAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(before + 1);
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/choice"), out JsonElement initialized)).IsTrue();
         await Assert.That(initialized.GetInt32()).IsEqualTo(1);
@@ -174,19 +181,20 @@ public sealed class BrowserEditingTests
     {
         var packed = Packed();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
-        form.SetEditorExpanded(["provider"], true);
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        form.SetEditorExpanded(["provider"], expanded: true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "provider").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("provider")).ToArray()));
         var stale = field.FindComponent<MudSelect<string>>().Instance.ValueChanged;
-        form.SetEditorExpanded(["provider"], false);
+        form.SetEditorExpanded(["provider"], expanded: false);
         field.Render();
-        form.SetEditorExpanded(["provider"], true);
+        form.SetEditorExpanded(["provider"], expanded: true);
         field.Render();
-        await field.InvokeAsync(() => stale.InvokeAsync("1"));
+        await field.InvokeAsync(() => stale.InvokeAsync("1")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("provider")).IsFalse();
-        await field.InvokeAsync(() => field.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("1"));
+        await field.InvokeAsync(() => field.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("1")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["provider"].GetProperty("kind").GetString()).IsEqualTo("second");
     }
 
@@ -195,11 +203,12 @@ public sealed class BrowserEditingTests
     {
         var packed = Packed();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         form.SetValue(["map"], JsonSerializer.SerializeToElement(new Dictionary<string, int> { ["literal/key"] = 4 }));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "map").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("map")).ToArray()));
         await Assert.That(field.FindAll("[data-field='map.literal/key'] input").Count).IsEqualTo(1);
         await Assert.That(field.Markup).DoesNotContain("<textarea");
     }
@@ -211,17 +220,18 @@ public sealed class BrowserEditingTests
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale("ar");
         form.SetValue(["map"], JsonSerializer.SerializeToElement(new Dictionary<string, int> { ["existing"] = 4 }));
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "map").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("map")).ToArray()));
         long revision = form.InputRevision;
         foreach (string key in new[] { "existing", "extra" })
         {
             await field.InvokeAsync(() => field.FindComponents<MudTextField<string>>()
                 .Single(item => item.Instance.InputId?.EndsWith("-new-key", StringComparison.Ordinal) == true)
-                .Instance.ValueChanged.InvokeAsync(key));
-            await field.Find("[data-action='add-map-entry']").ClickAsync(new MouseEventArgs());
+                .Instance.ValueChanged.InvokeAsync(key)).ConfigureAwait(continueOnCapturedContext: true);
+            await field.Find("[data-action='add-map-entry']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(form.InputRevision).IsEqualTo(revision);
             await Assert.That(form.Snapshot().Values["map"].EnumerateObject().Count()).IsEqualTo(1);
             await Assert.That(form.Snapshot().Values["map"].GetProperty("existing").GetInt32()).IsEqualTo(4);
@@ -235,11 +245,12 @@ public sealed class BrowserEditingTests
     {
         var packed = Packed();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([packed]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         form.SetValue(["provider"], JsonSerializer.SerializeToElement(new { kind = "first", count = 2 }));
         var field = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(component => component.Form, form)
-            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == "provider").ToArray()));
+            .Add(component => component.Fields, form.Validate().Fields.Where(item => item.Id == DefinitionFieldId.Parse("provider")).ToArray()));
         await Assert.That(field.FindComponents<MudSelect<string>>().Count).IsGreaterThanOrEqualTo(1);
         await Assert.That(field.FindAll("[data-field='provider.count']").Count).IsEqualTo(1);
         await Assert.That(field.FindAll("[data-field='provider.other']").Count).IsEqualTo(0);

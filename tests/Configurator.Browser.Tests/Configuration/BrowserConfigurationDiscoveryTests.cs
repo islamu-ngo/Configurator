@@ -8,24 +8,25 @@ using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
-public sealed class BrowserConfigurationDiscoveryTests
+internal sealed class BrowserConfigurationDiscoveryTests
 {
     [Test]
     public async Task ClosedDiscoveryUnmountsAndReopensCurrentSelectionWithoutEditingAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
-        await component.InvokeAsync(() => form.SetDiscovery("host"));
+        await component.InvokeAsync(() => form.SetDiscovery("host")).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
-        await OpenDiscovery(component);
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#configuration-search").GetAttribute("value")).IsEqualTo("host");
         await Assert.That(component.Find("[data-discovery-count]").GetAttribute("data-discovery-count")).IsEqualTo("1");
-        await component.Find("[aria-label='Close setting search']").ClickAsync(new MouseEventArgs());
+        await component.Find("[aria-label='Close setting search']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
-        await component.InvokeAsync(() => form.SetDiscovery("note"));
-        await OpenDiscovery(component);
+        await component.InvokeAsync(() => form.SetDiscovery("note")).ConfigureAwait(continueOnCapturedContext: true);
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-discovery-result]").GetAttribute("data-discovery-result")).IsEqualTo("note");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
@@ -34,7 +35,7 @@ public sealed class BrowserConfigurationDiscoveryTests
     public async Task PagingKeepsFullCountsAndResetsForNewSearch()
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(0, 61).Select(index =>
+        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(start: 0, count: 61).Select(index =>
             new KeyValuePair<string, JsonNode?>($"setting{index:D2}", new JsonObject
             {
                 ["title"] = $"Setting {index:D2}",
@@ -45,16 +46,17 @@ public sealed class BrowserConfigurationDiscoveryTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = new JsonArray("projection.literal", "schema.object", "schema.string");
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
-        await OpenDiscovery(component);
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-discovery-count]").GetAttribute("data-discovery-count")).IsEqualTo("61");
         await Assert.That(component.Find("[data-facet='Sensitivity'] [data-option='public']").GetAttribute("data-count")).IsEqualTo("61");
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(50);
-        await component.Find("[data-action='discovery-next']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='discovery-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(11);
         await Assert.That(component.Find("[data-discovery-result]").GetAttribute("data-discovery-result")).IsEqualTo("setting50");
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "setting00" });
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "setting00" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
         await Assert.That(component.Find("[data-discovery-result]").GetAttribute("data-discovery-result")).IsEqualTo("setting00");
     }
@@ -62,16 +64,17 @@ public sealed class BrowserConfigurationDiscoveryTests
     [Test]
     public async Task DiscoveryPreservesPreparedOutputAndAnswerRevision()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.EditValue(["host.name"], "example.test"));
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await component.InvokeAsync(() => form.EditValue(["host.name"], "example.test")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(1);
         long revision = form.InputRevision;
-        await OpenDiscovery(component);
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "host" });
-        await component.Find("[data-facet='Sensitivity'] [data-option='public'] input").ChangeAsync(new ChangeEventArgs { Value = true });
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "host" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-facet='Sensitivity'] [data-option='public'] input").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(1);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
@@ -79,16 +82,17 @@ public sealed class BrowserConfigurationDiscoveryTests
     [Test]
     public async Task ExactBindingSearchNavigatesLiteralFieldWithoutEditingAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
-        await OpenDiscovery(component);
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "HOST_NAME" });
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "HOST_NAME" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
         await Assert.That(component.Find("[data-discovery-result]").GetAttribute("data-discovery-result")).IsEqualTo("host.name");
         await Assert.That(component.Find("[data-discovery-result]").GetAttribute("data-match")).IsEqualTo("binding-key");
-        await component.Find("[data-discovery-result] button").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-discovery-result] button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.DiscoveryQuery).IsEqualTo("HOST_NAME");
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
         await Assert.That(form.IsEditorVisible(["host.name"])).IsTrue();
@@ -98,22 +102,23 @@ public sealed class BrowserConfigurationDiscoveryTests
     [Test]
     public async Task FacetsCombineOrWithinAndAcrossWithIndependentResetsAndCounts()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
-        await OpenDiscovery(component);
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-facet='Sensitivity'] [data-option='secret']").GetAttribute("data-count")).IsEqualTo("1");
-        await component.Find("[data-facet='Sensitivity'] [data-option='secret'] input").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("[data-facet='Sensitivity'] [data-option='secret'] input").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
-        await component.Find("[data-facet='Sensitivity'] [data-option='public'] input").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("[data-facet='Sensitivity'] [data-option='public'] input").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(4);
-        await component.Find("[data-facet='Requirement'] [data-option='required'] input").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("[data-facet='Requirement'] [data-option='required'] input").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "unmatched" });
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "unmatched" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
-        await component.Find("[data-action='clear-discovery-search']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='clear-discovery-search']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "server address" });
-        await component.Find("[data-action='clear-discovery-filters']").ClickAsync(new MouseEventArgs());
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "server address" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='clear-discovery-filters']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#configuration-search").GetAttribute("value")).IsEqualTo("server address");
         await Assert.That(component.FindAll("[data-discovery-result]").Count).IsEqualTo(1);
     }
@@ -121,18 +126,19 @@ public sealed class BrowserConfigurationDiscoveryTests
     [Test]
     public async Task InactiveResultRoutesToControllerWithoutActivatingFeatureOrConsent()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
-        await OpenDiscovery(component);
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "port" });
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "port" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
-        await component.Find("#discovery-include-inactive").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("#discovery-include-inactive").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-discovery-result='port']").GetAttribute("data-active")).IsEqualTo("false");
-        await component.Find("[data-discovery-result='port'] button").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-discovery-result='port'] button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.IsEditorVisible(["enabled"])).IsTrue();
-        await Assert.That(form.Validate().Fields.Single(field => field.Id == "port").IsActive).IsFalse();
+        await Assert.That(form.Validate().Fields.Single(field => field.Id == DefinitionFieldId.Parse("port")).IsActive).IsFalse();
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/enabled"), out var effectiveEnabled)).IsTrue();
         await Assert.That(effectiveEnabled.GetBoolean()).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -142,22 +148,23 @@ public sealed class BrowserConfigurationDiscoveryTests
     [Test]
     public async Task SearchNeverIndexesPrivateAnswersAndCorrectionPreservesSearchSelection()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
-        await OpenDiscovery(component);
+        await OpenDiscovery(component).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#configuration-search").GetAttribute("spellcheck")).IsEqualTo("false");
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await component.InvokeAsync(() =>
         {
-            form.SetSecretEntryEnabled(true);
+            form.SetSecretEntryEnabled(enabled: true);
             form.EditValue(["token"], "synthetic-discovery-private-value");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "synthetic-discovery-private-value" });
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "synthetic-discovery-private-value" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-discovery-result]")).IsEmpty();
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        await BrowserFixture.SelectPanelAsync(component, "review");
-        await component.Find("[data-correction='host.name']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-correction='host.name']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.DiscoveryQuery).IsEqualTo("synthetic-discovery-private-value");
         await Assert.That(form.DiscoverySelection.Facets.Count).IsEqualTo(0);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -172,7 +179,8 @@ public sealed class BrowserConfigurationDiscoveryTests
             JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject() is { } doc
                 ? doc.ToJsonString()
                 : "{}"));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, arabicDef);
 
         var input = component.Find("#configuration-search");
@@ -182,19 +190,19 @@ public sealed class BrowserConfigurationDiscoveryTests
         await Assert.That(input.GetAttribute("aria-expanded")).IsEqualTo("false");
 
         // Typing '/' on a form text field does not open search palette.
-        await component.Find("[data-field='host.name'] input").KeyDownAsync(new KeyboardEventArgs { Key = "/" });
+        await component.Find("[data-field='host.name'] input").KeyDownAsync(new KeyboardEventArgs { Key = "/" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("#workspace-search-results")).IsEmpty();
 
         // Typing '/' outside inputs opens the search combobox palette.
-        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "/" });
+        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "/" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#configuration-search").GetAttribute("aria-expanded")).IsEqualTo("true");
 
-        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "host" });
+        await component.Find("#configuration-search").InputAsync(new ChangeEventArgs { Value = "host" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[role='listbox']").Count).IsGreaterThan(0);
         await Assert.That(component.FindAll("[role='option']").Count).IsGreaterThan(0);
 
         // ArrowDown highlights first option via aria-activedescendant; Enter navigates without editing answers.
-        await component.Find("#configuration-search").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+        await component.Find("#configuration-search").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" }).ConfigureAwait(continueOnCapturedContext: true);
         string? activeId = component.Find("#configuration-search").GetAttribute("aria-activedescendant");
         await Assert.That(string.IsNullOrEmpty(activeId)).IsFalse();
         await Assert.That(component.Find($"#{activeId!}").GetAttribute("aria-selected")).IsEqualTo("true");
@@ -203,7 +211,7 @@ public sealed class BrowserConfigurationDiscoveryTests
         await Assert.That(component.FindAll("[data-discovery-result] bdi[dir='ltr']").Count).IsGreaterThan(0);
 
         // Escape dismisses popup and clears active descendant.
-        await component.Find(".workspace-search").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        await component.Find(".workspace-search").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#configuration-search").GetAttribute("aria-expanded")).IsEqualTo("false");
         await Assert.That(component.Find("#configuration-search").GetAttribute("aria-activedescendant")).IsNull();
     }

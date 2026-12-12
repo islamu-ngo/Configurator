@@ -12,12 +12,13 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserPreparationYieldFencingTests
+internal sealed class BrowserPreparationYieldFencingTests
 {
     [Test]
     public async Task MidYieldSecretConsentRevocationCancelsPreparationAndPublishesNothing()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var renderingGate = new RenderingYieldGate(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(renderingGate);
 
@@ -25,7 +26,7 @@ public sealed class BrowserPreparationYieldFencingTests
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, definition));
 
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponent<ConfigurationField>().Instance.Form;
         await component.InvokeAsync(() =>
         {
@@ -33,19 +34,19 @@ public sealed class BrowserPreparationYieldFencingTests
             form.EditValue(["credential"], "synthetic-yield-revoke-canary");
             for (int index = 0; index < 300; index++)
                 form.EditValue(["settings", "item" + index.ToString(CultureInfo.InvariantCulture).PadLeft(4, '0')], "val");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
 
         renderingGate.HoldNextTask = true;
         Task preparing = component.Find("#prepare-complete").ClickAsync(new MouseEventArgs());
 
-        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(preparing.IsCompleted).IsFalse();
 
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         renderingGate.ReleaseNextTask.TrySetResult();
-        await preparing.WaitAsync(TimeSpan.FromSeconds(5));
+        await preparing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.FindAll("[data-prepared-file]")).IsEmpty();
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
@@ -58,14 +59,15 @@ public sealed class BrowserPreparationYieldFencingTests
     [Test]
     public async Task MidYieldAnswerEditInvalidatesStalePreparation()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var renderingGate = new RenderingYieldGate(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(renderingGate);
 
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BuildNearLimitSecretDefinition(300)));
 
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponent<ConfigurationField>().Instance.Form;
         await component.InvokeAsync(() =>
         {
@@ -73,17 +75,17 @@ public sealed class BrowserPreparationYieldFencingTests
             form.EditValue(["credential"], "synthetic-edit-canary");
             for (int index = 0; index < 300; index++)
                 form.EditValue(["settings", "item" + index.ToString(CultureInfo.InvariantCulture).PadLeft(4, '0')], "val");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
 
         renderingGate.HoldNextTask = true;
         Task preparing = component.Find("#prepare-complete").ClickAsync(new MouseEventArgs());
 
-        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await component.InvokeAsync(() => form.EditValue(["hostname"], "after-edit.example.invalid"));
+        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.EditValue(["hostname"], "after-edit.example.invalid")).ConfigureAwait(continueOnCapturedContext: true);
         renderingGate.ReleaseNextTask.TrySetResult();
-        await preparing.WaitAsync(TimeSpan.FromSeconds(5));
+        await preparing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.FindAll("[data-prepared-file]")).IsEmpty();
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
@@ -93,14 +95,15 @@ public sealed class BrowserPreparationYieldFencingTests
     [Test]
     public async Task MidYieldComponentDisposalCancelsPreparationWithoutExceptions()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var renderingGate = new RenderingYieldGate(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(renderingGate);
 
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BuildNearLimitSecretDefinition(300)));
 
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponent<ConfigurationField>().Instance.Form;
         await component.InvokeAsync(() =>
         {
@@ -108,23 +111,24 @@ public sealed class BrowserPreparationYieldFencingTests
             form.EditValue(["credential"], "synthetic-dispose-canary");
             for (int index = 0; index < 300; index++)
                 form.EditValue(["settings", "item" + index.ToString(CultureInfo.InvariantCulture).PadLeft(4, '0')], "val");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
 
         renderingGate.HoldNextTask = true;
         Task preparing = component.Find("#prepare-complete").ClickAsync(new MouseEventArgs());
 
-        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await component.Instance.DisposeAsync();
+        await renderingGate.NextTaskEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Instance.DisposeAsync().ConfigureAwait(continueOnCapturedContext: true);
         renderingGate.ReleaseNextTask.TrySetResult();
-        await preparing.WaitAsync(TimeSpan.FromSeconds(5));
+        await preparing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
     public async Task LargeFormReviewHydratesEffectsAsynchronouslyAndCancelsCleanlyOnReturnToConfigure()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var renderingGate = new RenderingYieldGate(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(renderingGate);
 
@@ -134,9 +138,9 @@ public sealed class BrowserPreparationYieldFencingTests
 
         // Hold frame-2 hydration before navigating to Review.
         renderingGate.HoldNextFrame = true;
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
 
-        await renderingGate.NextFrameEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await renderingGate.NextFrameEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         // Frame 1 renders summary readiness & optional-missing count immediately without waiting for effects hydration.
         await Assert.That(component.Find("[data-review-readiness]").GetAttribute("data-review-readiness")).IsNotNull();
@@ -144,15 +148,15 @@ public sealed class BrowserPreparationYieldFencingTests
         await Assert.That(component.Find("[data-review-effects]").GetAttribute("data-review-effects-hydrated")).IsEqualTo("false");
 
         // Navigate back to Configure BEFORE frame-2 hydration fires; releasing the frame must cancel cleanly.
-        await BrowserFixture.SelectPanelAsync(component, "configure");
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
         renderingGate.ReleaseNextFrame.TrySetResult();
-        await component.InvokeAsync(() => Task.CompletedTask);
+        await component.InvokeAsync(() => Task.CompletedTask).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-workflow-panel='review']")).IsEmpty();
 
         // Navigate to Review again and let frame-2 hydration complete normally.
         renderingGate.ResetFrameGate(hold: true);
-        await BrowserFixture.SelectPanelAsync(component, "review");
-        await renderingGate.NextFrameEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
+        await renderingGate.NextFrameEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         renderingGate.ReleaseNextFrame.TrySetResult();
         component.WaitForAssertion(() =>
         {
@@ -309,10 +313,10 @@ public sealed class BrowserPreparationYieldFencingTests
         {
             if (identifier == "import" && args?.FirstOrDefault()?.ToString() == "./js/configuration-rendering.js")
             {
-                IJSObjectReference inner = await fallback.InvokeAsync<IJSObjectReference>(identifier, cancellationToken, args);
+                IJSObjectReference inner = await fallback.InvokeAsync<IJSObjectReference>(identifier, cancellationToken, args).ConfigureAwait(continueOnCapturedContext: true);
                 return (TValue)(object)new GatedRenderingModule(this, inner);
             }
-            return await fallback.InvokeAsync<TValue>(identifier, cancellationToken, args);
+            return await fallback.InvokeAsync<TValue>(identifier, cancellationToken, args).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         private sealed class GatedRenderingModule(RenderingYieldGate gate, IJSObjectReference inner) : IJSObjectReference
@@ -325,16 +329,16 @@ public sealed class BrowserPreparationYieldFencingTests
                 if (identifier == "nextTask" && gate.HoldNextTask)
                 {
                     gate.NextTaskEntered.TrySetResult();
-                    await gate.ReleaseNextTask.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                    await gate.ReleaseNextTask.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
                     return default!;
                 }
                 if (identifier == "nextFrame" && gate.HoldNextFrame)
                 {
                     gate.NextFrameEntered.TrySetResult();
-                    await gate.ReleaseNextFrame.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                    await gate.ReleaseNextFrame.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
                     return default!;
                 }
-                return await inner.InvokeAsync<TValue>(identifier, cancellationToken, args);
+                return await inner.InvokeAsync<TValue>(identifier, cancellationToken, args).ConfigureAwait(continueOnCapturedContext: true);
             }
 
             public ValueTask DisposeAsync() => inner.DisposeAsync();

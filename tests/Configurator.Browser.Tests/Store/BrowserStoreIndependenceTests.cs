@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class BrowserStoreIndependenceTests
+internal sealed class BrowserStoreIndependenceTests
 {
     [Test]
     public async Task MissingMalformedAndEmptyStoreLeaveLocalAdmissionUsable()
@@ -25,8 +25,9 @@ public sealed class BrowserStoreIndependenceTests
 
         foreach (Func<CancellationToken, Task<IReadOnlyList<DefinitionStoreProject>>> load in failures)
         {
-            await using var context = BrowserFixture.Context();
-            context.Services.AddSingleton<IDefinitionStoreProvider>(new TestDefinitionStoreProvider(load: load));
+            var context = BrowserFixture.Context();
+            await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+            context.Services.AddSingleton<IDefinitionStoreProvider>(new TestDefinitionStoreProvider(load));
 
             var component = context.Render<Pages.Catalogue>();
             await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
@@ -38,8 +39,9 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task CanonicalMatchesMergeSourcesAndSearchNamesAndTagsWithoutRenderingMetadata()
     {
-        await using var context = BrowserFixture.Context();
-        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject("demo", "Demo Portal", BrowserFixture.Definition) with
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo Portal", BrowserFixture.Definition) with
         {
             Description = "<script>alert(1)</script>Public metadata",
             Tags = ["identity", "directory"]
@@ -54,9 +56,9 @@ public sealed class BrowserStoreIndependenceTests
             TestDefinitionStoreProvider.FromIndex(
                 [
                     demo,
-                    BrowserDefinitionStoreTests.CreateProject("alpha", "Alpha Service", extra1),
-                    BrowserDefinitionStoreTests.CreateProject("beta", "Beta Service", extra2),
-                    BrowserDefinitionStoreTests.CreateProject("gamma", "Gamma Service", extra3)
+                    BrowserDefinitionStoreTests.CreateProject(projectId: "alpha", name: "Alpha Service", extra1),
+                    BrowserDefinitionStoreTests.CreateProject(projectId: "beta", name: "Beta Service", extra2),
+                    BrowserDefinitionStoreTests.CreateProject(projectId: "gamma", name: "Gamma Service", extra3)
                 ],
                 ("demo", BrowserFixture.Definition.Revision, BrowserFixture.Definition),
                 ("alpha", 1, extra1),
@@ -68,28 +70,29 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(component.FindAll("article").Count(card => card.TextContent.Contains("Demo Portal", StringComparison.Ordinal))).IsEqualTo(1);
         await Assert.That(component.FindAll("script")).IsEmpty();
 
-        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "Demo Portal" });
+        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "Demo Portal" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
-        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "identity" });
+        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "identity" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
-        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "<script>alert(1)</script>" });
+        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "<script>alert(1)</script>" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
-        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "nomatch" });
+        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "nomatch" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("article")).IsEmpty();
-        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "" });
+        await component.Find("#catalogue-search").InputAsync(new ChangeEventArgs { Value = "" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(4);
     }
 
     [Test]
     public async Task ConfigureAdmitsExactRevisionAndOpensWithOneAction()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition other = BrowserDefinitionStoreTests.WithIdentity(
             BrowserFixture.Definition,
             Guid.Parse("8e4db644-29d7-4f88-90b5-a8b8aa4f8d22"),
             "publisher.example.store",
             1);
-        DefinitionStoreProject project = BrowserDefinitionStoreTests.CreateProject("demo", "Demo Store", other);
+        DefinitionStoreProject project = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo Store", other);
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex([project], ("demo", other.Revision, other)));
         var navigation = context.Services.GetRequiredService<NavigationManager>();
@@ -97,8 +100,8 @@ public sealed class BrowserStoreIndependenceTests
 
         var component = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "demo"));
         await Assert.That(component.FindAll("button")).IsEmpty();
-        await component.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = other.ApplicationVersions[0] });
-        await component.Find("button").ClickAsync(new MouseEventArgs());
+        await component.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = other.ApplicationVersions[0] }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(navigation.Uri).EndsWith($"launch/{other.FamilyId:D}?digest={other.Digest.Value}");
         await Assert.That(context.Services.GetRequiredService<BrowserDefinitionRegistry>().Current.Definitions
@@ -108,7 +111,8 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task ApplicationGroupingRetainsDifferentFamiliesAndDoesNotGroupByTitle()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition differentFamily = BrowserDefinitionStoreTests.WithIdentity(
             BrowserFixture.Definition,
             Guid.Parse("d5c6dd9c-df05-40a2-b680-3265d4ea715d"),
@@ -119,8 +123,8 @@ public sealed class BrowserStoreIndependenceTests
             Guid.Parse("ec8dc8d0-0ea5-4a48-90d8-cf40275e9a3d"),
             "other.application",
             1);
-        DefinitionStoreProject sameApp = BrowserDefinitionStoreTests.CreateProject("demo", BrowserFixture.Definition.Title, differentFamily);
-        DefinitionStoreProject otherApp = BrowserDefinitionStoreTests.CreateProject("other", BrowserFixture.Definition.Title, sameTitleDifferentApp);
+        DefinitionStoreProject sameApp = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: BrowserFixture.Definition.Title, differentFamily);
+        DefinitionStoreProject otherApp = BrowserDefinitionStoreTests.CreateProject(projectId: "other", name: BrowserFixture.Definition.Title, sameTitleDifferentApp);
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex(
                 [sameApp, otherApp],
@@ -131,7 +135,7 @@ public sealed class BrowserStoreIndependenceTests
         var component = context.Render<Pages.Catalogue>();
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(2);
         await Assert.That(component.FindAll("article a[href^='launch/']")).Count().IsEqualTo(1);
-        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
+        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.FindAll($"a[href='store/demo?appVersion={differentFamily.ApplicationVersions[0]}']")).Count().IsEqualTo(1);
     }
 
@@ -141,7 +145,7 @@ public sealed class BrowserStoreIndependenceTests
     public async Task StoreAliasReportsRequestedVersionAndLaunchesCanonicalDigest(string locale, string requestedLabel)
     {
         Definition definition = BrowserFixture.Definition;
-        DefinitionStoreProject project = BrowserDefinitionStoreTests.CreateProject("demo", "Demo", definition);
+        DefinitionStoreProject project = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo", definition);
         project = project with
         {
             Revisions = [project.Revisions[0] with
@@ -149,7 +153,8 @@ public sealed class BrowserStoreIndependenceTests
                 CompatibleVersions = [.. definition.ApplicationVersions, "1.0-preview"]
             }]
         };
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex([project], ("demo", definition.Revision, definition)));
         var navigation = context.Services.GetRequiredService<NavigationManager>();
@@ -161,7 +166,7 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(page.Find("#store-revision").GetAttribute("value")).IsEqualTo(definition.ApplicationVersions[0]);
         await Assert.That(page.FindAll("dt").Any(item => item.TextContent == requestedLabel)).IsTrue();
         await Assert.That(page.FindAll("dd").Any(item => item.TextContent.Contains("1.0-preview", StringComparison.Ordinal))).IsTrue();
-        await page.Find("button").ClickAsync(new MouseEventArgs());
+        await page.Find("button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(navigation.Uri).EndsWith($"launch/{definition.FamilyId:D}?digest={definition.Digest.Value}");
     }
@@ -169,9 +174,10 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task InvalidRequestedVersionNeverFallsBackToAnotherCandidate()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition second = Revision(BrowserFixture.Definition, 2);
-        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject("demo", "Demo", BrowserFixture.Definition, second);
+        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo", BrowserFixture.Definition, second);
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex(
                 [demo],
@@ -189,9 +195,10 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task ClaimedDigestCannotHideConflictingDirectoryMetadataBehindLocalSource()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition modified = BrowserDefinitionStoreTests.WithTitle(BrowserFixture.Definition, "Different title");
-        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject("demo", "Demo", modified);
+        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo", modified);
         demo = demo with { Revisions = [demo.Revisions[0] with { Digest = BrowserFixture.Definition.Digest.Value }] };
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex([demo], ("demo", modified.Revision, modified)));
@@ -200,20 +207,21 @@ public sealed class BrowserStoreIndependenceTests
         IRenderedComponent<MudBlazor.MudDialogProvider> dialog = BrowserFixture.DialogSurface(context);
         var component = context.Render<Pages.Catalogue>();
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
-        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
+        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.FindAll("[data-details-revision]")).Count().IsEqualTo(2);
         await Assert.That(dialog.FindAll($"a[href='store/demo?appVersion={modified.ApplicationVersions[0]}']")).Count().IsEqualTo(1);
 
         navigation.NavigateTo($"store/demo?appVersion={modified.ApplicationVersions[0]}");
         var projectPage = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "demo"));
-        await projectPage.Find("button").ClickAsync(new MouseEventArgs());
+        await projectPage.Find("button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(projectPage.FindAll("[data-code='store-snapshot-mismatch']")).Count().IsEqualTo(1);
     }
 
     [Test]
     public async Task ConflictingDirectoryClaimsRemainSeparateSelectableCandidates()
     {
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition first = BrowserDefinitionStoreTests.WithIdentity(
             BrowserFixture.Definition,
             Guid.Parse("2357b45a-43e1-49d0-94bd-fd41a8cf0011"),
@@ -224,8 +232,8 @@ public sealed class BrowserStoreIndependenceTests
             Guid.Parse("82964f9f-b865-4ec4-9e77-b84c714fb81c"),
             "shared.application",
             2);
-        DefinitionStoreProject projectOne = BrowserDefinitionStoreTests.CreateProject("claim-one", "Shared App", first);
-        DefinitionStoreProject projectTwo = BrowserDefinitionStoreTests.CreateProject("claim-two", "Shared App", second);
+        DefinitionStoreProject projectOne = BrowserDefinitionStoreTests.CreateProject(projectId: "claim-one", name: "Shared App", first);
+        DefinitionStoreProject projectTwo = BrowserDefinitionStoreTests.CreateProject(projectId: "claim-two", name: "Shared App", second);
         context.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex(
                 [projectOne, projectTwo],
@@ -236,7 +244,7 @@ public sealed class BrowserStoreIndependenceTests
         var component = context.Render<Pages.Catalogue>();
         await Assert.That(component.FindAll("article")).Count().IsEqualTo(1);
         await Assert.That(component.FindAll("[data-action='open-directory']")).IsEmpty();
-        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
+        await component.Find("article [data-action='open-project-details']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.FindAll("[data-details-revision]")).Count().IsEqualTo(2);
     }
 
@@ -245,7 +253,8 @@ public sealed class BrowserStoreIndependenceTests
     [Arguments(true)]
     public async Task DirectoryActionAdmitsBeforeNavigationAndDisposalRejectsLateSnapshots(bool dispose)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = new TaskCompletionSource<DefinitionStoreResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         Definition storeDefinition = BrowserDefinitionStoreTests.WithIdentity(
@@ -253,10 +262,10 @@ public sealed class BrowserStoreIndependenceTests
             Guid.Parse("5df3b349-8ee2-4b02-b8df-40e557eb52f1"),
             "publisher.example.app",
             1);
-        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject("demo", "Demo Store", storeDefinition);
+        DefinitionStoreProject demo = BrowserDefinitionStoreTests.CreateProject(projectId: "demo", name: "Demo Store", storeDefinition);
         context.Services.AddSingleton<IDefinitionStoreProvider>(new TestDefinitionStoreProvider(
-            load: _ => Task.FromResult<IReadOnlyList<DefinitionStoreProject>>([demo]),
-            open: (_, _, _) =>
+            _ => Task.FromResult<IReadOnlyList<DefinitionStoreProject>>([demo]),
+            (_, _, _) =>
             {
                 started.TrySetResult();
                 return pending.Task;
@@ -265,11 +274,14 @@ public sealed class BrowserStoreIndependenceTests
         var navigation = context.Services.GetRequiredService<NavigationManager>();
         var component = context.Render<Pages.Catalogue>();
 
-        Task click = component.InvokeAsync(() => component.Find("[data-action='open-directory']").ClickAsync(new MouseEventArgs()));
-        await started.Task;
-        if (dispose) await context.DisposeComponentsAsync();
-        pending.SetResult(new DefinitionStoreResult.Success(storeDefinition));
-        await click;
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task click = actions.Start(async () =>
+            await component.InvokeAsync(() => component.Find("[data-action='open-directory']").ClickAsync(new MouseEventArgs())).ConfigureAwait(continueOnCapturedContext: true));
+        await started.Task.ConfigureAwait(continueOnCapturedContext: true);
+        if (dispose) await context.DisposeComponentsAsync().ConfigureAwait(continueOnCapturedContext: true);
+        pending.SetResult(new DefinitionStoreSuccess(storeDefinition));
+        await click.ConfigureAwait(continueOnCapturedContext: true);
 
         if (dispose)
         {
@@ -286,7 +298,8 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task EmbeddedStoreRendersInCatalogueAndOpensSelectedProjectRevision()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = context.Services.GetRequiredService<NavigationManager>();
 
         var catalogue = context.Render<Pages.Catalogue>();
@@ -296,15 +309,15 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(catalogue.FindAll("[data-project-monogram]")).IsNotEmpty();
 
         IRenderedComponent<MudBlazor.MudDialogProvider> dialog = BrowserFixture.DialogSurface(context);
-        await catalogue.Find("[data-project='islamu-event'] [data-action='open-project-details']").ClickAsync(new MouseEventArgs());
+        await catalogue.Find("[data-project='islamu-event'] [data-action='open-project-details']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.FindAll("[data-project-details-dialog]")).Count().IsEqualTo(1);
         await Assert.That(dialog.Find("[data-icon-attribution]").TextContent).Contains("CC-BY-4.0");
         await Assert.That(dialog.FindAll("[data-details-outputs] li")).IsNotEmpty();
 
         navigation.NavigateTo("store/minimal-self-hosted");
         var projectPage = context.Render<Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "minimal-self-hosted"));
-        await projectPage.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = "1.0" });
-        await projectPage.Find("button").ClickAsync(new MouseEventArgs());
+        await projectPage.Find("#store-revision").ChangeAsync(new ChangeEventArgs { Value = "1.0" }).ConfigureAwait(continueOnCapturedContext: true);
+        await projectPage.Find("button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(navigation.Uri).Contains("launch/");
         await Assert.That(navigation.Uri).Contains("digest=");
@@ -313,7 +326,8 @@ public sealed class BrowserStoreIndependenceTests
     [Test]
     public async Task CatalogueAndStoreProjectExposeReadOnlyExploreLinksAndBrowserExcludesArtifacts()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
 
         var catalogue = context.Render<Pages.Catalogue>();
         await Assert.That(catalogue.FindAll("[data-action='explore-definition']").Count).IsGreaterThan(0);
@@ -323,7 +337,7 @@ public sealed class BrowserStoreIndependenceTests
         await Assert.That(projectPage.FindAll("[data-action='explore-definition']").Count).IsEqualTo(1);
 
         var referenced = typeof(ConfigurationEditor).Assembly.GetReferencedAssemblies().Select(name => name.Name);
-        await Assert.That(referenced.Any(name => string.Equals(name, "Configurator.Artifacts", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(referenced.Any(name => string.Equals(a: name, b: "Configurator.Artifacts", StringComparison.Ordinal))).IsFalse();
     }
 
     private static Definition Revision(Definition source, long revision)

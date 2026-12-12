@@ -7,19 +7,20 @@ using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
-public sealed class BrowserConfigurationReviewTests
+internal sealed class BrowserConfigurationReviewTests
 {
     [Test]
     public async Task FailedPreparationOffersCurrentCorrectionsWithoutChangingAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BrowserFixture.Definition));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-prepared-file]")).IsEmpty();
-        await component.Find("[data-correction='hostname']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-correction='hostname']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='hostname'] input").Count).IsEqualTo(1);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
@@ -27,10 +28,11 @@ public sealed class BrowserConfigurationReviewTests
     [Test]
     public async Task ReviewPlacesCorrectionsBeforeOutputDecisions()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
         var sections = component.FindAll(".configuration-review, [data-review-effects]");
         await Assert.That(sections[0].ClassList.Contains("configuration-review")).IsTrue();
     }
@@ -38,13 +40,14 @@ public sealed class BrowserConfigurationReviewTests
     [Test]
     public async Task ReadyReviewOffersPreparationWithoutChangingAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
 
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.Find("[data-review-readiness]").GetAttribute("data-review-readiness"))
             .IsEqualTo("complete");
@@ -52,7 +55,7 @@ public sealed class BrowserConfigurationReviewTests
         await Assert.That(component.Find("[data-action='prepare-reviewed']").HasAttribute("disabled")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
 
-        await component.Find("[data-action='prepare-reviewed']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='prepare-reviewed']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.Find("[data-workflow-step='prepare']").GetAttribute("aria-current")).IsEqualTo("step");
         await Assert.That(component.FindAll("[data-readiness='complete']").Count).IsEqualTo(1);
@@ -63,14 +66,14 @@ public sealed class BrowserConfigurationReviewTests
     public async Task ReviewPagesActiveObligationsAndInspectsInactiveMetadataDeliberately()
     {
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
-        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(0, 61).Select(index =>
+        source["configuration"]!["properties"] = new JsonObject(Enumerable.Range(start: 0, count: 61).Select(index =>
             new KeyValuePair<string, JsonNode?>($"setting{index:D2}", new JsonObject
             {
                 ["title"] = $"Setting {index:D2}",
                 ["type"] = "string",
                 ["x-configurator"] = new JsonObject { ["sensitivity"] = "public", ["detail"] = "advanced" }
             })));
-        source["configuration"]!["required"] = new JsonArray(Enumerable.Range(0, 61)
+        source["configuration"]!["required"] = new JsonArray(Enumerable.Range(start: 0, count: 61)
             .Select(index => (JsonNode?)JsonValue.Create($"setting{index:D2}")).ToArray());
         source["configuration"]!["properties"]!["inactive"] = JsonNode.Parse("""
         {"title":"Inactive","type":"string","x-configurator":{"sensitivity":"public","detail":"advanced",
@@ -79,25 +82,26 @@ public sealed class BrowserConfigurationReviewTests
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"literal","value":{}}""");
         source["requiredCapabilities"] = new JsonArray("predicate.root", "projection.literal", "schema.object", "schema.string");
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
-        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-review-count]").GetAttribute("data-review-count")).IsEqualTo("61");
         await Assert.That(component.FindAll("[data-review-path]").Count).IsEqualTo(50);
         await Assert.That(component.FindAll("[data-correction]").Count).IsEqualTo(25);
         await Assert.That(component.Find("[data-correction='setting24']")).IsNotNull();
-        await component.Find("[data-action='review-corrections-next']").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-action='review-corrections-next']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='review-corrections-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='review-corrections-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-correction='setting60']")).IsNotNull();
-        await component.Find("[data-action='review-next']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='review-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path]").Count).IsEqualTo(11);
-        await component.Find("#review-include-inactive").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("#review-include-inactive").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-review-count]").GetAttribute("data-review-count")).IsEqualTo("62");
-        await component.Find("[data-action='review-next']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='review-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path='inactive'] button")).IsEmpty();
-        await Assert.That(form.Validate().Fields.Single(field => field.Id == "inactive").IsActive).IsFalse();
+        await Assert.That(form.Validate().Fields.Single(field => field.Id == DefinitionFieldId.Parse("inactive")).IsActive).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
 
@@ -116,18 +120,19 @@ public sealed class BrowserConfigurationReviewTests
             JsonNode.Parse("""{"op":"copy","reference":{"scope":"root","path":"/dependent"}}""");
         source["requiredCapabilities"] = new JsonArray("predicate.root", "projection.copy", "projection.object",
             "schema.boolean", "schema.object", "schema.string", "values.initial");
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.InvokeAsync(() => form.SetDiscovery("obstructing-query"));
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetDiscovery("obstructing-query")).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""{"dependent":"synthetic-file-canary"}"""));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
-        await component.Find("[data-import-schema='dependent']").ClickAsync(new MouseEventArgs());
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-import-schema='dependent']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("#import-schema-explanation").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-import-correction]")).IsEmpty();
         await Assert.That(form.DiscoveryQuery).IsEqualTo("obstructing-query");
@@ -143,16 +148,17 @@ public sealed class BrowserConfigurationReviewTests
     [Arguments(false)]
     public async Task FileFindingsAndWorkspaceAutofillRefusalStaySeparateAndValueFree(bool conflict)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        if (conflict) await component.InvokeAsync(() => form.EditValue(["name"], "manual-answer"));
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        if (conflict) await component.InvokeAsync(() => form.EditValue(["name"], "manual-answer")).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         string json = conflict ? """{"name":"synthetic-file-canary"}""" : """{"name":42}""";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportAutofillCode)
             .IsEqualTo(conflict ? "answer-conflict" : "import-field-invalid");
         await Assert.That(component.Find("[data-import-file-autofill]").GetAttribute("data-import-file-autofill"))
@@ -161,7 +167,7 @@ public sealed class BrowserConfigurationReviewTests
         await Assert.That(component.Markup).DoesNotContain("synthetic-file-canary");
         if (!conflict)
         {
-            await component.Find("[data-import-schema='name']").ClickAsync(new MouseEventArgs());
+            await component.Find("[data-import-schema='name']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll("#import-schema-explanation").Count).IsEqualTo(1);
         }
         await Assert.That(form.IsEditorVisible(["name"])).IsTrue();
@@ -169,23 +175,24 @@ public sealed class BrowserConfigurationReviewTests
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/name"), out var effectiveName)).IsTrue();
         await Assert.That(effectiveName.GetString()).IsEqualTo(conflict ? "manual-answer" : "authored");
         await Assert.That(form.Snapshot().Values.ContainsKey("name")).IsEqualTo(conflict);
-        await component.Find("[data-field='name'] input").InputAsync(new ChangeEventArgs { Value = "corrected" });
+        await component.Find("[data-field='name'] input").InputAsync(new ChangeEventArgs { Value = "corrected" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-import-comparison]")).IsEmpty();
     }
 
     [Test]
     public async Task DeniedSecretImportOffersConsentRecoveryWithoutEnablingOrApplyingIt()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""{"secret":"synthetic-file-canary"}"""));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("import-secret-consent-required");
         await Assert.That(stream.Position).IsEqualTo(0);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("[data-action='review-import-consent']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='review-import-consent']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#secret-consent").HasAttribute("checked")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values.ContainsKey("secret")).IsFalse();
@@ -196,10 +203,11 @@ public sealed class BrowserConfigurationReviewTests
     [Test]
     public async Task OrdinaryEntryPrecedesOptionalConfigurationReuse()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         await Assert.That(component.FindAll("#artifact-import")).IsEmpty();
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         var controls = component.FindAll("input").Select(control => control.Id).ToList();
         int importIndex = controls.IndexOf("artifact-import");
         int manualIndex = controls.IndexOf(component.Find("[data-field='name'] input").Id);
@@ -211,16 +219,17 @@ public sealed class BrowserConfigurationReviewTests
     [Test]
     public async Task ReviewExplainsOriginsWithoutExposingAnswersOrChangingRevision()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await component.InvokeAsync(() =>
         {
-            form.SetSecretEntryEnabled(true);
+            form.SetSecretEntryEnabled(enabled: true);
             form.EditValue(["secret"], "synthetic-review-canary");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
-        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         var review = component.Find("[data-review-effects]");
         await Assert.That(review.OuterHtml).DoesNotContain("synthetic-review-canary");
@@ -228,12 +237,12 @@ public sealed class BrowserConfigurationReviewTests
         await Assert.That(review.QuerySelector("[data-review-path='note']")).IsNull();
         await Assert.That(review.QuerySelector("[data-review-path='secret']")!.GetAttribute("data-origin")).IsEqualTo("Explicit");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await component.Find("#review-include-omitted").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("#review-include-omitted").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-review-path='note']").GetAttribute("data-origin")).IsEqualTo("Omitted");
-        await component.Find("[data-review-path='note'] button").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-review-path='note'] button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.IsEditorVisible(["note"])).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await component.Find("[data-action='return-to-review']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='return-to-review']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-workflow-step='review']").GetAttribute("aria-current")).IsEqualTo("step");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
     }
@@ -241,7 +250,8 @@ public sealed class BrowserConfigurationReviewTests
     [Test]
     public async Task UnsupportedInverseExposesCapabilityWithoutReadingInput()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         JsonObject source = JsonNode.Parse(Definition().CanonicalBytes.Span)!.AsObject();
         source["artifacts"]![0]!["projection"] = JsonNode.Parse("""
             {"op":"object","members":{"first":{"op":"copy","reference":{"scope":"root","path":"/name"}},
@@ -250,69 +260,71 @@ public sealed class BrowserConfigurationReviewTests
         source["requiredCapabilities"] = new JsonArray("projection.copy", "projection.object", "schema.object", "schema.string", "values.initial");
         var definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-import-inspection]").GetAttribute("data-import-inspection")).IsEqualTo("false");
         await Assert.That(component.Find("#artifact-import").HasAttribute("disabled")).IsTrue();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         using var input = new MemoryStream("{}"u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(input));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(input)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(input.Position).IsEqualTo(0);
     }
 
     [Test]
     public async Task ReviewFiltersByOriginAndFocusesTargetAndFilesDisclosesBrowserCustody()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
-        await component.Find("[data-field='note'] input").InputAsync(new ChangeEventArgs { Value = "explicit note value" });
+        await component.Find("[data-field='note'] input").InputAsync(new ChangeEventArgs { Value = "explicit note value" }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
 
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.FindAll("[data-review-origin-filter='Explicit']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-review-origin-filter='Defaulted']").Count).IsEqualTo(1);
 
-        await component.Find("[data-review-origin-filter='Explicit']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-review-origin-filter='Explicit']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path='note']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-review-path='name']")).IsEmpty();
 
-        await component.Find("[data-review-origin-filter='Defaulted']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-review-origin-filter='Defaulted']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path='name']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-review-path='note']")).IsEmpty();
 
-        await component.Find("[data-review-origin-filter='All']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-review-origin-filter='All']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path='note']").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-review-path='name']").Count).IsEqualTo(1);
 
         // Click row focus action navigates back without mutating answers.
-        await component.Find("[data-review-path='note'] [data-action='review-focus-row']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-review-path='note'] [data-action='review-focus-row']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='note'] input").Count).IsEqualTo(1);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
 
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-custody-disclosure]").Count).IsEqualTo(1);
     }
 
     [Test]
     public async Task ReviewDisplaysDeploymentScopeSummaryWithoutCompactPresentationInEitherConfigureLayout()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BrowserDeploymentScopeTests.Deployment()));
 
         // Section-by-section Review shows [data-review-scope] without Compact status badges.
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
         var scopeSummary = component.Find("[data-review-scope]");
         await Assert.That(scopeSummary.TextContent).Contains("Standalone · All components");
         await Assert.That(scopeSummary.TextContent).Contains("dashboard.json");
         await Assert.That(component.FindAll("[data-review-compact-status]")).IsEmpty();
 
         // All-sections mode shares the single unified top-level Review stage with zero inline panel or CompactPresentation badges.
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-compact-inline-panel]")).IsEmpty();
         await Assert.That(component.FindAll("[data-review-scope]").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-review-compact-status]")).IsEmpty();

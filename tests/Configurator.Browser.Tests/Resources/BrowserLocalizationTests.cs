@@ -9,7 +9,7 @@ using Configurator.Browser.Services;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
 
-public sealed class BrowserLocalizationTests
+internal sealed class BrowserLocalizationTests
 {
     [Test]
     public async Task ImportReviewUsesIndependentWorkspaceLanguagesAndPreservesMachineFacts()
@@ -27,9 +27,10 @@ public sealed class BrowserLocalizationTests
         using var english = new DefinitionFormModel(definition.Preparation);
         using var arabic = new DefinitionFormModel(definition.Preparation);
         await Assert.That(arabic.SelectLocale("ar")).IsTrue();
-        await english.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray()));
-        await arabic.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray()));
-        await using var context = BrowserFixture.Context();
+        await english.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
+        await arabic.CompareAsync("config", _ => Task.FromResult<ReadOnlyMemory<byte>>("{}"u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var first = context.Render<ConfigurationImportReview>(parameters => parameters.Add(item => item.Form, english));
         var second = context.Render<ConfigurationImportReview>(parameters => parameters.Add(item => item.Form, arabic));
         string englishHeading = first.Find("h3").TextContent;
@@ -39,7 +40,7 @@ public sealed class BrowserLocalizationTests
             .IsEqualTo(first.Find("[data-import-severity]").GetAttribute("data-import-severity"));
         var report = arabic.ImportComparison;
         long revision = arabic.InputRevision;
-        await second.InvokeAsync(() => arabic.SelectLocale("en"));
+        await second.InvokeAsync(() => arabic.SelectLocale("en")).ConfigureAwait(continueOnCapturedContext: true);
         second.Render();
         await Assert.That(second.Find("h3").TextContent).IsEqualTo(englishHeading);
         await Assert.That(arabic.ImportComparison).IsSameReferenceAs(report!);
@@ -70,7 +71,7 @@ public sealed class BrowserLocalizationTests
     public async Task OtherLocalesReadTheShippedBaseCopy(string locale)
     {
         foreach ((string key, string value) in ReadResources("BrowserStrings"))
-            await Assert.That(BrowserStrings.Get(key, locale)).IsEqualTo(value);
+            await Assert.That(BrowserStrings.Get(key: key, locale: locale)).IsEqualTo(value);
     }
 
     [Test]
@@ -80,7 +81,7 @@ public sealed class BrowserLocalizationTests
     public async Task ArabicLocalesReadTheShippedArabicCopy(string locale)
     {
         foreach ((string key, string value) in ReadResources("BrowserStrings.ar"))
-            await Assert.That(BrowserStrings.Get(key, locale)).IsEqualTo(value);
+            await Assert.That(BrowserStrings.Get(key: key, locale: locale)).IsEqualTo(value);
     }
 
     [Test]
@@ -119,7 +120,7 @@ public sealed class BrowserLocalizationTests
         using var reader = new ResourceReader(stream);
         var resources = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (DictionaryEntry entry in reader)
-            resources.Add((string)entry.Key, (string)entry.Value!);
+            resources.Add(key: (string)entry.Key, value: (string)entry.Value!);
         return resources;
     }
 }

@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 [NotInParallel]
-public sealed partial class BrowserProfileVaultTests
+internal sealed partial class BrowserProfileVaultTests
 {
     [Test]
     public async Task OpeningMetadataRequiresConsentAndPreservesExistingAnswersOnRefusal()
@@ -28,8 +28,8 @@ public sealed partial class BrowserProfileVaultTests
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("current"));
 
-        bool adopted = new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
-            ProfileProtectionMode.ImportUpgradeOnly, PublicValues(), [DefinitionPath.Parse("/token")], () => { }, () => { });
+        bool adopted = new DefinitionProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
+            ProfileProtectionMode.ImportUpgradeOnly, PublicValues(), [DefinitionPath.Parse("/token")], retire: () => { }, discardOutput: () => { });
 
         await Assert.That(adopted).IsFalse();
         await Assert.That(form.Snapshot().Values["endpoint"].GetString()).IsEqualTo("current");
@@ -59,15 +59,15 @@ public sealed partial class BrowserProfileVaultTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<IReadOnlyList<DefinitionPath>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<bool> replacement = form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse("/token"),
-            JsonSerializer.SerializeToElement("synthetic-replacement"), true, (_, _) =>
+            JsonSerializer.SerializeToElement("synthetic-replacement"), confirmed: true, (_, _) =>
             {
                 entered.TrySetResult();
                 return release.Task;
             });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.CanEdit(DefinitionPath.Parse("/token"))).IsFalse();
         release.SetResult([]);
-        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5))).IsTrue();
+        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(form.CanEdit(DefinitionPath.Parse("/token"))).IsTrue();
         await Assert.That(form.Snapshot().Values["token"].GetString()).IsEqualTo("synthetic-replacement");
         form.Undo();
@@ -81,11 +81,11 @@ public sealed partial class BrowserProfileVaultTests
         using var form = Opened(ProfileProtectionMode.ImportUpgradeOnly);
         var release = new TaskCompletionSource<IReadOnlyList<DefinitionPath>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<bool> replacement = form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse("/token"),
-            JsonSerializer.SerializeToElement("synthetic-replacement"), true, (_, _) => release.Task);
+            JsonSerializer.SerializeToElement("synthetic-replacement"), confirmed: true, (_, _) => release.Task);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("new-endpoint"));
         release.SetResult([]);
 
-        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsFalse();
         await Assert.That(form.CanEdit(DefinitionPath.Parse("/token"))).IsFalse();
     }
@@ -95,12 +95,12 @@ public sealed partial class BrowserProfileVaultTests
     {
         using var form = Opened(ProfileProtectionMode.ImportUpgradeOnly);
         bool called = false;
-        bool replaced = await form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse("/token"), null, false,
+        bool replaced = await form.ReplaceBrowserRetainedValueAsync(DefinitionPath.Parse("/token"), null, confirmed: false,
             (_, _) =>
             {
                 called = true;
                 return Task.FromResult<IReadOnlyList<DefinitionPath>>([]);
-            });
+            }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(replaced).IsFalse();
         await Assert.That(called).IsFalse();
         await Assert.That(form.CanEdit(DefinitionPath.Parse("/token"))).IsFalse();
@@ -140,7 +140,7 @@ public sealed partial class BrowserProfileVaultTests
         {
             ["token"] = JsonSerializer.SerializeToElement("synthetic-late-secret")
         });
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
 
         await Assert.That(form.AdoptBrowserProfileDisclosure(reference, revision, disclosed)).IsFalse();
         await Assert.That(retired).IsEqualTo(1);
@@ -154,8 +154,8 @@ public sealed partial class BrowserProfileVaultTests
         bool outputOpen = false;
         var packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), ProfileProtectionMode.ImportUpgradeOnly,
-            PublicValues(), [DefinitionPath.Parse("/token")], () => { }, () => outputOpen = false);
+        new DefinitionProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), ProfileProtectionMode.ImportUpgradeOnly,
+            PublicValues(), [DefinitionPath.Parse("/token")], retire: () => { }, discardOutput: () => outputOpen = false);
         outputOpen = true;
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("new-endpoint"));
         await Assert.That(outputOpen).IsFalse();
@@ -166,33 +166,35 @@ public sealed partial class BrowserProfileVaultTests
     [Arguments("ar")]
     public async Task ComparisonFileWorksWithoutSecretConsentOrWorkerTransfer(string locale)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
         form.SelectLocale(locale);
         form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("new-endpoint"));
         CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(packed,
             new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["endpoint"] = JsonSerializer.SerializeToElement("old-endpoint") }),
-            Guid.NewGuid(), Guid.NewGuid(), "browser-workspace");
+            profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), "browser-workspace");
         byte[] bytes = CompareBaselineCodec.Serialize(baseline);
-        ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, false);
-        await using var controller = new BrowserProfileVaultController(
+        ProfileWorkerAuthority Authority() => PanelAuthority(form, consentGranted: false);
+        var controller = new BrowserProfileVaultController(
             packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
+        await using var controllerLifetime = controller.ConfigureAwait(continueOnCapturedContext: true);
         var panel = context.Render<ConfigurationVaultPanel>(parameters => parameters
             .Add(item => item.Controller, controller));
 
         var input = panel.FindComponents<InputFile>().Single(component =>
             component.Instance.AdditionalAttributes?["id"]?.ToString() == "profile-comparison-file");
-        await panel.InvokeAsync(() => input.UploadFiles(InputFileContent.CreateFromBinary(bytes, "synthetic.cfgcompare.json")));
+        await panel.InvokeAsync(() => input.UploadFiles(InputFileContent.CreateFromBinary(bytes, "synthetic.cfgcompare.json"))).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(panel.Find("[data-profile-status]").GetAttribute("data-profile-status")).IsEqualTo("ProfileComparisonReady");
-        await Assert.That(panel.Find("table").TextContent).Contains(BrowserStrings.Get("ProfileComparisonChanged", locale));
+        await Assert.That(panel.Find("table").TextContent).Contains(BrowserStrings.Get(key: "ProfileComparisonChanged", locale: locale));
         await Assert.That(panel.Find("#profile-open-passphrase").Closest("fieldset")!.HasAttribute("disabled")).IsTrue();
         await Assert.That(context.JSInterop.Invocations.Any(call => call.Identifier == "import" &&
-            call.Arguments.Any(argument => Equals(argument, "./js/profile-worker-host.js")))).IsFalse();
+            call.Arguments.Any(argument => Equals(objA: argument, objB: "./js/profile-worker-host.js")))).IsFalse();
     }
 
     [Test]
@@ -200,24 +202,26 @@ public sealed partial class BrowserProfileVaultTests
     [Arguments("ar", ProfileProtectionMode.InspectableEncrypted, true)]
     public async Task ProfilePanelExposesOnlyModePermittedActions(string locale, ProfileProtectionMode mode, bool inspect)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var packed = Definition();
         using var form = Opened(packed, mode);
         form.SelectLocale(locale);
-        ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, true);
-        await using var controller = new BrowserProfileVaultController(
+        ProfileWorkerAuthority Authority() => PanelAuthority(form, consentGranted: true);
+        var controller = new BrowserProfileVaultController(
             packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
+        await using var controllerLifetime = controller.ConfigureAwait(continueOnCapturedContext: true);
         var panel = context.Render<ConfigurationVaultPanel>(parameters => parameters
             .Add(item => item.Controller, controller));
 
         await Assert.That(panel.FindAll("[data-action='profile-inspect']").Count).IsEqualTo(inspect ? 1 : 0);
         await Assert.That(panel.FindAll("[data-action='profile-download-private']").Count).IsEqualTo(1);
-        await Assert.That(panel.Find("[data-profile-incomplete]").TextContent).Contains(BrowserStrings.Get("ProfilePrivateOutputRequired", locale));
+        await Assert.That(panel.Find("[data-profile-incomplete]").TextContent).Contains(BrowserStrings.Get(key: "ProfilePrivateOutputRequired", locale: locale));
         await Assert.That(panel.Find("#profile-open-passphrase").GetAttribute("type")).IsEqualTo("password");
-        await Assert.That(panel.FindAll("[data-profile-replace]").Single().TextContent).Contains(BrowserStrings.Get("ProfileReplace", locale));
+        await Assert.That(panel.FindAll("[data-profile-replace]").Single().TextContent).Contains(BrowserStrings.Get(key: "ProfileReplace", locale: locale));
         await Assert.That(panel.FindAll("pre").Count).IsEqualTo(0);
     }
 
@@ -226,16 +230,18 @@ public sealed partial class BrowserProfileVaultTests
     [Arguments("ar")]
     public async Task VaultDisplaysSequentialStepsCollapsedCryptoDetailsAndPassphraseToggle(string locale)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var packed = Definition();
         using var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         form.SelectLocale(locale);
-        ProfileWorkerAuthority Authority() => new(Guid.Parse(BrowserFixture.Family), 1, form.InputRevision, 1, true);
-        await using var controller = new BrowserProfileVaultController(
+        ProfileWorkerAuthority Authority() => PanelAuthority(form, consentGranted: true);
+        var controller = new BrowserProfileVaultController(
             packed, form,
             context.Services.GetRequiredService<IJSRuntime>(),
             context.Services.GetRequiredService<BrowserDefinitionRegistry>(),
             Authority);
+        await using var controllerLifetime = controller.ConfigureAwait(continueOnCapturedContext: true);
         var panel = context.Render<ConfigurationVaultPanel>(parameters => parameters
             .Add(item => item.Controller, controller));
 
@@ -258,11 +264,11 @@ public sealed partial class BrowserProfileVaultTests
         await Assert.That(passphraseInput.GetAttribute("type")).IsEqualTo("password");
         await Assert.That(toggle.GetAttribute("aria-pressed")).IsEqualTo("false");
 
-        await toggle.ClickAsync(new MouseEventArgs());
+        await toggle.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(panel.Find("#profile-open-passphrase").GetAttribute("type")).IsEqualTo("text");
         await Assert.That(panel.Find("[data-passphrase-toggle='profile-open-passphrase']").GetAttribute("aria-pressed")).IsEqualTo("true");
 
-        await panel.InvokeAsync(() => form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("changed")));
+        await panel.InvokeAsync(() => form.SetValue(DefinitionPath.Parse("/endpoint"), JsonSerializer.SerializeToElement("changed"))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(panel.Find("#profile-open-passphrase").GetAttribute("type")).IsEqualTo("password");
         await Assert.That(panel.Find("[data-passphrase-toggle='profile-open-passphrase']").GetAttribute("aria-pressed")).IsEqualTo("false");
     }
@@ -272,21 +278,22 @@ public sealed partial class BrowserProfileVaultTests
     [Arguments("ar")]
     public async Task RetainedFieldExplainsProfileCustodyInsteadOfRequestingAlreadyGrantedConsent(string locale)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var packed = Definition();
         var editor = context.Render<ConfigurationEditor>(parameters => parameters
             .Add(item => item.Definition, packed));
-        await BrowserFixture.SetSecretConsentAsync(editor, true);
+        await BrowserFixture.SetSecretConsentAsync(editor, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = editor.FindComponents<ConfigurationField>()
             .Single(field => field.Instance.Path.SequenceEqual(["token"])).Instance.Form;
         bool admitted = false;
         await editor.InvokeAsync(() =>
         {
             form.SelectLocale(locale);
-            admitted = new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
+            admitted = new DefinitionProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(),
                 ProfileProtectionMode.ImportUpgradeOnly, PublicValues(),
-                [DefinitionPath.Parse("/token")], () => { }, () => { });
-        });
+                [DefinitionPath.Parse("/token")], retire: () => { }, discardOutput: () => { });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(admitted).IsTrue();
         await Assert.That(form.SessionPrivacy).IsEqualTo(DefinitionSessionPrivacy.BrowserSecretsEnabled);
@@ -333,23 +340,24 @@ public sealed partial class BrowserProfileVaultTests
     public async Task WorkspaceNavigationGuardExplainsTransientCustodyAndPreservesDirtyWorkOnCancel()
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = new RendererNavigationManager(context);
         context.Services.AddSingleton<NavigationManager>(navigation);
         navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<App>();
         await Assert.That(component.Find("[data-session-loss-guard]").GetAttribute("data-session-loss-guard")).IsEqualTo("idle");
 
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("example.test");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-session-loss-guard]").GetAttribute("data-session-loss-guard")).IsEqualTo("active");
 
-        await component.InvokeAsync(() => navigation.NavigateTo("/"));
+        await component.InvokeAsync(() => navigation.NavigateTo("/")).ConfigureAwait(continueOnCapturedContext: true);
         var dialog = component.Find("[role='dialog']");
         await Assert.That(dialog.TextContent).Contains(".cfgvault");
-        await component.Find("[data-action='keep-workspace']").ClickAsync(new MouseEventArgs());
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.Find("[data-action='keep-workspace']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsEqualTo("example.test");
         await Assert.That(component.Find("[data-session-loss-guard]").GetAttribute("data-session-loss-guard")).IsEqualTo("active");
@@ -360,8 +368,8 @@ public sealed partial class BrowserProfileVaultTests
     private static DefinitionFormModel Opened(Definition packed, ProfileProtectionMode mode, Action? retire = null)
     {
         var form = new DefinitionFormModel(packed.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
-        new DefinitionFormModel.ProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), mode, PublicValues(),
-            [DefinitionPath.Parse("/token")], retire ?? (() => { }), () => { });
+        new DefinitionProfileActions(packed, form).AdoptBrowserProfile(form.InputRevision, Guid.NewGuid(), mode, PublicValues(),
+            [DefinitionPath.Parse("/token")], retire: retire ?? (() => { }), discardOutput: () => { });
         return form;
     }
 
@@ -378,4 +386,13 @@ public sealed partial class BrowserProfileVaultTests
          "outputs":{"settings.json":{"format":"json"}},
          "localization":{"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}}}
         """u8.ToArray()));
+
+    private static ProfileWorkerAuthority PanelAuthority(DefinitionFormModel form, bool consentGranted) => new()
+    {
+        WorkspaceId = Guid.Parse(BrowserFixture.Family),
+        Generation = 1,
+        AnswerRevision = form.InputRevision,
+        ConsentEpoch = 1,
+        ConsentGranted = consentGranted
+    };
 }

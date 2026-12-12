@@ -14,28 +14,29 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class LaunchRouteTests
+internal sealed class LaunchRouteTests
 {
     [Test]
     public async Task NeutralLaunchOffersConditionalFieldsAndSecretDeferredDraft()
     {
         var registry = BrowserDefinitionRegistry.LoadBundled();
         Definition definition = registry.Current.Resolve(Guid.Parse("4d8950ad-972c-4357-8605-7a7c89c05a17"));
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{definition.FamilyId:D}?digest={definition.Digest.Value}");
         var component = context.Render<App>();
 
         await Assert.That(component.FindAll("[data-field='metrics.enabled'] .configuration-field__choice")).IsEmpty();
-        await BrowserFixture.NotifyChoiceAsync(component, "service.mode", "extended");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "service.mode", value: "extended").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='metrics.enabled'] .configuration-field__choice")).IsEmpty();
-        component.Find("#configuration-detail").Change("advanced");
-        BrowserFixture.SectionNavigation(context, component).Find("[data-section='operations']").Click();
-        await BrowserFixture.NotifyChoiceAsync(component, "metrics.enabled", "true");
+        await component.Find("#configuration-detail").ChangeAsync(new() { Value = "advanced" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SectionNavigation(context, component).Find("[data-section='operations']").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "metrics.enabled", value: "true").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='service.credential'] input")).IsEmpty();
         await Assert.That(component.FindAll("input[type=text]")).IsNotEmpty();
         await Assert.That(component.FindAll("a[download]")).IsEmpty();
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(3);
         await Assert.That(component.FindAll(".configuration-editor__artifact").All(artifact =>
             artifact.QuerySelector("[data-prepared-file]")?.GetAttribute("data-readiness") == "draft")).IsTrue();
@@ -46,7 +47,7 @@ public sealed class LaunchRouteTests
     {
         using Stream nativeInput = typeof(LaunchRouteTests).Assembly.GetManifestResourceStream("NativeNeutralDefinition")!;
         using var nativeBytes = new MemoryStream();
-        nativeInput.CopyTo(nativeBytes);
+        await nativeInput.CopyToAsync(nativeBytes).ConfigureAwait(continueOnCapturedContext: true);
         Definition native = DefinitionCodec.ParseJson(nativeBytes.ToArray());
         Definition browser = BrowserDefinitionRegistry.LoadBundled().Current.Resolve(native.FamilyId);
         await Assert.That(browser.Revision).IsEqualTo(native.Revision);
@@ -60,7 +61,7 @@ public sealed class LaunchRouteTests
             .Single(name => name.EndsWith("neutral-service.json", StringComparison.Ordinal));
         using Stream publicInput = typeof(BrowserDefinitionRegistry).Assembly.GetManifestResourceStream(resourceName)!;
         using var publicBytes = new MemoryStream();
-        publicInput.CopyTo(publicBytes);
+        await publicInput.CopyToAsync(publicBytes).ConfigureAwait(continueOnCapturedContext: true);
         using JsonDocument raw = JsonDocument.Parse(publicBytes.ToArray());
         await Assert.That(raw.RootElement.TryGetProperty("answers", out _)).IsFalse();
         await Assert.That(raw.RootElement.GetProperty("configuration").GetProperty("properties").EnumerateObject()
@@ -73,13 +74,15 @@ public sealed class LaunchRouteTests
             .All(artifact =>
             {
                 string name = artifact.GetProperty("fileName").GetString()!;
-                return !Path.IsPathRooted(name) && !name.Contains('/') && !name.Contains('\\')
-                    && !name.Contains(':') && name is not ("." or "..");
+                return !Path.IsPathRooted(name) && !name.Contains('/', StringComparison.Ordinal)
+                    && !name.Contains('\\', StringComparison.Ordinal) && !name.Contains(':', StringComparison.Ordinal)
+                    && name is not ("." or "..");
             })).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(publicBytes.ToArray())).DoesNotContain("private-canary");
         await Assert.That(Encoding.UTF8.GetString(publicBytes.ToArray())).DoesNotContain("synthetic-placeholder");
 
-        await using var context = BrowserFixture.Context(BrowserDefinitionRegistry.LoadBundled());
+        var context = BrowserFixture.Context(BrowserDefinitionRegistry.LoadBundled());
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var catalogue = context.Render<Catalogue>();
         await Assert.That(catalogue.Find($"a[href='launch/{native.FamilyId:D}?digest={native.Digest.Value}']").GetAttribute("href"))
             .IsEqualTo($"launch/{native.FamilyId:D}?digest={native.Digest.Value}");
@@ -90,26 +93,27 @@ public sealed class LaunchRouteTests
     {
         var registry = BrowserDefinitionRegistry.LoadBundled();
         var definition = registry.Current.Resolve(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{definition.FamilyId:D}?digest={definition.Digest.Value}&entry=environment");
         var component = context.Render<App>();
 
         await Assert.That(component.Find("[data-digest]").GetAttribute("data-digest"))
             .IsEqualTo(definition.Digest.Value);
-        await BrowserFixture.NotifyChoiceAsync(component, "operation", "environment");
-        component.Find("#configuration-detail").Change("advanced");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "operation", value: "environment").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-detail").ChangeAsync(new() { Value = "advanced" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field]").Count).IsGreaterThan(1);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         string securitySection = form.Sections.Single(section =>
             section.Fields.Contains("security")).Id;
-        await BrowserFixture.SectionNavigation(context, component).Find($"[data-section='{securitySection}']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.SectionNavigation(context, component).Find($"[data-section='{securitySection}']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         // Including the optional security group replaces the former inclusion toggle.
-        await component.Find("[data-field='security'] > fieldset > button[data-action='supply-object']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-field='security'] > fieldset > button[data-action='supply-object']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         string targetSection = form.Sections.Single(section =>
             section.Fields.Contains("security")).Id;
         if (component.Find("[data-section-panel]").GetAttribute("data-section-panel") != targetSection)
-            BrowserFixture.SectionNavigation(context, component).Find($"[data-section='{targetSection}']").Click();
+            await BrowserFixture.SectionNavigation(context, component).Find($"[data-section='{targetSection}']").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='security.admissions.credentialLookup.activeKeyVersion'] input").HasAttribute("disabled")).IsFalse();
         await Assert.That(component.FindAll("input[type=text]")).IsNotEmpty();
         await Assert.That(component.FindAll("a[download]")).IsEmpty();
@@ -135,7 +139,8 @@ public sealed class LaunchRouteTests
     [Arguments(BrowserFixture.Family, "?appVersion=1.0#secret", "query-invalid")]
     public async Task RealRouterRendersValueFreeRejection(string family, string query, string code)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/launch/{family}{query}");
         var component = context.Render<App>();
         await Assert.That(component.Find("[role=alert]").GetAttribute("data-code")).IsEqualTo(code);
@@ -156,7 +161,7 @@ public sealed class LaunchRouteTests
         foreach (string query in queries)
         {
             BrowserLaunchException? failure = null;
-            try { _ = BrowserLaunchSelection.Resolve(new DefinitionRegistry([BrowserFixture.Definition]), BrowserFixture.Family, query); }
+            try { _ = BrowserLaunchSelection.Resolve(new DefinitionRegistry([BrowserFixture.Definition]), familyId: BrowserFixture.Family, query: query); }
             catch (BrowserLaunchException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo("query-invalid");
         }
@@ -167,11 +172,11 @@ public sealed class LaunchRouteTests
     {
         Definition baseline = BrowserFixture.Definition;
         JsonNode runtime = JsonNode.Parse(baseline.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(runtime, "release-date", """{"type":"string","format":"iso-date"}""", "schema.isoDate");
-        BrowserFixture.WithField(runtime, "release-instant", """{"type":"string","format":"iso-datetime"}""", "schema.isoDateTime");
-        BrowserFixture.WithField(runtime, "release-zone", """{"type":"string","format":"iana-timezone"}""", "schema.ianaTimezone");
+        BrowserFixture.WithField(runtime, name: "release-date", schema: """{"type":"string","format":"iso-date"}""", "schema.isoDate");
+        BrowserFixture.WithField(runtime, name: "release-instant", schema: """{"type":"string","format":"iso-datetime"}""", "schema.isoDateTime");
+        BrowserFixture.WithField(runtime, name: "release-zone", schema: """{"type":"string","format":"iana-timezone"}""", "schema.ianaTimezone");
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
-        BrowserLaunchSelection selection = BrowserLaunchSelection.Resolve(new DefinitionRegistry([definition]), BrowserFixture.Family, "");
+        BrowserLaunchSelection selection = BrowserLaunchSelection.Resolve(new DefinitionRegistry([definition]), familyId: BrowserFixture.Family, query: "");
 
         await Assert.That(selection.Definition.Digest).IsEqualTo(definition.Digest);
     }
@@ -183,8 +188,8 @@ public sealed class LaunchRouteTests
         var second = BrowserFixture.Revision(2);
         var incompatible = BrowserFixture.Revision(3, "2.0");
         var registry = new DefinitionRegistry([first, second, incompatible]);
-        var newest = BrowserLaunchSelection.Resolve(registry, BrowserFixture.Family, "?appVersion=1.0&entry=setup&locale=en");
-        var pinned = BrowserLaunchSelection.Resolve(registry, BrowserFixture.Family, $"?appVersion=1.0&digest={first.Digest.Value}");
+        var newest = BrowserLaunchSelection.Resolve(registry, familyId: BrowserFixture.Family, query: "?appVersion=1.0&entry=setup&locale=en");
+        var pinned = BrowserLaunchSelection.Resolve(registry, familyId: BrowserFixture.Family, query: $"?appVersion=1.0&digest={first.Digest.Value}");
         await Assert.That(newest.Definition.Revision).IsEqualTo(2L);
         await Assert.That(pinned.Definition.Digest).IsEqualTo(first.Digest);
         await Assert.That(pinned.Entry).IsEqualTo("setup");
@@ -194,7 +199,8 @@ public sealed class LaunchRouteTests
     [Test]
     public async Task UnversionedAmbiguousRegistryRendersRejection()
     {
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([BrowserFixture.Definition, BrowserFixture.Revision(2)]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([BrowserFixture.Definition, BrowserFixture.Revision(2)]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/launch/{BrowserFixture.Family}");
         var component = context.Render<App>();
         await Assert.That(component.Find("[role=alert]").GetAttribute("data-code")).IsEqualTo("selection-ambiguous");
@@ -205,14 +211,15 @@ public sealed class LaunchRouteTests
     {
         Definition first = BrowserFixture.Definition;
         var registry = new BrowserDefinitionRegistry([first]);
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
         var component = context.Render<App>();
         registry.Replace([BrowserFixture.Revision(2)]);
         component.FindComponent<Launch>().Render(parameters => parameters.Add(item => item.FamilyId, BrowserFixture.Family));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("example.test");
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-digest]").GetAttribute("data-digest")).IsEqualTo(first.Digest.Value);
         await Assert.That(component.Find("[data-revision]").GetAttribute("data-revision")).IsEqualTo("1");
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsNotEmpty();
@@ -222,28 +229,29 @@ public sealed class LaunchRouteTests
     public async Task QueryNavigationStartsNewWorkspaceAndClearsPriorDownload()
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = new RendererNavigationManager(context);
         context.Services.AddSingleton<NavigationManager>(navigation);
         navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<App>();
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("example.test");
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         registry.Replace([BrowserFixture.Revision(2)]);
-        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&entry=setup"));
-        await component.Find("[data-action='keep-workspace']").ClickAsync(new MouseEventArgs());
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&entry=setup")).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='keep-workspace']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-revision]").GetAttribute("data-revision")).IsEqualTo("1");
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsNotEmpty();
-        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&entry=setup"));
-        await component.Find("[data-action='confirm-discard']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&entry=setup")).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='confirm-discard']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-revision]").GetAttribute("data-revision")).IsEqualTo("2");
         await Assert.That(component.FindAll("a[download]")).IsEmpty();
-        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?entry=missing"));
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?entry=missing")).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=alert]").GetAttribute("data-code")).IsEqualTo("entry-unknown");
         await Assert.That(component.FindAll("main select")).IsEmpty();
     }
@@ -262,7 +270,7 @@ public sealed class LaunchRouteTests
             registry.Replace([current]);
         }
         byte[] changedBytes = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(first.CanonicalBytes.Span)
-            .Replace("Example service", "Changed service", StringComparison.Ordinal));
+            .Replace(oldValue: "Example service", newValue: "Changed service", StringComparison.Ordinal));
         Definition changed = DefinitionCodec.ParseJson(changedBytes);
         DefinitionException? failure = null;
         try { registry.Replace([changed]); }
@@ -278,10 +286,11 @@ public sealed class LaunchRouteTests
     public async Task PublicEntryModeIntentOpensRequestedTaskAfterAdmissionWithoutAutoConsentOrFileReads(string mode)
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
-        var selection = BrowserLaunchSelection.Resolve(registry.Current, BrowserFixture.Family, $"?appVersion=1.0&mode={mode}");
+        var selection = BrowserLaunchSelection.Resolve(registry.Current, familyId: BrowserFixture.Family, query: $"?appVersion=1.0&mode={mode}");
         await Assert.That(selection.Mode).IsEqualTo(mode);
 
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&mode={mode}");
         var component = context.Render<App>();
 
@@ -294,17 +303,17 @@ public sealed class LaunchRouteTests
         {
             await Assert.That(component.FindAll("[data-onboarding-cue]")).IsEmpty();
             await Assert.That(component.FindAll("[data-quick-tour]")).IsEmpty();
-            await component.Find("[data-utility-rail-action='import']").ClickAsync(new MouseEventArgs());
+            await component.Find("[data-utility-rail-action='import']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll("[data-import-panel]")).Count().IsEqualTo(1);
             await Assert.That(component.FindAll("[data-profile-panel]")).IsEmpty();
             await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 
-            await component.Find("[data-utility-rail-action='profiles']").ClickAsync(new MouseEventArgs());
+            await component.Find("[data-utility-rail-action='profiles']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll("[data-profile-panel]")).Count().IsEqualTo(1);
             await Assert.That(component.FindAll("[data-import-panel]")).IsEmpty();
             await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 
-            await component.Find("[data-utility-rail-action='profiles']").ClickAsync(new MouseEventArgs());
+            await component.Find("[data-utility-rail-action='profiles']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll("[data-import-panel]")).IsEmpty();
             await Assert.That(component.FindAll("[data-profile-panel]")).IsEmpty();
         }
@@ -314,7 +323,8 @@ public sealed class LaunchRouteTests
     public async Task CatalogueHidesFilterBarBelowFourProjectsAndKeepsDigestDetailsCollapsed()
     {
         var bundled = BrowserDefinitionRegistry.LoadBundled();
-        await using var fewContext = BrowserFixture.Context(bundled);
+        var fewContext = BrowserFixture.Context(bundled);
+        await using var fewContextLifetime = fewContext.ConfigureAwait(continueOnCapturedContext: true);
         var fewProvider = TestDefinitionStoreProvider.FromIndex([]);
         fewContext.Services.AddSingleton<IDefinitionStoreProvider>(fewProvider);
         var fewCatalogue = fewContext.Render<Catalogue>();
@@ -325,8 +335,9 @@ public sealed class LaunchRouteTests
         await Assert.That(fewCatalogue.FindAll("[data-action='open-project-details']").Count).IsGreaterThan(0);
         await Assert.That(fewCatalogue.FindAll("[data-project-origin='built-in']").Count).IsGreaterThan(0);
 
-        DefinitionStoreProject storeWithDigest = BrowserDefinitionStoreTests.CreateProject("minimal-self-hosted", "Minimal self-hosted", BrowserFixture.Definition);
-        await using BunitContext storeContext = BrowserFixture.Context(bundled);
+        DefinitionStoreProject storeWithDigest = BrowserDefinitionStoreTests.CreateProject(projectId: "minimal-self-hosted", name: "Minimal self-hosted", BrowserFixture.Definition);
+        BunitContext storeContext = BrowserFixture.Context(bundled);
+        await using var storeContextLifetime = storeContext.ConfigureAwait(continueOnCapturedContext: true);
         storeContext.Services.AddSingleton<IDefinitionStoreProvider>(TestDefinitionStoreProvider.FromIndex([storeWithDigest]));
         IRenderedComponent<Configurator.Browser.Pages.StoreProject> storePage =
             storeContext.Render<Configurator.Browser.Pages.StoreProject>(parameters => parameters.Add(page => page.ProjectId, "minimal-self-hosted"));
@@ -341,11 +352,12 @@ public sealed class LaunchRouteTests
         ];
         DefinitionStoreProject[] projects =
         [
-            BrowserDefinitionStoreTests.CreateProject("one", "Project One", many[1]),
-            BrowserDefinitionStoreTests.CreateProject("two", "Project Two", many[2]),
-            BrowserDefinitionStoreTests.CreateProject("three", "Project Three", many[3])
+            BrowserDefinitionStoreTests.CreateProject(projectId: "one", name: "Project One", many[1]),
+            BrowserDefinitionStoreTests.CreateProject(projectId: "two", name: "Project Two", many[2]),
+            BrowserDefinitionStoreTests.CreateProject(projectId: "three", name: "Project Three", many[3])
         ];
-        await using var manyContext = BrowserFixture.Context(new BrowserDefinitionRegistry([many[0]]));
+        var manyContext = BrowserFixture.Context(new BrowserDefinitionRegistry([many[0]]));
+        await using var manyContextLifetime = manyContext.ConfigureAwait(continueOnCapturedContext: true);
         manyContext.Services.AddSingleton<IDefinitionStoreProvider>(
             TestDefinitionStoreProvider.FromIndex(projects, ("one", 1, many[1]), ("two", 1, many[2]), ("three", 1, many[3])));
         var manyCatalogue = manyContext.Render<Catalogue>();
@@ -356,13 +368,15 @@ public sealed class LaunchRouteTests
     [Test]
     public async Task OpenAdmissionShowsPlainLanguageTaskCardsAndCollapsedDigestDisclosure()
     {
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Configurator.Browser.Pages.Open>();
         var input = page.FindComponent<InputFile>();
         await page.InvokeAsync(() => input.UploadFiles(
-            InputFileContent.CreateFromBinary(BrowserFixture.Definition.CanonicalBytes.ToArray(), "synthetic-open.json")));
+            InputFileContent.CreateFromBinary(BrowserFixture.Definition.CanonicalBytes.ToArray(), "synthetic-open.json"))).ConfigureAwait(continueOnCapturedContext: true);
 
         var digestDetails = page.Find("[data-digest-disclosure]");
         await Assert.That(digestDetails.HasAttribute("open")).IsFalse();
@@ -377,26 +391,27 @@ public sealed class LaunchRouteTests
     public async Task NavigatingAwayFromLaunchToSettingsStillTriggersGuardAndInvalidatesEditor()
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
-        await using BunitContext context = BrowserFixture.Context(registry);
+        BunitContext context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = new RendererNavigationManager(context);
         context.Services.AddSingleton<NavigationManager>(navigation);
         navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         IRenderedComponent<App> component = context.Render<App>();
 
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "discarded-on-settings-nav.example.test" });
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "discarded-on-settings-nav.example.test" }).ConfigureAwait(continueOnCapturedContext: true);
 
-        await component.InvokeAsync(() => navigation.NavigateTo("/settings"));
-        await component.Find("[data-action='confirm-discard']").ClickAsync(new MouseEventArgs());
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.InvokeAsync(() => navigation.NavigateTo("/settings")).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='confirm-discard']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(navigation.ToBaseRelativePath(navigation.Uri)).IsEqualTo("settings");
         await Assert.That(component.FindAll("[data-settings-section]")).Count().IsEqualTo(4);
         await Assert.That(component.FindAll("[data-action='return-to-configuration']")).IsEmpty();
 
-        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0"));
-        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await component.InvokeAsync(() => navigation.NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0")).ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsNotEqualTo("discarded-on-settings-nav.example.test");
     }
 
@@ -404,7 +419,8 @@ public sealed class LaunchRouteTests
     public async Task FreshLaunchOmitsOnboardingCueAndQuickTourWhileModeRoutesOpenUtilityDockWithoutConsent()
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
-        await using var freshContext = BrowserFixture.Context(registry);
+        var freshContext = BrowserFixture.Context(registry);
+        await using var freshContextLifetime = freshContext.ConfigureAwait(continueOnCapturedContext: true);
         freshContext.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0");
         var fresh = freshContext.Render<App>();
@@ -416,7 +432,8 @@ public sealed class LaunchRouteTests
         await Assert.That(fresh.FindAll("#dock-panel-heading-workspace-profiles")).IsEmpty();
 
         // ?mode=import opens Import in End Dock without granting secret consent.
-        await using var importContext = BrowserFixture.Context(registry);
+        var importContext = BrowserFixture.Context(registry);
+        await using var importContextLifetime = importContext.ConfigureAwait(continueOnCapturedContext: true);
         importContext.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&mode=import");
         var importApp = importContext.Render<App>();
@@ -425,7 +442,8 @@ public sealed class LaunchRouteTests
         await Assert.That(importApp.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 
         // ?mode=profile opens Profiles in End Dock without granting secret consent.
-        await using var profileContext = BrowserFixture.Context(registry);
+        var profileContext = BrowserFixture.Context(registry);
+        await using var profileContextLifetime = profileContext.ConfigureAwait(continueOnCapturedContext: true);
         profileContext.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/launch/{BrowserFixture.Family}?appVersion=1.0&mode=profile");
         var profileApp = profileContext.Render<App>();

@@ -13,7 +13,7 @@ internal sealed class TestDefinitionStoreProvider : IDefinitionStoreProvider
         Func<string, long, CancellationToken, Task<DefinitionStoreResult>>? open = null)
     {
         _load = load ?? (_ => Task.FromResult<IReadOnlyList<DefinitionStoreProject>>([]));
-        _open = open ?? ((_, _, _) => Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.ProjectNotFound()));
+        _open = open ?? ((_, _, _) => Task.FromResult<DefinitionStoreResult>(new DefinitionStoreProjectNotFound()));
     }
 
     public static TestDefinitionStoreProvider FromIndex(
@@ -30,19 +30,19 @@ internal sealed class TestDefinitionStoreProvider : IDefinitionStoreProvider
             {
                 DefinitionStoreProject? project = projects.SingleOrDefault(item => item.ProjectId == projectId);
                 if (project is null)
-                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.ProjectNotFound());
+                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreProjectNotFound());
 
                 DefinitionStoreRevision? selected = project.Revisions.SingleOrDefault(item => item.Revision == revision);
                 if (selected is null)
-                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.RevisionNotFound());
+                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreRevisionNotFound());
 
                 if (!lookup.TryGetValue((projectId, revision), out Definition? definition))
-                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.CorruptAsset());
+                    return Task.FromResult<DefinitionStoreResult>(new DefinitionStoreCorruptAsset());
 
                 return Task.FromResult<DefinitionStoreResult>(
                     DefinitionStoreIndexParser.MatchesDefinition(project, selected, definition)
-                        ? new DefinitionStoreResult.Success(definition)
-                        : new DefinitionStoreResult.SnapshotMismatch());
+                        ? new DefinitionStoreSuccess(definition)
+                        : new DefinitionStoreSnapshotMismatch());
             });
     }
 

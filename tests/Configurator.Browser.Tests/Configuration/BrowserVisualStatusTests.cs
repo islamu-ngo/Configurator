@@ -6,13 +6,14 @@ using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
-public sealed class BrowserVisualStatusTests
+internal sealed class BrowserVisualStatusTests
 {
     [Test]
     public async Task CompactPresentationExposesAccessibleVisualStateAndOriginWhileGuidedRetainsUnchangedMarkup()
     {
         var definition = CreateVisualStatusDefinition();
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
 
         // In Guided mode, CompactPresentation status indicators are absent.
@@ -20,7 +21,7 @@ public sealed class BrowserVisualStatusTests
         await Assert.That(component.FindAll(".configuration-field--compact")).IsEmpty();
 
         // Switch to All sections layout.
-        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-setting-row").Count).IsGreaterThan(0);
 
         // 1. Missing required state
@@ -46,13 +47,13 @@ public sealed class BrowserVisualStatusTests
         await Assert.That(string.IsNullOrWhiteSpace(lockedStatus.GetAttribute("aria-label"))).IsFalse();
 
         // 5. Supplied state after editing requiredHost
-        await component.Find("[data-field='requiredHost'] input").InputAsync(new ChangeEventArgs { Value = "visual.example" });
+        await component.Find("[data-field='requiredHost'] input").InputAsync(new ChangeEventArgs { Value = "visual.example" }).ConfigureAwait(continueOnCapturedContext: true);
         var suppliedStatus = component.Find("[data-field='requiredHost'] [data-compact-status]");
         await Assert.That(suppliedStatus.GetAttribute("data-field-state")).IsEqualTo("supplied");
         await Assert.That(suppliedStatus.GetAttribute("data-field-origin")).IsEqualTo("explicit");
 
         // 6. Invalid state with readable inline error text
-        await component.Find("[data-field='defaultedPort'] input").InputAsync(new ChangeEventArgs { Value = "not-a-number" });
+        await component.Find("[data-field='defaultedPort'] input").InputAsync(new ChangeEventArgs { Value = "not-a-number" }).ConfigureAwait(continueOnCapturedContext: true);
         var invalidStatus = component.Find("[data-field='defaultedPort'] [data-compact-status]");
         await Assert.That(invalidStatus.GetAttribute("data-field-state")).IsEqualTo("invalid");
         await Assert.That(string.IsNullOrWhiteSpace(invalidStatus.GetAttribute("aria-label"))).IsFalse();
@@ -63,7 +64,7 @@ public sealed class BrowserVisualStatusTests
         await Assert.That(sectionCount.TextContent).DoesNotContain("%");
 
         // Switching back to Section by section removes AllSections row markup.
-        await component.Find("[data-layout-mode='section-by-section']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-layout-mode='section-by-section']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-compact-status]")).IsEmpty();
         await Assert.That(component.FindAll(".configuration-setting-row")).IsEmpty();
     }
@@ -72,7 +73,8 @@ public sealed class BrowserVisualStatusTests
     public async Task OptionalValidationErrorPreventsReadyForExportBadgeAndReservedStatusSlotPreventsLayoutShift()
     {
         var definition = CreateVisualStatusDefinition();
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
@@ -82,10 +84,10 @@ public sealed class BrowserVisualStatusTests
         await Assert.That(statusSlot.QuerySelector("[role='status']")!.ClassList.Contains("sr-only")).IsTrue();
 
         // Satisfy all required fields, then enter an invalid draft on an optional field (defaultedPort).
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='requiredHost'] input").InputAsync(new ChangeEventArgs { Value = "ready.example.org" });
-        await component.Find("[data-field='secretKey'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-valid-secret" });
-        await component.Find("[data-field='defaultedPort'] input").InputAsync(new ChangeEventArgs { Value = "not-a-valid-port" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='requiredHost'] input").InputAsync(new ChangeEventArgs { Value = "ready.example.org" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='secretKey'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-valid-secret" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='defaultedPort'] input").InputAsync(new ChangeEventArgs { Value = "not-a-valid-port" }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.Projection.ProgressSummary.MissingRequired).IsEqualTo(0);
         await Assert.That(form.Projection.ProgressSummary.OptionalInvalidCount).IsGreaterThan(0);
@@ -96,7 +98,7 @@ public sealed class BrowserVisualStatusTests
         await Assert.That(progress.TextContent).Contains("1");
 
         // Triggering an actionable error/recovery surfaces the non-idle status visually (no longer .sr-only).
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-status-slot='reserved'] [role='status']").ClassList.Contains("sr-only")).IsFalse();
     }
 
@@ -154,34 +156,35 @@ public sealed class BrowserVisualStatusTests
             ["requiredCapabilities"] = new System.Text.Json.Nodes.JsonArray("projection.literal", "schema.integer", "schema.object", "schema.string")
         };
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(root.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.JSInterop.SetupVoid("Blazor._internal.Virtualize.init", _ => true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
-        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
-        await component.InvokeAsync(() => form.EditValue(["s0_f86"], "not-an-integer"));
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.EditValue(["s0_f86"], "not-an-integer")).ConfigureAwait(continueOnCapturedContext: true);
 
         // Validation / preparation exposes the inline ErrorSummary banner above the workspace.
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        await component.Find("[data-action='recover-status']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='recover-status']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         var errorSummary = component.Find("[data-error-summary]");
         await Assert.That(errorSummary.QuerySelectorAll("[data-error-summary-item]").Length).IsGreaterThan(0);
 
         // Clicking an ErrorSummary item promotes & focuses deep row #86 across virtualization boundary.
-        await errorSummary.QuerySelector("[data-error-summary-item='s0_f86']")!.ClickAsync(new MouseEventArgs());
+        await errorSummary.QuerySelector("[data-error-summary-item='s0_f86']")!.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-pinned-focus-slot='s0_f86'] [data-field='s0_f86'] input").Count).IsEqualTo(1);
 
         // F8 jumps to next required row (#85) inside the 100-row virtualized section.
-        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F8" });
+        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F8" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-pinned-focus-slot='s0_f85'] [data-field='s0_f85'] input").Count).IsEqualTo(1);
 
         // F7 jumps to next blocking error row (#86) inside the 100-row virtualized section.
-        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F7" });
+        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F7" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-pinned-focus-slot='s0_f86'] [data-field='s0_f86'] input").Count).IsEqualTo(1);
 
         // F9 advances to the next unvisited section (sec1).
-        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F9" });
+        await component.Find(".configuration-editor").KeyDownAsync(new KeyboardEventArgs { Key = "F9" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.CurrentSectionId).IsEqualTo("sec1");
     }
 
@@ -189,13 +192,14 @@ public sealed class BrowserVisualStatusTests
     public async Task MinorityRequiredBadgesUniversalSectionHeaderAndStripeChromeRemoveOptionalNoise()
     {
         var definition = CreateVisualStatusDefinition();
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
 
         // Phase 4 deletes legacy CompactPresentation parameter from ConfigurationField.
         await Assert.That(typeof(ConfigurationField).GetProperty("CompactPresentation")).IsNull();
 
-        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         // Mixed section: Required badge appears ONLY on required rows, zero "Optional" pills or "Not set" noise.
         await Assert.That(component.FindAll("[data-field='requiredHost'] .configuration-field__requirement").Count).IsEqualTo(1);
@@ -207,9 +211,10 @@ public sealed class BrowserVisualStatusTests
         var allReqRoot = System.Text.Json.Nodes.JsonNode.Parse(definition.CanonicalBytes.Span)!.AsObject();
         allReqRoot["configuration"]!["required"] = new System.Text.Json.Nodes.JsonArray("requiredHost", "defaultedPort", "optionalNote", "secretKey");
         Definition allRequiredDef = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(allReqRoot.ToJsonString()));
-        await using var ctx2 = BrowserFixture.Context();
+        var ctx2 = BrowserFixture.Context();
+        await using var ctx2Lifetime = ctx2.ConfigureAwait(continueOnCapturedContext: true);
         var comp2 = BrowserFixture.RenderWorkspace(ctx2, allRequiredDef);
-        await comp2.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
+        await comp2.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(comp2.FindAll("[data-section-requirement='all-required']").Count).IsEqualTo(1);
         await Assert.That(comp2.FindAll("[data-field='requiredHost'] .configuration-field__requirement")).IsEmpty();
     }

@@ -29,10 +29,10 @@ internal sealed class DiscardPrompt : IDisposable
 
     internal async Task DecideAsync(bool discard)
     {
-        await Opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await _provider.InvokeAsync(() => { });
+        await Opened.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await _provider.InvokeAsync(() => { }).ConfigureAwait(continueOnCapturedContext: true);
         string action = discard ? "confirm-discard" : "keep-workspace";
-        await _provider.Find($"[data-action='{action}']").ClickAsync(new MouseEventArgs());
+        await _provider.Find($"[data-action='{action}']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         Opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 

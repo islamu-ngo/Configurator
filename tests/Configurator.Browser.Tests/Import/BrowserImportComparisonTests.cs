@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 
-public sealed class BrowserImportComparisonTests
+internal sealed class BrowserImportComparisonTests
 {
     [Test]
     public async Task AmbiguousOutputRequiresFormatSelectionBeforeReading()
@@ -19,14 +19,15 @@ public sealed class BrowserImportComparisonTests
         second["id"] = "second";
         second["fileName"] = "second.json";
         source["artifacts"]!.AsArray().Add(second);
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition,
             DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()))));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#import-artifact").GetAttribute("value")).IsEqualTo("");
         using var stream = new MemoryStream("{}"u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(stream.Position).IsEqualTo(0);
         await Assert.That(component.Find("#artifact-import").HasAttribute("disabled")).IsTrue();
     }
@@ -39,11 +40,12 @@ public sealed class BrowserImportComparisonTests
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
         source["configuration"]!["properties"]!["credential"]!["x-configurator"]!["sensitivity"] = "public";
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
 
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(stream.Position).IsEqualTo(0);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("import-secret-consent-required");
@@ -57,30 +59,31 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task ExplicitComparisonPreservesAnswersRevisionAndPreparedOutput()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "workspace.test" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "workspace.test" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.PrepareAsync(component, draft: true);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         using var stream = new MemoryStream("""{"mode":"single","hostname":"file.test","credential":"synthetic-compared-secret"}"""u8.ToArray());
 
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.ImportComparison).IsNotNull();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values["hostname"].GetString()).IsEqualTo("workspace.test");
         await Assert.That(form.Snapshot().Values.ContainsKey("credential")).IsFalse();
         var comparison = form.ImportComparison;
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportComparison).IsSameReferenceAs(comparison!);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(1);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportComparison).IsSameReferenceAs(comparison!);
         await Assert.That(component.Markup).DoesNotContain("synthetic-compared-secret");
         await Assert.That(component.Markup).DoesNotContain("file.test");
@@ -91,18 +94,19 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task ExplicitComparisonDoesNotCommitInvalidDraftOrRefreshItsControl()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "invalid draft" });
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "invalid draft" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
         string[] diagnostics = form.InputDiagnostics.Select(item => item.Code).ToArray();
         using var stream = new MemoryStream("""{"mode":"single","hostname":"file.test"}"""u8.ToArray());
 
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.ImportComparison).IsNotNull();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
@@ -115,23 +119,24 @@ public sealed class BrowserImportComparisonTests
     [Arguments("fill")]
     public async Task FillingRequiresAnExplicitPurposeOrAdoptionAndUsesOneMutation(string purpose)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#import-purpose").GetAttribute("value")).IsEqualTo("fill");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         if (purpose == "compare")
-            await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = purpose });
+            await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = purpose }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long revision = form.InputRevision;
         using var stream = new MemoryStream("""{"mode":"single","hostname":"adopted.test","credential":"synthetic-adopted-secret"}"""u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         if (purpose == "compare")
         {
             await Assert.That(form.InputRevision).IsEqualTo(revision);
             await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
-            await component.Find("[data-action='adopt-import-comparison']").ClickAsync(new MouseEventArgs());
+            await component.Find("[data-action='adopt-import-comparison']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         }
         await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
         await Assert.That(form.Snapshot().Values["hostname"].GetString()).IsEqualTo("adopted.test");
@@ -157,17 +162,18 @@ public sealed class BrowserImportComparisonTests
                "projection":{"op":"object","members":{"options":{"op":"copy","reference":{"scope":"root","path":"/options"}}}}}}}
             """u8.ToArray());
 
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([nested]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([nested]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, nested));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(["options", "db", "host"], JsonSerializer.SerializeToElement("existing.test")));
+        await component.InvokeAsync(() => form.SetValue(["options", "db", "host"], JsonSerializer.SerializeToElement("existing.test"))).ConfigureAwait(continueOnCapturedContext: true);
 
         // Compare mode surfaces declared nested conflict location in ConfigurationImportReview.
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         using (var compareStream = new MemoryStream("""{"options":{"db":{"host":"synthetic-canary-secret"}}}"""u8.ToArray()))
-            await component.InvokeAsync(() => component.Instance.LoadAsync(compareStream));
+            await component.InvokeAsync(() => component.Instance.LoadAsync(compareStream)).ConfigureAwait(continueOnCapturedContext: true);
 
         string compareLocation = component.Find("[data-import-conflict-location]").TextContent;
         await Assert.That(compareLocation).Contains("Database host");
@@ -175,9 +181,9 @@ public sealed class BrowserImportComparisonTests
         await Assert.That(component.Markup).DoesNotContain("synthetic-canary-secret");
 
         // Autofill mode surfaces the same declared nested conflict path in status without echoing values.
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "fill" });
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "fill" }).ConfigureAwait(continueOnCapturedContext: true);
         using (var fillStream = new MemoryStream("""{"options":{"db":{"host":"synthetic-canary-secret"}}}"""u8.ToArray()))
-            await component.InvokeAsync(() => component.Instance.LoadAsync(fillStream));
+            await component.InvokeAsync(() => component.Instance.LoadAsync(fillStream)).ConfigureAwait(continueOnCapturedContext: true);
 
         string fillStatus = component.Find("[role=status]").TextContent;
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("answer-conflict");
@@ -190,9 +196,9 @@ public sealed class BrowserImportComparisonTests
         {
             form.ResetValue(["options"]);
             form.SetValue(["options", "labels", "workspace-existing-key"], JsonSerializer.SerializeToElement("old"));
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         using (var mapStream = new MemoryStream("""{"options":{"labels":{"synthetic-private-map-key":"synthetic-canary-secret"}}}"""u8.ToArray()))
-            await component.InvokeAsync(() => component.Instance.LoadAsync(mapStream));
+            await component.InvokeAsync(() => component.Instance.LoadAsync(mapStream)).ConfigureAwait(continueOnCapturedContext: true);
 
         string mapStatus = component.Find("[role=status]").TextContent;
         string mapReview = component.Find("[data-import-comparison]").TextContent;
@@ -209,20 +215,21 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task ComparisonPublicationAndRetirementUseOnlyDedicatedNotifications()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         int inputs = 0, views = 0, comparisons = 0;
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         form.InputChanged += (_, _) => inputs++;
         form.ViewChanged += (_, _) => views++;
         form.ImportComparisonChanged += (_, _) => comparisons++;
         using var stream = new MemoryStream("""{"mode":"single","hostname":"compared.test"}"""u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-import-comparison]").Count).IsEqualTo(1);
-        await component.Find("[data-action='clear-import-comparison']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='clear-import-comparison']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-import-comparison]")).IsEmpty();
         await Assert.That(inputs).IsEqualTo(0);
         await Assert.That(views).IsEqualTo(0);
@@ -239,16 +246,17 @@ public sealed class BrowserImportComparisonTests
         BrowserFixture.SetCapabilities(source, source["requiredCapabilities"]!.AsArray()
             .Select(item => item!.GetValue<string>()).Append("projection.literal").ToArray());
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         string text = structural
             ? """{"version":1,"mode":"single","hostname":"compared.test","credential":"synthetic-private-value"}"""
             : """{"version":2,"mode":"single","hostname":"compared.test","credential":"synthetic-private-value","obsolete-private-name":{"token":"synthetic-unknown-value"}}""";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportComparison!.Compatibility).IsEqualTo(DefinitionImportCompatibility.ChangesRequired);
         await Assert.That(form.ImportComparison.AutofillEligible).IsFalse();
         await Assert.That(component.Find("[data-action='adopt-import-comparison']").HasAttribute("disabled")).IsTrue();
@@ -264,7 +272,7 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task RepeatedAndMapFindingsExplainOnlySchemaWhileRetainingDirtyWorkspaceIdentity()
     {
-        Definition definition = Definition("""
+        Definition definition = Definition(configuration: """
             {"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
               "rows":{"type":"array","title":"Rows","x-configurator":{"sensitivity":"public","detail":"basic"},
                 "items":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
@@ -272,14 +280,15 @@ public sealed class BrowserImportComparisonTests
                   "port":{"type":"integer","title":"Port","x-configurator":{"sensitivity":"public"}}}}},
               "settings":{"type":"object","title":"Settings","x-configurator":{"sensitivity":"public","detail":"basic"},
                 "additionalProperties":{"type":"string","x-configurator":{"sensitivity":"public"}}}}}
-            """, """
+            """, projection: """
             {"op":"object","members":{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}},
              "settings":{"op":"copy","reference":{"scope":"root","path":"/settings"}}}}
             """, "schema.object", "schema.array", "schema.string", "schema.integer", "schema.map", "projection.object", "projection.copy");
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponent<ConfigurationImportReview>().Instance.Form;
         using var rows = JsonDocument.Parse("""[{"name":"workspace-B","port":2},{"name":"workspace-A","port":1}]""");
         using var map = JsonDocument.Parse("""{"current.key":"workspace"}""");
@@ -289,16 +298,16 @@ public sealed class BrowserImportComparisonTests
             form.SetValue(["settings"], map.RootElement);
             form.EditValue(["rows", "0", "port"], "invalid draft");
             form.SetDiscovery("retained-query");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         string rowIdentity = form.GetEditorIdentity(["rows", "0", "name"]);
         string mapIdentity = form.GetEditorIdentity(["settings", "current.key"]);
         string before = form.Snapshot().Values["rows"].GetRawText();
         using var input = new MemoryStream("""{"rows":[{"name":42,"port":1}],"settings":{"imported-private-name":false}}"""u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(input));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(input)).ConfigureAwait(continueOnCapturedContext: true);
         int javascriptCalls = context.JSInterop.Invocations.Count;
-        await component.Find("[data-import-schema='rows']").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-import-schema='settings']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-import-schema='rows']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-import-schema='settings']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#import-schema-explanation").TextContent).DoesNotContain("imported-private-name");
         await Assert.That(form.GetEditorIdentity(["rows", "0", "name"])).IsEqualTo(rowIdentity);
         await Assert.That(form.GetEditorIdentity(["settings", "current.key"])).IsEqualTo(mapIdentity);
@@ -314,23 +323,24 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task ThreeThousandFindingsRemainReachableThroughBoundedRenderingPages()
     {
-        Definition definition = Definition("""
+        Definition definition = Definition(configuration: """
             {"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},"properties":{
               "items":{"type":"array","title":"Items","x-configurator":{"sensitivity":"public","detail":"basic"},
                 "items":{"type":"string","maxLength":1,"x-configurator":{"sensitivity":"public"}}}}}
-            """, """{"op":"object","members":{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}}""",
+            """, projection: """{"op":"object","members":{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}}""",
             "schema.object", "schema.array", "schema.string", "schema.bounds", "projection.object", "projection.copy");
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         string input = new JsonObject
         {
-            ["items"] = new JsonArray(Enumerable.Range(0, 3000)
+            ["items"] = new JsonArray(Enumerable.Range(start: 0, count: 3000)
             .Select(_ => (JsonNode?)JsonValue.Create("xx")).ToArray())
         }.ToJsonString();
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(input));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         var report = component.FindComponent<ConfigurationImportReview>().Instance.Form.ImportComparison!;
         await Assert.That(report.InventoryComplete).IsTrue();
         await Assert.That(report.TotalFindingCount).IsEqualTo(3000);
@@ -341,31 +351,32 @@ public sealed class BrowserImportComparisonTests
             await Assert.That(component.FindAll("[data-import-finding]").Count).IsEqualTo(50);
             rendered += component.FindAll("[data-import-finding]").Count;
             if (page < 60)
-                await component.Find("[data-action='import-next']").ClickAsync(new MouseEventArgs());
+                await component.Find("[data-action='import-next']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         }
         await Assert.That(rendered).IsEqualTo(3000);
         await Assert.That(component.Find("[data-action='import-next']").HasAttribute("disabled")).IsTrue();
-        await Assert.That(ReferenceEquals(component.FindComponent<ConfigurationImportReview>().Instance.Form.ImportComparison, report)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: component.FindComponent<ConfigurationImportReview>().Instance.Form.ImportComparison, objB: report)).IsTrue();
     }
 
     [Test]
     public async Task ActualFileHandlerChecksConsentBeforeOpeningAndRetiresDisposalFailure()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         using var stream = new CapturingStream("""{"mode":"single","hostname":"file.test","credential":"synthetic-disposal-secret"}"""u8.ToArray())
         {
             FailDisposal = true
         };
         var file = new LocalFile(stream);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await component.InvokeAsync(() => component.FindComponents<InputFile>().Single(input => input.Instance.AdditionalAttributes?["id"] as string == "artifact-import").Instance.OnChange
-            .InvokeAsync(new InputFileChangeEventArgs([file])));
+            .InvokeAsync(new InputFileChangeEventArgs([file]))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(file.Opened).IsFalse();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await component.InvokeAsync(() => component.FindComponents<InputFile>().Single(input => input.Instance.AdditionalAttributes?["id"] as string == "artifact-import").Instance.OnChange
-            .InvokeAsync(new InputFileChangeEventArgs([file])));
+            .InvokeAsync(new InputFileChangeEventArgs([file]))).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponent<ConfigurationImportReview>().Instance.Form;
         await Assert.That(file.Opened).IsTrue();
         await Assert.That(stream.Disposed).IsTrue();
@@ -379,12 +390,13 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task AcquisitionStopsAtOneMiBPlusSentinelAndClearsItsOwnedBuffer()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         using var stream = new CapturingStream(Enumerable.Repeat((byte)'x', 1024 * 1024 + 2).ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(stream.Position).IsEqualTo(1024 * 1024 + 1);
         await Assert.That(stream.Captured.ToArray().All(value => value == 0)).IsTrue();
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("import-too-large");
@@ -394,27 +406,28 @@ public sealed class BrowserImportComparisonTests
     [Test]
     public async Task ReturningImportEntryAndComparisonReviewSeparateInspectionFromDeliberateAdoption()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         await Assert.That(component.FindAll("[data-import-panel]")).IsEmpty();
 
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-import-panel]")).Count().IsEqualTo(1);
         await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
 
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         using var stream = new MemoryStream("""{"mode":"single","hostname":"adopted.test","credential":"synthetic-adopted-secret"}"""u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
 
         var review = component.Find("[data-import-comparison]");
         await Assert.That(review.QuerySelector("[data-import-stage='comparison']")).IsNotNull();
         await Assert.That(review.QuerySelector("[data-import-stage='adoption']")).IsNotNull();
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
 
-        await component.Find("[data-action='adopt-import-comparison']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='adopt-import-comparison']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["hostname"].GetString()).IsEqualTo("adopted.test");
     }
 
@@ -441,7 +454,7 @@ public sealed class BrowserImportComparisonTests
         public override async ValueTask DisposeAsync()
         {
             Disposed = true;
-            await base.DisposeAsync();
+            await base.DisposeAsync().ConfigureAwait(continueOnCapturedContext: true);
             if (FailDisposal) throw new IOException("synthetic-disposal-secret");
         }
     }

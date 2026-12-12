@@ -2,7 +2,7 @@ namespace Configurator.Browser.Tests;
 
 using Configurator.Browser.Services;
 
-public sealed class BrowserNavigationStateTests
+internal sealed class BrowserNavigationStateTests
 {
     [Test]
     public async Task PendingResolutionCannotLeaveAReplacementRegistration()
@@ -20,17 +20,17 @@ public sealed class BrowserNavigationStateTests
         Task<bool> leaving = navigation.TryLeaveAsync(() =>
         {
             confirmations++;
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         });
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             navigation.Register(owner, () => { }, () => { discarded++; return Task.CompletedTask; },
                 () => ("en", "ltr"), () => true);
         }
-        finally { resolution.TrySetResult(true); }
+        finally { resolution.TrySetResult(result: true); }
 
-        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(confirmations).IsEqualTo(0);
         await Assert.That(discarded).IsEqualTo(0);
         await Assert.That(navigation.IsActive).IsTrue();
@@ -40,7 +40,7 @@ public sealed class BrowserNavigationStateTests
     public async Task StayingWithPendingDocumentPreventsWorkspaceLossConfirmation()
     {
         var navigation = new BrowserNavigationState();
-        var owner = new PendingOwner(_ => Task.FromResult(false));
+        var owner = new PendingOwner(_ => Task.FromResult(result: false));
         int confirmations = 0, discarded = 0;
         navigation.Register(owner, () => { }, () => { discarded++; return Task.CompletedTask; },
             () => ("en", "ltr"), () => true);
@@ -48,8 +48,8 @@ public sealed class BrowserNavigationStateTests
         bool left = await navigation.TryLeaveAsync(() =>
         {
             confirmations++;
-            return Task.FromResult(true);
-        });
+            return Task.FromResult(result: true);
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(left).IsFalse();
         await Assert.That(confirmations).IsEqualTo(0);
@@ -67,7 +67,7 @@ public sealed class BrowserNavigationStateTests
         {
             work = false;
             navigation.RefreshWork(current, lease);
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         });
         lease = navigation.Register(owner, () => { }, () => Task.CompletedTask,
             () => ("en", "ltr"), () => work);
@@ -75,8 +75,8 @@ public sealed class BrowserNavigationStateTests
         bool left = await navigation.TryLeaveAsync(() =>
         {
             confirmations++;
-            return Task.FromResult(true);
-        });
+            return Task.FromResult(result: true);
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(left).IsTrue();
         await Assert.That(confirmations).IsEqualTo(0);
@@ -89,7 +89,7 @@ public sealed class BrowserNavigationStateTests
         var navigation = new BrowserNavigationState();
         int discarded = 0;
         navigation.Register(new object(), () => discarded++, () => Task.CompletedTask, () => ("en", "ltr"), () => true);
-        bool left = await navigation.TryLeaveAsync(() => Task.FromResult(false));
+        bool left = await navigation.TryLeaveAsync(() => Task.FromResult(result: false)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(left).IsFalse();
         await Assert.That(navigation.IsActive).IsTrue();
         await Assert.That(discarded).IsEqualTo(0);
@@ -103,12 +103,12 @@ public sealed class BrowserNavigationStateTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool invalidated = false;
         navigation.Register(new object(), () => invalidated = true, () => { entered.SetResult(); return cleanup.Task; }, () => ("en", "ltr"), () => true);
-        Task<bool> leaving = navigation.TryLeaveAsync(() => Task.FromResult(true));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<bool> leaving = navigation.TryLeaveAsync(() => Task.FromResult(result: true));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(invalidated).IsTrue();
         await Assert.That(leaving.IsCompleted).IsFalse();
         cleanup.SetResult();
-        await Assert.That(await leaving).IsTrue();
+        await Assert.That(await leaving.ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(navigation.IsActive).IsFalse();
     }
 
@@ -130,10 +130,10 @@ public sealed class BrowserNavigationStateTests
             entered.TrySetResult();
             return cleanup.Task;
         }, () => ("en", "ltr"), () => true);
-        Task<bool> leaving = navigation.TryLeaveAsync(() => Task.FromResult(true));
+        Task<bool> leaving = navigation.TryLeaveAsync(() => Task.FromResult(result: true));
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(invalidated).IsTrue();
             if (replacement == "released-same-owner") navigation.Release(owner, lease);
             navigation.Register(replacement == "different-owner" ? new object() : owner,
@@ -142,11 +142,11 @@ public sealed class BrowserNavigationStateTests
         }
         finally { cleanup.TrySetResult(); }
 
-        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None)).IsFalse();
+        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(navigation.IsActive).IsTrue();
         await Assert.That(replacementInvalidated).IsFalse();
         await Assert.That(replacementDiscarded).IsFalse();
-        await Assert.That(await navigation.TryLeaveAsync(() => Task.FromResult(true))).IsTrue();
+        await Assert.That(await navigation.TryLeaveAsync(() => Task.FromResult(result: true)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(replacementInvalidated).IsTrue();
         await Assert.That(replacementDiscarded).IsTrue();
         await Assert.That(navigation.IsActive).IsFalse();
@@ -164,8 +164,8 @@ public sealed class BrowserNavigationStateTests
         object current = new();
         navigation.Register(current, () => discarded++, () => Task.CompletedTask, () => ("en", "ltr"), () => true);
         navigation.Release(older, olderLease);
-        confirmation.SetResult(true);
-        await Assert.That(await leaving).IsFalse();
+        confirmation.SetResult(result: true);
+        await Assert.That(await leaving.ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(discarded).IsEqualTo(0);
         await Assert.That(navigation.IsActive).IsTrue();
     }
@@ -188,7 +188,7 @@ public sealed class BrowserNavigationStateTests
         navigation.Release(owner, previous);
         await Assert.That(navigation.IsActive).IsTrue();
         await Assert.That(currentDiscarded).IsFalse();
-        await Assert.That(await navigation.TryLeaveAsync(() => Task.FromResult(true))).IsTrue();
+        await Assert.That(await navigation.TryLeaveAsync(() => Task.FromResult(result: true)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(currentDiscarded).IsTrue();
         await Assert.That(navigation.IsActive).IsFalse();
     }
@@ -236,12 +236,12 @@ public sealed class BrowserNavigationStateTests
         });
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             navigation.RefreshWork(owner, lease);
         }
-        finally { confirmation.TrySetResult(true); }
+        finally { confirmation.TrySetResult(result: true); }
 
-        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await leaving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(discarded).IsFalse();
         await Assert.That(chromeChanges).IsEqualTo(0);
         await Assert.That(workChanges).IsEqualTo(1);

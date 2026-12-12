@@ -3,7 +3,7 @@ namespace Configurator.Browser.Tests;
 using System.Reflection;
 using Configurator.Browser;
 
-public sealed class BrowserReleaseContractTests
+internal sealed class BrowserReleaseContractTests
 {
     [Test]
     public async Task EnabledBrowserRuntimeExcludesConnectedAndTelemetryProducts()

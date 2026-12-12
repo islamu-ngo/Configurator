@@ -9,7 +9,7 @@ using Configurator.Presentation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
-public sealed class ChoiceCardsAndCheckboxGroupTests
+internal sealed class ChoiceCardsAndCheckboxGroupTests
 {
     private static readonly string[] s_emailAndSms = ["email", "sms"];
     private static readonly string[] s_smsOnly = ["sms"];
@@ -18,7 +18,8 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task ChoiceCardsUseNativeRadiosInLabelledCardsAndDiscloseWithoutMovingFocus()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
@@ -35,7 +36,7 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
         await Assert.That(component.FindAll("[data-field='premiumNote']")).IsEmpty();
 
         int invocations = context.JSInterop.Invocations.Count;
-        await cards[1].QuerySelector("input[type='radio']")!.ChangeAsync(new ChangeEventArgs { Value = "1" });
+        await cards[1].QuerySelector("input[type='radio']")!.ChangeAsync(new ChangeEventArgs { Value = "1" }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.Snapshot().Values["plan"].GetString()).IsEqualTo("premium");
         IElement selected = component.Find("[data-field='plan'] label[data-choice-card='1']");
@@ -51,7 +52,8 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task CheckboxGroupTogglesUniqueEnumerationValuesWithLabelledNativeCheckboxes()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
@@ -61,13 +63,13 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
         await Assert.That(boxes.Length).IsEqualTo(3);
         await Assert.That(boxes.All(box => box.ParentElement!.TextContent.Trim().Length > 0)).IsTrue();
 
-        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = true });
-        await Checkbox(component, "sms").ChangeAsync(new ChangeEventArgs { Value = true });
-        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = true });
+        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
+        await Checkbox(component, "sms").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
+        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Values(form)).IsEquivalentTo(s_emailAndSms);
         await Assert.That(Checkbox(component, "sms").HasAttribute("checked")).IsTrue();
 
-        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = false });
+        await Checkbox(component, "email").ChangeAsync(new ChangeEventArgs { Value = false }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Values(form)).IsEquivalentTo(s_smsOnly);
         await Assert.That(Checkbox(component, "email").HasAttribute("checked")).IsFalse();
         await Assert.That(form.Validate().Diagnostics.Any(item => item.FieldId == "channels")).IsFalse();
@@ -76,11 +78,12 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task ErrorSummaryLinksEveryCrossFieldConstraintTargetAndMarksTargetsInvalid()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("draft")));
-        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true)));
+        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("draft"))).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).ConfigureAwait(continueOnCapturedContext: true);
 
         IElement relationship = component.Find("[data-error-summary] [data-error-summary-constraint='required-mode']");
         await Assert.That(relationship.TextContent).Contains("Choose the mode.");
@@ -94,7 +97,7 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
         string errorId = describedBy.Split(' ').Single(id => id.EndsWith("-error", StringComparison.Ordinal));
         await Assert.That(component.Find("#" + errorId).TextContent).Contains("Choose the mode.");
 
-        await links.Single(link => link.GetAttribute("data-error-summary-target") == "/label").ClickAsync(new MouseEventArgs());
+        await links.Single(link => link.GetAttribute("data-error-summary-target") == "/label").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         var target = component.FindComponents<ConfigurationField>().Single(field => string.Join('.', field.Instance.Path) == "label");
         await Assert.That(target.Instance.FocusFirstControl).IsTrue();
     }
@@ -102,18 +105,19 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task FreshlyDisclosedFieldWaitsForBlurBeforeShowingInlineRequiredCorrection()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("ready")));
-        await BrowserFixture.SelectPanelAsync(component, "review");
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true)));
+        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("ready"))).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(ModeInput(component).GetAttribute("aria-invalid")).IsEqualTo("false");
         await Assert.That(ModeError(component)).IsEqualTo(string.Empty);
 
-        await component.Find("[data-field='mode']").FocusOutAsync(new FocusEventArgs());
+        await component.Find("[data-field='mode']").FocusOutAsync(new FocusEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(ModeInput(component).GetAttribute("aria-invalid")).IsEqualTo("true");
         await Assert.That(ModeError(component).Length).IsGreaterThan(0);
@@ -123,15 +127,16 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task SubmissionRevealsUntouchedDisclosedCorrection()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("ready")));
-        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true)));
+        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("ready"))).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.GetFieldValidation(["mode"]).Reasons.Contains(DefinitionFieldCorrectionReason.Required)).IsFalse();
 
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.GetFieldValidation(["mode"]).Reasons.Contains(DefinitionFieldCorrectionReason.Required)).IsTrue();
         await Assert.That(ModeInput(component).GetAttribute("aria-invalid")).IsEqualTo("true");
@@ -141,20 +146,21 @@ public sealed class ChoiceCardsAndCheckboxGroupTests
     [Test]
     public async Task ArabicRightToLeftRenderingKeepsAnswersOutOfInteropAndSecretsLocked()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, Definition());
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.SwitchLocaleAsync(context, component, "ar");
+        await BrowserFixture.SwitchLocaleAsync(context, component, "ar").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.Locale).IsEqualTo("ar");
         await Assert.That(component.FindAll("[dir='rtl']").Count).IsGreaterThan(0);
         await Assert.That(component.Find("[data-field='plan'] fieldset[data-widget='choice-cards'] legend").TextContent).Contains("الخطة");
         await Assert.That(component.Find("[data-field='channels'] fieldset[data-widget='checkbox-group'] legend").TextContent).Contains("القنوات");
 
-        await component.Find("[data-field='plan'] label[data-choice-card='1'] input").ChangeAsync(new ChangeEventArgs { Value = "1" });
-        await Checkbox(component, "push").ChangeAsync(new ChangeEventArgs { Value = true });
-        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("draft")));
-        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(true)));
+        await component.Find("[data-field='plan'] label[data-choice-card='1'] input").ChangeAsync(new ChangeEventArgs { Value = "1" }).ConfigureAwait(continueOnCapturedContext: true);
+        await Checkbox(component, "push").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetValue(["label"], JsonSerializer.SerializeToElement("draft"))).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: true))).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.Find("[data-error-summary] [data-error-summary-constraint='required-mode']").TextContent).Contains("اختر الوضع.");
         await Assert.That(form.SessionPrivacy).IsEqualTo(DefinitionSessionPrivacy.BrowserNoSecrets);

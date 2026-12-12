@@ -8,14 +8,11 @@ using Bunit;
 using Configurator.Browser.Components.Configuration;
 using Configurator.Browser.Layout;
 using Configurator.Browser.Services;
-using Configurator.Browser.Services.Accessibility;
-using Configurator.Browser.Services.Docking;
 using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
-using MudBlazor.Services;
 
 internal static class BrowserFixture
 {
@@ -55,21 +52,8 @@ internal static class BrowserFixture
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton(TimeProvider.System);
-        context.Services.AddSingleton(registry ?? new BrowserDefinitionRegistry([Definition]));
-        context.Services.AddScoped<AppearanceThemeService>();
-        context.Services.AddScoped<AccessibilityFocusService>();
-        context.Services.AddScoped<AccessibilityAnnouncerService>();
-        context.Services.AddScoped<DockLayoutState>();
-        context.Services.AddScoped<IDockPanelRegistry>(services => services.GetRequiredService<DockLayoutState>());
-        context.Services.AddScoped<IDockLayoutPersistence, LocalStorageDockLayoutPersistence>();
-        context.Services.AddScoped<BrowserNavigationState>();
-        context.Services.AddScoped<BrowserOfflinePolicy>();
-        context.Services.AddSingleton<Configurator.Presentation.Store.IDefinitionStoreProvider, Configurator.Presentation.Store.EmbeddedDefinitionStoreProvider>();
-        context.Services.AddScoped<DefinitionStoreCatalog>();
-        context.Services.AddScoped<WorkspaceSearchState>();
+        context.Services.AddBrowserWorkspace(registry ?? new BrowserDefinitionRegistry([Definition]));
         context.Services.AddSingleton(new PopoverHost());
-        context.Services.AddMudServices();
         var appearance = context.JSInterop.SetupModule("./js/browser-appearance.js");
         appearance.Setup<string?>("read", _ => true).SetResult(null);
         appearance.SetupVoid("watch", _ => true).SetVoidResult();
@@ -77,8 +61,8 @@ internal static class BrowserFixture
         appearance.SetupVoid("apply", _ => true).SetVoidResult();
         appearance.SetupVoid("unwatch", _ => true).SetVoidResult();
         var offline = context.JSInterop.SetupModule("./pwa-lifecycle.js");
-        offline.Setup<BrowserOfflineState>("initialize", _ => true).SetResult(new BrowserOfflineState(true, true, true));
-        offline.Setup<bool>("beginWorkspace", _ => true).SetResult(true);
+        offline.Setup<BrowserOfflineState>("initialize", _ => true).SetResult(new BrowserOfflineState { AppPrepared = true, OfflineReady = true, Online = true });
+        offline.Setup<bool>("beginWorkspace", _ => true).SetResult(result: true);
         offline.SetupVoid("endWorkspace", _ => true).SetVoidResult();
         var interactions = context.JSInterop.SetupModule("./js/workspace-interactions.js");
         interactions.SetupVoid("watch", _ => true).SetVoidResult();
@@ -88,8 +72,8 @@ internal static class BrowserFixture
         rendering.SetupVoid("nextTask", _ => true).SetVoidResult();
         var accessibility = context.JSInterop.SetupModule("./js/accessibility.js");
         accessibility.SetupVoid("announce", _ => true).SetVoidResult();
-        accessibility.Setup<bool>("setFocus", _ => true).SetResult(true);
-        accessibility.Setup<bool>("setFocusById", _ => true).SetResult(true);
+        accessibility.Setup<bool>("setFocus", _ => true).SetResult(result: true);
+        accessibility.Setup<bool>("setFocusById", _ => true).SetResult(result: true);
         accessibility.SetupVoid("saveActiveElement", _ => true).SetVoidResult();
         accessibility.SetupVoid("restoreFocus", _ => true).SetVoidResult();
         accessibility.SetupVoid("focusOnNavigate", _ => true).SetVoidResult();
@@ -123,8 +107,8 @@ internal static class BrowserFixture
         await component.InvokeAsync(async () =>
         {
             IElement action = component.Find($"[data-workflow-step='{panel}']");
-            if (action.GetAttribute("aria-current") != "step") await action.ClickAsync(new MouseEventArgs());
-        });
+            if (action.GetAttribute("aria-current") != "step") await action.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        }).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static IRenderedComponent<MainLayout> RenderWorkspace(BunitContext context, Definition definition) =>
@@ -138,8 +122,8 @@ internal static class BrowserFixture
     internal static async Task PrepareAsync<T>(IRenderedComponent<T> component, bool draft)
         where T : class, IComponent
     {
-        await SelectPanelAsync(component, "prepare");
-        await component.Find(draft ? "#prepare-draft" : "#prepare-complete").ClickAsync(new MouseEventArgs());
+        await SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(draft ? "#prepare-draft" : "#prepare-complete").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static async Task OpenWorkspaceUtilityAsync<T>(IRenderedComponent<T> component, string actionToken)
@@ -147,7 +131,7 @@ internal static class BrowserFixture
     {
         IElement button = component.Find($"[data-utility-rail-action='{actionToken}']");
         if (button.GetAttribute("aria-expanded") != "true")
-            await button.ClickAsync(new MouseEventArgs());
+            await button.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static async Task CloseWorkspaceUtilityAsync<T>(IRenderedComponent<T> component)
@@ -155,7 +139,7 @@ internal static class BrowserFixture
     {
         IReadOnlyList<IElement> open = component.FindAll("[data-utility-rail-action][aria-expanded='true']");
         if (open.Count > 0)
-            await open[0].ClickAsync(new MouseEventArgs());
+            await open[0].ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static async Task SetSecretConsentAsync<T>(IRenderedComponent<T> component, bool enabled)
@@ -165,29 +149,29 @@ internal static class BrowserFixture
         {
             if (!enabled && component.FindAll("header.workspace-header [data-action='revoke-secret-entry']").Count > 0)
             {
-                await component.Find("header.workspace-header [data-action='revoke-secret-entry']").ClickAsync(new MouseEventArgs());
+                await component.Find("header.workspace-header [data-action='revoke-secret-entry']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
                 return;
             }
 
-            await OpenWorkspaceUtilityAsync(component, "trust-privacy");
+            await OpenWorkspaceUtilityAsync(component, "trust-privacy").ConfigureAwait(continueOnCapturedContext: true);
         }
 
-        await component.Find("#secret-consent").ChangeAsync(new ChangeEventArgs { Value = enabled });
+        await component.Find("#secret-consent").ChangeAsync(new ChangeEventArgs { Value = enabled }).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static async Task<IRenderedComponent<IComponent>> OpenToolsMenuAsync<T>(BunitContext context, IRenderedComponent<T> component)
         where T : class, IComponent
     {
-        await component.Find("header.workspace-header [data-action='open-workspace-tools']").ClickAsync(new MouseEventArgs());
+        await component.Find("header.workspace-header [data-action='open-workspace-tools']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         return PopoverSurface(context, component);
     }
 
     internal static async Task SwitchLocaleAsync<T>(BunitContext context, IRenderedComponent<T> component, string locale)
         where T : class, IComponent
     {
-        await component.Find("[data-action='toggle-language-picker']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='toggle-language-picker']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         IRenderedComponent<IComponent> surface = PopoverSurface(context, component);
-        await surface.Find($"[data-locale='{locale}']").ClickAsync(new MouseEventArgs());
+        await surface.Find($"[data-locale='{locale}']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal static async Task<(IRenderedComponent<IComponent> Surface, string Identity)> OpenFieldActionsAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
@@ -201,22 +185,22 @@ internal static class BrowserFixture
         }
         var editor = component.FindComponents<ConfigurationField>().Single(item => string.Join('.', item.Instance.Path) == field).Instance;
         string identity = editor.Form.GetEditorIdentity(editor.Path);
-        await component.Find($"[data-field-actions-id='{identity}'] button").ClickAsync(new MouseEventArgs());
+        await component.Find($"[data-field-actions-id='{identity}'] button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         return (surface, identity);
     }
 
     internal static async Task<IElement> OpenOmissionAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
         where T : class, IComponent
     {
-        var (surface, identity) = await OpenFieldActionsAsync(context, component, field);
+        var (surface, identity) = await OpenFieldActionsAsync(context, component, field).ConfigureAwait(continueOnCapturedContext: true);
         return surface.Find($"[data-omit-owner='{identity}']");
     }
 
     internal static async Task OmitAsync<T>(BunitContext context, IRenderedComponent<T> component, string field)
         where T : class, IComponent
     {
-        var action = await OpenOmissionAsync(context, component, field);
-        await action.ClickAsync(new MouseEventArgs());
+        var action = await OpenOmissionAsync(context, component, field).ConfigureAwait(continueOnCapturedContext: true);
+        await action.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private sealed class PopoverHost

@@ -10,7 +10,7 @@ using Configurator.Browser.Services;
 using Configurator.Presentation.Theming;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class BrowserAppearanceTests
+internal sealed class BrowserAppearanceTests
 {
     [Test]
     [Arguments("{\"themeMode\":\"dark\",\"direction\":\"rtl\",\"answers\":\"synthetic-private-canary\"}")]
@@ -40,7 +40,7 @@ public sealed class BrowserAppearanceTests
     public async Task SupportedAppearanceAndDirectionRoundTrip(string mode)
     {
         await Assert.That(ThemePreference.Parse($$"""{"themeMode":"{{mode}}","direction":"rtl"}"""))
-            .IsEqualTo(new ThemePreference(ThemeMode: mode, Direction: "rtl"));
+            .IsEqualTo(new ThemePreference { ThemeMode = mode, Direction = "rtl" });
     }
 
     [Test]
@@ -53,17 +53,18 @@ public sealed class BrowserAppearanceTests
         module.SetupVoid("apply", _ => true).SetVoidResult();
         module.SetupVoid("write", _ => true).SetVoidResult();
         module.SetupVoid("unwatch", _ => true).SetVoidResult();
-        await using var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
-        await service.InitializeAsync();
+        var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
+        await using var serviceLifetime = service.ConfigureAwait(continueOnCapturedContext: true);
+        await service.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(service.Current).IsEqualTo(new ThemePreference());
-        service.SystemPreferencesChanged(true, true);
+        service.SystemPreferencesChanged(dark: true, rtl: true);
         await Assert.That(service.IsDark).IsTrue();
         await Assert.That(service.IsRtl).IsTrue();
-        await service.SetAsync("lighthighcontrast", "ltr");
+        await service.SetAsync(mode: "lighthighcontrast", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(service.IsDark).IsFalse();
         await Assert.That(service.IsRtl).IsFalse();
-        await service.SetAsync("synthetic-private-canary", "ltr");
-        ThemePreference expected = new(ThemeMode: "lighthighcontrast", Direction: "ltr");
+        await service.SetAsync(mode: "synthetic-private-canary", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
+        ThemePreference expected = new() { ThemeMode = "lighthighcontrast", Direction = "ltr" };
         await Assert.That(service.Current).IsEqualTo(expected);
         var writes = module.Invocations.Where(call => call.Identifier == "write").ToArray();
         await Assert.That(writes.Length).IsEqualTo(1);
@@ -78,7 +79,14 @@ public sealed class BrowserAppearanceTests
     [Arguments("dense", "technical", "icons-only")]
     public async Task SupportedDensityNamingAndToolbarLabelsRoundTripWithinByteBudget(string density, string namingMode, string toolbarLabels)
     {
-        var state = new ThemePreference(ThemeMode: "dark", Direction: "rtl", Density: density, NamingMode: namingMode, ToolbarLabels: toolbarLabels);
+        var state = new ThemePreference
+        {
+            ThemeMode = "dark",
+            Direction = "rtl",
+            Density = density,
+            NamingMode = namingMode,
+            ToolbarLabels = toolbarLabels
+        };
         string json = state.ToJson();
         await Assert.That(Encoding.UTF8.GetByteCount(json) <= 256).IsTrue();
         using JsonDocument parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 2 });
@@ -108,19 +116,34 @@ public sealed class BrowserAppearanceTests
         module.SetupVoid("apply", _ => true).SetVoidResult();
         module.SetupVoid("write", _ => true).SetVoidResult();
         module.SetupVoid("unwatch", _ => true).SetVoidResult();
-        await using var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
-        await service.InitializeAsync();
-        await Assert.That(service.Current).IsEqualTo(new ThemePreference(ThemeMode: "light", Direction: "ltr", Density: "spacious", NamingMode: "technical", ToolbarLabels: "show"));
+        var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
+        await using var serviceLifetime = service.ConfigureAwait(continueOnCapturedContext: true);
+        await service.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(service.Current).IsEqualTo(new ThemePreference
+        {
+            ThemeMode = "light",
+            Direction = "ltr",
+            Density = "spacious",
+            NamingMode = "technical",
+            ToolbarLabels = "show"
+        });
 
-        await service.SetDensityAsync("dense");
-        await service.SetNamingModeAsync("humanized");
-        await service.SetToolbarLabelsAsync("icons-only");
-        await service.SetDensityAsync("invalid-density");
-        await service.SetNamingModeAsync("invalid-naming");
-        await service.SetToolbarLabelsAsync("invalid-toolbar-labels");
+        await service.SetDensityAsync("dense").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetNamingModeAsync("humanized").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetToolbarLabelsAsync("icons-only").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetDensityAsync("invalid-density").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetNamingModeAsync("invalid-naming").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetToolbarLabelsAsync("invalid-toolbar-labels").ConfigureAwait(continueOnCapturedContext: true);
 
         service.SystemPreferencesWithContrastChanged(dark: true, rtl: false, highContrast: true);
-        ThemePreference expected = new(ThemeMode: "light", Direction: "ltr", Density: "dense", NamingMode: "humanized", ToolbarLabels: "icons-only");
+        ThemePreference expected = new()
+        {
+            ThemeMode = "light",
+            Direction = "ltr",
+            Density = "dense",
+            NamingMode = "humanized",
+            ToolbarLabels = "icons-only"
+        };
         await Assert.That(service.Current).IsEqualTo(expected);
         await Assert.That(service.Current.ToolbarLabels).IsEqualTo("icons-only");
 
@@ -138,7 +161,8 @@ public sealed class BrowserAppearanceTests
     [Test]
     public async Task SettingsAppearanceSectionExposesToolbarLabelsRadiogroupAndTogglesServicePreference()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         AppearanceThemeService service = context.Services.GetRequiredService<AppearanceThemeService>();
         IRenderedComponent<Configurator.Browser.Components.Settings.SettingsAppearanceSection> section =
             context.Render<Configurator.Browser.Components.Settings.SettingsAppearanceSection>();
@@ -148,7 +172,7 @@ public sealed class BrowserAppearanceTests
         await Assert.That(showRadio.GetAttribute("aria-checked")).IsEqualTo("true");
         await Assert.That(iconsOnlyRadio.GetAttribute("aria-checked")).IsEqualTo("false");
 
-        await iconsOnlyRadio.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await iconsOnlyRadio.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(service.Current.ToolbarLabels).IsEqualTo("icons-only");
         await Assert.That(section.Find("[data-settings-toolbar-labels='icons-only']").GetAttribute("aria-checked")).IsEqualTo("true");
         await Assert.That(section.Find("[data-settings-toolbar-labels='show']").GetAttribute("aria-checked")).IsEqualTo("false");
@@ -157,39 +181,40 @@ public sealed class BrowserAppearanceTests
     [Test]
     public async Task Material3ThemePalettesMeetContrastTargets()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var service = context.Services.GetRequiredService<AppearanceThemeService>();
 
-        await service.SetAsync("light", "ltr");
+        await service.SetAsync(mode: "light", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
         var lightTheme = service.CreateTheme();
-        await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextPrimary, lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextSecondary, lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(lightTheme.PaletteLight.TextSecondary, lightTheme.PaletteLight.Background) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(lightTheme.PaletteLight.PrimaryContrastText, lightTheme.PaletteLight.Primary) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: lightTheme.PaletteLight.TextPrimary, background: lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: lightTheme.PaletteLight.TextSecondary, background: lightTheme.PaletteLight.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: lightTheme.PaletteLight.TextSecondary, background: lightTheme.PaletteLight.Background) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: lightTheme.PaletteLight.PrimaryContrastText, background: lightTheme.PaletteLight.Primary) >= 4.5).IsTrue();
 
-        await service.SetAsync("dark", "ltr");
+        await service.SetAsync(mode: "dark", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
         var darkTheme = service.CreateTheme();
-        await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextPrimary, darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextSecondary, darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(darkTheme.PaletteDark.TextSecondary, darkTheme.PaletteDark.Background) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(darkTheme.PaletteDark.PrimaryContrastText, darkTheme.PaletteDark.Primary) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: darkTheme.PaletteDark.TextPrimary, background: darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: darkTheme.PaletteDark.TextSecondary, background: darkTheme.PaletteDark.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: darkTheme.PaletteDark.TextSecondary, background: darkTheme.PaletteDark.Background) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: darkTheme.PaletteDark.PrimaryContrastText, background: darkTheme.PaletteDark.Primary) >= 4.5).IsTrue();
 
-        await service.SetAsync("lighthighcontrast", "ltr");
+        await service.SetAsync(mode: "lighthighcontrast", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
         var hcLightTheme = service.CreateTheme();
-        await Assert.That(ContrastRatio(hcLightTheme.PaletteLight.TextPrimary, hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
-        await Assert.That(ContrastRatio(hcLightTheme.PaletteLight.TextSecondary, hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(foreground: hcLightTheme.PaletteLight.TextPrimary, background: hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(foreground: hcLightTheme.PaletteLight.TextSecondary, background: hcLightTheme.PaletteLight.Surface) >= 7.0).IsTrue();
 
-        await service.SetAsync("darkhighcontrast", "ltr");
+        await service.SetAsync(mode: "darkhighcontrast", direction: "ltr").ConfigureAwait(continueOnCapturedContext: true);
         var hcDarkTheme = service.CreateTheme();
-        await Assert.That(ContrastRatio(hcDarkTheme.PaletteDark.TextPrimary, hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
-        await Assert.That(ContrastRatio(hcDarkTheme.PaletteDark.TextSecondary, hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(foreground: hcDarkTheme.PaletteDark.TextPrimary, background: hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
+        await Assert.That(ContrastRatio(foreground: hcDarkTheme.PaletteDark.TextSecondary, background: hcDarkTheme.PaletteDark.Surface) >= 7.0).IsTrue();
     }
 
     [Test]
     public async Task TokensCssDefinesNonOverlappingMaterial3SurfacesAndFourStepDensityBounds()
     {
         string tokensPath = Path.Combine(RepositoryRoot(), "src", "Configurator.Browser", "wwwroot", "css", "tokens.css");
-        string css = await File.ReadAllTextAsync(tokensPath);
+        string css = await File.ReadAllTextAsync(tokensPath).ConfigureAwait(continueOnCapturedContext: true);
 
         string[] m3Tokens =
         [
@@ -199,15 +224,15 @@ public sealed class BrowserAppearanceTests
             "--isl-surface-container-high",
             "--isl-surface-container-highest"
         ];
-        string darkBlock = ExtractCssBlock(css, ".appearance--dark");
+        string darkBlock = ExtractCssBlock(css: css, selector: ".appearance--dark");
         await Assert.That(darkBlock).IsNotEmpty();
         foreach (string token in m3Tokens)
         {
-            string lightValue = ExtractCssCustomProperty(css, ":root", token);
-            string darkValue = ExtractCssCustomProperty(darkBlock, token);
+            string lightValue = ExtractCssCustomProperty(cssOrBlock: css, scopeSelector: ":root", propertyName: token);
+            string darkValue = ExtractCssCustomProperty(block: darkBlock, propertyName: token);
             await Assert.That(lightValue).IsNotEmpty();
             await Assert.That(darkValue).IsNotEmpty();
-            await Assert.That(string.Equals(lightValue, darkValue, StringComparison.OrdinalIgnoreCase)).IsFalse();
+            await Assert.That(string.Equals(a: lightValue, b: darkValue, StringComparison.OrdinalIgnoreCase)).IsFalse();
         }
         await Assert.That(css).Contains("--isl-focus-ring-width:");
         await Assert.That(css).Contains("--isl-focus-ring-offset:");
@@ -221,10 +246,10 @@ public sealed class BrowserAppearanceTests
         ];
         foreach ((string name, double minPx) in densityChecks)
         {
-            string block = ExtractCssBlock(css, $"[data-density=\"{name}\"]");
+            string block = ExtractCssBlock(css: css, selector: $"[data-density=\"{name}\"]");
             await Assert.That(block).IsNotEmpty();
-            double rowHeight = ParseCssPx(ExtractCssCustomProperty(block, "--density-row-height"));
-            double controlMin = ParseCssPx(ExtractCssCustomProperty(block, "--density-control-min-height"));
+            double rowHeight = ParseCssPx(ExtractCssCustomProperty(block: block, propertyName: "--density-row-height"));
+            double controlMin = ParseCssPx(ExtractCssCustomProperty(block: block, propertyName: "--density-control-min-height"));
             await Assert.That(rowHeight >= minPx).IsTrue();
             await Assert.That(controlMin >= minPx).IsTrue();
         }
@@ -233,12 +258,13 @@ public sealed class BrowserAppearanceTests
     [Test]
     public async Task ThemeQuickSwitcherOffersEventPresetsModesAndSettingsActions()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         AppearanceThemeService service = context.Services.GetRequiredService<AppearanceThemeService>();
         IRenderedComponent<ThemeQuickSwitcher> component = context.Render<ThemeQuickSwitcher>();
         IRenderedComponent<Microsoft.AspNetCore.Components.IComponent> surface = BrowserFixture.PopoverSurface(context, component);
 
-        await component.Find("[data-action='toggle-theme-switcher']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await component.Find("[data-action='toggle-theme-switcher']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         string[] presetKeys = surface.FindAll("[data-theme-preset]").Select(item => item.GetAttribute("data-theme-preset") ?? "").ToArray();
         string[] modeKeys = surface.FindAll("[data-theme-mode]").Select(item => item.GetAttribute("data-theme-mode") ?? "").ToArray();
@@ -248,9 +274,9 @@ public sealed class BrowserAppearanceTests
         await Assert.That(surface.FindAll("[data-action='open-custom-theme']")).Count().IsEqualTo(1);
         await Assert.That(surface.FindAll("[data-action='open-full-settings']")).Count().IsEqualTo(1);
 
-        await surface.Find("[data-theme-preset='emerald-green']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        await component.Find("[data-action='toggle-theme-switcher']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        await surface.Find("[data-theme-mode='dark']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await surface.Find("[data-theme-preset='emerald-green']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='toggle-theme-switcher']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await surface.Find("[data-theme-mode='dark']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(service.Current.ThemeKey).IsEqualTo("emerald-green");
         await Assert.That(service.Current.ThemeMode).IsEqualTo("dark");
@@ -260,27 +286,28 @@ public sealed class BrowserAppearanceTests
     [Test]
     public async Task PresetAndCustomThemePalettesResolveDistinctContrastSafeMudThemes()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         AppearanceThemeService service = context.Services.GetRequiredService<AppearanceThemeService>();
 
-        await service.SetThemePresetAsync("emerald-green");
-        await service.SetModeAsync("light");
+        await service.SetThemePresetAsync("emerald-green").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetModeAsync("light").ConfigureAwait(continueOnCapturedContext: true);
         MudBlazor.MudTheme emerald = service.CreateTheme();
         await Assert.That(emerald.PaletteLight.Primary.Value).IsEqualTo("#16a34aff");
-        await Assert.That(ContrastRatio(emerald.PaletteLight.PrimaryContrastText, emerald.PaletteLight.Primary) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: emerald.PaletteLight.PrimaryContrastText, background: emerald.PaletteLight.Primary) >= 4.5).IsTrue();
 
-        await service.SetCustomThemeAsync("#475569", "#0D9488");
-        await service.SetModeAsync("light");
+        await service.SetCustomThemeAsync(naturalHex: "#475569", brandHex: "#0D9488").ConfigureAwait(continueOnCapturedContext: true);
+        await service.SetModeAsync("light").ConfigureAwait(continueOnCapturedContext: true);
         MudBlazor.MudTheme custom = service.CreateTheme();
         await Assert.That(custom.PaletteLight.Primary.Value).IsEqualTo("#0d9488ff");
-        await Assert.That(ContrastRatio(custom.PaletteLight.PrimaryContrastText, custom.PaletteLight.Primary) >= 4.5).IsTrue();
-        await Assert.That(ContrastRatio(custom.PaletteDark.TextPrimary, custom.PaletteDark.Surface) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: custom.PaletteLight.PrimaryContrastText, background: custom.PaletteLight.Primary) >= 4.5).IsTrue();
+        await Assert.That(ContrastRatio(foreground: custom.PaletteDark.TextPrimary, background: custom.PaletteDark.Surface) >= 4.5).IsTrue();
     }
 
     private static string RepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
-        while (current is not null && !File.Exists(Path.Combine(current.FullName, "Configurator.slnx")))
+        while (current is not null && !File.Exists(Path.Combine(path1: current.FullName, path2: "Configurator.slnx")))
             current = current.Parent;
         return current?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
@@ -295,11 +322,11 @@ public sealed class BrowserAppearanceTests
     }
 
     private static string ExtractCssCustomProperty(string cssOrBlock, string scopeSelector, string propertyName) =>
-        ExtractCssCustomProperty(ExtractCssBlock(cssOrBlock, scopeSelector), propertyName);
+        ExtractCssCustomProperty(block: ExtractCssBlock(css: cssOrBlock, selector: scopeSelector), propertyName: propertyName);
 
     private static string ExtractCssCustomProperty(string block, string propertyName)
     {
-        Match match = Regex.Match(block, $@"{Regex.Escape(propertyName)}\s*:\s*([^;]+);");
+        Match match = Regex.Match(input: block, pattern: $@"{Regex.Escape(propertyName)}\s*:\s*([^;]+);");
         return match.Success ? match.Groups[1].Value.Trim() : string.Empty;
     }
 
@@ -318,8 +345,8 @@ public sealed class BrowserAppearanceTests
     {
         double l1 = RelativeLuminance(foreground);
         double l2 = RelativeLuminance(background);
-        double lighter = Math.Max(l1, l2);
-        double darker = Math.Min(l1, l2);
+        double lighter = Math.Max(val1: l1, val2: l2);
+        double darker = Math.Min(val1: l1, val2: l2);
         return (lighter + 0.05) / (darker + 0.05);
     }
 
@@ -327,7 +354,7 @@ public sealed class BrowserAppearanceTests
         0.2126 * Linearize(color.R / 255.0) + 0.7152 * Linearize(color.G / 255.0) + 0.0722 * Linearize(color.B / 255.0);
 
     private static double Linearize(double channel) =>
-        channel <= 0.03928 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+        channel <= 0.03928 ? channel / 12.92 : Math.Pow(x: (channel + 0.055) / 1.055, y: 2.4);
 
     [Test]
     public async Task LatePreferenceReadCannotReplaceTheUsersCurrentChoice()
@@ -339,11 +366,12 @@ public sealed class BrowserAppearanceTests
         module.SetupVoid("apply", _ => true).SetVoidResult();
         module.SetupVoid("write", _ => true).SetVoidResult();
         module.SetupVoid("unwatch", _ => true).SetVoidResult();
-        await using var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
+        var service = new AppearanceThemeService(context.JSInterop.JSRuntime);
+        await using var serviceLifetime = service.ConfigureAwait(continueOnCapturedContext: true);
         ValueTask initialization = service.InitializeAsync();
-        await service.SetAsync("dark", "rtl");
+        await service.SetAsync(mode: "dark", direction: "rtl").ConfigureAwait(continueOnCapturedContext: true);
         read.SetResult("""{"themeMode":"light","direction":"ltr"}""");
-        await initialization;
-        await Assert.That(service.Current).IsEqualTo(new ThemePreference(ThemeMode: "dark", Direction: "rtl"));
+        await initialization.ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(service.Current).IsEqualTo(new ThemePreference { ThemeMode = "dark", Direction = "rtl" });
     }
 }

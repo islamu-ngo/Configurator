@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserOutputGuidanceTests
+internal sealed class BrowserOutputGuidanceTests
 {
     [Test]
     [Arguments("NativeNeutralDefinition")]
@@ -21,11 +21,12 @@ public sealed class BrowserOutputGuidanceTests
     {
         using Stream source = typeof(BrowserOutputGuidanceTests).Assembly.GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
-        await source.CopyToAsync(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         var definition = DefinitionCodec.ParseJson(bytes.ToArray());
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("download", _ => true).SetResult(true);
+        module.Setup<bool>("download", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
         if (resource == "OutputGuidance.Grafana")
@@ -34,10 +35,10 @@ public sealed class BrowserOutputGuidanceTests
                 form.SetValue(["datasource", "name"], JsonSerializer.SerializeToElement("Synthetic metrics"));
                 form.SetValue(["datasource", "url"], JsonSerializer.SerializeToElement("https://metrics.invalid"));
                 form.SetValue(["server", "domain"], JsonSerializer.SerializeToElement("grafana.invalid"));
-            });
-        await BrowserFixture.PrepareAsync(component, true);
+            }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-prepared-file]").Count).IsGreaterThan(0);
-        await component.Find("[data-action='download-file']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='download-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-file-status='download-requested']").Count).IsGreaterThan(0);
         await Assert.That(component.FindAll("[data-next-actions]")).IsEmpty();
         await Assert.That(component.FindAll("[data-transfer-review]")).IsEmpty();
@@ -47,27 +48,28 @@ public sealed class BrowserOutputGuidanceTests
     [Test]
     public async Task NextTaskReviewIsExplicitAndOldConfirmationCannotOverwriteNewerAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("copy", _ => true).SetResult(true);
+        module.Setup<bool>("copy", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await component.InvokeAsync(() => form.EditValue(["source"], "First"));
-        await BrowserFixture.PrepareAsync(component, false);
-        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs());
+        await component.InvokeAsync(() => form.EditValue(["source"], "First")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-transfer-review]").Count).IsEqualTo(1);
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
         var panel = component.FindComponent<ConfigurationNextActionsPanel>().Instance;
         var oldApply = panel.ApplyRequested;
         var oldReview = panel.Review!;
         var oldSelection = new ConfigurationNextActionsPanel.TransferSelection(oldReview, oldReview.Candidates.Select(item => item.Id));
-        await component.Find("[data-transfer-cancel]").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs());
-        await component.InvokeAsync(() => oldApply.InvokeAsync(oldSelection));
+        await component.Find("[data-transfer-cancel]").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => oldApply.InvokeAsync(oldSelection)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
-        await component.InvokeAsync(() => form.EditValue(["source"], "Newer"));
-        await component.InvokeAsync(() => oldApply.InvokeAsync(oldSelection));
+        await component.InvokeAsync(() => form.EditValue(["source"], "Newer")).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => oldApply.InvokeAsync(oldSelection)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/task"), out var selected)).IsTrue();
         await Assert.That(selected.GetString()).IsEqualTo("settings");
@@ -76,7 +78,8 @@ public sealed class BrowserOutputGuidanceTests
     [Test]
     public async Task DerivedTransferReviewRendersDestinationWithoutInventingSourcePath()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var form = new DefinitionFormModel(Definition(derived: true).Preparation);
         form.EditValue(["source"], "North Blue");
         DefinitionTransitionTransferPlan review = form.ReviewOutputTransition("identity");
@@ -99,20 +102,21 @@ public sealed class BrowserOutputGuidanceTests
         second["fileName"] = "settings-second.json";
         runtime["artifacts"]!.AsArray().Add(second);
         runtime["presentation"]!["outputSelector"]!["options"]![0]!["artifactIds"] = new JsonArray("settings", "settings-second");
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("copy", _ => true).SetResult(true);
+        module.Setup<bool>("copy", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition,
             DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()))));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await component.InvokeAsync(() => form.EditValue(["source"], "Reviewed"));
-        await BrowserFixture.PrepareAsync(component, false);
-        await component.Find("[data-prepared-file='settings'] [data-action='copy-file']").ClickAsync(new MouseEventArgs());
+        await component.InvokeAsync(() => form.EditValue(["source"], "Reviewed")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-prepared-file='settings'] [data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.OutputWorkflow.Tasks.Single(item => item.Option == "settings").Status)
             .IsEqualTo(DefinitionOutputExportStatus.Partial);
-        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
-        await component.Find("[data-transfer-apply]").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-transfer-apply]").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
         await Assert.That(form.Snapshot().Values["target"].GetString()).IsEqualTo("Reviewed");
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/task"), out var selected)).IsTrue();
@@ -126,17 +130,18 @@ public sealed class BrowserOutputGuidanceTests
     [Arguments(true)]
     public async Task OnlyAcknowledgedExportEnablesGuidanceWithItsActualDeliveryKind(bool download)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>(download ? "download" : "copy", _ => true).SetResult(true);
+        module.Setup<bool>(download ? "download" : "copy", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await component.InvokeAsync(() => form.EditValue(["source"], "Retained"));
+        await component.InvokeAsync(() => form.EditValue(["source"], "Retained")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-next-actions]")).IsEmpty();
-        await BrowserFixture.PrepareAsync(component, false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-next-actions]")).IsEmpty();
         await component.Find(download ? "[data-action='download-file']" : "[data-action='copy-file']")
-            .ClickAsync(new MouseEventArgs());
+            .ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(download ? "[data-file-status='download-requested']" : "[data-file-status='copied']").Count)
             .IsEqualTo(1);
         var state = form.OutputWorkflow.Tasks.Single(item => item.Option == "settings");
@@ -154,18 +159,19 @@ public sealed class BrowserOutputGuidanceTests
     [Arguments("ar")]
     public async Task ProtectedReviewStaysMaskedAndRevocationRetiresItsCapturedConfirmation(string locale)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("copy", _ => true).SetResult(true);
+        module.Setup<bool>("copy", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters
             .Add(item => item.Definition, ProtectedDefinition())
             .Add(item => item.InitialLocale, locale));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.InvokeAsync(() => form.EditValue(["source"], "synthetic-ui-secret-sentinel"));
-        await BrowserFixture.PrepareAsync(component, false);
-        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.EditValue(["source"], "synthetic-ui-secret-sentinel")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-next-option='identity']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         var panel = component.FindComponent<ConfigurationNextActionsPanel>().Instance;
         var review = panel.Review!;
         var confirm = panel.ApplyRequested;
@@ -173,8 +179,8 @@ public sealed class BrowserOutputGuidanceTests
         await Assert.That(component.FindAll("[data-transfer-masked]").Count).IsEqualTo(1);
         await Assert.That(component.Markup.Contains("synthetic-ui-secret-sentinel", StringComparison.Ordinal)).IsFalse();
         await Assert.That(JsonSerializer.Serialize(review).Contains("synthetic-ui-secret-sentinel", StringComparison.Ordinal)).IsFalse();
-        await component.Find("[data-action='revoke-secret-entry']").ClickAsync(new MouseEventArgs());
-        await component.InvokeAsync(() => confirm.InvokeAsync(new ConfigurationNextActionsPanel.TransferSelection(review, [review.Candidates[0].Id])));
+        await component.Find("[data-action='revoke-secret-entry']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => confirm.InvokeAsync(new ConfigurationNextActionsPanel.TransferSelection(review, [review.Candidates[0].Id]))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-transfer-review]")).IsEmpty();
         await Assert.That(form.Snapshot().Values.ContainsKey("source")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
@@ -189,27 +195,32 @@ public sealed class BrowserOutputGuidanceTests
     [Arguments("replace")]
     public async Task LateJavascriptAcknowledgementCannotCreateCurrentGuidance(string retirement)
     {
-        await using var context = BrowserFixture.Context();
-        await using var javascript = new GatedCopyRuntime(context.JSInterop.JSRuntime);
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var javascript = new GatedCopyRuntime(context.JSInterop.JSRuntime);
+        await using var javascriptLifetime = javascript.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await BrowserFixture.PrepareAsync(component, false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         Task copy = component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
         Task? discarding = null;
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            await javascript.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await javascript.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             if (retirement == "edit")
-                await component.InvokeAsync(() => form.EditValue(["source"], "Newer"));
+                await component.InvokeAsync(() => form.EditValue(["source"], "Newer")).ConfigureAwait(continueOnCapturedContext: true);
             else if (retirement == "clear")
-                discarding = component.InvokeAsync(component.Instance.DiscardAsync);
+                discarding = actions.Start(async () =>
+                    await component.InvokeAsync(component.Instance.DiscardAsync).ConfigureAwait(continueOnCapturedContext: true));
             else
                 component.Render(parameters => parameters.Add(item => item.Definition, Definition()));
         }
         finally { javascript.Release.TrySetResult(); }
-        await copy.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-        if (discarding is not null) await discarding.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await copy.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
+        if (discarding is not null) await discarding.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-next-actions]")).IsEmpty();
         await Assert.That(component.FindAll("[data-file-status='copied']")).IsEmpty();
         if (retirement != "replace")
@@ -261,7 +272,7 @@ public sealed class BrowserOutputGuidanceTests
             {
                 if (identifier != "copy") return default!;
                 Owner.Started.TrySetResult();
-                await Owner.Release.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                await Owner.Release.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
                 return (T)(object)true;
             }
 
@@ -272,13 +283,14 @@ public sealed class BrowserOutputGuidanceTests
     [Test]
     public async Task RefusedExportDoesNotManufactureGuidance()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("copy", _ => true).SetResult(false);
+        module.Setup<bool>("copy", _ => true).SetResult(result: false);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await BrowserFixture.PrepareAsync(component, false);
-        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-next-actions]")).IsEmpty();
         await Assert.That(form.OutputWorkflow.Tasks.Single(item => item.Option == "settings").Status)
             .IsEqualTo(DefinitionOutputExportStatus.NotExported);
@@ -287,36 +299,37 @@ public sealed class BrowserOutputGuidanceTests
     [Test]
     public async Task PreparedDraftAndInvalidatedFilesSurfaceDeferredSecretSummaryCustodyBoundaryAndPerFileRetry()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("copy", _ => true).SetResult(false);
+        module.Setup<bool>("copy", _ => true).SetResult(result: false);
 
         var component = context.Render<ConfigurationEditor>(parameters =>
             parameters.Add(item => item.Definition, BrowserFixture.Definition));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("example.test");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
 
         // Prepare draft while secret is deferred:
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-files-state]").GetAttribute("data-files-state")).IsEqualTo("deferred");
         await Assert.That(component.FindAll("[data-deferred-secret-summary]").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-completion-field]").Count).IsGreaterThan(0);
         await Assert.That(component.FindAll("[data-download-custody-note]").Count).IsEqualTo(1);
 
         // First copy attempt fails -> exposes per-file retry button [data-action='retry-file-export'], which succeeds on retry:
-        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-file-status]").GetAttribute("data-file-status")).IsEqualTo("clipboard-unavailable");
-        module.Setup<bool>("copy", _ => true).SetResult(true);
-        await component.Find("[data-action='retry-file-export']").ClickAsync(new MouseEventArgs());
+        module.Setup<bool>("copy", _ => true).SetResult(result: true);
+        await component.Find("[data-action='retry-file-export']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-file-status]").GetAttribute("data-file-status")).IsEqualTo("copied");
 
         // Subsequent edit invalidates prepared files and surfaces [data-files-invalidated] state:
         await component.InvokeAsync(() =>
         {
-            form.SetSecretEntryEnabled(true);
+            form.SetSecretEntryEnabled(enabled: true);
             form.EditValue(["credential"], "synthetic-updated-secret");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-files-state]").GetAttribute("data-files-state")).IsEqualTo("invalidated");
         await Assert.That(component.FindAll("[data-files-invalidated]").Count).IsEqualTo(1);
     }
@@ -326,11 +339,12 @@ public sealed class BrowserOutputGuidanceTests
     {
         var registry = BrowserDefinitionRegistry.LoadBundled();
         Definition neutral = registry.Current.Resolve(Guid.Parse("4d8950ad-972c-4357-8605-7a7c89c05a17"));
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, neutral));
 
-        await BrowserFixture.NotifyChoiceAsync(component, "service.mode", "extended");
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "service.mode", value: "extended").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.FindAll("[data-prepared-file]").Count).IsEqualTo(3);
         await Assert.That(component.FindAll("[data-custody-disclosure]").Count).IsEqualTo(1);
@@ -373,8 +387,8 @@ public sealed class BrowserOutputGuidanceTests
           }
         }
         """;
-        string authored = derived ? source.Replace("""{"pointer":"/source"}""",
-            """{"expression":{"op":"slug","operands":[{"op":"ref","reference":{"scope":"root","path":"/source"}}]}}""",
+        string authored = derived ? source.Replace(oldValue: """{"pointer":"/source"}""",
+            newValue: """{"expression":{"op":"slug","operands":[{"op":"ref","reference":{"scope":"root","path":"/source"}}]}}""",
             StringComparison.Ordinal) : source;
         return DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(authored));
     }

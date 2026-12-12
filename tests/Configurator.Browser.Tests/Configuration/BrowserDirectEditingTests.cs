@@ -7,12 +7,13 @@ using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-public sealed class BrowserDirectEditingTests
+internal sealed class BrowserDirectEditingTests
 {
     [Test]
     public async Task OrdinaryAdvancedInputsAndShortChoicesMountWithoutSupplyingAnswers()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
@@ -33,17 +34,18 @@ public sealed class BrowserDirectEditingTests
     [Test]
     public async Task DirectChoicesKeepUntouchedFalseAndExplicitEmptyDistinct()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values.ContainsKey("feature")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("flavor")).IsFalse();
 
         var feature = component.FindComponents<ConfigurationField>().Single(item => item.Instance.Path.SequenceEqual(["feature"]));
-        await component.InvokeAsync(() => feature.FindComponent<MudRadioGroup<string>>().Instance.ValueChanged.InvokeAsync("false"));
+        await component.InvokeAsync(() => feature.FindComponent<MudRadioGroup<string>>().Instance.ValueChanged.InvokeAsync("false")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["feature"].GetBoolean()).IsFalse();
         var flavor = component.FindComponents<ConfigurationField>().Single(item => item.Instance.Path.SequenceEqual(["flavor"]));
-        await component.InvokeAsync(() => flavor.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("0"));
+        await component.InvokeAsync(() => flavor.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("0")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["flavor"].GetString()).IsEqualTo(string.Empty);
         await Assert.That(form.Snapshot().Values.ContainsKey("nickname")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(2);
@@ -52,13 +54,13 @@ public sealed class BrowserDirectEditingTests
     private static Definition Definition()
     {
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(source, "nickname", """
+        BrowserFixture.WithField(source, name: "nickname", schema: """
             {"type":"string","title":"Nickname","x-configurator":{"sensitivity":"public","detail":"advanced"}}
             """);
-        BrowserFixture.WithField(source, "feature", """
+        BrowserFixture.WithField(source, name: "feature", schema: """
             {"type":"boolean","title":"Optional feature","x-configurator":{"sensitivity":"public","detail":"advanced"}}
             """, "schema.boolean");
-        BrowserFixture.WithField(source, "flavor", """
+        BrowserFixture.WithField(source, name: "flavor", schema: """
             {"type":"string","title":"Flavor","enum":["","alpha","beta"],"x-configurator":{"sensitivity":"public","detail":"advanced"}}
             """, "schema.enum");
         return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));

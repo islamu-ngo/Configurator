@@ -10,27 +10,28 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserDeploymentScopeTests
+internal sealed class BrowserDeploymentScopeTests
 {
     [Test]
     public async Task PreparedBundleDownloadPreservesDeclaredNamesAndRecipientContents()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var module = context.JSInterop.SetupModule("./js/browser-artifacts.js");
-        module.Setup<bool>("download", _ => true).SetResult(true);
+        module.Setup<bool>("download", _ => true).SetResult(result: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Deployment()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await component.InvokeAsync(() => form.SetSecretEntryEnabled(true));
-        await component.InvokeAsync(() => form.EditValue(["worker"], "synthetic-api-admin"));
-        await BrowserFixture.PrepareAsync(component, false);
-        await component.Find("[data-action='download-all-files']").ClickAsync(new MouseEventArgs());
+        await component.InvokeAsync(() => form.SetSecretEntryEnabled(enabled: true)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.EditValue(["worker"], "synthetic-api-admin")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='download-all-files']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         byte[] bytes = (byte[])module.Invocations.Single(call => call.Identifier == "open").Arguments[2]!;
         using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         await Assert.That(string.Join('|', zip.Entries.Select(entry => entry.FullName))).IsEqualTo("dashboard.json|worker.json");
-        using Stream workerSource = zip.GetEntry("worker.json")!.Open();
-        using Stream dashboardSource = zip.GetEntry("dashboard.json")!.Open();
-        using JsonDocument worker = JsonDocument.Parse(workerSource);
-        using JsonDocument dashboard = JsonDocument.Parse(dashboardSource);
+        using Stream workerSource = await zip.GetEntry("worker.json")!.OpenAsync().ConfigureAwait(continueOnCapturedContext: true);
+        using Stream dashboardSource = await zip.GetEntry("dashboard.json")!.OpenAsync().ConfigureAwait(continueOnCapturedContext: true);
+        using JsonDocument worker = await JsonDocument.ParseAsync(workerSource).ConfigureAwait(continueOnCapturedContext: true);
+        using JsonDocument dashboard = await JsonDocument.ParseAsync(dashboardSource).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(worker.RootElement.GetProperty("VALUE").GetString()).IsEqualTo("synthetic-api-admin");
         await Assert.That(dashboard.RootElement.GetProperty("VALUE").GetString()).IsEqualTo("synthetic-dashboard");
         await Assert.That(dashboard.RootElement.GetRawText()).DoesNotContain("synthetic-api-admin");
@@ -39,16 +40,17 @@ public sealed class BrowserDeploymentScopeTests
     [Test]
     public async Task DeveloperDestinationIsAnExplicitEligibleViewChoice()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Deployment(environment: true)));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "document");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "document").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindComponent<ConfigurationDeveloper>().Instance.EnvironmentArtifactId).IsNull();
         long revision = form.InputRevision;
-        await component.Find("#developer-destination").ChangeAsync(new ChangeEventArgs { Value = "dashboard" });
+        await component.Find("#developer-destination").ChangeAsync(new ChangeEventArgs { Value = "dashboard" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindComponent<ConfigurationDeveloper>().Instance.EnvironmentArtifactId).IsEqualTo("dashboard");
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await component.InvokeAsync(() => form.SelectConfigurationContext("split", "dashboard"));
+        await component.InvokeAsync(() => form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("#developer-destination")).IsEmpty();
         await Assert.That(component.FindComponent<ConfigurationDeveloper>().Instance.EnvironmentArtifactId).IsEqualTo("dashboard");
     }
@@ -58,60 +60,85 @@ public sealed class BrowserDeploymentScopeTests
     [Arguments(true)]
     public async Task NarrowingOrRevocationFencesHeldCombinedClipboardExposure(bool revoke)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new BrowserExportLifecycleTests.GatedJavascript(context.JSInterop.JSRuntime);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Deployment()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
-        await component.InvokeAsync(() => form.SetSecretEntryEnabled(true));
-        await component.InvokeAsync(() => form.EditValue(["worker"], "synthetic-api-admin"));
-        await BrowserFixture.PrepareAsync(component, false);
+        await component.InvokeAsync(() => form.SetSecretEntryEnabled(enabled: true)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => form.EditValue(["worker"], "synthetic-api-admin")).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         Task copy = component.Find("[data-action='copy-all-files']").ClickAsync(new MouseEventArgs());
-        await javascript.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await javascript.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await component.InvokeAsync(() =>
         {
-            if (revoke) form.SetSecretEntryEnabled(false);
-            else form.SelectConfigurationContext("split", "dashboard");
-        });
-        await using var module = new BrowserExportLifecycleTests.RecordingModule();
+            if (revoke) form.SetSecretEntryEnabled(enabled: false);
+            else form.SelectConfigurationContext(recipeId: "split", scopeId: "dashboard");
+        }).ConfigureAwait(continueOnCapturedContext: true);
+        var module = new BrowserExportLifecycleTests.RecordingModule();
+        await using var moduleLifetime = module.ConfigureAwait(continueOnCapturedContext: true);
         javascript.Release.TrySetResult(module);
-        await copy.WaitAsync(TimeSpan.FromSeconds(5));
+        await copy.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(module.PrivateOpeningCount).IsEqualTo(0);
         await Assert.That(component.FindAll("[data-prepared-file]")).IsEmpty();
         if (!revoke)
         {
-            await BrowserFixture.PrepareAsync(component, false);
-            await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs());
+            await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+            await component.Find("[data-action='copy-file']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(Encoding.UTF8.GetString(module.OpeningBytes!)).DoesNotContain("synthetic-api-admin");
             await Assert.That(Encoding.UTF8.GetString(module.OpeningBytes!)).Contains("synthetic-dashboard");
         }
     }
 
     [Test]
+    [Arguments("recipe")]
+    [Arguments("scope")]
+    public async Task ReviewCorrectionOpensDeploymentControlsWithoutChangingTheSelection(string fieldId)
+    {
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Deployment()));
+        var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
+        long revision = form.InputRevision;
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
+        var correct = component.FindComponent<ConfigurationReviewPanel>().Instance.CorrectField;
+
+        await component.InvokeAsync(() => correct.InvokeAsync(new DefinitionDiagnostic(Code: "value-required", FieldId: fieldId))).ConfigureAwait(continueOnCapturedContext: true);
+
+        await Assert.That(component.Find("#workspace-advanced-options").HasAttribute("hidden")).IsFalse();
+        await Assert.That(component.Find("#configuration-context").HasAttribute("hidden")).IsFalse();
+        await Assert.That(form.ConfigurationContext!.RecipeId).IsEqualTo("standalone");
+        await Assert.That(form.ConfigurationContext.ScopeId).IsEqualTo("all");
+        await Assert.That(form.InputRevision).IsEqualTo(revision);
+    }
+
+    [Test]
     public async Task ContextControlsPrecedeFieldsAndNarrowDeveloperAndImportDestinations()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Deployment()));
         var form = component.FindComponent<ConfigurationConfigurePanel>().Instance.Form;
         await Assert.That(component.FindAll("#configuration-context, [data-section-panel]")[0].Id).IsEqualTo("configuration-context");
         await Assert.That(component.Find("#configuration-recipe").GetAttribute("value")).IsEqualTo("standalone");
         await Assert.That(component.Find("#configuration-scope").GetAttribute("value")).IsEqualTo("all");
-        await component.Find("#configuration-recipe").ChangeAsync(new ChangeEventArgs { Value = "split" });
-        await component.Find("#configuration-scope").ChangeAsync(new ChangeEventArgs { Value = "dashboard" });
+        await component.Find("#configuration-recipe").ChangeAsync(new ChangeEventArgs { Value = "split" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-scope").ChangeAsync(new ChangeEventArgs { Value = "dashboard" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ConfigurationContext!.ScopeId).IsEqualTo("dashboard");
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("#import-artifact option[value='worker']")).IsEmpty();
         await Assert.That(component.FindAll("#import-artifact option[value='dashboard']").Count).IsEqualTo(1);
         long revision = form.InputRevision;
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" });
+        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.ConfigurationContext.ScopeId).IsEqualTo("dashboard");
-        await component.Find("#configuration-recipe").ChangeAsync(new ChangeEventArgs { Value = "standalone" });
+        await component.Find("#configuration-recipe").ChangeAsync(new ChangeEventArgs { Value = "standalone" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.ConfigurationContext.RecipeId).IsEqualTo("split");
         await Assert.That(form.ConfigurationContext.ScopeId).IsEqualTo("dashboard");
         await Assert.That(component.Find("#configuration-recipe").GetAttribute("value")).IsEqualTo("split");
-        await component.Find("[data-context-pair='standalone:all']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await component.Find("[data-context-pair='standalone:all']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
         await Assert.That(form.ConfigurationContext.RecipeId).IsEqualTo("standalone");
         await Assert.That(form.ConfigurationContext.ScopeId).IsEqualTo("all");
@@ -141,9 +168,9 @@ public sealed class BrowserDeploymentScopeTests
            "value":{"op":"copy","reference":{"scope":"root","path":"/worker"}}}}},
           "dashboard.json":{"id":"dashboard","format":"json","consumerIds":["dashboard"],"projection":{"op":"object","members":{
            "value":{"op":"copy","reference":{"scope":"root","path":"/dashboard"}}}}}}}
-        """.Replace(".json", environment ? ".env" : ".json", StringComparison.Ordinal)
-            .Replace("\"format\":\"json\"", environment
+        """.Replace(oldValue: ".json", newValue: environment ? ".env" : ".json", StringComparison.Ordinal)
+            .Replace(oldValue: "\"format\":\"json\"", newValue: environment
                 ? "\"format\":\"dotenv\",\"surface\":\"process-environment\",\"environmentDialect\":\"docker-run\""
                 : "\"format\":\"json\"", StringComparison.Ordinal)
-            .Replace("\"value\":{\"op\"", "\"VALUE\":{\"op\"", StringComparison.Ordinal)));
+            .Replace(oldValue: "\"value\":{\"op\"", newValue: "\"VALUE\":{\"op\"", StringComparison.Ordinal)));
 }

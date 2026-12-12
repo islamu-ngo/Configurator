@@ -11,21 +11,22 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserOfflineWorkflowTests
+internal sealed class BrowserOfflineWorkflowTests
 {
     [Test]
     public async Task DisconnectedRetainedDefinitionReopensWithPinnedIdentityAndEmptyAnswers()
     {
         using var context = new BunitContext();
         var module = context.JSInterop.SetupModule("./pwa-lifecycle.js");
-        module.Setup<BrowserOfflineState>("initialize").SetResult(new(true, true, false));
+        module.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = false });
         module.Setup<long>("subscribeConnectivity", _ => true).SetResult(1L);
         module.SetupVoid("unsubscribeConnectivity", 1L).SetVoidResult();
         module.Setup<byte[]?>("readDefinition", BrowserFixture.Definition.Digest.Value)
             .SetResult(BrowserFixture.Definition.CanonicalBytes.ToArray());
-        await using var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
-        await policy.InitializeAsync();
-        Definition? retained = await policy.ReadRetainedDefinitionAsync(BrowserFixture.Definition.Digest.Value);
+        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        await policy.InitializeAsync().ConfigureAwait(continueOnCapturedContext: true);
+        Definition? retained = await policy.ReadRetainedDefinitionAsync(BrowserFixture.Definition.Digest.Value).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(retained).IsNotNull();
         await Assert.That(retained!.Digest).IsEqualTo(BrowserFixture.Definition.Digest);
         using var form = new DefinitionFormModel(retained.Preparation, DefinitionSessionPrivacy.BrowserNoSecrets);
@@ -36,7 +37,8 @@ public sealed class BrowserOfflineWorkflowTests
     [Test]
     public async Task CatalogueLinksEachCompleteAdmittedDefinitionByItsExactDigest()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<Catalogue>();
         await Assert.That(component.FindAll("h1")).Count().IsEqualTo(1);
         await Assert.That(component.Find("a[href^='launch/']").GetAttribute("href"))
@@ -47,10 +49,13 @@ public sealed class BrowserOfflineWorkflowTests
     [Test]
     public async Task WorkspaceStartupGateTransitionsAcrossPreparingFailedReadyAndBeforeEntryWithZeroFieldInputs()
     {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new GatedOfflineModule();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new GatedOfflineModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new GatedOfflineJavascript(policyModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
 
@@ -58,7 +63,7 @@ public sealed class BrowserOfflineWorkflowTests
             .Add(item => item.Definition, BrowserFixture.Definition));
 
         // 1. Preparing: zero inputs/controls mounted; public catalogue escape hatch available.
-        await policyModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await policyModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("preparing");
         await Assert.That(component.FindAll("input, select, textarea, .configuration-editor__controls")).IsEmpty();
         await Assert.That(component.Find("a[href='']")).IsNotNull();
@@ -66,7 +71,7 @@ public sealed class BrowserOfflineWorkflowTests
         // 2. PreparationFailed (retryable): custody rejected -> zero inputs; retry button available.
         policyModule.AcceptWorkspace = false;
         policyModule.Release.TrySetResult();
-        await policyModule.Completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await policyModule.Completed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         component.WaitForState(
             () => component.FindAll("[data-startup-state]") is { Count: 1 } nodes && nodes[0].GetAttribute("data-startup-state") == "failed",
             TimeSpan.FromSeconds(5));
@@ -76,14 +81,14 @@ public sealed class BrowserOfflineWorkflowTests
 
         // 3. Ready: retrying with accepted custody unblocks interactive workspace controls.
         policyModule.AcceptWorkspace = true;
-        await component.Find("[data-action='start-workspace']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='start-workspace']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-startup-state]")).IsEmpty();
         await Assert.That(component.Find(".configuration-editor__controls").HasAttribute("disabled")).IsFalse();
         await Assert.That(component.FindAll("[data-field='hostname'] input")).Count().IsEqualTo(1);
 
         // 4. BeforeEntry: clearing clean workspace returns to BeforeEntry with zero inputs.
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
-        await component.Find("#clear-workspace").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#clear-workspace").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("before-entry");
         await Assert.That(component.FindAll("input, select, textarea, .configuration-editor__controls")).IsEmpty();
         await Assert.That(component.Find("[data-action='start-workspace']")).IsNotNull();
@@ -94,11 +99,11 @@ public sealed class BrowserOfflineWorkflowTests
     public async Task EmptySectionDisplaysThreeDistinctExplanationsAndRevealsHiddenOptionalFields()
     {
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(source, "cluster_nodes", """
+        BrowserFixture.WithField(source, name: "cluster_nodes", schema: """
             {"type":"integer","title":"Cluster nodes","x-configurator":{"sensitivity":"public","detail":"basic",
               "applicableWhen":{"op":"equals","reference":{"scope":"root","path":"/mode"},"value":"cluster"}}}
             """, "schema.integer");
-        BrowserFixture.WithField(source, "advanced_timeout", """
+        BrowserFixture.WithField(source, name: "advanced_timeout", schema: """
             {"type":"integer","title":"Timeout","x-configurator":{"sensitivity":"public","detail":"advanced"}}
             """, "schema.integer");
         source["presentation"] = JsonNode.Parse("""
@@ -113,26 +118,27 @@ public sealed class BrowserOfflineWorkflowTests
             """);
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
 
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = BrowserFixture.RenderWorkspace(context, definition);
         var navigation = BrowserFixture.SectionNavigation(context, component);
 
         // State 3: Prerequisite unresolved -> explicit empty/filtered explanation before selection.
-        await navigation.Find("[data-section='prerequisite_only']").ClickAsync(new MouseEventArgs());
+        await navigation.Find("[data-section='prerequisite_only']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-empty-section-state]").GetAttribute("data-empty-section-state"))
             .IsEqualTo("no-fields");
 
         // State 2: Hidden optional fields -> explicit explanation + one-click reveal action.
-        await navigation.Find("[data-section='advanced_only']").ClickAsync(new MouseEventArgs());
+        await navigation.Find("[data-section='advanced_only']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-empty-section-state]").GetAttribute("data-empty-section-state"))
             .IsEqualTo("hidden-optional");
-        await component.Find("[data-action='show-section-options']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='show-section-options']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='advanced_timeout'] input")).Count().IsEqualTo(1);
 
         // State 1: Outside scope / hidden by condition -> explicit condition explanation.
-        await navigation.Find("[data-section='general']").ClickAsync(new MouseEventArgs());
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        await navigation.Find("[data-section='cluster_only']").ClickAsync(new MouseEventArgs());
+        await navigation.Find("[data-section='general']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await navigation.Find("[data-section='cluster_only']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-empty-section-state]").GetAttribute("data-empty-section-state"))
             .IsEqualTo("outside-scope");
     }
@@ -140,10 +146,11 @@ public sealed class BrowserOfflineWorkflowTests
     [Test]
     public async Task OpenPageOffersCleanEntryOfflineRetryAndRecoversReadiness()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var offline = context.JSInterop.SetupModule("./pwa-lifecycle.js");
-        offline.Setup<BrowserOfflineState>("initialize", _ => true).SetResult(new BrowserOfflineState(false, false, true));
-        offline.Setup<BrowserOfflineState>("retryInitialize", _ => true).SetResult(new BrowserOfflineState(true, true, true));
+        offline.Setup<BrowserOfflineState>("initialize", _ => true).SetResult(new BrowserOfflineState { AppPrepared = false, OfflineReady = false, Online = true });
+        offline.Setup<BrowserOfflineState>("retryInitialize", _ => true).SetResult(new BrowserOfflineState { AppPrepared = true, OfflineReady = true, Online = true });
         offline.Setup<string[]>("retainedDigests", _ => true).SetResult([]);
         offline.Setup<long>("subscribeConnectivity", _ => true).SetResult(1L);
         offline.SetupVoid("unsubscribeConnectivity", _ => true).SetVoidResult();
@@ -152,7 +159,7 @@ public sealed class BrowserOfflineWorkflowTests
         await Assert.That(component.FindAll("[data-offline-recovery]")).Count().IsEqualTo(1);
         await Assert.That(component.FindAll("[data-action='retry-offline']")).Count().IsEqualTo(1);
 
-        await component.Find("[data-action='retry-offline']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='retry-offline']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(component.FindAll("[data-offline-recovery]")).IsEmpty();
         await Assert.That(component.Find("[role='status']").GetAttribute("data-code")).IsEqualTo("offline-ready");
@@ -170,11 +177,15 @@ public sealed class BrowserOfflineWorkflowTests
 
         var retained = new List<Definition> { alpha, beta, gamma };
         List<string> focusedIds = [];
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
-        await using var offlineModule = new DynamicOfflineModule(retained);
-        await using var focusModule = new RecordingFocusModule(focusedIds);
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var offlineModule = new DynamicOfflineModule(retained);
+        await using var offlineModuleLifetime = offlineModule.ConfigureAwait(continueOnCapturedContext: true);
+        var focusModule = new RecordingFocusModule(focusedIds);
+        await using var focusModuleLifetime = focusModule.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new DynamicOfflineJavascript(offlineModule, focusModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
         context.Services.AddScoped(_ => new Configurator.Browser.Services.Accessibility.AccessibilityFocusService(javascript));
@@ -191,19 +202,19 @@ public sealed class BrowserOfflineWorkflowTests
         await Assert.That(component.FindAll("[data-retained-definitions] bdi").Count).IsGreaterThanOrEqualTo(3);
 
         // Removing first item focuses next item's remove button (Beta).
-        await component.Find($"#remove-retained-{alpha.Digest.Value}").ClickAsync(new MouseEventArgs());
+        await component.Find($"#remove-retained-{alpha.Digest.Value}").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-retained-capacity]").TextContent).Contains("2 / 8");
         await Assert.That(component.Find("[role='status']").GetAttribute("data-code")).IsEqualTo("retained-definition-removed");
         await Assert.That(component.Find("[role='status']").TextContent).Contains("Alpha Service");
         await Assert.That(focusedIds.LastOrDefault()).IsEqualTo($"remove-retained-{beta.Digest.Value}");
 
         // Removing last item (Gamma) focuses previous item's remove button (Beta).
-        await component.Find($"#remove-retained-{gamma.Digest.Value}").ClickAsync(new MouseEventArgs());
+        await component.Find($"#remove-retained-{gamma.Digest.Value}").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-retained-capacity]").TextContent).Contains("1 / 8");
         await Assert.That(focusedIds.LastOrDefault()).IsEqualTo($"remove-retained-{beta.Digest.Value}");
 
         // Removing sole remaining item focuses fallback #definition-file.
-        await component.Find($"#remove-retained-{beta.Digest.Value}").ClickAsync(new MouseEventArgs());
+        await component.Find($"#remove-retained-{beta.Digest.Value}").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-retained-definitions]")).IsEmpty();
         await Assert.That(focusedIds.LastOrDefault()).IsEqualTo("definition-file");
     }
@@ -213,26 +224,30 @@ public sealed class BrowserOfflineWorkflowTests
     {
         Definition candidate = BrowserFixture.Definition;
         var retained = new List<Definition> { candidate };
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
-        await using var offlineModule = new DynamicOfflineModule(retained) { NextRetainResult = "capacity-reached" };
-        await using var focusModule = new RecordingFocusModule([]);
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var offlineModule = new DynamicOfflineModule(retained) { NextRetainResult = "capacity-reached" };
+        await using var offlineModuleLifetime = offlineModule.ConfigureAwait(continueOnCapturedContext: true);
+        var focusModule = new RecordingFocusModule([]);
+        await using var focusModuleLifetime = focusModule.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new DynamicOfflineJavascript(offlineModule, focusModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
         context.Services.AddScoped(_ => new Configurator.Browser.Services.Accessibility.AccessibilityFocusService(javascript));
 
         var component = context.Render<Open>();
-        await component.Find("[data-action='select-retained']").ClickAsync(new MouseEventArgs());
-        await component.Find(".open-page__retention input[type='checkbox']").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
-        await component.Find("[data-action='retain-definition']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='select-retained']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(".open-page__retention input[type='checkbox']").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-action='retain-definition']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         string capacityCode = component.Find("[role='status']").GetAttribute("data-code") ?? string.Empty;
         string capacityMessage = component.Find("[role='status']").TextContent;
         await Assert.That(capacityCode).IsEqualTo("offline-retention-capacity");
 
         offlineModule.NextRetainResult = "storage-unavailable";
-        await component.Find("[data-action='retain-definition']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='retain-definition']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         string unavailableCode = component.Find("[role='status']").GetAttribute("data-code") ?? string.Empty;
         string unavailableMessage = component.Find("[role='status']").TextContent;
         await Assert.That(unavailableCode).IsEqualTo("offline-preparation-unavailable");
@@ -267,14 +282,14 @@ public sealed class BrowserOfflineWorkflowTests
         public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
             if (identifier == "initialize")
-                return (TValue)(object)new BrowserOfflineState(true, true, true);
+                return (TValue)(object)new BrowserOfflineState { AppPrepared = true, OfflineReady = true, Online = true };
             if (identifier == "beginWorkspace")
             {
                 if (_gatedBegin)
                 {
                     _gatedBegin = false;
                     Started.TrySetResult();
-                    await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                    await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
                     Completed.TrySetResult();
                 }
                 return (TValue)(object)AcceptWorkspace;
@@ -327,8 +342,8 @@ public sealed class BrowserOfflineWorkflowTests
         {
             object? result = identifier switch
             {
-                "initialize" => new BrowserOfflineState(true, true, true),
-                "retryInitialize" => new BrowserOfflineState(true, true, true),
+                "initialize" => new BrowserOfflineState { AppPrepared = true, OfflineReady = true, Online = true },
+                "retryInitialize" => new BrowserOfflineState { AppPrepared = true, OfflineReady = true, Online = true },
                 "subscribeConnectivity" => 1L,
                 "retainedDigests" => retained.Select(item => item.Digest.Value).ToArray(),
                 "readDefinition" => retained.FirstOrDefault(item => item.Digest.Value == args?[0]?.ToString())?.CanonicalBytes.ToArray(),
