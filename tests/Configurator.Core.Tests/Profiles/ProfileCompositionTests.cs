@@ -11,7 +11,7 @@ using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
 using Configurator.Core.Tests.Definitions;
 
-public sealed partial class ProfileCompositionTests
+internal sealed partial class ProfileCompositionTests
 {
     private const string Hidden = "synthetic-retained-composition-sentinel";
     private const string Properties = """
@@ -54,10 +54,10 @@ public sealed partial class ProfileCompositionTests
             borrowed = bytes;
             delivered = Encoding.UTF8.GetString(bytes.Span);
             return ValueTask.CompletedTask;
-        });
+        }).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(delivered).IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");
         await Assert.That(borrowed.Length > 0 && borrowed.Span.IndexOfAnyExcept((byte)0) == -1).IsTrue();
-        await Assert.That(async () => await artifact.WriteToBrowserDownloadAsync((_, _) => ValueTask.CompletedTask))
+        await Assert.That(async () => await artifact.WriteToBrowserDownloadAsync((_, _) => ValueTask.CompletedTask).ConfigureAwait(continueOnCapturedContext: false))
             .Throws<ObjectDisposedException>();
     }
 
@@ -75,7 +75,7 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(await Download(artifact!))
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false))
             .IsEqualTo($$$"""{"connection":{"endpoint":"new","token":"{{{Hidden}}}"}}""");
     }
 
@@ -93,7 +93,7 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(await Download(artifact!))
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false))
             .IsEqualTo($$"""{"endpoint":"old","region":"west","token":"{{Hidden}}"}""");
     }
 
@@ -118,7 +118,7 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacedArtifact = replaced.Artifact;
         await Assert.That(replaced.Succeeded).IsTrue();
-        await Assert.That(await Download(replacedArtifact!)).IsEqualTo("""{"token":"synthetic-replacement"}""");
+        await Assert.That(await Download(replacedArtifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"token":"synthetic-replacement"}""");
     }
 
     [Test]
@@ -166,13 +166,13 @@ public sealed partial class ProfileCompositionTests
         if (required)
             await Assert.That(result.Diagnostics.Any(item => item.Code == "value-required")).IsTrue();
         else
-            await Assert.That(await Download(artifact!)).IsEqualTo("""{"endpoint":"old"}""");
+            await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"endpoint":"old"}""");
 
         using var replacement = new ProfileCompositionInput(profile, definition,
             Answers("""{"token":"replacement"}"""), new HashSet<DefinitionPath> { DefinitionPath.Parse("/token") });
         ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacedArtifact = replaced.Artifact;
-        await Assert.That(await Download(replacedArtifact!)).IsEqualTo("""{"endpoint":"old","token":"replacement"}""");
+        await Assert.That(await Download(replacedArtifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"endpoint":"old","token":"replacement"}""");
     }
 
     [Test]
@@ -184,7 +184,7 @@ public sealed partial class ProfileCompositionTests
             Answers("{}", omitted: [DefinitionPath.Parse("/token")]));
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
-        await Assert.That(await Download(artifact!)).IsEqualTo("""{"endpoint":"old"}""");
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"endpoint":"old"}""");
     }
 
     [Test]
@@ -198,13 +198,13 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(await Download(artifact!)).IsEqualTo("{}");
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("{}");
 
         using var replacement = new ProfileCompositionInput(profile, definition, Answers("""{"endpoint":"replacement"}"""));
         ProfileArtifactResult replaced = ProfileArtifactComposer.Compose(replacement, definition.Preparation.Artifacts[0].Id);
         using ProfileArtifact? replacementArtifact = replaced.Artifact;
         await Assert.That(replaced.Succeeded).IsTrue();
-        await Assert.That(await Download(replacementArtifact!)).IsEqualTo("""{"endpoint":"replacement"}""");
+        await Assert.That(await Download(replacementArtifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"endpoint":"replacement"}""");
     }
 
     [Test]
@@ -234,7 +234,7 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(input, "dashboard");
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(await Download(artifact!)).IsEqualTo("""{"endpoint":"new"}""");
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("""{"endpoint":"new"}""");
         ProfileArtifactResult forbidden = ProfileArtifactComposer.Compose(input, "worker");
         using ProfileArtifact? forbiddenArtifact = forbidden.Artifact;
         await Assert.That(forbidden.Succeeded).IsFalse();
@@ -259,7 +259,7 @@ public sealed partial class ProfileCompositionTests
         {
             entered = true;
             return ValueTask.CompletedTask;
-        })).Throws<ObjectDisposedException>();
+        }).ConfigureAwait(continueOnCapturedContext: false)).Throws<ObjectDisposedException>();
         await Assert.That(entered).IsFalse();
     }
 
@@ -300,9 +300,9 @@ public sealed partial class ProfileCompositionTests
         {
             borrowed = bytes;
             throw new InvalidOperationException("synthetic-sink-failure");
-        })).Throws<InvalidOperationException>();
+        }).ConfigureAwait(continueOnCapturedContext: false)).Throws<InvalidOperationException>();
         await Assert.That(borrowed.Length > 0 && borrowed.Span.IndexOfAnyExcept((byte)0) == -1).IsTrue();
-        await Assert.That(async () => await artifact!.WriteToNativeSaveAsync((_, _) => ValueTask.CompletedTask))
+        await Assert.That(async () => await artifact!.WriteToNativeSaveAsync((_, _) => ValueTask.CompletedTask).ConfigureAwait(continueOnCapturedContext: false))
             .Throws<ObjectDisposedException>();
     }
 
@@ -322,7 +322,7 @@ public sealed partial class ProfileCompositionTests
         {
             result = Encoding.UTF8.GetString(bytes.Span);
             return ValueTask.CompletedTask;
-        });
+        }).ConfigureAwait(continueOnCapturedContext: false);
         return result;
     }
 
@@ -336,7 +336,7 @@ public sealed partial class ProfileCompositionTests
     private static UnlockedProfile Profile(Definition definition, string json, IEnumerable<DefinitionPath>? omitted = null)
     {
         byte[] payload = ProfilePayloadCodec.Serialize(definition, Answers(json, omitted: omitted), ProfileProtectionMode.ImportUpgradeOnly,
-            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), Guid.NewGuid(), "synthetic-source", "synthetic-environment");
+            profileId: Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), snapshotId: Guid.NewGuid(), definitionSource: "synthetic-source", environmentContext: "synthetic-environment");
         try { return ProfilePayloadCodec.Admit(payload); }
         finally { CryptographicOperations.ZeroMemory(payload); }
     }

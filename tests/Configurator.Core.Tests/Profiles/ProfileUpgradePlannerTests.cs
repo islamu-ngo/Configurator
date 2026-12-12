@@ -8,9 +8,30 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
 
-public sealed class ProfileUpgradePlannerTests
+internal sealed class ProfileUpgradePlannerTests
 {
     private static readonly Guid ProfileId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+    [Test]
+    public async Task RetainedPathsExposeOnlyPresentProtectedRootsWithEscapedNames()
+    {
+        Definition source = Definition("""
+            {
+              "public":{"type":"string","x-configurator":{"sensitivity":"public"}},
+              "missing":{"type":"string","x-configurator":{"sensitivity":"secret"}},
+              "token~/key":{"type":"string","x-configurator":{"sensitivity":"secret"}},
+              "rows":{"type":"object","additionalProperties":{"type":"string","x-configurator":{"sensitivity":"secret"}}}
+            }
+            """);
+        using UnlockedProfile profile = Profile(source, """
+            {"public":"visible","token~/key":"synthetic-token","rows":{"synthetic-private-key":"synthetic-value"}}
+            """);
+
+        var paths = ProfileUpgradePlanner.RetainedFieldPaths(profile);
+
+        await Assert.That(paths.Select(path => path.ToPointer()).ToArray())
+            .IsEquivalentTo(["/token~0~1key", "/rows"]);
+    }
 
     [Test]
     public async Task FixturesAreAdmittedAndTargetKernelAcceptsIncidentalHiddenValue()
@@ -75,7 +96,7 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition source = Definition("""{"old":{"type":"string"}}""");
         Definition target = Definition("""{"new":{"type":"string"}}""", 2, ["new"]);
-        var deltas = DefinitionSchemaDiff.Compare(source, target);
+        var deltas = DefinitionSchemaDiff.Compare(source: source, target: target);
         await Assert.That(deltas.Select(delta => delta.Kind).ToArray())
             .IsEquivalentTo(new[] { DefinitionSchemaChange.AddedRequired, DefinitionSchemaChange.Removed, DefinitionSchemaChange.Required });
     }
@@ -90,9 +111,9 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition source = Definition("""{"value":{"type":"string"}}""");
         Definition target = Definition("{\"value\":" + targetNode + "}", 2);
-        IReadOnlyList<DefinitionSchemaDelta> changes = DefinitionSchemaDiff.Compare(source, target);
+        IReadOnlyList<DefinitionSchemaDelta> changes = DefinitionSchemaDiff.Compare(source: source, target: target);
         await Assert.That(changes.Any(delta => delta.SchemaPath == "/configuration/properties/value" && delta.Kind == kind)).IsTrue();
-        await Assert.That(changes.SequenceEqual(DefinitionSchemaDiff.Compare(source, target))).IsTrue();
+        await Assert.That(changes.SequenceEqual(DefinitionSchemaDiff.Compare(source: source, target: target))).IsTrue();
         await Assert.That(JsonSerializer.Serialize(changes).Contains("choice", StringComparison.Ordinal)).IsFalse();
     }
 
@@ -101,7 +122,7 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition source = Definition("""{"old":{"type":"string"}}""");
         Definition target = Definition("""{"old":{"type":"string"},"optional":{"type":"string"}}""", 2);
-        await Assert.That(DefinitionSchemaDiff.Compare(source, target).ToArray())
+        await Assert.That(DefinitionSchemaDiff.Compare(source: source, target: target).ToArray())
             .IsEquivalentTo(new[] { new DefinitionSchemaDelta("/configuration/properties/optional", DefinitionSchemaChange.AddedOptional) });
     }
 
@@ -140,14 +161,14 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition definition = Definition("""{"value":{"type":"string","x-configurator":{"sensitivity":"public"}}}""");
         CompareBaselineSnapshot snapshot = CompareBaselineCodec.Create(definition, Answers("""{"value":"synthetic"}"""),
-            ProfileId, Guid.NewGuid(), "synthetic");
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
 
         await Assert.That(() => ProfileUpgradePlanner.Compare(
             before: missing == "before" ? null! : snapshot,
             after: missing == "after" ? null! : snapshot,
             source: null,
             target: missing == "target" ? null! : definition,
-            environmentContext: "synthetic")).Throws<ArgumentNullException>();
+            "synthetic")).Throws<ArgumentNullException>();
     }
 
     [Test]
@@ -155,9 +176,9 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition source = Definition("""{"value":{"type":"string","x-configurator":{"sensitivity":"public"}}}""");
         Definition target = Definition("""{"value":{"type":"string","x-configurator":{"sensitivity":"public"}}}""", 2);
-        CompareBaselineSnapshot before = CompareBaselineCodec.Create(source, Answers("""{"value":"before"}"""), ProfileId, Guid.NewGuid(), "synthetic");
-        CompareBaselineSnapshot after = CompareBaselineCodec.Create(target, Answers("""{"value":"after"}"""), ProfileId, Guid.NewGuid(), "synthetic");
-        ProfileUpgradePlan plan = ProfileUpgradePlanner.Compare(before, after, null, target, "synthetic");
+        CompareBaselineSnapshot before = CompareBaselineCodec.Create(source, Answers("""{"value":"before"}"""), profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
+        CompareBaselineSnapshot after = CompareBaselineCodec.Create(target, Answers("""{"value":"after"}"""), profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
+        ProfileUpgradePlan plan = ProfileUpgradePlanner.Compare(before: before, after: after, source: null, target: target, "synthetic");
         await Assert.That(plan.SourceSchemaAvailable).IsFalse();
         await Assert.That(plan.SchemaDeltas.Count).IsEqualTo(0);
         await Assert.That(plan.Fields.Single().Comparison).IsEqualTo(ProfileComparisonResult.Changed);
@@ -180,11 +201,11 @@ public sealed class ProfileUpgradePlannerTests
         Definition target = Definition("{\"value\":" + newNode + "}", 2);
         CompareBaselineSnapshot before = CompareBaselineCodec.Create(source,
             Answers(shape == "map" ? """{"value":{"synthetic-private-key":"before"}}""" : """{"value":["before"]}"""),
-            ProfileId, Guid.NewGuid(), "synthetic");
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
         CompareBaselineSnapshot after = CompareBaselineCodec.Create(target,
             Answers(shape == "map" ? """{"value":{}}""" : """{"value":["after"]}"""),
-            ProfileId, Guid.NewGuid(), "synthetic");
-        ProfileUpgradePlan plan = ProfileUpgradePlanner.Compare(before, after, suppliedSource ? source : null, target, "synthetic");
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
+        ProfileUpgradePlan plan = ProfileUpgradePlanner.Compare(before: before, after: after, source: suppliedSource ? source : null, target: target, "synthetic");
         await Assert.That(plan.Fields.Single().Comparison).IsEqualTo(
             shape == "sequence" && suppliedSource ? ProfileComparisonResult.Changed : ProfileComparisonResult.Unavailable);
         await Assert.That(JsonSerializer.Serialize(plan).Contains("synthetic-private-key", StringComparison.Ordinal)).IsFalse();
@@ -196,11 +217,11 @@ public sealed class ProfileUpgradePlannerTests
         Definition source = Definition("""{"value":{"type":"string"}}""");
         Definition target = Definition("""{"value":{"type":"string"}}""", 2);
         CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(source, Answers("""{"value":"synthetic"}"""),
-            ProfileId, Guid.NewGuid(), "synthetic");
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic");
         ProfileUpgradePlan plan = ProfileUpgradePlanner.Plan(baseline, target);
         await Assert.That(plan.SourceSchemaAvailable).IsFalse();
         await Assert.That(plan.SchemaDeltas.Count).IsEqualTo(0);
-        await Assert.That(() => ProfileUpgradePlanner.Plan(baseline, target, target)).Throws<DefinitionException>();
+        await Assert.That(() => ProfileUpgradePlanner.Plan(baseline, target: target, source: target)).Throws<DefinitionException>();
     }
 
     [Test]
@@ -208,11 +229,11 @@ public sealed class ProfileUpgradePlannerTests
     {
         Definition source = Definition("""{"value":{"type":"string"}}""");
         Definition conflict = Definition("""{"other":{"type":"string"}}""");
-        await Assert.That(() => DefinitionSchemaDiff.Compare(source, conflict)).Throws<DefinitionException>();
+        await Assert.That(() => DefinitionSchemaDiff.Compare(source: source, target: conflict)).Throws<DefinitionException>();
         JsonNode node = JsonNode.Parse(Encoding.UTF8.GetString(conflict.CanonicalBytes.Span))!;
         node["familyId"] = Guid.NewGuid();
         Definition unrelated = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(node.ToJsonString()));
-        await Assert.That(() => DefinitionSchemaDiff.Compare(source, unrelated)).Throws<DefinitionException>();
+        await Assert.That(() => DefinitionSchemaDiff.Compare(source: source, target: unrelated)).Throws<DefinitionException>();
     }
 
     [Test]
@@ -221,14 +242,14 @@ public sealed class ProfileUpgradePlannerTests
         Definition definition = Definition("""{"token":{"type":"string","x-configurator":{"sensitivity":"secret"}}}""");
         using var key = new ProfileSecretCommitment(Guid.NewGuid(), RandomNumberGenerator.GetBytes(32));
         CompareBaselineSnapshot before = CompareBaselineCodec.Create(definition, Answers("""{"token":"synthetic"}"""),
-            ProfileId, Guid.NewGuid(), "synthetic", key);
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic", key);
         CompareBaselineSnapshot after = CompareBaselineCodec.Create(definition, Answers("""{"token":"synthetic"}"""),
-            ProfileId, Guid.NewGuid(), "synthetic", key);
-        await Assert.That(ProfileUpgradePlanner.Compare(before, after, definition, definition, "synthetic").Fields.Single().Comparison)
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), "synthetic", key);
+        await Assert.That(ProfileUpgradePlanner.Compare(before: before, after: after, source: definition, target: definition, "synthetic").Fields.Single().Comparison)
             .IsEqualTo(ProfileComparisonResult.Unavailable);
-        await Assert.That(ProfileUpgradePlanner.Compare(before, after, definition, definition, "synthetic", key).Fields.Single().Comparison)
+        await Assert.That(ProfileUpgradePlanner.Compare(before: before, after: after, source: definition, target: definition, "synthetic", key).Fields.Single().Comparison)
             .IsEqualTo(ProfileComparisonResult.Unchanged);
-        await Assert.That(ProfileUpgradePlanner.Compare(before, after, definition, definition, "other", key).Fields.Single().Comparison)
+        await Assert.That(ProfileUpgradePlanner.Compare(before: before, after: after, source: definition, target: definition, "other", key).Fields.Single().Comparison)
             .IsEqualTo(ProfileComparisonResult.Unavailable);
     }
 
@@ -251,7 +272,7 @@ public sealed class ProfileUpgradePlannerTests
     private static UnlockedProfile Profile(Definition definition, string json)
     {
         byte[] bytes = ProfilePayloadCodec.Serialize(definition, Answers(json), ProfileProtectionMode.ImportUpgradeOnly,
-            ProfileId, Guid.NewGuid(), "synthetic-source", "synthetic");
+            profileId: ProfileId, snapshotId: Guid.NewGuid(), definitionSource: "synthetic-source", environmentContext: "synthetic");
         try { return ProfilePayloadCodec.Admit(bytes); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

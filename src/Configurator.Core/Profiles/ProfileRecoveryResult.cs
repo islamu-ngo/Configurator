@@ -22,9 +22,17 @@ public enum ProfileRecoveryFailure
 }
 
 /// <summary>Value-free lifecycle refusal; no private payload or native exception is retained.</summary>
-public sealed class ProfileRecoveryException(ProfileRecoveryFailure failure) : Exception(failure.ToString())
+public sealed class ProfileRecoveryException : Exception
 {
-    public ProfileRecoveryFailure Failure { get; } = failure;
+    public ProfileRecoveryException() : this(ProfileRecoveryFailure.InvalidPayload) { }
+    private ProfileRecoveryException(string message) : this(message, null) { }
+    private ProfileRecoveryException(string message, Exception? innerException) : base(message, innerException) { }
+
+    public ProfileRecoveryException(ProfileRecoveryFailure failure)
+        : this(failure != ProfileRecoveryFailure.None && Enum.GetName(failure) is { } name
+            ? name : throw new ArgumentOutOfRangeException(nameof(failure))) => Failure = failure;
+
+    public ProfileRecoveryFailure Failure { get; }
     public override string ToString() => $"{nameof(ProfileRecoveryException)}:{Failure}";
 }
 

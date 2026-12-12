@@ -1,8 +1,8 @@
 namespace Configurator.Artifacts.Profiles;
 
 using System.Security.Cryptography;
-using Configurator.Artifacts.Composition;
 using Configurator.Core;
+using Configurator.Core.Composition;
 using Configurator.Core.Profiles;
 
 /// <summary>Immutable opaque revision files, each published through the protected writer's commit barrier.</summary>
@@ -58,7 +58,7 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         try
         {
             return await Task.Run(async () =>
-                await ProfileFileReader.ReadAsync(_root, revision, cancellationToken, _afterFileObservation).ConfigureAwait(continueOnCapturedContext: false),
+                await ProfileFileReader.ReadAsync(_root, revision, _afterFileObservation, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
                 cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CompositionException)
@@ -72,19 +72,23 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
     {
         string name = ProfileRevisionDescriptor.NameOf(profileId: profileId, snapshotId: snapshotId, kind);
-        ProtectedArtifactCommitResult? installed = null;
-        var completion = ProtectedArtifactBundleCompletionCode.Completed;
-        bool cleanupFailed = false;
-        ProtectedArtifactBundleResult Result() => new([new(name, installed)], completion, cleanupFailed);
         if (!OperatingSystem.IsLinux() || !_writer.IsAvailable)
         {
-            installed = ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsupportedPlatform);
-            return Result();
+            var unsupported = ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsupportedPlatform);
+            return new([new(name, unsupported)]);
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (bytes.Length is 0 or > ProfileContainerPolicy.MaximumContainerBytes)
             throw new ProfileVaultStoreException(ProtectedArtifactStatus.InvalidRequest);
-        byte[] owned = bytes.ToArray();
+        return await SaveRevisionAsync(name, kind, bytes.ToArray(), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    private async Task<ProtectedArtifactBundleResult> SaveRevisionAsync(string name, ProfileFileKind kind,
+        byte[] owned, CancellationToken cancellationToken)
+    {
+        ProtectedArtifactCommitResult? installed = null;
+        var completion = ProtectedArtifactBundleCompletionCode.Completed;
+        bool cleanupFailed = false;
         ProtectedArtifactPreparation? preparation = null;
         try
         {
@@ -93,17 +97,12 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
             var rootIdentity = await Task.Run(() => ProfileFileReader.EnsureRoot(_root), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             preparation = await _writer.PrepareAsync(ArtifactKind.Configuration, Path.Combine(path1: _root, path2: name),
                 owned, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            if (!await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity), cancellationToken).ConfigureAwait(continueOnCapturedContext: false))
-                throw new ProfileVaultStoreException(ProtectedArtifactStatus.TargetChanged);
-            installed = await preparation.CommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            if (installed.InstallationEstablished &&
-                !await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity)).ConfigureAwait(continueOnCapturedContext: false))
-                installed = installed.CleanupFailed
-                    ? ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()
-                    : ProtectedArtifactCommitResult.InstalledUnverified();
+            installed = await CommitRevisionAsync(preparation, rootIdentity, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             if (cancellationToken.IsCancellationRequested) completion = ProtectedArtifactBundleCompletionCode.Cancelled;
         }
-        catch (Exception) when (preparation?.EstablishedResult is not null)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception)
+            && preparation?.EstablishedResult is not null)
         {
             // Containment reason: Keep the established installation receipt even if commit or the subsequent root check throws.
             installed = preparation.EstablishedResult;
@@ -128,16 +127,34 @@ public sealed class LocalProfileVaultStore : IProfileVaultStore
         }
         finally
         {
-            try { preparation?.Dispose(); }
-            catch (Exception)
-            {
-                // Containment reason: Record preparation disposal failure without masking the save outcome or skipping the buffer wipe.
-                cleanupFailed = true;
-            }
-            cleanupFailed |= preparation?.CleanupFailed == true;
-            CryptographicOperations.ZeroMemory(owned);
+            cleanupFailed = FinishPreparation(preparation, owned);
         }
-        return Result();
+        return new([new(name, installed)], completion, cleanupFailed);
     }
 
+    private async Task<ProtectedArtifactCommitResult> CommitRevisionAsync(ProtectedArtifactPreparation preparation,
+        Composition.LinuxDirectoryInterop.NativeIdentity rootIdentity, CancellationToken cancellationToken)
+    {
+        if (!await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity), cancellationToken).ConfigureAwait(continueOnCapturedContext: false))
+            throw new ProfileVaultStoreException(ProtectedArtifactStatus.TargetChanged);
+        ProtectedArtifactCommitResult installed = await preparation.CommitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        if (installed.InstallationEstablished &&
+            !await Task.Run(() => ProfileFileReader.RootMatches(_root, rootIdentity)).ConfigureAwait(continueOnCapturedContext: false))
+            installed = installed.CleanupFailed
+                ? ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()
+                : ProtectedArtifactCommitResult.InstalledUnverified();
+        return installed;
+    }
+
+    private static bool FinishPreparation(ProtectedArtifactPreparation? preparation, byte[] owned)
+    {
+        try { preparation?.Dispose(); }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            // Containment reason: Record preparation disposal failure without masking the save outcome or skipping the buffer wipe.
+            return true;
+        }
+        finally { CryptographicOperations.ZeroMemory(owned); }
+        return preparation?.CleanupFailed == true;
+    }
 }

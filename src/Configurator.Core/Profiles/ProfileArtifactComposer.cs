@@ -54,28 +54,15 @@ public static class ProfileArtifactComposer
             throw new ProfileRecoveryException(ProfileRecoveryFailure.InvalidSnapshotIdentity);
         Guid? deviceId = codec.DeviceRecipientId;
         int portableCount = portableRecipientMaterials.Count;
-        if (deviceId == Guid.Empty || portableCount < 0 ||
-            portableCount > ProfileContainerPolicy.MaximumRecipients - (deviceId is null ? 0 : 1) ||
-            portableCount == 0 && deviceId is null)
-            throw new ProfileException(ProfileFailureCode.LimitExceeded);
-        if (portableCount == 0 && deviceBoundAcknowledgement != input.ProfileId)
-            throw new ProfileRecoveryException(ProfileRecoveryFailure.DeviceBoundAcknowledgementRequired);
+        ProfileRecipientMaterials.Validate(input.ProfileId, deviceId, portableCount, deviceBoundAcknowledgement);
 
         byte[]? payload = null;
         byte[]? encrypted = null;
         ProfileSealedSnapshot? output = null;
         var ownedMaterials = new byte[portableCount][];
-        var materials = new ReadOnlyMemory<byte>[portableCount];
         try
         {
-            for (int index = 0; index < portableCount; index++)
-            {
-                ReadOnlyMemory<byte> supplied = portableRecipientMaterials[index];
-                if (supplied.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
-                    throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
-                ownedMaterials[index] = supplied.ToArray();
-                materials[index] = ownedMaterials[index];
-            }
+            ReadOnlyMemory<byte>[] materials = ProfileRecipientMaterials.Copy(portableRecipientMaterials, ownedMaterials);
             payload = input.CreateSealingPayload(newSnapshotId, cancellationToken);
             input.EnsureAlive();
             encrypted = await codec.SealAsync(payload, materials, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
@@ -95,8 +82,7 @@ public static class ProfileArtifactComposer
             output?.Dispose();
             if (encrypted is not null) CryptographicOperations.ZeroMemory(encrypted);
             if (payload is not null) CryptographicOperations.ZeroMemory(payload);
-            foreach (byte[]? material in ownedMaterials)
-                if (material is not null) CryptographicOperations.ZeroMemory(material);
+            ProfileRecipientMaterials.Clear(ownedMaterials);
         }
     }
 }

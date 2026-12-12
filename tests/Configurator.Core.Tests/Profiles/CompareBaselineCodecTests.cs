@@ -7,7 +7,7 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
 
-public sealed class CompareBaselineCodecTests
+internal sealed class CompareBaselineCodecTests
 {
     private static readonly Guid ProfileId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid SnapshotId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
@@ -21,7 +21,7 @@ public sealed class CompareBaselineCodecTests
             DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(Source)));
         var answers = new AnswerSnapshot(0, new Dictionary<string, JsonElement>());
 
-        await Assert.That(() => CompareBaselineCodec.Create(definition, answers, ProfileId, SnapshotId,
+        await Assert.That(() => CompareBaselineCodec.Create(definition, answers, profileId: ProfileId, snapshotId: SnapshotId,
             environmentContext: null!)).Throws<ArgumentNullException>();
     }
 
@@ -32,14 +32,14 @@ public sealed class CompareBaselineCodecTests
     public async Task ProtectedComparisonWithHeldKeyRejectsMissingRequiredInputs(string missing)
     {
         using var key = Key();
-        CompareBaselineSnapshot snapshot = Create(key: key);
+        CompareBaselineSnapshot snapshot = Create(key);
 
         await Assert.That(() => CompareBaselineCodec.CompareProtected(
             before: missing == "before" ? null! : snapshot,
             after: missing == "after" ? null! : snapshot,
             fieldIdentity: "/token",
             environmentContext: missing == "environmentContext" ? null! : Context,
-            heldKey: key)).Throws<ArgumentNullException>();
+            key)).Throws<ArgumentNullException>();
     }
 
     [Test]
@@ -80,12 +80,12 @@ public sealed class CompareBaselineCodecTests
     public async Task CommitmentMatchesAnIndependentOpenSslFramingVectorAndNeverExportsItsKey()
     {
         using var key = Key();
-        CompareBaselineSnapshot snapshot = Create(key: key);
+        CompareBaselineSnapshot snapshot = Create(key);
         await Assert.That(snapshot.Commitments["/token"])
             .IsEqualTo("638b303e0aac94c45fec10cb8276eadfc37be696e5b916437e13dd87c13cb1c6");
         string encoded = Encoding.UTF8.GetString(CompareBaselineCodec.Serialize(snapshot));
         await Assert.That(encoded.Contains(Context, StringComparison.Ordinal)).IsFalse();
-        await Assert.That(encoded.Contains(Convert.ToBase64String(Enumerable.Range(0, 32).Select(value => (byte)value).ToArray()),
+        await Assert.That(encoded.Contains(Convert.ToBase64String(Enumerable.Range(start: 0, count: 32).Select(value => (byte)value).ToArray()),
             StringComparison.Ordinal)).IsFalse();
     }
 
@@ -94,22 +94,22 @@ public sealed class CompareBaselineCodecTests
     {
         using var key = Key();
         using var wrongKey = new ProfileSecretCommitment(KeyId, new byte[32]);
-        CompareBaselineSnapshot first = Create(key: key);
-        CompareBaselineSnapshot unchanged = Create(key: key);
-        CompareBaselineSnapshot changed = Create(key: key, token: "synthetic-changed-sentinel");
-        await Assert.That(CompareBaselineCodec.CompareProtected(first, unchanged, "/token", Context, key))
+        CompareBaselineSnapshot first = Create(key);
+        CompareBaselineSnapshot unchanged = Create(key);
+        CompareBaselineSnapshot changed = Create(key, token: "synthetic-changed-sentinel");
+        await Assert.That(CompareBaselineCodec.CompareProtected(before: first, after: unchanged, fieldIdentity: "/token", environmentContext: Context, key))
             .IsEqualTo(ProfileComparisonResult.Unchanged);
-        await Assert.That(CompareBaselineCodec.CompareProtected(first, changed, "/token", Context, key))
+        await Assert.That(CompareBaselineCodec.CompareProtected(before: first, after: changed, fieldIdentity: "/token", environmentContext: Context, key))
             .IsEqualTo(ProfileComparisonResult.Changed);
         foreach (ProfileComparisonResult result in new[]
         {
-            CompareBaselineCodec.CompareProtected(first, unchanged, "/token", Context, null),
-            CompareBaselineCodec.CompareProtected(first, unchanged, "/token", Context, wrongKey),
-            CompareBaselineCodec.CompareProtected(first, unchanged, "/token", "other-environment", key),
-            CompareBaselineCodec.CompareProtected(first, unchanged, "/renamed-token", Context, key),
-            CompareBaselineCodec.CompareProtected(first, Create(key: key, profileId: SnapshotId), "/token", Context, key),
-            CompareBaselineCodec.CompareProtected(first, Create(key: key,
-                familyId: Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")), "/token", Context, key)
+            CompareBaselineCodec.CompareProtected(before: first, after: unchanged, fieldIdentity: "/token", environmentContext: Context, null),
+            CompareBaselineCodec.CompareProtected(before: first, after: unchanged, fieldIdentity: "/token", environmentContext: Context, wrongKey),
+            CompareBaselineCodec.CompareProtected(before: first, after: unchanged, fieldIdentity: "/token", environmentContext: "other-environment", key),
+            CompareBaselineCodec.CompareProtected(before: first, after: unchanged, fieldIdentity: "/renamed-token", environmentContext: Context, key),
+            CompareBaselineCodec.CompareProtected(before: first, after: Create(key, profileId: SnapshotId), fieldIdentity: "/token", environmentContext: Context, key),
+            CompareBaselineCodec.CompareProtected(before: first, after: Create(key,
+                familyId: Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")), fieldIdentity: "/token", environmentContext: Context, key)
         }) await Assert.That(result).IsEqualTo(ProfileComparisonResult.Unavailable);
     }
 
@@ -117,9 +117,9 @@ public sealed class CompareBaselineCodecTests
     public async Task DisposedComparisonKeyCannotAuthorizeANewEqualityClaim()
     {
         var key = Key();
-        CompareBaselineSnapshot first = Create(key: key);
+        CompareBaselineSnapshot first = Create(key);
         key.Dispose();
-        await Assert.That(() => CompareBaselineCodec.CompareProtected(first, first, "/token", Context, key))
+        await Assert.That(() => CompareBaselineCodec.CompareProtected(before: first, after: first, fieldIdentity: "/token", environmentContext: Context, key))
             .Throws<ObjectDisposedException>();
     }
 
@@ -186,7 +186,7 @@ public sealed class CompareBaselineCodecTests
     }
 
     private static ProfileSecretCommitment Key() =>
-        new(KeyId, Enumerable.Range(0, 32).Select(value => (byte)value).ToArray());
+        new(KeyId, Enumerable.Range(start: 0, count: 32).Select(value => (byte)value).ToArray());
 
     private static CompareBaselineSnapshot Create(ProfileSecretCommitment? key = null, string rootSensitivity = "public",
         string token = "synthetic-secret-sentinel", Guid? profileId = null, Guid? familyId = null)
@@ -213,7 +213,7 @@ public sealed class CompareBaselineCodecTests
             property => property.Value, StringComparer.Ordinal);
         values["token"] = JsonSerializer.SerializeToElement(token);
         return CompareBaselineCodec.Create(definition, new AnswerSnapshot(0, values),
-            profileId ?? ProfileId, SnapshotId, Context, key);
+            profileId: profileId ?? ProfileId, snapshotId: SnapshotId, Context, key);
     }
 
     private const string Source = """

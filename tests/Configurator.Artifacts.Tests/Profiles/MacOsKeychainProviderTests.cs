@@ -7,23 +7,23 @@ using System.Text.Json;
 using Configurator.Artifacts.Profiles;
 
 [NotInParallel]
-public sealed class MacOsKeychainProviderTests
+internal sealed class MacOsKeychainProviderTests
 {
     [Test]
     public async Task ScopedKeysRoundTripWithoutReplacementOrPublicSecretSerialization()
     {
         using var api = new KeychainApi();
         var provider = Provider(api);
-        using var missing = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var missing = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(missing.Status).IsEqualTo(OsKeyringStatus.Missing);
         await Assert.That(api.Entries.Count).IsEqualTo(0);
-        using var first = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient);
-        using var second = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var first = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var second = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(first.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(second.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(first.Creation).IsEqualTo(OsKeyringCreation.Created);
         await Assert.That(first.KeyId == second.KeyId).IsFalse();
-        using var read = await provider.LookupAsync(first.KeyId, first.Purpose);
+        using var read = await provider.LookupAsync(first.KeyId, first.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(read.Status).IsEqualTo(OsKeyringStatus.Success);
         byte[] original = first.Lease!.CopyRecipientUtf8();
         byte[] retrieved = read.Lease!.CopyRecipientUtf8();
@@ -33,7 +33,7 @@ public sealed class MacOsKeychainProviderTests
             CryptographicOperations.ZeroMemory(original);
             CryptographicOperations.ZeroMemory(retrieved);
         }
-        using var wrongPurpose = await provider.LookupAsync(first.KeyId, second.Purpose);
+        using var wrongPurpose = await provider.LookupAsync(first.KeyId, second.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(wrongPurpose.Status).IsEqualTo(OsKeyringStatus.Missing);
         using var commitment = second.Lease!.CreateCommitment();
         await Assert.That(commitment.KeyId).IsEqualTo(second.KeyId);
@@ -52,7 +52,7 @@ public sealed class MacOsKeychainProviderTests
     public async Task DuplicateCreationCannotReplaceAnExistingCredential()
     {
         using var api = new KeychainApi { Collision = true };
-        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidRequest);
         await Assert.That(result.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
         await Assert.That(result.Lease is null).IsTrue();
@@ -74,9 +74,9 @@ public sealed class MacOsKeychainProviderTests
     {
         using var api = new KeychainApi { Error = error, ReturnDataOnFailure = true };
         var provider = Provider(api);
-        using var read = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var read = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(read.Status).IsEqualTo(expected);
-        using var created = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var created = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(created.Status).IsEqualTo(error switch
         {
             -25300 => OsKeyringStatus.Unavailable,
@@ -101,7 +101,7 @@ public sealed class MacOsKeychainProviderTests
     public async Task WrongTypeLengthOrNullBytesRejectBeforeCopy(long length, bool wrongType, bool nullBytes)
     {
         using var api = new KeychainApi { ReturnedLength = length, WrongType = wrongType, NullBytes = nullBytes };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(api.LiveObjects).IsEqualTo(0);
@@ -120,7 +120,7 @@ public sealed class MacOsKeychainProviderTests
         if (malformed == "wrong-decoded-length") value[43] = (byte)'A';
         if (malformed == "whitespace") value[0] = (byte)' ';
         using var api = new KeychainApi { ReturnedValue = value };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(api.LiveObjects).IsEqualTo(0);
@@ -139,8 +139,8 @@ public sealed class MacOsKeychainProviderTests
             using var api = new KeychainApi { FailAllocation = allocation };
             var provider = Provider(api);
             using var result = creating
-                ? await provider.CreateAsync(OsKeyringPurpose.NativeRecipient)
-                : await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+                ? await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true)
+                : await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Unavailable);
             await Assert.That(result.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
             await Assert.That(api.Entries.Count).IsEqualTo(0);
@@ -153,7 +153,7 @@ public sealed class MacOsKeychainProviderTests
     public async Task NullSuccessfulResultIsRejected()
     {
         using var api = new KeychainApi { ReturnedLength = 44, FailAllocation = 6 };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(api.LiveObjects).IsEqualTo(0);
     }
@@ -167,17 +167,17 @@ public sealed class MacOsKeychainProviderTests
         var provider = Provider(api);
         using var cancellation = new CancellationTokenSource();
         Task<OsKeyringResult> pending = provider.CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).AsTask();
-        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
+        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
-            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey);
+            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(competing.Status).IsEqualTo(OsKeyringStatus.Busy);
             await Assert.That(api.InteractionAllowed).IsEqualTo((byte)0);
         }
-        finally { api.Continue.TrySetResult(); }
-        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        finally { api.Continue.Set(); }
+        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(throws ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Cancelled);
         await Assert.That(result.Creation).IsEqualTo(throws ? OsKeyringCreation.Uncertain : OsKeyringCreation.Created);
         await Assert.That(result.Lease is null).IsTrue();
@@ -185,7 +185,7 @@ public sealed class MacOsKeychainProviderTests
         await Assert.That((JsonSerializer.Serialize(result) + result).Contains("synthetic-private-diagnostic", StringComparison.Ordinal)).IsFalse();
         await Assert.That(api.LiveObjects).IsEqualTo(0);
         await Assert.That(api.InteractionAllowed).IsEqualTo((byte)1);
-        using var recovered = await provider.LookupAsync(result.KeyId, result.Purpose);
+        using var recovered = await provider.LookupAsync(result.KeyId, result.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(recovered.Status).IsEqualTo(OsKeyringStatus.Success);
     }
 
@@ -196,16 +196,16 @@ public sealed class MacOsKeychainProviderTests
         using var cancellation = new CancellationTokenSource();
         Task<OsKeyringResult> pending = Provider(api).LookupAsync(Guid.NewGuid(),
             OsKeyringPurpose.NativeRecipient, cancellation.Token).AsTask();
-        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
+        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
-            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey);
+            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(competing.Status).IsEqualTo(OsKeyringStatus.Busy);
         }
-        finally { api.Continue.TrySetResult(); }
-        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        finally { api.Continue.Set(); }
+        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Cancelled);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(api.LiveObjects).IsEqualTo(0);
@@ -218,7 +218,7 @@ public sealed class MacOsKeychainProviderTests
     public async Task ExistingInteractionPolicyIsRestored(byte initial)
     {
         using var api = new KeychainApi { InteractionAllowed = initial };
-        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(api.InteractionAllowed).IsEqualTo(initial);
         await Assert.That(api.LiveObjects).IsEqualTo(0);
@@ -232,7 +232,7 @@ public sealed class MacOsKeychainProviderTests
     public async Task SetupOrRestorationFailureRefusesAndPreservesEstablishedCreation(string stage)
     {
         using var api = new KeychainApi { FailureStage = stage };
-        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Unavailable);
         await Assert.That(result.Creation).IsEqualTo(stage == "restore"
             ? OsKeyringCreation.Created : OsKeyringCreation.NotAttempted);
@@ -246,14 +246,14 @@ public sealed class MacOsKeychainProviderTests
     {
         using var api = new KeychainApi();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        using var cancelled = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        using var cancelled = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(cancelled.Status).IsEqualTo(OsKeyringStatus.Cancelled);
         await Assert.That(api.Allocations).IsEqualTo(0);
         if (!OperatingSystem.IsMacOS())
         {
             using var unsupported = await new OsKeyringProvider(MacOsKeychainProvider.CreateNative())
-                .CreateAsync(OsKeyringPurpose.NativeRecipient);
+                .CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(unsupported.Status).IsEqualTo(OsKeyringStatus.UnsupportedPlatform);
         }
     }
@@ -270,7 +270,7 @@ public sealed class MacOsKeychainProviderTests
         private nint _returned;
         internal Dictionary<(string Service, string Account), byte[]> Entries { get; } = [];
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ManualResetEventSlim Continue { get; } = new();
         internal byte InteractionAllowed { get; set; } = 1;
         internal int Error { get; init; }
         internal int FailAllocation { get; init; }
@@ -312,7 +312,7 @@ public sealed class MacOsKeychainProviderTests
         public nint CreateDictionary(ReadOnlySpan<nint> keys, ReadOnlySpan<nint> values)
         {
             Dictionary<nint, nint> entries = [];
-            for (int i = 0; i < keys.Length; i++) entries.Add(keys[i], values[i]);
+            for (int i = 0; i < keys.Length; i++) entries.Add(key: keys[i], value: values[i]);
             return Own(entries);
         }
         public int Add(nint attributes)
@@ -393,20 +393,27 @@ public sealed class MacOsKeychainProviderTests
             string service = (string)Object(query[Constant("kSecAttrService")]);
             string account = (string)Object(query[Constant("kSecAttrAccount")]);
             if (service is not ("org.islamu.configurator/profile/NativeRecipient" or "org.islamu.configurator/profile/ComparisonKey") ||
-                !Guid.TryParseExact(account, "N", out _))
+                !Guid.TryParseExact(input: account, format: "N", out _))
                 throw new InvalidOperationException("Invalid credential identity.");
             return (query, (service, account));
         }
         private void Hold()
         {
             Entered.TrySetResult();
-            Continue.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            if (!Continue.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
         }
         public void Dispose()
         {
-            Continue.TrySetResult();
-            foreach (nint handle in _objects.Keys.ToArray()) Release(handle);
-            foreach (byte[] value in Entries.Values) CryptographicOperations.ZeroMemory(value);
+            Continue.Set();
+            try
+            {
+                foreach (nint handle in _objects.Keys.ToArray()) Release(handle);
+            }
+            finally
+            {
+                foreach (byte[] value in Entries.Values) CryptographicOperations.ZeroMemory(value);
+                Continue.Dispose();
+            }
         }
     }
 }

@@ -37,27 +37,7 @@ internal sealed partial class WindowsCredentialKeyringProvider(
         bool writeStarted = false;
         try
         {
-            if (!creating)
-            {
-                nint allocation = 0;
-                try
-                {
-                    if (!api.Read(target, out allocation, out int error)) return new(MapError(error, creating: false));
-                    if (allocation == 0) return new(OsKeyringStatus.InvalidValue);
-                    Credential credential = Marshal.PtrToStructure<Credential>(allocation);
-                    // CredentialBlobSize is bytes, not characters; OS maximum is 2560.
-                    // Our admitted value is stricter: canonical Base64 UTF-8, exactly 44 bytes.
-                    if (credential.Type != 1 || credential.CredentialBlobSize != 44 || credential.CredentialBlob == 0)
-                        return new(OsKeyringStatus.InvalidValue);
-                    byte[] owned = new byte[44];
-                    Marshal.Copy(credential.CredentialBlob, owned, startIndex: 0, length: owned.Length);
-                    return new(OsKeyringStatus.Success, owned);
-                }
-                finally
-                {
-                    if (allocation != 0) api.Free(allocation);
-                }
-            }
+            if (!creating) return ReadCredential(target);
 
             using MemoryHandle pinned = value.Pin();
             nint targetUtf16 = Marshal.StringToHGlobalUni(target);
@@ -89,6 +69,28 @@ internal sealed partial class WindowsCredentialKeyringProvider(
             // Containment reason: Keep creation uncertain if a provider failure occurs after the credential write has started.
             return new(writeStarted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
                 creation: writeStarted ? OsKeyringCreation.Uncertain : OsKeyringCreation.NotAttempted);
+        }
+    }
+
+    private OsKeyringNativeResult ReadCredential(string target)
+    {
+        nint allocation = 0;
+        try
+        {
+            if (!api.Read(target, out allocation, out int error)) return new(MapError(error, creating: false));
+            if (allocation == 0) return new(OsKeyringStatus.InvalidValue);
+            Credential credential = Marshal.PtrToStructure<Credential>(allocation);
+            // CredentialBlobSize is bytes, not characters; OS maximum is 2560.
+            // Our admitted value is stricter: canonical Base64 UTF-8, exactly 44 bytes.
+            if (credential.Type != 1 || credential.CredentialBlobSize != 44 || credential.CredentialBlob == 0)
+                return new(OsKeyringStatus.InvalidValue);
+            byte[] owned = new byte[44];
+            Marshal.Copy(credential.CredentialBlob, owned, startIndex: 0, length: owned.Length);
+            return new(OsKeyringStatus.Success, owned);
+        }
+        finally
+        {
+            if (allocation != 0) api.Free(allocation);
         }
     }
 

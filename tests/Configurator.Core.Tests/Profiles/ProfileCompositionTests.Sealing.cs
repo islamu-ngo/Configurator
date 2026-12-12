@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
 
-public sealed partial class ProfileCompositionTests
+internal sealed partial class ProfileCompositionTests
 {
     [Test]
     public async Task ScopedSealingPreservesBlindModeAndEmbedsValidatedUpgrade()
@@ -17,7 +17,7 @@ public sealed partial class ProfileCompositionTests
         using var codec = new PayloadBoundary();
         Guid snapshotId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
         using ProfileSealedSnapshot sealedSnapshot = await ProfileArtifactComposer.SealAsync(input, codec,
-            snapshotId, new ReadOnlyMemory<byte>[] { "synthetic-portable"u8.ToArray() });
+            snapshotId, new ReadOnlyMemory<byte>[] { "synthetic-portable"u8.ToArray() }).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(sealedSnapshot.Reference.ProfileId).IsEqualTo(profile.ProfileId);
         await Assert.That(sealedSnapshot.Reference.SnapshotId).IsEqualTo(snapshotId);
         await Assert.That(codec.Admitted!.Mode).IsEqualTo(ProfileProtectionMode.ImportUpgradeOnly);
@@ -31,7 +31,7 @@ public sealed partial class ProfileCompositionTests
         ProfileArtifactResult result = ProfileArtifactComposer.Compose(reopened, target.Preparation.Artifacts[0].Id);
         using ProfileArtifact? artifact = result.Artifact;
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(await Download(artifact!)).IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");
+        await Assert.That(await Download(artifact!).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");
         input.Dispose();
         await Assert.That(() => sealedSnapshot.CopyContainer()).Throws<ObjectDisposedException>();
     }
@@ -48,12 +48,12 @@ public sealed partial class ProfileCompositionTests
         using var cancellation = new CancellationTokenSource();
         Task<ProfileSealedSnapshot> pending = ProfileArtifactComposer.SealAsync(input, codec, Guid.NewGuid(),
             new ReadOnlyMemory<byte>[] { "synthetic-portable"u8.ToArray() }, cancellationToken: cancellation.Token).AsTask();
-        await codec.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        if (cancel) cancellation.Cancel();
+        await codec.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+        if (cancel) await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         else input.Dispose();
         codec.Release.SetResult();
-        if (cancel) await Assert.That(async () => await pending).Throws<OperationCanceledException>();
-        else await Assert.That(async () => await pending).Throws<ObjectDisposedException>();
+        if (cancel) await Assert.That(async () => await pending.ConfigureAwait(continueOnCapturedContext: false)).Throws<OperationCanceledException>();
+        else await Assert.That(async () => await pending.ConfigureAwait(continueOnCapturedContext: false)).Throws<ObjectDisposedException>();
         await Assert.That(codec.Ciphertext.AsSpan().IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
         await Assert.That(codec.BorrowedPayload.Span.IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
     }
@@ -66,10 +66,10 @@ public sealed partial class ProfileCompositionTests
         using var input = new ProfileCompositionInput(profile, definition, Answers("{}"));
         using var codec = new PayloadBoundary { DeviceRecipientId = Guid.NewGuid() };
         await Assert.That(async () => await ProfileArtifactComposer.SealAsync(input, codec, Guid.NewGuid(), [],
-            Guid.NewGuid())).Throws<ProfileRecoveryException>();
+            Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: false)).Throws<ProfileRecoveryException>();
         await Assert.That(codec.Entered.Task.IsCompleted).IsFalse();
         using ProfileSealedSnapshot result = await ProfileArtifactComposer.SealAsync(input, codec, Guid.NewGuid(), [],
-            profile.ProfileId);
+            profile.ProfileId).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(result.Reference.PortableRecoveryConfigured).IsFalse();
         await Assert.That(result.Reference.DeviceRecipientId).IsEqualTo(codec.DeviceRecipientId);
     }
@@ -84,7 +84,7 @@ public sealed partial class ProfileCompositionTests
         var recipients = new ChangingRecipientList(material);
         using var codec = new PayloadBoundary { DeviceRecipientId = Guid.NewGuid() };
         using ProfileSealedSnapshot result = await ProfileArtifactComposer.SealAsync(
-            input, codec, Guid.NewGuid(), recipients);
+            input, codec, Guid.NewGuid(), recipients).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(result.Reference.PortableRecoveryConfigured).IsTrue();
         await Assert.That(codec.PortableCount).IsEqualTo(1);
         await Assert.That(codec.PortableMaterial).IsEqualTo("synthetic-portable");
@@ -105,7 +105,7 @@ public sealed partial class ProfileCompositionTests
         using var input = new ProfileCompositionInput(profile, target, Answers("{}"));
         using var codec = new PayloadBoundary();
         await Assert.That(async () => await ProfileArtifactComposer.SealAsync(input, codec, Guid.NewGuid(),
-            new ReadOnlyMemory<byte>[] { "synthetic-portable"u8.ToArray() })).Throws<DefinitionException>();
+            new ReadOnlyMemory<byte>[] { "synthetic-portable"u8.ToArray() }).ConfigureAwait(continueOnCapturedContext: false)).Throws<DefinitionException>();
         await Assert.That(codec.Entered.Task.IsCompleted).IsFalse();
     }
 
@@ -144,7 +144,7 @@ public sealed partial class ProfileCompositionTests
             SourceLocator = document.RootElement.GetProperty("definitionSource").GetString();
             EnvironmentContext = document.RootElement.GetProperty("environmentContext").GetString();
             Entered.SetResult();
-            await Release.Task;
+            await Release.Task.ConfigureAwait(continueOnCapturedContext: false);
             return Ciphertext;
         }
 

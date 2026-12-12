@@ -6,23 +6,23 @@ using System.Text.Json;
 using Configurator.Artifacts.Profiles;
 
 [NotInParallel]
-public sealed class WindowsKeyringProviderTests
+internal sealed class WindowsKeyringProviderTests
 {
     [Test]
     public async Task MissingLookupDoesNotCreateAndIndependentKeysRoundTripByPurpose()
     {
         using var api = new CredentialApi();
         var provider = Provider(api);
-        using var missing = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var missing = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(missing.Status).IsEqualTo(OsKeyringStatus.Missing);
         await Assert.That(api.Entries.Count).IsEqualTo(0);
-        using var first = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient);
-        using var second = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var first = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var second = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(first.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(second.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(first.KeyId == second.KeyId).IsFalse();
         await Assert.That(api.Entries.Count).IsEqualTo(2);
-        using var read = await provider.LookupAsync(first.KeyId, first.Purpose);
+        using var read = await provider.LookupAsync(first.KeyId, first.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         byte[] expected = first.Lease!.CopyRecipientUtf8();
         byte[] actual = read.Lease!.CopyRecipientUtf8();
         try { await Assert.That(actual).IsEquivalentTo(expected); }
@@ -31,7 +31,7 @@ public sealed class WindowsKeyringProviderTests
             CryptographicOperations.ZeroMemory(expected);
             CryptographicOperations.ZeroMemory(actual);
         }
-        using var wrongPurpose = await provider.LookupAsync(first.KeyId, OsKeyringPurpose.ComparisonKey);
+        using var wrongPurpose = await provider.LookupAsync(first.KeyId, OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(wrongPurpose.Status).IsEqualTo(OsKeyringStatus.Missing);
         await Assert.That(api.Freed).IsEqualTo(1);
         await Assert.That(api.WireValid).IsTrue();
@@ -57,7 +57,7 @@ public sealed class WindowsKeyringProviderTests
     public async Task InvalidNativeBlobBoundsRejectBeforeDereferenceAndStillFree(int length, bool nullBlob)
     {
         using var api = new CredentialApi { BlobLength = unchecked((uint)length), NullBlob = nullBlob };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(api.Freed).IsEqualTo(1);
@@ -67,7 +67,7 @@ public sealed class WindowsKeyringProviderTests
     public async Task MalformedCanonicalBlobIsRejectedAfterNativeAllocationIsFreed()
     {
         using var api = new CredentialApi { BlobLength = 44 };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(api.Freed).IsEqualTo(1);
     }
@@ -76,7 +76,7 @@ public sealed class WindowsKeyringProviderTests
     public async Task SuccessfulReadWithNullAllocationRejectsWithoutFreeingNull()
     {
         using var api = new CredentialApi { NullAllocation = true };
-        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(api.Freed).IsEqualTo(0);
     }
@@ -94,8 +94,8 @@ public sealed class WindowsKeyringProviderTests
     {
         using var api = new CredentialApi { Error = error };
         var provider = Provider(api);
-        using var read = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
-        using var write = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var read = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var write = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(read.Status).IsEqualTo(expected);
         await Assert.That(write.Status).IsEqualTo(error == 1168 ? OsKeyringStatus.Unavailable : expected);
         await Assert.That(write.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
@@ -111,24 +111,24 @@ public sealed class WindowsKeyringProviderTests
         var provider = Provider(api);
         using var cancellation = new CancellationTokenSource();
         Task<OsKeyringResult> pending = provider.CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).AsTask();
-        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
+        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
-            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey);
+            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(competing.Status).IsEqualTo(OsKeyringStatus.Busy);
             await Assert.That(api.Entries.Count).IsEqualTo(1);
         }
-        finally { api.Release.TrySetResult(); }
-        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        finally { api.Release.Set(); }
+        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(throws ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Cancelled);
         await Assert.That(result.Creation).IsEqualTo(throws ? OsKeyringCreation.Uncertain : OsKeyringCreation.Created);
         await Assert.That(result.Lease is null).IsTrue();
-        using var recovered = await provider.LookupAsync(result.KeyId, result.Purpose);
+        using var recovered = await provider.LookupAsync(result.KeyId, result.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(recovered.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That((JsonSerializer.Serialize(result) + result).Contains("synthetic-private-diagnostic", StringComparison.Ordinal)).IsFalse();
-        using var subsequent = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var subsequent = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(subsequent.KeyId == result.KeyId).IsFalse();
         await Assert.That(api.Entries.Count).IsEqualTo(2);
     }
@@ -138,20 +138,20 @@ public sealed class WindowsKeyringProviderTests
     {
         using var api = new CredentialApi();
         var provider = Provider(api);
-        using var created = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var created = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         api.HoldFree = true;
         using var cancellation = new CancellationTokenSource();
         Task<OsKeyringResult> pending = provider.LookupAsync(created.KeyId, created.Purpose, cancellation.Token).AsTask();
-        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
+        await api.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
-            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey);
+            using var competing = await Provider(api).CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(competing.Status).IsEqualTo(OsKeyringStatus.Busy);
         }
-        finally { api.Release.TrySetResult(); }
-        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        finally { api.Release.Set(); }
+        using var result = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Cancelled);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(api.Freed).IsEqualTo(1);
@@ -162,8 +162,8 @@ public sealed class WindowsKeyringProviderTests
     {
         using var api = new CredentialApi();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Cancelled);
         await Assert.That(result.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
         await Assert.That(api.Entries.Count).IsEqualTo(0);
@@ -173,13 +173,13 @@ public sealed class WindowsKeyringProviderTests
     public async Task UnsupportedPlatformRefusesWithoutEnteringApi()
     {
         using var api = new CredentialApi { IsSupported = false };
-        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var result = await Provider(api).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.UnsupportedPlatform);
         await Assert.That(api.Entries.Count).IsEqualTo(0);
         if (!OperatingSystem.IsWindows())
         {
             using var actual = await new OsKeyringProvider(WindowsCredentialKeyringProvider.CreateNative())
-                .LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+                .LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(actual.Status).IsEqualTo(OsKeyringStatus.UnsupportedPlatform);
         }
     }
@@ -192,7 +192,7 @@ public sealed class WindowsKeyringProviderTests
     {
         internal Dictionary<string, byte[]> Entries { get; } = [];
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ManualResetEventSlim Release { get; } = new();
         internal uint? BlobLength { get; init; }
         internal bool NullBlob { get; init; }
         internal bool NullAllocation { get; init; }
@@ -216,7 +216,7 @@ public sealed class WindowsKeyringProviderTests
             if (BlobLength is null && !Entries.ContainsKey(target)) { error = 1168; return false; }
             credential = Marshal.AllocHGlobal(HeaderSize + 44);
             Marshal.Copy(new byte[HeaderSize + 44], 0, credential, HeaderSize + 44);
-            Marshal.WriteInt32(credential, 4, 1);
+            Marshal.WriteInt32(credential, ofs: 4, val: 1);
             Marshal.WriteInt32(credential, SizeOffset, unchecked((int)(BlobLength ?? 44)));
             // An invalid non-null address makes premature dereference fail, even for large sizes.
             nint blob = NullBlob ? 0 : BlobLength is null or 44 ? credential + HeaderSize : 1;
@@ -232,7 +232,7 @@ public sealed class WindowsKeyringProviderTests
             nint header = Marshal.AllocHGlobal(HeaderSize);
             try
             {
-                Marshal.StructureToPtr(credential, header, false);
+                Marshal.StructureToPtr(credential, header, fDeleteOld: false);
                 WireValid &= Marshal.SizeOf<WindowsCredentialKeyringProvider.Credential>() == HeaderSize &&
                     Marshal.ReadInt32(header, 0) == 0 && Marshal.ReadInt32(header, 4) == 1 &&
                     Marshal.ReadInt32(header, SizeOffset) == 44 &&
@@ -240,14 +240,14 @@ public sealed class WindowsKeyringProviderTests
                     Marshal.ReadInt32(header, BlobOffset + IntPtr.Size + 4) == 0;
                 string target = Marshal.PtrToStringUni(Marshal.ReadIntPtr(header, 8))!;
                 byte[] value = new byte[44];
-                Marshal.Copy(Marshal.ReadIntPtr(header, BlobOffset), value, 0, value.Length);
+                Marshal.Copy(Marshal.ReadIntPtr(header, BlobOffset), value, startIndex: 0, length: value.Length);
                 // CredWrite replaces: the test must catch any accidental shared target.
                 if (Entries.Remove(target, out byte[]? old)) CryptographicOperations.ZeroMemory(old);
                 Entries[target] = value;
                 if (HoldWrite && Entries.Count == 1)
                 {
                     Entered.TrySetResult();
-                    Release.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                    if (!Release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
                 }
                 if (ThrowAfterWrite && Entries.Count == 1) throw new IOException("synthetic-private-diagnostic");
                 return true;
@@ -260,7 +260,7 @@ public sealed class WindowsKeyringProviderTests
             if (HoldFree)
             {
                 Entered.TrySetResult();
-                Release.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                if (!Release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
             }
             // Poison before freeing: the returned lease must own a copy.
             Marshal.Copy(new byte[HeaderSize + 44], 0, credential, HeaderSize + 44);
@@ -270,8 +270,9 @@ public sealed class WindowsKeyringProviderTests
 
         public void Dispose()
         {
-            Release.TrySetResult();
+            Release.Set();
             foreach (byte[] value in Entries.Values) CryptographicOperations.ZeroMemory(value);
+            Release.Dispose();
         }
     }
 }

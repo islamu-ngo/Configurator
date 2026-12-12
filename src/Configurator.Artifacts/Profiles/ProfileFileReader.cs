@@ -3,7 +3,7 @@ namespace Configurator.Artifacts.Profiles;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Configurator.Artifacts.Composition;
+using Configurator.Core.Composition;
 using Configurator.Core.Profiles;
 using Microsoft.Win32.SafeHandles;
 using static Configurator.Artifacts.Composition.LinuxDirectoryInterop;
@@ -56,7 +56,7 @@ internal static partial class ProfileFileReader
                     continue;
                 NativeIdentity named = NativeIdentity.ReadRelative(directory, name);
                 ValidateFile(named, kind);
-                using SafeFileHandle file = NativeMethods.OpenRelative(directory, name, directory: false, nonBlocking: true);
+                using SafeFileHandle file = NativeMethods.OpenRelative(directory, name, RelativeOpenMode.NonBlockingFile);
                 NativeIdentity identity = NativeIdentity.ReadHandle(file);
                 ValidateFile(identity, kind);
                 if (!identity.StableEquals(named)) Changed();
@@ -72,7 +72,7 @@ internal static partial class ProfileFileReader
     }
 
     internal static async ValueTask<byte[]> ReadAsync(string root, ProfileRevisionDescriptor revision,
-        CancellationToken cancellationToken, Action? afterFileObservation = null)
+        Action? afterFileObservation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle directory = OpenRoot(root, create: false);
@@ -81,7 +81,7 @@ internal static partial class ProfileFileReader
         NativeIdentity named = NativeIdentity.ReadRelative(directory, revision.Name);
         ValidateFile(named, revision.Kind);
         if (!revision.File.StableEquals(named)) Changed();
-        using SafeFileHandle handle = NativeMethods.OpenRelative(directory, revision.Name, directory: false, nonBlocking: true);
+        using SafeFileHandle handle = NativeMethods.OpenRelative(directory, revision.Name, RelativeOpenMode.NonBlockingFile);
         NativeIdentity identity = NativeIdentity.ReadHandle(handle);
         ValidateFile(identity, revision.Kind);
         if (!revision.File.StableEquals(identity)) Changed();
@@ -118,13 +118,13 @@ internal static partial class ProfileFileReader
                 SafeFileHandle next;
                 try
                 {
-                    next = NativeMethods.OpenRelative(current, segments[index], directory: true, allowMountCrossing: true);
+                    next = NativeMethods.OpenRelative(current, segments[index], RelativeOpenMode.DirectoryAcrossMounts);
                 }
                 catch (CompositionException) when (create && Marshal.GetLastPInvokeError() == 2)
                 {
                     if (MakeDirectoryAt(current, segments[index], 0x1c0) != 0 && Marshal.GetLastPInvokeError() != 17)
                         throw new ProfileVaultStoreException(ProtectedArtifactStatus.UnsafeTarget);
-                    next = NativeMethods.OpenRelative(current, segments[index], directory: true, allowMountCrossing: true);
+                    next = NativeMethods.OpenRelative(current, segments[index], RelativeOpenMode.DirectoryAcrossMounts);
                 }
                 SafeFileHandle previous = current;
                 current = next;
@@ -144,10 +144,14 @@ internal static partial class ProfileFileReader
             throw new ProfileVaultStoreException(ProtectedArtifactStatus.UnsupportedPlatform);
         uint user = UnixProtectedArtifactWriter.CurrentEffectiveUserId;
         if (!identity.IsDirectory || identity.UserId != 0 && identity.UserId != user ||
-            (identity.Mode & 0x12) != 0 && (final || identity.UserId != 0 || (identity.Mode & 0x200) == 0) ||
+            IsUnsafelyWritable(identity, final) ||
             final && (identity.UserId != user || identity.Mode != (0x4000 | 0x1c0)))
             throw new ProfileVaultStoreException(ProtectedArtifactStatus.UnsafeTarget);
     }
+
+    // A group- or world-writable ancestor is allowed only for a sticky, root-owned directory.
+    private static bool IsUnsafelyWritable(NativeIdentity identity, bool final) =>
+        (identity.Mode & 0x12) != 0 && (final || identity.UserId != 0 || (identity.Mode & 0x200) == 0);
 
     private static void ValidateFile(NativeIdentity identity, ProfileFileKind kind)
     {

@@ -8,7 +8,7 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
 
-public sealed class RetainedProfileRetirementTests
+internal sealed class RetainedProfileRetirementTests
 {
     private const string First = "synthetic-first-retained";
     private const string Second = "synthetic-second-retained";
@@ -29,10 +29,10 @@ public sealed class RetainedProfileRetirementTests
         await Assert.That(() => ProfilePayloadCodec.InspectAnswers(original)).Throws<ObjectDisposedException>();
         await Assert.That(() => ProfileArtifactComposer.Compose(oldInput, definition.Preparation.Artifacts[0].Id))
             .Throws<ObjectDisposedException>();
-        await Assert.That(async () => await oldOutput!.WriteToNativeSaveAsync((_, _) => ValueTask.CompletedTask))
+        await Assert.That(async () => await oldOutput!.WriteToNativeSaveAsync((_, _) => ValueTask.CompletedTask).ConfigureAwait(continueOnCapturedContext: false))
             .Throws<ObjectDisposedException>();
         using var current = new ProfileCompositionInput(successor, definition, Answers("{}"));
-        await Assert.That(await Compose(current, definition)).IsEqualTo($$"""{"second":"{{Second}}"}""");
+        await Assert.That(await Compose(current, definition).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo($$"""{"second":"{{Second}}"}""");
     }
 
     [Test]
@@ -47,9 +47,9 @@ public sealed class RetainedProfileRetirementTests
         using ProfileArtifact? rejectedOutput = rejected.Artifact;
         await Assert.That(rejected.Succeeded).IsFalse();
         using var cleared = new ProfileCompositionInput(successor, definition, Answers("{}"));
-        await Assert.That(await Compose(cleared, definition)).IsEqualTo($$"""{"second":"{{Second}}"}""");
+        await Assert.That(await Compose(cleared, definition).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo($$"""{"second":"{{Second}}"}""");
         using var replacement = new ProfileCompositionInput(successor, definition, Answers("""{"first":"synthetic-new"}"""));
-        await Assert.That(await Compose(replacement, definition))
+        await Assert.That(await Compose(replacement, definition).ConfigureAwait(continueOnCapturedContext: false))
             .IsEqualTo($$"""{"first":"synthetic-new","second":"{{Second}}"}""");
     }
 
@@ -112,7 +112,7 @@ public sealed class RetainedProfileRetirementTests
         using var codec = new PayloadBoundary();
         Guid freshId = Guid.NewGuid();
         using ProfileSealedSnapshot sealedProfile = await ProfileRecipientLifecycle.ResealAsync(
-            successor, freshId, codec, [], successor.ProfileId);
+            successor, freshId, codec, [], successor.ProfileId).ConfigureAwait(continueOnCapturedContext: false);
         using JsonDocument payload = JsonDocument.Parse(codec.Payload);
         JsonElement root = payload.RootElement;
         await Assert.That(root.GetProperty("snapshotId").GetGuid()).IsEqualTo(freshId);
@@ -139,16 +139,16 @@ public sealed class RetainedProfileRetirementTests
             original, [DefinitionPath.Parse("/first")]);
         using var codec = new PayloadBoundary();
         await Assert.That(async () => await ProfileRecipientLifecycle.SealAsync(
-            successor, codec, [], successor.ProfileId)).Throws<ProfileRecoveryException>();
+            successor, codec, [], successor.ProfileId).ConfigureAwait(continueOnCapturedContext: false)).Throws<ProfileRecoveryException>();
         await Assert.That(codec.Payload.Length).IsEqualTo(0);
         await Assert.That(async () => await ProfileRecipientLifecycle.ResealAsync(
-            successor, successor.SnapshotId, codec, [], successor.ProfileId)).Throws<ProfileRecoveryException>();
+            successor, successor.SnapshotId, codec, [], successor.ProfileId).ConfigureAwait(continueOnCapturedContext: false)).Throws<ProfileRecoveryException>();
         using var input = new ProfileCompositionInput(successor, definition, Answers("""{"first":"synthetic-new"}"""));
         await Assert.That(async () => await ProfileArtifactComposer.SealAsync(
-            input, codec, successor.SnapshotId, [], successor.ProfileId)).Throws<ProfileRecoveryException>();
+            input, codec, successor.SnapshotId, [], successor.ProfileId).ConfigureAwait(continueOnCapturedContext: false)).Throws<ProfileRecoveryException>();
         Guid freshId = Guid.NewGuid();
         using ProfileSealedSnapshot result = await ProfileArtifactComposer.SealAsync(
-            input, codec, freshId, [], successor.ProfileId);
+            input, codec, freshId, [], successor.ProfileId).ConfigureAwait(continueOnCapturedContext: false);
         using JsonDocument payload = JsonDocument.Parse(codec.Payload);
         await Assert.That(result.Reference.SnapshotId).IsEqualTo(freshId);
         await Assert.That(payload.RootElement.GetProperty("answers").GetProperty("values").GetRawText())
@@ -162,7 +162,7 @@ public sealed class RetainedProfileRetirementTests
         using UnlockedProfile original = Profile(definition, omitted: []);
         using UnlockedProfile successor = ProfilePayloadCodec.RetireRetainedFields(original, [DefinitionPath.Parse("")]);
         using var input = new ProfileCompositionInput(successor, definition, Answers("{}"));
-        await Assert.That(await Compose(input, definition)).IsEqualTo("{}");
+        await Assert.That(await Compose(input, definition).ConfigureAwait(continueOnCapturedContext: false)).IsEqualTo("{}");
     }
 
     private static Definition Definition() => DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson("""
@@ -191,8 +191,8 @@ public sealed class RetainedProfileRetirementTests
         byte[] payload = ProfilePayloadCodec.Serialize(definition,
             Answers($$"""{"first":"{{First}}","second":"{{Second}}"}""",
                 omitted ?? [DefinitionPath.Parse("/defaulted")]), mode,
-            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), "synthetic-source", "synthetic-environment", key);
+            profileId: Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+            snapshotId: Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), definitionSource: "synthetic-source", environmentContext: "synthetic-environment", key);
         try { return ProfilePayloadCodec.Admit(payload); }
         finally { CryptographicOperations.ZeroMemory(payload); }
     }
@@ -207,7 +207,7 @@ public sealed class RetainedProfileRetirementTests
         {
             delivered = Encoding.UTF8.GetString(bytes.Span);
             return ValueTask.CompletedTask;
-        });
+        }).ConfigureAwait(continueOnCapturedContext: false);
         return delivered;
     }
 

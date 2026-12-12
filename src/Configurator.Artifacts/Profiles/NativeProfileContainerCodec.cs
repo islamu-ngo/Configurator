@@ -1,17 +1,12 @@
 namespace Configurator.Artifacts.Profiles;
 
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Configurator.Core.Profiles;
-using Jose;
 
 /// <summary>Native execution owner for the one reviewed JWE profile; no per-primitive cryptography lives here.</summary>
 public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDisposable
 {
     private static readonly SemaphoreSlim Work = new(initialCount: 1, maxCount: 1);
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-    private static readonly IJsonMapper Mapper = new StrictMapper();
     private readonly OsKeyringSecretLease? _deviceRecipient;
     private int _disposed;
 
@@ -46,52 +41,9 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         try
         {
             ownedPayload = payload.ToArray();
-            for (int index = 0; index < portableCount; index++)
-            {
-                ReadOnlyMemory<byte> supplied = recipientMaterials[index];
-                if (supplied.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
-                    throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
-                byte[] material = supplied.ToArray();
-                materials.Add(material);
-                ProfileContainerPolicy.ValidatePassphrase(material, creating: true);
-            }
-            string? deviceMaterial = null;
-            if (_deviceRecipient is not null)
-            {
-                byte[] encodedKey = _deviceRecipient.CopyRecipientUtf8();
-                try { deviceMaterial = StrictUtf8.GetString(encodedKey); }
-                finally { CryptographicOperations.ZeroMemory(encodedKey); }
-            }
-            result = await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ProfilePayloadCodec.Validate(ownedPayload);
-                var recipients = materials.Select(material => new JweRecipient(
-                    JweAlgorithm.PBES2_HS512_A256KW, StrictUtf8.GetString(material),
-                    new Dictionary<string, object> { ["p2c"] = ProfileContainerPolicy.Iterations })).ToList();
-                if (deviceMaterial is not null)
-                    recipients.Insert(0, new JweRecipient(JweAlgorithm.PBES2_HS512_A256KW, deviceMaterial,
-                        new Dictionary<string, object>
-                        {
-                            ["p2c"] = ProfileContainerPolicy.Iterations,
-                            ["kid"] = DeviceRecipientId!.Value.ToString("N")
-                        }));
-                string encoded = JWE.EncryptBytes(ownedPayload, recipients, JweEncryption.A256GCM,
-                    extraProtectedHeaders: new Dictionary<string, object> { ["typ"] = "cfgvault" },
-                    settings: Settings());
-                byte[] container = StrictUtf8.GetBytes(encoded);
-                try
-                {
-                    _ = ProfileContainerPolicy.Admit(container);
-                    return container;
-                }
-                catch
-                {
-                    // Containment reason: Wipe a newly encoded container if admission fails before ownership transfers to the caller.
-                    CryptographicOperations.ZeroMemory(container);
-                    throw;
-                }
-            }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            CopyMaterials(recipientMaterials, portableCount, materials);
+            result = await ProfileJwe.EncryptAsync(ownedPayload, materials, _deviceRecipient, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();
             if (_deviceRecipient is not null)
@@ -109,6 +61,20 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
             if (ownedPayload is not null) CryptographicOperations.ZeroMemory(ownedPayload);
             foreach (byte[] material in materials) CryptographicOperations.ZeroMemory(material);
             Work.Release();
+        }
+    }
+
+    private static void CopyMaterials(IReadOnlyList<ReadOnlyMemory<byte>> recipientMaterials,
+        int portableCount, List<byte[]> materials)
+    {
+        for (int index = 0; index < portableCount; index++)
+        {
+            ReadOnlyMemory<byte> supplied = recipientMaterials[index];
+            if (supplied.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
+                throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
+            byte[] material = supplied.ToArray();
+            materials.Add(material);
+            ProfileContainerPolicy.ValidatePassphrase(material, creating: true);
         }
     }
 
@@ -138,42 +104,8 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         {
             material = passphraseUtf8.ToArray();
             ProfileContainerPolicy.ValidatePassphrase(material, creating: false);
-            result = await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int count = ProfileContainerPolicy.Admit(ownedContainer);
-                if (recipientIndex < 0 || recipientIndex >= count)
-                    throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                string encoded = StrictUtf8.GetString(ownedContainer);
-                var token = JWE.Headers(encoded, Settings());
-                token.Recipients.RemoveRange(index: recipientIndex + 1, count: token.Recipients.Count - recipientIndex - 1);
-                token.Recipients.RemoveRange(index: 0, count: recipientIndex);
-                string selected = token.AsString(Mapper);
-                using (JsonDocument original = JsonDocument.Parse(ownedContainer))
-                using (JsonDocument filtered = JsonDocument.Parse(selected))
-                {
-                    if (original.RootElement.GetProperty("protected").GetString() !=
-                        filtered.RootElement.GetProperty("protected").GetString())
-                        throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                }
-                byte[] plaintext;
-                try
-                {
-                    plaintext = JWE.Decrypt(selected, StrictUtf8.GetString(material),
-                        JweAlgorithm.PBES2_HS512_A256KW, JweEncryption.A256GCM, Settings()).PlaintextBytes;
-                }
-                catch (Exception exception) when (exception is JoseException or CryptographicException)
-                {
-                    // Containment reason: Report decryption failure without forwarding JOSE or cryptographic exception details.
-                    throw new ProfileException(ProfileFailureCode.AuthenticationFailed);
-                }
-                try
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    return ProfilePayloadCodec.Admit(plaintext);
-                }
-                finally { CryptographicOperations.ZeroMemory(plaintext); }
-            }, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            result = await Task.Run(() => ProfileJwe.Decrypt(ownedContainer, recipientIndex, material, cancellationToken),
+                cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureAlive();
             UnlockedProfile transferred = result;
@@ -212,11 +144,7 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
                 if (keyring is null) throw new OsKeyringException(OsKeyringStatus.InvalidRequest);
                 using OsKeyringResult key = await keyring.LookupAsync(id, OsKeyringPurpose.NativeRecipient,
                     cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-                if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
-                if (key.KeyId != id || key.Purpose != OsKeyringPurpose.NativeRecipient ||
-                    key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != id)
-                    throw new OsKeyringException(OsKeyringStatus.InvalidValue);
-                byte[] deviceMaterial = lease.CopyRecipientUtf8();
+                byte[] deviceMaterial = CopyDeviceMaterial(key, id);
                 try { opened = await OpenOwnedAsync(container, choice.Slot, deviceMaterial, cancellationToken).ConfigureAwait(continueOnCapturedContext: false); }
                 finally { CryptographicOperations.ZeroMemory(deviceMaterial); }
             }
@@ -287,20 +215,10 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         UnlockedProfile? opened = null;
         try
         {
-            int count = ProfileContainerPolicy.Admit(container);
-            if (recipientIndex < 0 || recipientIndex >= count)
-                throw new ProfileException(ProfileFailureCode.InvalidContainer);
-            var token = JWE.Headers(StrictUtf8.GetString(container), Settings());
-            if (!token.Recipients[recipientIndex].Header.TryGetValue("kid", out object? label) ||
-                label is not string text || !Guid.TryParseExact(input: text, format: "N", out Guid keyId) || keyId == Guid.Empty)
-                throw new OsKeyringException(OsKeyringStatus.InvalidRequest);
+            Guid keyId = ProfileJwe.ReadDeviceRecipientId(container, recipientIndex);
             using OsKeyringResult key = await keyring.LookupAsync(keyId, OsKeyringPurpose.NativeRecipient,
                 cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
-            if (key.KeyId != keyId || key.Purpose != OsKeyringPurpose.NativeRecipient ||
-                key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != keyId)
-                throw new OsKeyringException(OsKeyringStatus.InvalidValue);
-            byte[] material = lease.CopyRecipientUtf8();
+            byte[] material = CopyDeviceMaterial(key, keyId);
             ValueTask<UnlockedProfile> opening;
             try { opening = OpenAsync(container, recipientIndex, material, cancellationToken); }
             finally { CryptographicOperations.ZeroMemory(material); }
@@ -319,6 +237,15 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
         }
     }
 
+    private static byte[] CopyDeviceMaterial(OsKeyringResult key, Guid keyId)
+    {
+        if (key.Status != OsKeyringStatus.Success) throw new OsKeyringException(key.Status);
+        if (key.KeyId != keyId || key.Purpose != OsKeyringPurpose.NativeRecipient ||
+            key.Lease is not { Purpose: OsKeyringPurpose.NativeRecipient } lease || lease.KeyId != keyId)
+            throw new OsKeyringException(OsKeyringStatus.InvalidValue);
+        return lease.CopyRecipientUtf8();
+    }
+
     private static void BindIdentity(UnlockedProfile profile, ProfileRevisionDescriptor revision)
     {
         if (profile.ProfileId != revision.ProfileId || profile.SnapshotId != revision.SnapshotId)
@@ -331,25 +258,5 @@ public sealed class NativeProfileContainerCodec : IProfileContainerCodec, IDispo
     {
         Interlocked.Exchange(ref _disposed, 1);
         _deviceRecipient?.Dispose();
-    }
-
-    private static JwtSettings Settings() => new JwtSettings().RegisterMapper(Mapper).RegisterJwa(
-        JweAlgorithm.PBES2_HS512_A256KW,
-        new Pbse2HmacShaKeyManagementWithAesKeyWrap(256, new AesKeyWrapManagement(256),
-            ProfileContainerPolicy.Iterations, ProfileContainerPolicy.Iterations));
-
-    private sealed class StrictMapper : IJsonMapper
-    {
-        private readonly JsonMapper _mapper = new();
-        public string Serialize(object value) => _mapper.Serialize(value);
-        public T Parse<T>(string json)
-        {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-            {
-                AllowDuplicateProperties = false,
-                MaxDepth = 8
-            });
-            return _mapper.Parse<T>(json);
-        }
     }
 }

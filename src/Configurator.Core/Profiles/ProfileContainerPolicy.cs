@@ -17,9 +17,16 @@ public enum ProfileFailureCode
 }
 
 /// <summary>Value-free failure at the profile boundary; original parser/crypto messages are not retained.</summary>
-public sealed class ProfileException(ProfileFailureCode code) : Exception(code.ToString())
+public sealed class ProfileException : Exception
 {
-    public ProfileFailureCode Code { get; } = code;
+    public ProfileException() : this(ProfileFailureCode.InvalidContainer) { }
+    private ProfileException(string message) : this(message, null) { }
+    private ProfileException(string message, Exception? innerException) : base(message, innerException) { }
+
+    public ProfileException(ProfileFailureCode code)
+        : this(Enum.GetName(code) ?? throw new ArgumentOutOfRangeException(nameof(code))) => Code = code;
+
+    public ProfileFailureCode Code { get; }
     public override string ToString() => $"{nameof(ProfileException)}:{Code}";
 }
 
@@ -75,44 +82,11 @@ public static class ProfileContainerPolicy
                 MaxDepth = 8
             });
             JsonElement header = headerDocument.RootElement;
-            CheckBudget(header);
-            if (header.ValueKind != JsonValueKind.Object ||
-                header.EnumerateObject().Any(property => property.Name is not ("enc" or "typ" or "alg" or "p2c" or "p2s")) ||
-                header.GetProperty("enc").GetString() != ContentAlgorithm ||
-                header.GetProperty("typ").GetString() != "cfgvault")
-                throw new ProfileException(ProfileFailureCode.InvalidContainer);
+            ValidateProtectedHeader(header);
             _ = Decode(root.GetProperty("iv"), minimum: 12, maximum: 12);
             _ = Decode(root.GetProperty("tag"), minimum: 16, maximum: 16);
             _ = Decode(root.GetProperty("ciphertext"), minimum: 1, maximum: MaximumPayloadBytes);
-            JsonElement recipients = general ? root.GetProperty("recipients") : default;
-            if (general && (recipients.ValueKind != JsonValueKind.Array ||
-                recipients.GetArrayLength() is < 1 or > MaximumRecipients))
-                throw new ProfileException(ProfileFailureCode.InvalidContainer);
-            int count = general ? recipients.GetArrayLength() : 1;
-            for (int index = 0; index < count; index++)
-            {
-                JsonElement recipient = general ? recipients[index] : root;
-                if (general) Exact(recipient, ["header", "encrypted_key"]);
-                _ = Decode(recipient.GetProperty("encrypted_key"), minimum: 40, maximum: 40);
-                JsonElement local = recipient.GetProperty("header");
-                if (local.ValueKind != JsonValueKind.Object)
-                    throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                var merged = header.EnumerateObject().ToDictionary(property => property.Name,
-                    property => property.Value, StringComparer.Ordinal);
-                foreach (JsonProperty property in local.EnumerateObject())
-                    if (!merged.TryAdd(property.Name, property.Value))
-                        throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                if (merged.Count is < 5 or > 6 ||
-                    merged.Keys.Any(key => key is not ("enc" or "typ" or "alg" or "p2c" or "p2s" or "kid")) ||
-                    merged["alg"].GetString() != KeyAlgorithm ||
-                    merged["p2c"].ValueKind != JsonValueKind.Number ||
-                    merged["p2c"].GetRawText() != "600000" ||
-                    (merged.TryGetValue("kid", out JsonElement kid) &&
-                        (kid.ValueKind != JsonValueKind.String || kid.GetString()!.Length > 64)))
-                    throw new ProfileException(ProfileFailureCode.InvalidContainer);
-                _ = Decode(merged["p2s"], minimum: 12, maximum: 64);
-            }
-            return count;
+            return ValidateRecipients(root: root, header: header, general);
         }
         catch (ProfileException) { throw; }
         catch (Exception exception) when (exception is JsonException or FormatException or InvalidOperationException
@@ -121,6 +95,59 @@ public static class ProfileContainerPolicy
             // Containment reason: Treat malformed container headers as InvalidContainer without exposing parser details.
             throw new ProfileException(ProfileFailureCode.InvalidContainer);
         }
+    }
+
+    private static void ValidateProtectedHeader(JsonElement header)
+    {
+        CheckBudget(header);
+        if (header.ValueKind != JsonValueKind.Object ||
+            header.EnumerateObject().Any(property => property.Name is not ("enc" or "typ" or "alg" or "p2c" or "p2s")) ||
+            header.GetProperty("enc").GetString() != ContentAlgorithm ||
+            header.GetProperty("typ").GetString() != "cfgvault")
+            throw new ProfileException(ProfileFailureCode.InvalidContainer);
+    }
+
+    private static int ValidateRecipients(JsonElement root, JsonElement header, bool general)
+    {
+        JsonElement recipients = general ? root.GetProperty("recipients") : default;
+        if (general && (recipients.ValueKind != JsonValueKind.Array ||
+            recipients.GetArrayLength() is < 1 or > MaximumRecipients))
+            throw new ProfileException(ProfileFailureCode.InvalidContainer);
+        int count = general ? recipients.GetArrayLength() : 1;
+        for (int index = 0; index < count; index++)
+        {
+            JsonElement recipient = general ? recipients[index] : root;
+            if (general) Exact(recipient, ["header", "encrypted_key"]);
+            ValidateRecipient(recipient: recipient, header: header);
+        }
+        return count;
+    }
+
+    private static void ValidateRecipient(JsonElement recipient, JsonElement header)
+    {
+        _ = Decode(recipient.GetProperty("encrypted_key"), minimum: 40, maximum: 40);
+        JsonElement local = recipient.GetProperty("header");
+        if (local.ValueKind != JsonValueKind.Object)
+            throw new ProfileException(ProfileFailureCode.InvalidContainer);
+        var merged = header.EnumerateObject().ToDictionary(property => property.Name,
+            property => property.Value, StringComparer.Ordinal);
+        foreach (JsonProperty property in local.EnumerateObject())
+            if (!merged.TryAdd(property.Name, property.Value))
+                throw new ProfileException(ProfileFailureCode.InvalidContainer);
+        ValidateKeyParameters(merged);
+    }
+
+    private static void ValidateKeyParameters(Dictionary<string, JsonElement> merged)
+    {
+        if (merged.Count is < 5 or > 6 ||
+            merged.Keys.Any(key => key is not ("enc" or "typ" or "alg" or "p2c" or "p2s" or "kid")) ||
+            merged["alg"].GetString() != KeyAlgorithm ||
+            merged["p2c"].ValueKind != JsonValueKind.Number ||
+            merged["p2c"].GetRawText() != "600000" ||
+            (merged.TryGetValue("kid", out JsonElement kid) &&
+                (kid.ValueKind != JsonValueKind.String || kid.GetString()!.Length > 64)))
+            throw new ProfileException(ProfileFailureCode.InvalidContainer);
+        _ = Decode(merged["p2s"], minimum: 12, maximum: 64);
     }
 
     private static byte[] Decode(JsonElement element, int minimum, int maximum)

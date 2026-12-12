@@ -19,9 +19,20 @@ public enum OsKeyringStatus
 public enum OsKeyringCreation { NotAttempted, Created, Uncertain }
 
 /// <summary>Value-free native recipient refusal; native messages and paths are never retained.</summary>
-public sealed class OsKeyringException(OsKeyringStatus status) : Exception(status.ToString())
+public sealed class OsKeyringException : Exception
 {
-    public OsKeyringStatus Status { get; } = status;
+    public OsKeyringException() : this(OsKeyringStatus.InvalidRequest) { }
+    private OsKeyringException(string message) : this(message, null) { }
+    private OsKeyringException(string message, Exception? innerException) : base(message, innerException) { }
+
+    public OsKeyringException(OsKeyringStatus status) : this(status.ToString())
+    {
+        if (!Enum.IsDefined(status) || status == OsKeyringStatus.Success)
+            throw new ArgumentOutOfRangeException(nameof(status));
+        Status = status;
+    }
+
+    public OsKeyringStatus Status { get; }
     public override string ToString() => $"{nameof(OsKeyringException)}:{Status}";
 }
 

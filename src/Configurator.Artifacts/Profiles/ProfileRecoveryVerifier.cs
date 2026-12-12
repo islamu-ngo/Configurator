@@ -36,15 +36,7 @@ public static class ProfileRecoveryVerifier
         catch (ProfileVaultStoreException) { return Result(ProfileRecoveryFailure.StorageUnavailable); }
         catch (ProfileException exception)
         {
-            return Result(exception.Code switch
-            {
-                ProfileFailureCode.AuthenticationFailed => ProfileRecoveryFailure.AuthenticationFailed,
-                ProfileFailureCode.InvalidPassphrase => ProfileRecoveryFailure.InvalidPassphrase,
-                ProfileFailureCode.InvalidPayload => ProfileRecoveryFailure.InvalidPayload,
-                ProfileFailureCode.LimitExceeded => ProfileRecoveryFailure.LimitExceeded,
-                ProfileFailureCode.Busy => ProfileRecoveryFailure.Busy,
-                _ => ProfileRecoveryFailure.InvalidContainer
-            });
+            return Result(MapFailure(exception.Code));
         }
     }
 
@@ -58,15 +50,9 @@ public static class ProfileRecoveryVerifier
         ProfileRecoveryResult Refuse(ProfileRecoveryFailure failure) =>
             new(trustedReference.State, failure, trustedReference, recipientIndex);
         cancellationToken.ThrowIfCancellationRequested();
-        if (revision.Kind != ProfileFileKind.Encrypted || revision.ProfileId != trustedReference.ProfileId ||
-            revision.SnapshotId != trustedReference.SnapshotId)
-            return Refuse(ProfileRecoveryFailure.IdentityMismatch);
-        if (!trustedReference.PortableRecoveryConfigured ||
-            recipientIndex < (trustedReference.DeviceRecipientId is null ? 0 : 1))
-            return Refuse(ProfileRecoveryFailure.NotPortableRecipient);
-        if (passphraseUtf8.IsEmpty) return Refuse(ProfileRecoveryFailure.MissingPassphrase);
-        if (passphraseUtf8.Length > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
-            return Refuse(ProfileRecoveryFailure.InvalidPassphrase);
+        ProfileRecoveryFailure failure = ValidateRequest(revision, trustedReference, recipientIndex, passphraseUtf8);
+        if (failure != ProfileRecoveryFailure.None) return Refuse(failure);
+
         byte[] material = passphraseUtf8.ToArray();
         byte[]? container = null;
         try
@@ -90,15 +76,7 @@ public static class ProfileRecoveryVerifier
         }
         catch (ProfileException exception)
         {
-            return Refuse(exception.Code switch
-            {
-                ProfileFailureCode.AuthenticationFailed => ProfileRecoveryFailure.AuthenticationFailed,
-                ProfileFailureCode.InvalidPassphrase => ProfileRecoveryFailure.InvalidPassphrase,
-                ProfileFailureCode.InvalidPayload => ProfileRecoveryFailure.InvalidPayload,
-                ProfileFailureCode.LimitExceeded => ProfileRecoveryFailure.LimitExceeded,
-                ProfileFailureCode.Busy => ProfileRecoveryFailure.Busy,
-                _ => ProfileRecoveryFailure.InvalidContainer
-            });
+            return Refuse(MapFailure(exception.Code));
         }
         finally
         {
@@ -106,4 +84,29 @@ public static class ProfileRecoveryVerifier
             if (container is not null) CryptographicOperations.ZeroMemory(container);
         }
     }
+
+    private static ProfileRecoveryFailure ValidateRequest(ProfileRevisionDescriptor revision,
+        ProfileRecoveryReference trustedReference, int recipientIndex, ReadOnlyMemory<byte> passphraseUtf8)
+    {
+        if (revision.Kind != ProfileFileKind.Encrypted || revision.ProfileId != trustedReference.ProfileId ||
+            revision.SnapshotId != trustedReference.SnapshotId)
+            return ProfileRecoveryFailure.IdentityMismatch;
+        if (!trustedReference.PortableRecoveryConfigured ||
+            recipientIndex < (trustedReference.DeviceRecipientId is null ? 0 : 1))
+            return ProfileRecoveryFailure.NotPortableRecipient;
+        if (passphraseUtf8.IsEmpty) return ProfileRecoveryFailure.MissingPassphrase;
+        if (passphraseUtf8.Length > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
+            return ProfileRecoveryFailure.InvalidPassphrase;
+        return ProfileRecoveryFailure.None;
+    }
+
+    private static ProfileRecoveryFailure MapFailure(ProfileFailureCode code) => code switch
+    {
+        ProfileFailureCode.AuthenticationFailed => ProfileRecoveryFailure.AuthenticationFailed,
+        ProfileFailureCode.InvalidPassphrase => ProfileRecoveryFailure.InvalidPassphrase,
+        ProfileFailureCode.InvalidPayload => ProfileRecoveryFailure.InvalidPayload,
+        ProfileFailureCode.LimitExceeded => ProfileRecoveryFailure.LimitExceeded,
+        ProfileFailureCode.Busy => ProfileRecoveryFailure.Busy,
+        _ => ProfileRecoveryFailure.InvalidContainer
+    };
 }

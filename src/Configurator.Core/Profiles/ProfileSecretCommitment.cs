@@ -83,22 +83,27 @@ public sealed class ProfileSecretCommitment : IDisposable
                 }
                 writer.WriteEndArray();
             }
-            lock (_access)
-            {
-                byte[] key = _key ?? throw new ObjectDisposedException(nameof(ProfileSecretCommitment));
-                var mac = new HMac(new Sha256Digest());
-                mac.Init(new KeyParameter(key));
-                mac.BlockUpdate(framed.WrittenSpan);
-                byte[] output = new byte[32];
-                mac.DoFinal(output);
-                try { return Convert.ToHexStringLower(output); }
-                finally { CryptographicOperations.ZeroMemory(output); }
-            }
+            return Authenticate(framed.WrittenSpan);
         }
         finally
         {
             if (canonical is not null) CryptographicOperations.ZeroMemory(canonical);
             framed.Clear();
+        }
+    }
+
+    private string Authenticate(ReadOnlySpan<byte> framed)
+    {
+        lock (_access)
+        {
+            byte[] key = _key ?? throw new ObjectDisposedException(nameof(ProfileSecretCommitment));
+            var mac = new HMac(new Sha256Digest());
+            mac.Init(new KeyParameter(key));
+            mac.BlockUpdate(framed);
+            byte[] output = new byte[32];
+            mac.DoFinal(output);
+            try { return Convert.ToHexStringLower(output); }
+            finally { CryptographicOperations.ZeroMemory(output); }
         }
     }
 

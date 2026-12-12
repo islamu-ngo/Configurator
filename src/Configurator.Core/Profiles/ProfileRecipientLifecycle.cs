@@ -44,40 +44,17 @@ public static class ProfileRecipientLifecycle
         profile.EnsureAlive();
         Guid? deviceId = codec.DeviceRecipientId;
         int portableCount = portableRecipientMaterials.Count;
-        int maximumPortable = ProfileContainerPolicy.MaximumRecipients - (deviceId is null ? 0 : 1);
-        if (deviceId == Guid.Empty || portableCount < 0 || portableCount > maximumPortable ||
-            (portableCount == 0 && deviceId is null))
-            throw new ProfileException(ProfileFailureCode.LimitExceeded);
-        if (portableCount == 0 && deviceBoundAcknowledgement != profile.ProfileId)
-            throw new ProfileRecoveryException(ProfileRecoveryFailure.DeviceBoundAcknowledgementRequired);
+        ProfileRecipientMaterials.Validate(profile.ProfileId, deviceId, portableCount, deviceBoundAcknowledgement);
 
         byte[] payload = profile.CopyPayload();
         var buffer = new ArrayBufferWriter<byte>(payload.Length);
         byte[]? rewritten = null;
         byte[]? encrypted = null;
         var ownedMaterials = new byte[portableCount][];
-        var materials = new ReadOnlyMemory<byte>[portableCount];
         try
         {
-            for (int index = 0; index < portableCount; index++)
-            {
-                ReadOnlyMemory<byte> supplied = portableRecipientMaterials[index];
-                if (supplied.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
-                    throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
-                ownedMaterials[index] = supplied.ToArray();
-                materials[index] = ownedMaterials[index];
-            }
-            using (JsonDocument document = JsonDocument.Parse(payload, ProfilePayloadCodec.DocumentOptions))
-            using (var writer = new Utf8JsonWriter(buffer))
-            {
-                writer.WriteStartObject();
-                foreach (JsonProperty property in document.RootElement.EnumerateObject())
-                {
-                    if (property.NameEquals("snapshotId")) writer.WriteString("snapshotId", snapshotId);
-                    else property.WriteTo(writer);
-                }
-                writer.WriteEndObject();
-            }
+            ReadOnlyMemory<byte>[] materials = ProfileRecipientMaterials.Copy(portableRecipientMaterials, ownedMaterials);
+            RewriteSnapshotId(payload, snapshotId, buffer);
             rewritten = buffer.WrittenSpan.ToArray();
             encrypted = await codec.SealAsync(rewritten, materials, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             var reference = new ProfileRecoveryReference(profileId: profile.ProfileId, snapshotId: snapshotId,
@@ -94,8 +71,22 @@ public static class ProfileRecipientLifecycle
             if (rewritten is not null) CryptographicOperations.ZeroMemory(rewritten);
             buffer.Clear();
             CryptographicOperations.ZeroMemory(payload);
-            foreach (byte[]? material in ownedMaterials)
-                if (material is not null) CryptographicOperations.ZeroMemory(material);
+            ProfileRecipientMaterials.Clear(ownedMaterials);
+        }
+    }
+
+    private static void RewriteSnapshotId(byte[] payload, Guid snapshotId, ArrayBufferWriter<byte> buffer)
+    {
+        using (JsonDocument document = JsonDocument.Parse(payload, ProfilePayloadCodec.DocumentOptions))
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (JsonProperty property in document.RootElement.EnumerateObject())
+            {
+                if (property.NameEquals("snapshotId")) writer.WriteString("snapshotId", snapshotId);
+                else property.WriteTo(writer);
+            }
+            writer.WriteEndObject();
         }
     }
 }

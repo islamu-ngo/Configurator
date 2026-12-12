@@ -23,19 +23,7 @@ public static class ProfilePayloadCodec
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(answers);
         CheckMode(mode);
-        if (profileId == Guid.Empty || snapshotId == Guid.Empty ||
-            string.IsNullOrEmpty(definitionSource) || definitionSource.Length > 2048 ||
-            string.IsNullOrEmpty(environmentContext) || environmentContext.Length > 256)
-            throw new ProfileException(ProfileFailureCode.InvalidPayload);
-        try
-        {
-            DefinitionProfile.ValidateScalar(definitionSource);
-            DefinitionProfile.ValidateScalar(environmentContext);
-        }
-        catch (DefinitionException)
-        {
-            throw new ProfileException(ProfileFailureCode.InvalidPayload);
-        }
+        ValidateMetadata(profileId: profileId, snapshotId: snapshotId, definitionSource: definitionSource, environmentContext: environmentContext);
         byte[] definitionBytes = definition.CanonicalBytes.ToArray();
         byte[] answerBytes = AnswerSnapshotCodec.Serialize(answers);
         var buffer = new ArrayBufferWriter<byte>(ProfileContainerPolicy.MaximumPayloadBytes);
@@ -74,6 +62,23 @@ public static class ProfilePayloadCodec
         }
     }
 
+    private static void ValidateMetadata(Guid profileId, Guid snapshotId, string definitionSource, string environmentContext)
+    {
+        if (profileId == Guid.Empty || snapshotId == Guid.Empty ||
+            string.IsNullOrEmpty(definitionSource) || definitionSource.Length > 2048 ||
+            string.IsNullOrEmpty(environmentContext) || environmentContext.Length > 256)
+            throw new ProfileException(ProfileFailureCode.InvalidPayload);
+        try
+        {
+            DefinitionProfile.ValidateScalar(definitionSource);
+            DefinitionProfile.ValidateScalar(environmentContext);
+        }
+        catch (DefinitionException)
+        {
+            throw new ProfileException(ProfileFailureCode.InvalidPayload);
+        }
+    }
+
     public static void Validate(ReadOnlyMemory<byte> payload) => _ = Read(payload);
 
     /// <summary>
@@ -89,83 +94,12 @@ public static class ProfilePayloadCodec
     {
         ArgumentNullException.ThrowIfNull(profile);
         byte[] payload = profile.TakePayload();
-        ArrayBufferWriter<byte>? buffer = null;
         byte[]? successorPayload = null;
         try
         {
-            ArgumentNullException.ThrowIfNull(paths);
-            if (paths.Count == 0) throw new ProfileException(ProfileFailureCode.InvalidPayload);
-            if (paths.Count > CompositionLimits.DefaultSequenceEntries)
-                throw new ProfileException(ProfileFailureCode.LimitExceeded);
-            var roots = new HashSet<string>(StringComparer.Ordinal);
-            bool retireAll = false;
-            int count = 0;
-            foreach (DefinitionPath path in paths)
-            {
-                if (++count > CompositionLimits.DefaultSequenceEntries)
-                    throw new ProfileException(ProfileFailureCode.LimitExceeded);
-                if (path is null) throw new ProfileException(ProfileFailureCode.InvalidPayload);
-                if (path.Segments.Count == 0) retireAll = true;
-                else roots.Add(path.Segments[0]);
-            }
-            if (count == 0) throw new ProfileException(ProfileFailureCode.InvalidPayload);
+            var retirement = new ProfileRetirement(paths);
             using JsonDocument document = JsonDocument.Parse(payload, DocumentOptions);
-            JsonElement answers = document.RootElement.GetProperty("answers");
-            JsonElement values = answers.GetProperty("values");
-            if (roots.Any(root => !profile.Definition.Preparation.Configuration.Properties.ContainsKey(root) &&
-                !values.TryGetProperty(root, out _)))
-                throw new ProfileException(ProfileFailureCode.InvalidPayload);
-            var omissions = new HashSet<DefinitionPath>();
-            if (answers.TryGetProperty("omitted", out JsonElement omitted))
-                foreach (JsonElement item in omitted.EnumerateArray())
-                    omissions.Add(DefinitionPath.Parse(item.GetString()!));
-            if (retireAll)
-            {
-                roots.UnionWith(profile.Definition.Preparation.Configuration.Properties.Keys);
-                roots.UnionWith(values.EnumerateObject().Select(property => property.Name));
-                roots.UnionWith(omissions.Where(path => path.Segments.Count != 0).Select(path => path.Segments[0]));
-            }
-            omissions.RemoveWhere(path => path.Segments.Count != 0 && roots.Contains(path.Segments[0]));
-            foreach (string root in roots)
-                omissions.Add(DefinitionPath.FromSegments([root]));
-            if (omissions.Count > CompositionLimits.DefaultSequenceEntries)
-                throw new ProfileException(ProfileFailureCode.LimitExceeded);
-
-            buffer = new ArrayBufferWriter<byte>(ProfileContainerPolicy.MaximumPayloadBytes);
-            using (var writer = new Utf8JsonWriter(buffer))
-            {
-                writer.WriteStartObject();
-                foreach (JsonProperty property in document.RootElement.EnumerateObject())
-                {
-                    if (!property.NameEquals("answers"))
-                    {
-                        property.WriteTo(writer);
-                        continue;
-                    }
-                    writer.WritePropertyName("answers");
-                    writer.Flush();
-                    int answerStart = buffer.WrittenCount;
-                    writer.WriteStartObject();
-                    writer.WriteString(propertyName: "answerContractVersion", value: AnswerSnapshotCodec.ContractVersion);
-                    writer.WriteStartObject("values");
-                    foreach (JsonProperty value in values.EnumerateObject())
-                        if (!roots.Contains(value.Name)) value.WriteTo(writer);
-                    writer.WriteEndObject();
-                    writer.WriteStartArray("omitted");
-                    foreach (DefinitionPath path in omissions.OrderBy(path => path.ToPointer(), StringComparer.Ordinal))
-                        writer.WriteStringValue(path.ToPointer());
-                    writer.WriteEndArray();
-                    writer.WriteEndObject();
-                    writer.Flush();
-                    // Enforce the answer budget without publishing an ordinary retained-value AnswerSnapshot.
-                    byte[] canonicalAnswers = DefinitionProfile.CanonicalizeJson(buffer.WrittenMemory[answerStart..]);
-                    CryptographicOperations.ZeroMemory(canonicalAnswers);
-                }
-                writer.WriteEndObject();
-            }
-            if (buffer.WrittenCount > ProfileContainerPolicy.MaximumPayloadBytes)
-                throw new ProfileException(ProfileFailureCode.LimitExceeded);
-            successorPayload = buffer.WrittenSpan.ToArray();
+            successorPayload = retirement.Serialize(document.RootElement, profile.Definition.Preparation.Configuration);
             var successor = new UnlockedProfile(successorPayload, profile.Definition, profileId: profile.ProfileId,
                 snapshotId: profile.SnapshotId, profile.Mode, isSourceSubset: true);
             successorPayload = null;
@@ -175,7 +109,6 @@ public static class ProfilePayloadCodec
         finally
         {
             if (successorPayload is not null) CryptographicOperations.ZeroMemory(successorPayload);
-            buffer?.Clear();
             CryptographicOperations.ZeroMemory(payload);
         }
     }
@@ -231,14 +164,7 @@ public static class ProfilePayloadCodec
         {
             using JsonDocument document = JsonDocument.Parse(payload, DocumentOptions);
             JsonElement root = document.RootElement;
-            string[] fields = ["profileContractVersion", "purpose", "mode", "profileId", "snapshotId",
-                "definition", "definitionSource", "environmentContext", "comparisonKey", "answers"];
-            if (root.ValueKind != JsonValueKind.Object ||
-                root.EnumerateObject().Count() != fields.Length ||
-                root.EnumerateObject().Any(property => !fields.Contains(property.Name, StringComparer.Ordinal)) ||
-                root.GetProperty("profileContractVersion").GetString() != ConfiguratorVersion.Current ||
-                root.GetProperty("purpose").GetString() != "configuration-profile")
-                throw new ProfileException(ProfileFailureCode.InvalidPayload);
+            CheckEnvelope(root);
             ProfileProtectionMode mode = root.GetProperty("mode").GetString() switch
             {
                 nameof(ProfileProtectionMode.ImportUpgradeOnly) => ProfileProtectionMode.ImportUpgradeOnly,
@@ -274,6 +200,18 @@ public static class ProfilePayloadCodec
             // Containment reason: Report malformed authenticated payloads without exposing decoded definition or answer details.
             throw new ProfileException(ProfileFailureCode.InvalidPayload);
         }
+    }
+
+    private static void CheckEnvelope(JsonElement root)
+    {
+        string[] fields = ["profileContractVersion", "purpose", "mode", "profileId", "snapshotId",
+            "definition", "definitionSource", "environmentContext", "comparisonKey", "answers"];
+        if (root.ValueKind != JsonValueKind.Object ||
+            root.EnumerateObject().Count() != fields.Length ||
+            root.EnumerateObject().Any(property => !fields.Contains(property.Name, StringComparer.Ordinal)) ||
+            root.GetProperty("profileContractVersion").GetString() != ConfiguratorVersion.Current ||
+            root.GetProperty("purpose").GetString() != "configuration-profile")
+            throw new ProfileException(ProfileFailureCode.InvalidPayload);
     }
 
     private static void CheckMode(ProfileProtectionMode mode)

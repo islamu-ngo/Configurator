@@ -98,16 +98,7 @@ public sealed class ProfileCompositionInput : IDisposable
             document = JsonDocument.Parse(payload, ProfilePayloadCodec.DocumentOptions);
             JsonElement storedAnswers = document.RootElement.GetProperty("answers");
             JsonElement retained = storedAnswers.GetProperty("values");
-            var omitted = _answers.Omitted.ToHashSet();
-            if (storedAnswers.TryGetProperty("omitted", out JsonElement storedOmissions))
-                foreach (JsonElement item in storedOmissions.EnumerateArray())
-                {
-                    DefinitionPath path = DefinitionPath.Parse(item.GetString()!);
-                    if (IsFixedTargetPath(path) && !Replaced(path) &&
-                        !omitted.Any(current => DefinitionImportProjection.IsPrefix(prefix: current, path: path) ||
-                            DefinitionImportProjection.IsPrefix(prefix: path, path: current)))
-                        omitted.Add(path);
-                }
+            HashSet<DefinitionPath> omitted = CollectOmissions(storedAnswers);
 
             byte[] candidate = Combine(retained, null, omitted, cancellationToken);
             ProfileUpgradePlan plan;
@@ -136,6 +127,20 @@ public sealed class ProfileCompositionInput : IDisposable
             CryptographicOperations.ZeroMemory(payload);
             throw;
         }
+    }
+
+    private HashSet<DefinitionPath> CollectOmissions(JsonElement storedAnswers)
+    {
+        var omitted = _answers.Omitted.ToHashSet();
+        if (storedAnswers.TryGetProperty("omitted", out JsonElement storedOmissions))
+            foreach (JsonElement item in storedOmissions.EnumerateArray())
+            {
+                DefinitionPath path = DefinitionPath.Parse(item.GetString()!);
+                if (IsFixedTargetPath(path) && !Replaced(path) &&
+                    !omitted.Any(path.Overlaps))
+                    omitted.Add(path);
+            }
+        return omitted;
     }
 
     private DefinitionEvaluationInput Borrow(JsonDocument values, IReadOnlySet<DefinitionPath> omitted) =>
@@ -193,35 +198,6 @@ public sealed class ProfileCompositionInput : IDisposable
         finally { buffer.Clear(); }
     }
 
-    private sealed class CombinedWriter(Utf8JsonWriter writer, IReadOnlySet<DefinitionPath> excluded,
-        IReadOnlySet<DefinitionPath> omitted, CancellationToken cancellationToken)
-    {
-        internal void Write(string name, JsonElement? old, JsonElement? supplied, DefinitionPath path)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (excluded.Any(retired => DefinitionImportProjection.IsPrefix(prefix: retired, path: path)) ||
-                omitted.Any(omission => DefinitionImportProjection.IsPrefix(prefix: omission, path: path)))
-                old = null;
-            if (old is null && supplied is null) return;
-            writer.WritePropertyName(name);
-            if (old is { ValueKind: JsonValueKind.Object } previous &&
-                (supplied is null || supplied.Value.ValueKind == JsonValueKind.Object))
-            {
-                writer.WriteStartObject();
-                foreach (string child in previous.EnumerateObject().Select(property => property.Name).Union(
-                    supplied?.EnumerateObject().Select(property => property.Name) ?? [], StringComparer.Ordinal))
-                {
-                    JsonElement? oldChild = previous.TryGetProperty(child, out JsonElement oldValue) ? oldValue : null;
-                    JsonElement? newChild = supplied is { } next && next.TryGetProperty(child, out JsonElement newValue)
-                        ? newValue : null;
-                    Write(child, old: oldChild, supplied: newChild, DefinitionPath.FromSegments(path.Segments.Append(child)));
-                }
-                writer.WriteEndObject();
-            }
-            else (supplied ?? old)!.Value.WriteTo(writer);
-        }
-    }
-
     private byte[] Combine(JsonElement retained, HashSet<string>? eligible,
         HashSet<DefinitionPath> omitted, CancellationToken cancellationToken)
     {
@@ -230,55 +206,29 @@ public sealed class ProfileCompositionInput : IDisposable
         {
             using (var writer = new Utf8JsonWriter(buffer))
             {
-                var combinedWriter = new CombinedWriter(writer, excluded: _excluded, omitted: omitted, cancellationToken);
+                var combinedWriter = new ProfileAnswerWriter(writer, excluded: _excluded, omitted: omitted, cancellationToken);
                 writer.WriteStartObject();
                 foreach (string name in _answers.Values.Keys.Union(retained.EnumerateObject().Select(property => property.Name),
                     StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     JsonElement? supplied = _answers.Values.TryGetValue(name, out JsonElement current) ? current : null;
-                    JsonElement? old = (eligible is null || eligible.Contains(name)) &&
-                        _profile.Definition.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? source) &&
-                        Target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? target) &&
-                        Fixed(source) && Fixed(target) && retained.TryGetProperty(name, out JsonElement value) ? value : null;
+                    JsonElement? old = RetainedValue(retained, eligible, name);
                     combinedWriter.Write(name, old: old, supplied: supplied, DefinitionPath.FromSegments([name]));
                 }
                 writer.WriteEndObject();
-
             }
-            if (buffer.WrittenCount > CompositionLimits.DefaultAggregateSourceBytes)
-                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
-            if (omitted.Count > CompositionLimits.DefaultSequenceEntries)
-                throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
-            using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory, ProfilePayloadCodec.DocumentOptions);
-            var budget = new CompositionBudget(CompositionLimits.Default);
-            byte[] canonical = DefinitionJson.Canonicalize(document.RootElement, budget, CompositionKeyPolicy.Exact);
-            try
-            {
-                int bytes = canonical.Length;
-                foreach (DefinitionPath path in omitted)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string pointer = path.ToPointer();
-                    budget.Scalar(pointer);
-                    byte[] encoded = JsonSerializer.SerializeToUtf8Bytes(pointer, CoreJsonContext.Default.String);
-                    try { bytes += encoded.Length + 1; }
-                    finally { CryptographicOperations.ZeroMemory(encoded); }
-                    if (bytes > CompositionLimits.DefaultAggregateSourceBytes)
-                        throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit);
-                }
-                return canonical;
-            }
-            catch
-            {
-                // Containment reason: Wipe the canonical answer bytes if omission accounting fails before the result is returned.
-                CryptographicOperations.ZeroMemory(canonical);
-                throw;
-            }
+            return ProfileAnswerWriter.Canonicalize(buffer, omitted, cancellationToken);
         }
         catch (CompositionException) { throw new DefinitionException(DefinitionDiagnosticCodes.AnswerLimit); }
         finally { buffer.Clear(); }
     }
+
+    private JsonElement? RetainedValue(JsonElement retained, HashSet<string>? eligible, string name) =>
+        (eligible is null || eligible.Contains(name)) &&
+            _profile.Definition.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? source) &&
+            Target.Preparation.Configuration.Properties.TryGetValue(name, out DefinitionNode? target) &&
+            Fixed(source) && Fixed(target) && retained.TryGetProperty(name, out JsonElement value) ? value : null;
 
     private static bool Fixed(DefinitionNode node) => node.Type != DefinitionNodeType.Sequence &&
         node.AdditionalProperties is null && node.Variants.Count == 0 && node.Properties.Values.All(Fixed);

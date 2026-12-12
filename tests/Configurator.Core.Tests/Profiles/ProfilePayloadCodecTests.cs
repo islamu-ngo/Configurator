@@ -8,8 +8,16 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
 using Configurator.Core.Tests.Definitions;
 
-public sealed class ProfilePayloadCodecTests
+internal sealed class ProfilePayloadCodecTests
 {
+    [Test]
+    public async Task FailureContractRejectsSuccessOrUnknownStatuses()
+    {
+        await Assert.That(() => new ProfileRecoveryException(ProfileRecoveryFailure.None)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new ProfileRecoveryException((ProfileRecoveryFailure)int.MaxValue)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new ProfileException((ProfileFailureCode)int.MaxValue)).Throws<ArgumentOutOfRangeException>();
+    }
+
     [Test]
     public async Task OwnedPayloadIsIsolatedFromCallerMutationAndOrdinarySerialization()
     {
@@ -303,7 +311,7 @@ public sealed class ProfilePayloadCodecTests
         var root = JsonNode.Parse(original)!;
         CryptographicOperations.ZeroMemory(original);
         root["answers"]!["values"]!["SERVICE_TOKEN"] = new JsonArray(
-            Enumerable.Range(0, 25).Select(_ => (JsonNode?)JsonValue.Create(new string('x', 10000))).ToArray());
+            Enumerable.Range(start: 0, count: 25).Select(_ => (JsonNode?)JsonValue.Create(new string('x', 10000))).ToArray());
         byte[] payload = Encoding.UTF8.GetBytes(root.ToJsonString());
         try
         {
@@ -311,27 +319,25 @@ public sealed class ProfilePayloadCodecTests
             {
                 using UnlockedProfile profile = ProfilePayloadCodec.Admit(payload);
                 using var start = new Barrier(2);
-                Exception? unexpected = null;
+                bool partialDisclosure = false;
                 Task inspect = Task.Run(() =>
                 {
                     if (!start.SignalAndWait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
                     try
                     {
                         JsonElement value = ProfilePayloadCodec.InspectAnswers(profile).Values["SERVICE_TOKEN"];
-                        if (value.GetArrayLength() != 25 ||
-                            value.EnumerateArray().Any(item => item.GetString() != new string('x', 10000)))
-                            unexpected = new InvalidDataException("Partial profile disclosure.");
+                        partialDisclosure = value.GetArrayLength() != 25 ||
+                            value.EnumerateArray().Any(item => item.GetString() != new string('x', 10000));
                     }
                     catch (ObjectDisposedException) { }
-                    catch (Exception exception) { unexpected = exception; }
                 });
                 Task retire = Task.Run(() =>
                 {
                     if (!start.SignalAndWait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
                     profile.Dispose();
                 });
-                await Task.WhenAll(inspect, retire).WaitAsync(TimeSpan.FromSeconds(10));
-                await Assert.That(unexpected?.GetType().Name).IsNull();
+                await Task.WhenAll(inspect, retire).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+                await Assert.That(partialDisclosure).IsFalse();
             }
         }
         finally { CryptographicOperations.ZeroMemory(payload); }
@@ -364,7 +370,7 @@ public sealed class ProfilePayloadCodecTests
         var answers = new AnswerSnapshot(0, values.RootElement.EnumerateObject().ToDictionary(
             property => property.Name, property => property.Value, StringComparer.Ordinal));
         return ProfilePayloadCodec.Serialize(definition, answers, mode,
-            Guid.Parse("26f6c2ad-005b-46c9-8dcf-966c2661b8e2"),
-            Guid.Parse("0e92b3fa-6dab-45f6-b8a0-715d34b1a92c"), "synthetic-local", "synthetic-environment", comparisonKey);
+            profileId: Guid.Parse("26f6c2ad-005b-46c9-8dcf-966c2661b8e2"),
+            snapshotId: Guid.Parse("0e92b3fa-6dab-45f6-b8a0-715d34b1a92c"), definitionSource: "synthetic-local", environmentContext: "synthetic-environment", comparisonKey);
     }
 }

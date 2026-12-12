@@ -11,8 +11,19 @@ public interface IProfileVaultStore
 public enum ProfileFileKind { Encrypted, Comparison }
 
 /// <summary>Value-free storage refusal; native paths and original exception details are not retained.</summary>
-public sealed class ProfileVaultStoreException(ProtectedArtifactStatus status) : Exception(status.ToString())
+public sealed class ProfileVaultStoreException : Exception
 {
-    public ProtectedArtifactStatus Status { get; } = status;
+    public ProfileVaultStoreException() : this(ProtectedArtifactStatus.InvalidRequest) { }
+    private ProfileVaultStoreException(string message) : this(message, null) { }
+    private ProfileVaultStoreException(string message, Exception? innerException) : base(message, innerException) { }
+
+    public ProfileVaultStoreException(ProtectedArtifactStatus status) : this(status.ToString())
+    {
+        if (!Enum.IsDefined(status) || status == ProtectedArtifactStatus.Written)
+            throw new ArgumentOutOfRangeException(nameof(status));
+        Status = status;
+    }
+
+    public ProtectedArtifactStatus Status { get; }
     public override string ToString() => $"{nameof(ProfileVaultStoreException)}:{Status}";
 }

@@ -12,7 +12,7 @@ using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
 
 [NotInParallel("profile-container")]
-public sealed class ProfileVaultCodecTests
+internal sealed class ProfileVaultCodecTests
 {
     private static readonly byte[] First = Encoding.UTF8.GetBytes("synthetic-native-first-material");
     private static readonly byte[] Recovery = Encoding.UTF8.GetBytes("synthetic-portable-second-material");
@@ -23,13 +23,13 @@ public sealed class ProfileVaultCodecTests
         using var codec = new NativeProfileContainerCodec();
         Guid keyId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         byte[] payload;
-        using (var key = new ProfileSecretCommitment(keyId, Enumerable.Range(0, 32).Select(value => (byte)value).ToArray()))
+        using (var key = new ProfileSecretCommitment(keyId, Enumerable.Range(start: 0, count: 32).Select(value => (byte)value).ToArray()))
             payload = Payload(key, ProfileProtectionMode.ImportUpgradeOnly);
-        byte[] encoded = await codec.SealAsync(payload, [First, Recovery]);
+        byte[] encoded = await codec.SealAsync(payload, [First, Recovery]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         try
         {
-            using UnlockedProfile profile = await codec.OpenAsync(encoded, 1, Recovery);
+            using UnlockedProfile profile = await codec.OpenAsync(encoded, 1, Recovery).ConfigureAwait(continueOnCapturedContext: true);
             CompareBaselineSnapshot baseline = CompareBaselineCodec.Create(profile);
             await Assert.That(baseline.KeyId).IsEqualTo(keyId);
             await Assert.That(baseline.Commitments.ContainsKey("/token")).IsTrue();
@@ -58,7 +58,7 @@ public sealed class ProfileVaultCodecTests
         };
         using var codec = new NativeProfileContainerCodec();
         using UnlockedProfile profile = await codec.OpenAsync(
-            Encoding.UTF8.GetBytes(json), recipient, recipient == 0 ? First : Recovery);
+            Encoding.UTF8.GetBytes(json), recipient, recipient == 0 ? First : Recovery).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(profile.ProfileId).IsEqualTo(Guid.Parse("ff6c108f-f794-4e32-b8a4-bc7807c6a7a4"));
         await Assert.That(profile.SnapshotId).IsEqualTo(Guid.Parse("d923397e-b5bb-475c-bb03-4d6517ae1605"));
         await Assert.That(ProfilePayloadCodec.InspectAnswers(profile).Values["token"].GetString())
@@ -73,11 +73,11 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, count == 1 ? [First] : [First, Recovery]);
+        byte[] encoded = await codec.SealAsync(payload, count == 1 ? [First] : [First, Recovery]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         try
         {
-            using UnlockedProfile profile = await codec.OpenAsync(encoded, selected, selected == 0 ? First : Recovery);
+            using UnlockedProfile profile = await codec.OpenAsync(encoded, selected, selected == 0 ? First : Recovery).ConfigureAwait(continueOnCapturedContext: true);
             AnswerSnapshot answers = ProfilePayloadCodec.InspectAnswers(profile);
             await Assert.That(answers.Values["token"].GetString()).IsEqualTo("synthetic-private-answer");
             await Assert.That(profile.Mode).IsEqualTo(ProfileProtectionMode.InspectableEncrypted);
@@ -92,12 +92,12 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, count == 1 ? [First] : [First, Recovery]);
+        byte[] encoded = await codec.SealAsync(payload, count == 1 ? [First] : [First, Recovery]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         try
         {
             ProfileException? failure = null;
-            try { using var profile = await codec.OpenAsync(encoded, 0, Recovery); }
+            try { using var profile = await codec.OpenAsync(encoded, 0, Recovery).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.AuthenticationFailed);
             await Assert.That(failure?.ToString().Contains("synthetic", StringComparison.Ordinal)).IsFalse();
@@ -110,12 +110,12 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, [First]);
+        byte[] encoded = await codec.SealAsync(payload, [First]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         try
         {
             ProfileException? failure = null;
-            try { using var profile = await codec.OpenAsync(encoded, 1, First); }
+            try { using var profile = await codec.OpenAsync(encoded, 1, First).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.InvalidContainer);
         }
@@ -129,12 +129,12 @@ public sealed class ProfileVaultCodecTests
         byte[] first = Encoding.UTF8.GetBytes("synthetic-portable-\u00e9-input");
         byte[] other = Encoding.UTF8.GetBytes("synthetic-portable-e\u0301-input");
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, [first, other]);
+        byte[] encoded = await codec.SealAsync(payload, [first, other]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         try
         {
             ProfileException? failure = null;
-            try { using var profile = await codec.OpenAsync(encoded, 0, other); }
+            try { using var profile = await codec.OpenAsync(encoded, 0, other).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.AuthenticationFailed);
         }
@@ -154,12 +154,12 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, [First]);
+        byte[] encoded = await codec.SealAsync(payload, [First]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         var node = JsonNode.Parse(encoded)!;
         CryptographicOperations.ZeroMemory(encoded);
         byte[] bytes = Base64Url.DecodeFromChars(node[field]!.GetValue<string>());
-        if (field == "ciphertext") node[field] = Base64Url.EncodeToString(bytes.AsSpan(0, bytes.Length - 1));
+        if (field == "ciphertext") node[field] = Base64Url.EncodeToString(bytes.AsSpan(start: 0, length: bytes.Length - 1));
         else if (field == "protected") node[field] = Base64Url.EncodeToString(new byte[] { 32 }.Concat(bytes).ToArray());
         else
         {
@@ -171,7 +171,7 @@ public sealed class ProfileVaultCodecTests
         try
         {
             ProfileException? failure = null;
-            try { using var profile = await codec.OpenAsync(modified, 0, First); }
+            try { using var profile = await codec.OpenAsync(modified, 0, First).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.AuthenticationFailed);
         }
@@ -187,10 +187,10 @@ public sealed class ProfileVaultCodecTests
         Task<byte[]> pending = codec.SealAsync(payload, [material]).AsTask();
         CryptographicOperations.ZeroMemory(payload);
         CryptographicOperations.ZeroMemory(material);
-        byte[] encoded = await pending;
+        byte[] encoded = await pending.ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            using UnlockedProfile profile = await codec.OpenAsync(encoded, 0, First);
+            using UnlockedProfile profile = await codec.OpenAsync(encoded, 0, First).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(ProfilePayloadCodec.InspectAnswers(profile).Values["token"].GetString())
                 .IsEqualTo("synthetic-private-answer");
         }
@@ -202,13 +202,13 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         byte[] payload = Payload();
-        byte[] encoded = await codec.SealAsync(payload, [First]);
+        byte[] encoded = await codec.SealAsync(payload, [First]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(payload);
         byte[] material = (byte[])First.Clone();
         Task<UnlockedProfile> pending = codec.OpenAsync(encoded, 0, material).AsTask();
         CryptographicOperations.ZeroMemory(encoded);
         CryptographicOperations.ZeroMemory(material);
-        using UnlockedProfile profile = await pending;
+        using UnlockedProfile profile = await pending.ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(ProfilePayloadCodec.InspectAnswers(profile).Values["token"].GetString())
             .IsEqualTo("synthetic-private-answer");
     }
@@ -218,10 +218,10 @@ public sealed class ProfileVaultCodecTests
     {
         using var codec = new NativeProfileContainerCodec();
         using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(async () =>
         {
-            using var profile = await codec.OpenAsync(new byte[] { 1 }, 0, First, cancellation.Token);
+            using var profile = await codec.OpenAsync(new byte[] { 1 }, 0, First, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         }).Throws<OperationCanceledException>();
     }
 
@@ -234,7 +234,7 @@ public sealed class ProfileVaultCodecTests
         try
         {
             ProfileException? failure = null;
-            try { _ = await codec.SealAsync(payload, [unmapped.Memory]); }
+            try { _ = await codec.SealAsync(payload, [unmapped.Memory]).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.InvalidPassphrase);
         }
@@ -250,23 +250,23 @@ public sealed class ProfileVaultCodecTests
         Task<byte[]> pending = Task.Run(async () =>
         {
             using var codec = new NativeProfileContainerCodec();
-            return await codec.SealAsync(material.Memory, [First], cancellation.Token);
+            return await codec.SealAsync(material.Memory, [First], cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         });
         try
         {
-            await material.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await cancellation.CancelAsync();
+            await material.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+            await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
             ProfileException? failure = null;
             using var blockedCodec = new NativeProfileContainerCodec();
-            try { _ = await blockedCodec.SealAsync(payload, [First]); }
+            try { _ = await blockedCodec.SealAsync(payload, [First]).ConfigureAwait(continueOnCapturedContext: true); }
             catch (ProfileException exception) { failure = exception; }
             await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.Busy);
         }
         finally { material.Release.Set(); }
-        await Assert.That(async () => { _ = await pending.WaitAsync(TimeSpan.FromSeconds(10)); })
+        await Assert.That(async () => { _ = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true); })
             .Throws<OperationCanceledException>();
         using var afterCodec = new NativeProfileContainerCodec();
-        byte[] after = await afterCodec.SealAsync(payload, [First]);
+        byte[] after = await afterCodec.SealAsync(payload, [First]).ConfigureAwait(continueOnCapturedContext: true);
         CryptographicOperations.ZeroMemory(after);
         CryptographicOperations.ZeroMemory(payload);
     }
@@ -277,7 +277,7 @@ public sealed class ProfileVaultCodecTests
         using var codec = new NativeProfileContainerCodec();
         byte[] encoded = """{"protected":null,"recipients":[],"iv":"","ciphertext":"","tag":""}"""u8.ToArray();
         ProfileException? failure = null;
-        try { using var profile = await codec.OpenAsync(encoded, 0, First); }
+        try { using var profile = await codec.OpenAsync(encoded, 0, First).ConfigureAwait(continueOnCapturedContext: true); }
         catch (ProfileException exception) { failure = exception; }
         await Assert.That(failure?.Code).IsEqualTo(ProfileFailureCode.InvalidContainer);
     }
@@ -335,7 +335,7 @@ public sealed class ProfileVaultCodecTests
         var answers = new AnswerSnapshot(0, values.RootElement.EnumerateObject().ToDictionary(
             property => property.Name, property => property.Value, StringComparer.Ordinal));
         return ProfilePayloadCodec.Serialize(definition, answers, mode,
-            Guid.Parse("ff6c108f-f794-4e32-b8a4-bc7807c6a7a4"),
-            Guid.Parse("d923397e-b5bb-475c-bb03-4d6517ae1605"), "synthetic-local", "synthetic-environment", comparisonKey);
+            profileId: Guid.Parse("ff6c108f-f794-4e32-b8a4-bc7807c6a7a4"),
+            snapshotId: Guid.Parse("d923397e-b5bb-475c-bb03-4d6517ae1605"), definitionSource: "synthetic-local", environmentContext: "synthetic-environment", comparisonKey);
     }
 }

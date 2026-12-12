@@ -6,21 +6,30 @@ using System.Text.Json;
 using Configurator.Artifacts.Profiles;
 
 [NotInParallel]
-public sealed class OsKeyringProviderTests
+internal sealed class OsKeyringProviderTests
 {
+    [Test]
+    public async Task KeyringRefusalsCannotClaimSuccessOrAnUnknownStatus()
+    {
+        await Assert.That(() => new OsKeyringException(OsKeyringStatus.Success))
+            .Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new OsKeyringException((OsKeyringStatus)999))
+            .Throws<ArgumentOutOfRangeException>();
+    }
+
     [Test]
     public async Task MissingLookupNeverCreatesOrReplacesAnotherCredential()
     {
         using var native = new NativeStore();
         var provider = new OsKeyringProvider(native);
-        using var installed = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var installed = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         byte[] original = native.Entries.Single().Value.ToArray();
-        using var absent = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var absent = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(absent.Status).IsEqualTo(OsKeyringStatus.Missing);
         await Assert.That(absent.Lease is null).IsTrue();
         await Assert.That(native.Entries.Count).IsEqualTo(1);
         await Assert.That(native.Entries.Single().Value).IsEquivalentTo(original);
-        using var existing = await provider.LookupAsync(installed.KeyId, OsKeyringPurpose.NativeRecipient);
+        using var existing = await provider.LookupAsync(installed.KeyId, OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(existing.Status).IsEqualTo(OsKeyringStatus.Success);
         CryptographicOperations.ZeroMemory(original);
     }
@@ -30,8 +39,8 @@ public sealed class OsKeyringProviderTests
     {
         using var native = new NativeStore();
         var provider = new OsKeyringProvider(native);
-        using var recipient = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient);
-        using var comparison = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var recipient = await provider.CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var comparison = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(recipient.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(comparison.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(recipient.Creation).IsEqualTo(OsKeyringCreation.Created);
@@ -45,7 +54,7 @@ public sealed class OsKeyringProviderTests
         byte[] decoded = Convert.FromBase64String(Encoding.UTF8.GetString(first));
         await Assert.That(decoded.Length).IsEqualTo(32);
         CryptographicOperations.ZeroMemory(decoded);
-        using var wrongPurpose = await provider.LookupAsync(recipient.KeyId, OsKeyringPurpose.ComparisonKey);
+        using var wrongPurpose = await provider.LookupAsync(recipient.KeyId, OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(wrongPurpose.Status).IsEqualTo(OsKeyringStatus.Missing);
     }
 
@@ -56,21 +65,21 @@ public sealed class OsKeyringProviderTests
         var first = new OsKeyringProvider(native);
         var second = new OsKeyringProvider(native);
         Task<OsKeyringResult> pending = first.CreateAsync(OsKeyringPurpose.NativeRecipient).AsTask();
-        await native.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await native.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            using var concurrent = await second.CreateAsync(OsKeyringPurpose.ComparisonKey);
+            using var concurrent = await second.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(concurrent.Status).IsEqualTo(OsKeyringStatus.Busy);
             await Assert.That(native.Entries.Count).IsEqualTo(1);
         }
         finally
         {
             native.Cleanup.TrySetResult();
-            using var drained = await pending;
-            await native.Finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using var drained = await pending.ConfigureAwait(continueOnCapturedContext: true);
+            await native.Finished.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         }
-        using var completed = await pending;
-        using var subsequent = await second.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var completed = await pending.ConfigureAwait(continueOnCapturedContext: true);
+        using var subsequent = await second.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(completed.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(subsequent.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(native.Entries.Count).IsEqualTo(2);
@@ -85,29 +94,29 @@ public sealed class OsKeyringProviderTests
         var provider = new OsKeyringProvider(native);
         using var cancellation = new CancellationTokenSource();
         Task<OsKeyringResult> pending = provider.CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).AsTask();
-        await native.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
-        await native.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await native.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await native.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
             await Assert.That(native.CreateInput.ToArray()).IsEquivalentTo(native.Entries.Single().Value);
-            using var competing = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+            using var competing = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(competing.Status).IsEqualTo(OsKeyringStatus.Busy);
         }
         finally
         {
             native.Cleanup.TrySetResult();
-            using var drained = await pending;
-            await native.Finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using var drained = await pending.ConfigureAwait(continueOnCapturedContext: true);
+            await native.Finished.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         }
-        using var cancelled = await pending;
+        using var cancelled = await pending.ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(cancelled.Status).IsEqualTo(established ? OsKeyringStatus.Cancelled : OsKeyringStatus.CreationUncertain);
         await Assert.That(cancelled.Creation).IsEqualTo(established ? OsKeyringCreation.Created : OsKeyringCreation.Uncertain);
         await Assert.That(cancelled.KeyId).IsEqualTo(native.Entries.Single().Key.Id);
         await Assert.That(cancelled.Lease is null).IsTrue();
         await Assert.That(native.CreateInput.ToArray().All(value => value == 0)).IsTrue();
-        using var recovered = await provider.LookupAsync(cancelled.KeyId, cancelled.Purpose);
+        using var recovered = await provider.LookupAsync(cancelled.KeyId, cancelled.Purpose).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(recovered.Status).IsEqualTo(OsKeyringStatus.Success);
         await Assert.That(native.Entries.Count).IsEqualTo(1);
     }
@@ -117,8 +126,8 @@ public sealed class OsKeyringProviderTests
     {
         using var native = new NativeStore();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        using var result = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        using var result = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.Cancelled);
         await Assert.That(result.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
         await Assert.That(result.KeyId).IsEqualTo(Guid.Empty);
@@ -135,8 +144,8 @@ public sealed class OsKeyringProviderTests
     {
         using var native = new NativeStore { Failure = status };
         var provider = new OsKeyringProvider(native);
-        using var lookup = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
-        using var creation = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var lookup = await provider.LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var creation = await provider.CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(lookup.Status).IsEqualTo(status);
         await Assert.That(creation.Status).IsEqualTo(status);
         await Assert.That(creation.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
@@ -150,7 +159,7 @@ public sealed class OsKeyringProviderTests
     public async Task MalformedNativeValuesAreRejectedAndTheirOwnedBuffersCleared(int length)
     {
         using var native = new NativeStore { InvalidValue = Enumerable.Repeat((byte)'!', length).ToArray() };
-        using var result = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(native.ReturnedValue!.All(value => value == 0)).IsTrue();
@@ -160,7 +169,7 @@ public sealed class OsKeyringProviderTests
     public async Task NoncanonicalBase64CannotBecomeARecipientCredential()
     {
         using var native = new NativeStore { InvalidValue = Encoding.ASCII.GetBytes(new string('A', 42) + "B=") };
-        using var result = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
+        using var result = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.InvalidValue);
         await Assert.That(result.Lease is null).IsTrue();
         await Assert.That(native.ReturnedValue!.All(value => value == 0)).IsTrue();
@@ -170,7 +179,7 @@ public sealed class OsKeyringProviderTests
     public async Task LeaseSerializationAndDisposalPreserveOnlySafeMetadata()
     {
         using var native = new NativeStore();
-        using var result = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.ComparisonKey);
+        using var result = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.ComparisonKey).ConfigureAwait(continueOnCapturedContext: true);
         var lease = result.Lease!;
         string secret = Encoding.UTF8.GetString(native.Entries.Single().Value);
         string sinks = JsonSerializer.Serialize(result) + JsonSerializer.Serialize(lease) + result + lease;
@@ -187,7 +196,7 @@ public sealed class OsKeyringProviderTests
         await Assert.That(() => lease.CreateCommitment()).Throws<ObjectDisposedException>();
         await Assert.That(JsonSerializer.Serialize(lease).Contains(secret, StringComparison.Ordinal)).IsFalse();
         await Assert.That(native.Entries.Count).IsEqualTo(1);
-        using var recipient = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var recipient = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(() => recipient.Lease!.CreateCommitment()).Throws<InvalidOperationException>();
     }
 
@@ -195,8 +204,8 @@ public sealed class OsKeyringProviderTests
     public async Task BoundaryExceptionsCannotExposeRawNativeDiagnostics()
     {
         using var native = new NativeStore { Throw = true };
-        using var lookup = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient);
-        using var create = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var lookup = await new OsKeyringProvider(native).LookupAsync(Guid.NewGuid(), OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
+        using var create = await new OsKeyringProvider(native).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(lookup.Status).IsEqualTo(OsKeyringStatus.Unavailable);
         await Assert.That(create.Status).IsEqualTo(OsKeyringStatus.CreationUncertain);
         await Assert.That(create.KeyId == Guid.Empty).IsFalse();
@@ -206,7 +215,7 @@ public sealed class OsKeyringProviderTests
     [Test]
     public async Task UnsupportedHostHasNoExecutableAdapter()
     {
-        using var result = await new OsKeyringProvider(null).CreateAsync(OsKeyringPurpose.NativeRecipient);
+        using var result = await new OsKeyringProvider(null).CreateAsync(OsKeyringPurpose.NativeRecipient).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(OsKeyringStatus.UnsupportedPlatform);
         await Assert.That(result.Creation).IsEqualTo(OsKeyringCreation.NotAttempted);
         await Assert.That(result.Lease is null).IsTrue();
@@ -253,7 +262,7 @@ public sealed class OsKeyringProviderTests
             {
                 using var registration = cancellationToken.Register(() => Cancelled.TrySetResult());
                 Entered.TrySetResult();
-                await Cleanup.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await Cleanup.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             }
             Finished.TrySetResult();
             return cancellationToken.IsCancellationRequested && !EstablishedOnCancellation

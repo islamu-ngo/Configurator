@@ -23,76 +23,91 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
     {
         if (!api.IsSupported) return new(OsKeyringStatus.UnsupportedPlatform);
         // Cancellation fences adoption in the common owner; it cannot interrupt these C calls.
-        return await Task.Run(() => Execute(id, purpose, value, creating, cancellationToken)).ConfigureAwait(continueOnCapturedContext: false);
+        return await Task.Run(() => new KeychainOperation(api).Execute(id, purpose, value, creating, cancellationToken))
+            .ConfigureAwait(continueOnCapturedContext: false);
     }
 
-    private OsKeyringNativeResult Execute(Guid id, OsKeyringPurpose purpose,
-        ReadOnlyMemory<byte> value, bool creating, CancellationToken token)
+    private sealed class KeychainOperation(IKeychainApi api)
     {
-        List<nint> owned = [];
-        byte priorInteraction = 0;
-        bool restoreInteraction = false;
-        bool submitted = false;
-        OsKeyringCreation creation = OsKeyringCreation.NotAttempted;
-        OsKeyringNativeResult? result = null;
-        int restoreStatus = 0;
-        nint Own(nint handle)
+        private readonly List<nint> _owned = [];
+        private byte _priorInteraction;
+        private bool _restoreInteraction;
+        private bool _submitted;
+        private OsKeyringCreation _creation = OsKeyringCreation.NotAttempted;
+
+        internal OsKeyringNativeResult Execute(Guid id, OsKeyringPurpose purpose,
+            ReadOnlyMemory<byte> value, bool creating, CancellationToken token)
         {
-            if (handle == 0) throw new IOException("Keychain allocation unavailable.");
-            owned.Add(handle);
-            return handle;
-        }
-        try
-        {
-            result = Perform();
-        }
-        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-        {
-            // Containment reason: Report an incompatible or missing Keychain library as Unavailable without surfacing loader details.
-            result = new(OsKeyringStatus.Unavailable, creation: creation);
-        }
-        catch (Exception exception) when (exception is ExternalException or IOException or UnauthorizedAccessException)
-        {
-            // Containment reason: Keep the Keychain result uncertain after submission rather than claiming the credential was not created.
-            result = new(submitted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
-                creation: submitted ? OsKeyringCreation.Uncertain : creation);
-        }
-        finally
-        {
+            OsKeyringNativeResult? result = null;
+            int restoreStatus = 0;
             try
             {
-                for (int i = owned.Count - 1; i >= 0; i--) api.Release(owned[i]);
+                result = Perform(id, purpose, value, creating, token);
+            }
+            catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            {
+                // Containment reason: Report an incompatible or missing Keychain library as Unavailable without surfacing loader details.
+                result = new(OsKeyringStatus.Unavailable, creation: _creation);
+            }
+            catch (Exception exception) when (exception is ExternalException or IOException or UnauthorizedAccessException)
+            {
+                // Containment reason: Keep the Keychain result uncertain after submission rather than claiming the credential was not created.
+                result = new(_submitted ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable,
+                    creation: _submitted ? OsKeyringCreation.Uncertain : _creation);
             }
             finally
             {
-                if (restoreInteraction) restoreStatus = api.SetInteraction(priorInteraction);
+                try
+                {
+                    for (int i = _owned.Count - 1; i >= 0; i--) api.Release(_owned[i]);
+                }
+                finally
+                {
+                    if (_restoreInteraction) restoreStatus = api.SetInteraction(_priorInteraction);
+                }
             }
+            if (restoreStatus != 0)
+            {
+                result!.Dispose();
+                return new(result.Creation == OsKeyringCreation.Uncertain
+                    ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable, creation: result.Creation);
+            }
+            return result!;
         }
-        if (restoreStatus != 0)
-        {
-            result!.Dispose();
-            return new(result.Creation == OsKeyringCreation.Uncertain
-                ? OsKeyringStatus.CreationUncertain : OsKeyringStatus.Unavailable, creation: result.Creation);
-        }
-        return result!;
 
-        OsKeyringNativeResult Perform()
+        private nint Own(nint handle)
+        {
+            if (handle == 0) throw new IOException("Keychain allocation unavailable.");
+            _owned.Add(handle);
+            return handle;
+        }
+
+        private OsKeyringNativeResult Perform(Guid id, OsKeyringPurpose purpose,
+            ReadOnlyMemory<byte> value, bool creating, CancellationToken token)
         {
             if (token.IsCancellationRequested) return new(OsKeyringStatus.Cancelled);
-            int status = api.GetInteraction(out priorInteraction);
+            int status = api.GetInteraction(out _priorInteraction);
             if (status != 0) return new(MapError(status));
-            if (priorInteraction != 0)
+            if (_priorInteraction != 0)
             {
                 status = api.SetInteraction(0);
                 if (status != 0) return new(MapError(status));
-                restoreInteraction = true;
+                _restoreInteraction = true;
             }
             // Explicit user preference domain, never a system-wide or default search-list query.
             status = api.CopyDefaultKeychain(0, out nint keychain);
-            if (keychain != 0) owned.Add(keychain);
+            if (keychain != 0) _owned.Add(keychain);
             if (status != 0) return new(MapError(status));
             if (keychain == 0) return new(OsKeyringStatus.Unavailable);
 
+            nint query = BuildQuery(keychain, id, purpose, value, creating);
+            if (token.IsCancellationRequested) return new(OsKeyringStatus.Cancelled);
+            return creating ? Add(query) : Lookup(query);
+        }
+
+        private nint BuildQuery(nint keychain, Guid id, OsKeyringPurpose purpose,
+            ReadOnlyMemory<byte> value, bool creating)
+        {
             nint service = Own(api.CreateString($"org.islamu.configurator/profile/{purpose}"));
             nint account = Own(api.CreateString(id.ToString("N")));
             nint scope = creating ? keychain : Own(api.CreateArray([keychain]));
@@ -106,26 +121,29 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
                 ? [api.Constant("kSecClassGenericPassword"), service, account, scope, data]
                 : [api.Constant("kSecClassGenericPassword"), service, account, scope,
                     api.Constant("kCFBooleanTrue"), api.Constant("kSecMatchLimitOne")];
-            nint query = Own(api.CreateDictionary(keys: keys, values: values));
-            if (token.IsCancellationRequested) return new(OsKeyringStatus.Cancelled);
-            if (creating)
-            {
-                submitted = true;
-                status = api.Add(query);
-                if (status == 0)
-                {
-                    creation = OsKeyringCreation.Created;
-                    return new(OsKeyringStatus.Success, creation: creation);
-                }
-                if (status is not (-50 or -128 or -25291 or -25293 or -25243 or -25299 or -25300 or -25308 or -25315))
-                    return new(OsKeyringStatus.CreationUncertain, creation: OsKeyringCreation.Uncertain);
-                return new(MapError(status));
-            }
+            return Own(api.CreateDictionary(keys: keys, values: values));
+        }
 
+        private OsKeyringNativeResult Add(nint query)
+        {
+            _submitted = true;
+            int status = api.Add(query);
+            if (status == 0)
+            {
+                _creation = OsKeyringCreation.Created;
+                return new(OsKeyringStatus.Success, creation: _creation);
+            }
+            if (status is not (-50 or -128 or -25291 or -25293 or -25243 or -25299 or -25300 or -25308 or -25315))
+                return new(OsKeyringStatus.CreationUncertain, creation: OsKeyringCreation.Uncertain);
+            return new(MapError(status));
+        }
+
+        private OsKeyringNativeResult Lookup(nint query)
+        {
             nint returned = 0;
             try
             {
-                status = api.CopyMatching(query, out returned);
+                int status = api.CopyMatching(query, out returned);
                 if (status != 0) return new(status == -25300 ? OsKeyringStatus.Missing : MapError(status));
                 if (returned == 0 || api.GetTypeId(returned) != api.GetDataTypeId() || api.GetDataLength(returned) != 44)
                     return new(OsKeyringStatus.InvalidValue);
@@ -193,7 +211,7 @@ internal sealed partial class MacOsKeychainProvider(MacOsKeychainProvider.IKeych
         }
         public nint CreateArray(ReadOnlySpan<nint> values)
         {
-            // Null callbacks leave retention with Execute's owned list until physical completion.
+            // Null callbacks leave retention with Execute's _owned list until physical completion.
             fixed (nint* pointer = values) return Native.CFArrayCreate(0, pointer, count: values.Length, callbacks: 0);
         }
         public nint CreateDictionary(ReadOnlySpan<nint> keys, ReadOnlySpan<nint> values)
