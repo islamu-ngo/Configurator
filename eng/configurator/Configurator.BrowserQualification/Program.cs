@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Configurator.BrowserQualification;
@@ -24,23 +23,24 @@ internal static class Program
                 || address.Scheme != Uri.UriSchemeHttp || address.Host != "127.0.0.1"
                 || address.UserInfo.Length != 0 || address.PathAndQuery != "/" || address.Fragment.Length != 0)
             {
-                Console.Error.WriteLine("--standalone-env-schema requires a loopback HTTP origin (127.0.0.1).");
+                await Console.Error.WriteLineAsync("--standalone-env-schema requires a loopback HTTP origin (127.0.0.1).")
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 return 64;
             }
-            return await QualificationChecks.RunStandaloneEnvSchemaAsync(address);
+            return await QualificationChecks.RunStandaloneEnvSchemaAsync(address).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         if (!TryParseArguments(args, out CliOptions? options, out string? error))
         {
-            Console.Error.WriteLine(error ?? "Invalid arguments.");
-            PrintUsage();
+            await Console.Error.WriteLineAsync(error ?? "Invalid arguments.").ConfigureAwait(continueOnCapturedContext: false);
+            await PrintUsageAsync().ConfigureAwait(continueOnCapturedContext: false);
             return 64;
         }
 
         if (options!.MeasureInteractive)
-            return await RunInteractiveMeasurementAsync(options);
+            return await RunInteractiveMeasurementAsync(options).ConfigureAwait(continueOnCapturedContext: false);
 
-        return await RunQualificationAsync(options);
+        return await RunQualificationAsync(options).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static async Task<int> RunQualificationAsync(CliOptions options)
@@ -48,27 +48,29 @@ internal static class Program
         QualificationReport report = await QualificationChecks.RunAllEnginesAsync(
             options.BaseUrl!,
             options.Engines,
-            options.MinimumExpectedChecks);
+            options.MinimumExpectedChecks).ConfigureAwait(continueOnCapturedContext: false);
 
         if (!string.IsNullOrWhiteSpace(options.OutputPath))
         {
             EnsureParentDirectory(options.OutputPath);
-            await File.WriteAllTextAsync(options.OutputPath, QualificationReceiptWriter.SerializeReport(report));
+            await File.WriteAllTextAsync(path: options.OutputPath, contents: QualificationReceiptWriter.SerializeReport(report)).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         if (!string.IsNullOrWhiteSpace(options.ReceiptOutputPath))
         {
-            var identity = new ReceiptIdentity(
-                options.SourceDigest!,
-                options.BuildDigest!,
-                options.PayloadDigest!,
-                options.Commit!,
-                options.DirtyDigest,
-                options.HostDigest!,
-                options.TestRunnerRid);
+            var identity = new ReceiptIdentity
+            {
+                ProductSourceInputsDigest = options.SourceDigest!,
+                BuildRecipeDigest = options.BuildDigest!,
+                PayloadDigest = options.PayloadDigest!,
+                Commit = options.Commit!,
+                DirtyInputsDigest = options.DirtyDigest,
+                HostDigest = options.HostDigest!,
+                TestRunnerRid = options.TestRunnerRid
+            };
             string receiptJson = QualificationReceiptWriter.BuildSupportReceiptJson(report, identity);
             EnsureParentDirectory(options.ReceiptOutputPath);
-            await File.WriteAllTextAsync(options.ReceiptOutputPath, receiptJson);
+            await File.WriteAllTextAsync(path: options.ReceiptOutputPath, contents: receiptJson).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         (bool passed, string? failureCode) = QualificationReceiptWriter.ValidateRunGate(
@@ -88,23 +90,24 @@ internal static class Program
             options.FixtureDigest!,
             options.PayloadDigest!,
             options.HostDigest!,
-            options.IncludeExtended);
+            options.IncludeExtended).ConfigureAwait(continueOnCapturedContext: false);
 
         if (!string.IsNullOrWhiteSpace(options.InteractionOutputPath))
         {
             EnsureParentDirectory(options.InteractionOutputPath);
-            await File.WriteAllTextAsync(options.InteractionOutputPath, interactionJson);
+            await File.WriteAllTextAsync(path: options.InteractionOutputPath, contents: interactionJson).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         if (!string.IsNullOrWhiteSpace(options.Qf01OutputPath))
         {
             EnsureParentDirectory(options.Qf01OutputPath);
-            await File.WriteAllTextAsync(options.Qf01OutputPath, qf01Json);
+            await File.WriteAllTextAsync(path: options.Qf01OutputPath, contents: qf01Json).ConfigureAwait(continueOnCapturedContext: false);
         }
 
         if (!CompoundRootBenchmarks.ValidateInteractionPayload(interactionJson, out string? failureCode))
         {
-            Console.Error.WriteLine($"INTERACTIVE_MEASUREMENT_INVALID_PAYLOAD reason={failureCode}");
+            await Console.Error.WriteLineAsync($"INTERACTIVE_MEASUREMENT_INVALID_PAYLOAD reason={failureCode}")
+                .ConfigureAwait(continueOnCapturedContext: false);
             return 1;
         }
 
@@ -123,32 +126,34 @@ internal static class Program
         }
 
         // 1. Complete 16-check multi-engine report passes run gate and receipt validation.
-        QualificationReport completeReport = BuildSyntheticReport(QualificationChecks.DefaultEngines, QualificationChecks.RequiredCheckIds, allPassed: true);
+        QualificationReport completeReport = BuildSyntheticReport(engines: QualificationChecks.DefaultEngines, checkIds: QualificationChecks.RequiredCheckIds, allPassed: true);
         (bool gatePassed, string? gateError) = QualificationReceiptWriter.ValidateRunGate(completeReport, 16, QualificationChecks.DefaultEngines);
         AssertCase("complete-16-checks-three-engines-passes", gatePassed && gateError is null);
 
-        var identity = new ReceiptIdentity(
-            SyntheticDigestA,
-            SyntheticDigestA,
-            SyntheticDigestA,
-            SyntheticCommit,
-            null,
-            SyntheticDigestA,
-            "linux-x64");
+        var identity = new ReceiptIdentity
+        {
+            ProductSourceInputsDigest = SyntheticDigestA,
+            BuildRecipeDigest = SyntheticDigestA,
+            PayloadDigest = SyntheticDigestA,
+            Commit = SyntheticCommit,
+            DirtyInputsDigest = null,
+            HostDigest = SyntheticDigestA,
+            TestRunnerRid = "linux-x64"
+        };
         string validReceipt = QualificationReceiptWriter.BuildSupportReceiptJson(completeReport, identity);
         AssertCase("valid-support-receipt-passes",
-            QualificationReceiptWriter.ValidateReceiptContract(validReceipt, SyntheticDigestA, SyntheticDigestA, SyntheticDigestA));
+            QualificationReceiptWriter.ValidateReceiptContract(json: validReceipt, expectedSource: SyntheticDigestA, expectedBuild: SyntheticDigestA, expectedPayload: SyntheticDigestA));
 
         // 2. Fewer than 16 checks must fail closed.
         QualificationReport fifteenChecks = BuildSyntheticReport(
-            QualificationChecks.DefaultEngines,
-            QualificationChecks.RequiredCheckIds.Take(15).ToArray(),
+            engines: QualificationChecks.DefaultEngines,
+            checkIds: QualificationChecks.RequiredCheckIds.Take(15).ToArray(),
             allPassed: true);
         (bool fifteenPassed, string? fifteenError) = QualificationReceiptWriter.ValidateRunGate(fifteenChecks, 16, QualificationChecks.DefaultEngines);
         AssertCase("missing-check-id-fails-closed", !fifteenPassed && fifteenError == "insufficient-checks");
 
         // 3. Skipped / missing engine must fail closed.
-        QualificationReport skippedEngine = BuildSyntheticReport(["chromium", "firefox"], QualificationChecks.RequiredCheckIds, allPassed: true);
+        QualificationReport skippedEngine = BuildSyntheticReport(engines: ["chromium", "firefox"], checkIds: QualificationChecks.RequiredCheckIds, allPassed: true);
         (bool skippedPassed, string? skippedError) = QualificationReceiptWriter.ValidateRunGate(skippedEngine, 16, QualificationChecks.DefaultEngines);
         AssertCase("skipped-engine-fails-closed", !skippedPassed && skippedError == "engine-missing");
 
@@ -159,7 +164,7 @@ internal static class Program
             [
                 completeReport.Engines[0],
                 completeReport.Engines[1],
-                new EngineRunSummary("webkit", false, null, "engine-launch-failed", [])
+                EngineRunSummary.LaunchFailed(engine: "webkit", code: "engine-launch-failed")
             ]
         };
         (bool failedLaunchPassed, string? failedLaunchError) = QualificationReceiptWriter.ValidateRunGate(failedLaunch, 16, QualificationChecks.DefaultEngines);
@@ -167,18 +172,18 @@ internal static class Program
 
         // 5. Digest mismatch on support receipt must fail closed.
         AssertCase("receipt-payload-digest-mismatch-fails-closed",
-            !QualificationReceiptWriter.ValidateReceiptContract(validReceipt, SyntheticDigestA, SyntheticDigestA, SyntheticDigestB));
+            !QualificationReceiptWriter.ValidateReceiptContract(json: validReceipt, expectedSource: SyntheticDigestA, expectedBuild: SyntheticDigestA, expectedPayload: SyntheticDigestB));
 
         // 6. Malformed receipt JSON and false AT claim must fail closed.
         AssertCase("malformed-receipt-fails-closed",
-            !QualificationReceiptWriter.ValidateReceiptContract("{not-json", SyntheticDigestA, SyntheticDigestA, SyntheticDigestA));
+            !QualificationReceiptWriter.ValidateReceiptContract(json: "{not-json", expectedSource: SyntheticDigestA, expectedBuild: SyntheticDigestA, expectedPayload: SyntheticDigestA));
         string falseAtReceipt = validReceipt.Replace(
-            """
+            oldValue: """
                 "capability": "accessibility",
                 "locale": "en",
                 "scenario": "assistive-technology",
             """,
-            """
+            newValue: """
                 "capability": "accessibility",
                 "locale": "en",
                 "scenario": "assistive-technology",
@@ -196,7 +201,7 @@ internal static class Program
             }
         }
         AssertCase("automated-assistive-tech-claim-fails-closed",
-            !QualificationReceiptWriter.ValidateReceiptContract(atMutated.ToJsonString(), SyntheticDigestA, SyntheticDigestA, SyntheticDigestA));
+            !QualificationReceiptWriter.ValidateReceiptContract(json: atMutated.ToJsonString(), expectedSource: SyntheticDigestA, expectedBuild: SyntheticDigestA, expectedPayload: SyntheticDigestA));
 
         // 7. Synthetic 36-cohort x 46-sample interaction payload passes; < 36 cohorts, < 46 samples, untrusted, or unordered clocks fail closed.
         JsonObject validInteraction = BuildSyntheticInteractionPayload();
@@ -236,19 +241,35 @@ internal static class Program
         foreach (string engine in engines)
         {
             var checks = checkIds
-                .Select(id => new CheckOutcome(id, engine, "en", allPassed, 12.5, allPassed ? null : "synthetic-failure"))
+                .Select(id => new CheckOutcome
+                {
+                    CheckId = id,
+                    Engine = engine,
+                    Locale = "en",
+                    Passed = allPassed,
+                    DurationMs = 12.5,
+                    DiagnosticCode = allPassed ? null : "synthetic-failure"
+                })
                 .ToArray();
-            summaries.Add(new EngineRunSummary(engine, true, "0.0.1-synthetic", null, checks));
+            summaries.Add(new EngineRunSummary
+            {
+                Engine = engine,
+                Launched = true,
+                EngineVersion = "0.0.1-synthetic",
+                Checks = checks
+            });
         }
 
-        return new QualificationReport(
-            QualificationReceiptWriter.ReportFormat,
-            "http://127.0.0.1:8080",
-            "2026-11-23T00:00:00Z",
-            16,
-            engines,
-            allPassed,
-            summaries);
+        return new QualificationReport
+        {
+            Format = QualificationReceiptWriter.ReportFormat,
+            BaseUrl = "http://127.0.0.1:8080",
+            RecordedAt = "2026-11-23T00:00:00Z",
+            MinimumExpectedChecks = 16,
+            RequestedEngines = engines,
+            Passed = allPassed,
+            Engines = summaries
+        };
     }
 
     private static JsonObject BuildSyntheticInteractionPayload()
@@ -351,7 +372,7 @@ internal static class Program
                     }
                     engines = rawEngines
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(engine => engine.ToLowerInvariant())
+                        .Select(CultureInfo.InvariantCulture.TextInfo.ToLower)
                         .Distinct(StringComparer.Ordinal)
                         .ToArray();
                     break;
@@ -390,7 +411,7 @@ internal static class Program
                     break;
                 case "--dirty-digest":
                     string? rawDirty = NextValue();
-                    dirtyDigest = string.Equals(rawDirty, "null", StringComparison.OrdinalIgnoreCase) ? null : rawDirty;
+                    dirtyDigest = string.Equals(a: rawDirty, b: "null", StringComparison.OrdinalIgnoreCase) ? null : rawDirty;
                     break;
                 case "--test-runner-rid":
                     testRunnerRid = NextValue() ?? string.Empty;
@@ -446,25 +467,27 @@ internal static class Program
             }
         }
 
-        options = new CliOptions(
-            measureInteractive,
-            baseUrl,
-            engines,
-            minimumChecks,
-            outputPath,
-            receiptOutputPath,
-            sourceDigest,
-            buildDigest,
-            payloadDigest,
-            fixtureDigest,
-            hostDigest,
-            commit,
-            dirtyDigest,
-            testRunnerRid,
-            fixturesDirectory,
-            interactionOutputPath,
-            qf01OutputPath,
-            includeExtended);
+        options = new CliOptions
+        {
+            MeasureInteractive = measureInteractive,
+            BaseUrl = baseUrl,
+            Engines = engines,
+            MinimumExpectedChecks = minimumChecks,
+            OutputPath = outputPath,
+            ReceiptOutputPath = receiptOutputPath,
+            SourceDigest = sourceDigest,
+            BuildDigest = buildDigest,
+            PayloadDigest = payloadDigest,
+            FixtureDigest = fixtureDigest,
+            HostDigest = hostDigest,
+            Commit = commit,
+            DirtyDigest = dirtyDigest,
+            TestRunnerRid = testRunnerRid,
+            FixturesDirectory = fixturesDirectory,
+            InteractionOutputPath = interactionOutputPath,
+            Qf01OutputPath = qf01OutputPath,
+            IncludeExtended = includeExtended
+        };
         return true;
     }
 
@@ -475,32 +498,32 @@ internal static class Program
             Directory.CreateDirectory(directory);
     }
 
-    private static void PrintUsage()
-    {
-        Console.Error.WriteLine(
+    private static Task PrintUsageAsync() =>
+        Console.Error.WriteLineAsync(
             "Usage: Configurator.BrowserQualification --self-test"
             + " | --standalone-env-schema --base-url http://127.0.0.1:PORT"
             + " | --base-url URL [--engines chromium,firefox,webkit] [--minimum-expected-checks 16] [--output FILE] [--receipt-output FILE --source-digest SHA256 --build-digest SHA256 --payload-digest SHA256 --commit SHA1 --host-digest SHA256]"
             + " | --measure-interactive --base-url URL --fixture-digest SHA256 --payload-digest SHA256 --host-digest SHA256 [--fixtures-dir DIR] [--interaction-output FILE] [--qf01-output FILE]");
-    }
 
-    private sealed record CliOptions(
-        bool MeasureInteractive,
-        Uri? BaseUrl,
-        IReadOnlyList<string> Engines,
-        int MinimumExpectedChecks,
-        string? OutputPath,
-        string? ReceiptOutputPath,
-        string? SourceDigest,
-        string? BuildDigest,
-        string? PayloadDigest,
-        string? FixtureDigest,
-        string? HostDigest,
-        string? Commit,
-        string? DirtyDigest,
-        string TestRunnerRid,
-        string? FixturesDirectory,
-        string? InteractionOutputPath,
-        string? Qf01OutputPath,
-        bool IncludeExtended);
+    private sealed record CliOptions
+    {
+        internal required bool MeasureInteractive { get; init; }
+        internal required Uri? BaseUrl { get; init; }
+        internal required IReadOnlyList<string> Engines { get; init; }
+        internal required int MinimumExpectedChecks { get; init; }
+        internal required string? OutputPath { get; init; }
+        internal required string? ReceiptOutputPath { get; init; }
+        internal required string? SourceDigest { get; init; }
+        internal required string? BuildDigest { get; init; }
+        internal required string? PayloadDigest { get; init; }
+        internal required string? FixtureDigest { get; init; }
+        internal required string? HostDigest { get; init; }
+        internal required string? Commit { get; init; }
+        internal required string? DirtyDigest { get; init; }
+        internal required string TestRunnerRid { get; init; }
+        internal required string? FixturesDirectory { get; init; }
+        internal required string? InteractionOutputPath { get; init; }
+        internal required string? Qf01OutputPath { get; init; }
+        internal required bool IncludeExtended { get; init; }
+    }
 }

@@ -604,10 +604,10 @@ internal static class InteractiveFixtures
         DefinitionValidationResult localResult = DefinitionValidator.Validate(definition.Preparation, Snapshot(fixture.Files["answers.json"]));
         DefinitionValidationResult externalResult = DefinitionValidator.Validate(definition.Preparation, Snapshot(Bytes(external)));
         Require(localResult.IsReady && externalResult.IsReady);
-        Require(!localResult.Fields.Single(field => field.Id == "providerEndpoint").IsActive
-            && externalResult.Fields.Single(field => field.Id == "providerEndpoint").IsActive);
-        Require(!localResult.Fields.Single(field => field.Id == "providerSecret").IsActive
-            && externalResult.Fields.Single(field => field.Id == "providerSecret").IsActive);
+        Require(!localResult.Fields.Single(field => field.Id.ToString() == "providerEndpoint").IsActive
+            && externalResult.Fields.Single(field => field.Id.ToString() == "providerEndpoint").IsActive);
+        Require(!localResult.Fields.Single(field => field.Id.ToString() == "providerSecret").IsActive
+            && externalResult.Fields.Single(field => field.Id.ToString() == "providerSecret").IsActive);
     }
 
     private static void VerifyCollectionActions(Fixture fixture)

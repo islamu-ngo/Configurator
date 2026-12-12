@@ -7,47 +7,58 @@ namespace Configurator.BrowserQualification;
 /// <summary>
 /// Value-free outcome of a single qualification check executed in a real browser engine.
 /// </summary>
-internal sealed record CheckOutcome(
-    string CheckId,
-    string Engine,
-    string Locale,
-    bool Passed,
-    double DurationMs,
-    string? DiagnosticCode);
+internal sealed record CheckOutcome
+{
+    public required string CheckId { get; init; }
+    public required string Engine { get; init; }
+    public required string Locale { get; init; }
+    public required bool Passed { get; init; }
+    public required double DurationMs { get; init; }
+    public required string? DiagnosticCode { get; init; }
+}
 
 /// <summary>
 /// Per-engine launch and check execution summary.
 /// </summary>
-internal sealed record EngineRunSummary(
-    string Engine,
-    bool Launched,
-    string? EngineVersion,
-    string? LaunchFailureCode,
-    IReadOnlyList<CheckOutcome> Checks);
+internal sealed record EngineRunSummary
+{
+    public required string Engine { get; init; }
+    public required bool Launched { get; init; }
+    public string? EngineVersion { get; init; }
+    public string? LaunchFailureCode { get; init; }
+    public required IReadOnlyList<CheckOutcome> Checks { get; init; }
+
+    internal static EngineRunSummary LaunchFailed(string engine, string code) =>
+        new() { Engine = engine, Launched = false, LaunchFailureCode = code, Checks = [] };
+}
 
 /// <summary>
 /// Complete multi-engine browser qualification report.
 /// </summary>
-internal sealed record QualificationReport(
-    string Format,
-    string BaseUrl,
-    string RecordedAt,
-    int MinimumExpectedChecks,
-    IReadOnlyList<string> RequestedEngines,
-    bool Passed,
-    IReadOnlyList<EngineRunSummary> Engines);
+internal sealed record QualificationReport
+{
+    public required string Format { get; init; }
+    public required string BaseUrl { get; init; }
+    public required string RecordedAt { get; init; }
+    public required int MinimumExpectedChecks { get; init; }
+    public required IReadOnlyList<string> RequestedEngines { get; init; }
+    public required bool Passed { get; init; }
+    public required IReadOnlyList<EngineRunSummary> Engines { get; init; }
+}
 
 /// <summary>
 /// Independently supplied digests bound into emitted support qualification receipts.
 /// </summary>
-internal sealed record ReceiptIdentity(
-    string ProductSourceInputsDigest,
-    string BuildRecipeDigest,
-    string PayloadDigest,
-    string Commit,
-    string? DirtyInputsDigest,
-    string HostDigest,
-    string TestRunnerRid);
+internal sealed record ReceiptIdentity
+{
+    internal required string ProductSourceInputsDigest { get; init; }
+    internal required string BuildRecipeDigest { get; init; }
+    internal required string PayloadDigest { get; init; }
+    internal required string Commit { get; init; }
+    internal required string? DirtyInputsDigest { get; init; }
+    internal required string HostDigest { get; init; }
+    internal required string TestRunnerRid { get; init; }
+}
 
 /// <summary>
 /// Emits and validates detached receipts matching <c>configurator-support-qualification-0.0.1</c>
@@ -168,36 +179,36 @@ internal static class QualificationReceiptWriter
                 {
                     bool perfPass = interactivePerformancePassed.Value;
                     records.Add(BuildRecord(
-                        identity.TestRunnerRid,
-                        hostOs,
-                        identity.HostDigest,
-                        capability,
-                        locale,
-                        scenario,
-                        recordedAt,
-                        perfPass ? "passed" : "failed",
+                        testRunnerRid: identity.TestRunnerRid,
+                        hostOs: hostOs,
+                        hostDigest: identity.HostDigest,
+                        capability: capability,
+                        locale: locale,
+                        scenario: scenario,
+                        recordedAt: recordedAt,
+                        status: perfPass ? "passed" : "failed",
                         perfPass ? 0 : 1,
-                        perfPass ? 1 : 0,
-                        perfPass ? 0 : 1,
-                        false));
+                        passedCount: perfPass ? 1 : 0,
+                        failedCount: perfPass ? 0 : 1,
+                        artifactCreated: false));
                     continue;
                 }
 
                 if (shouldMarkUnexecuted)
                 {
                     records.Add(BuildRecord(
+                        testRunnerRid: null,
+                        hostOs: null,
+                        hostDigest: null,
+                        capability: capability,
+                        locale: locale,
+                        scenario: scenario,
+                        recordedAt: recordedAt,
+                        status: "unexecuted",
                         null,
-                        null,
-                        null,
-                        capability,
-                        locale,
-                        scenario,
-                        recordedAt,
-                        "unexecuted",
-                        null,
-                        0,
-                        0,
-                        false));
+                        passedCount: 0,
+                        failedCount: 0,
+                        artifactCreated: false));
                     continue;
                 }
 
@@ -208,37 +219,37 @@ internal static class QualificationReceiptWriter
                 if (matching.Count == 0)
                 {
                     records.Add(BuildRecord(
+                        testRunnerRid: null,
+                        hostOs: null,
+                        hostDigest: null,
+                        capability: capability,
+                        locale: locale,
+                        scenario: scenario,
+                        recordedAt: recordedAt,
+                        status: "unexecuted",
                         null,
-                        null,
-                        null,
-                        capability,
-                        locale,
-                        scenario,
-                        recordedAt,
-                        "unexecuted",
-                        null,
-                        0,
-                        0,
-                        false));
+                        passedCount: 0,
+                        failedCount: 0,
+                        artifactCreated: false));
                     continue;
                 }
 
                 int passedCount = matching.Count(check => check.Passed);
                 int failedCount = matching.Count - passedCount;
                 bool scenarioPassed = failedCount == 0 && passedCount > 0 && report.Engines.All(engine => engine.Launched);
-                int effectiveFailed = scenarioPassed ? 0 : Math.Max(1, failedCount);
+                int effectiveFailed = scenarioPassed ? 0 : Math.Max(val1: 1, val2: failedCount);
                 records.Add(BuildRecord(
-                    identity.TestRunnerRid,
-                    hostOs,
-                    identity.HostDigest,
-                    capability,
-                    locale,
-                    scenario,
-                    recordedAt,
-                    scenarioPassed ? "passed" : "failed",
+                    testRunnerRid: identity.TestRunnerRid,
+                    hostOs: hostOs,
+                    hostDigest: identity.HostDigest,
+                    capability: capability,
+                    locale: locale,
+                    scenario: scenario,
+                    recordedAt: recordedAt,
+                    status: scenarioPassed ? "passed" : "failed",
                     scenarioPassed ? 0 : 1,
-                    passedCount,
-                    effectiveFailed,
+                    passedCount: passedCount,
+                    failedCount: effectiveFailed,
                     scenarioPassed && createsArtifact));
             }
         }
