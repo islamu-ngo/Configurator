@@ -5,18 +5,18 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionImportAssessmentTests
+internal sealed partial class DefinitionImportAssessmentTests
 {
     [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task ValidatorMaterializationSuspendsWithoutChangingLiteralsOrSemanticCharges(bool cancel)
     {
-        Definition definition = Definition("""
+        Definition definition = Definition(properties: """
             {"items":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{
               "ordinal":{"type":"integer"},"A":{"type":"string"},"a":{"type":"number"},
               "b":{"type":"array","items":{"type":["number","null"]}}}}}}
-            """, """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+            """, members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
         var source = new JsonArray();
         for (int index = 0; index < 1200; index++)
         {
@@ -42,15 +42,15 @@ public sealed partial class DefinitionImportAssessmentTests
         try
         {
             await Assert.That(pending.IsCompleted).IsFalse();
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            if (cancel) cancellation.Cancel();
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+            if (cancel) await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
             resume.TrySetResult();
             if (cancel)
-                await Assert.That(async () => { _ = await pending.WaitAsync(TimeSpan.FromSeconds(10)); })
+                await Assert.That(async () => { _ = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false); })
                     .Throws<OperationCanceledException>();
             else
             {
-                DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+                DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
                 await Assert.That(JsonSerializer.Serialize(assessment.Report))
                     .IsEqualTo(JsonSerializer.Serialize(synchronous.Report));
                 DefinitionImportResult adopted = assessment.AssessAutofill(Empty());
@@ -66,7 +66,7 @@ public sealed partial class DefinitionImportAssessmentTests
         finally
         {
             resume.TrySetResult();
-            try { (await pending.WaitAsync(TimeSpan.FromSeconds(10))).Dispose(); }
+            try { (await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false)).Dispose(); }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         }
     }
@@ -74,11 +74,11 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task SuspendedNormalizationPreservesExactKeysUnicodeNullAndDecimalValuesThroughAdoption()
     {
-        Definition definition = Definition("""
+        Definition definition = Definition(properties: """
             {"items":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{
               "A":{"type":"string"},"a":{"type":"number"},
               "b":{"type":"array","items":{"type":["number","null"]}}}}}}
-            """, """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+            """, members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
         const string item = """{"b":[null,1.2300e2],"a":-0,"A":"e\u0301"}""";
         const string expected = """{"A":"e\u0301","a":0,"b":[null,123]}""";
         byte[] input = Encoding.UTF8.GetBytes("{\"items\":[" + string.Join(",", Enumerable.Repeat(item, 512)) + "]}");
@@ -86,12 +86,12 @@ public sealed partial class DefinitionImportAssessmentTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int callbacks = 0;
         Task<DefinitionImportAssessment<DefinitionImportReport>> pending = DefinitionImport.InspectAsync(definition, "config", input, Yield).AsTask();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
         release.SetResult();
-        using DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        using DefinitionImportAssessment<DefinitionImportReport> assessment = await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
         using DefinitionImportAssessment<DefinitionImportReport> synchronous = DefinitionImport.Inspect(definition, "config", input);
         await Assert.That(JsonSerializer.Serialize(assessment.Report)).IsEqualTo(JsonSerializer.Serialize(synchronous.Report));
-        DefinitionImportResult result = await assessment.AssessAutofillAsync(Empty(), null, _ => ValueTask.CompletedTask);
+        DefinitionImportResult result = await assessment.AssessAutofillAsync(Empty(), null, _ => ValueTask.CompletedTask).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Answers!.Values["items"].GetRawText())
             .IsEqualTo("[" + string.Join(",", Enumerable.Repeat(expected, 512)) + "]");
@@ -107,12 +107,12 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task CooperativeInspectionPreservesReportCountsAndOrderedFindings()
     {
-        Definition definition = Definition("""{"items":{"type":"array","items":{"type":"integer"}}}""",
-            """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+        Definition definition = Definition(properties: """{"items":{"type":"array","items":{"type":"integer"}}}""",
+            members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
         byte[] input = JsonSerializer.SerializeToUtf8Bytes(new { items = Enumerable.Repeat("private-sentinel", 1200).ToArray() });
         using var synchronous = DefinitionImport.Inspect(definition, "config", input);
         int yields = 0;
-        using var cooperative = await DefinitionImport.InspectAsync(definition, "config", input, Yield);
+        using var cooperative = await DefinitionImport.InspectAsync(definition, "config", input, Yield).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(JsonSerializer.Serialize(cooperative.Report)).IsEqualTo(JsonSerializer.Serialize(synchronous.Report));
         // Container passes retain their quantum; expensive validation also suspends every 256 nodes.
         await Assert.That(yields).IsEqualTo(8 + cooperative.Report.WorkUnits / 1024
@@ -133,20 +133,20 @@ public sealed partial class DefinitionImportAssessmentTests
     [Arguments(2)]
     public async Task CooperativeInspectionCancellationAtSuspendedYieldPublishesNothing(int suspendAt)
     {
-        Definition definition = Definition("""{"items":{"type":"array","items":{"type":"integer"}}}""",
-            """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
-        byte[] input = JsonSerializer.SerializeToUtf8Bytes(new { items = Enumerable.Range(0, 1200).ToArray() });
+        Definition definition = Definition(properties: """{"items":{"type":"array","items":{"type":"integer"}}}""",
+            members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+        byte[] input = JsonSerializer.SerializeToUtf8Bytes(new { items = Enumerable.Range(start: 0, count: 1200).ToArray() });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int yields = 0;
         using var cancellation = new CancellationTokenSource();
         Task<DefinitionImportAssessment<DefinitionImportReport>> pending = DefinitionImport.InspectAsync(definition, "config", input,
             Yield, cancellationToken: cancellation.Token).AsTask();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(pending.IsCompleted).IsFalse();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         resume.SetResult();
-        await Assert.That(async () => { using var result = await pending; }).Throws<OperationCanceledException>();
+        await Assert.That(async () => { using var result = await pending.ConfigureAwait(continueOnCapturedContext: false); }).Throws<OperationCanceledException>();
 
         ValueTask Yield(CancellationToken token)
         {
@@ -163,9 +163,9 @@ public sealed partial class DefinitionImportAssessmentTests
     [Arguments(true, 2)]
     public async Task SuspendedAutofillCapturesEvidenceAcrossDisposalAndHonorsCancellation(bool cancel, int suspendAt)
     {
-        Definition definition = Definition("""{"items":{"type":"array","items":{"type":"integer"}}}""",
-            """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
-        byte[] input = JsonSerializer.SerializeToUtf8Bytes(new { items = Enumerable.Range(0, 1200).ToArray() });
+        Definition definition = Definition(properties: """{"items":{"type":"array","items":{"type":"integer"}}}""",
+            members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+        byte[] input = JsonSerializer.SerializeToUtf8Bytes(new { items = Enumerable.Range(start: 0, count: 1200).ToArray() });
         using var assessment = DefinitionImport.Inspect(definition, "config", input);
         DefinitionImportResult expected = assessment.AssessAutofill(Empty());
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -173,16 +173,16 @@ public sealed partial class DefinitionImportAssessmentTests
         int yields = 0;
         using var cancellation = new CancellationTokenSource();
         Task<DefinitionImportResult> pending = assessment.AssessAutofillAsync(Empty(), null, Yield, cancellation.Token).AsTask();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(pending.IsCompleted).IsFalse();
         assessment.Dispose();
-        if (cancel) cancellation.Cancel();
+        if (cancel) await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         resume.SetResult();
         if (cancel)
-            await Assert.That(async () => { _ = await pending; }).Throws<OperationCanceledException>();
+            await Assert.That(async () => { _ = await pending.ConfigureAwait(continueOnCapturedContext: false); }).Throws<OperationCanceledException>();
         else
         {
-            DefinitionImportResult actual = await pending;
+            DefinitionImportResult actual = await pending.ConfigureAwait(continueOnCapturedContext: false);
             await Assert.That(actual.Succeeded).IsTrue();
             await Assert.That(actual.Answers!.Values["items"].GetRawText()).IsEqualTo(expected.Answers!.Values["items"].GetRawText());
         }
@@ -199,13 +199,13 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task CompletedYieldKeepsTinyComparisonSynchronousAndPreservesLiteralWorkCounts()
     {
-        Definition definition = Definition("""{"x":{"type":"integer"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
+        Definition definition = Definition(properties: """{"x":{"type":"integer"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
         int yields = 0;
         ValueTask<DefinitionImportAssessment<DefinitionImportReport>> operation = DefinitionImport.InspectAsync(definition, "config",
             """{"x":7}"""u8.ToArray(), Yield);
         await Assert.That(operation.IsCompletedSuccessfully).IsTrue();
-        using var assessment = await operation;
+        using var assessment = await operation.ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(yields).IsEqualTo(1);
         // Compilation now charges the single /x path-segment visit.
         await Assert.That(assessment.Report.WorkUnits).IsEqualTo(29);
@@ -213,7 +213,7 @@ public sealed partial class DefinitionImportAssessmentTests
         await Assert.That(assessment.Report.ValidationNodes).IsEqualTo(2);
         ValueTask<DefinitionImportResult> autofill = assessment.AssessAutofillAsync(Empty(), null, Yield);
         await Assert.That(autofill.IsCompletedSuccessfully).IsTrue();
-        await Assert.That((await autofill).Answers!.Values["x"].GetInt32()).IsEqualTo(7);
+        await Assert.That((await autofill.ConfigureAwait(continueOnCapturedContext: false)).Answers!.Values["x"].GetInt32()).IsEqualTo(7);
         await Assert.That(yields).IsEqualTo(2);
 
         ValueTask Yield(CancellationToken token)
@@ -226,20 +226,20 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task PreCancelledCooperativeCallsNeverInvokeTheYieldCallback()
     {
-        Definition definition = Definition("""{"x":{"type":"integer"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
+        Definition definition = Definition(properties: """{"x":{"type":"integer"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
         byte[] input = """{"x":7}"""u8.ToArray();
         using var assessment = DefinitionImport.Inspect(definition, "config", input);
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         int yields = 0;
         await Assert.That(async () =>
         {
-            using var result = await DefinitionImport.InspectAsync(definition, "config", input, Yield, cancellationToken: cancellation.Token);
+            using var result = await DefinitionImport.InspectAsync(definition, "config", input, Yield, cancellationToken: cancellation.Token).ConfigureAwait(continueOnCapturedContext: false);
         }).Throws<OperationCanceledException>();
         await Assert.That(async () =>
         {
-            _ = await assessment.AssessAutofillAsync(Empty(), null, Yield, cancellation.Token);
+            _ = await assessment.AssessAutofillAsync(Empty(), null, Yield, cancellation.Token).ConfigureAwait(continueOnCapturedContext: false);
         }).Throws<OperationCanceledException>();
         await Assert.That(yields).IsEqualTo(0);
 
@@ -254,9 +254,9 @@ public sealed partial class DefinitionImportAssessmentTests
     public async Task PreCancelledInspectionPublishesNothing()
     {
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.That(() => DefinitionImport.Inspect(Definition("""{"x":{"type":"string"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), "config", "{}"u8.ToArray(),
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
+        await Assert.That(() => DefinitionImport.Inspect(Definition(properties: """{"x":{"type":"string"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), "config", "{}"u8.ToArray(),
             cancellationToken: cancellation.Token)).Throws<OperationCanceledException>();
     }
 }

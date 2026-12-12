@@ -5,13 +5,13 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionImportAssessmentTests
+internal sealed partial class DefinitionImportAssessmentTests
 {
     [Test]
     public async Task AssessRejectsNullCurrentSnapshotForMergeableInput()
     {
-        Definition definition = Definition("""{"x":{"type":"integer"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
+        Definition definition = Definition(properties: """{"x":{"type":"integer"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}""");
         byte[] input = """{"x":1}"""u8.ToArray();
 
         await Assert.That(DefinitionImport.Assess(definition.Preparation, "config", input, Empty()).Succeeded).IsTrue();
@@ -22,7 +22,7 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task UnknownStructureAndLiteralMismatchAccumulateWithoutLeakingOrAdopting()
     {
-        var source = Source("""{"name":{"type":"integer"}}""", """
+        var source = Source(properties: """{"name":{"type":"integer"}}""", members: """
             {"api":{"op":"literal","value":2},"name":{"op":"copy","reference":{"scope":"root","path":"/name"}}}
             """);
         using var assessment = Inspect(DefinitionFixture.Parse(source.ToJsonString()),
@@ -43,8 +43,8 @@ public sealed partial class DefinitionImportAssessmentTests
     [Arguments("""{"x":1e1000}""")]
     public async Task MalformedInputHasNoUsableCandidateOrDiagnosticContent(string input)
     {
-        using var assessment = Inspect(Definition("""{"x":{"type":"integer"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), input);
+        using var assessment = Inspect(Definition(properties: """{"x":{"type":"integer"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), input);
         await Assert.That(assessment.Report.Compatibility).IsEqualTo(DefinitionImportCompatibility.InvalidInput);
         await Assert.That(assessment.Report.ExecutionCompleted).IsFalse();
         await Assert.That(assessment.AssessAutofill(Empty()).Answers).IsNull();
@@ -54,10 +54,10 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task StructuredRepeatIndexAndFixedListRecoverIndependentLiteralAnswers()
     {
-        var source = Source("""
+        var source = Source(properties: """
             {"rows":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","count"],
               "properties":{"name":{"type":"string"},"count":{"type":"integer"}}}}}
-            """, """
+            """, members: """
             {"rows":{"op":"repeat","reference":{"scope":"root","path":"/rows"},"item":{"op":"object","members":{
               "ordinal":{"op":"index"},"data":{"op":"list","items":[
                 {"op":"copy","reference":{"scope":"item","path":"/name"}},
@@ -76,11 +76,11 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task ExactWholeCopyPreservesNullFalseZeroEmptyAndDistinctNames()
     {
-        var source = Source("""
+        var source = Source(properties: """
             {"x":{"type":["string","null"]},"b":{"type":"boolean"},"n":{"type":"integer"},
             "s":{"type":"string"},"a":{"type":"array","items":{"type":"string"}},
             "map":{"type":"object","additionalProperties":{"type":"string"}}}
-            """, "{}");
+            """, members: "{}");
         source["outputs"]!["config.json"]!["projection"] = JsonNode.Parse("""{"op":"copy","reference":{"scope":"root","path":""}}""");
         using var assessment = Inspect(DefinitionFixture.Parse(source.ToJsonString()),
             """{"x":null,"b":false,"n":0,"s":"","a":[],"map":{"A":"","a":"","é":"","e\u0301":""}}""");
@@ -95,12 +95,12 @@ public sealed partial class DefinitionImportAssessmentTests
     {
         using Stream definitionSource = typeof(DefinitionImportAssessmentTests).Assembly.GetManifestResourceStream("EventDefinition")!;
         using var definitionBytes = new MemoryStream();
-        await definitionSource.CopyToAsync(definitionBytes);
+        await definitionSource.CopyToAsync(definitionBytes).ConfigureAwait(continueOnCapturedContext: false);
         Definition definition = DefinitionCodec.ParseJson(definitionBytes.ToArray());
         using Stream expectedSource = typeof(DefinitionImportAssessmentTests).Assembly
             .GetManifestResourceStream("EventExpected.configuration-manifest-1-tenants.json")!;
         using var expectedBytes = new MemoryStream();
-        await expectedSource.CopyToAsync(expectedBytes);
+        await expectedSource.CopyToAsync(expectedBytes).ConfigureAwait(continueOnCapturedContext: false);
         byte[] input = expectedBytes.ToArray();
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -111,7 +111,7 @@ public sealed partial class DefinitionImportAssessmentTests
             $"COMPARISON_METRIC cohort=event inputBytes={input.Length} allocatedBytes={allocated} elapsedMs={milliseconds:F3} work={assessment.Report.WorkUnits} inverse={assessment.Report.InverseNodes} validation={assessment.Report.ValidationNodes}"));
         await Assert.That(assessment.Report.ExecutionCompleted).IsTrue();
         await Assert.That(assessment.Report.Findings.Any(f => f.Kind == DefinitionImportFindingKind.ContextDerivedValue &&
-            f.Schema?.FieldId == "operation" && f.Source is null)).IsTrue();
+            f.Schema?.FieldId.ToString() == "operation" && f.Source is null)).IsTrue();
         DefinitionImportResult result = assessment.AssessAutofill(Empty());
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Answers!.Values["operation"].GetString()).IsEqualTo("configuration-manifest");
@@ -123,8 +123,8 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task DisposalRevokesPrivateAccessButRetainsDetachedSafeFacts()
     {
-        var assessment = Inspect(Definition("""{"x":{"type":"string"}}""",
-            """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), """{"x":"private-sentinel"}""");
+        var assessment = Inspect(Definition(properties: """{"x":{"type":"string"}}""",
+            members: """{"x":{"op":"copy","reference":{"scope":"root","path":"/x"}}}"""), """{"x":"private-sentinel"}""");
         DefinitionImportReport report = assessment.Report;
         assessment.Dispose();
         await Assert.That(() => assessment.AssessAutofill(Empty())).Throws<ObjectDisposedException>();
@@ -134,10 +134,10 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task RefusedAutofillNeverReturnsFutureWorkspaceCorrectionAuthority()
     {
-        using var assessment = Inspect(Definition("""
+        using var assessment = Inspect(Definition(properties: """
             {"rows":{"type":"array","items":{"type":"object","additionalProperties":false,
               "properties":{"count":{"type":"integer"}}}}}
-            """, """{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}}}"""),
+            """, members: """{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}}}"""),
             """{"rows":[{"count":"private-invalid-value"}]}""");
         DefinitionImportResult result = assessment.AssessAutofill(Empty());
 
@@ -146,7 +146,7 @@ public sealed partial class DefinitionImportAssessmentTests
         await Assert.That(result.Diagnostic).IsNotNull();
         await Assert.That(result.Diagnostic!.FieldId).IsEqualTo("rows");
         await Assert.That(result.Diagnostic.Location).IsNull();
-        await Assert.That(result.Schema!.FieldId).IsEqualTo("rows");
+        await Assert.That(result.Schema!.FieldId.ToString()).IsEqualTo("rows");
         await Assert.That(result.Schema.RelativePath.Count).IsEqualTo(0);
         await Assert.That(JsonSerializer.Serialize(result)).DoesNotContain("private-invalid-value");
     }
@@ -154,7 +154,7 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task DotenvTypedStructuralLiteralsAcceptTheirIndependentExportRepresentation()
     {
-        JsonNode source = Source("""{"value":{"type":"string"}}""", """
+        JsonNode source = Source(properties: """{"value":{"type":"string"}}""", members: """
             {"VERSION":{"op":"literal","value":2},"ENABLED":{"op":"literal","value":true},
              "VALUE":{"op":"copy","reference":{"scope":"root","path":"/value"}}}
             """);
@@ -177,11 +177,11 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task AmbiguousFixedListFilteredRepeatAndSecretSelectorRefuse()
     {
-        var source = Source("""
+        var source = Source(properties: """
             {"mode":{"type":"string","enum":["go"],"x-configurator":{"sensitivity":"secret"}},"x":{"type":"string"},
              "rows":{"type":"array","items":{"type":"object","additionalProperties":false,
                "properties":{"state":{"type":"string"}}}}}
-            """, "{}");
+            """, members: "{}");
         foreach (string projection in new[]
         {
             """{"op":"object","members":{"v":{"op":"list","items":[{"op":"copy","reference":{"scope":"root","path":"/x"}},{"op":"literal","value":1}]}}}""",
@@ -204,7 +204,7 @@ public sealed partial class DefinitionImportAssessmentTests
 
     private static Definition Definition(string properties, string members, string required = "[]")
     {
-        JsonNode source = Source(properties, members);
+        JsonNode source = Source(properties: properties, members: members);
         source["configuration"]!["required"] = JsonNode.Parse(required);
         return DefinitionFixture.Parse(source.ToJsonString());
     }

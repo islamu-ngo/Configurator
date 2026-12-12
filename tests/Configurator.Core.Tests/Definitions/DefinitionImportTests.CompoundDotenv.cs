@@ -5,7 +5,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionImportTests
+internal sealed partial class DefinitionImportTests
 {
     [Test]
     public async Task DeclaredCompoundDotenvRoundTripsTypedValuesInBothDialects()
@@ -25,7 +25,7 @@ public sealed partial class DefinitionImportTests
             await Assert.That(imported.Succeeded).IsTrue();
             await Assert.That(imported.Answers!.Values.Count).IsEqualTo(expected.Values.Count);
             foreach ((string key, JsonElement value) in expected.Values)
-                await Assert.That(JsonElement.DeepEquals(imported.Answers.Values[key], value)).IsTrue();
+                await Assert.That(JsonElement.DeepEquals(element1: imported.Answers.Values[key], element2: value)).IsTrue();
 
             using DefinitionArtifact? artifact = DefinitionArtifactComposer.Compose(definition.Preparation, "config", imported.Answers).Artifact;
             await Assert.That(artifact is not null).IsTrue();
@@ -33,7 +33,7 @@ public sealed partial class DefinitionImportTests
             await Assert.That(reopened.Succeeded).IsTrue();
             await Assert.That(reopened.Answers!.Values.Count).IsEqualTo(expected.Values.Count);
             foreach ((string key, JsonElement value) in expected.Values)
-                await Assert.That(JsonElement.DeepEquals(reopened.Answers.Values[key], value)).IsTrue();
+                await Assert.That(JsonElement.DeepEquals(element1: reopened.Answers.Values[key], element2: value)).IsTrue();
         }
     }
 
@@ -117,12 +117,12 @@ public sealed partial class DefinitionImportTests
             {"list":[],"map":{"nest":{"private":7}},"plain":"ordinary","ports":[7,-2]}
             """);
         DefinitionEditableProjection captured = DefinitionImport.CaptureEditableScope(definition.Preparation, "config", answers);
-        await Assert.That(captured.TryConvertValue("LIST", """[""]""", out JsonElement list)).IsTrue();
+        await Assert.That(captured.TryConvertValue(key: "LIST", text: """[""]""", out JsonElement list)).IsTrue();
         await Assert.That(list[0].GetString()).IsEqualTo("");
         await Assert.That(captured.Coverage.Single(item => item.Key == "MAP").Kind)
             .IsEqualTo(DefinitionEditableCoverageKind.Protected);
-        await Assert.That(captured.TryConvertValue("MAP", """{"nest":{"private":8}}""", out _)).IsFalse();
-        await Assert.That(captured.TryConvertValue("PORTS", "7|-2", out JsonElement ports)).IsTrue();
+        await Assert.That(captured.TryConvertValue(key: "MAP", text: """{"nest":{"private":8}}""", out _)).IsFalse();
+        await Assert.That(captured.TryConvertValue(key: "PORTS", text: "7|-2", out JsonElement ports)).IsTrue();
         await Assert.That(ports[1].GetInt32()).IsEqualTo(-2);
         var entries = captured.FormatValues(answers);
         await Assert.That(entries.ContainsKey("MAP")).IsFalse();

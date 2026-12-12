@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionImportTests
+internal sealed partial class DefinitionImportTests
 {
     [Test]
     public async Task DirectCopyPrefillsWithoutRevealingValuesInResultText()
@@ -17,8 +17,8 @@ public sealed partial class DefinitionImportTests
         await Assert.That(result.Answers!.InputRevision).IsEqualTo(1);
         await Assert.That(result.Answers.Values["service.name"].GetString()).IsEqualTo("private-import-marker");
         await Assert.That(result.ProvidedFields.Count).IsEqualTo(2);
-        await Assert.That(result.ProvidedFields).Contains("enabled");
-        await Assert.That(result.ProvidedFields).Contains("service.name");
+        await Assert.That(result.ProvidedFields).Contains(DefinitionFieldId.Parse("enabled"));
+        await Assert.That(result.ProvidedFields).Contains(DefinitionFieldId.Parse("service.name"));
         await Assert.That(DefinitionImport.CanImport(definition.Preparation, "config")).IsTrue();
         await Assert.That(DefinitionImport.CanImport(definition.Preparation, "transformed")).IsTrue();
         await Assert.That(result.ToString()).DoesNotContain("private-import-marker");

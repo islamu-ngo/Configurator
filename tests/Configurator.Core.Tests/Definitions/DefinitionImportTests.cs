@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionImportTests
+internal sealed partial class DefinitionImportTests
 {
     [Test]
     public async Task UnaddressableTargetPointersRefuseWithoutThrowing()
@@ -38,13 +38,13 @@ public sealed partial class DefinitionImportTests
             DefinitionImportResult result = DefinitionImport.Assess(definition.Preparation, "nested",
                 Encoding.UTF8.GetBytes(bytes), Empty());
             await Assert.That(result.Succeeded).IsTrue();
-            await Assert.That(JsonElement.DeepEquals(result.Answers!.Values["options"],
-                JsonSerializer.SerializeToElement(new Dictionary<string, object>
+            await Assert.That(JsonElement.DeepEquals(element1: result.Answers!.Values["options"],
+                element2: JsonSerializer.SerializeToElement(new Dictionary<string, object>
                 {
                     ["db/host"] = "host",
                     ["~port"] = 7
                 }))).IsTrue();
-            await Assert.That(result.ProvidedFields.SequenceEqual(["options"])).IsTrue();
+            await Assert.That(result.ProvidedFields.SequenceEqual([DefinitionFieldId.Parse("options")])).IsTrue();
             DefinitionArtifactResult roundTrip = DefinitionArtifactComposer.Compose(definition.Preparation, "nested", result.Answers);
             await Assert.That(roundTrip.Succeeded).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(roundTrip.Artifact!.Bytes.Span)).IsEqualTo(bytes);
@@ -70,7 +70,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(current.Values["options"].GetProperty("db/host").GetString()).IsEqualTo("old");
         await Assert.That(current.InputRevision).IsEqualTo(8);
         DefinitionImportResult replaced = DefinitionImport.Assess(definition.Preparation, "nested", bytes, current,
-            new HashSet<string>(StringComparer.Ordinal) { "options" });
+            new HashSet<DefinitionFieldId> { DefinitionFieldId.Parse("options") });
         await Assert.That(replaced.Succeeded).IsTrue();
         await Assert.That(replaced.Answers!.Values["options"].GetProperty("db/host").GetString()).IsEqualTo("new");
         await Assert.That(replaced.Answers.Values["options"].GetProperty("~port").GetInt32()).IsEqualTo(9);
@@ -79,7 +79,7 @@ public sealed partial class DefinitionImportTests
             var omitted = new AnswerSnapshot(8, new Dictionary<string, JsonElement>(),
                 [DefinitionPath.Parse(pointer)]);
             DefinitionImportResult result = DefinitionImport.Assess(definition.Preparation, "nested", bytes, omitted,
-                new HashSet<string>(StringComparer.Ordinal) { "options" });
+                new HashSet<DefinitionFieldId> { DefinitionFieldId.Parse("options") });
             await Assert.That(result.Code).IsEqualTo("answer-conflict");
             await Assert.That(result.Answers).IsNull();
             await Assert.That(omitted.Omitted.Contains(DefinitionPath.Parse(pointer))).IsTrue();
@@ -206,7 +206,7 @@ public sealed partial class DefinitionImportTests
             [DefinitionPath.Parse("/options/db~1host")]);
         DefinitionImportResult conflict = DefinitionImport.Assess(definition.Preparation, "nested",
             """{"out":{"db/host":"host"}}"""u8.ToArray(), omitted,
-            new HashSet<string>(StringComparer.Ordinal) { "options" });
+            new HashSet<DefinitionFieldId> { DefinitionFieldId.Parse("options") });
         await Assert.That(conflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(conflict.Answers).IsNull();
         DefinitionImportResult sibling = DefinitionImport.Assess(definition.Preparation, "nested",
@@ -287,7 +287,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(result.Answers).IsNull();
         await Assert.That(result.Diagnostic!.FieldId).IsEqualTo("options");
         await Assert.That(result.Diagnostic.Location).IsNull();
-        await Assert.That(result.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(result.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(result.Schema.RelativePath.Count).IsEqualTo(1);
         await Assert.That(result.Schema.RelativePath[0]).IsEqualTo("db.host");
         await Assert.That(result.ToString()).DoesNotContain("synthetic-private-import");
@@ -314,7 +314,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(leafConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(leafConflict.Diagnostic!.FieldId).IsEqualTo("options");
         await Assert.That(leafConflict.Diagnostic.Location).IsNull();
-        await Assert.That(leafConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(leafConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(leafConflict.Schema.RelativePath).IsEquivalentTo(["db/host"]);
         await Assert.That(leafConflict.ToString()).DoesNotContain("synthetic-canary-secret");
 
@@ -327,7 +327,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(omittedAncestorConflict.Succeeded).IsFalse();
         await Assert.That(omittedAncestorConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(omittedAncestorConflict.Diagnostic!.Location).IsNull();
-        await Assert.That(omittedAncestorConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(omittedAncestorConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(omittedAncestorConflict.Schema.RelativePath).IsEquivalentTo(["db/host"]);
 
         // Shapes 2, 3, 5 & dynamic map privacy boundary
@@ -362,7 +362,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(wholeConflict.Succeeded).IsFalse();
         await Assert.That(wholeConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(wholeConflict.Diagnostic!.Location).IsNull();
-        await Assert.That(wholeConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(wholeConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(wholeConflict.Schema.RelativePath).IsEquivalentTo(["db", "host"]);
         await Assert.That(wholeConflict.ToString()).DoesNotContain("synthetic-canary-secret");
 
@@ -376,7 +376,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(omittedChildConflict.Succeeded).IsFalse();
         await Assert.That(omittedChildConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(omittedChildConflict.Diagnostic!.Location).IsNull();
-        await Assert.That(omittedChildConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(omittedChildConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(omittedChildConflict.Schema.RelativePath).IsEquivalentTo(["db", "host"]);
 
         // Shape 5: intermediate scalar-vs-object collision at options.db
@@ -392,7 +392,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(intermediateConflict.Succeeded).IsFalse();
         await Assert.That(intermediateConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(intermediateConflict.Diagnostic!.Location).IsNull();
-        await Assert.That(intermediateConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(intermediateConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(intermediateConflict.Schema.RelativePath).IsEquivalentTo(["db"]);
         await Assert.That(intermediateConflict.ToString()).DoesNotContain("scalar-existing-canary");
 
@@ -409,7 +409,7 @@ public sealed partial class DefinitionImportTests
         await Assert.That(mapConflict.Succeeded).IsFalse();
         await Assert.That(mapConflict.Code).IsEqualTo("answer-conflict");
         await Assert.That(mapConflict.Diagnostic!.Location).IsNull();
-        await Assert.That(mapConflict.Schema!.FieldId).IsEqualTo("options");
+        await Assert.That(mapConflict.Schema!.FieldId.ToString()).IsEqualTo("options");
         await Assert.That(mapConflict.Schema.RelativePath).IsEquivalentTo(["labels"]);
         await Assert.That(mapConflict.Schema.RelativePath).DoesNotContain("synthetic-private-map-key");
         await Assert.That(mapConflict.ToString()).DoesNotContain("synthetic-private-map-key");

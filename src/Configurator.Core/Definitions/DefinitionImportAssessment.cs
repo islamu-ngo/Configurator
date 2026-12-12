@@ -1,8 +1,5 @@
 namespace Configurator.Core.Definitions;
 
-using System.Text.Json;
-using Configurator.Core.Composition;
-
 /// <summary>Owns private evidence; only the detached report participates in ordinary serialization.</summary>
 public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFacts : DefinitionImportFacts
 {
@@ -21,12 +18,13 @@ public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFact
         _refusal = refusal;
         _inputRevision = inputRevision;
 #if CONFIGURATOR_IMPORT_OWNERSHIP_PROBE
-        Configurator.Engineering.ImportComparisonOwnershipProbe.ObserveProposal(this, evidence, evidence?.Answers, evidence?.Assignments);
+        Configurator.Engineering.ImportComparisonOwnershipProbe.ObserveProposal(
+            owner: this, evidence: evidence, answers: evidence?.Answers, assignments: evidence?.Assignments);
 #endif
     }
     public TFacts Report { get; }
     public DefinitionImportResult AssessAutofill(AnswerSnapshot current,
-        IReadOnlySet<string>? replaceableDefaults = null, CancellationToken cancellationToken = default)
+        IReadOnlySet<DefinitionFieldId>? replaceableDefaults = null, CancellationToken cancellationToken = default)
     {
         var (definition, evidence) = CaptureAutofill(current, cancellationToken);
         return AutofillRefusal(current, definition, evidence) is { } refusal
@@ -36,7 +34,7 @@ public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFact
 
     /// <summary>Cooperatively assesses a candidate without mutating the workspace. In-flight work retains its immutable evidence across disposal.</summary>
     public ValueTask<DefinitionImportResult> AssessAutofillAsync(AnswerSnapshot current,
-        IReadOnlySet<string>? replaceableDefaults, Func<CancellationToken, ValueTask> cooperativeYield,
+        IReadOnlySet<DefinitionFieldId>? replaceableDefaults, Func<CancellationToken, ValueTask> cooperativeYield,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cooperativeYield);
@@ -44,7 +42,7 @@ public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFact
     }
 
     private async ValueTask<DefinitionImportResult> AssessAutofillCoreAsync(AnswerSnapshot current,
-        IReadOnlySet<string>? replaceableDefaults, Func<CancellationToken, ValueTask> cooperativeYield,
+        IReadOnlySet<DefinitionFieldId>? replaceableDefaults, Func<CancellationToken, ValueTask> cooperativeYield,
         CancellationToken cancellationToken)
     {
         var (definition, evidence) = CaptureAutofill(current, cancellationToken);
@@ -52,8 +50,8 @@ public sealed class DefinitionImportAssessment<TFacts> : IDisposable where TFact
         cancellationToken.ThrowIfCancellationRequested();
         if (AutofillRefusal(current, definition, evidence) is { } refusal)
             return new(Succeeded: false, null, refusal);
-        return await DefinitionImport.MergeAsync(definition!, evidence!, current, replaceableDefaults, cancellationToken,
-            cooperativeYield: cooperativeYield).ConfigureAwait(continueOnCapturedContext: false);
+        return await DefinitionImport.MergeAsync(definition!, evidence!, current, replaceableDefaults, null,
+            cooperativeYield, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private (PreparationDefinition? Definition, DefinitionImportEvidence? Evidence) CaptureAutofill(

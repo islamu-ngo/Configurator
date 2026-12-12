@@ -29,23 +29,29 @@ internal sealed class DefinitionImportEvidence
             if (observed.State == DefinitionImportObservationState.ObservedAbsence)
                 return DefinitionImportObservationState.ObservedAbsence;
             if (!TryValue(ancestor, out JsonElement value)) return DefinitionImportObservationState.Unobserved;
-            for (int index = count; index < path.Segments.Count; index++)
-            {
-                if (value.ValueKind == JsonValueKind.Object)
-                {
-                    if (!value.TryGetProperty(path.Segments[index], out value))
-                        return DefinitionImportObservationState.ObservedAbsence;
-                }
-                else if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(index, out int row))
-                {
-                    if (row >= value.GetArrayLength()) return DefinitionImportObservationState.ObservedAbsence;
-                    value = value[row];
-                }
-                else return DefinitionImportObservationState.Unobserved;
-            }
-            return observed.State;
+            return DescendantState(path, count, value, observed.State);
         }
         return DefinitionImportObservationState.Unobserved;
+    }
+
+    private static DefinitionImportObservationState DescendantState(DefinitionPath path, int count,
+        JsonElement value, DefinitionImportObservationState state)
+    {
+        for (int index = count; index < path.Segments.Count; index++)
+        {
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                if (!value.TryGetProperty(path.Segments[index], out value))
+                    return DefinitionImportObservationState.ObservedAbsence;
+            }
+            else if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(index, out int row))
+            {
+                if (row >= value.GetArrayLength()) return DefinitionImportObservationState.ObservedAbsence;
+                value = value[row];
+            }
+            else return DefinitionImportObservationState.Unobserved;
+        }
+        return state;
     }
 
     internal bool Complete(DefinitionPath path)
@@ -86,37 +92,43 @@ internal sealed class DefinitionImportEvidence
             if (!_observations.TryGetValue(ancestor, out var observed)) continue;
             if (observed.Source is null || count == path.Segments.Count || !TryValue(ancestor, out JsonElement value))
                 return observed.Source;
-            var ordinals = observed.Source.Ordinals.ToList();
-            for (int index = count; index < path.Segments.Count; index++)
-            {
-                if (value.ValueKind == JsonValueKind.Object)
-                {
-                    int ordinal = 0;
-                    bool found = false;
-                    foreach (JsonProperty member in value.EnumerateObject())
-                    {
-                        if (member.Name == path.Segments[index])
-                        {
-                            value = member.Value;
-                            ordinals.Add(ordinal);
-                            found = true;
-                            break;
-                        }
-                        ordinal++;
-                    }
-                    if (!found) break;
-                }
-                else if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(index, out int row) &&
-                    row < value.GetArrayLength())
-                {
-                    ordinals.Add(row);
-                    value = value[row];
-                }
-                else break;
-            }
-            return new(ordinals);
+            return DescendantSource(path, count, value, observed.Source);
         }
         return null;
+    }
+
+    private static DefinitionImportSourceLocation DescendantSource(DefinitionPath path, int count,
+        JsonElement value, DefinitionImportSourceLocation source)
+    {
+        var ordinals = source.Ordinals.ToList();
+        for (int index = count; index < path.Segments.Count; index++)
+        {
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                int ordinal = 0;
+                bool found = false;
+                foreach (JsonProperty member in value.EnumerateObject())
+                {
+                    if (member.Name == path.Segments[index])
+                    {
+                        value = member.Value;
+                        ordinals.Add(ordinal);
+                        found = true;
+                        break;
+                    }
+                    ordinal++;
+                }
+                if (!found) break;
+            }
+            else if (value.ValueKind == JsonValueKind.Array && path.TryGetArrayIndex(index, out int row) &&
+                row < value.GetArrayLength())
+            {
+                ordinals.Add(row);
+                value = value[row];
+            }
+            else break;
+        }
+        return new(ordinals);
     }
 
     internal DefinitionImportSourceLocation? Source(DefinitionPath root,

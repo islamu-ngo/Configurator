@@ -4,21 +4,21 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionImportAssessmentTests
+internal sealed partial class DefinitionImportAssessmentTests
 {
     [Test]
     public async Task ActualEventEnvironmentCompilationStaysWithinTheExistingInspectionBudget()
     {
         using Stream source = typeof(DefinitionImportAssessmentTests).Assembly.GetManifestResourceStream("EventDefinition")!;
         using var bytes = new MemoryStream();
-        await source.CopyToAsync(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: false);
         Definition definition = DefinitionCodec.ParseJson(bytes.ToArray());
         AnswerSnapshot context = DefinitionFixture.Answers("""{"operation":"environment","deployment":{"recipe":"separate-images","scope":"blazor"},"authentication":{"credentialAuthority":"local","atproto":{"enabled":false}},"secrets":{"provider":"Environment"}}""");
         DefinitionImportCapability capability = DefinitionImport.GetCapability(definition.Preparation, "environment-blazor", context);
         Console.WriteLine($"COMPARISON_PROJECTION family={definition.FamilyId:D} digest={definition.Digest.Value} code={capability.Code}");
         await Assert.That(capability.StrictAutofillSupported).IsTrue().Because(capability.Code);
         using var assessment = DefinitionImport.Inspect(definition, "environment-blazor",
-            "API_ENDPOINT=https://comparison.synthetic.example\nPUBLIC_BASE_URL=https://comparison.synthetic.example\n"u8.ToArray(), context: context);
+            "API_ENDPOINT=https://comparison.synthetic.example\nPUBLIC_BASE_URL=https://comparison.synthetic.example\n"u8.ToArray(), context);
         await Assert.That(assessment.Report.ExecutionCompleted).IsTrue();
         await Assert.That(assessment.Report.InverseNodes).IsLessThanOrEqualTo(65_536);
         await Assert.That(assessment.Report.WorkUnits).IsLessThanOrEqualTo(131_072);
@@ -27,8 +27,8 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task CompleteThreeThousandFindingInventoryIsNotDisplayTruncation()
     {
-        Definition definition = Definition("""{"items":{"type":"array","items":{"type":"integer"}}}""",
-            """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+        Definition definition = Definition(properties: """{"items":{"type":"array","items":{"type":"integer"}}}""",
+            members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
         string input = JsonSerializer.Serialize(new { items = Enumerable.Repeat("private-sentinel", 3000).ToArray() });
         using var assessment = Inspect(definition, input);
         await Assert.That(assessment.Report.InventoryComplete).IsTrue();
@@ -42,9 +42,9 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task RetentionStopKeepsKnownBlockersAndReportsOnlyALowerBound()
     {
-        Definition definition = Definition("""
+        Definition definition = Definition(properties: """
             {"a":{"type":"array","items":{"type":"integer"}},"b":{"type":"array","items":{"type":"integer"}}}
-            """, """
+            """, members: """
             {"a":{"op":"copy","reference":{"scope":"root","path":"/a"}},"b":{"op":"copy","reference":{"scope":"root","path":"/b"}}}
             """);
         using var assessment = Inspect(definition, JsonSerializer.Serialize(new
@@ -66,8 +66,8 @@ public sealed partial class DefinitionImportAssessmentTests
     {
         var properties = new JsonObject();
         for (int index = 0; index < 8; index++) properties["p" + index] = JsonNode.Parse("""{"type":"integer"}""");
-        var source = Source("""{"rows":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{}}}}""",
-            """{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}}}""");
+        var source = Source(properties: """{"rows":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{}}}}""",
+            members: """{"rows":{"op":"copy","reference":{"scope":"root","path":"/rows"}}}""");
         source["configuration"]!["properties"]!["rows"]!["items"]!["properties"] = properties;
         var rows = new JsonArray();
         for (int index = 0; index < 4096; index++)
@@ -96,9 +96,9 @@ public sealed partial class DefinitionImportAssessmentTests
     [Test]
     public async Task ProvedMissingRequiredSurvivesALaterEnumBudgetStop()
     {
-        JsonNode source = Source("""
+        JsonNode source = Source(properties: """
             {"absent":{"type":"integer"},"items":{"type":"array","items":{"type":"string"}}}
-            """, """
+            """, members: """
             {"absent":{"op":"copy","reference":{"scope":"root","path":"/absent"}},
              "items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}
             """);
@@ -112,15 +112,15 @@ public sealed partial class DefinitionImportAssessmentTests
         await Assert.That(assessment.Report.InventoryComplete).IsFalse();
         await Assert.That(assessment.Report.Compatibility).IsEqualTo(DefinitionImportCompatibility.ChangesRequired);
         await Assert.That(assessment.Report.Findings.Any(finding =>
-            finding.Kind == DefinitionImportFindingKind.MissingRequired && finding.Schema?.FieldId == "absent")).IsTrue();
+            finding.Kind == DefinitionImportFindingKind.MissingRequired && finding.Schema?.FieldId.ToString() == "absent")).IsTrue();
         await Assert.That(assessment.AssessAutofill(Empty()).Succeeded).IsFalse();
     }
 
     [Test]
     public async Task RepeatedEnumComparisonsConsumeTheCombinedTraversalBudget()
     {
-        JsonNode source = Source("""{"items":{"type":"array","items":{"type":"string"}}}""",
-            """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
+        JsonNode source = Source(properties: """{"items":{"type":"array","items":{"type":"string"}}}""",
+            members: """{"items":{"op":"copy","reference":{"scope":"root","path":"/items"}}}""");
         var choices = new JsonArray();
         for (int index = 0; index < 64; index++) choices.Add("choice-" + index);
         source["configuration"]!["properties"]!["items"]!["items"]!["enum"] = choices;
