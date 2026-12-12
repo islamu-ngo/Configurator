@@ -80,7 +80,7 @@ internal static class DesktopTestContext
     {
         internal static EmptyRemoteFetcher Instance { get; } = new();
         public Task<DefinitionRemoteResult> FetchAsync(string url, CancellationToken cancellationToken = default) =>
-            Task.FromResult<DefinitionRemoteResult>(new DefinitionRemoteResult.InvalidUri());
+            Task.FromResult<DefinitionRemoteResult>(new DefinitionRemoteInvalidUri());
         public void Dispose() { }
     }
 
@@ -90,7 +90,7 @@ internal static class DesktopTestContext
         public Task<IReadOnlyList<DefinitionStoreProject>> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<DefinitionStoreProject>>([]);
         public Task<DefinitionStoreResult> OpenAsync(string projectId, long revision, CancellationToken cancellationToken = default) =>
-            Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.ProjectNotFound());
+            Task.FromResult<DefinitionStoreResult>(new DefinitionStoreProjectNotFound());
     }
 
     private sealed class Dialogs(
@@ -98,19 +98,19 @@ internal static class DesktopTestContext
     {
         public async Task<StorageSelection<Uri>> SelectAsync(DesktopPathSelectionKind kind, CancellationToken cancellationToken = default)
         {
-            Uri? value = await select(kind, cancellationToken);
+            Uri? value = await select(kind, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             return new(value is null ? StorageSelectionStatus.Cancelled : StorageSelectionStatus.Selected, value);
         }
 
         public async Task<StorageSelection<BoundedFileInput>> ReadImportAsync(CancellationToken cancellationToken = default)
         {
-            Uri? selected = await select(DesktopPathSelectionKind.Import, cancellationToken);
+            Uri? selected = await select(DesktopPathSelectionKind.Import, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is null) return new(StorageSelectionStatus.Cancelled);
             if (!AvaloniaStorageDialogService.TryGetLocalPath(selected, out string path))
                 return new(StorageSelectionStatus.Nonlocal);
             return new(StorageSelectionStatus.Selected,
-                await BoundedFileInput.ReadAsync(path, ProtectedArtifactWriter.MaximumBytes, cancellationToken));
+                await BoundedFileInput.ReadAsync(path, ProtectedArtifactWriter.MaximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true));
         }
     }
 }

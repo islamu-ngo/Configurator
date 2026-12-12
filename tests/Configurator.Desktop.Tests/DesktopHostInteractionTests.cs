@@ -11,7 +11,7 @@ using Configurator.Desktop.Messages;
 using Configurator.Desktop.Views;
 using SukiUI.Controls;
 
-public sealed class DesktopHostInteractionTests
+internal sealed class DesktopHostInteractionTests
 {
     [Test]
     [NotInParallel]
@@ -24,7 +24,7 @@ public sealed class DesktopHostInteractionTests
             window.Show();
             try
             {
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The Help fixture did not load.");
                 var form = shell.Workspace.Form!;
                 long revision = form.InputRevision;
@@ -46,7 +46,7 @@ public sealed class DesktopHostInteractionTests
                     unchanged: form.InputRevision == revision && shell.Publisher.Preparation is null);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.opened).IsTrue();
         await Assert.That(result.shielded).IsTrue();
@@ -88,7 +88,7 @@ public sealed class DesktopHostInteractionTests
                 return (opened, retired: !previous.ShortcutsDialogOpen, rejected, currentAccepted: queued == 1);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.opened).IsTrue();
         await Assert.That(result.retired).IsTrue();
@@ -107,9 +107,9 @@ public sealed class DesktopHostInteractionTests
             window.Show();
             try
             {
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The Escape fixture did not load.");
-                await shell.Publisher.PrepareSelectionAsync();
+                await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
                 var preparation = shell.Publisher.Preparation;
                 long revision = shell.Workspace.Form!.InputRevision;
                 window.UpdateLayout();
@@ -141,11 +141,11 @@ public sealed class DesktopHostInteractionTests
                 bool closed = !shell.Navigation.IsInspectorTabVisible && !shell.Navigation.IsEndDockOpen;
                 return (shortcutOpened, opened, closed, focusRestored: invokedFromTools && invoker.IsFocused,
                     preserved: preparation is not null &&
-                    ReferenceEquals(preparation, shell.Publisher.Preparation) &&
+                    ReferenceEquals(objA: preparation, objB: shell.Publisher.Preparation) &&
                     shell.Workspace.Form.InputRevision == revision);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.shortcutOpened).IsTrue();
         await Assert.That(result.opened).IsTrue();
@@ -165,7 +165,7 @@ public sealed class DesktopHostInteractionTests
             window.Show();
             try
             {
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The keyboard traversal fixture did not load.");
                 shell.SelectDocumentTab();
                 Dispatcher.UIThread.RunJobs();
@@ -191,7 +191,7 @@ public sealed class DesktopHostInteractionTests
                         Dispatcher.UIThread.RunJobs();
                         if (window.FocusManager?.GetFocusedElement() is not Control focused) continue;
                         visited.Add(focused);
-                        coveredReached |= ReferenceEquals(focused, appearance) ||
+                        coveredReached |= ReferenceEquals(objA: focused, objB: appearance) ||
                             focused.GetVisualAncestors().Any(ancestor => ancestor == body || ancestor == footer);
                     }
                 }
@@ -199,7 +199,7 @@ public sealed class DesktopHostInteractionTests
                     reachesClose: visited.Contains(close), reachesSource: visited.Contains(source));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.overlay).IsTrue();
         await Assert.That(result.coveredReached).IsFalse();
@@ -227,7 +227,7 @@ public sealed class DesktopHostInteractionTests
                 host.Manager.OnToastQueued += (_, args) =>
                 {
                     toasts.Add(args.Toast.Title);
-                    peak = Math.Max(peak, ++live);
+                    peak = Math.Max(val1: peak, val2: ++live);
                 };
                 host.Manager.OnToastDismissed += (_, _) => live--;
                 host.Manager.OnAllToastsDismissed += (_, _) => live = 0;
@@ -256,7 +256,7 @@ public sealed class DesktopHostInteractionTests
                     narrowUsesInlineOnly: toasts.Count == previous);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.rejected).IsTrue();
         await Assert.That(result.fixedTitles).IsTrue();

@@ -14,7 +14,7 @@ using Configurator.Desktop.Messages;
 using Configurator.Desktop.Views;
 using Configurator.Presentation.Intake;
 
-public sealed class DesktopDefinitionAdmissionTests
+internal sealed class DesktopDefinitionAdmissionTests
 {
     [Test]
     [NotInParallel]
@@ -28,14 +28,14 @@ public sealed class DesktopDefinitionAdmissionTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The focus fixture did not load.");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
 
                 // Queue A's destination focus and replace A before the Loaded-priority callback runs.
                 messenger.Send(new FocusRequestedMessage("SelectOutput"));
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(3)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(3)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The replacement fixture did not load.");
                 shell.Navigation.ReviewCommand.Execute(null);
                 bool focusedBeforeDelivery = window.GetNamedControl<Button>("SelectOutput").IsFocused;
@@ -45,7 +45,7 @@ public sealed class DesktopDefinitionAdmissionTests
                     revision: shell.Workspace.Profiles!.Target.Revision);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed.revision).IsEqualTo(3L);
         await Assert.That(observed.focusedBeforeDelivery).IsFalse();
         await Assert.That(observed.focusedAfterDelivery).IsFalse();
@@ -60,7 +60,7 @@ public sealed class DesktopDefinitionAdmissionTests
             ? Directory.CreateTempSubdirectory("configurator-admission-").FullName
             : null;
         if (physicalWrite && directory is null) return;
-        try { await VerifyHeldReplacementAsync(directory); }
+        try { await VerifyHeldReplacementAsync(directory).ConfigureAwait(continueOnCapturedContext: true); }
         finally
         {
             if (directory is not null) Directory.Delete(directory, recursive: true);
@@ -83,22 +83,22 @@ public sealed class DesktopDefinitionAdmissionTests
                 var outcome = ProtectedArtifactCommitResult.InstalledVerified();
                 if (physicalOutputDirectory is not null)
                 {
-                    using var staged = await new ProtectedArtifactWriter().PrepareAsync(ArtifactKind.Unknown, path, bytes, token);
-                    outcome = await staged.CommitAsync(token);
+                    using var staged = await new ProtectedArtifactWriter().PrepareAsync(ArtifactKind.Unknown, path, bytes, token).ConfigureAwait(continueOnCapturedContext: true);
+                    outcome = await staged.CommitAsync(token).ConfigureAwait(continueOnCapturedContext: true);
                 }
                 writeCommitted.TrySetResult(path);
-                await writeRelease.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await writeRelease.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
                 return outcome;
             });
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["owner", "name"], privateSentinel);
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var prepared = shell.Publisher.Preparation;
         await Assert.That(prepared).IsNotNull();
 
-        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(false);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(rejectedCandidate)).IsFalse();
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(result: false);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(rejectedCandidate).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(prepared);
         await Assert.That(original.Snapshot().Values["owner"].GetProperty("name").GetString())
@@ -115,17 +115,17 @@ public sealed class DesktopDefinitionAdmissionTests
         Task<bool> outdatedReplacement = shell.Loader.LoadDefinitionBytesAsync(rejectedCandidate);
         try
         {
-            await discardAsked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await discardAsked.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             original.EditValue(["owner", "name"], revisedSentinel);
         }
-        finally { outdatedDecision.TrySetResult(true); }
-        await Assert.That(await outdatedReplacement.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        finally { outdatedDecision.TrySetResult(result: true); }
+        await Assert.That(await outdatedReplacement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(original.Snapshot().Values["owner"].GetProperty("name").GetString())
             .IsEqualTo(revisedSentinel);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(writes).IsEqualTo(0);
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         prepared = shell.Publisher.Preparation;
         await Assert.That(prepared).IsNotNull();
         if (physicalOutputDirectory is not null)
@@ -133,9 +133,9 @@ public sealed class DesktopDefinitionAdmissionTests
 
         shell.Loader.DefinitionUrl = "https://public.example/definition.json";
         Task<bool> pending = shell.Loader.FetchDefinitionAsync();
-        await fetcher.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        bool sameFormWhileHeld = ReferenceEquals(shell.Workspace.Form, original);
-        bool samePreparationWhileHeld = ReferenceEquals(shell.Publisher.Preparation, prepared);
+        await fetcher.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        bool sameFormWhileHeld = ReferenceEquals(objA: shell.Workspace.Form, objB: original);
+        bool samePreparationWhileHeld = ReferenceEquals(objA: shell.Publisher.Preparation, objB: prepared);
         bool retainedPrivateEditWhileHeld =
             original.Snapshot().Values["owner"].GetProperty("name").GetString() == revisedSentinel;
 
@@ -144,7 +144,7 @@ public sealed class DesktopDefinitionAdmissionTests
         shell.ConfirmWorkspaceDiscard = _ =>
         {
             confirmed++;
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         };
         bool winner;
         Guid attemptId;
@@ -152,28 +152,28 @@ public sealed class DesktopDefinitionAdmissionTests
         byte[]? installedBytes = null;
         try
         {
-            target = await writeCommitted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            target = await writeCommitted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             var attempt = shell.Publisher.LatestPublication ??
                 throw new InvalidOperationException("The held Save did not report an attempt.");
             await Assert.That(attempt.IsSettled).IsFalse();
             attemptId = attempt.AttemptId;
             if (physicalOutputDirectory is not null && OperatingSystem.IsLinux())
             {
-                installedBytes = await File.ReadAllBytesAsync(target);
+                installedBytes = await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(installedBytes.Length).IsGreaterThan(0);
                 await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
-            winner = await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(3));
+            winner = await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(3)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(original.Snapshot).Throws<ObjectDisposedException>();
         }
         finally
         {
-            fetcher.Result.TrySetResult(new DefinitionRemoteResult.Success(
+            fetcher.Result.TrySetResult(new DefinitionRemoteSuccess(
                 DefinitionSourceCodec.ParseJson(rejectedCandidate)));
             writeRelease.TrySetResult();
         }
-        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
-        await saving.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.That(await pending.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
+        await saving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(sameFormWhileHeld).IsTrue();
         await Assert.That(samePreparationWhileHeld).IsTrue();
         await Assert.That(retainedPrivateEditWhileHeld).IsTrue();
@@ -186,11 +186,11 @@ public sealed class DesktopDefinitionAdmissionTests
         await Assert.That(receipt.AttemptId).IsEqualTo(attemptId);
         await Assert.That(receipt.IsSettled).IsTrue();
         await Assert.That(receipt.Outcomes.Single().Result!.VerificationSucceeded).IsTrue();
-        await Assert.That(await shell.Publisher.SaveSelectionAsync()).IsNull();
+        await Assert.That(await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsNull();
         await Assert.That(writes).IsEqualTo(1);
         if (installedBytes is not null && physicalOutputDirectory is not null)
         {
-            await Assert.That((await File.ReadAllBytesAsync(target)).AsSpan().SequenceEqual(installedBytes)).IsTrue();
+            await Assert.That((await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).AsSpan().SequenceEqual(installedBytes)).IsTrue();
             await Assert.That(Directory.GetFileSystemEntries(physicalOutputDirectory)).IsEquivalentTo([target]);
         }
         await Assert.That(original.Snapshot).Throws<ObjectDisposedException>();
@@ -200,21 +200,21 @@ public sealed class DesktopDefinitionAdmissionTests
     public async Task FillingMissingFieldsDoesNotWaiveDiscardForEarlierPrivateEdits()
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var active = shell.Workspace.Form!;
         active.EditValue(["owner", "name"], "synthetic-private-before-fill");
         await Assert.That(await shell.ImportReview.CompareAsync(_ => Task.FromResult<ReadOnlyMemory<byte>>(
-            """{"name":"synthetic-imported-name"}"""u8.ToArray()))).IsTrue();
-        await Assert.That(await shell.ImportReview.FillImportFieldsAsync()).IsTrue();
+            """{"name":"synthetic-imported-name"}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        await Assert.That(await shell.ImportReview.FillImportFieldsAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(active.Undo()).IsTrue();
 
         int confirmations = 0;
         shell.ConfirmWorkspaceDiscard = _ =>
         {
             confirmations++;
-            return Task.FromResult(false);
+            return Task.FromResult(result: false);
         };
-        bool accepted = await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(3));
+        bool accepted = await shell.Loader.LoadDefinitionBytesAsync(DesktopApplicationTests.Definition(3)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(confirmations).IsEqualTo(1);
@@ -228,7 +228,7 @@ public sealed class DesktopDefinitionAdmissionTests
     {
         using var shell = DesktopTestContext.Root();
         await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(
-            DesktopApplicationTests.Definition(2))).IsTrue();
+            DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["name"], "synthetic-unsaved-name");
         long revision = original.InputRevision;
@@ -236,11 +236,11 @@ public sealed class DesktopDefinitionAdmissionTests
         shell.ConfirmWorkspaceDiscard = _ =>
         {
             confirmations++;
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         };
 
         bool accepted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(
-            DesktopApplicationTests.Definition(3));
+            DesktopApplicationTests.Definition(3)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(confirmations).IsEqualTo(0);
@@ -254,11 +254,11 @@ public sealed class DesktopDefinitionAdmissionTests
     {
         using var shell = DesktopTestContext.Root();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         string status = shell.Status;
 
         bool accepted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(
-            DesktopApplicationTests.Definition(), cancellationToken: cancellation.Token);
+            DesktopApplicationTests.Definition(), cancellationToken: cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(shell.HasPendingAdmission).IsFalse();
@@ -270,9 +270,9 @@ public sealed class DesktopDefinitionAdmissionTests
     public async Task ConflictingCanonicalIdentityDoesNotReplaceTheActiveWorkspace()
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form;
-        bool accepted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+        bool accepted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
@@ -280,9 +280,9 @@ public sealed class DesktopDefinitionAdmissionTests
         // Retire the form without replacing the shell's admission lifetime.
         shell.Workspace.Clear();
         await Assert.That(shell.Workspace.Form).IsNull();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences())).IsFalse();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsNull();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
     }
 
     [Test]
@@ -290,10 +290,10 @@ public sealed class DesktopDefinitionAdmissionTests
     {
         using var shell = DesktopTestContext.Root(openDefinition: _ =>
             new MemoryStream(DesktopApplicationTests.Definition(3)));
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["owner", "name"], "synthetic-private-owner");
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var prepared = shell.Publisher.Preparation;
         await Assert.That(prepared).IsNotNull();
         await Assert.That(original.HasWorkspaceChanges).IsTrue();
@@ -304,10 +304,10 @@ public sealed class DesktopDefinitionAdmissionTests
         shell.ConfirmWorkspaceDiscard = _ => { asked.TrySetResult(); return decision.Task; };
         shell.Loader.DefinitionPath = "replacement.json";
         Task<bool> replacement = shell.Loader.LoadDefinitionAsync();
-        try { await asked.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
-        finally { decision.TrySetResult(false); }
+        try { await asked.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true); }
+        finally { decision.TrySetResult(result: false); }
 
-        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(prepared);
         await Assert.That(original.InputRevision).IsEqualTo(revision);
@@ -315,12 +315,12 @@ public sealed class DesktopDefinitionAdmissionTests
             .IsEqualTo("synthetic-private-owner");
 
         // A winner may still bind this identity to different bytes after the denial.
-        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(result: true);
         await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(
-            DesktopApplicationTests.DefinitionWithExperiences(revision: 3))).IsTrue();
+            DesktopApplicationTests.DefinitionWithExperiences(revision: 3)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(3);
         await Assert.That(await shell.Loader.LoadDefinitionBytesAsync(
-            DesktopApplicationTests.Definition(3))).IsFalse();
+            DesktopApplicationTests.Definition(3)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
     }
 
     [Test]
@@ -328,7 +328,7 @@ public sealed class DesktopDefinitionAdmissionTests
     {
         using var shell = DesktopTestContext.Root(openDefinition: _ =>
             new MemoryStream(DesktopApplicationTests.Definition(3)));
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["name"], "first-unsaved-name");
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -336,11 +336,11 @@ public sealed class DesktopDefinitionAdmissionTests
         shell.ConfirmWorkspaceDiscard = _ => { asked.TrySetResult(); return choice.Task; };
         shell.Loader.DefinitionPath = "synthetic.json";
         Task<bool> replacement = shell.Loader.LoadDefinitionAsync();
-        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         original.EditValue(["name"], "later-unsaved-name");
-        choice.SetResult(true);
+        choice.SetResult(result: true);
 
-        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5))).IsFalse();
+        await Assert.That(await replacement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(original.Snapshot().Values["name"].GetString()).IsEqualTo("later-unsaved-name");
     }
@@ -350,13 +350,13 @@ public sealed class DesktopDefinitionAdmissionTests
     {
         using var shell = DesktopTestContext.Root();
         for (int revision = 1; revision <= 128; revision++)
-            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(revision))).IsTrue();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(revision)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form;
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129))).IsFalse();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(shell.Status).IsEqualTo("definition-admission-limit");
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(1))).IsTrue();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129))).IsFalse();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(1)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
     }
 
     [Test]
@@ -370,13 +370,13 @@ public sealed class DesktopDefinitionAdmissionTests
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
             for (int revision = 1; revision <= 128; revision++)
                 if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(
-                    includeArabic: true, revision: revision)))
+                    includeArabic: true, revision)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("Could not fill the admission history: " + shell.Status);
             shell.Workspace.SelectedLocale = locale;
             if (shell.Workspace.SelectedLocale != locale)
                 throw new InvalidOperationException("The admission fixture did not select the requested locale.");
             var active = shell.Workspace.Form;
-            await shell.Publisher.PrepareSelectionAsync();
+            await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
             var prepared = shell.Publisher.Preparation ??
                 throw new InvalidOperationException("The admitted fixture could not prepare its output.");
             var window = new MainWindow { DataContext = shell, Width = 960, Height = 800 };
@@ -384,7 +384,7 @@ public sealed class DesktopDefinitionAdmissionTests
             {
                 window.Show();
                 shell.Navigation.OpenCommand.Execute(null);
-                bool refused = !await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129));
+                bool refused = !await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(129)).ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
 
@@ -392,18 +392,18 @@ public sealed class DesktopDefinitionAdmissionTests
                 string? renderedRefusal = status.IsEffectivelyVisible ? status.Text : null;
                 var continueWorkspace = window.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.IsEffectivelyVisible &&
-                        Equals(button.Content, shell.Workspace.Strings["ContinueWorkspace"]));
+                        Equals(objA: button.Content, objB: shell.Workspace.Strings["ContinueWorkspace"]));
                 if (!continueWorkspace.Focus(NavigationMethod.Tab))
                     throw new InvalidOperationException("Continue current workspace could not receive keyboard focus.");
                 window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
                 window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
                 Dispatcher.UIThread.RunJobs();
                 return (refused, renderedRefusal, expectedRefusal: shell.Workspace.Strings["WorkspaceAdmissionLimit"],
-                    continued: shell.Navigation.IsConfigure, retainedForm: ReferenceEquals(active, shell.Workspace.Form),
-                    retainedPreparation: ReferenceEquals(prepared, shell.Publisher.Preparation));
+                    continued: shell.Navigation.IsConfigure, retainedForm: ReferenceEquals(objA: active, objB: shell.Workspace.Form),
+                    retainedPreparation: ReferenceEquals(objA: prepared, objB: shell.Publisher.Preparation));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.refused).IsTrue();
         await Assert.That(result.renderedRefusal).IsEqualTo(result.expectedRefusal);

@@ -14,7 +14,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopResponsiveLayoutTests
+internal sealed class DesktopResponsiveLayoutTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -39,7 +39,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.SelectedLocale = locale;
                 var field = shell.Workspace.Fields.OfType<EnumFieldViewModel>().SingleOrDefault(item => item.Id == "mode");
                 Dispatcher.UIThread.RunJobs();
@@ -52,7 +52,7 @@ public sealed class DesktopResponsiveLayoutTests
                     measured: descriptions.All(text => text.Bounds.Width > 0 && text.Bounds.Height > 0));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.correctWidget).IsTrue();
         await Assert.That(result.selected).IsTrue();
@@ -74,7 +74,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.SelectedLocale = locale;
                 shell.SelectDocumentTab();
                 Dispatcher.UIThread.RunJobs();
@@ -96,7 +96,7 @@ public sealed class DesktopResponsiveLayoutTests
                     separated: !editor.IsEffectivelyVisible);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.visible).IsTrue();
         await Assert.That(observed.widthShare).IsGreaterThanOrEqualTo(0.95d);
@@ -120,14 +120,14 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.SelectedLocale = locale;
                 var field = shell.Workspace.Fields.Single(item => item.Id == "text");
                 field.Text = "Example service";
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 TextBox editor = window.GetLogicalDescendants().OfType<TextBox>()
-                    .Single(control => ReferenceEquals(control.DataContext, field) &&
+                    .Single(control => ReferenceEquals(objA: control.DataContext, objB: field) &&
                         AutomationProperties.GetName(control) == field.Name);
                 editor.Focus();
                 editor.SelectionStart = 1;
@@ -138,16 +138,16 @@ public sealed class DesktopResponsiveLayoutTests
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 TextBox compact = window.GetLogicalDescendants().OfType<TextBox>()
-                    .Single(control => ReferenceEquals(control.DataContext, field) &&
+                    .Single(control => ReferenceEquals(objA: control.DataContext, objB: field) &&
                         AutomationProperties.GetName(control) == field.Name);
                 return (wideWidth, minimumHeight: compact.Bounds.Height,
                     fontSize: compact.FontSize,
-                    same: ReferenceEquals(editor, compact),
+                    same: ReferenceEquals(objA: editor, objB: compact),
                     selection: (compact.SelectionStart, compact.SelectionEnd),
                     reachable: compact.IsEffectivelyVisible && compact.Bounds.Width > 0);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.wideWidth).IsLessThanOrEqualTo(800);
         await Assert.That(result.fontSize).IsEqualTo(14 * textScale);
         await Assert.That(result.minimumHeight).IsGreaterThanOrEqualTo(36);
@@ -167,7 +167,7 @@ public sealed class DesktopResponsiveLayoutTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -178,9 +178,9 @@ public sealed class DesktopResponsiveLayoutTests
                 bool discoveryHiddenInitially = discoveryOverlay is not null && !discoveryOverlay.IsEffectivelyVisible;
                 var firstField = shell.Workspace.Fields.First(field => field.IsVisible);
                 var firstInput = window.GetLogicalDescendants().OfType<Control>()
-                    .FirstOrDefault(control => ReferenceEquals(control.DataContext, firstField) &&
+                    .FirstOrDefault(control => ReferenceEquals(objA: control.DataContext, objB: firstField) &&
                         control is TextBox or ComboBox);
-                double firstFieldBottom = firstInput?.TranslatePoint(new Point(0, firstInput.Bounds.Height), window)?.Y ?? 9999;
+                double firstFieldBottom = firstInput?.TranslatePoint(new Point(x: 0, y: firstInput.Bounds.Height), window)?.Y ?? 9999;
 
                 window.Width = 600;
                 window.Height = 640;
@@ -197,7 +197,7 @@ public sealed class DesktopResponsiveLayoutTests
                     firstFieldBottom);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.hasSplitView).IsTrue();
         await Assert.That(result.wideMode is SplitViewDisplayMode.CompactInline or SplitViewDisplayMode.Inline).IsTrue();
@@ -219,7 +219,7 @@ public sealed class DesktopResponsiveLayoutTests
             using var publisher = new Configurator.Desktop.ViewModels.ArtifactPublisherViewModel(messenger, new NoDialogs(), new Configurator.Artifacts.ProtectedArtifactWriter());
             using var importReview = new Configurator.Desktop.ViewModels.DesktopImportReviewViewModel(messenger, new NoDialogs(), publisher);
             using var shell = new Configurator.Desktop.ViewModels.DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-            await shell.Loader.LoadStoreAsync();
+            await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
 
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 860 };
             try
@@ -256,9 +256,9 @@ public sealed class DesktopResponsiveLayoutTests
                     .SingleOrDefault(control => control.Name == "StoreProjectDetailsDialog");
                 bool modalVisible = detailsModal?.IsEffectivelyVisible == true;
                 bool modalHasIsolatedContext = detailsModal?.DataContext is not null &&
-                    !ReferenceEquals(detailsModal.DataContext, shell) &&
-                    !ReferenceEquals(detailsModal.DataContext, workspace) &&
-                    !ReferenceEquals(detailsModal.DataContext, loader);
+                    !ReferenceEquals(objA: detailsModal.DataContext, objB: shell) &&
+                    !ReferenceEquals(objA: detailsModal.DataContext, objB: workspace) &&
+                    !ReferenceEquals(objA: detailsModal.DataContext, objB: loader);
                 bool modalFocused = detailsModal?.GetVisualDescendants().OfType<Button>()
                     .Any(button => button.IsFocused) == true;
                 string modalText = detailsModal is null
@@ -301,7 +301,7 @@ public sealed class DesktopResponsiveLayoutTests
                     unbrokenId);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.cardCount).IsGreaterThanOrEqualTo(2);
         await Assert.That(result.twoColumnRow).IsTrue();

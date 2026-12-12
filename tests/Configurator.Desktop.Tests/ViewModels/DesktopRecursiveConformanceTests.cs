@@ -8,7 +8,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
-public sealed class DesktopRecursiveConformanceTests
+internal sealed class DesktopRecursiveConformanceTests
 {
     [Test]
     [Arguments("Conformance.RootMap")]
@@ -18,7 +18,7 @@ public sealed class DesktopRecursiveConformanceTests
         using Stream source = typeof(DesktopRecursiveConformanceTests).Assembly
             .GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
-        source.CopyTo(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation);
         using var factory = new FormFieldFactory();
         IReadOnlyList<FieldViewModel> controls = factory.Create(form);
@@ -51,7 +51,7 @@ public sealed class DesktopRecursiveConformanceTests
     public async Task NativeProjectionAndPublicationMatchLiteralCorpus(string identity)
     {
         using Stream casesStream = Resource("Conformance.Cases");
-        using JsonDocument cases = JsonDocument.Parse(casesStream);
+        using JsonDocument cases = await JsonDocument.ParseAsync(casesStream).ConfigureAwait(continueOnCapturedContext: true);
         JsonElement item = cases.RootElement.GetProperty("cases").EnumerateArray()
             .Single(candidate => candidate.GetProperty("id").GetString() == identity);
         using Stream definitionStream = Resource(item.GetProperty("definition").GetString() switch
@@ -62,7 +62,7 @@ public sealed class DesktopRecursiveConformanceTests
             _ => throw new InvalidDataException("Unknown conformance definition.")
         });
         using var bytes = new MemoryStream();
-        definitionStream.CopyTo(bytes);
+        await definitionStream.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         Definition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray());
         byte[]? published = null;
         using var shell = DesktopTestContext.Root((_, output, _) =>
@@ -70,7 +70,7 @@ public sealed class DesktopRecursiveConformanceTests
             published = output.ToArray();
             return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
         });
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         DefinitionFormModel form = shell.Workspace.Form!;
         await Assert.That(form.SetValue(DefinitionPath.FromSegments([]), item.GetProperty("values"))).IsTrue();
         foreach (JsonElement omitted in item.GetProperty("omitted").EnumerateArray())
@@ -93,12 +93,12 @@ public sealed class DesktopRecursiveConformanceTests
             await Assert.That(root.Editor.IsVisible).IsTrue();
         await Assert.That(field.HasError).IsEqualTo(!ready).Because(identity);
         shell.Publisher.ArtifactId = "config";
-        DesktopPreparationOutcome outcome = await shell.Publisher.PrepareAsync();
+        DesktopPreparationOutcome outcome = await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(outcome).IsEqualTo(ready
             ? DesktopPreparationOutcome.Prepared : DesktopPreparationOutcome.Invalid).Because(identity);
         if (ready)
         {
-            ProtectedArtifactCommitResult result = await shell.Publisher.SaveAsync();
+            ProtectedArtifactCommitResult result = await shell.Publisher.SaveAsync().ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.VerificationSucceeded).IsTrue();
             await Assert.That(published is not null &&
                 published.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(item.GetProperty("expectedJson").GetString()!)))

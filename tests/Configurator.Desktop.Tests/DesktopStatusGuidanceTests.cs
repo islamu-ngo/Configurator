@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Tests;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Desktop.Messages;
 
-public sealed class DesktopStatusGuidanceTests
+internal sealed class DesktopStatusGuidanceTests
 {
     [Test]
     public async Task UnknownStatusNeverProjectsDiagnosticPayloadIntoTheWorkspace()

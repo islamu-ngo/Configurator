@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
-public sealed class DefinitionEditingTests
+internal sealed class DefinitionEditingTests
 {
     [Test]
     [Arguments(false)]
@@ -131,10 +131,10 @@ public sealed class DefinitionEditingTests
         literal.Text = "8";
         label.ClearCommand.Execute(null);
         await Assert.That(label.HasError).IsTrue();
-        await Assert.That(ReferenceEquals(label, map.Children.Single(child => child.Id == "label"))).IsTrue();
+        await Assert.That(ReferenceEquals(objA: label, objB: map.Children.Single(child => child.Id == "label"))).IsTrue();
         label.Text = "restored";
-        await Assert.That(ReferenceEquals(mode, map.Children.Single(child => child.Id == "mode"))).IsTrue();
-        await Assert.That(ReferenceEquals(literal, map.Entries.Single())).IsTrue();
+        await Assert.That(ReferenceEquals(objA: mode, objB: map.Children.Single(child => child.Id == "mode"))).IsTrue();
+        await Assert.That(ReferenceEquals(objA: literal, objB: map.Entries.Single())).IsTrue();
         await Assert.That(form.Snapshot().Values["mixed"].GetProperty("literal/key").GetInt32()).IsEqualTo(8);
         long revision = form.InputRevision;
         entry.Text = "99";
@@ -168,7 +168,7 @@ public sealed class DefinitionEditingTests
         long revision = form.InputRevision;
         removed.Text = "99";
         await Assert.That(form.InputRevision).IsEqualTo(revision);
-        await Assert.That(ReferenceEquals(first, map.Entries.Single())).IsTrue();
+        await Assert.That(ReferenceEquals(objA: first, objB: map.Entries.Single())).IsTrue();
         await Assert.That(form.Snapshot().Values["named"].GetProperty("literal/key").GetInt32()).IsEqualTo(5);
         map.NewKey = "private-draft";
         factory.Dispose();

@@ -5,7 +5,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Presentation.Intake;
 using Configurator.Presentation.Store;
 
-public sealed class DefinitionLoaderViewModelTests
+internal sealed class DefinitionLoaderViewModelTests
 {
     [Test]
     [Arguments("")]
@@ -20,7 +20,7 @@ public sealed class DefinitionLoaderViewModelTests
         });
         shell.Loader.DefinitionPath = path;
 
-        bool accepted = await shell.Loader.LoadDefinitionAsync();
+        bool accepted = await shell.Loader.LoadDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(reads).IsEqualTo(0);
@@ -34,11 +34,11 @@ public sealed class DefinitionLoaderViewModelTests
     {
         Definition definition = DefinitionSourceCodec.ParseJson(DesktopApplicationTests.Definition());
         using var remote = new FakeRemoteFetcher((_, _) => Task.FromResult<DefinitionRemoteResult>(
-            new DefinitionRemoteResult.Success(definition)));
+            new DefinitionRemoteSuccess(definition)));
         using var shell = DesktopTestContext.Root(remoteFetcher: remote);
         shell.Loader.DefinitionUrl = "https://public.example/definition.json";
 
-        bool accepted = await shell.Loader.FetchDefinitionAsync();
+        bool accepted = await shell.Loader.FetchDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsTrue();
         await Assert.That(remote.RequestedUrl).IsEqualTo("https://public.example/definition.json");
@@ -52,12 +52,12 @@ public sealed class DefinitionLoaderViewModelTests
     public async Task StoreProjectOpensItsAdvertisedLatestRevision()
     {
         Definition definition = DefinitionSourceCodec.ParseJson(DesktopApplicationTests.Definition(7));
-        var provider = new FakeStoreProvider(new DefinitionStoreResult.Success(definition));
+        var provider = new FakeStoreProvider(new DefinitionStoreSuccess(definition));
         using var shell = DesktopTestContext.Root(storeProvider: provider);
-        await shell.Loader.LoadStoreAsync();
+        await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
         StoreProjectCardViewModel card = shell.Loader.StoreCatalog.Projects.Single();
 
-        bool accepted = await shell.Loader.ConfigureStoreProjectAsync(card);
+        bool accepted = await shell.Loader.ConfigureStoreProjectAsync(card).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsTrue();
         await Assert.That(provider.OpenedProjectId).IsEqualTo("example");
@@ -70,7 +70,7 @@ public sealed class DefinitionLoaderViewModelTests
     public async Task StoreDetailsRejectsAnUnpublishedCardEvenWhenItsIdentityMatchesTheCatalogue()
     {
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider(null));
-        await shell.Loader.LoadStoreAsync();
+        await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
         var published = shell.Loader.StoreCatalog.Projects.Single();
         var forged = new StoreProjectCardViewModel(published.Project with
         {
@@ -87,7 +87,7 @@ public sealed class DefinitionLoaderViewModelTests
     public async Task DesktopSearchFiltersTheSharedCatalogueImmediately()
     {
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider(null));
-        await shell.Loader.LoadStoreAsync();
+        await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         shell.Loader.StoreSearchQuery = "QUEUE";
 
@@ -105,12 +105,12 @@ public sealed class DefinitionLoaderViewModelTests
         using var shell = DesktopTestContext.Root(remoteFetcher: remote);
         shell.Loader.DefinitionUrl = "https://public.example/slow.json";
         Task<bool> fetching = shell.Loader.FetchDefinitionAsync();
-        await remote.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2));
-        completion.SetResult(new DefinitionRemoteResult.Success(
+        await remote.Started.Task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(continueOnCapturedContext: true);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition(2)).ConfigureAwait(continueOnCapturedContext: true);
+        completion.SetResult(new DefinitionRemoteSuccess(
             DefinitionSourceCodec.ParseJson(DesktopApplicationTests.Definition(3))));
 
-        await Assert.That(await fetching).IsFalse();
+        await Assert.That(await fetching.ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Profiles!.Target.Revision).IsEqualTo(2);
         await Assert.That(shell.Workspace.Form!.InputRevision).IsEqualTo(0);
     }
@@ -119,11 +119,11 @@ public sealed class DefinitionLoaderViewModelTests
     public async Task RemoteFailuresExposeStableValueSafeStatuses()
     {
         using var remote = new FakeRemoteFetcher((_, _) => Task.FromResult<DefinitionRemoteResult>(
-            new DefinitionRemoteResult.BlockedHost()));
+            new DefinitionRemoteBlockedHost()));
         using var shell = DesktopTestContext.Root(remoteFetcher: remote);
         shell.Loader.DefinitionUrl = "https://private.example/definition.json";
 
-        await Assert.That(await shell.Loader.FetchDefinitionAsync()).IsFalse();
+        await Assert.That(await shell.Loader.FetchDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Status).IsEqualTo("remote-host-blocked");
         await Assert.That(shell.Status).DoesNotContain("private.example");
         await Assert.That(shell.Workspace.Form).IsNull();
@@ -136,12 +136,12 @@ public sealed class DefinitionLoaderViewModelTests
         using var remote = new FakeRemoteFetcher((_, _) =>
         {
             calls++;
-            return Task.FromResult<DefinitionRemoteResult>(new DefinitionRemoteResult.InvalidUri());
+            return Task.FromResult<DefinitionRemoteResult>(new DefinitionRemoteInvalidUri());
         });
         using var shell = DesktopTestContext.Root(remoteFetcher: remote);
         shell.Loader.DefinitionUrl = "   ";
 
-        bool accepted = await shell.Loader.FetchDefinitionAsync();
+        bool accepted = await shell.Loader.FetchDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(calls).IsEqualTo(0);
@@ -159,18 +159,18 @@ public sealed class DefinitionLoaderViewModelTests
     {
         DefinitionRemoteResult outcome = kind switch
         {
-            "invalid-uri" => new DefinitionRemoteResult.InvalidUri(),
-            "blocked" => new DefinitionRemoteResult.BlockedHost(),
-            "too-large" => new DefinitionRemoteResult.PayloadTooLarge(),
-            "network" => new DefinitionRemoteResult.NetworkError(),
-            "parse" => new DefinitionRemoteResult.ParseError(),
+            "invalid-uri" => new DefinitionRemoteInvalidUri(),
+            "blocked" => new DefinitionRemoteBlockedHost(),
+            "too-large" => new DefinitionRemotePayloadTooLarge(),
+            "network" => new DefinitionRemoteNetworkError(),
+            "parse" => new DefinitionRemoteParseError(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         using var remote = new FakeRemoteFetcher((_, _) => Task.FromResult(outcome));
         using var shell = DesktopTestContext.Root(remoteFetcher: remote);
         shell.Loader.DefinitionUrl = "https://public.example/definition.json";
 
-        bool accepted = await shell.Loader.FetchDefinitionAsync();
+        bool accepted = await shell.Loader.FetchDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(shell.Status).IsEqualTo(expectedStatus);
@@ -187,17 +187,17 @@ public sealed class DefinitionLoaderViewModelTests
     {
         DefinitionStoreResult outcome = kind switch
         {
-            "missing-project" => new DefinitionStoreResult.ProjectNotFound(),
-            "missing-revision" => new DefinitionStoreResult.RevisionNotFound(),
-            "mismatch" => new DefinitionStoreResult.SnapshotMismatch(),
-            "corrupt" => new DefinitionStoreResult.CorruptAsset(),
+            "missing-project" => new DefinitionStoreProjectNotFound(),
+            "missing-revision" => new DefinitionStoreRevisionNotFound(),
+            "mismatch" => new DefinitionStoreSnapshotMismatch(),
+            "corrupt" => new DefinitionStoreCorruptAsset(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider(outcome));
-        await shell.Loader.LoadStoreAsync();
+        await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
         StoreProjectCardViewModel card = shell.Loader.StoreCatalog.Projects.Single();
 
-        bool accepted = await shell.Loader.ConfigureStoreProjectAsync(card);
+        bool accepted = await shell.Loader.ConfigureStoreProjectAsync(card).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(shell.Status).IsEqualTo(expectedStatus);
@@ -244,7 +244,7 @@ public sealed class DefinitionLoaderViewModelTests
         {
             OpenedProjectId = projectId;
             OpenedRevision = revision;
-            return Task.FromResult(openResult ?? new DefinitionStoreResult.RevisionNotFound());
+            return Task.FromResult(openResult ?? new DefinitionStoreRevisionNotFound());
         }
     }
 }

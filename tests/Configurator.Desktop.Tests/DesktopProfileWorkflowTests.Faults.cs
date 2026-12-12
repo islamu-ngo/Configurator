@@ -10,7 +10,7 @@ using Configurator.Desktop.Messages;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 
-public sealed partial class DesktopProfileWorkflowTests
+internal sealed partial class DesktopProfileWorkflowTests
 {
     [Test]
     public async Task ProfileSaveCallbackFaultClearsCredentialsAndDoesNotEscapeToDispatcher()
@@ -21,7 +21,7 @@ public sealed partial class DesktopProfileWorkflowTests
             var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var messenger = new WeakReferenceMessenger();
             using var shell = DesktopTestContext.Root(messenger: messenger);
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("The profile fixture did not load.");
             shell.Navigation.SettingsCommand.Execute(null);
             shell.ProfileTaskExpanded = true;
@@ -34,7 +34,7 @@ public sealed partial class DesktopProfileWorkflowTests
             {
                 if (args.PropertyName == nameof(ProfileManagerViewModel.Status) &&
                     shell.Profiles.Status == "profile-operation-failed")
-                    finished.TrySetResult(true);
+                    finished.TrySetResult(result: true);
             };
             var view = new ProfileWorkspaceView { DataContext = shell };
             var window = new Window { Content = view, Width = 700, Height = 800 };
@@ -49,11 +49,11 @@ public sealed partial class DesktopProfileWorkflowTests
                 passphrase.Text = "synthetic-pending-profile-input";
                 confirmation.Text = passphrase.Text;
                 Button save = view.GetLogicalDescendants().OfType<Button>().Single(button =>
-                    Equals(button.Content, shell.Workspace.Strings["ProfileSave"]));
+                    Equals(objA: button.Content, objB: shell.Workspace.Strings["ProfileSave"]));
                 if (!save.IsEffectivelyVisible || !save.IsEffectivelyEnabled)
                     throw new InvalidOperationException("The rendered profile save action was not available.");
                 save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                bool contained = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                bool contained = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 return (contained, cleared: string.IsNullOrEmpty(passphrase.Text) && string.IsNullOrEmpty(confirmation.Text),
                     retained: window.IsVisible && !shell.Profiles.HasRecoveryReference, shell.Profiles.Status);
             }
@@ -65,11 +65,11 @@ public sealed partial class DesktopProfileWorkflowTests
 
             void ObserveEscapedFault(object sender, DispatcherUnhandledExceptionEventArgs args)
             {
-                if (!ReferenceEquals(args.Exception, failure)) return;
+                if (!ReferenceEquals(objA: args.Exception, objB: failure)) return;
                 args.Handled = true;
-                finished.TrySetResult(false);
+                finished.TrySetResult(result: false);
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.contained).IsTrue().Because("the profile fault must not escape to the dispatcher");
         await Assert.That(observed.cleared && observed.retained).IsTrue();

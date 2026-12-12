@@ -5,7 +5,7 @@ using Avalonia.Threading;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 
-public sealed partial class DesktopCloseLifecycleTests
+internal sealed partial class DesktopCloseLifecycleTests
 {
     [Test]
     [NotInParallel]
@@ -22,23 +22,23 @@ public sealed partial class DesktopCloseLifecycleTests
             shell.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(DesktopShellViewModel.Status) && shell.Status == "close-failed")
-                    reported.TrySetResult(true);
+                    reported.TrySetResult(result: true);
             };
             Dispatcher.UIThread.UnhandledException += ObserveEscapedFault;
             Task? review = null;
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 review = shell.ImportReview.CompareAsync(_ =>
                 {
                     entered.TrySetResult();
                     return supplied.Task;
                 });
-                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 Task settlement = shell.ActiveCompletion;
                 window.Close();
-                return (contained: await reported.Task.WaitAsync(TimeSpan.FromSeconds(10)),
+                return (contained: await reported.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true),
                     retained: window.IsVisible && !shell.IsCloseAuthorized && !settlement.IsCompleted,
                     settledIntent: !shell.IsClosing && !shell.CloseDecisionRequired,
                     display: shell.StatusDisplay);
@@ -47,17 +47,17 @@ public sealed partial class DesktopCloseLifecycleTests
             {
                 Dispatcher.UIThread.UnhandledException -= ObserveEscapedFault;
                 supplied.TrySetResult("{}"u8.ToArray());
-                if (review is not null) await review.WaitAsync(TimeSpan.FromSeconds(10));
+                if (review is not null) await review.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 window.Close();
             }
 
             void ObserveEscapedFault(object sender, DispatcherUnhandledExceptionEventArgs args)
             {
-                if (!ReferenceEquals(args.Exception, failure)) return;
+                if (!ReferenceEquals(objA: args.Exception, objB: failure)) return;
                 args.Handled = true;
-                reported.TrySetResult(false);
+                reported.TrySetResult(result: false);
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.contained).IsTrue().Because("the close fault must not escape to the dispatcher");
         await Assert.That(observed.retained && observed.settledIntent).IsTrue();

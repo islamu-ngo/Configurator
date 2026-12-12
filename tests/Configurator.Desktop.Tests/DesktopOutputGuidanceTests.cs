@@ -14,7 +14,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopOutputGuidanceTests
+internal sealed class DesktopOutputGuidanceTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -39,7 +39,7 @@ public sealed class DesktopOutputGuidanceTests
                      "/configuration/properties/target/title":"الوجهة"}
                     """);
                 window.Show();
-                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
+                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(runtime.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true);
                 var form = shell.Workspace.Form!;
                 form.EditValue(["source"], "Synthetic source");
                 form.SelectOutput("identity");
@@ -66,16 +66,16 @@ public sealed class DesktopOutputGuidanceTests
                 var review = window.FindNamedControl<StackPanel>("TransferReview")!;
                 var choice = review.GetLogicalDescendants().OfType<CheckBox>().Single();
                 var apply = window.FindNamedControl<Button>("TransferApply")!;
-                string expectedTitle = "المصدر → الوجهة — " + PresentationStrings.Get("TransferOverwrite", "ar");
+                string expectedTitle = "المصدر → الوجهة — " + PresentationStrings.Get(key: "TransferOverwrite", locale: "ar");
                 bool titleUpdated = AutomationProperties.GetName(choice) == expectedTitle &&
                     choice.GetLogicalDescendants().OfType<TextBlock>().Any(text => text.Text == expectedTitle);
-                bool applyUpdated = Equals(apply.Content, PresentationStrings.Get("TransferApplyAndSwitch", "ar")) &&
-                    AutomationProperties.GetName(apply) == PresentationStrings.Get("TransferApplyAndSwitch", "ar");
+                bool applyUpdated = Equals(objA: apply.Content, objB: PresentationStrings.Get(key: "TransferApplyAndSwitch", locale: "ar")) &&
+                    AutomationProperties.GetName(apply) == PresentationStrings.Get(key: "TransferApplyAndSwitch", locale: "ar");
                 bool previewUpdated = review.GetLogicalDescendants().OfType<TextBlock>().Any(text =>
-                    text.Text == (masked ? PresentationStrings.Get("TransferMasked", "ar") : "Synthetic source"));
-                bool selectionPreserved = ReferenceEquals(row, shell.Workspace.TransferCandidates.Single()) &&
+                    text.Text == (masked ? PresentationStrings.Get(key: "TransferMasked", locale: "ar") : "Synthetic source"));
+                bool selectionPreserved = ReferenceEquals(objA: row, objB: shell.Workspace.TransferCandidates.Single()) &&
                     choice.IsChecked == true && row.IsSelected;
-                bool authorityPreserved = ReferenceEquals(current, shell.Workspace.ApplyTransferCommand) &&
+                bool authorityPreserved = ReferenceEquals(objA: current, objB: shell.Workspace.ApplyTransferCommand) &&
                     current.CanExecute(null) && !obsolete.CanExecute(null);
                 obsolete.Execute(null);
                 bool unchanged = shell.Workspace.HasTransferReview && form.InputRevision == revision &&
@@ -88,7 +88,7 @@ public sealed class DesktopOutputGuidanceTests
                     applied: ReadTarget(form) == "Synthetic source" && form.InputRevision == revision + 1);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.admitted).IsTrue();
         await Assert.That(result.titleUpdated).IsTrue();
         await Assert.That(result.applyUpdated).IsTrue();
@@ -107,7 +107,7 @@ public sealed class DesktopOutputGuidanceTests
     [Arguments("unknown")]
     public async Task OnlyVerifiedNativeSaveOffersCompanionTask(string outcome)
     {
-        using var shell = DesktopTestContext.Root(save: (_, _, _) => outcome == "unknown"
+        using var shell = DesktopTestContext.Root((_, _, _) => outcome == "unknown"
             ? Task.FromException<ProtectedArtifactCommitResult>(new IOException("synthetic-save-fault"))
             : Task.FromResult(outcome switch
             {
@@ -115,10 +115,10 @@ public sealed class DesktopOutputGuidanceTests
                 "unverified" => ProtectedArtifactCommitResult.InstalledUnverified(),
                 _ => ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure)
             }), protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(shell.Workspace.Form!.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
-        await Assert.That(await shell.Publisher.PrepareSelectionAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
-        await shell.Publisher.SaveSelectionAsync();
+        await Assert.That(await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Publisher.PublicationHistory.Count).IsEqualTo(1);
         await Assert.That(shell.Workspace.Form.OutputWorkflow.ProposedNextActions.Count)
             .IsEqualTo(outcome == "verified" ? 1 : 0);
@@ -129,11 +129,11 @@ public sealed class DesktopOutputGuidanceTests
     [Test]
     public async Task SimultaneousOutputsWithoutTaskSelectorNeverOfferCompanionNavigation()
     {
-        using var shell = DesktopTestContext.Root(save: (_, _, _) =>
+        using var shell = DesktopTestContext.Root((_, _, _) =>
             Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified()), protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
-        await shell.Publisher.PrepareSelectionAsync();
-        await shell.Publisher.SaveSelectionAsync();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Workspace.HasOutputTasks).IsFalse();
         await Assert.That(shell.Workspace.ProposedNextActions.Count).IsEqualTo(0);
         await Assert.That(shell.Workspace.Form!.OutputWorkflow.Tasks.Single().Status)
@@ -153,7 +153,7 @@ public sealed class DesktopOutputGuidanceTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: true));
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: true)).ConfigureAwait(continueOnCapturedContext: true);
                 var form = shell.Workspace.Form!;
                 form.SelectLocale(locale);
                 form.EditValue(["source"], "Synthetic protected source");
@@ -174,15 +174,15 @@ public sealed class DesktopOutputGuidanceTests
                 string preview = shell.Workspace.TransferCandidates.Single().Preview;
                 var apply = window.FindNamedControl<Button>("TransferApply")!;
                 bool named = AutomationProperties.GetName(apply) ==
-                    PresentationStrings.Get("TransferApplyAndSwitch", locale);
+                    PresentationStrings.Get(key: "TransferApplyAndSwitch", locale: locale);
                 choice.IsChecked = true;
                 apply.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
-                return (uncheckedOverwrite, named, masked: preview == PresentationStrings.Get("TransferMasked", locale),
+                return (uncheckedOverwrite, named, masked: preview == PresentationStrings.Get(key: "TransferMasked", locale: locale),
                     copied: ReadTarget(form), direction: shell.Workspace.FlowDirection);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.uncheckedOverwrite).IsTrue();
         await Assert.That(result.named).IsTrue();
         await Assert.That(result.masked).IsTrue();
@@ -202,7 +202,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task SuppliedDestinationRequiresExplicitOverwriteAndRetiredReviewsCannotApply(string action)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Synthetic source");
         form.SelectOutput("identity");
@@ -224,7 +224,7 @@ public sealed class DesktopOutputGuidanceTests
                 shell.Workspace.ApplyTransferCommand.Execute(null);
                 break;
             case "replace":
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.ApplyTransferCommand.Execute(null);
                 break;
             case "clear":
@@ -253,7 +253,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task InlineAdoptionOpensExplicitReviewAndKeepsProtectedPreviewMasked(bool masked)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: masked))).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(masked: masked)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Synthetic retained value");
         form.SelectOutput("identity");
@@ -261,7 +261,7 @@ public sealed class DesktopOutputGuidanceTests
         await Assert.That(ReadTarget(form)).IsNull();
         await Assert.That(shell.Workspace.HasTransferReview).IsTrue();
         await Assert.That(shell.Workspace.TransferCandidates.Single().Preview)
-            .IsEqualTo(masked ? PresentationStrings.Get("TransferMasked", "en") : "Synthetic retained value");
+            .IsEqualTo(masked ? PresentationStrings.Get(key: "TransferMasked", locale: "en") : "Synthetic retained value");
         shell.Workspace.ApplyTransferCommand.Execute(null);
         await Assert.That(ReadTarget(form)).IsEqualTo("Synthetic retained value");
     }
@@ -281,13 +281,13 @@ public sealed class DesktopOutputGuidanceTests
                         {
                             observe(outcome);
                             if (outcome.ArtifactId == "settings" && outcome.Result is { VerificationSucceeded: true })
-                                File.WriteAllText(Path.Combine(directory, "extra.json"), "{}");
+                                File.WriteAllText(path: Path.Combine(path1: directory, path2: "extra.json"), contents: "{}");
                         }, token));
-            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(bundle: true))).IsTrue();
-            shell.Publisher.SelectArtifact("settings", true);
-            shell.Publisher.SelectArtifact("settings-extra", true);
-            await shell.Publisher.PrepareSelectionAsync();
-            await shell.Publisher.SaveSelectionAsync();
+            await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition(bundle: true)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+            shell.Publisher.SelectArtifact("settings", selected: true);
+            shell.Publisher.SelectArtifact("settings-extra", selected: true);
+            await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
+            await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
             var workflow = shell.Workspace.Form!.OutputWorkflow;
             await Assert.That(workflow.Tasks.Single(task => task.Option == "settings").Status)
                 .IsEqualTo(DefinitionOutputExportStatus.Partial);
@@ -306,7 +306,7 @@ public sealed class DesktopOutputGuidanceTests
     public async Task HeldConfirmationCannotActOnANewerReviewAtTheSameAnswerRevision(string action)
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var form = shell.Workspace.Form!;
         form.EditValue(["source"], "Reviewed source");
         shell.Workspace.OutputTask = shell.Workspace.OutputTasks.Single(task => task.Id == "identity");
@@ -323,7 +323,7 @@ public sealed class DesktopOutputGuidanceTests
         held.Execute(null);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(shell.Workspace.HasTransferReview).IsTrue();
-        await Assert.That(ReferenceEquals(currentCandidates, shell.Workspace.TransferCandidates)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: currentCandidates, objB: shell.Workspace.TransferCandidates)).IsTrue();
         await Assert.That(ReadTarget(form)).IsNull();
     }
 
@@ -338,16 +338,16 @@ public sealed class DesktopOutputGuidanceTests
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true, save: async (_, _, _) =>
         {
             entered.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             return ProtectedArtifactCommitResult.InstalledVerified();
         });
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition());
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition()).ConfigureAwait(continueOnCapturedContext: true);
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         Task saving = shell.Publisher.SaveSelectionAsync();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         release.TrySetResult();
-        await saving.WaitAsync(TimeSpan.FromSeconds(10));
+        await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Publisher.PublicationHistory.Single().Outcomes.Single().Result!.VerificationSucceeded).IsTrue();
         await Assert.That(shell.Workspace.Form!.OutputWorkflow.Tasks.Count).IsEqualTo(0);
         await Assert.That(shell.Workspace.ProposedNextActions.Count).IsEqualTo(0);
@@ -366,7 +366,7 @@ public sealed class DesktopOutputGuidanceTests
             try
             {
                 window.Show();
-                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition());
+                bool admitted = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(WorkflowDefinition()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.Form!.SelectLocale(locale);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -382,7 +382,7 @@ public sealed class DesktopOutputGuidanceTests
                     directory: window.FindNamedControl<Button>("SelectOutput") is not null);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.admitted).IsTrue();
         await Assert.That(result.named).IsTrue();
         await Assert.That(result.task).IsEqualTo("identity");

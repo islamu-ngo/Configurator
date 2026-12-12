@@ -10,7 +10,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Presentation.Store;
 
 [NotInParallel]
-public sealed class DesktopStartupTests
+internal sealed class DesktopStartupTests
 {
     [Test]
     public async Task StoreStartupFaultKeepsWindowOpenAndDoesNotEscapeToDispatcher()
@@ -32,7 +32,7 @@ public sealed class DesktopStartupTests
             try
             {
                 window.Show();
-                bool contained = await reported.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                bool contained = await reported.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 return (contained, retained: window.IsVisible && !catalog.IsLoading, shell.StatusDisplay);
             }
             finally
@@ -52,16 +52,16 @@ public sealed class DesktopStartupTests
             void ObserveStatus(object? sender, PropertyChangedEventArgs args)
             {
                 if (args.PropertyName == nameof(DesktopShellViewModel.Status) && shell.Status == "startup-failed")
-                    reported.TrySetResult(true);
+                    reported.TrySetResult(result: true);
             }
 
             void ObserveEscapedFault(object sender, DispatcherUnhandledExceptionEventArgs args)
             {
-                if (!ReferenceEquals(args.Exception, failure)) return;
+                if (!ReferenceEquals(objA: args.Exception, objB: failure)) return;
                 args.Handled = true;
-                reported.TrySetResult(false);
+                reported.TrySetResult(result: false);
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.contained).IsTrue().Because("the startup fault must not escape to the dispatcher");
         await Assert.That(observed.retained).IsTrue();

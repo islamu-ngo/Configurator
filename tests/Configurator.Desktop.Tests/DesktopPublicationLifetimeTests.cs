@@ -6,7 +6,7 @@ using Configurator.Core.Artifacts;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.ViewModels;
 
-public sealed class DesktopPublicationLifetimeTests
+internal sealed class DesktopPublicationLifetimeTests
 {
     [Test]
     [Arguments(false, "cancel")]
@@ -22,12 +22,12 @@ public sealed class DesktopPublicationLifetimeTests
         var owner = new HeldOwnerContext();
         using var cancellation = new CancellationTokenSource();
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         Task<DesktopPreparationOutcome> preparing = Task.FromResult(DesktopPreparationOutcome.Invalid);
         owner.Run(() => preparing = bundle
             ? shell.Publisher.PrepareBundleAsync(cancellation.Token)
             : shell.Publisher.PrepareAsync(cancellation.Token));
-        await owner.Posted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await owner.Posted.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         Task physical = shell.ActiveCompletion;
         await Assert.That(physical.IsCompleted).IsFalse();
         await Assert.That(shell.IsBusy).IsTrue();
@@ -37,14 +37,14 @@ public sealed class DesktopPublicationLifetimeTests
             {
                 case "cancel": shell.Cancel(); break;
                 case "token": cancellation.Cancel(); break;
-                case "edit": shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "name").Text = "Changed"; break;
+                case "edit": shell.Workspace.Form!.GetFieldEditor("name").Input.Text = "Changed"; break;
                 case "dispose": shell.Dispose(); break;
             }
         });
         try
         {
-            await physical.WaitAsync(TimeSpan.FromSeconds(10));
-            await Assert.That(await preparing.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(
+            await physical.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(await preparing.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(
                 retirement is "cancel" or "token" ? DesktopPreparationOutcome.Cancelled : DesktopPreparationOutcome.Retired);
             await Assert.That(shell.Publisher.Preparation).IsNull();
             await Assert.That(shell.Publisher.CanSave || shell.Publisher.CanSaveBundle).IsFalse();
@@ -63,17 +63,17 @@ public sealed class DesktopPublicationLifetimeTests
     {
         var owner = new HeldOwnerContext();
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         bool offOwnerNotification = false;
         shell.Publisher.PropertyChanged += (_, _) =>
-            offOwnerNotification |= !ReferenceEquals(SynchronizationContext.Current, owner);
+            offOwnerNotification |= !ReferenceEquals(objA: SynchronizationContext.Current, objB: owner);
         Task<DesktopPreparationOutcome> preparing = Task.FromResult(DesktopPreparationOutcome.Invalid);
         owner.Run(() => preparing = bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync());
-        await owner.Posted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await owner.Posted.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Publisher.CanSave || shell.Publisher.CanSaveBundle).IsFalse();
         owner.Drain();
-        await Assert.That(await preparing.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await Assert.That(await preparing.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         owner.Drain();
         await Assert.That(bundle ? shell.Publisher.CanSaveBundle : shell.Publisher.CanSave).IsTrue();
         await Assert.That(offOwnerNotification).IsFalse();
@@ -89,7 +89,7 @@ public sealed class DesktopPublicationLifetimeTests
     {
         var messenger = new WeakReferenceMessenger();
         using var shell = DesktopTestContext.Root(messenger: messenger, protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         var observer = new object();
         messenger.Register<object, StatusChangedMessage>(observer, (_, message) =>
         {
@@ -99,14 +99,15 @@ public sealed class DesktopPublicationLifetimeTests
             throw new InvalidOperationException("synthetic-private-fault");
         });
         DesktopPreparationOutcome result = await (bundle
-            ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync());
+            ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result).IsEqualTo(DesktopPreparationOutcome.Faulted);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Publisher.CanSave || shell.Publisher.CanSaveBundle).IsFalse();
         await Assert.That(shell.IsBusy).IsFalse();
         await Assert.That(shell.Status).IsEqualTo("preparation-fault");
         messenger.UnregisterAll(observer);
-        await Assert.That(await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync()))
+        await Assert.That(await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync())
+            .ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(DesktopPreparationOutcome.Prepared);
     }
 
@@ -120,38 +121,38 @@ public sealed class DesktopPublicationLifetimeTests
         var owner = new HeldOwnerContext();
         ReadOnlyMemory<byte> borrowed = default;
         DefinitionArtifact? borrowedArtifact = null;
-        using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
+        using var shell = DesktopTestContext.Root(async (_, bytes, _) =>
         {
             borrowed = bytes;
             entered.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         }, protectedOutputAvailable: true, publishBundle: async (artifacts, _, observe, _) =>
         {
             borrowedArtifact = artifacts[0];
             observe(new("environment", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()));
             entered.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             throw new IOException("synthetic-private-fault");
         });
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.ArtifactId = "environment";
-        shell.Publisher.SelectArtifact("config", false);
-        shell.Publisher.SelectArtifact("environment", true);
-        await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync());
+        shell.Publisher.SelectArtifact("config", selected: false);
+        shell.Publisher.SelectArtifact("environment", selected: true);
+        await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync()).ConfigureAwait(continueOnCapturedContext: true);
         Task saving = Task.CompletedTask;
         owner.Run(() => saving = bundle ? shell.Publisher.SaveBundleAsync() : shell.Publisher.SaveAsync());
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         Task physical = shell.ActiveCompletion;
         owner.Run(shell.Dispose);
         bool offOwnerNotification = false;
         shell.PropertyChanged += (_, _) =>
-            offOwnerNotification |= !ReferenceEquals(SynchronizationContext.Current, owner);
+            offOwnerNotification |= !ReferenceEquals(objA: SynchronizationContext.Current, objB: owner);
         release.TrySetResult();
         try
         {
-            await physical.WaitAsync(TimeSpan.FromSeconds(5));
-            await saving.WaitAsync(TimeSpan.FromSeconds(5));
+            await physical.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            await saving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             if (bundle) await Assert.That(() => borrowedArtifact!.Bytes).Throws<ObjectDisposedException>();
             else await Assert.That(borrowed.ToArray().All(value => value == 0)).IsTrue();
             await Assert.That(shell.Publisher.PublicationHistory.Single().IsSettled).IsTrue();
@@ -168,7 +169,7 @@ public sealed class DesktopPublicationLifetimeTests
     public async Task SaveConsumerRunsOutsideOwnerSynchronizationContext(bool bundle)
     {
         SynchronizationContext? consumerContext = null;
-        using var shell = DesktopTestContext.Root(save: (_, _, _) =>
+        using var shell = DesktopTestContext.Root((_, _, _) =>
         {
             consumerContext = SynchronizationContext.Current;
             return Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified());
@@ -177,16 +178,17 @@ public sealed class DesktopPublicationLifetimeTests
             consumerContext = SynchronizationContext.Current;
             return Task.FromException<ProtectedArtifactBundleResult>(new IOException("synthetic-save-fault"));
         });
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.ArtifactId = "environment";
-        await Assert.That(await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync()))
+        await Assert.That(await (bundle ? shell.Publisher.PrepareBundleAsync() : shell.Publisher.PrepareAsync())
+            .ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(DesktopPreparationOutcome.Prepared);
         SynchronizationContext? previous = SynchronizationContext.Current;
         Task saving;
         SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
         try { saving = bundle ? shell.Publisher.SaveBundleAsync() : shell.Publisher.SaveAsync(); }
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
-        await saving.WaitAsync(TimeSpan.FromSeconds(5));
+        await saving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(consumerContext).IsNull();
         await Assert.That(shell.Publisher.PublicationHistory.Single().IsSettled).IsTrue();
     }
@@ -201,19 +203,19 @@ public sealed class DesktopPublicationLifetimeTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ReadOnlyMemory<byte> borrowed = default;
         byte[] consumed = [];
-        using var shell = DesktopTestContext.Root(save: async (_, bytes, _) =>
+        using var shell = DesktopTestContext.Root(async (_, bytes, _) =>
         {
             borrowed = bytes;
             entered.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             consumed = bytes.ToArray();
             return ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure();
         }, protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.ArtifactId = "environment";
-        await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactCommitResult> saving = shell.Publisher.SaveAsync();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             if (invalidation == "dispose")
@@ -222,16 +224,16 @@ public sealed class DesktopPublicationLifetimeTests
                 shell.Dispose();
             }
             else if (invalidation == "edit")
-                shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "name").Text = "Changed";
+                shell.Workspace.Form!.GetFieldEditor("name").Input.Text = "Changed";
             else shell.Cancel();
             await Assert.That(borrowed.Span.SequenceEqual("NAME=Example service\n"u8)).IsTrue();
             await Assert.That(shell.IsBusy).IsTrue();
             await Assert.That(shell.Publisher.CanSave).IsFalse();
             if (invalidation != "dispose")
-                await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Busy);
+                await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Busy);
         }
         finally { release.TrySetResult(); }
-        ProtectedArtifactCommitResult result = await saving.WaitAsync(TimeSpan.FromSeconds(10));
+        ProtectedArtifactCommitResult result = await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(consumed.AsSpan().SequenceEqual("NAME=Example service\n"u8)).IsTrue();
         await Assert.That(result.InstallationEstablished).IsTrue();
         await Assert.That(result.CleanupFailed).IsTrue();
@@ -263,11 +265,11 @@ public sealed class DesktopPublicationLifetimeTests
         }
         else
         {
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
             shell.ImportReview.ExistingFilePath = "synthetic.json";
             loading = shell.ImportReview.ImportFileAsync();
         }
-        await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         Task settlement = shell.ActiveCompletion;
         try
         {
@@ -280,8 +282,8 @@ public sealed class DesktopPublicationLifetimeTests
             using CancellationTokenRegistration registration = stream.Token.Register(() => { });
         }
         finally { stream.Release.TrySetResult(); }
-        await Assert.That(await loading.WaitAsync(TimeSpan.FromSeconds(10))).IsFalse();
-        await settlement.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.That(await loading.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
+        await settlement.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(stream.Borrowed.ToArray().All(value => value == 0)).IsTrue();
         await Assert.That(stream.CloseCount).IsEqualTo(1);
         await Assert.That(shell.Workspace.Form).IsNull();
@@ -301,17 +303,17 @@ public sealed class DesktopPublicationLifetimeTests
                 borrowed = artifacts[0];
                 observe(new("environment", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure()));
                 entered.TrySetResult();
-                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
                 consumed = borrowed.Bytes.ToArray();
                 throw new IOException("synthetic-private-path-and-exception");
             });
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
-        shell.Publisher.SelectArtifact("config", false);
-        shell.Publisher.SelectArtifact("environment", true);
-        shell.Publisher.SelectArtifact("yaml", true);
-        await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
+        shell.Publisher.SelectArtifact("config", selected: false);
+        shell.Publisher.SelectArtifact("environment", selected: true);
+        shell.Publisher.SelectArtifact("yaml", selected: true);
+        await Assert.That(await shell.Publisher.PrepareBundleAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactBundleResult?> saving = shell.Publisher.SaveBundleAsync();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         Task settlement = shell.ActiveCompletion;
         try
         {
@@ -326,8 +328,8 @@ public sealed class DesktopPublicationLifetimeTests
             await Assert.That(active.CleanupFailed).IsTrue();
         }
         finally { release.TrySetResult(); }
-        await Assert.That(await saving.WaitAsync(TimeSpan.FromSeconds(10))).IsNull();
-        await settlement.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.That(await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsNull();
+        await settlement.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(consumed.AsSpan().SequenceEqual("NAME=Example service\n"u8)).IsTrue();
         await Assert.That(() => borrowed!.Bytes).Throws<ObjectDisposedException>();
         ProtectedArtifactPublicationReceipt receipt = shell.Publisher.PublicationHistory.Single();
@@ -357,15 +359,15 @@ public sealed class DesktopPublicationLifetimeTests
                             if (outcome.ArtifactId != "environment") return;
                             entered.TrySetResult();
                             release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).GetAwaiter().GetResult();
-                        }, token);
+                        }, token).ConfigureAwait(continueOnCapturedContext: true);
                 });
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
-            shell.Publisher.SelectArtifact("config", false);
-            shell.Publisher.SelectArtifact("environment", true);
-            shell.Publisher.SelectArtifact("yaml", true);
-            await Assert.That(await shell.Publisher.PrepareBundleAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
+            shell.Publisher.SelectArtifact("config", selected: false);
+            shell.Publisher.SelectArtifact("environment", selected: true);
+            shell.Publisher.SelectArtifact("yaml", selected: true);
+            await Assert.That(await shell.Publisher.PrepareBundleAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
             Task<ProtectedArtifactBundleResult?> saving = shell.Publisher.SaveBundleAsync();
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
             try
             {
                 shell.Cancel();
@@ -377,20 +379,21 @@ public sealed class DesktopPublicationLifetimeTests
                 await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
             }
             finally { release.TrySetResult(); }
-            ProtectedArtifactBundleResult result = (await saving.WaitAsync(TimeSpan.FromSeconds(10)))!;
+            ProtectedArtifactBundleResult result = (await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true))!;
             await Assert.That(result.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.Cancelled);
             ProtectedArtifactPublicationReceipt receipt = shell.Publisher.PublicationHistory.Single();
             await Assert.That(receipt.Outcomes[0].Result!.Succeeded).IsTrue();
             await Assert.That(receipt.Outcomes[1].Result).IsNull();
-            await Assert.That(File.ReadAllBytes(Path.Combine(directory, "service.env"))
-                .AsSpan().SequenceEqual("NAME=Example service\n"u8)).IsTrue();
-            await Assert.That(File.Exists(Path.Combine(directory, "service.yaml"))).IsFalse();
+            byte[] written = await File.ReadAllBytesAsync(Path.Combine(path1: directory, path2: "service.env"))
+                .ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(written.AsSpan().SequenceEqual("NAME=Example service\n"u8)).IsTrue();
+            await Assert.That(File.Exists(Path.Combine(path1: directory, path2: "service.yaml"))).IsFalse();
             await Assert.That(shell.Publisher.CanSaveBundle).IsFalse();
         }
         finally
         {
             release.TrySetResult();
-            Directory.Delete(directory, true);
+            Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -400,28 +403,28 @@ public sealed class DesktopPublicationLifetimeTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int attempts = 0;
-        using var shell = DesktopTestContext.Root(save: async (_, _, _) =>
+        using var shell = DesktopTestContext.Root(async (_, _, _) =>
         {
             if (++attempts == 19)
             {
                 entered.TrySetResult();
-                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             }
             return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         var ids = new List<Guid>();
         for (int index = 0; index < 18; index++)
         {
-            await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
-            await shell.Publisher.SaveAsync();
+            await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
+            await shell.Publisher.SaveAsync().ConfigureAwait(continueOnCapturedContext: true);
             ids.Add(shell.Publisher.LatestPublication!.AttemptId);
         }
         IReadOnlyList<ProtectedArtifactPublicationReceipt> snapshot = shell.Publisher.PublicationHistory;
         await Assert.That(snapshot.Select(receipt => receipt.AttemptId).SequenceEqual(ids.Skip(2))).IsTrue();
-        await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactCommitResult> pending = shell.Publisher.SaveAsync();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             shell.Cancel();
@@ -430,7 +433,7 @@ public sealed class DesktopPublicationLifetimeTests
             await Assert.That(shell.Publisher.CurrentPublication.Outcomes).Count().IsEqualTo(1);
         }
         finally { release.TrySetResult(); }
-        await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Publisher.PublicationHistory).Count().IsEqualTo(16);
         await Assert.That(snapshot.Select(receipt => receipt.AttemptId).SequenceEqual(ids.Skip(2))).IsTrue();
         await Assert.That(shell.Publisher.PublicationHistory[0].AttemptId).IsEqualTo(ids[3]);
@@ -480,7 +483,7 @@ public sealed class DesktopPublicationLifetimeTests
             Token = cancellationToken;
             input.CopyTo(buffer);
             Entered.TrySetResult();
-            await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             return input.Length;
         }
 

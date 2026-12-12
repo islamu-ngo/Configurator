@@ -14,7 +14,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopKeyboardAccessibilityTests
+internal sealed class DesktopKeyboardAccessibilityTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -25,11 +25,11 @@ public sealed class DesktopKeyboardAccessibilityTests
         using Stream source = typeof(DesktopKeyboardAccessibilityTests).Assembly
             .GetManifestResourceStream("Conformance.RootVariant")!;
         using var bytes = new MemoryStream();
-        await source.CopyToAsync(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(bytes.ToArray());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(bytes.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -47,7 +47,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                 Dispatcher.UIThread.RunJobs();
                 var token = variant.Children.Single(field => field.Id == "token");
                 var input = window.GetLogicalDescendants().OfType<TextBox>()
-                    .Single(control => ReferenceEquals(control.DataContext, token) &&
+                    .Single(control => ReferenceEquals(objA: control.DataContext, objB: token) &&
                         AutomationProperties.GetName(control) == token.Name);
                 return (invalid, configure: shell.Navigation.IsConfigure, expanded: variant.IsExpanded,
                     focused: input.IsFocused, masked: input.PasswordChar != '\0',
@@ -58,7 +58,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                     ready: shell.Publisher.CanSaveSelection);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.invalid).IsTrue();
         await Assert.That(result.configure).IsTrue();
         await Assert.That(result.expanded).IsTrue();
@@ -77,7 +77,7 @@ public sealed class DesktopKeyboardAccessibilityTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -87,7 +87,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 TextBox Editor() => window.GetLogicalDescendants().OfType<TextBox>()
-                    .Single(input => ReferenceEquals(input.DataContext, field) &&
+                    .Single(input => ReferenceEquals(objA: input.DataContext, objB: field) &&
                         AutomationProperties.GetName(input) == field.Name);
                 var editor = Editor();
                 string? identity = AutomationProperties.GetAutomationId(editor);
@@ -102,10 +102,10 @@ public sealed class DesktopKeyboardAccessibilityTests
                 window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
                 window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
                 bool forwardVisible = window.FocusManager?.GetFocusedElement() is Control next &&
-                    !ReferenceEquals(next, editor) && next.IsEffectivelyVisible && next.IsEffectivelyEnabled;
+                    !ReferenceEquals(objA: next, objB: editor) && next.IsEffectivelyVisible && next.IsEffectivelyEnabled;
                 window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
                 window.KeyRelease(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
-                return (same: ReferenceEquals(editor, Editor()),
+                return (same: ReferenceEquals(objA: editor, objB: Editor()),
                     stable: identity == AutomationProperties.GetAutomationId(Editor()),
                     opaque: identity is not null && identity.StartsWith("field-", StringComparison.Ordinal) && !identity.Contains("text", StringComparison.Ordinal),
                     localized: !string.IsNullOrWhiteSpace(AutomationProperties.GetName(editor)),
@@ -115,7 +115,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                     size: editor.FontSize);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.same).IsTrue();
         await Assert.That(result.stable).IsTrue();
         await Assert.That(result.opaque).IsTrue();
@@ -134,7 +134,7 @@ public sealed class DesktopKeyboardAccessibilityTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell };
             try
             {
@@ -151,7 +151,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                 window.KeyRelease(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
                 bool editingWon = shell.ReviewAndPrepareCommand.ExecutionTask is null;
                 editor.RemoveHandler(InputElement.KeyDownEvent, consume);
-                await shell.ReviewAndPrepareCommand.ExecuteAsync(null);
+                await shell.ReviewAndPrepareCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
                 bool prepared = shell.Publisher.CanSaveSelection;
                 var popup = new Popup
                 {
@@ -180,7 +180,7 @@ public sealed class DesktopKeyboardAccessibilityTests
                     discarded: !shell.Publisher.CanSaveSelection);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.editingWon).IsTrue();
         await Assert.That(result.prepared).IsTrue();
         await Assert.That(result.popupClosed).IsTrue();
@@ -195,7 +195,7 @@ public sealed class DesktopKeyboardAccessibilityTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell, Width = 1100, Height = 800 };
             try
             {
@@ -209,12 +209,12 @@ public sealed class DesktopKeyboardAccessibilityTests
                 bool hasStartStripes = fieldRows.Length > 0 &&
                     fieldRows.All(border => Math.Abs(border.BorderThickness.Left - 3d) < 0.1);
                 bool anyOptionalNoise = fieldRows.SelectMany(border => border.GetVisualDescendants().OfType<TextBlock>())
-                    .Any(tb => string.Equals(tb.Text, shell.Workspace.Strings["Optional"], StringComparison.Ordinal));
+                    .Any(tb => string.Equals(a: tb.Text, b: shell.Workspace.Strings["Optional"], StringComparison.Ordinal));
 
                 return (fieldRowCount: fieldRows.Length, hasStartStripes, anyOptionalNoise);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.fieldRowCount).IsGreaterThan(0);
         await Assert.That(result.hasStartStripes).IsTrue();
@@ -228,7 +228,7 @@ public sealed class DesktopKeyboardAccessibilityTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell, Width = 1400, Height = 820 };
             try
             {
@@ -293,8 +293,8 @@ public sealed class DesktopKeyboardAccessibilityTests
                     .ToArray();
                 bool hasRawTokenLeak = visibleTexts.Any(text =>
                     (text.StartsWith('_') || text.Contains(" _", StringComparison.Ordinal)) ||
-                    string.Equals(text, "WireKeyCopiedStatus", StringComparison.Ordinal) ||
-                    string.Equals(text, "inputs-changed", StringComparison.Ordinal));
+                    string.Equals(a: text, b: "WireKeyCopiedStatus", StringComparison.Ordinal) ||
+                    string.Equals(a: text, b: "inputs-changed", StringComparison.Ordinal));
 
                 return (
                     hasHandles,
@@ -306,14 +306,14 @@ public sealed class DesktopKeyboardAccessibilityTests
                     hasRawTokenLeak);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.hasHandles).IsTrue();
-        await Assert.That(result.startInitialWidth).IsBetween(240d, 460d);
-        await Assert.That(result.startExpandedWidth).IsBetween(240d, 460d);
+        await Assert.That(result.startInitialWidth).IsBetween(minimum: 240d, maximum: 460d);
+        await Assert.That(result.startExpandedWidth).IsBetween(minimum: 240d, maximum: 460d);
         await Assert.That(result.startExpandedWidth).IsGreaterThan(result.startInitialWidth);
-        await Assert.That(result.rtlStartBefore).IsBetween(240d, 460d);
-        await Assert.That(result.rtlStartAfterLeft).IsBetween(240d, 460d);
+        await Assert.That(result.rtlStartBefore).IsBetween(minimum: 240d, maximum: 460d);
+        await Assert.That(result.rtlStartAfterLeft).IsBetween(minimum: 240d, maximum: 460d);
         await Assert.That(result.endDockVisible).IsTrue();
         await Assert.That(result.hasRawTokenLeak).IsFalse();
     }

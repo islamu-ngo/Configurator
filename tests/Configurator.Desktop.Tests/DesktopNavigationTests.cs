@@ -17,7 +17,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed partial class DesktopNavigationTests
+internal sealed partial class DesktopNavigationTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -33,7 +33,7 @@ public sealed partial class DesktopNavigationTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The Open card fixture did not load.");
                 var form = shell.Workspace.Form!;
                 string expected = shell.Workspace.Profiles!.Target.Digest.Value;
@@ -42,14 +42,14 @@ public sealed partial class DesktopNavigationTests
                 window.UpdateLayout();
                 var load = window.GetNamedControl<Button>("LoadDefinition");
                 var copy = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    ReferenceEquals(button.Command, shell.CopyWorkspaceDigestCommand));
+                    ReferenceEquals(objA: button.Command, objB: shell.CopyWorkspaceDigestCommand));
                 bool initiallyHidden = !load.IsEffectivelyVisible;
                 bool showsShortDigest = window.GetVisualDescendants().OfType<TextBlock>().Any(text =>
                     text.IsEffectivelyVisible && text.Text == expected[..12]);
                 bool hasTrustHelp = !string.IsNullOrWhiteSpace(
                     Avalonia.Automation.AutomationProperties.GetHelpText(copy));
                 bool copyWasExplicit = clipboard.Values.Count == 0 && copy.IsEffectivelyVisible;
-                await shell.CopyWorkspaceDigestCommand.ExecuteAsync(null);
+                await shell.CopyWorkspaceDigestCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Loader.DefinitionPath = "synthetic-not-opened.yaml";
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -59,11 +59,11 @@ public sealed partial class DesktopNavigationTests
                 window.UpdateLayout();
                 return (initiallyHidden, showsShortDigest, hasTrustHelp, copyWasExplicit, exposesManualLoad,
                     resetHidesLoad: !load.IsEffectivelyVisible,
-                    unchangedWorkspace: ReferenceEquals(shell.Workspace.Form, form),
+                    unchangedWorkspace: ReferenceEquals(objA: shell.Workspace.Form, objB: form),
                     onlyExpectedCopy: clipboard.Values is [var value] && value == expected);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.initiallyHidden).IsTrue();
         await Assert.That(observed.showsShortDigest).IsTrue();
@@ -82,7 +82,7 @@ public sealed partial class DesktopNavigationTests
         public Task<bool> CopyAsync(string value)
         {
             Values.Add(value);
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         }
     }
 
@@ -126,7 +126,7 @@ public sealed partial class DesktopNavigationTests
                     !shell.ShowEntryProfile && shell.ShowEntryDefinitionSources;
                 Button? entry = window.FindNamedControl<Button>("UseExistingTask");
                 entry?.Command?.Execute(null);
-                bool loaded = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                bool loaded = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 return (hasEntry: entry is not null && fresh is not null && profile is not null,
@@ -138,7 +138,7 @@ public sealed partial class DesktopNavigationTests
                     hasComparison: shell.Workspace.Form?.ImportComparison is not null);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.hasEntry).IsTrue();
         await Assert.That(result.freshFocused).IsTrue();
         await Assert.That(result.profileWaitsForDefinition).IsTrue();
@@ -165,7 +165,7 @@ public sealed partial class DesktopNavigationTests
                 window.GetNamedControl<Button>("OpenSavedProfileTask").Command!.Execute(null);
                 bool waiting = shell.NeedsEntryDefinition && !shell.ShowEntryProfile &&
                     shell.FocusTarget == "DefinitionPath";
-                bool loaded = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                bool loaded = await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 return (waiting, loaded, onOpen: shell.Navigation.IsOpen, profileVisible: shell.ShowEntryProfile,
@@ -173,7 +173,7 @@ public sealed partial class DesktopNavigationTests
                     noImport: !shell.ImportTaskExpanded && shell.Workspace.Form?.ImportComparison is null);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.waiting).IsTrue();
         await Assert.That(result.loaded).IsTrue();
@@ -190,7 +190,7 @@ public sealed partial class DesktopNavigationTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
             {
@@ -239,9 +239,9 @@ public sealed partial class DesktopNavigationTests
                     persistentStatus: window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions").IsEffectivelyVisible);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(result.railWidth).IsBetween(240d, 460d);
+        await Assert.That(result.railWidth).IsBetween(minimum: 240d, maximum: 460d);
         await Assert.That(result.canUndoBefore).IsTrue();
         await Assert.That(result.revertedByUndo).IsTrue();
         await Assert.That(result.canRedoAfter).IsTrue();
@@ -266,7 +266,7 @@ public sealed partial class DesktopNavigationTests
             using var shell = DesktopTestContext.Root();
             var definition = JsonNode.Parse(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true))!;
             definition["configuration"]!["properties"]!["name"]!["x-configurator"]!.AsObject().Remove("initialValue");
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(definition.ToJsonString())))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(definition.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("The missing-required correction fixture did not load.");
             shell.Workspace.SelectedLocale = locale;
             if (shell.Workspace.SelectedLocale != locale)
@@ -303,7 +303,7 @@ public sealed partial class DesktopNavigationTests
                 {
                     window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
                     window.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
-                    await focus.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    await focus.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
                 }
                 finally
                 {
@@ -348,7 +348,7 @@ public sealed partial class DesktopNavigationTests
 
                 // Toggle SetSectionReviewed via form & section model cleanly.
                 var section = shell.Navigation.SelectedSection!;
-                shell.Workspace.Form!.SetSectionReviewed(section.Id, true);
+                shell.Workspace.Form!.SetSectionReviewed(section.Id, reviewed: true);
                 bool reviewedAfterSet = section.Coverage == Configurator.Presentation.SectionReviewCoverage.Reviewed;
 
                 return (
@@ -368,7 +368,7 @@ public sealed partial class DesktopNavigationTests
                     reviewedAfterSet);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.valid).IsFalse();
         await Assert.That(result.hasErrorBanner).IsTrue();
@@ -391,7 +391,7 @@ public sealed partial class DesktopNavigationTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
 
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
@@ -455,14 +455,14 @@ public sealed partial class DesktopNavigationTests
                     stageAfterReturn: shell.Navigation.Stage,
                     answerAfterReturn: shell.Workspace.Form.Snapshot().Values["name"].GetString(),
                     revisionPreserved: revisionBefore == shell.Workspace.Form.InputRevision,
-                    sectionPreserved: sectionBefore is not null && ReferenceEquals(sectionBefore, shell.Navigation.SelectedSection),
+                    sectionPreserved: sectionBefore is not null && ReferenceEquals(objA: sectionBefore, objB: shell.Navigation.SelectedSection),
                     modeCount: modeSelector.ItemCount,
                     accentCounts: (headerAccent.ItemCount, accentSelector.ItemCount),
                     selectorsVisible, darkSynced, lightSynced, systemSynced, accentsSynced,
                     distinctAccents: accentColors.Distinct().Count());
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.returnVisible).IsTrue();
         await Assert.That(observed.returnFocusedBeforeActivation).IsTrue();

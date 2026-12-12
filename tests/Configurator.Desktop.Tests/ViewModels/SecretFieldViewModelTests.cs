@@ -7,7 +7,7 @@ using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
-public sealed class SecretFieldViewModelTests
+internal sealed class SecretFieldViewModelTests
 {
     [Test]
     [Arguments("password", null, null)]
@@ -52,7 +52,7 @@ public sealed class SecretFieldViewModelTests
         using var factory = new FormFieldFactory();
         var field = (StringFieldViewModel)factory.Create(form).Single();
         if (kind is "password-hash" or "digest") field.SecretInput = "synthetic-derivation-input";
-        await field.GenerateCommand.ExecuteAsync(null);
+        await field.GenerateCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(field.OperationStatus).IsEqualTo("secret-generated");
         await Assert.That(field.Text.Length > 0).IsTrue();
         await Assert.That(field.PasswordChar).IsEqualTo('●');
@@ -92,7 +92,7 @@ public sealed class SecretFieldViewModelTests
         using var factory = new FormFieldFactory();
         var field = (StringFieldViewModel)factory.Create(form).Single();
         field.Text = "short";
-        await field.GenerateCommand.ExecuteAsync(null);
+        await field.GenerateCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(field.Text.Length).IsEqualTo(24);
         await Assert.That(form.Validate().IsReady).IsTrue();
         await Assert.That(field.PasswordChar).IsEqualTo('●');
@@ -116,7 +116,7 @@ public sealed class SecretFieldViewModelTests
         using var factory = new FormFieldFactory(new UnavailableClipboard());
         var field = (StringFieldViewModel)factory.Create(form).Single();
         field.Text = "synthetic-only-password";
-        await field.CopyCommand.ExecuteAsync(null);
+        await field.CopyCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(field.OperationStatus).IsEqualTo("clipboard-unavailable");
         await Assert.That(field.Text).IsEqualTo("synthetic-only-password");
         await Assert.That(field.PasswordChar).IsEqualTo('●');
@@ -142,11 +142,11 @@ public sealed class SecretFieldViewModelTests
         using var form = CreateForm(generatedInput: true);
         using var factory = new FormFieldFactory();
         var fields = factory.Create(form).Cast<StringFieldViewModel>().ToArray();
-        await fields[0].GenerateCommand.ExecuteAsync(null);
+        await fields[0].GenerateCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(fields[0].HasGeneratedPassword).IsTrue();
         await Assert.That(fields[1].HasGeneratedPassword).IsFalse();
         await Assert.That(fields[1].GeneratedPassword).IsEmpty();
-        await fields[1].GenerateCommand.ExecuteAsync(null);
+        await fields[1].GenerateCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(fields[0].HasGeneratedPassword).IsFalse();
         await Assert.That(fields[0].GeneratedPassword).IsEmpty();
         await Assert.That(fields[1].HasGeneratedPassword).IsTrue();
@@ -156,7 +156,7 @@ public sealed class SecretFieldViewModelTests
 
     private sealed class UnavailableClipboard : ISecretClipboardService
     {
-        public Task<bool> CopyAsync(string value) => Task.FromResult(false);
+        public Task<bool> CopyAsync(string value) => Task.FromResult(result: false);
     }
 
     internal static DefinitionFormModel CreateForm(bool generatedInput = false, JsonObject? specification = null)

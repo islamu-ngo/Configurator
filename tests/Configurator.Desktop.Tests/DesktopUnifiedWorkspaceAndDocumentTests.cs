@@ -7,20 +7,15 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Input.Raw;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
-using Configurator.Desktop.Services;
-using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopUnifiedWorkspaceAndDocumentTests
+internal sealed partial class DesktopUnifiedWorkspaceAndDocumentTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -32,7 +27,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             var form = shell.Workspace.Form!;
 
@@ -92,7 +87,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
                     optionalRemainsOmitted: !snapshot.Values.ContainsKey("optionalTag"));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.usesVirtualizingPanel).IsTrue();
         await Assert.That(result.finiteHeight).IsTrue();
@@ -109,7 +104,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     public async Task ClosingAndReopeningDiagnosticsPreservesAnUncommittedDraftAcrossResize()
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         shell.SelectDocumentTab();
         string draft = shell.DocumentEditor.DocumentText + "\n";
         shell.DocumentEditor.DocumentText = draft;
@@ -125,7 +120,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
     {
         const string privateCanary = "synthetic-restricted-document-value";
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes())).IsTrue().Because(shell.Status);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue().Because(shell.Status);
         shell.Workspace.Fields.Single(field => field.Id == "apiSecret").Text = privateCanary;
         shell.Navigation.IsDocumentOpen = true;
 
@@ -138,7 +133,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         editedValues["optionalTag"] = "canary";
         doc.DocumentText = editedJson.ToJsonString();
 
-        bool previewOk = doc.PreviewChanges();
+        bool previewOk = await doc.PreviewChangesAsync().ConfigureAwait(continueOnCapturedContext: true);
         string? hostBeforeApply = shell.Workspace.Form.Snapshot().Values.TryGetValue("host", out JsonElement beforeEl)
             ? beforeEl.GetString() : null;
         int setCount = doc.SetCount;
@@ -167,7 +162,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         JsonObject secondValues = secondJson["values"]?.AsObject() ?? (JsonObject)(secondJson["values"] = new JsonObject());
         secondValues["host"] = "stale-overwrite.example.org";
         doc.DocumentText = secondJson.ToJsonString();
-        await Assert.That(doc.PreviewChanges()).IsTrue();
+        await Assert.That(await doc.PreviewChangesAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
 
         shell.Workspace.Fields.Single(f => f.Id == "host").Text = "guided-won.example.org";
         bool staleApplied = doc.ApplyPreview();
@@ -178,155 +173,12 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
 
     [Test]
     [NotInParallel]
-    public async Task InspectorDisplaysPublicSchemaMetadataOnlyWithoutAnswersAndPreservesEditorFocus()
-    {
-        var result = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            using var shell = DesktopTestContext.Root();
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
-                throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
-            shell.Workspace.Fields.Single(f => f.Id == "host").Text = "public-answer-must-not-appear";
-            shell.Workspace.Fields.Single(f => f.Id == "apiSecret").Text = "secret-answer-must-not-appear";
-
-            var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                var hostEditor = window.GetVisualDescendants().OfType<TextBox>()
-                    .First(tb => tb.DataContext is Configurator.Desktop.ViewModels.Fields.FieldViewModel { Id: "host" });
-                hostEditor.Focus();
-                Dispatcher.UIThread.RunJobs();
-                var focusedBefore = window.FocusManager?.GetFocusedElement();
-
-                shell.Inspector.InspectPath(DefinitionPath.Parse("/host"));
-                window.RaiseEvent(new KeyEventArgs
-                {
-                    RoutedEvent = InputElement.KeyDownEvent,
-                    Key = Key.F2,
-                    KeyModifiers = KeyModifiers.None,
-                    Source = window
-                });
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                var focusedAfter = window.FocusManager?.GetFocusedElement();
-                var inspectorPane = window.FindNamedControl<Control>("InspectorPane");
-                string[] hostInspectorTexts = inspectorPane is null
-                    ? []
-                    : inspectorPane.GetVisualDescendants().OfType<TextBlock>()
-                        .Where(tb => !string.IsNullOrWhiteSpace(tb.Text))
-                        .Select(tb => tb.Text!)
-                        .ToArray();
-
-                shell.Inspector.InspectPath(DefinitionPath.Parse("/apiSecret"));
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                string[] secretInspectorTexts = inspectorPane is null
-                    ? []
-                    : inspectorPane.GetVisualDescendants().OfType<TextBlock>()
-                        .Where(tb => !string.IsNullOrWhiteSpace(tb.Text))
-                        .Select(tb => tb.Text!)
-                        .ToArray();
-
-                string combined = string.Join("\n", hostInspectorTexts.Concat(secretInspectorTexts));
-                return (
-                    isOpen: shell.Navigation.IsInspectorTabVisible,
-                    paneVisible: inspectorPane?.IsEffectivelyVisible == true,
-                    paneWidthBounded: inspectorPane is not null && inspectorPane.Bounds.Width is >= 280 and <= 620,
-                    focusPreserved: ReferenceEquals(focusedBefore, hostEditor) && ReferenceEquals(focusedAfter, hostEditor),
-                    hasHostInstructions: combined.Contains("Public host identifier", StringComparison.Ordinal),
-                    hasUnitsOrBounds: combined.Contains("minLength", StringComparison.OrdinalIgnoreCase) ||
-                                      combined.Contains('3', StringComparison.Ordinal),
-                    hasOutputBinding: combined.Contains("HOST_NAME", StringComparison.Ordinal) ||
-                                      combined.Contains("config", StringComparison.Ordinal),
-                    leakedPublicAnswer: combined.Contains("public-answer-must-not-appear", StringComparison.Ordinal),
-                    leakedSecretAnswer: combined.Contains("secret-answer-must-not-appear", StringComparison.Ordinal));
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(result.isOpen).IsTrue();
-        await Assert.That(result.paneVisible).IsTrue();
-        await Assert.That(result.paneWidthBounded).IsTrue();
-        await Assert.That(result.focusPreserved).IsTrue();
-        await Assert.That(result.hasHostInstructions).IsTrue();
-        await Assert.That(result.hasUnitsOrBounds).IsTrue();
-        await Assert.That(result.hasOutputBinding).IsTrue();
-        await Assert.That(result.leakedPublicAnswer).IsFalse();
-        await Assert.That(result.leakedSecretAnswer).IsFalse();
-    }
-
-    [Test]
-    [NotInParallel]
-    public async Task InspectorCopyWritesOnlyTheSelectedFieldsOutputBindingMetadata()
-    {
-        const string bindingKey = "HOST_NAME";
-        const string syntheticAnswer = "synthetic-private-inspector-answer";
-        var copied = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            var clipboard = new InspectorClipboard();
-            using var shell = DesktopTestContext.Root(clipboard: clipboard);
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
-                throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
-            shell.Workspace.Fields.Single(f => f.Id == "apiSecret").Text = syntheticAnswer;
-
-            var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
-            try
-            {
-                window.Show();
-                shell.Inspector.InspectPath(DefinitionPath.Parse("/host"));
-                shell.ToggleInspectorCommand.Execute(null);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                var copy = window.GetNamedControl<Control>("InspectorPane").GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.IsEffectivelyVisible && Equals(button.CommandParameter, bindingKey));
-                var command = copy.Command ?? throw new InvalidOperationException("The binding row has no copy action.");
-                if (!copy.Focus())
-                    throw new InvalidOperationException("The binding row copy action could not receive keyboard focus.");
-                window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
-                window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
-                if (shell.Inspector.CopyOutputBindingCommand.ExecutionTask is { } copyTask)
-                    await copyTask;
-
-                shell.Inspector.InspectPath(DefinitionPath.Parse("/apiSecret"));
-                command.Execute(bindingKey);
-                if (shell.Inspector.CopyOutputBindingCommand.ExecutionTask is { } staleCopyTask)
-                    await staleCopyTask;
-                command.Execute(syntheticAnswer);
-                if (shell.Inspector.CopyOutputBindingCommand.ExecutionTask is { } answerCopyTask)
-                    await answerCopyTask;
-
-                return clipboard.Values.ToArray();
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(copied).IsEquivalentTo([bindingKey]);
-    }
-
-    private sealed class InspectorClipboard : ISecretClipboardService
-    {
-        public List<string> Values { get; } = [];
-
-        public Task<bool> CopyAsync(string value)
-        {
-            Values.Add(value);
-            return Task.FromResult(true);
-        }
-    }
-
-    [Test]
-    [NotInParallel]
     public async Task DiscoveryFilterChipsAndCommandPaletteFilterAndExecuteCommands()
     {
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
             shell.Workspace.Fields.Single(f => f.Id == "host").Text = "invalid-short-x";
             shell.Workspace.Validate();
@@ -369,7 +221,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
                 return (hasMissing, hasModifiedHost, paletteOpened, technicalAfterCommand, inspectorOpened: shell.Navigation.IsInspectorTabVisible);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.hasMissing).IsTrue();
         await Assert.That(result.hasModifiedHost).IsTrue();
@@ -385,7 +237,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true);
             shell.Navigation.ReviewCommand.Execute(null);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
@@ -404,12 +256,12 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
                 bool saveInsideCreateOnly = saveCard is not null &&
                     saveButton.GetVisualAncestors().Contains(saveCard);
                 bool separateCards = reviewCard is not null && saveCard is not null &&
-                    !ReferenceEquals(reviewCard, saveCard);
+                    !ReferenceEquals(objA: reviewCard, objB: saveCard);
 
                 return (prepareInsideReview, saveInsideCreateOnly, separateCards, saveDisabledBeforePrepare: !saveButton.IsEffectivelyEnabled);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.prepareInsideReview).IsTrue();
         await Assert.That(result.saveInsideCreateOnly).IsTrue();
@@ -561,7 +413,7 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
             {
@@ -595,11 +447,11 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
                     machineStatus: shell.Status,
                     openStatusText,
                     politeLive,
-                    showsRawInputsChanged: visibleTexts.Any(t => string.Equals(t, "inputs-changed", StringComparison.Ordinal)),
+                    showsRawInputsChanged: visibleTexts.Any(t => string.Equals(a: t, b: "inputs-changed", StringComparison.Ordinal)),
                     showsUnderscoreMnemonic: visibleTexts.Any(t => t.StartsWith('_') || t.Contains(" _", StringComparison.Ordinal)));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.machineStatus).IsEqualTo("inputs-changed");
         await Assert.That(string.IsNullOrWhiteSpace(observed.openStatusText)).IsFalse();
@@ -607,80 +459,5 @@ public sealed class DesktopUnifiedWorkspaceAndDocumentTests
         await Assert.That(observed.politeLive).IsTrue();
         await Assert.That(observed.showsRawInputsChanged).IsFalse();
         await Assert.That(observed.showsUnderscoreMnemonic).IsFalse();
-    }
-
-    [Test]
-    [NotInParallel]
-    public async Task SectionRailDeduplicatesReviewButtonsAndTabbedEndDockSwitchesBetweenInspectorAndDocument()
-    {
-        var observed = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RichCompactDefinitionBytes());
-            var window = new MainWindow { DataContext = shell, Width = 1360, Height = 820 };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                var rail = window.GetNamedControl<ListBox>("SectionRail");
-                int railButtonCount = rail.GetVisualDescendants().OfType<Button>().Count();
-                var headerReviewButton = window.FindNamedControl<Button>("SectionReviewButton");
-
-                shell.ToggleInspectorCommand.Execute(null);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                var endDock = window.FindNamedControl<Control>("EndDockPane");
-                var inspectorTab = window.FindNamedControl<Button>("InspectorDockTab");
-                var documentTab = window.FindNamedControl<Button>("DocumentDockTab");
-                var inspectorPane = window.FindNamedControl<Control>("InspectorPane");
-
-                double defaultEndWidth = endDock?.Bounds.Width ?? 0d;
-
-                documentTab?.Command?.Execute(documentTab.CommandParameter);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                var documentDockPanel = window.FindNamedControl<Control>("DocumentDockPanel");
-                bool documentDockedBesideForm = documentDockPanel?.IsEffectivelyVisible == true &&
-                    window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "Fields" && c.IsEffectivelyVisible);
-                var diffSelection = window.GetNamedControl<Border>("DiffDockSelection");
-                var documentSelection = window.GetNamedControl<Border>("DocumentDockSelection");
-                shell.SelectDiffTab();
-                Dispatcher.UIThread.RunJobs();
-                bool diffSelected = diffSelection.IsEffectivelyVisible && !documentSelection.IsEffectivelyVisible;
-                shell.SelectDocumentTab();
-                Dispatcher.UIThread.RunJobs();
-                bool documentSelected = documentSelection.IsEffectivelyVisible && !diffSelection.IsEffectivelyVisible;
-
-                inspectorTab?.Command?.Execute(inspectorTab.CommandParameter);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                bool inspectorRestored = inspectorPane?.IsEffectivelyVisible == true;
-
-                return (
-                    railButtonCount,
-                    hasSingleHeaderReview: headerReviewButton is not null,
-                    hasEndDock: endDock is not null,
-                    hasTabs: inspectorTab is not null && documentTab is not null,
-                    defaultEndWidth,
-                    documentDockedBesideForm,
-                    diffSelected,
-                    documentSelected,
-                    inspectorRestored);
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(observed.railButtonCount).IsEqualTo(0);
-        await Assert.That(observed.hasSingleHeaderReview).IsTrue();
-        await Assert.That(observed.hasEndDock).IsTrue();
-        await Assert.That(observed.hasTabs).IsTrue();
-        await Assert.That(observed.defaultEndWidth).IsBetween(300d, 620d);
-        await Assert.That(observed.documentDockedBesideForm).IsTrue();
-        await Assert.That(observed.diffSelected).IsTrue();
-        await Assert.That(observed.documentSelected).IsTrue();
-        await Assert.That(observed.inspectorRestored).IsTrue();
     }
 }

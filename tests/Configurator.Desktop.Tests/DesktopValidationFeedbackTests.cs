@@ -7,7 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Configurator.Desktop.ViewModels.Fields;
 
-public sealed class DesktopValidationFeedbackTests
+internal sealed class DesktopValidationFeedbackTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -18,7 +18,7 @@ public sealed class DesktopValidationFeedbackTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition()).ConfigureAwait(continueOnCapturedContext: true);
             FieldViewModel field = shell.Workspace.Fields.Single();
             var window = new Window { Content = new ContentControl { Content = field } };
             try
@@ -35,7 +35,7 @@ public sealed class DesktopValidationFeedbackTests
                 return (untouched, attempted: ErrorVisible(), missing);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.untouched).IsFalse();
         await Assert.That(result.missing).IsEqualTo(1);
         await Assert.That(result.attempted).IsTrue();
@@ -48,7 +48,7 @@ public sealed class DesktopValidationFeedbackTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition());
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(RequiredDefinition()).ConfigureAwait(continueOnCapturedContext: true);
             FieldViewModel field = shell.Workspace.Fields.Single();
             var next = new Button { Content = "Next" };
             var window = new Window
@@ -78,7 +78,7 @@ public sealed class DesktopValidationFeedbackTests
                     stillInvalid: field.HasError, draft: editor.Text);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.untouchedBlur).IsFalse();
         await Assert.That(result.whileEditing).IsFalse();
         await Assert.That(result.afterBlur).IsTrue();

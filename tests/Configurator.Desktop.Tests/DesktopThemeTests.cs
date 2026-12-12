@@ -10,7 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopThemeTests
+internal sealed class DesktopThemeTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -29,7 +29,7 @@ public sealed class DesktopThemeTests
             {
                 window.Show();
                 shell.AppearanceIndex = appearance;
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var editor = window.GetVisualDescendants().OfType<TextBox>()
@@ -43,7 +43,7 @@ public sealed class DesktopThemeTests
                 editor.Focus(NavigationMethod.Tab);
                 Dispatcher.UIThread.RunJobs();
                 Color focus = ((ISolidColorBrush)editor.BorderBrush!).Color;
-                return (rest: Contrast(fill, rest), focus: Contrast(fill, focus),
+                return (rest: Contrast(first: fill, second: rest), focus: Contrast(first: fill, second: focus),
                     focusDistinct: editor.IsFocused && rest != focus, accessibleUnchecked);
             }
             finally
@@ -51,7 +51,7 @@ public sealed class DesktopThemeTests
                 shell.AppearanceIndex = previousAppearance;
                 window.Close();
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(contrasts.rest).IsGreaterThanOrEqualTo(3d);
         await Assert.That(contrasts.focus).IsGreaterThanOrEqualTo(3d);
@@ -64,13 +64,13 @@ public sealed class DesktopThemeTests
         static double Linear(byte value)
         {
             double channel = value / 255d;
-            return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+            return channel <= 0.04045 ? channel / 12.92 : Math.Pow(x: (channel + 0.055) / 1.055, y: 2.4);
         }
         static double Luminance(Color color) =>
             0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
 
         double a = Luminance(first), b = Luminance(second);
-        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+        return (Math.Max(val1: a, val2: b) + 0.05) / (Math.Min(val1: a, val2: b) + 0.05);
     }
 
     [Test]
@@ -88,7 +88,7 @@ public sealed class DesktopThemeTests
             {
                 window.Show();
                 shell.AppearanceIndex = appearance;
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The checkbox layout fixture did not load.");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -100,7 +100,7 @@ public sealed class DesktopThemeTests
                 var fill = ((ISolidColorBrush)indicator.Background!).Color;
                 bool focus = checkbox.Focus(NavigationMethod.Tab);
                 Dispatcher.UIThread.RunJobs();
-                return (contrast: Contrast(border, fill),
+                return (contrast: Contrast(first: border, second: fill),
                     visible: indicator.IsEffectivelyVisible && indicator.Bounds.Width >= 16 &&
                         indicator.Bounds.Height >= 16,
                     focused: focus && checkbox.IsFocused && checkbox.IsChecked == false);
@@ -110,7 +110,7 @@ public sealed class DesktopThemeTests
                 shell.AppearanceIndex = previousAppearance;
                 window.Close();
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.visible).IsTrue();
         await Assert.That(observed.focused).IsTrue();
@@ -150,7 +150,7 @@ public sealed class DesktopThemeTests
             {
                 window.Close();
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.available).IsTrue();
         await Assert.That(result.synchronized).IsTrue();
         await Assert.That(result.changed).IsTrue();
@@ -199,7 +199,7 @@ public sealed class DesktopThemeTests
                 return (dark, detached, reused, light, followsSystem, retiredNotifications);
             }
             finally { nextWindow.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.dark).IsTrue();
         await Assert.That(result.detached).IsTrue();
         await Assert.That(result.reused).IsTrue();

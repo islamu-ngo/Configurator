@@ -5,19 +5,19 @@ using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels;
 
-public sealed class DesktopDeploymentContextTests
+internal sealed class DesktopDeploymentContextTests
 {
     [Test]
     public async Task ForgedDestinationCannotImportOrPrepareAnExcludedRecipient()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
-        shell.Publisher.SelectArtifact("worker", true);
+        shell.Publisher.SelectArtifact("worker", selected: true);
         await Assert.That(shell.Publisher.SelectedArtifactIds.Contains("worker")).IsFalse();
         shell.Publisher.ArtifactId = "worker";
         await Assert.That(shell.ImportReview.CanImport).IsFalse();
-        await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
+        await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.CanSave).IsFalse();
     }
 
@@ -26,18 +26,18 @@ public sealed class DesktopDeploymentContextTests
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var shell = DesktopTestContext.Root(save: async (_, _, _) =>
+        using var shell = DesktopTestContext.Root(async (_, _, _) =>
         {
             entered.TrySetResult();
-            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             return ProtectedArtifactCommitResult.InstalledVerified();
         }, protectedOutputAvailable: true);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.ArtifactId = "worker";
-        shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "workerSecret").Text = "synthetic-worker-only";
-        await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        shell.Workspace.Form!.GetFieldEditor("workerSecret").Input.Text = "synthetic-worker-only";
+        await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         Task<ProtectedArtifactCommitResult> saving = shell.Publisher.SaveAsync();
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
@@ -45,7 +45,7 @@ public sealed class DesktopDeploymentContextTests
             await Assert.That(shell.Workspace.Form!.ConfigurationContext?.ScopeId).IsEqualTo("dashboard");
         }
         finally { release.TrySetResult(); }
-        await Assert.That((await saving.WaitAsync(TimeSpan.FromSeconds(10))).InstallationEstablished).IsTrue();
+        await Assert.That((await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).InstallationEstablished).IsTrue();
         await Assert.That(shell.Publisher.PublicationHistory.Single().Outcomes.Single().ArtifactId).IsEqualTo("worker");
         await Assert.That(shell.Publisher.CanSave).IsFalse();
         await Assert.That(shell.Publisher.ArtifactId).IsEqualTo("dashboard");
@@ -55,11 +55,11 @@ public sealed class DesktopDeploymentContextTests
     public async Task ForgedPairDoesNotChangeAcceptedAnswersOrRevision()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         long revision = shell.Workspace.Form!.InputRevision;
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "all");
         await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(revision);
-        shell.Workspace.SelectedConfigurationContext = new ConfigurationContextChoice("separate", "unknown", "Unknown");
+        shell.Workspace.SelectedConfigurationContext = new ConfigurationContextChoice(RecipeId: "separate", ScopeId: "unknown", Title: "Unknown");
         await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(revision);
         await Assert.That(shell.Workspace.Form.ConfigurationContext?.ScopeId).IsEqualTo("all");
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
@@ -71,15 +71,15 @@ public sealed class DesktopDeploymentContextTests
     public async Task ScopeChangeRejectsLateImportWithoutRestoringAnOldRecipient()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.ArtifactId = "worker";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<bool> import = shell.ImportReview.ImportAsync(_ => { entered.TrySetResult(); return release.Task; });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
         release.SetResult(Encoding.UTF8.GetBytes("{\"credential\":\"synthetic-late-worker\"}"));
-        await Assert.That(await import.WaitAsync(TimeSpan.FromSeconds(10))).IsFalse();
+        await Assert.That(await import.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(shell.Workspace.Form!.ConfigurationContext?.ScopeId).IsEqualTo("dashboard");
         await Assert.That(shell.Workspace.Form.ImportComparison).IsNull();
     }
@@ -88,10 +88,10 @@ public sealed class DesktopDeploymentContextTests
     public async Task NarrowingRecipientRetiresPreparationAndRemovesIneligibleDestinations()
     {
         using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes)).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         shell.Publisher.ArtifactId = "worker";
-        shell.Workspace.Form!.Fields.Single(field => field.Definition.Id == "workerSecret").Text = "synthetic-worker-only";
-        await Assert.That(await shell.Publisher.PrepareAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+        shell.Workspace.Form!.GetFieldEditor("workerSecret").Input.Text = "synthetic-worker-only";
+        await Assert.That(await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(shell.Publisher.CanSave).IsTrue();
         shell.Workspace.SelectedConfigurationContext = shell.Workspace.ConfigurationChoices.Single(choice => choice.ScopeId == "dashboard");
         await Assert.That(string.Join(",", shell.Publisher.Artifacts.Select(artifact => artifact.Id))).IsEqualTo("dashboard");

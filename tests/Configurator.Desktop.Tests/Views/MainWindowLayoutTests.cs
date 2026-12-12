@@ -4,7 +4,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Input.Raw;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -13,7 +12,7 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Presentation.Store;
 
-public sealed class MainWindowLayoutTests
+internal sealed partial class MainWindowLayoutTests
 {
     private static readonly string[] PrimaryActions = ["Validate", "CommandPaletteButton", "ReviewWorkspace", "NextCorrection"];
     private static readonly string[] ContextSelectors = ["Appearance", "DefinitionLocale", "AccentSelector"];
@@ -34,7 +33,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The context layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -47,7 +46,7 @@ public sealed class MainWindowLayoutTests
                     !FitsVisibleClips(window.GetNamedControl<ComboBox>("AccentSelector"), window);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(clipped).IsFalse();
     }
@@ -66,7 +65,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The compact context layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -95,7 +94,7 @@ public sealed class MainWindowLayoutTests
                 return failures;
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(clipped).IsEmpty();
     }
@@ -111,7 +110,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The review action fixture did not load.");
                 var actions = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
                 string[] VisiblePrimaryActions()
@@ -127,7 +126,7 @@ public sealed class MainWindowLayoutTests
                 return (configure, review: VisiblePrimaryActions());
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.configure).IsEquivalentTo(["ReviewWorkspace"]);
         await Assert.That(result.review).IsEmpty();
@@ -151,7 +150,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -166,7 +165,7 @@ public sealed class MainWindowLayoutTests
                     .Select(action => action.Name).ToArray();
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(clipped).IsEmpty();
     }
@@ -179,11 +178,11 @@ public sealed class MainWindowLayoutTests
             .All(ancestor =>
             {
                 var first = control.TranslatePoint(default, ancestor);
-                var last = control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), ancestor);
+                var last = control.TranslatePoint(new Point(x: control.Bounds.Width, y: control.Bounds.Height), ancestor);
                 return first is { } a && last is { } b &&
-                    Math.Min(a.X, b.X) >= -1 && Math.Min(a.Y, b.Y) >= -1 &&
-                    Math.Max(a.X, b.X) <= ancestor.Bounds.Width + 1 &&
-                    Math.Max(a.Y, b.Y) <= ancestor.Bounds.Height + 1;
+                    Math.Min(val1: a.X, val2: b.X) >= -1 && Math.Min(val1: a.Y, val2: b.Y) >= -1 &&
+                    Math.Max(val1: a.X, val2: b.X) <= ancestor.Bounds.Width + 1 &&
+                    Math.Max(val1: a.Y, val2: b.Y) <= ancestor.Bounds.Height + 1;
             });
     }
 
@@ -205,7 +204,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The footer fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 var footer = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
@@ -234,7 +233,7 @@ public sealed class MainWindowLayoutTests
                     undoClearedDirty: !DirtyNoticeVisible());
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.locale).IsEqualTo(locale);
         await Assert.That(observed.startsClean).IsTrue();
@@ -259,7 +258,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true)).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The status layout fixture did not load.");
                 shell.Workspace.SelectedLocale = locale;
                 if (shell.Workspace.SelectedLocale != locale)
@@ -278,7 +277,7 @@ public sealed class MainWindowLayoutTests
 
                 window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
                 window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
-                bool reachedDetails = ReferenceEquals(window.FocusManager?.GetFocusedElement(), details);
+                bool reachedDetails = ReferenceEquals(objA: window.FocusManager?.GetFocusedElement(), objB: details);
                 double offsetBefore = details.Offset.Y;
                 window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
                 window.KeyRelease(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
@@ -289,7 +288,7 @@ public sealed class MainWindowLayoutTests
                     scrolled: details.Offset.Y > offsetBefore, correctionVisible: FitsVisibleClips(correction, window));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.overflows).IsTrue();
         await Assert.That(result.reachedDetails).IsTrue();
@@ -308,7 +307,7 @@ public sealed class MainWindowLayoutTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 var active = shell.Workspace.Form;
                 var configureCanValidate = window.GetVisualDescendants().OfType<Button>()
@@ -320,218 +319,14 @@ public sealed class MainWindowLayoutTests
                 var openHasActions = window.GetVisualDescendants().OfType<Button>()
                     .Any(button => button.Name is "Validate" or "Cancel" && button.IsEffectivelyVisible);
                 return (configureCanValidate, openHasActions, activeRetained: active is not null &&
-                    ReferenceEquals(active, shell.Workspace.Form));
+                    ReferenceEquals(objA: active, objB: shell.Workspace.Form));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.activeRetained).IsTrue();
         await Assert.That(observed.configureCanValidate).IsTrue();
         await Assert.That(observed.openHasActions).IsFalse();
-    }
-
-    [Test]
-    [NotInParallel]
-    public async Task StageRailKeepsOneWorkspaceAndSynchronizesWhenSectionsAreAvailable()
-    {
-        var observed = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            using var shell = DesktopTestContext.Root();
-            var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-                var rail = window.FindNamedControl<SukiUI.Controls.SukiSideMenu>("StageRail");
-                if (rail is null || rail.ItemCount != 4)
-                    return (available: false, synchronized: false, sameWorkspace: false);
-
-                var configure = (Control)rail.Items[1]!;
-                var review = (Control)rail.Items[2]!;
-                bool available = rail.IsEffectivelyVisible && !configure.IsEffectivelyVisible && !review.IsEffectivelyVisible;
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
-                Dispatcher.UIThread.RunJobs();
-                var workspace = shell.Workspace.Form;
-                bool synchronized = configure.IsEffectivelyVisible && review.IsEffectivelyVisible &&
-                    configure.IsEffectivelyEnabled && review.IsEffectivelyEnabled && ReferenceEquals(rail.SelectedItem, configure);
-                rail.SelectedItem = rail.Items[3];
-                Dispatcher.UIThread.RunJobs();
-                synchronized &= shell.Navigation.IsSettings;
-                rail.SelectedItem = configure;
-                Dispatcher.UIThread.RunJobs();
-                return (available, synchronized: synchronized && shell.Navigation.IsConfigure,
-                    sameWorkspace: workspace is not null && ReferenceEquals(workspace, shell.Workspace.Form));
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-        await Assert.That(observed.available).IsTrue();
-        await Assert.That(observed.synchronized).IsTrue();
-        await Assert.That(observed.sameWorkspace).IsTrue();
-    }
-
-    [Test]
-    [NotInParallel]
-    public async Task HeaderAndSectionRailStayFixedWhileBodyScrollsAndRailScrollsIndependently()
-    {
-        Definition definition = await LoadBundledEventDefinitionAsync();
-        var result = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            using var shell = DesktopTestContext.Root();
-            var window = new MainWindow { DataContext = shell, Width = 1200, Height = 560 };
-            try
-            {
-                window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes.ToArray());
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-
-                var openStage = window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("OpenStage");
-                var settingsStage = window.GetNamedControl<SukiUI.Controls.SukiSideMenuItem>("SettingsStage");
-                var appearance = window.GetNamedControl<ComboBox>("Appearance");
-                var locale = window.GetNamedControl<ComboBox>("DefinitionLocale");
-                var accent = window.GetNamedControl<ComboBox>("AccentSelector");
-                bool expanderRemoved = window.FindNamedControl<Expander>("WorkspaceSettings") is null;
-                var rail = window.GetNamedControl<ListBox>("SectionRail");
-                var bodyScroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
-
-                double headerBeforeY = openStage.TranslatePoint(default, window)!.Value.Y;
-                double settingsButtonBeforeY = settingsStage.TranslatePoint(default, window)!.Value.Y;
-                double appearanceBeforeY = appearance.TranslatePoint(default, window)!.Value.Y;
-                bool headerSingleRow = Math.Abs(appearanceBeforeY - accent.TranslatePoint(default, window)!.Value.Y) < 4 &&
-                    Math.Abs(appearanceBeforeY - locale.TranslatePoint(default, window)!.Value.Y) < 4 &&
-                    appearance.IsEffectivelyVisible && locale.IsEffectivelyVisible && accent.IsEffectivelyVisible;
-                double railBeforeY = rail.TranslatePoint(default, window)!.Value.Y;
-                bool railVisible = rail.IsEffectivelyVisible;
-                bool railFitsViewport = railBeforeY + rail.Bounds.Height <= window.Bounds.Height + 1;
-                var footer = window.GetNamedControl<WorkspaceActionBar>("PersistentWorkspaceActions");
-                double footerTop = footer.TranslatePoint(default, window)!.Value.Y;
-                double railGap = footerTop - railBeforeY - rail.Bounds.Height;
-                double bodyGap = footerTop - bodyScroll.TranslatePoint(default, window)!.Value.Y - bodyScroll.Bounds.Height;
-
-                bodyScroll.Offset = new Vector(0, 220);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-
-                double bodyScrolledY = bodyScroll.Offset.Y;
-                double headerAfterBodyScrollY = openStage.TranslatePoint(default, window)!.Value.Y;
-                double settingsAfterBodyScrollY = settingsStage.TranslatePoint(default, window)!.Value.Y;
-                double appearanceAfterBodyScrollY = appearance.TranslatePoint(default, window)!.Value.Y;
-                double railAfterBodyScrollY = rail.TranslatePoint(default, window)!.Value.Y;
-
-                ScrollViewer? railScroll = rail.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-                double railExtentY = railScroll?.Extent.Height ?? 0;
-                double railViewportY = railScroll?.Viewport.Height ?? 0;
-                if (railScroll is not null)
-                {
-                    railScroll.Offset = new Vector(0, 120);
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    window.UpdateLayout();
-                }
-
-                return (
-                    expanderRemoved,
-                    headerSingleRow,
-                    railVisible,
-                    railFitsViewport,
-                    railEndsAboveFooter: railGap is >= 0 and <= 24,
-                    bodyEndsAboveFooter: bodyGap is >= 0 and <= 24,
-                    footerPinned: footer.IsEffectivelyVisible && Math.Abs(footer.TranslatePoint(default, window)!.Value.Y - footerTop) < 0.5,
-                    bodyScrolled: bodyScrolledY > 0,
-                    headerPinned: Math.Abs(headerBeforeY - headerAfterBodyScrollY) < 0.5 &&
-                        Math.Abs(settingsButtonBeforeY - settingsAfterBodyScrollY) < 0.5 &&
-                        Math.Abs(appearanceBeforeY - appearanceAfterBodyScrollY) < 0.5,
-                    railPinned: Math.Abs(railBeforeY - railAfterBodyScrollY) < 0.5,
-                    railCanScrollInternally: railExtentY > railViewportY,
-                    railScrolled: (railScroll?.Offset.Y ?? 0) > 0,
-                    bodyPreserved: Math.Abs(bodyScroll.Offset.Y - bodyScrolledY) < 0.5,
-                    headerStillPinnedAfterRailScroll: Math.Abs(openStage.TranslatePoint(default, window)!.Value.Y - headerBeforeY) < 0.5
-                );
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(result.expanderRemoved).IsTrue();
-        await Assert.That(result.headerSingleRow).IsTrue();
-        await Assert.That(result.railVisible).IsTrue();
-        await Assert.That(result.railFitsViewport).IsTrue();
-        await Assert.That(result.railEndsAboveFooter).IsTrue();
-        await Assert.That(result.bodyEndsAboveFooter).IsTrue();
-        await Assert.That(result.footerPinned).IsTrue();
-        await Assert.That(result.bodyScrolled).IsTrue();
-        await Assert.That(result.headerPinned).IsTrue();
-        await Assert.That(result.railPinned).IsTrue();
-        await Assert.That(result.railCanScrollInternally).IsTrue();
-        await Assert.That(result.railScrolled).IsTrue();
-        await Assert.That(result.bodyPreserved).IsTrue();
-        await Assert.That(result.headerStillPinnedAfterRailScroll).IsTrue();
-    }
-
-    [Test]
-    [NotInParallel]
-    public async Task SectionRailCollapsesOutsideConfigureAndBelowWidthBreakpoint()
-    {
-        Definition definition = await LoadBundledEventDefinitionAsync();
-        var result = await DesktopHeadless.Session.Dispatch(async () =>
-        {
-            using var shell = DesktopTestContext.Root();
-            var window = new MainWindow { DataContext = shell, Width = 1200, Height = 700 };
-            try
-            {
-                window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes.ToArray());
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-
-                var rail = window.GetNamedControl<ListBox>("SectionRail");
-                var bodyScroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
-                var selector = window.GetNamedControl<ComboBox>("SectionSelector");
-                var stageBody = window.GetNamedControl<Grid>("StageBody");
-                bool configureWideRail = rail.IsEffectivelyVisible;
-
-                shell.Navigation.OpenCommand.Execute(null);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                bool openRailHidden = !rail.IsEffectivelyVisible;
-                double openBodyLeftX = bodyScroll.TranslatePoint(default, stageBody)!.Value.X;
-
-                shell.Navigation.ReviewCommand.Execute(null);
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                bool reviewRailHidden = !rail.IsEffectivelyVisible;
-                double reviewBodyLeftX = bodyScroll.TranslatePoint(default, stageBody)!.Value.X;
-
-                shell.Navigation.ConfigureCommand.Execute(null);
-                window.Width = 600;
-                window.Height = 540;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-
-                return (
-                    configureWideRail,
-                    openRailHidden,
-                    reviewRailHidden,
-                    openFullWidth: openBodyLeftX <= 24,
-                    reviewFullWidth: reviewBodyLeftX <= 24,
-                    narrowRailHidden: !rail.IsEffectivelyVisible,
-                    narrowSelectorVisible: selector.IsEffectivelyVisible);
-            }
-            finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-
-        await Assert.That(result.configureWideRail).IsTrue();
-        await Assert.That(result.openRailHidden).IsTrue();
-        await Assert.That(result.reviewRailHidden).IsTrue();
-        await Assert.That(result.openFullWidth).IsTrue();
-        await Assert.That(result.reviewFullWidth).IsTrue();
-        await Assert.That(result.narrowRailHidden).IsTrue();
-        await Assert.That(result.narrowSelectorVisible).IsTrue();
     }
 
     [Test]
@@ -585,7 +380,7 @@ public sealed class MainWindowLayoutTests
                     narrowSelectorVisible: compactSelector.IsEffectivelyVisible);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.settingsInitiallyVisible).IsTrue();
         await Assert.That(result.stageIsSettings).IsTrue();
@@ -600,9 +395,9 @@ public sealed class MainWindowLayoutTests
     private static async Task<Definition> LoadBundledEventDefinitionAsync()
     {
         using var provider = new EmbeddedDefinitionStoreProvider();
-        IReadOnlyList<DefinitionStoreProject> projects = await provider.LoadAsync();
+        IReadOnlyList<DefinitionStoreProject> projects = await provider.LoadAsync().ConfigureAwait(continueOnCapturedContext: true);
         DefinitionStoreProject project = projects.Single(item => item.ProjectId == "islamu-event");
-        DefinitionStoreResult opened = await provider.OpenAsync(project.ProjectId, project.Revisions[0].Revision);
-        return ((DefinitionStoreResult.Success)opened).Definition;
+        DefinitionStoreResult opened = await provider.OpenAsync(project.ProjectId, project.Revisions[0].Revision).ConfigureAwait(continueOnCapturedContext: true);
+        return ((DefinitionStoreSuccess)opened).Definition;
     }
 }

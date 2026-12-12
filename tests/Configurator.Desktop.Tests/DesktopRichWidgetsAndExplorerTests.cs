@@ -16,7 +16,7 @@ using Configurator.Desktop.Views;
 using Configurator.Presentation.Store;
 using SukiUI.Theme;
 
-public sealed class DesktopRichWidgetsAndExplorerTests
+internal sealed class DesktopRichWidgetsAndExplorerTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -140,7 +140,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
             var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
             using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(schema).CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
 
             var routes = (ListFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "routes");
             routes.SupplyCommand.Execute(null);
@@ -165,25 +165,25 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                 var timeoutField = shell.Workspace.Fields.Single(f => f.Id == "hostTimeout");
                 var notesField = shell.Workspace.Fields.Single(f => f.Id == "notes");
                 var notesBox = window.GetVisualDescendants().OfType<TextBox>()
-                    .Single(tb => ReferenceEquals(tb.DataContext, notesField));
+                    .Single(tb => ReferenceEquals(objA: tb.DataContext, objB: notesField));
                 var radioChoices = window.GetVisualDescendants().OfType<RadioButton>()
                     .Where(rb => rb.DataContext is EnumChoice choice && (choice.Label == "Local Only" || choice.Label == "Relay Bridge"))
                     .ToArray();
                 var boolField = (BooleanFieldViewModel)shell.Workspace.Fields.Single(f => f.Id == "strictTls");
                 var switchControl = window.GetVisualDescendants().OfType<ToggleSwitch>()
-                    .Single(ts => ReferenceEquals(ts.DataContext, boolField));
+                    .Single(ts => ReferenceEquals(objA: ts.DataContext, objB: boolField));
                 var sliderControl = window.GetVisualDescendants().OfType<Slider>()
-                    .Single(sl => ReferenceEquals(sl.DataContext, timeoutField));
+                    .Single(sl => ReferenceEquals(objA: sl.DataContext, objB: timeoutField));
                 var timeoutEditor = window.GetVisualDescendants().OfType<TextBox>()
-                    .Single(editor => ReferenceEquals(editor.DataContext, timeoutField));
+                    .Single(editor => ReferenceEquals(objA: editor.DataContext, objB: timeoutField));
 
                 Button? publicCopyBtn = window.GetVisualDescendants().OfType<Button>()
-                    .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, timeoutField) && btn.Name == "CopyWireKey" && btn.IsVisible);
+                    .FirstOrDefault(btn => ReferenceEquals(objA: btn.DataContext, objB: timeoutField) && btn.Name == "CopyWireKey" && btn.IsVisible);
                 var secretField = shell.Workspace.Fields.Single(f => f.Id == "apiSecret");
                 var secretEditors = window.GetVisualDescendants().OfType<TextBox>()
-                    .Where(editor => ReferenceEquals(editor.DataContext, secretField)).ToArray();
+                    .Where(editor => ReferenceEquals(objA: editor.DataContext, objB: secretField)).ToArray();
                 Button? secretCopyBtn = window.GetVisualDescendants().OfType<Button>()
-                    .FirstOrDefault(btn => ReferenceEquals(btn.DataContext, secretField) && btn.Name == "CopyWireKey" && btn.IsVisible);
+                    .FirstOrDefault(btn => ReferenceEquals(objA: btn.DataContext, objB: secretField) && btn.Name == "CopyWireKey" && btn.IsVisible);
                 publicCopyBtn?.Command?.Execute(publicCopyBtn.CommandParameter);
 
                 shell.Workspace.Validate();
@@ -212,7 +212,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                     secretCopySuppressed: secretCopyBtn is null);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.hasUnits).IsTrue();
         await Assert.That(result.hasDefault).IsTrue();
@@ -238,9 +238,9 @@ public sealed class DesktopRichWidgetsAndExplorerTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
-            await shell.Loader.LoadStoreAsync();
+            await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
             var card = shell.Loader.StoreCatalog.Projects.Single();
-            await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(card);
+            await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(card).ConfigureAwait(continueOnCapturedContext: true);
 
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 820 };
             try
@@ -262,7 +262,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                     stillOnOpenStage: shell.Navigation.Stage == DesktopWorkspaceStage.Open);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.explorerOpen).IsTrue();
         await Assert.That(result.explorerVisible).IsTrue();
@@ -313,7 +313,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
                         text => (text.Text, text.FlowDirection, text.Focusable));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(fields["enabled"].Select(item => item.Text)).Contains("يصل إلى المخرجات دائمًا");
         await Assert.That(fields["service.name"].Select(item => item.Text)).Contains("يصل إلى المخرجات بشروط");
@@ -328,14 +328,14 @@ public sealed class DesktopRichWidgetsAndExplorerTests
     public async Task ExplorerConfigureRequiresDiscardConsentBeforeReplacingPreparedWorkspace()
     {
         using var shell = DesktopTestContext.Root(storeProvider: new FakeStoreProvider());
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var original = shell.Workspace.Form!;
         original.EditValue(["owner", "name"], "synthetic-explorer-private-edit");
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var preparation = shell.Publisher.Preparation;
         await Assert.That(preparation).IsNotNull();
 
-        await shell.Loader.LoadStoreAsync();
+        await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
         var project = shell.Loader.StoreCatalog.Projects.Single();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -346,23 +346,23 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             return decision.Task;
         };
 
-        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project);
+        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Loader.Explorer.IsOpen).IsTrue();
         shell.Loader.Explorer.ConfigureCommand.Execute(null);
-        try { await requested.Task.WaitAsync(cancellation.Token); }
-        finally { decision.TrySetResult(false); }
-        await shell.ActiveCompletion.WaitAsync(cancellation.Token);
+        try { await requested.Task.WaitAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true); }
+        finally { decision.TrySetResult(result: false); }
+        await shell.ActiveCompletion.WaitAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Workspace.Form).IsSameReferenceAs(original);
         await Assert.That(shell.Publisher.Preparation).IsSameReferenceAs(preparation);
         await Assert.That(original.Snapshot().Values["owner"].GetProperty("name").GetString())
             .IsEqualTo("synthetic-explorer-private-edit");
 
-        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
-        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project);
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(result: true);
+        await shell.Loader.InspectStoreProjectCommand.ExecuteAsync(project).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Loader.Explorer.IsOpen).IsTrue();
         shell.Loader.Explorer.ConfigureCommand.Execute(null);
-        await shell.ActiveCompletion.WaitAsync(cancellation.Token);
-        await Assert.That(ReferenceEquals(shell.Workspace.Form, original)).IsFalse();
+        await shell.ActiveCompletion.WaitAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(ReferenceEquals(objA: shell.Workspace.Form, objB: original)).IsFalse();
         await Assert.That(shell.Navigation.IsConfigure).IsTrue();
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(original.Snapshot).Throws<ObjectDisposedException>();
@@ -374,7 +374,7 @@ public sealed class DesktopRichWidgetsAndExplorerTests
         public Task<bool> CopyAsync(string value)
         {
             CopiedValues.Add(value);
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         }
     }
 
@@ -417,6 +417,6 @@ public sealed class DesktopRichWidgetsAndExplorerTests
             ]);
 
         public Task<DefinitionStoreResult> OpenAsync(string projectId, long revision, CancellationToken cancellationToken = default) =>
-            Task.FromResult<DefinitionStoreResult>(new DefinitionStoreResult.Success(DefinitionSourceCodec.ParseJson(DefinitionBytes)));
+            Task.FromResult<DefinitionStoreResult>(new DefinitionStoreSuccess(DefinitionSourceCodec.ParseJson(DefinitionBytes)));
     }
 }

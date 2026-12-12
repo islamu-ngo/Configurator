@@ -5,7 +5,7 @@ using Avalonia.Platform.Storage;
 using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 
-public sealed class StorageDialogServiceTests
+internal sealed class StorageDialogServiceTests
 {
     [Test]
     public async Task PickerUsesCurrentWorkspaceLocaleForEachRequest()
@@ -13,10 +13,10 @@ public sealed class StorageDialogServiceTests
         string locale = "en";
         var provider = new StorageProvider();
         var service = new AvaloniaStorageDialogService(() => provider.Proxy, () => locale);
-        await service.SelectAsync(DesktopPathSelectionKind.Definition);
+        await service.SelectAsync(DesktopPathSelectionKind.Definition).ConfigureAwait(continueOnCapturedContext: true);
         string? english = provider.FileOptions!.Title;
         locale = "ar";
-        await service.SelectAsync(DesktopPathSelectionKind.Definition);
+        await service.SelectAsync(DesktopPathSelectionKind.Definition).ConfigureAwait(continueOnCapturedContext: true);
         string? arabic = provider.FileOptions!.Title;
         await Assert.That(english).IsNotNull();
         await Assert.That(arabic).IsNotEqualTo(english);
@@ -43,14 +43,9 @@ public sealed class StorageDialogServiceTests
             secondDisposed = true;
             return null;
         });
-        IStorageProvider provider = StorageProxy.Create<IStorageProvider>((method, _) => method switch
-        {
-            "get_CanOpen" => true,
-            "OpenFilePickerAsync" => Task.FromResult<IReadOnlyList<IStorageFile>>([first, second]),
-            _ => throw new NotSupportedException()
-        });
+        IStorageProvider provider = FileProvider(first, second);
         IOException? failure = null;
-        try { using var input = (await new AvaloniaStorageDialogService(() => provider).ReadImportAsync()).Value; }
+        try { using var input = (await new AvaloniaStorageDialogService(() => provider).ReadImportAsync().ConfigureAwait(continueOnCapturedContext: true)).Value; }
         catch (IOException exception) { failure = exception; }
         await Assert.That(failure).IsNotNull();
         await Assert.That(secondDisposed).IsTrue();
@@ -61,20 +56,10 @@ public sealed class StorageDialogServiceTests
     {
         using var stream = new BorrowedInputStream();
         bool streamClosedBeforeItem = false;
-        IStorageFile file = StorageProxy.Create<IStorageFile>((method, _) => method switch
-        {
-            "OpenReadAsync" => Task.FromResult<Stream>(stream),
-            "Dispose" => DisposeItem(),
-            _ => throw new InvalidOperationException("provider-path-must-not-be-read")
-        });
-        IStorageProvider provider = StorageProxy.Create<IStorageProvider>((method, _) => method switch
-        {
-            "get_CanOpen" => true,
-            "OpenFilePickerAsync" => Task.FromResult<IReadOnlyList<IStorageFile>>([file]),
-            _ => throw new NotSupportedException()
-        });
+        IStorageFile file = ReadableFile(stream, DisposeItem);
+        IStorageProvider provider = FileProvider(file);
         IOException? failure = null;
-        try { using var input = (await new AvaloniaStorageDialogService(() => provider).ReadImportAsync()).Value; }
+        try { using var input = (await new AvaloniaStorageDialogService(() => provider).ReadImportAsync().ConfigureAwait(continueOnCapturedContext: true)).Value; }
         catch (IOException exception) { failure = exception; }
         await Assert.That(failure).IsNotNull();
         await Assert.That(streamClosedBeforeItem).IsTrue();
@@ -103,24 +88,19 @@ public sealed class StorageDialogServiceTests
             "Dispose" => DisposeItem(),
             _ => throw new InvalidOperationException("provider-path-must-not-be-read")
         });
-        IStorageProvider provider = StorageProxy.Create<IStorageProvider>((method, _) => method switch
-        {
-            "get_CanOpen" => true,
-            "OpenFilePickerAsync" => Task.FromResult<IReadOnlyList<IStorageFile>>([file]),
-            _ => throw new NotSupportedException()
-        });
+        IStorageProvider provider = FileProvider(file);
         var pending = new AvaloniaStorageDialogService(() => provider).ReadImportAsync(cancellation.Token);
 
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await cancellation.CancelAsync();
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+            await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(pending.IsCompleted).IsFalse();
             await Assert.That(itemDisposed).IsFalse();
         }
         finally { opened.TrySetResult(stream); }
 
-        await Assert.That(async () => { using var input = (await pending.WaitAsync(TimeSpan.FromSeconds(10))).Value; })
+        await Assert.That(async () => { using var input = (await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).Value; })
             .Throws<OperationCanceledException>();
         await Assert.That(itemDisposed).IsTrue();
         await Assert.That(streamClosedFirst).IsTrue();
@@ -168,7 +148,7 @@ public sealed class StorageDialogServiceTests
         var item = new StorageItem(location);
         var provider = new StorageProvider { Items = [item] };
         var service = new AvaloniaStorageDialogService(() => provider.Proxy);
-        StorageSelection<Uri> rejected = await service.SelectAsync(DesktopPathSelectionKind.Definition);
+        StorageSelection<Uri> rejected = await service.SelectAsync(DesktopPathSelectionKind.Definition).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(rejected.Status).IsEqualTo(StorageSelectionStatus.Nonlocal);
         await Assert.That(rejected.Value).IsNull();
         await Assert.That(item.Disposed).IsTrue();
@@ -181,15 +161,15 @@ public sealed class StorageDialogServiceTests
     [Arguments(DesktopPathSelectionKind.ProfileDirectory)]
     public async Task SingleLocalSelectionUsesCorrectPickerAndReleasesItem(DesktopPathSelectionKind kind)
     {
-        var location = new Uri(Path.Combine(Path.GetTempPath(), "synthetic selection.json"));
+        var location = new Uri(Path.Combine(path1: Path.GetTempPath(), path2: "synthetic selection.json"));
         var item = new StorageItem(location);
         var provider = new StorageProvider { Items = [item] };
         var service = new AvaloniaStorageDialogService(() => provider.Proxy);
-        StorageSelection<Uri> selected = await service.SelectAsync(kind);
+        StorageSelection<Uri> selected = await service.SelectAsync(kind).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(selected.Status).IsEqualTo(StorageSelectionStatus.Selected);
         await Assert.That(selected.Value).IsEqualTo(location);
         await Assert.That(AvaloniaStorageDialogService.TryGetLocalPath(location, out string path)).IsTrue();
-        await Assert.That(path).IsEqualTo(Path.Combine(Path.GetTempPath(), "synthetic selection.json"));
+        await Assert.That(path).IsEqualTo(Path.Combine(path1: Path.GetTempPath(), path2: "synthetic selection.json"));
         await Assert.That(item.Disposed).IsTrue();
         if (kind is DesktopPathSelectionKind.OutputDirectory or DesktopPathSelectionKind.ProfileDirectory)
         {
@@ -218,7 +198,7 @@ public sealed class StorageDialogServiceTests
         var provider = new StorageProvider { Items = [item] };
         var service = new AvaloniaStorageDialogService(() => provider.Proxy);
 
-        StorageSelection<Uri> selection = await service.SelectAsync(DesktopPathSelectionKind.ProfileDirectory);
+        StorageSelection<Uri> selection = await service.SelectAsync(DesktopPathSelectionKind.ProfileDirectory).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(selection.Status).IsEqualTo(StorageSelectionStatus.Nonlocal);
         await Assert.That(selection.Value).IsNull();
@@ -230,12 +210,12 @@ public sealed class StorageDialogServiceTests
     [Arguments(2)]
     public async Task DismissedOrAmbiguousSelectionReturnsNothingAndReleasesItems(int count)
     {
-        StorageItem[] items = Enumerable.Range(0, count)
-            .Select(index => new StorageItem(new Uri(Path.Combine(Path.GetTempPath(), $"selection-{index}.json"))))
+        StorageItem[] items = Enumerable.Range(start: 0, count: count)
+            .Select(index => new StorageItem(new Uri(Path.Combine(path1: Path.GetTempPath(), path2: $"selection-{index}.json"))))
             .ToArray();
         var provider = new StorageProvider { Items = items };
         var service = new AvaloniaStorageDialogService(() => provider.Proxy);
-        StorageSelection<Uri> selected = await service.SelectAsync(DesktopPathSelectionKind.Import);
+        StorageSelection<Uri> selected = await service.SelectAsync(DesktopPathSelectionKind.Import).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(selected.Status).IsEqualTo(StorageSelectionStatus.Cancelled);
         await Assert.That(selected.Value).IsNull();
         await Assert.That(items.All(item => item.Disposed)).IsTrue();
@@ -253,12 +233,12 @@ public sealed class StorageDialogServiceTests
         var service = new AvaloniaStorageDialogService(() => provider.Proxy);
         using var cancellation = new CancellationTokenSource();
         Task<StorageSelection<Uri>> pending = service.SelectAsync(kind, cancellation.Token);
-        await provider.Opened.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
-        var item = new StorageItem(new Uri(Path.Combine(Path.GetTempPath(), "late.json")));
+        await provider.Opened.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        var item = new StorageItem(new Uri(Path.Combine(path1: Path.GetTempPath(), path2: "late.json")));
         completion.SetResult([item]);
         OperationCanceledException? rejected = null;
-        try { await pending.WaitAsync(TimeSpan.FromSeconds(10)); }
+        try { await pending.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true); }
         catch (OperationCanceledException exception) { rejected = exception; }
         await Assert.That(rejected).IsNotNull();
         await Assert.That(rejected!.CancellationToken).IsEqualTo(cancellation.Token);
@@ -273,9 +253,9 @@ public sealed class StorageDialogServiceTests
         var service = new AvaloniaStorageDialogService(() => { resolved = true; return provider.Proxy; });
         await Assert.That(resolved).IsFalse();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         OperationCanceledException? rejected = null;
-        try { await service.SelectAsync(DesktopPathSelectionKind.Import, cancellation.Token); }
+        try { await service.SelectAsync(DesktopPathSelectionKind.Import, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true); }
         catch (OperationCanceledException exception) { rejected = exception; }
         await Assert.That(rejected).IsNotNull();
         await Assert.That(resolved).IsFalse();
@@ -290,7 +270,7 @@ public sealed class StorageDialogServiceTests
     public async Task UnsupportedPickerFailsWithoutOpeningDialog(DesktopPathSelectionKind kind)
     {
         var provider = new StorageProvider { CanOpen = false, CanPickFolder = false };
-        StorageSelection<Uri> rejected = await new AvaloniaStorageDialogService(() => provider.Proxy).SelectAsync(kind);
+        StorageSelection<Uri> rejected = await new AvaloniaStorageDialogService(() => provider.Proxy).SelectAsync(kind).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(rejected.Status).IsEqualTo(StorageSelectionStatus.Unavailable);
         await Assert.That(rejected.Value).IsNull();
         await Assert.That(provider.Opened.Task.IsCompleted).IsFalse();
@@ -318,32 +298,59 @@ public sealed class StorageDialogServiceTests
         {
             FileOptions = options;
             Opened.TrySetResult();
-            return (Completion is null ? Items : await Completion.Task).Select(item => item.File).ToArray();
+            return (Completion is null ? Items : await Completion.Task.ConfigureAwait(continueOnCapturedContext: true)).Select(item => item.File).ToArray();
         }
         public async Task<IReadOnlyList<IStorageFolder>> OpenFolderPickerAsync(FolderPickerOpenOptions options)
         {
             FolderOptions = options;
             Opened.TrySetResult();
-            return (Completion is null ? Items : await Completion.Task).Select(item => item.Folder).ToArray();
+            return (Completion is null ? Items : await Completion.Task.ConfigureAwait(continueOnCapturedContext: true)).Select(item => item.Folder).ToArray();
         }
     }
 
-    private sealed class StorageItem(Uri path)
+    private sealed class StorageItem
     {
-        public IStorageFile File => StorageProxy.Create<IStorageFile>(Invoke);
-        public IStorageFolder Folder => StorageProxy.Create<IStorageFolder>(Invoke);
+        private readonly StorageProxy _item;
+        public IStorageFile File => _item.As<IStorageFile>();
+        public IStorageFolder Folder => _item.As<IStorageFolder>();
         public bool Disposed { get; private set; }
-        private object? Invoke(string method, object?[]? arguments)
+
+        internal StorageItem(Uri path)
         {
-            if (method == "get_Path") return path;
-            if (method == "Dispose") { Disposed = true; return null; }
-            throw new NotSupportedException();
+            _item = new StorageProxy((method, _) =>
+            {
+                if (method == "get_Path") return path;
+                if (method == "Dispose") { Disposed = true; return null; }
+                throw new NotSupportedException();
+            });
         }
     }
 
-    public class StorageProxy : DispatchProxy
+    internal static IStorageProvider FileProvider(params IStorageFile[] files) =>
+        StorageProxy.Create<IStorageProvider>((method, _) => method switch
+        {
+            "get_CanOpen" => true,
+            "OpenFilePickerAsync" => Task.FromResult<IReadOnlyList<IStorageFile>>(files),
+            _ => throw new NotSupportedException()
+        });
+
+    internal static IStorageFile ReadableFile(Stream stream, Func<object?> dispose) =>
+        StorageProxy.Create<IStorageFile>((method, _) => method switch
+        {
+            "OpenReadAsync" => Task.FromResult(stream),
+            "Dispose" => dispose(),
+            // A provider need not expose a native path. Reading it is a contract failure.
+            _ => throw new InvalidOperationException("provider-path-must-not-be-read")
+        });
+
+    private class StorageProxy : DispatchProxy
     {
         private Func<string, object?[]?, object?> _invoke = null!;
+
+        // DispatchProxy requires a public parameterless constructor for the generated adapter.
+        public StorageProxy() { }
+        internal StorageProxy(Func<string, object?[]?, object?> invoke) => _invoke = invoke;
+        internal T As<T>() where T : class => Create<T>(_invoke);
 
         public static T Create<T>(Func<string, object?[]?, object?> invoke) where T : class
         {

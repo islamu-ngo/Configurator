@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Resources;
 using Configurator.Desktop.ViewModels.Fields;
 
-public sealed class DesktopActionResourceTests
+internal sealed class DesktopActionResourceTests
 {
     [Test]
     public async Task EveryShippedProviderKeyHasArabicTextAndUnsupportedLocalesFallBack()
@@ -12,8 +12,8 @@ public sealed class DesktopActionResourceTests
         var resources = new ResourceManager("Configurator.Desktop.Resources.DesktopStrings", typeof(FieldViewModel).Assembly);
         try
         {
-            using ResourceSet neutral = resources.GetResourceSet(CultureInfo.InvariantCulture, true, false)!;
-            using ResourceSet arabic = resources.GetResourceSet(CultureInfo.GetCultureInfo("ar"), true, false)!;
+            using ResourceSet neutral = resources.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: false)!;
+            using ResourceSet arabic = resources.GetResourceSet(CultureInfo.GetCultureInfo("ar"), createIfNotExists: true, tryParents: false)!;
             foreach (System.Collections.DictionaryEntry entry in neutral)
                 await Assert.That(string.IsNullOrWhiteSpace(arabic.GetString((string)entry.Key))).IsFalse();
             var fallback = new Configurator.Desktop.Resources.DesktopStrings("zz");

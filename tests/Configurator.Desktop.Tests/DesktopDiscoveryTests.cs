@@ -5,13 +5,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopDiscoveryTests
+internal sealed class DesktopDiscoveryTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -27,7 +26,7 @@ public sealed class DesktopDiscoveryTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The controller impact fixture did not load.");
                 var form = shell.Workspace.Form!;
                 form.EditValue(["owner", "name"], privateAnswer);
@@ -36,8 +35,8 @@ public sealed class DesktopDiscoveryTests
                 window.UpdateLayout();
                 var controller = shell.Workspace.Fields.Single(field => field.Id == "mode");
                 var impact = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    ReferenceEquals(button.DataContext, controller) && button.IsEffectivelyVisible &&
-                    Equals(button.Content, controller.ControllerImpactSummary));
+                    ReferenceEquals(objA: button.DataContext, objB: controller) && button.IsEffectivelyVisible &&
+                    Equals(objA: button.Content, objB: controller.ControllerImpactSummary));
                 var flyout = (Flyout)impact.Flyout!;
                 flyout.ShowAt(impact);
                 try
@@ -48,13 +47,13 @@ public sealed class DesktopDiscoveryTests
                         .Select(text => text.Text).OfType<string>().ToArray();
                     return (dependents, unchanged: form.InputRevision == revision,
                         repeated: window.GetVisualDescendants().OfType<TextBlock>().Any(text =>
-                            ReferenceEquals(text.DataContext, controller) && text.IsEffectivelyVisible &&
+                            ReferenceEquals(objA: text.DataContext, objB: controller) && text.IsEffectivelyVisible &&
                             text.Text?.Contains(controller.ControllerImpactSummary, StringComparison.Ordinal) == true));
                 }
                 finally { flyout.Hide(); }
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(25));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(25)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed.dependents).IsEquivalentTo(["/port"]);
         await Assert.That(observed.unchanged).IsTrue();
         await Assert.That(observed.repeated).IsFalse();
@@ -64,12 +63,12 @@ public sealed class DesktopDiscoveryTests
     public async Task DiscoveryExcludesAnswersAndPrivateKeysAndPreservesPreparation()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         var form = shell.Workspace.Form!;
         shell.Workspace.Fields.Single(field => field.Id == "text").Text = "synthetic-answer-custody-9d02";
         form.SetValue(DefinitionPath.Parse("/named"), JsonSerializer.SerializeToElement(
             new Dictionary<string, int> { ["synthetic-private-key-9d02"] = 4 }));
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var preparation = shell.Publisher.Preparation;
         long revision = form.InputRevision;
         foreach (string query in new[] { "synthetic-answer-custody-9d02", "synthetic-private-key-9d02" })
@@ -90,7 +89,7 @@ public sealed class DesktopDiscoveryTests
     public async Task QueryLimitsGiveSafeFeedbackWithoutChangingAcceptedDiscovery(bool terms)
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         shell.Navigation.SearchText = "text";
         long revision = shell.Workspace.Form!.InputRevision;
         shell.Navigation.SearchText = terms ? string.Join(" ", Enumerable.Repeat("term", 17)) : new string('x', 257);
@@ -104,7 +103,7 @@ public sealed class DesktopDiscoveryTests
     public async Task InactiveResultsExplainApplicabilityWithoutChangingControllers()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         shell.Navigation.IncludeInactive = true;
         shell.Navigation.SearchText = "Port";
         var result = shell.Navigation.DiscoveryResults.Single(match => match.Entry.FieldId == "port");
@@ -113,8 +112,42 @@ public sealed class DesktopDiscoveryTests
         await Assert.That(result.Entry.IsActive).IsFalse();
         await Assert.That(shell.Navigation.DiscoveryGuidance).IsNotEmpty();
         await Assert.That(shell.Workspace.Form.InputRevision).IsEqualTo(revision);
-        await Assert.That(shell.Workspace.Form.Fields.Single(field => field.Definition.Id == "mode").Text).IsEqualTo("local");
+        await Assert.That(shell.Workspace.Form.GetFieldEditor("mode").Input.Text).IsEqualTo("local");
         await Assert.That(shell.Workspace.Form.Snapshot().Values.ContainsKey("mode")).IsFalse();
+    }
+
+    [Test]
+    public async Task DiscoveryFocusesEscapedRootAndEditsItsLiteralKey()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"80bc1006-bdd2-4c60-982a-60144240bcd7","revision":1},
+             "project":{"id":"escaped-root","name":"Escaped root"},"applicationVersions":["1"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+               "properties":{"a~/b":{"type":"string","title":"Endpoint","x-configurator":{"sensitivity":"public","detail":"basic"}}}},
+             "presentation":{"defaultJourney":"configure",
+               "sections":[{"id":"network","title":"Network","pointers":["/a~0~1b"]}],
+               "journeys":[{"id":"configure","title":"Configure","sections":["network"]}]},
+             "outputs":{"config.json":{"format":"json"}}}
+            """u8.ToArray());
+        using var shell = DesktopTestContext.Root();
+        shell.Loader.Explorer.Show(definition, shell.Workspace.Strings);
+        var preview = shell.Loader.Explorer.Sections.Single().Fields.Single();
+        await Assert.That(preview.WireKey).IsEqualTo("a~/b");
+        await Assert.That(preview.Id).IsEqualTo(DefinitionFieldId.Parse(
+            "f-d4f546b199897b7ad61bfe305857ca98b2c75d4c2d1cd132de2ed67a6287f9df"));
+        shell.Loader.Explorer.Close();
+
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(definition.CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        var editor = shell.Workspace.Fields.Single();
+        int focus = editor.FocusRequestVersion;
+        shell.Navigation.SearchText = "Endpoint";
+        shell.Navigation.SelectedDiscoveryResult = shell.Navigation.DiscoveryResults.Single();
+        await Assert.That(editor.FocusRequestVersion).IsGreaterThan(focus);
+        editor.Text = "sample";
+        var values = shell.Workspace.Form!.Snapshot().Values;
+        await Assert.That(values["a~/b"].GetString()).IsEqualTo("sample");
+        await Assert.That(values.ContainsKey(editor.Id)).IsFalse();
     }
 
     [Test]
@@ -138,14 +171,14 @@ public sealed class DesktopDiscoveryTests
             };
         source["configuration"]!["properties"] = properties;
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()));
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true);
         shell.Navigation.SearchText = "Searchable";
         await Assert.That(shell.Navigation.DiscoveryTotal).IsEqualTo(31);
         await Assert.That(shell.Navigation.DiscoveryResults.Count).IsEqualTo(25);
         shell.Navigation.NextDiscoveryPageCommand.Execute(null);
         await Assert.That(shell.Navigation.DiscoveryResults.Count).IsEqualTo(6);
         var retired = shell.Navigation.DiscoveryResults[0];
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
         shell.Navigation.SelectedDiscoveryResult = retired;
         await Assert.That(shell.Navigation.SelectedDiscoveryResult).IsNull();
         shell.Navigation.SearchText = "named";
@@ -166,7 +199,7 @@ public sealed class DesktopDiscoveryTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
                 long revision = shell.Workspace.Form!.InputRevision;
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -174,7 +207,7 @@ public sealed class DesktopDiscoveryTests
                 return (present: search is not null, revision: shell.Workspace.Form.InputRevision == revision);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.present).IsTrue();
         await Assert.That(result.revision).IsTrue();
     }

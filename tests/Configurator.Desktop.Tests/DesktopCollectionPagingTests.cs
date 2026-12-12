@@ -12,33 +12,33 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
 [NotInParallel]
-public sealed class DesktopCollectionPagingTests
+internal sealed class DesktopCollectionPagingTests
 {
     [Test]
     public async Task LargeListMountsOnlyTwentyFiveImmediateRows()
     {
-        int mounted = await MountedInputs(nested: false);
+        int mounted = await MountedInputs(nested: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(mounted).IsEqualTo(25);
     }
 
     [Test]
     public async Task UnopenedNestedCollectionsMountNoScalarDescendants()
     {
-        int mounted = await MountedInputs(nested: true);
+        int mounted = await MountedInputs(nested: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(mounted).IsEqualTo(0);
     }
 
     [Test]
     public async Task UnopenedObjectRowsMountNoScalarDescendants()
     {
-        int mounted = await MountedInputs(nested: false, objectRows: true);
+        int mounted = await MountedInputs(nested: false, objectRows: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(mounted).IsEqualTo(0);
     }
 
     [Test]
     public async Task LargeMapMountsTwentyFiveRowsAndItsKeyInput()
     {
-        int mounted = await MountedInputs(nested: false, map: true);
+        int mounted = await MountedInputs(nested: false, map: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(mounted).IsEqualTo(26);
     }
 
@@ -75,14 +75,14 @@ public sealed class DesktopCollectionPagingTests
                 bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
                     block.Text == list.Strings.Format("CollectionPageFormat", 26, 50, 50, 2, 2));
                 bool mounted = window.GetLogicalDescendants().OfType<TextBox>().Any(control =>
-                    control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, survivor));
+                    control.IsEffectivelyVisible && ReferenceEquals(objA: control.DataContext, objB: survivor));
                 return (lastPageRows, clampedRows, pageText, mounted,
-                    same: ReferenceEquals(list.Items[49], survivor),
+                    same: ReferenceEquals(objA: list.Items[49], objB: survivor),
                     identity: form.GetEditorIdentity(["rows", "49"]) == identity,
                     draft: form.ReadDraftText(["rows", "49"]) == "unfinished-number");
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(result.lastPageRows).IsEqualTo(1);
         await Assert.That(result.clampedRows).IsEqualTo(25);
         await Assert.That(result.pageText).IsTrue();
@@ -113,13 +113,13 @@ public sealed class DesktopCollectionPagingTests
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 TextBox? editor = window.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(control =>
-                    control.IsEffectivelyVisible && ReferenceEquals(control.DataContext, target));
+                    control.IsEffectivelyVisible && ReferenceEquals(objA: control.DataContext, objB: target));
                 bool pageText = window.GetLogicalDescendants().OfType<TextBlock>().Any(block =>
                     block.Text == list.Strings.Format("CollectionPageFormat", 51, 51, 51, 3, 3));
                 return (initialRows, pageText, mounted: editor is not null, focused: editor?.IsFocused == true);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(result.initialRows).IsEqualTo(25);
         await Assert.That(result.pageText).IsTrue();
         await Assert.That(result.mounted).IsTrue();
@@ -130,7 +130,7 @@ public sealed class DesktopCollectionPagingTests
     {
         return await DesktopHeadless.Session.Dispatch(() =>
         {
-            using var form = CreateForm(nested, map, objectRows);
+            using var form = CreateForm(nested: nested, map: map, objectRows: objectRows);
             using var factory = new FormFieldFactory();
             var window = new Window { Content = new ContentControl { Content = factory.Create(form).Single() } };
             try
@@ -141,7 +141,7 @@ public sealed class DesktopCollectionPagingTests
                 return window.GetLogicalDescendants().OfType<TextBox>().Count();
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     internal static DefinitionFormModel CreateForm(bool nested = false, bool map = false, bool objectRows = false)
@@ -182,7 +182,7 @@ public sealed class DesktopCollectionPagingTests
                 for (int value = 0; value < 25; value++) row["value" + value] = value;
                 values.Add(row);
             }
-            else values.Add(nested ? new JsonArray(Enumerable.Range(0, 25).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) : JsonValue.Create(index));
+            else values.Add(nested ? new JsonArray(Enumerable.Range(start: 0, count: 25).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) : JsonValue.Create(index));
         }
         JsonNode initial = values;
         if (map)

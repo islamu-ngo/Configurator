@@ -16,7 +16,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopSecretGeneratorDialogTests
+internal sealed class DesktopSecretGeneratorDialogTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -31,7 +31,7 @@ public sealed class DesktopSecretGeneratorDialogTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The secret guidance fixture did not load.");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -40,7 +40,7 @@ public sealed class DesktopSecretGeneratorDialogTests
                     .Select(block => block.Text!).ToArray();
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(hints.Count(text => text.Contains("At least 12", StringComparison.Ordinal))).IsEqualTo(1);
         await Assert.That(hints.Any(text => text.Contains("At least 12 Unicode characters", StringComparison.Ordinal))).IsTrue();
@@ -77,19 +77,19 @@ public sealed class DesktopSecretGeneratorDialogTests
         await Assert.That(viewModel.CanGenerate).IsTrue();
         await Assert.That(viewModel.ErrorText).IsNull();
 
-        DefinitionSecretOperationResult previewResult = await viewModel.GeneratePreviewAsync();
+        DefinitionSecretOperationResult previewResult = await viewModel.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(previewResult.Succeeded).IsTrue();
         await Assert.That(viewModel.HasPreview).IsTrue();
         await Assert.That(viewModel.CanApply).IsTrue();
         await Assert.That(viewModel.PreviewText.Length).IsEqualTo(36);
-        await Assert.That(viewModel.PreviewText.Contains('@')).IsFalse();
-        await Assert.That(viewModel.PreviewText.Contains('#')).IsFalse();
+        await Assert.That(viewModel.PreviewText.Contains('@', StringComparison.Ordinal)).IsFalse();
+        await Assert.That(viewModel.PreviewText.Contains('#', StringComparison.Ordinal)).IsFalse();
 
         // Preview must not leak into form answers or diagnostics prior to explicit Apply.
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(0);
 
-        await viewModel.CopyPreviewCommand.ExecuteAsync(null);
+        await viewModel.CopyPreviewCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(clipboard.LastSecret).IsEqualTo(viewModel.PreviewText);
         await Assert.That(string.IsNullOrWhiteSpace(viewModel.ClipboardNotice)).IsFalse();
         await Assert.That(viewModel.ClipboardNotice!.Contains(viewModel.PreviewText, StringComparison.Ordinal)).IsFalse();
@@ -98,7 +98,7 @@ public sealed class DesktopSecretGeneratorDialogTests
         bool? requestedCloseResult = null;
         viewModel.RequestClose += (_, closedResult) => requestedCloseResult = closedResult;
 
-        DefinitionSecretOperationResult applyResult = await viewModel.ApplyAsync();
+        DefinitionSecretOperationResult applyResult = await viewModel.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(applyResult.Succeeded).IsTrue();
         await Assert.That(requestedCloseResult).IsTrue();
         await Assert.That(form.Snapshot().Values["password"].GetString()).IsEqualTo(generatedPreview);
@@ -121,7 +121,7 @@ public sealed class DesktopSecretGeneratorDialogTests
         await Assert.That(viewModel.ShowsByteLengthInput).IsTrue();
 
         viewModel.LengthText = "32";
-        DefinitionSecretOperationResult previewResult = await viewModel.GeneratePreviewAsync();
+        DefinitionSecretOperationResult previewResult = await viewModel.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(previewResult.Succeeded).IsTrue();
         await Assert.That(viewModel.HasPreview).IsTrue();
         viewModel.ToggleRevealPreviewCommand.Execute(null);
@@ -146,7 +146,7 @@ public sealed class DesktopSecretGeneratorDialogTests
         using DefinitionSecretGeneratorSession session = form.CreateSecretGeneratorSession(passwordPath)!;
 
         using var viewModel = new SecretGeneratorDialogViewModel(form, session, new DesktopStrings("en"));
-        await Assert.That((await viewModel.GeneratePreviewAsync()).Succeeded).IsTrue();
+        await Assert.That((await viewModel.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         await Assert.That(viewModel.HasPreview).IsTrue();
 
         bool? closedResult = null;
@@ -169,22 +169,22 @@ public sealed class DesktopSecretGeneratorDialogTests
         using var session = form.CreateSecretGeneratorSession(["password"])!;
         var clipboard = new RecordingClipboard();
         using var dialog = new SecretGeneratorDialogViewModel(form, session, new DesktopStrings("en"), clipboard);
-        await Assert.That((await dialog.GeneratePreviewAsync()).Succeeded).IsTrue();
+        await Assert.That((await dialog.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
         dialog.ToggleRevealPreviewCommand.Execute(null);
         await Assert.That(dialog.IsPreviewRevealed).IsTrue();
         await Assert.That(dialog.CopyPreviewCommand.CanExecute(null)).IsTrue();
 
         bool? closeResult = null;
         dialog.RequestClose += (_, result) => closeResult = result;
-        form.SetSecretEntryEnabled(false);
+        form.SetSecretEntryEnabled(enabled: false);
 
         await Assert.That(closeResult).IsFalse();
         await Assert.That(dialog.IsPreviewRevealed).IsFalse();
         await Assert.That(dialog.HasPreview).IsFalse();
         await Assert.That(dialog.CopyPreviewCommand.CanExecute(null)).IsFalse();
-        await dialog.CopyPreviewCommand.ExecuteAsync(null);
+        await dialog.CopyPreviewCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(clipboard.LastSecret).IsNull();
-        await Assert.That((await dialog.ApplyAsync()).Succeeded).IsFalse();
+        await Assert.That((await dialog.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
     }
 
@@ -193,7 +193,7 @@ public sealed class DesktopSecretGeneratorDialogTests
     {
         var dialogService = new RecordingSecretGeneratorDialogService();
         using var shell = DesktopTestContext.Root(secretGeneratorDialog: dialogService);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(SecretOptionsDefinitionBytes()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(shell.Workspace.Form).IsNotNull();
 
         StringFieldViewModel passwordField = shell.Workspace.Fields
@@ -201,7 +201,7 @@ public sealed class DesktopSecretGeneratorDialogTests
             .Single(field => field.Id == "password");
 
         await Assert.That(passwordField.HasSecretGeneration).IsTrue();
-        await passwordField.OpenGeneratorCommand.ExecuteAsync(null);
+        await passwordField.OpenGeneratorCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(dialogService.OpenedPaths.Count).IsEqualTo(1);
         await Assert.That(dialogService.OpenedPaths[0].ToPointer()).IsEqualTo("/password");
@@ -215,7 +215,7 @@ public sealed class DesktopSecretGeneratorDialogTests
         {
             using var form = new DefinitionFormModel(SecretOptionsDefinition().Preparation, DefinitionSessionPrivacy.NativeComplete);
             using var source = new CancellationTokenSource();
-            await source.CancelAsync();
+            await source.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
             int ownerRequests = 0;
             var service = new AvaloniaSecretGeneratorDialogService(() =>
             {
@@ -224,9 +224,9 @@ public sealed class DesktopSecretGeneratorDialogTests
             });
 
             var outcome = await service.OpenAsync(form, DefinitionPath.FromSegments(["password"]),
-                new DesktopStrings("en"), cancellationToken: source.Token);
+                new DesktopStrings("en"), cancellationToken: source.Token).ConfigureAwait(continueOnCapturedContext: true);
             return (outcome, ownerRequests, committed: form.Snapshot().Values.ContainsKey("password"));
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.outcome).IsNull();
         await Assert.That(result.ownerRequests).IsEqualTo(0);
@@ -254,26 +254,26 @@ public sealed class DesktopSecretGeneratorDialogTests
                     new DesktopStrings("en"), cancellationToken: source.Token);
                 var dialog = owner.OwnedWindows.OfType<SecretGeneratorDialog>().Single();
                 var model = (SecretGeneratorDialogViewModel)dialog.DataContext!;
-                var preview = await model.GeneratePreviewAsync();
+                var preview = await model.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 var editor = dialog.GetNamedControl<TextBox>("GeneratedPreviewBox");
                 bool ownModal = dialog.IsVisible && !completion.IsCompleted && preview.Succeeded && model.HasPreview;
                 bool masked = editor.IsEffectivelyVisible && editor.PasswordChar != '\0' && dialog.Hosts.Count == 0;
                 switch (dismissal)
                 {
-                    case "background-cancel": await Task.Run(source.Cancel); break;
+                    case "background-cancel": await Task.Run(source.Cancel).ConfigureAwait(continueOnCapturedContext: true); break;
                     case "cancel-button": dialog.GetNamedControl<Button>("CancelSecretGeneratorButton").Command!.Execute(null); break;
                     case "dialog-close": dialog.Close(); break;
                     case "owner-close": owner.Close(); break;
                     default: throw new ArgumentOutOfRangeException(nameof(dismissal));
                 }
-                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10));
+                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 return (ownModal, masked, dismissed: result is null && owner.OwnedWindows.Count == 0,
                     retired: dialog.DataContext is null && !model.HasPreview && model.PreviewText.Length == 0,
                     unchanged: !form.Snapshot().Values.ContainsKey("password"));
             }
             finally { owner.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.ownModal).IsTrue();
         await Assert.That(observed.masked).IsTrue();
@@ -299,7 +299,7 @@ public sealed class DesktopSecretGeneratorDialogTests
                     new DesktopStrings("en"), cancellationToken: source.Token);
                 var dialog = owner.OwnedWindows.OfType<SecretGeneratorDialog>().Single();
                 var model = (SecretGeneratorDialogViewModel)dialog.DataContext!;
-                if (!(await model.GeneratePreviewAsync()).Succeeded)
+                if (!(await model.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded)
                     throw new InvalidOperationException("The fixture did not generate a secret preview.");
 
                 // Keep the dispatcher occupied until cancellation has been requested,
@@ -309,14 +309,14 @@ public sealed class DesktopSecretGeneratorDialogTests
                 if (!cancel.Join(TimeSpan.FromSeconds(5)))
                     throw new TimeoutException("The cancellation thread did not finish.");
 
-                var applied = await model.ApplyAsync();
-                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10));
+                var applied = await model.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
+                var result = await completion.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 return (applied.Succeeded, cancelled: result is null,
                     cleared: dialog.DataContext is null && !model.HasPreview && model.PreviewText.Length == 0,
                     unchanged: !form.Snapshot().Values.ContainsKey("password"));
             }
             finally { owner.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.Succeeded).IsFalse();
         await Assert.That(observed.cancelled).IsTrue();
@@ -343,20 +343,20 @@ public sealed class DesktopSecretGeneratorDialogTests
             Task<bool> dialogTask = dialog.ShowDialog<bool>(owner);
             Dispatcher.UIThread.RunJobs();
 
-            await viewModel.GeneratePreviewAsync();
+            await viewModel.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
             Dispatcher.UIThread.RunJobs();
             bool previewGeneratedBeforeCommit = viewModel.HasPreview && !form.Snapshot().Values.ContainsKey("password");
 
             // Escape closes and clears generated candidate without committing to form.
             dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, "\x1b");
             Dispatcher.UIThread.RunJobs();
-            bool escapeResult = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5));
+            bool escapeResult = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             bool snapshotCleanAfterEscape = !form.Snapshot().Values.ContainsKey("password") && !viewModel.HasPreview;
 
             owner.Close();
             Dispatcher.UIThread.RunJobs();
             return (previewGeneratedBeforeCommit, escapeResult, snapshotCleanAfterEscape);
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.previewGeneratedBeforeCommit).IsTrue();
         await Assert.That(observed.escapeResult).IsFalse();
@@ -370,7 +370,7 @@ public sealed class DesktopSecretGeneratorDialogTests
         public Task<bool> CopyAsync(string value)
         {
             LastSecret = value;
-            return Task.FromResult(true);
+            return Task.FromResult(result: true);
         }
     }
 

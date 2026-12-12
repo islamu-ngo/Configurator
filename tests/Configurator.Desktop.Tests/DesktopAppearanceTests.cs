@@ -12,7 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopAppearanceTests
+internal sealed class DesktopAppearanceTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -45,7 +45,7 @@ public sealed class DesktopAppearanceTests
                 finally { window.Close(); }
             }
             finally { CultureInfo.CurrentUICulture = previous; }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.arabic).IsEqualTo(locale == "ar");
         await Assert.That(result.rtl).IsEqualTo(locale == "ar");
         await Assert.That(result.pinArabic).IsEqualTo(locale == "ar");
@@ -60,8 +60,8 @@ public sealed class DesktopAppearanceTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
-            await shell.Publisher.PrepareSelectionAsync();
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
+            await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
             var preparation = shell.Publisher.Preparation;
             long revision = shell.Workspace.Form!.InputRevision;
             var window = new MainWindow { DataContext = shell };
@@ -89,10 +89,10 @@ public sealed class DesktopAppearanceTests
                 return (present: selector is { ItemCount: 3 }, startsSystem,
                     selected: selector?.SelectedIndex == 2, dark, localized,
                     preserved: revision == shell.Workspace.Form.InputRevision &&
-                        preparation is not null && ReferenceEquals(preparation, shell.Publisher.Preparation));
+                        preparation is not null && ReferenceEquals(objA: preparation, objB: shell.Publisher.Preparation));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.present).IsTrue();
         await Assert.That(result.startsSystem).IsTrue();
         await Assert.That(result.selected).IsTrue();
@@ -129,7 +129,7 @@ public sealed class DesktopAppearanceTests
                 return (light, lightVariant, dark, darkVariant, lightAgain: BackgroundAt(1));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.lightVariant).IsEqualTo(ThemeVariant.Light);
         await Assert.That(result.darkVariant).IsEqualTo(ThemeVariant.Dark);
         await Assert.That(result.dark).IsNotEqualTo(result.light);
@@ -169,7 +169,7 @@ public sealed class DesktopAppearanceTests
             {
                 window.Close();
             }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(rendered.initialSystem).IsEqualTo(rendered.platformTheme);
         await Assert.That(rendered.explicitLight).IsEqualTo(ThemeVariant.Light);
@@ -189,7 +189,7 @@ public sealed class DesktopAppearanceTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Workspace.SelectedLocale = "ar";
                 shell.Navigation.SettingsCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
@@ -200,7 +200,7 @@ public sealed class DesktopAppearanceTests
                     .FirstOrDefault(label => label.IsEffectivelyVisible)?.Text;
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(heading).IsEqualTo("الإعدادات");
     }
@@ -212,7 +212,7 @@ public sealed class DesktopAppearanceTests
         var result = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 860 };
             try
             {
@@ -256,7 +256,7 @@ public sealed class DesktopAppearanceTests
                     fourStagesPresent);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.hasNamingSelector).IsTrue();
         await Assert.That(result.hasShortcutsButton).IsTrue();

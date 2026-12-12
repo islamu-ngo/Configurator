@@ -13,7 +13,7 @@ using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 
-public sealed class MainWindowBindingTests
+internal sealed class MainWindowBindingTests
 {
     private static readonly string[] PathEditorNames = ["DefinitionUrl", "DefinitionPath", "ExistingFilePath", "OutputDirectory", "FileName"];
 
@@ -30,7 +30,7 @@ public sealed class MainWindowBindingTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Navigation.ReviewCommand.Execute(null);
                 window.UpdateLayout();
                 window.GetNamedControl<Expander>("OptionalImport").IsExpanded = true;
@@ -51,7 +51,7 @@ public sealed class MainWindowBindingTests
                         shell.ImportReview.ImportPurposes[purpose]));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(state.arabic).IsEqualTo((purpose, purpose, true, true));
         await Assert.That(state.english).IsEqualTo((purpose, purpose, true, true));
     }
@@ -73,7 +73,7 @@ public sealed class MainWindowBindingTests
             try
             {
                 window.Show();
-                await loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray());
+                await loader.LoadDefinitionBytesNonInteractiveAsync(ViewModels.DefinitionEditingTests.Definition().CanonicalBytes.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 string? english = window.GetNamedControl<Button>("Validate").Content?.ToString();
                 string englishPin = loader.DefinitionPin;
@@ -85,7 +85,7 @@ public sealed class MainWindowBindingTests
                 string arabicPin = loader.DefinitionPin;
                 var experience = window.GetNamedControl<ComboBox>("Experience");
                 bool experienceSelected = selectedExperience is not null &&
-                    ReferenceEquals(experience.SelectedItem, selectedExperience) && experience.SelectionBoxItem is not null;
+                    ReferenceEquals(objA: experience.SelectedItem, objB: selectedExperience) && experience.SelectionBoxItem is not null;
                 shell.Navigation.ReviewCommand.Execute(null);
                 window.UpdateLayout();
                 window.GetNamedControl<Expander>("OptionalImport").IsExpanded = true;
@@ -101,7 +101,7 @@ public sealed class MainWindowBindingTests
                         !window.TryFindResource("WorkspaceSurfaceBrush", window.ActualThemeVariant, out object? surface) ||
                         error is not SolidColorBrush foreground || surface is not SolidColorBrush background)
                         errorContrast.Add(0);
-                    else errorContrast.Add(Contrast(foreground.Color, background.Color));
+                    else errorContrast.Add(Contrast(first: foreground.Color, second: background.Color));
                 }
                 workspace.SelectedLocale = "en";
                 Dispatcher.UIThread.RunJobs();
@@ -109,7 +109,7 @@ public sealed class MainWindowBindingTests
                     arabicRightToLeft, englishLeftToRight: window.FlowDirection == FlowDirection.LeftToRight);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(state.arabic).IsNotEqualTo(state.english);
         await Assert.That(state.arabic!.Any(character => character is >= '\u0600' and <= '\u06ff')).IsTrue();
         await Assert.That(state.arabicPin).IsNotEqualTo(state.englishPin);
@@ -125,11 +125,11 @@ public sealed class MainWindowBindingTests
         static double Channel(byte channel)
         {
             double value = channel / 255.0;
-            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+            return value <= 0.04045 ? value / 12.92 : Math.Pow(x: (value + 0.055) / 1.055, y: 2.4);
         }
         static double Luminance(Color color) => 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
         double a = Luminance(first), b = Luminance(second);
-        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+        return (Math.Max(val1: a, val2: b) + 0.05) / (Math.Min(val1: a, val2: b) + 0.05);
     }
 
     private static readonly string[] ActionNames =
@@ -156,7 +156,7 @@ public sealed class MainWindowBindingTests
             try
             {
                 window.Show();
-                await loader.LoadStoreAsync();
+                await loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var cards = window.GetNamedControl<ItemsControl>("StoreProjects");
@@ -167,14 +167,14 @@ public sealed class MainWindowBindingTests
                 Dispatcher.UIThread.RunJobs();
                 int filteredCount = cards.ItemCount;
                 Button configure = cards.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfigureStoreProject");
-                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)configure.Command!).ExecuteAsync(configure.CommandParameter);
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)configure.Command!).ExecuteAsync(configure.CommandParameter).ConfigureAwait(continueOnCapturedContext: true);
                 Dispatcher.UIThread.RunJobs();
                 return (initialCount, filteredCount,
                     stage: shell.Navigation.Stage,
                     familyId: shell.Workspace.Profiles?.Target.FamilyId);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.initialCount).IsGreaterThanOrEqualTo(2);
         await Assert.That(result.filteredCount).IsEqualTo(1);
         await Assert.That(result.stage).IsEqualTo(DesktopWorkspaceStage.Configure);
@@ -202,7 +202,7 @@ public sealed class MainWindowBindingTests
                 window.Show();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 shell.Navigation.ReviewCommand.Execute(null);
@@ -222,7 +222,7 @@ public sealed class MainWindowBindingTests
                     gated: !window.GetNamedControl<Button>("SaveSelection").IsEffectivelyEnabled);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(state.commands).IsTrue();
         await Assert.That(state.declarative).IsTrue();
         await Assert.That(state.artifactLabel).IsTrue();

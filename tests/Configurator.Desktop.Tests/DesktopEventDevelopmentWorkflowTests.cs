@@ -15,7 +15,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed class DesktopEventDevelopmentWorkflowTests
+internal sealed class DesktopEventDevelopmentWorkflowTests
 {
     public static AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -32,7 +32,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(developmentBytes))
+            if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(developmentBytes).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("LoadDefinition failed: " + shell.Status);
 
             var window = new MainWindow { DataContext = shell, Width = 1360, Height = 860 };
@@ -87,7 +87,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
                 JsonObject docJson = JsonNode.Parse(shell.DocumentEditor.DocumentText)!.AsObject();
                 docJson["values"]!["apiEndpoint"] = "https://api-document.example.org";
                 shell.DocumentEditor.DocumentText = docJson.ToJsonString();
-                bool docPreviewOk = shell.DocumentEditor.PreviewChanges();
+                bool docPreviewOk = await shell.DocumentEditor.PreviewChangesAsync().ConfigureAwait(continueOnCapturedContext: true);
                 bool docApplied = shell.DocumentEditor.ApplyPreview();
                 string? afterDocument = shell.Workspace.Form.Snapshot().Values["apiEndpoint"].GetString();
 
@@ -110,7 +110,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
 
                 shell.Navigation.ReviewCommand.Execute(null);
                 bool valid = shell.Workspace.Validate();
-                DesktopPreparationOutcome prepared = await shell.Publisher.PrepareAsync();
+                DesktopPreparationOutcome prepared = await shell.Publisher.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
                 string? preparedFileName = shell.Publisher.Preparation?.FileName;
 
                 return (
@@ -129,7 +129,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
                     preparedFileName);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.flowDirectionMatchesLocale).IsTrue();
         await Assert.That(observed.basicsTitleLocalized).IsTrue();
@@ -157,7 +157,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
         {
             // 1. Grafana 13.2.2: Guided, Undo/Redo, Compact, Document, Multi-file bundle prepare.
             using var grafanaShell = DesktopTestContext.Root(protectedOutputAvailable: true);
-            if (!await grafanaShell.Loader.LoadDefinitionBytesNonInteractiveAsync(grafanaBytes))
+            if (!await grafanaShell.Loader.LoadDefinitionBytesNonInteractiveAsync(grafanaBytes).ConfigureAwait(continueOnCapturedContext: true))
                 throw new InvalidOperationException("Grafana load failed: " + grafanaShell.Status);
 
             bool onlyGrafanaSections = grafanaShell.Navigation.Sections.Select(s => s.Id)
@@ -176,9 +176,9 @@ public sealed class DesktopEventDevelopmentWorkflowTests
             datasource.Children.Single(f => f.Id == "name").Text = "Graphite";
             datasource.Children.Single(f => f.Id == "url").Text = "https://graphite.example.org";
 
-            grafanaShell.Publisher.SelectArtifact("environment", true);
-            grafanaShell.Publisher.SelectArtifact("datasource", true);
-            DesktopPreparationOutcome grafanaPrepared = await grafanaShell.Publisher.PrepareBundleAsync();
+            grafanaShell.Publisher.SelectArtifact("environment", selected: true);
+            grafanaShell.Publisher.SelectArtifact("datasource", selected: true);
+            DesktopPreparationOutcome grafanaPrepared = await grafanaShell.Publisher.PrepareBundleAsync().ConfigureAwait(continueOnCapturedContext: true);
             bool grafanaBundleReady = grafanaShell.Publisher.CanSaveBundle;
 
             // 2. Modal Secret Generator on real example schema using headless dialog lifecycle.
@@ -196,11 +196,11 @@ public sealed class DesktopEventDevelopmentWorkflowTests
 
             Task<bool> dialogTask = dialog.ShowDialog<bool>(owner);
             Dispatcher.UIThread.RunJobs();
-            await generatorViewModel.GeneratePreviewAsync();
+            await generatorViewModel.GeneratePreviewAsync().ConfigureAwait(continueOnCapturedContext: true);
             string previewText = generatorViewModel.PreviewText;
             bool previewExcludedPriorToApply = !secretForm.Snapshot().Values.ContainsKey("password");
-            DefinitionSecretOperationResult applied = await generatorViewModel.ApplyAsync();
-            bool dialogClosed = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5));
+            DefinitionSecretOperationResult applied = await generatorViewModel.ApplyAsync().ConfigureAwait(continueOnCapturedContext: true);
+            bool dialogClosed = await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             string? appliedPassword = secretForm.Snapshot().Values["password"].GetString();
             DefinitionAnswerOrigin origin = secretForm.AnswerOrigin(["password"]);
             owner.Close();
@@ -218,7 +218,7 @@ public sealed class DesktopEventDevelopmentWorkflowTests
                 dialogClosed,
                 appliedMatchesPreview: appliedPassword == previewText,
                 origin);
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.onlyGrafanaSections).IsTrue();
         await Assert.That(observed.noDeploymentChoices).IsTrue();
@@ -236,9 +236,9 @@ public sealed class DesktopEventDevelopmentWorkflowTests
     private static byte[] ReadRepositoryFile(string relativePath)
     {
         DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null && !File.Exists(Path.Combine(current.FullName, "Configurator.slnx")))
+        while (current is not null && !File.Exists(Path.Combine(path1: current.FullName, path2: "Configurator.slnx")))
             current = current.Parent;
         if (current is null) throw new InvalidOperationException("Repository root not found.");
-        return File.ReadAllBytes(Path.Combine(current.FullName, relativePath));
+        return File.ReadAllBytes(Path.Combine(path1: current.FullName, path2: relativePath));
     }
 }

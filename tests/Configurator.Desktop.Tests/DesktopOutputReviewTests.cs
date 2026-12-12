@@ -11,7 +11,7 @@ using Configurator.Artifacts;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopOutputReviewTests
+internal sealed class DesktopOutputReviewTests
 {
     public static Avalonia.AppBuilder BuildAvaloniaApp() => DesktopApplicationTests.BuildAvaloniaApp();
 
@@ -23,17 +23,17 @@ public sealed class DesktopOutputReviewTests
         {
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var shell = DesktopTestContext.Root(save: async (_, _, _) =>
+            using var shell = DesktopTestContext.Root(async (_, _, _) =>
             {
                 entered.TrySetResult();
-                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
                 return ProtectedArtifactCommitResult.InstalledVerified();
             }, protectedOutputAvailable: true);
             using var window = new MainWindow { DataContext = shell };
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Navigation.ReviewCommand.Execute(null);
                 var review = window.GetVisualDescendants().OfType<ArtifactPublicationView>().Single();
                 var cancel = review.FindNamedControl<Button>("CancelReviewWork");
@@ -41,14 +41,14 @@ public sealed class DesktopOutputReviewTests
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 bool initiallyQuiet = cancel is { IsEffectivelyVisible: false } &&
                     discard is { IsEffectivelyVisible: false };
-                await shell.Publisher.PrepareSelectionAsync();
+                await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 bool discarded = false;
                 if (discard is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Command: { } discardCommand })
                 {
                     discardCommand.Execute(null);
                     discarded = !shell.Publisher.CanSaveSelection && shell.Status == "review-preparation-discarded";
-                    await shell.Publisher.PrepareSelectionAsync();
+                    await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
                 }
                 var save = window.GetNamedControl<Button>("SaveSelection");
                 var receipt = window.GetNamedControl<TextBlock>("PublicationReceipt");
@@ -60,7 +60,7 @@ public sealed class DesktopOutputReviewTests
                 bool busy, disabled, receiptPending, canCancelWhileHeld, cancellationStillPending;
                 try
                 {
-                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                     await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                     var pending = window.FindNamedControl<SukiUI.Controls.BusyArea>("PublicationPending");
 
@@ -82,7 +82,7 @@ public sealed class DesktopOutputReviewTests
                 finally
                 {
                     release.TrySetResult();
-                    await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                    await saving.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
                 }
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 string firstAttempt = shell.Publisher.LatestPublication!.AttemptId.ToString("N");
@@ -90,8 +90,8 @@ public sealed class DesktopOutputReviewTests
                 bool receiptSettled = receipt.Text is { } settledText &&
                     settledText.Contains(settled, StringComparison.Ordinal) &&
                     settledText.Contains(verified, StringComparison.Ordinal);
-                await shell.Publisher.PrepareSelectionAsync();
-                await shell.Publisher.SaveSelectionCommand.ExecuteAsync(null);
+                await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
+                await shell.Publisher.SaveSelectionCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 string secondAttempt = shell.Publisher.LatestPublication!.AttemptId.ToString("N");
                 var historyItems = history.Items.OfType<string>().ToArray();
@@ -106,7 +106,7 @@ public sealed class DesktopOutputReviewTests
                         !current.Contains(firstAttempt, StringComparison.Ordinal));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed.busy).IsTrue();
         await Assert.That(observed.disabled).IsTrue();
         await Assert.That(observed.receiptPending).IsTrue();
@@ -132,10 +132,10 @@ public sealed class DesktopOutputReviewTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The Review fixture did not load.");
                 shell.Navigation.ReviewCommand.Execute(null);
-                var outcome = await shell.Publisher.PrepareSelectionAsync();
+                var outcome = await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 var save = window.GetNamedControl<Button>("SaveSelection");
                 var card = window.GetNamedControl<SukiUI.Controls.GlassCard>("CreateOnlySaveCard");
@@ -146,7 +146,7 @@ public sealed class DesktopOutputReviewTests
                     ineligiblePromiseHidden: !visible.Contains(shell.Workspace.Strings["CreateOnlySaveCardDescription"]));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed.outcome).IsEqualTo(DesktopPreparationOutcome.Prepared);
         await Assert.That(observed.disabled).IsTrue();
         await Assert.That(observed.reasonVisible).IsTrue();
@@ -161,11 +161,11 @@ public sealed class DesktopOutputReviewTests
         metadata["sensitivity"] = "secret";
         metadata.Remove("initialValue");
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString()))).IsTrue();
-        await Assert.That(await shell.Publisher.PrepareSelectionAsync()).IsEqualTo(DesktopPreparationOutcome.Invalid);
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
+        await Assert.That(await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Invalid);
         await Assert.That(shell.Publisher.Preparation).IsNull();
         await Assert.That(shell.Publisher.CanSaveSelection).IsFalse();
-        await Assert.That(await shell.Publisher.SaveSelectionAsync()).IsNull();
+        await Assert.That(await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsNull();
     }
 
     [Test]
@@ -174,9 +174,9 @@ public sealed class DesktopOutputReviewTests
     public async Task ImportSourceChangesPreserveExportsAndRetireCurrentOrPendingComparison(bool pending)
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         shell.Publisher.FileName = "chosen.json";
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var preparation = shell.Publisher.Preparation;
         var supplied = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[] bytes = """{"name":"synthetic-import"}"""u8.ToArray();
@@ -184,12 +184,12 @@ public sealed class DesktopOutputReviewTests
         if (!pending)
         {
             supplied.SetResult(bytes);
-            await Assert.That(await comparison.WaitAsync(TimeSpan.FromSeconds(10))).IsTrue();
+            await Assert.That(await comparison.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         }
         shell.Publisher.ArtifactId = "yaml";
         supplied.TrySetResult(bytes);
-        bool accepted = await comparison.WaitAsync(TimeSpan.FromSeconds(10));
-        await Assert.That(ReferenceEquals(preparation, shell.Publisher.Preparation)).IsTrue();
+        bool accepted = await comparison.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(ReferenceEquals(objA: preparation, objB: shell.Publisher.Preparation)).IsTrue();
         await Assert.That(shell.Publisher.SelectedArtifactIds.Count).IsEqualTo(1);
         await Assert.That(shell.Publisher.SelectedArtifactIds[0]).IsEqualTo("config");
         await Assert.That(shell.Publisher.FileName).IsEqualTo("chosen.json");
@@ -209,28 +209,28 @@ public sealed class DesktopOutputReviewTests
         try
         {
             using var shell = DesktopTestContext.Root(outputDirectory: directory);
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
-            if (multiple) shell.Publisher.SelectArtifact("environment", true);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
+            if (multiple) shell.Publisher.SelectArtifact("environment", selected: true);
             shell.Publisher.FileName = "chosen.json";
             shell.Publisher.ArtifactId = "yaml";
             await Assert.That(shell.Publisher.FileName).IsEqualTo("chosen.json");
             await Assert.That(shell.Publisher.SelectedArtifactIds[0]).IsEqualTo("config");
             string unevaluated = shell.Publisher.ArtifactSelections.Single(item => item.Id == "config").PreparationStatus;
-            await Assert.That(await shell.Publisher.PrepareSelectionAsync()).IsEqualTo(DesktopPreparationOutcome.Prepared);
+            await Assert.That(await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(DesktopPreparationOutcome.Prepared);
             await Assert.That(shell.Publisher.ArtifactSelections.Single(item => item.Id == "config").PreparationStatus)
                 .IsNotEqualTo(unevaluated);
             await Assert.That(Directory.GetFiles(directory)).IsEmpty();
-            ProtectedArtifactPublicationReceipt? receipt = await shell.Publisher.SaveSelectionAsync();
+            ProtectedArtifactPublicationReceipt? receipt = await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(receipt).IsNotNull();
             await Assert.That(receipt!.IsSettled).IsTrue();
             await Assert.That(receipt.Outcomes.Count).IsEqualTo(multiple ? 2 : 1);
             await Assert.That(receipt.Outcomes.All(outcome => outcome.Result is { Succeeded: true })).IsTrue();
-            await Assert.That(File.Exists(Path.Combine(directory, multiple ? "service.json" : "chosen.json"))).IsTrue();
-            await Assert.That(File.Exists(Path.Combine(directory, "service.env"))).IsEqualTo(multiple);
+            await Assert.That(File.Exists(Path.Combine(path1: directory, path2: multiple ? "service.json" : "chosen.json"))).IsTrue();
+            await Assert.That(File.Exists(Path.Combine(path1: directory, path2: "service.env"))).IsEqualTo(multiple);
             await Assert.That(shell.Publisher.CanSaveSelection).IsFalse();
             await Assert.That(shell.Publisher.ArtifactSelections.Single(item => item.Id == "config").PreparationStatus)
                 .IsEqualTo(unevaluated);
-            await Assert.That(await shell.Publisher.SaveSelectionAsync()).IsNull();
+            await Assert.That(await shell.Publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true)).IsNull();
             await Assert.That(shell.Publisher.PublicationHistory.Count).IsEqualTo(1);
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -240,8 +240,8 @@ public sealed class DesktopOutputReviewTests
     public async Task EmptyExportSelectionCannotPrepareOrGrantSaveFromReviewStage()
     {
         using var shell = DesktopTestContext.Root();
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
-        shell.Publisher.SelectArtifact("config", false);
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
+        shell.Publisher.SelectArtifact("config", selected: false);
         shell.Navigation.ReviewCommand.Execute(null);
         await Assert.That(shell.Publisher.SelectedArtifactIds.Count).IsEqualTo(0);
         await Assert.That(shell.Publisher.CanPrepare).IsFalse();
@@ -260,7 +260,7 @@ public sealed class DesktopOutputReviewTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 shell.Navigation.ReviewCommand.Execute(null);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -275,7 +275,7 @@ public sealed class DesktopOutputReviewTests
                     selected: shell.Publisher.SelectedArtifactIds.ToArray());
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.prepare).IsTrue();
         await Assert.That(result.save).IsTrue();
         await Assert.That(result.declaredName).IsTrue();

@@ -10,15 +10,15 @@ using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
-public sealed partial class DesktopNavigationTests
+internal sealed partial class DesktopNavigationTests
 {
     [Test]
     public async Task StageAndSectionSelectionPreserveCurrentPreparation()
     {
         using var shell = DesktopTestContext.Root();
         using var navigation = new DesktopNavigationViewModel(shell.Workspace);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences());
-        await shell.Publisher.PrepareSelectionAsync();
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true);
+        await shell.Publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
         var preparation = shell.Publisher.Preparation;
         long revision = shell.Workspace.Form!.InputRevision;
         navigation.Stage = DesktopWorkspaceStage.Review;
@@ -40,9 +40,9 @@ public sealed partial class DesktopNavigationTests
         string locale, SectionConfigurationStatus health, string statusSummary)
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var projected = shell.Navigation.Sections.Single();
-        var section = new DesktopSectionViewModel(projected.Id, projected.Title, projected.Description, [],
+        var section = new DesktopSectionViewModel(id: projected.Id, title: projected.Title, description: projected.Description, [],
             projected.Progress, health, SectionReviewCoverage.Reviewed, strings: new DesktopStrings(locale));
 
         await Assert.That(section.ConfigurationStatus).IsEqualTo(health);
@@ -59,7 +59,7 @@ public sealed partial class DesktopNavigationTests
         var source = JsonNode.Parse(DesktopApplicationTests.DefinitionWithExperiences(includeArabic: true))!;
         source["configuration"]!.AsObject().Remove("required");
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())))
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(source.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true))
             .IsTrue().Because(shell.Status);
         shell.Workspace.SelectedLocale = locale;
         await Assert.That(shell.Workspace.SelectedLocale).IsEqualTo(locale);
@@ -67,7 +67,7 @@ public sealed partial class DesktopNavigationTests
         var form = shell.Workspace.Form!;
         var section = navigation.Sections.Single();
         var note = shell.Workspace.Fields.Single(field => field.Id == "note");
-        form.SetSectionReviewed(section.Id, true);
+        form.SetSectionReviewed(section.Id, reviewed: true);
         int beforeFocus = note.FocusRequestVersion;
 
         note.Text = "longer-than-eight";
@@ -93,7 +93,7 @@ public sealed partial class DesktopNavigationTests
             try
             {
                 window.Show();
-                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()))
+                if (!await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true))
                     throw new InvalidOperationException("The section rail fixture did not load.");
                 var rail = window.GetNamedControl<ListBox>("SectionRail");
                 string? ReadBadge()
@@ -110,7 +110,7 @@ public sealed partial class DesktopNavigationTests
                 return (ready, invalid: ReadBadge());
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.ready).IsNotNull();
         await Assert.That(result.ready!).Contains("Ready");
@@ -122,7 +122,7 @@ public sealed partial class DesktopNavigationTests
     public async Task ModifiedSectionFilterTracksSharedUndoWithoutHidingTheCurrentSection()
     {
         using var shell = DesktopTestContext.Root();
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences())).IsTrue();
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.DefinitionWithExperiences()).ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         var navigation = shell.Navigation;
         var form = shell.Workspace.Form!;
         var section = navigation.Sections.Single();
@@ -149,10 +149,10 @@ public sealed partial class DesktopNavigationTests
     {
         using Stream input = typeof(DesktopNavigationTests).Assembly.GetManifestResourceStream(resource)!;
         using var bytes = new MemoryStream();
-        input.CopyTo(bytes);
+        await input.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         using var shell = DesktopTestContext.Root();
         using var navigation = new DesktopNavigationViewModel(shell.Workspace);
-        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(bytes.ToArray());
+        await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(bytes.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
         await Assert.That(navigation.Sections.Count).IsEqualTo(1);
         await Assert.That(navigation.VisibleFields.Single()).IsSameReferenceAs(shell.Workspace.Fields.Single());
@@ -183,7 +183,7 @@ public sealed partial class DesktopNavigationTests
         configuration["required"] = required;
         using var shell = DesktopTestContext.Root();
         using var navigation = new DesktopNavigationViewModel(shell.Workspace);
-        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(definition.ToJsonString())))
+        await Assert.That(await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(Encoding.UTF8.GetBytes(definition.ToJsonString())).ConfigureAwait(continueOnCapturedContext: true))
             .IsTrue().Because(shell.Status);
         await Assert.That(navigation.VisibleFields.Count).IsEqualTo(50);
         var first = navigation.VisibleFields[0];
@@ -220,7 +220,7 @@ public sealed partial class DesktopNavigationTests
             try
             {
                 window.Show();
-                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition());
+                await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
                 var form = shell.Workspace.Form!;
                 shell.Workspace.Fields.Single(field => field.Id == "mode").Text = "remote";
                 var port = shell.Workspace.Fields.Single(field => field.Id == "port");
@@ -233,13 +233,13 @@ public sealed partial class DesktopNavigationTests
                     selected: sections?.SelectedItem is DesktopSectionViewModel selected &&
                         !string.IsNullOrWhiteSpace(selected.Title) && sections.SelectionBoxItem is not null,
                     revision: form.InputRevision == revision,
-                    sameEditor: ReferenceEquals(port, shell.Workspace.Fields.Single(field => field.Id == "port")),
+                    sameEditor: ReferenceEquals(objA: port, objB: shell.Workspace.Fields.Single(field => field.Id == "port")),
                     draft: port.Text,
                     readyRequired: window.FindNamedControl<TextBlock>("ReadyRequiredCount")?.Text,
                     expectedReady: form.Projection.ProgressSummary.ReadyRequired.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.sectionCount).IsEqualTo(1);
         await Assert.That(result.selected).IsTrue();
         await Assert.That(result.revision).IsTrue();

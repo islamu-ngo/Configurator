@@ -9,7 +9,8 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Desktop.Views;
 
-public sealed class DesktopChoiceCardsAndCheckboxGroupTests
+[NotInParallel]
+internal sealed class DesktopChoiceCardsAndCheckboxGroupTests
 {
     [Test]
     public async Task ChoiceCardsOmitSyntheticOptionAndUseNativeKeyboardSelection()
@@ -17,7 +18,7 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
             var mode = (EnumFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "mode");
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
             try
@@ -39,7 +40,7 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
                 return (choices.Length, mode.SelectedIndex, mode.SelectedChoiceExplanation);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(observed.Length).IsEqualTo(2);
         await Assert.That(observed.SelectedIndex).IsEqualTo(2);
@@ -52,7 +53,7 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
         var observed = await DesktopHeadless.Session.Dispatch(async () =>
         {
             using var shell = DesktopTestContext.Root();
-            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes);
+            await shell.Loader.LoadDefinitionBytesNonInteractiveAsync(DefinitionSourceCodec.ParseJson(Source).CanonicalBytes).ConfigureAwait(continueOnCapturedContext: true);
             var channels = (ListFieldViewModel)shell.Workspace.Fields.Single(field => field.Id == "channels");
             var window = new MainWindow { DataContext = shell, Width = 1280, Height = 900 };
             try
@@ -61,7 +62,7 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 CheckBox? Find(string title) => window.GetVisualDescendants().OfType<CheckBox>()
-                    .SingleOrDefault(box => box.IsEffectivelyVisible && Equals(box.Content, title));
+                    .SingleOrDefault(box => box.IsEffectivelyVisible && Equals(objA: box.Content, objB: title));
                 void Toggle(string title)
                 {
                     if (Find(title) is not { } box) return;
@@ -77,10 +78,10 @@ public sealed class DesktopChoiceCardsAndCheckboxGroupTests
                 return (email: Find("Email")?.IsChecked, sms: Find("SMS")?.IsChecked, count: channels.Items.Count);
             }
             finally { window.Close(); }
-        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(observed.email).IsEqualTo(false);
-        await Assert.That(observed.sms).IsEqualTo(true);
+        await Assert.That(observed.email).IsEqualTo(expected: false);
+        await Assert.That(observed.sms).IsEqualTo(expected: true);
         await Assert.That(observed.count).IsEqualTo(1);
     }
 
