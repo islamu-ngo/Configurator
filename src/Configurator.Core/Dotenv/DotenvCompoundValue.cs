@@ -42,12 +42,7 @@ internal static class DotenvCompoundValue
             cancellationToken.ThrowIfCancellationRequested();
             budget.ParserEvent();
             budget.Node(2);
-            CheckLength(JsonMarshal.GetRawUtf8Value(item).Length, allowJsonEscapeExpansion: true);
-            string token = item.ValueKind == JsonValueKind.String ? item.GetString()! : item.GetRawText();
-            budget.Scalar(token);
-            if (token.Length == 0 || token.Contains(separator, StringComparison.Ordinal) || HasControl(token)
-                || !DefinitionImport.TryDotenvValue(schema.Items!, token, out JsonElement decoded)
-                || !JsonElement.DeepEquals(element1: item, element2: decoded)) throw Invalid();
+            string token = EncodeToken(item, schema, separator, budget);
             bytes += StrictUtf8.GetByteCount(token) + (tokens.Count == 0 ? 0 : separatorBytes);
             CheckLength(bytes);
             if (tokens.Count != 0) joined.Append(separator);
@@ -55,6 +50,24 @@ internal static class DotenvCompoundValue
             tokens.Add(token);
         }
         string text = joined.ToString();
+        VerifyTokenBoundaries(text: text, separator: separator, tokens, budget, cancellationToken);
+        return text;
+    }
+
+    private static string EncodeToken(JsonElement item, DefinitionNode schema, string separator, CompositionBudget budget)
+    {
+        CheckLength(JsonMarshal.GetRawUtf8Value(item).Length, allowJsonEscapeExpansion: true);
+        string token = item.ValueKind == JsonValueKind.String ? item.GetString()! : item.GetRawText();
+        budget.Scalar(token);
+        if (token.Length == 0 || token.Contains(separator, StringComparison.Ordinal) || HasControl(token)
+            || !DefinitionImport.TryDotenvValue(schema.Items!, token, out JsonElement decoded)
+            || !JsonElement.DeepEquals(element1: item, element2: decoded)) throw Invalid();
+        return token;
+    }
+
+    private static void VerifyTokenBoundaries(string text, string separator, List<string> tokens,
+        CompositionBudget budget, CancellationToken cancellationToken)
+    {
         // A multi-character separator can also start inside a token and end at a join boundary.
         ReadOnlySpan<char> remaining = text.AsSpan();
         for (int index = 0; index < tokens.Count; index++)
@@ -66,7 +79,6 @@ internal static class DotenvCompoundValue
                 throw Invalid();
         }
         if (!remaining.IsEmpty) throw Invalid();
-        return text;
     }
 
     internal static JsonElement Decode(JsonElement projection, DefinitionNode schema, string text,
@@ -124,32 +136,41 @@ internal static class DotenvCompoundValue
             switch (reader.TokenType)
             {
                 case JsonTokenType.PropertyName:
-                    Container map = stack.Peek();
-                    if (map.Names!.Count == CompositionLimits.DefaultMappingEntries) throw Invalid();
-                    string name = reader.GetString()!;
-                    budget.Scalar(name);
-                    if (HasControl(name) || !map.Names.Add(name)) throw Invalid();
+                    ScanProperty(ref reader, stack.Peek(), budget);
                     break;
                 case JsonTokenType.EndObject:
                 case JsonTokenType.EndArray:
                     stack.Pop();
                     break;
                 default:
-                    budget.Node(stack.Count + 1);
-                    if (stack.TryPeek(out Container? parent) && parent.Names is null
-                        && ++parent.Items > CompositionLimits.DefaultSequenceEntries) throw Invalid();
-                    if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
-                        stack.Push(new Container(reader.TokenType == JsonTokenType.StartObject));
-                    else if (reader.TokenType == JsonTokenType.String)
-                    {
-                        string value = reader.GetString()!;
-                        budget.Scalar(value);
-                        if (HasControl(value)) throw Invalid();
-                    }
-                    else budget.ScalarLength(reader.ValueSpan.Length);
+                    ScanValue(ref reader, stack, budget);
                     break;
             }
         } while (reader.Read());
+    }
+
+    private static void ScanProperty(ref Utf8JsonReader reader, Container map, CompositionBudget budget)
+    {
+        if (map.Names!.Count == CompositionLimits.DefaultMappingEntries) throw Invalid();
+        string name = reader.GetString()!;
+        budget.Scalar(name);
+        if (HasControl(name) || !map.Names.Add(name)) throw Invalid();
+    }
+
+    private static void ScanValue(ref Utf8JsonReader reader, Stack<Container> stack, CompositionBudget budget)
+    {
+        budget.Node(stack.Count + 1);
+        if (stack.TryPeek(out Container? parent) && parent.Names is null
+            && ++parent.Items > CompositionLimits.DefaultSequenceEntries) throw Invalid();
+        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            stack.Push(new Container(reader.TokenType == JsonTokenType.StartObject));
+        else if (reader.TokenType == JsonTokenType.String)
+        {
+            string value = reader.GetString()!;
+            budget.Scalar(value);
+            if (HasControl(value)) throw Invalid();
+        }
+        else budget.ScalarLength(reader.ValueSpan.Length);
     }
 
     // Returns whether the token was followed by a separator; a final empty token is significant.

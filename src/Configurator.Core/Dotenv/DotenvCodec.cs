@@ -54,66 +54,7 @@ public static class DotenvCodec
             return FailedParse(code: "dotenv-utf8-invalid", path: "$.document");
         }
 
-        var diagnostics = new List<EnvironmentDiagnostic>();
-        var entries = new List<DotenvEntry>();
-        var locations = new List<DotenvSourceLocation>();
-        bool truncated = false;
-        var exactKeys = new HashSet<string>(StringComparer.Ordinal);
-        var foldedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int start = 0;
-        int lineNumber = 1;
-        while (start <= text.Length)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            int newline = text.IndexOf('\n', start);
-            int end = newline < 0 ? text.Length : newline;
-            ReadOnlySpan<char> line = text.AsSpan(start: start, length: end - start);
-            int sourceLineBytes = StrictUtf8.GetByteCount(line);
-            if (purpose == DotenvPurpose.EditableValues && newline >= 0 && line.EndsWith("\r", StringComparison.Ordinal))
-                line = line[..^1];
-            string path = $"$.lines[{lineNumber}]";
-            if (line.IndexOf('\r') >= 0)
-                Add(diagnostics, code: "dotenv-carriage-return-forbidden", path: path);
-            else if (HasControl(line))
-                Add(diagnostics, code: "dotenv-control-character", path: path);
-            else if (sourceLineBytes > MaximumLineUtf8Bytes)
-                Add(diagnostics, code: "dotenv-line-too-large", path: path);
-            else if (!line.IsEmpty && line[0] != '#')
-            {
-                bool quoteContinues = dialect != EnvironmentDestinationDialect.DockerRun && newline >= 0
-                    && line.IndexOf('=') >= 0
-                    && line[(line.IndexOf('=') + 1)..].StartsWith("\"", StringComparison.Ordinal)
-                    && !line[(line.IndexOf('=') + 2)..].Contains('"')
-                    && text.AsSpan(newline + 1).IndexOf('"') >= 0;
-                if (quoteContinues) Add(diagnostics, code: "dotenv-multiline-forbidden", path: path);
-                else
-                {
-                    int before = entries.Count;
-                    ParseLine(line, path, entries, exactKeys: exactKeys, foldedKeys: foldedKeys, diagnostics, purpose, dialect);
-                    if (entries.Count != before)
-                        locations.Add(new(Line: lineNumber, Column: line.IndexOf('=') + 2));
-                }
-            }
-            LimitDiagnostics();
-
-            if (newline < 0) break;
-            start = newline + 1;
-            lineNumber++;
-        }
-
-        if (entries.Count > MaximumEntryCount)
-            Add(diagnostics, code: "dotenv-count-exceeded", path: "$.document");
-        LimitDiagnostics();
-        return diagnostics.Count == 0
-            ? new DotenvParseResult(new DotenvDocument(entries), [], locations)
-            : new DotenvParseResult(null, Ordered(diagnostics), diagnosticsTruncated: truncated);
-
-        void LimitDiagnostics()
-        {
-            if (purpose != DotenvPurpose.EditableValues || diagnostics.Count <= MaximumEditableDiagnostics) return;
-            diagnostics.RemoveRange(index: MaximumEditableDiagnostics, count: diagnostics.Count - MaximumEditableDiagnostics);
-            truncated = true;
-        }
+        return new DotenvParser(purpose, dialect).Parse(text, cancellationToken);
     }
 
     public static DotenvRenderResult Render(DotenvDocument document, bool finalNewline) =>
@@ -145,10 +86,16 @@ public static class DotenvCodec
         if (diagnostics.Count != 0)
             return new DotenvRenderResult([], Ordered(diagnostics));
 
-        var builder = new StringBuilder();
-        int totalBytes = 0;
         DotenvEntry[] ordered = entries.OfType<DotenvEntry>()
             .OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
+        return RenderEntries(ordered, finalNewline, dialect);
+    }
+
+    private static DotenvRenderResult RenderEntries(DotenvEntry[] ordered, bool finalNewline,
+        EnvironmentDestinationDialect? dialect)
+    {
+        var builder = new StringBuilder();
+        int totalBytes = 0;
         for (int index = 0; index < ordered.Length; index++)
         {
             DotenvEntry entry = ordered[index];
@@ -162,12 +109,18 @@ public static class DotenvCodec
                 + (renderedValue is null ? 0 : StrictUtf8.GetByteCount(renderedValue));
             if (lineBytes > MaximumLineUtf8Bytes)
                 return new DotenvRenderResult([], [Diagnostic(code: "dotenv-line-too-large", path: "$.document")]);
-            totalBytes += lineBytes + (index < ordered.Length - 1 || finalNewline ? 1 : 0);
+            bool appendNewline = index < ordered.Length - 1 || finalNewline;
+            totalBytes += lineBytes + (appendNewline ? 1 : 0);
             if (totalBytes > MaximumFileUtf8Bytes)
                 return new DotenvRenderResult([], [Diagnostic(code: "dotenv-file-too-large", path: "$.document")]);
             builder.Append(entry.Key).Append('=').Append(renderedValue);
-            if (index < ordered.Length - 1 || finalNewline) builder.Append('\n');
+            if (appendNewline) builder.Append('\n');
         }
+        return Encode(builder);
+    }
+
+    private static DotenvRenderResult Encode(StringBuilder builder)
+    {
         try
         {
             byte[] bytes = StrictUtf8.GetBytes(builder.ToString());
@@ -179,127 +132,6 @@ public static class DotenvCodec
         {
             return new DotenvRenderResult([], [Diagnostic(code: "dotenv-utf16-invalid", path: "$.document")]);
         }
-    }
-
-    private static void ParseLine(
-        ReadOnlySpan<char> line,
-        string path,
-        List<DotenvEntry> entries,
-        HashSet<string> exactKeys,
-        HashSet<string> foldedKeys,
-        List<EnvironmentDiagnostic> diagnostics,
-        DotenvPurpose purpose,
-        EnvironmentDestinationDialect? dialect)
-    {
-        if (line.StartsWith("export ", StringComparison.Ordinal))
-        {
-            Add(diagnostics, code: "dotenv-export-forbidden", path: path);
-            return;
-        }
-        if (char.IsWhiteSpace(line[0]))
-        {
-            Add(diagnostics, code: "dotenv-whitespace-forbidden", path: path);
-            return;
-        }
-        int equals = line.IndexOf('=');
-        if (equals < 0)
-        {
-            Add(diagnostics, code: "dotenv-equals-missing", path: path);
-            return;
-        }
-        ReadOnlySpan<char> keySpan = line[..equals];
-        string key = keySpan.ToString();
-        if (keySpan.Length > 0 && char.IsWhiteSpace(keySpan[^1]))
-            Add(diagnostics, code: "dotenv-whitespace-forbidden", path: path, key: key);
-        bool validKey = dialect.HasValue ? IsEnvironmentKey(key) : IsKey(key);
-        if (!validKey) Add(diagnostics, code: "dotenv-key-invalid", path: path);
-        if (!exactKeys.Add(key)) Add(diagnostics, code: "dotenv-duplicate-key", path: path, key: key);
-        else if (!foldedKeys.Add(key)) Add(diagnostics, code: "dotenv-key-case-collision", path: path);
-
-        ReadOnlySpan<char> source = line[(equals + 1)..];
-        string value;
-        if (dialect == EnvironmentDestinationDialect.DockerRun) value = source.ToString();
-        else if (dialect == EnvironmentDestinationDialect.Compose)
-        {
-            if (!TryParseComposeValue(source, out value))
-            {
-                Add(diagnostics, code: "dotenv-literal-syntax", path: path);
-                return;
-            }
-        }
-        else if (!TryParseValue(source, path, diagnostics, out value)) return;
-        if (StrictUtf8.GetByteCount(value) > MaximumValueUtf8Bytes)
-        {
-            Add(diagnostics, code: "dotenv-value-too-large", path: path, key: key);
-            return;
-        }
-        if (validKey && exactKeys.Contains(key))
-            entries.Add(new DotenvEntry(key: key, value: value.Length == 0 && purpose == DotenvPurpose.TemplatePlaceholders ? null : value,
-                value.Length == 0 && purpose == DotenvPurpose.TemplatePlaceholders
-                    ? DotenvEntryKind.EmptyPlaceholder : DotenvEntryKind.LocalHumanValue,
-                isSecret: false, DotenvProvenance.UserInput));
-    }
-
-    private static bool TryParseValue(
-        ReadOnlySpan<char> source,
-        string path,
-        List<EnvironmentDiagnostic> diagnostics,
-        out string value)
-    {
-        value = string.Empty;
-        if (source.IsEmpty) return true;
-        if (ContainsForbiddenShell(source))
-        {
-            Add(diagnostics, code: source.IndexOfAny(value0: '$', value1: '`') >= 0
-                ? "dotenv-expansion-forbidden" : "dotenv-trailing-syntax", path: path);
-            return false;
-        }
-        if (source[0] == '\'')
-        {
-            Add(diagnostics, code: "dotenv-quote-invalid", path: path);
-            return false;
-        }
-        if (source[0] != '"')
-        {
-            if (source.IndexOfAny(value0: '"', value1: '#') >= 0 || !source.All(IsSafeUnquoted))
-            {
-                Add(diagnostics, code: source.IndexOf('"') >= 0 ? "dotenv-quote-invalid" : "dotenv-trailing-syntax", path: path);
-                return false;
-            }
-            value = source.ToString();
-            return true;
-        }
-
-        var builder = new StringBuilder(source.Length);
-        bool escaped = false;
-        for (int index = 1; index < source.Length; index++)
-        {
-            char character = source[index];
-            if (escaped)
-            {
-                if (character is not '\\' and not '"')
-                {
-                    Add(diagnostics, code: "dotenv-escape-invalid", path: path);
-                    return false;
-                }
-                builder.Append(character);
-                escaped = false;
-            }
-            else if (character == '\\') escaped = true;
-            else if (character == '"')
-            {
-                if (index != source.Length - 1)
-                {
-                    Add(diagnostics, code: "dotenv-trailing-syntax", path: path);
-                    return false;
-                }
-                value = builder.ToString();
-                return true;
-            }
-            else builder.Append(character);
-        }
-        Add(diagnostics, code: escaped ? "dotenv-escape-invalid" : "dotenv-quote-invalid", path: path);
-        return false;
     }
 
     private static void ValidateEntry(
@@ -316,33 +148,46 @@ public static class DotenvCodec
             Add(diagnostics, code: "dotenv-entry-null", path: path);
             return;
         }
-        if (!(dialect.HasValue ? IsEnvironmentKey(entry.Key) : IsKey(entry.Key)))
-            Add(diagnostics, code: "dotenv-key-invalid", path: path);
-        if (!exactKeys.Add(entry.Key)) Add(diagnostics, code: "dotenv-duplicate-key", path: path, key: entry.Key);
-        else if (!foldedKeys.Add(entry.Key)) Add(diagnostics, code: "dotenv-key-case-collision", path: path);
+        RegisterKey(key: entry.Key, path: path, exactKeys: exactKeys, foldedKeys: foldedKeys, diagnostics, dialect);
         if (!Enum.IsDefined(entry.Kind)) Add(diagnostics, code: "dotenv-entry-kind-invalid", path: path, key: entry.Key);
         if (!Enum.IsDefined(entry.Provenance)) Add(diagnostics, code: "dotenv-provenance-invalid", path: path, key: entry.Key);
-        if (entry.Kind == DotenvEntryKind.EmptyPlaceholder && entry.Value is not null
-            || entry.Kind != DotenvEntryKind.EmptyPlaceholder && (entry.Value is null ||
-                entry.Value.Length == 0 && purpose == DotenvPurpose.TemplatePlaceholders)
-            || purpose == DotenvPurpose.EditableValues && entry.Kind == DotenvEntryKind.EmptyPlaceholder)
+        if (!ValidShape(entry, purpose))
             Add(diagnostics, code: "dotenv-entry-shape-invalid", path: path, key: entry.Key);
         if (entry.Value is { } value)
+            ValidateValue(value: value, key: entry.Key, path: path, diagnostics, dialect);
+    }
+
+    private static bool ValidShape(DotenvEntry entry, DotenvPurpose purpose) =>
+        entry.Kind == DotenvEntryKind.EmptyPlaceholder
+            ? entry.Value is null && purpose != DotenvPurpose.EditableValues
+            : entry.Value is not null && (entry.Value.Length != 0 || purpose != DotenvPurpose.TemplatePlaceholders);
+
+    internal static bool RegisterKey(string key, string path, HashSet<string> exactKeys, HashSet<string> foldedKeys,
+        List<EnvironmentDiagnostic> diagnostics, EnvironmentDestinationDialect? dialect)
+    {
+        bool validKey = dialect.HasValue ? IsEnvironmentKey(key) : IsKey(key);
+        if (!validKey) Add(diagnostics, code: "dotenv-key-invalid", path: path);
+        if (!exactKeys.Add(key)) Add(diagnostics, code: "dotenv-duplicate-key", path: path, key: key);
+        else if (!foldedKeys.Add(key)) Add(diagnostics, code: "dotenv-key-case-collision", path: path);
+        return validKey;
+    }
+
+    private static void ValidateValue(string value, string key, string path, List<EnvironmentDiagnostic> diagnostics,
+        EnvironmentDestinationDialect? dialect)
+    {
+        try
         {
-            try
-            {
-                if (StrictUtf8.GetByteCount(value) > MaximumValueUtf8Bytes)
-                    Add(diagnostics, code: "dotenv-value-too-large", path: path, key: entry.Key);
-            }
-            catch (EncoderFallbackException)
-            {
-                Add(diagnostics, code: "dotenv-utf16-invalid", path: path, key: entry.Key);
-                return;
-            }
-            if (HasControl(value.AsSpan()) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal)
-                || !dialect.HasValue && ContainsForbiddenShell(value))
-                Add(diagnostics, code: "dotenv-value-forbidden", path: path, key: entry.Key);
+            if (StrictUtf8.GetByteCount(value) > MaximumValueUtf8Bytes)
+                Add(diagnostics, code: "dotenv-value-too-large", path: path, key: key);
         }
+        catch (EncoderFallbackException)
+        {
+            Add(diagnostics, code: "dotenv-utf16-invalid", path: path, key: key);
+            return;
+        }
+        if (HasControl(value.AsSpan()) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal)
+            || !dialect.HasValue && ContainsForbiddenShell(value))
+            Add(diagnostics, code: "dotenv-value-forbidden", path: path, key: key);
     }
 
     private static string RenderValue(string? value)
@@ -358,51 +203,7 @@ public static class DotenvCodec
             .Replace(oldValue: "\"", newValue: "\\\"", StringComparison.Ordinal)
             .Replace(oldValue: "$", newValue: "$$", StringComparison.Ordinal) + "\"";
 
-    private static bool TryParseComposeValue(ReadOnlySpan<char> source, out string value)
-    {
-        value = string.Empty;
-        source = source.Trim();
-        if (source.IsEmpty) return true;
-        bool quoted = source[0] is '\'' or '"';
-        char quote = quoted ? source[0] : '\0';
-        var builder = new StringBuilder(source.Length);
-        for (int index = quoted ? 1 : 0; index < source.Length; index++)
-        {
-            char character = source[index];
-            if (quoted && character == quote)
-            {
-                ReadOnlySpan<char> remainder = source[(index + 1)..].TrimStart();
-                if (!remainder.IsEmpty && remainder[0] != '#') return false;
-                value = builder.ToString();
-                return true;
-            }
-            if (!quoted && character == '#' && index > 0 && char.IsWhiteSpace(source[index - 1]))
-            {
-                value = builder.ToString().TrimEnd();
-                return true;
-            }
-            if (character == '\\' && index + 1 < source.Length)
-            {
-                char next = source[index + 1];
-                if (quote == '\'' && next == '\'') { builder.Append(next); index++; continue; }
-                if (quote == '"')
-                {
-                    if (next is not '\\' and not '"') return false;
-                    builder.Append(next); index++; continue;
-                }
-            }
-            if (quote != '\'' && character == '$')
-            {
-                if (index + 1 >= source.Length || source[index + 1] != '$') return false;
-                builder.Append('$'); index++; continue;
-            }
-            if (!quoted && character is '\'' or '"') return false;
-            builder.Append(character);
-        }
-        if (quoted) return false;
-        value = builder.ToString();
-        return true;
-    }
+    internal static int ByteCount(ReadOnlySpan<char> text) => StrictUtf8.GetByteCount(text);
 
     internal static bool IsEnvironmentKey(string key) => key.Length is > 0 and <= MaximumKeyCharacters
         && (char.IsAsciiLetter(key[0]) || key[0] == '_')
@@ -412,13 +213,13 @@ public static class DotenvCodec
         && key[0] is >= 'A' and <= 'Z'
         && key.All(character => character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_');
 
-    private static bool IsSafeUnquoted(char character) => character is >= 'A' and <= 'Z'
+    internal static bool IsSafeUnquoted(char character) => character is >= 'A' and <= 'Z'
         or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-' or '.' or '/' or ':' or ',' or '@' or '+';
 
-    private static bool ContainsForbiddenShell(ReadOnlySpan<char> value) =>
+    internal static bool ContainsForbiddenShell(ReadOnlySpan<char> value) =>
         value.IndexOfAny("$`;|&<>".AsSpan()) >= 0;
 
-    private static bool HasControl(ReadOnlySpan<char> value)
+    internal static bool HasControl(ReadOnlySpan<char> value)
     {
         foreach (char character in value)
             if (char.IsControl(character)) return true;
@@ -428,12 +229,12 @@ public static class DotenvCodec
     private static DotenvParseResult FailedParse(string code, string path) =>
         new(null, [Diagnostic(code: code, path: path)]);
 
-    private static void Add(List<EnvironmentDiagnostic> values, string code, string path, string? key = null) =>
+    internal static void Add(List<EnvironmentDiagnostic> values, string code, string path, string? key = null) =>
         values.Add(Diagnostic(code: code, path: path, key: key));
 
     private static EnvironmentDiagnostic Diagnostic(string code, string path, string? key = null) =>
         new(Code: code, Path: path, Key: key is not null && IsKey(key) ? key : null, Category: "dotenv");
 
-    private static IEnumerable<EnvironmentDiagnostic> Ordered(IEnumerable<EnvironmentDiagnostic> values) =>
+    internal static IEnumerable<EnvironmentDiagnostic> Ordered(IEnumerable<EnvironmentDiagnostic> values) =>
         values.OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal);
 }

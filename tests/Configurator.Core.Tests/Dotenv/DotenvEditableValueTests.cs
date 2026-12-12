@@ -3,7 +3,7 @@ namespace Configurator.Core.Tests.Dotenv;
 using System.Text;
 using Configurator.Core.Dotenv;
 
-public sealed class DotenvEditableValueTests
+internal sealed class DotenvEditableValueTests
 {
     [Test]
     public async Task EditableEmptyAssignmentsAreValuesRatherThanTemplatePlaceholders()
@@ -67,16 +67,16 @@ public sealed class DotenvEditableValueTests
             DotenvPurpose.EditableValues);
         await Assert.That(parsed.Succeeded).IsTrue();
         await Assert.That(parsed.EntryLocations.SequenceEqual([
-            new DotenvSourceLocation(3, 7), new DotenvSourceLocation(4, 8)])).IsTrue();
-        var rendered = DotenvCodec.Render(parsed.Document!, true, DotenvPurpose.EditableValues);
+            new DotenvSourceLocation(Line: 3, Column: 7), new DotenvSourceLocation(Line: 4, Column: 8)])).IsTrue();
+        var rendered = DotenvCodec.Render(parsed.Document!, finalNewline: true, DotenvPurpose.EditableValues);
         await Assert.That(rendered.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(rendered.Bytes.Span))
             .IsEqualTo("FIRST=\nSECOND=\"a\\\"b\\\\c#=\"\n");
-        var templateRender = DotenvCodec.Render(parsed.Document!, true);
+        var templateRender = DotenvCodec.Render(parsed.Document!, finalNewline: true);
         await Assert.That(templateRender.Succeeded).IsFalse();
         var rejected = DotenvCodec.Parse(Encoding.UTF8.GetBytes("\uFEFF# comment\r\n\r\nNAME=$VALUE\r\n"),
             DotenvPurpose.EditableValues);
-        await Assert.That(rejected.DiagnosticLocations.Single()).IsEqualTo(new DotenvSourceLocation(3, 1));
+        await Assert.That(rejected.DiagnosticLocations.Single()).IsEqualTo(new DotenvSourceLocation(Line: 3, Column: 1));
         await Assert.That(string.Join("", rejected.Diagnostics)).DoesNotContain("$VALUE");
     }
 
@@ -104,7 +104,7 @@ public sealed class DotenvEditableValueTests
             (Encoding.UTF8.GetBytes("KEY=" + new string('a', DotenvCodec.MaximumLineUtf8Bytes)), "dotenv-line-too-large"),
             (Encoding.UTF8.GetBytes(new string('A', DotenvCodec.MaximumKeyCharacters + 1) + "="), "dotenv-key-invalid"),
             (Encoding.UTF8.GetBytes("KEY=" + new string('a', DotenvCodec.MaximumValueUtf8Bytes + 1)), "dotenv-value-too-large"),
-            (Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, DotenvCodec.MaximumEntryCount + 1)
+            (Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(start: 0, count: DotenvCodec.MaximumEntryCount + 1)
                 .Select(index => $"KEY_{index}=\n"))), "dotenv-count-exceeded"),
             (new byte[] { 0x4B, 0x3D, 0xFF }, "dotenv-utf8-invalid")
         })
@@ -123,7 +123,7 @@ public sealed class DotenvEditableValueTests
     public async Task CanceledAcquisitionNeverReturnsAnEditableDocument()
     {
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(() => DotenvCodec.Parse("KEY=value\n"u8.ToArray(), DotenvPurpose.EditableValues,
             cancellation.Token)).Throws<OperationCanceledException>();
     }

@@ -14,7 +14,7 @@ namespace Configurator.Core.Tests.Definitions;
 /// Expected verdicts come from the cited grammars (RFC 1123, RFC 4291, RFC 3986, RFC 5646, SemVer 2.0.0,
 /// RFC 3339 Appendix A, the OCI distribution reference grammar and POSIX cron), not from the implementation.
 /// </summary>
-public sealed class DefinitionFormatValidatorTests
+internal sealed class DefinitionFormatValidatorTests
 {
     private const string FamilyId = "8a3c3d62-71d4-4f43-9d0e-6a6f4a1f7b21";
 
@@ -87,7 +87,7 @@ public sealed class DefinitionFormatValidatorTests
     [Arguments("cron-5", "5,10 0-6/2 1 JAN,jul 0")]
     public async Task ValidValuesSatisfyTheirFormat(string format, string value)
     {
-        await Assert.That(DefinitionFormatValidator.IsValid(format, value)).IsTrue();
+        await Assert.That(DefinitionFormatValidator.IsValid(format: format, value: value)).IsTrue();
     }
 
     [Test]
@@ -186,7 +186,7 @@ public sealed class DefinitionFormatValidatorTests
     [Arguments("cron-5", "*/0 * * * *")]
     public async Task InvalidValuesFailTheirFormat(string format, string value)
     {
-        await Assert.That(DefinitionFormatValidator.IsValid(format, value)).IsFalse();
+        await Assert.That(DefinitionFormatValidator.IsValid(format: format, value: value)).IsFalse();
     }
 
     [Test]
@@ -216,7 +216,7 @@ public sealed class DefinitionFormatValidatorTests
         var clock = Stopwatch.StartNew();
         foreach (string format in DefinitionFormatValidator.Formats)
             foreach (string sample in samples)
-                _ = DefinitionFormatValidator.IsValid(format, sample);
+                _ = DefinitionFormatValidator.IsValid(format: format, value: sample);
         clock.Stop();
         await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
     }
@@ -259,7 +259,7 @@ public sealed class DefinitionFormatValidatorTests
         runtime["configuration"]!["properties"]!["endpoint"]!["format"] = "future-annotation";
         Definition unknown = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString()));
         await Assert.That(Validate(unknown, invalid).IsReady).IsTrue();
-        await Assert.That(Failure(() => Compile(source.Replace(format, "future-annotation", StringComparison.Ordinal))))
+        await Assert.That(Failure(() => Compile(source.Replace(oldValue: format, newValue: "future-annotation", StringComparison.Ordinal))))
             .IsEqualTo("format-unsupported");
 
         static DefinitionValidationResult Validate(Definition definition, string value) =>
@@ -351,7 +351,7 @@ public sealed class DefinitionFormatValidatorTests
             {
                 ["urlOptions"] = new JsonObject
                 {
-                    ["allowedSchemes"] = new JsonArray(Enumerable.Range(0, schemeCount)
+                    ["allowedSchemes"] = new JsonArray(Enumerable.Range(start: 0, count: schemeCount)
                         .Select(i => (JsonNode?)JsonValue.Create("scheme" + i.ToString(CultureInfo.InvariantCulture))).ToArray())
                 }
             }
