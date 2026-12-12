@@ -12,9 +12,10 @@ using Configurator.Terminal;
 using global::Terminal.Gui.App;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;
+using global::Terminal.Gui.Views;
 
 [NotInParallel]
-public sealed class TerminalSecretGenerationTests
+internal sealed class TerminalSecretGenerationTests
 {
     [Test]
     public async Task RejectedReplacementPreservesExistingPrivateInput()
@@ -43,12 +44,12 @@ public sealed class TerminalSecretGenerationTests
         using var buffer = new TerminalSecretBuffer(64, urlSafeOnly: false);
         using var field = new SecretTextField(buffer);
         field.TryReplaceSensitiveInput("sample");
-        field.SetRevealed(true);
+        field.SetRevealed(revealed: true);
         await Assert.That(field.Text).IsEqualTo("sample");
         await Assert.That(field.InvokeCommand(Command.Copy)).IsTrue();
         await Assert.That(field.InvokeCommand(Command.Cut)).IsTrue();
         await Assert.That(buffer.Count).IsEqualTo(6);
-        field.SetRevealed(false);
+        field.SetRevealed(revealed: false);
         await Assert.That(field.Text).IsEqualTo("●●●●●●");
         field.ClearSensitiveState();
         await Assert.That(field.IsRevealed).IsFalse();
@@ -63,7 +64,7 @@ public sealed class TerminalSecretGenerationTests
         field.TryReplaceSensitiveInput("sample");
         await Assert.That(field.TryCopy(new UnavailableClipboard())).IsFalse();
         await Assert.That(field.TryCopy(new UnavailableClipboard(supported: true))).IsFalse();
-        await Assert.That(field.TryCopy(new global::Terminal.Gui.Drivers.FakeClipboard(false, false))).IsFalse();
+        await Assert.That(field.TryCopy(new global::Terminal.Gui.Drivers.FakeClipboard(fakeClipboardThrowsNotSupportedException: false, isSupportedAlwaysFalse: false))).IsFalse();
         byte[] bytes = buffer.CopyUtf8Bytes();
         try { await Assert.That(Encoding.UTF8.GetString(bytes)).IsEqualTo("sample"); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -76,7 +77,7 @@ public sealed class TerminalSecretGenerationTests
         using var buffer = new TerminalSecretBuffer(64, urlSafeOnly: false);
         using var field = new SecretTextField(buffer);
         field.TryReplaceSensitiveInput("sample\u001b]52;c;payload\a");
-        field.SetRevealed(true);
+        field.SetRevealed(revealed: true);
         await Assert.That(field.Text.Any(char.IsControl)).IsFalse();
         await Assert.That(buffer.CopyText()).IsEqualTo("sample\u001b]52;c;payload\a");
     }
@@ -104,9 +105,9 @@ public sealed class TerminalSecretGenerationTests
     public async Task GenerationUsesSharedPolicyAndRemainsMaskedAfterFieldNavigation()
     {
         using var harness = new Harness();
-        Task generation = harness.Window.GenerateSecretAsync(["password"]);
+        Task generation = harness.Window.GenerateSecretAsync(DefinitionPath.FromSegments(["password"]));
         harness.Window.MoveField(1);
-        await generation.WaitAsync(TimeSpan.FromSeconds(10));
+        await generation.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(harness.Form.Snapshot().Values["password"].GetString()!.Length).IsEqualTo(24);
         await Assert.That(harness.Form.Snapshot().Values.ContainsKey("second")).IsFalse();
         await Assert.That(harness.Window.PublicInput.Text).IsEmpty();
@@ -135,7 +136,7 @@ public sealed class TerminalSecretGenerationTests
         string? display = Environment.GetEnvironmentVariable("DISPLAY");
         try
         {
-            Environment.SetEnvironmentVariable("DISPLAY", null);
+            Environment.SetEnvironmentVariable(variable: "DISPLAY", value: null);
             using var harness = new Harness();
             harness.Window.MaskedInput.TryReplaceSensitiveInput("synthetic-value");
             harness.Window.CopySecret();
@@ -143,7 +144,7 @@ public sealed class TerminalSecretGenerationTests
             await Assert.That(harness.Form.Snapshot().Values["password"].GetString()).IsEqualTo("synthetic-value");
             await Assert.That(harness.Window.MaskedInput.IsRevealed).IsFalse();
         }
-        finally { Environment.SetEnvironmentVariable("DISPLAY", display); }
+        finally { Environment.SetEnvironmentVariable(variable: "DISPLAY", value: display); }
     }
 
     [Test]
@@ -165,7 +166,7 @@ public sealed class TerminalSecretGenerationTests
         if (encoding is not null) policy["encoding"] = encoding;
         using var harness = new Harness(policy);
         char[] input = kind is "password-hash" or "digest" ? "synthetic-input".ToCharArray() : [];
-        await harness.Window.GenerateSecretAsync(["password"], input).WaitAsync(TimeSpan.FromSeconds(30));
+        await harness.Window.GenerateSecretAsync(DefinitionPath.FromSegments(["password"]), input).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(harness.Form.AnswerOrigin(["password"])).IsEqualTo(DefinitionAnswerOrigin.Generated);
         await Assert.That(harness.Form.GetSecretValidation(["password"], showErrors: true).Failures).IsEmpty();
         await Assert.That(harness.Window.MaskedInput.IsRevealed).IsFalse();
@@ -181,6 +182,42 @@ public sealed class TerminalSecretGenerationTests
             await Assert.That(harness.Window.MaskedInput.TryCopy(clipboard)).IsTrue();
             await Assert.That(clipboard.Contents).IsEqualTo(original);
             await Assert.That(harness.Form.Snapshot().Values["password"].GetString()).IsEqualTo(original);
+        }
+    }
+
+    [Test]
+    public async Task PasswordTogglesOnlyChangeTheirOwnCharacterClass()
+    {
+        using var harness = new Harness(new JsonObject
+        {
+            ["kind"] = "password",
+            ["acquisition"] = "local",
+            ["generation"] = new JsonObject { ["length"] = 24 }
+        });
+        using var session = harness.Form.CreateSecretGeneratorSession(["password"])!;
+        using var dialog = new TerminalSecretGeneratorDialog(harness.Form, session);
+        var initial = session.Options with
+        {
+            IncludeLowercase = true,
+            IncludeUppercase = true,
+            IncludeDigits = true,
+            IncludeSymbols = true
+        };
+        dialog.ApplyOptions(initial);
+
+        await Check("SecretLowerLabel", initial with { IncludeLowercase = false }).ConfigureAwait(continueOnCapturedContext: true);
+        await Check("SecretUpperLabel", initial with { IncludeUppercase = false }).ConfigureAwait(continueOnCapturedContext: true);
+        await Check("SecretDigitsLabel", initial with { IncludeDigits = false }).ConfigureAwait(continueOnCapturedContext: true);
+        await Check("SecretSymbolsLabel", initial with { IncludeSymbols = false }).ConfigureAwait(continueOnCapturedContext: true);
+
+        async Task Check(string key, SecretGenerationOptions expected)
+        {
+            string label = TerminalStrings.Get(key: key, locale: harness.Form.Locale);
+            Button toggle = dialog.SubViews.OfType<Button>().Single(button => button.Text.EndsWith(label, StringComparison.Ordinal));
+            toggle.InvokeCommand(Command.Accept);
+            await Assert.That(session.Options).IsEqualTo(expected);
+            toggle.InvokeCommand(Command.Accept);
+            await Assert.That(session.Options).IsEqualTo(initial);
         }
     }
 
@@ -211,7 +248,7 @@ public sealed class TerminalSecretGenerationTests
         });
         await Assert.That(session!.MeetsEntropyFloor).IsFalse();
         await Assert.That(dialog.CanGenerate).IsFalse();
-        await Assert.That(await dialog.PreviewCandidateAsync()).IsFalse();
+        await Assert.That(await dialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
         await Assert.That(harness.Form.Snapshot().Values.ContainsKey("password")).IsFalse();
 
         dialog.ApplyOptions(new SecretGenerationOptions
@@ -223,12 +260,12 @@ public sealed class TerminalSecretGenerationTests
             IncludeSymbols = false
         });
         await Assert.That(dialog.CanGenerate).IsTrue();
-        await Assert.That(await dialog.PreviewCandidateAsync()).IsTrue();
+        await Assert.That(await dialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(session.HasCandidate).IsTrue();
         await Assert.That(dialog.PreviewBuffer.Count).IsEqualTo(28);
         await Assert.That(harness.Form.Snapshot().Values.ContainsKey("password")).IsFalse();
 
-        await Assert.That(await dialog.ApplyCandidateAsync()).IsTrue();
+        await Assert.That(await dialog.ApplyCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(harness.Form.Snapshot().Values["password"].GetString()!.Length).IsEqualTo(28);
         await Assert.That(dialog.PreviewBuffer.Count).IsEqualTo(0);
 
@@ -246,9 +283,9 @@ public sealed class TerminalSecretGenerationTests
         await Assert.That(tokenSession).IsNotNull();
         using var tokenDialog = new TerminalSecretGeneratorDialog(tokenHarness.Form, tokenSession!);
         tokenDialog.ApplyOptions(new SecretGenerationOptions { Bytes = 48 });
-        await Assert.That(await tokenDialog.PreviewCandidateAsync()).IsTrue();
+        await Assert.That(await tokenDialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(tokenHarness.Form.Snapshot().Values.ContainsKey("password")).IsFalse();
-        await Assert.That(await tokenDialog.ApplyCandidateAsync()).IsTrue();
+        await Assert.That(await tokenDialog.ApplyCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
         await Assert.That(tokenHarness.Form.Snapshot().Values["password"].GetString()!.Length).IsEqualTo(96);
     }
 
@@ -281,7 +318,7 @@ public sealed class TerminalSecretGenerationTests
             _workspace = _session.CreateWorkspace(id, _operation);
             _workspace.Activate();
             Window = new(_application, _workspace, _operation, _buffer, dispatch: callback => callback());
-            Window.Frame = new System.Drawing.Rectangle(0, 0, 100, 30);
+            Window.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 100, height: 30);
             Window.ApplyViewportPolicy(Window.Frame.Size);
         }
         internal DefinitionFormModel Form { get; }

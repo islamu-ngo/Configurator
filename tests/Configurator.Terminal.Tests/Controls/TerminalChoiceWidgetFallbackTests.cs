@@ -4,7 +4,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
 
-public sealed class TerminalChoiceWidgetFallbackTests
+internal sealed class TerminalChoiceWidgetFallbackTests
 {
     [Test]
     public async Task ConfirmingAnAlreadySelectedCheckboxOptionRemovesThatValue()

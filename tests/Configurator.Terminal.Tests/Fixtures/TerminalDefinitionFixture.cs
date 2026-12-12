@@ -63,8 +63,8 @@ internal static class TerminalDefinitionFixture
     internal static DefinitionFormModel Form(Definition definition, string token = "privateValue")
     {
         var form = new DefinitionFormModel(definition.Preparation);
-        form.Fields.Single(input => input.Definition.Id == "name").Text = "sample";
-        form.Fields.Single(input => input.Definition.Id == "token").Text = token;
+        form.GetFieldEditor("name").Input.Text = "sample";
+        form.GetFieldEditor("token").Input.Text = token;
         return form;
     }
 }

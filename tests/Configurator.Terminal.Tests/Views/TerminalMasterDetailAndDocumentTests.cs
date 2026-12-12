@@ -3,7 +3,6 @@ namespace Configurator.Terminal.Tests;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using Configurator.Terminal;
@@ -12,7 +11,7 @@ using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;
 using global::Terminal.Gui.Views;
 
-public sealed class TerminalMasterDetailAndDocumentTests
+internal sealed class TerminalMasterDetailAndDocumentTests
 {
     private static Definition RichDefinition(bool conditionalDelivery = false)
     {
@@ -68,7 +67,7 @@ public sealed class TerminalMasterDetailAndDocumentTests
         using var form = new DefinitionFormModel(RichDefinition().Preparation);
         var root = new TerminalRootEditor(form).Slots;
 
-        var deliverySlot = root.Single(slot => slot.Path is ["delivery"]);
+        var deliverySlot = root.Single(slot => slot.Location.Segments is ["delivery"]);
         IReadOnlyList<DefinitionChoicePresentation> deliveryChoices = TerminalFieldEditor.ChoicePresentations(deliverySlot);
         await Assert.That(deliveryChoices.Count).IsEqualTo(2);
         await Assert.That(deliveryChoices[0].DisplayLabel).IsEqualTo("Synchronous HTTP");
@@ -77,14 +76,14 @@ public sealed class TerminalMasterDetailAndDocumentTests
         await Assert.That(deliveryChoices[1].IsDeprecated).IsTrue();
         await Assert.That(deliveryChoices[1].DeprecationGuidance).IsEqualTo("Use webhook v2");
 
-        var boolSlot = root.Single(slot => slot.Path is ["tlsEnabled"]);
+        var boolSlot = root.Single(slot => slot.Location.Segments is ["tlsEnabled"]);
         IReadOnlyList<DefinitionChoicePresentation> boolChoices = TerminalFieldEditor.ChoicePresentations(boolSlot);
         await Assert.That(boolChoices.Select(choice => choice.DisplayLabel).ToArray())
             .IsEquivalentTo(ExpectedBooleanLabels);
         await Assert.That(boolChoices.Select(choice => choice.WireToken).ToArray())
             .IsEquivalentTo(ExpectedBooleanTokens);
 
-        var secretEnumSlot = root.Single(slot => slot.Path is ["secretMode"]);
+        var secretEnumSlot = root.Single(slot => slot.Location.Segments is ["secretMode"]);
         await Assert.That(TerminalFieldEditor.ChoicePresentations(secretEnumSlot)).IsEmpty();
         await Assert.That(TerminalFieldEditor.Choices(secretEnumSlot)).IsEmpty();
 

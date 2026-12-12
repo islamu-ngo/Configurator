@@ -5,8 +5,26 @@ using Configurator.Presentation;
 using Configurator.Terminal;
 
 [NotInParallel]
-public sealed class TerminalImportComparisonTests
+internal sealed class TerminalImportComparisonTests
 {
+    [Test]
+    public async Task PathImportCannotAdoptAComparisonOrReadAnUnknownMode()
+    {
+        using var form = new DefinitionFormModel(TerminalDefinitionFixture.Definition().Preparation);
+        int reads = 0;
+        using var operation = new TerminalImportOperation(form, action => action(), (_, _) =>
+        {
+            reads++;
+            return Task.FromResult<ReadOnlyMemory<byte>>("""{"name":"unrequested"}"""u8.ToArray());
+        });
+
+        await Assert.That(operation.Start(path: "synthetic.json", artifactId: "config", TerminalImportMode.AdoptComparison)).IsFalse();
+        await Assert.That(operation.Start(path: "synthetic.json", artifactId: "config", (TerminalImportMode)99)).IsFalse();
+        await Assert.That(reads).IsEqualTo(0);
+        await Assert.That(form.InputRevision).IsEqualTo(0);
+        await Assert.That(form.Snapshot().Values).IsEmpty();
+    }
+
     [Test]
     public async Task ComparisonDispatchDoesNotAdoptInputOrChangeCurrentRevision()
     {
@@ -18,18 +36,18 @@ public sealed class TerminalImportComparisonTests
         operation.Settled += (_, result) => settled.TrySetResult(result);
         await owner.InvokeAsync(() =>
         {
-            if (!operation.Start("synthetic-local.json", "config", compare: true))
+            if (!operation.Start(path: "synthetic-local.json", artifactId: "config", TerminalImportMode.Compare))
                 throw new InvalidOperationException("comparison-not-started");
-        });
-        TerminalImportResult result = await settled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await operation.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        }).ConfigureAwait(continueOnCapturedContext: true);
+        TerminalImportResult result = await settled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await operation.Completion.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.Succeeded).IsTrue();
         await owner.InvokeAsync(() =>
         {
             if (form.InputRevision != 0 || form.Snapshot().Values.Count != 0 || form.ImportComparison is null)
                 throw new InvalidOperationException("comparison-changed-workspace");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -47,16 +65,16 @@ public sealed class TerminalImportComparisonTests
         });
         var settled = new TaskCompletionSource<TerminalImportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         operation.Settled += (_, result) => settled.TrySetResult(result);
-        await owner.InvokeAsync(() => operation.Start("synthetic-local.json", "config", compare: true));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await owner.InvokeAsync(() => operation.Start(path: "synthetic-local.json", artifactId: "config", TerminalImportMode.Compare)).ConfigureAwait(continueOnCapturedContext: true);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await owner.InvokeAsync(() =>
         {
             operation.RequestCancellationAsync();
             form.SetValue(["name"], JsonSerializer.SerializeToElement("current-value"));
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         release.SetResult(bytes);
-        TerminalImportResult result = await settled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await operation.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        TerminalImportResult result = await settled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await operation.Completion.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.IsCurrent).IsFalse();
         await Assert.That(bytes.All(value => value == 0)).IsTrue();
@@ -64,7 +82,7 @@ public sealed class TerminalImportComparisonTests
         {
             if (form.ImportComparison is not null || form.Snapshot().Values["name"].GetString() != "current-value")
                 throw new InvalidOperationException("stale-comparison-published");
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -80,40 +98,40 @@ public sealed class TerminalImportComparisonTests
             (_, _) => Task.FromResult<ReadOnlyMemory<byte>>(bytes), cooperativeYield: async token =>
             {
                 entered.TrySetResult();
-                try { await release.Task.WaitAsync(token); }
+                try { await release.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true); }
                 finally
                 {
                     cancelled.TrySetResult();
-                    await release.Task;
+                    await release.Task.ConfigureAwait(continueOnCapturedContext: true);
                 }
             });
         try
         {
-            await owner.InvokeAsync(() => operation.Start("synthetic-local.json", "config", compare: true));
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await owner.InvokeAsync(() => operation.Start(path: "synthetic-local.json", artifactId: "config", TerminalImportMode.Compare)).ConfigureAwait(continueOnCapturedContext: true);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await owner.InvokeAsync(() =>
             {
                 if (!operation.IsBusy || operation.Completion.IsCompleted ||
                     form.InputRevision != 0 || form.ImportComparison is not null)
                     throw new InvalidOperationException("comparison-did-not-suspend");
                 operation.RequestCancellationAsync();
-            });
-            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }).ConfigureAwait(continueOnCapturedContext: true);
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(operation.IsBusy).IsTrue();
             await Assert.That(operation.Completion.IsCompleted).IsFalse();
             release.TrySetResult();
-            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(bytes.All(value => value == 0)).IsTrue();
             await owner.InvokeAsync(() =>
             {
                 if (form.InputRevision != 0 || form.Snapshot().Values.Count != 0 || form.ImportComparison is not null)
                     throw new InvalidOperationException("cancelled-comparison-published");
-            });
+            }).ConfigureAwait(continueOnCapturedContext: true);
         }
         finally
         {
             release.TrySetResult();
-            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -138,39 +156,39 @@ public sealed class TerminalImportComparisonTests
         {
             if (!adopting) return;
             entered.TrySetResult();
-            try { await release.Task.WaitAsync(token); }
+            try { await release.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true); }
             finally
             {
                 exiting.TrySetResult();
-                await cleanup.Task;
+                await cleanup.Task.ConfigureAwait(continueOnCapturedContext: true);
             }
         });
         try
         {
-            await owner.InvokeAsync(() => operation.Start("synthetic-local.json", "config", compare: true));
-            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await owner.InvokeAsync(() => operation.Start(path: "synthetic-local.json", artifactId: "config", TerminalImportMode.Compare)).ConfigureAwait(continueOnCapturedContext: true);
+            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await owner.InvokeAsync(() =>
             {
                 var report = form.ImportComparison;
                 if (report is null) throw new InvalidOperationException("comparison-not-retained");
                 adopting = true;
-                if (!operation.StartAdoption("config") || !ReferenceEquals(report, form.ImportComparison))
+                if (!operation.StartAdoption("config") || !ReferenceEquals(objA: report, objB: form.ImportComparison))
                     throw new InvalidOperationException("adoption-replaced-report");
-            });
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }).ConfigureAwait(continueOnCapturedContext: true);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await owner.InvokeAsync(() =>
             {
                 if (!operation.IsBusy || operation.Completion.IsCompleted || form.InputRevision != 0 ||
-                    operation.Start("replacement.json", "config") || operation.StartAdoption("config"))
+                    operation.Start(path: "replacement.json", artifactId: "config") || operation.StartAdoption("config"))
                     throw new InvalidOperationException("adoption-ownership-lost");
                 if (cancel) operation.RequestCancellationAsync();
                 else release.TrySetResult();
-            });
-            await exiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }).ConfigureAwait(continueOnCapturedContext: true);
+            await exiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(operation.IsBusy).IsTrue();
             await Assert.That(operation.Completion.IsCompleted).IsFalse();
             cleanup.TrySetResult();
-            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(reads).IsEqualTo(1);
             await owner.InvokeAsync(() =>
             {
@@ -181,13 +199,13 @@ public sealed class TerminalImportComparisonTests
                 }
                 else if (form.InputRevision != 1 || form.Snapshot().Values["name"].GetString() != "adopted-value")
                     throw new InvalidOperationException("retained-adoption-not-applied");
-            });
+            }).ConfigureAwait(continueOnCapturedContext: true);
         }
         finally
         {
             release.TrySetResult();
             cleanup.TrySetResult();
-            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await operation.Completion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 }

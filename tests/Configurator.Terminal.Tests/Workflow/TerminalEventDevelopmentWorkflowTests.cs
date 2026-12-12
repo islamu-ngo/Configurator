@@ -2,7 +2,6 @@ namespace Configurator.Terminal.Tests;
 
 using System.Drawing;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
@@ -11,7 +10,7 @@ using Configurator.Presentation;
 using Configurator.Terminal;
 using global::Terminal.Gui.App;
 
-public sealed class TerminalEventDevelopmentWorkflowTests
+internal sealed class TerminalEventDevelopmentWorkflowTests
 {
     [Test]
     [NotInParallel]
@@ -41,7 +40,7 @@ public sealed class TerminalEventDevelopmentWorkflowTests
             using var window = new TerminalWindow(application, workspace, operation, secret);
             window.BeginInit();
             window.EndInit();
-            window.Layout(new Size(120, 40));
+            window.Layout(new Size(width: 120, height: 40));
 
             // Section ownership check + localized navigator title.
             await Assert.That(window.SectionNavigator.Sections.Any(s => s.SectionId == "basics")).IsTrue();
@@ -50,7 +49,7 @@ public sealed class TerminalEventDevelopmentWorkflowTests
             await Assert.That(basicsTitle).Contains(locale == "ar" ? "الإعدادات الأساسية" : "Essentials");
 
             // Guided editing + Undo on /apiEndpoint after selecting compatible deployment context.
-            await Assert.That(form.SelectConfigurationContext("separate-images", "all")).IsTrue();
+            await Assert.That(form.SelectConfigurationContext(recipeId: "separate-images", scopeId: "all")).IsTrue();
             window.JumpToSection("basics");
             window.FocusSlotPath(DefinitionPath.FromSegments(["apiEndpoint"]));
             window.PublicInput.Text = "https://terminal-one.example.org";
@@ -103,7 +102,7 @@ public sealed class TerminalEventDevelopmentWorkflowTests
             window.SetStage(TerminalWorkbenchStage.FilesAndSave);
             await Assert.That(window.ActiveStage).IsEqualTo(TerminalWorkbenchStage.FilesAndSave);
 
-            TerminalPreparationOutcome prepared = await operation.PrepareAsync();
+            TerminalPreparationOutcome prepared = await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(operation.AdoptPreparation(prepared)).IsEqualTo(TerminalPreparationCode.Ready);
             await Assert.That(operation.ArtifactId).IsEqualTo("configuration-manifest");
         }
@@ -136,7 +135,7 @@ public sealed class TerminalEventDevelopmentWorkflowTests
             using var window = new TerminalWindow(application, workspace, operation, secret);
             window.BeginInit();
             window.EndInit();
-            window.Layout(new Size(120, 40));
+            window.Layout(new Size(width: 120, height: 40));
 
             await Assert.That(window.SectionNavigator.Sections.Select(s => s.SectionId).ToArray())
                 .IsEquivalentTo(["server", "datasource"]);
@@ -161,7 +160,7 @@ public sealed class TerminalEventDevelopmentWorkflowTests
 
             grafanaForm.EditValue(["datasource", "name"], "Graphite");
             grafanaForm.EditValue(["datasource", "url"], "https://graphite.example.org");
-            TerminalPreparationOutcome prepared = await operation.PrepareAsync();
+            TerminalPreparationOutcome prepared = await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(operation.AdoptPreparation(prepared)).IsEqualTo(TerminalPreparationCode.Ready);
 
             // Modal secret generator works cleanly for generic secret-generation definition in EN & AR.
@@ -174,14 +173,14 @@ public sealed class TerminalEventDevelopmentWorkflowTests
                 secretForm, generatorSession, application, dispatch: callback => callback());
             generatorDialog.BeginInit();
             generatorDialog.EndInit();
-            await Assert.That(await generatorDialog.PreviewCandidateAsync()).IsTrue();
+            await Assert.That(await generatorDialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
             string visibleBeforeApply = generatorDialog.ExportAllVisibleText();
             string previewCandidate = generatorDialog.PreviewBuffer.CopyText();
             await Assert.That(secretForm.Snapshot().Values.ContainsKey("password")).IsFalse();
             await Assert.That(visibleBeforeApply).DoesNotContain(previewCandidate);
             await Assert.That(visibleBeforeApply).DoesNotContain("\x1b]52;");
 
-            await Assert.That(await generatorDialog.ApplyCandidateAsync()).IsTrue();
+            await Assert.That(await generatorDialog.ApplyCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
             await Assert.That(secretForm.Snapshot().Values["password"].GetString()).IsEqualTo(previewCandidate);
             await Assert.That(secretForm.AnswerOrigin(["password"])).IsEqualTo(DefinitionAnswerOrigin.Generated);
         }
@@ -194,9 +193,9 @@ public sealed class TerminalEventDevelopmentWorkflowTests
     private static Definition LoadRepositoryDefinition(string relativePath)
     {
         DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null && !File.Exists(Path.Combine(current.FullName, "Configurator.slnx")))
+        while (current is not null && !File.Exists(Path.Combine(path1: current.FullName, path2: "Configurator.slnx")))
             current = current.Parent;
         if (current is null) throw new InvalidOperationException("Repository root not found.");
-        return DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(current.FullName, relativePath)));
+        return DefinitionCodec.ParseJson(File.ReadAllBytes(Path.Combine(path1: current.FullName, path2: relativePath)));
     }
 }

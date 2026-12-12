@@ -9,7 +9,7 @@ using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using Configurator.Terminal;
 
-public sealed partial class TerminalOfflineWorkflowTests
+internal sealed partial class TerminalOfflineWorkflowTests
 {
     [Test]
     [Arguments("config", """{"name":"sample","token":"privateValue"}""")]
@@ -20,7 +20,7 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task EveryDeclaredArtifactUsesProtectedCreateOnlyOutput(string id, string expected)
     {
         if (!OperatingSystem.IsLinux()) return;
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-terminal-" + Guid.NewGuid());
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-terminal-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         try
         {
@@ -36,23 +36,23 @@ public sealed partial class TerminalOfflineWorkflowTests
             WorkspaceId.TryCreate("definition", out var workspaceId);
             using var workspace = session.CreateWorkspace(workspaceId, operation);
             workspace.Activate();
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             await Assert.That(operation.Preparation!.ToString()).DoesNotContain("privateValue");
-            await workspace.ExecuteAsync(Guid.NewGuid());
+            await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
             var result = (TerminalArtifactResult)workspace.Result!;
-            await Assert.That(result.Outcomes[0].Result?.Succeeded).IsEqualTo(true);
-            string path = Path.Combine(directory, form.Definition.Artifacts.Single(item => item.Id == id).FileName);
-            await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo(expected);
+            await Assert.That(result.Outcomes[0].Result?.Succeeded).IsEqualTo(expected: true);
+            string path = Path.Combine(path1: directory, path2: form.Definition.Artifacts.Single(item => item.Id == id).FileName);
+            await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(expected);
             await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
             await Assert.That(operation.IsPrepared).IsFalse();
             await Assert.That(workspace.Output).IsEmpty();
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-            var repeated = await operation.ExecuteAsync(CancellationToken.None);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+            var repeated = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(((TerminalArtifactResult)repeated.CoreResult).Outcomes[0].Result?.Status)
                 .IsEqualTo(ProtectedArtifactStatus.TargetExists);
-            await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo(expected);
+            await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(expected);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Test]
@@ -60,13 +60,13 @@ public sealed partial class TerminalOfflineWorkflowTests
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), Path.GetTempPath());
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-        form.Fields.Single(input => input.Definition.Id == "name").Text = "changed";
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+        form.GetFieldEditor("name").Input.Text = "changed";
         await Assert.That(operation.IsPrepared).IsFalse();
-        var result = await operation.ExecuteAsync(CancellationToken.None);
+        var result = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(((TerminalArtifactResult)result.CoreResult).Outcomes[0].Result?.Status)
             .IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         operation.ArtifactId = "legal";
         await Assert.That(operation.IsPrepared).IsTrue();
         await Assert.That(form.Definition.Artifacts.Single(item => item.Id == operation.ArtifactId).FileName)
@@ -80,13 +80,13 @@ public sealed partial class TerminalOfflineWorkflowTests
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), Path.GetTempPath());
-        form.Fields.Single(input => input.Definition.Id == "count").Text = "not an integer";
-        await Assert.That((await operation.PrepareAsync()).Code).IsEqualTo(TerminalPreparationCode.Invalid);
-        form.Fields.Single(input => input.Definition.Id == "count").Text = "2";
-        form.Fields.Single(input => input.Definition.Id == "mode").Text = "external";
-        await Assert.That((await operation.PrepareAsync()).Code).IsEqualTo(TerminalPreparationCode.Invalid);
-        form.Fields.Single(input => input.Definition.Id == "endpoint").Text = "example.test";
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        form.GetFieldEditor("count").Input.Text = "not an integer";
+        await Assert.That((await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo(TerminalPreparationCode.Invalid);
+        form.GetFieldEditor("count").Input.Text = "2";
+        form.GetFieldEditor("mode").Input.Text = "external";
+        await Assert.That((await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo(TerminalPreparationCode.Invalid);
+        form.GetFieldEditor("endpoint").Input.Text = "example.test";
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
     }
 
     [Test]
@@ -97,7 +97,8 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task ScalarFieldsRetainDeclaredTypes(string id, string text, JsonValueKind kind)
     {
         using var form = TerminalDefinitionFixture.Form();
-        var slot = new TerminalFieldEditor(form).Slots.Single(item => item.Input.Definition.Id == id);
+        DefinitionFieldId fieldId = DefinitionFieldId.Parse(id);
+        var slot = new TerminalFieldEditor(form).Slots.Single(item => item.Input.Definition.Id == fieldId);
         await Assert.That(TerminalFieldEditor.Write(slot, text)).IsTrue();
         await Assert.That(form.Snapshot().Values[id].ValueKind).IsEqualTo(kind);
         await Assert.That(TerminalFieldEditor.Read(slot)).IsEqualTo(text);
@@ -107,7 +108,7 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task NestedObjectLeavesAndListItemsAreEditedWithoutRawJson()
     {
         using var form = TerminalDefinitionFixture.Form();
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         form.SupplyObject(["profile"]);
         var slots = new TerminalFieldEditor(form).Slots;
         var display = slots.Single(item => item.Title == "Display");
@@ -133,7 +134,7 @@ public sealed partial class TerminalOfflineWorkflowTests
     {
         using var form = ExperienceForm();
         using var harness = new ExperienceHarness(form);
-        await Assert.That(harness.Operation.AdoptPreparation(await harness.Operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(harness.Operation.AdoptPreparation(await harness.Operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         var preparation = harness.Operation.Preparation;
         long revision = form.InputRevision;
         int answerChanges = 0;
@@ -154,7 +155,7 @@ public sealed partial class TerminalOfflineWorkflowTests
         await Assert.That(form.IsEditorVisible(["advanced"])).IsTrue();
         await Assert.That(form.IsEditorVisible(["profile", "password"])).IsTrue();
         await Assert.That(new TerminalFieldEditor(form).Slots
-            .Single(slot => slot.Input.Definition.Id == "token").RequiresMasking).IsTrue();
+            .Single(slot => slot.Input.Definition.Id == DefinitionFieldId.Parse("token")).RequiresMasking).IsTrue();
         harness.Window.CycleExperience();
         await Assert.That(form.SelectedExperienceId).IsEqualTo("guided");
         harness.Window.ToggleOptionalEditors();
@@ -169,16 +170,16 @@ public sealed partial class TerminalOfflineWorkflowTests
         await Assert.That(form.Snapshot().Values["name"].GetString()).IsEqualTo("sample");
         await Assert.That(form.Snapshot().Values["token"].GetString()).IsEqualTo("privateValue");
         await Assert.That(harness.Operation.IsPrepared).IsTrue();
-        await Assert.That(ReferenceEquals(harness.Operation.Preparation, preparation)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: harness.Operation.Preparation, objB: preparation)).IsTrue();
         await Assert.That(harness.Window.PublicInput.Text).DoesNotContain("privateValue");
         await Assert.That(harness.Window.StatusText).DoesNotContain("privateValue");
 
-        form.Fields.Single(input => input.Definition.Id == "mode").Text = "external";
+        form.GetFieldEditor("mode").Input.Text = "external";
         await Assert.That(form.IsEditorVisible(["endpoint"])).IsTrue();
         await Assert.That(harness.Operation.IsPrepared).IsFalse();
         form.EditValue(["token"], null);
         await Assert.That(form.IsEditorVisible(["token"])).IsTrue();
-        await Assert.That((await harness.Operation.PrepareAsync()).Code).IsEqualTo(TerminalPreparationCode.Invalid);
+        await Assert.That((await harness.Operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo(TerminalPreparationCode.Invalid);
     }
 
     [Test]
@@ -231,24 +232,24 @@ public sealed partial class TerminalOfflineWorkflowTests
     [Test]
     public async Task DefinitionLoadAndRegistrySelectionHaveNoImplicitTarget()
     {
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-registry-" + Guid.NewGuid());
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-registry-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         try
         {
-            string path = Path.Combine(directory, "neutral.json");
-            await File.WriteAllTextAsync(path, TerminalDefinitionFixture.Json);
-            var selected = await new TerminalDefinitionSelection(path).LoadAsync(CancellationToken.None);
+            string path = Path.Combine(path1: directory, path2: "neutral.json");
+            await File.WriteAllTextAsync(path: path, contents: TerminalDefinitionFixture.Json).ConfigureAwait(continueOnCapturedContext: true);
+            var selected = await new TerminalDefinitionSelection(path).LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(selected.ApplicationId).IsEqualTo("neutral.service");
-            var registry = await new TerminalDefinitionSelection(directory, selected.FamilyId, "1.0").LoadAsync(CancellationToken.None);
+            var registry = await new TerminalDefinitionSelection(directory, selected.FamilyId, "1.0").LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(registry.Digest).IsEqualTo(selected.Digest);
-            await File.WriteAllTextAsync(Path.Combine(directory, "revision.json"),
-                TerminalDefinitionFixture.Json.Replace("\"revision\":1", "\"revision\":2", StringComparison.Ordinal));
-            await Assert.That(async () => await new TerminalDefinitionSelection(directory, selected.FamilyId).LoadAsync(CancellationToken.None))
+            await File.WriteAllTextAsync(path: Path.Combine(path1: directory, path2: "revision.json"),
+                contents: TerminalDefinitionFixture.Json.Replace(oldValue: "\"revision\":1", newValue: "\"revision\":2", StringComparison.Ordinal)).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(async () => await new TerminalDefinitionSelection(directory, selected.FamilyId).LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true))
                 .Throws<DefinitionException>();
-            await Assert.That((await new TerminalDefinitionSelection(directory, selected.FamilyId, "1.0").LoadAsync(CancellationToken.None)).Revision)
+            await Assert.That((await new TerminalDefinitionSelection(directory, selected.FamilyId, "1.0").LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).Revision)
                 .IsEqualTo(2);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Test]
@@ -256,9 +257,9 @@ public sealed partial class TerminalOfflineWorkflowTests
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(), Path.GetTempPath());
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         await Assert.That(operation.ProtectedOutputAvailable).IsFalse();
-        var outcome = await operation.ExecuteAsync(CancellationToken.None);
+        var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Status)
             .IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
         await Assert.That(operation.IsPrepared).IsFalse();
@@ -270,23 +271,23 @@ public sealed partial class TerminalOfflineWorkflowTests
         string directory = Directory.CreateTempSubdirectory("configurator-terminal-authoring-").FullName;
         try
         {
-            string path = Path.Combine(directory, "source.json");
-            await File.WriteAllTextAsync(path, """
+            string path = Path.Combine(path1: directory, path2: "source.json");
+            await File.WriteAllTextAsync(path: path, contents: """
                 {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
                  "identity":{"familyId":"f93a6b9f-c210-47a9-b90b-434954040282","revision":1},
                  "project":{"id":"local.service","name":"Local Service"},"applicationVersions":["1.0"],
                  "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
                    "properties":{"HOST":{"type":"string","x-configurator":{"sensitivity":"public","initialValue":"example.test"}}}},
                  "outputs":{"settings.json":{"format":"json"}}}
-                """);
-            var definition = await new TerminalDefinitionSelection(path).LoadAsync(CancellationToken.None);
+                """).ConfigureAwait(continueOnCapturedContext: true);
+            var definition = await new TerminalDefinitionSelection(path).LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(definition.ApplicationId).IsEqualTo("local.service");
             await Assert.That(definition.EntryPoints[0]).IsEqualTo("setup");
             await Assert.That(definition.Preparation.Locales[0]).IsEqualTo("en");
-            var selected = await new TerminalDefinitionSelection(directory, definition.FamilyId, "1.0").LoadAsync(CancellationToken.None);
+            var selected = await new TerminalDefinitionSelection(directory, definition.FamilyId, "1.0").LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(selected.Digest).IsEqualTo(definition.Digest);
-            string yamlPath = Path.Combine(directory, "source.yaml");
-            await File.WriteAllTextAsync(yamlPath, """
+            string yamlPath = Path.Combine(path1: directory, path2: "source.yaml");
+            await File.WriteAllTextAsync(path: yamlPath, contents: """
                 $schema: urn:islamu:configurator:authoring:v0.0.1
                 identity:
                   familyId: f93a6b9f-c210-47a9-b90b-434954040282
@@ -309,8 +310,8 @@ public sealed partial class TerminalOfflineWorkflowTests
                 outputs:
                   settings.json:
                     format: json
-                """);
-            await Assert.That((await new TerminalDefinitionSelection(yamlPath).LoadAsync(CancellationToken.None)).Digest)
+                """).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That((await new TerminalDefinitionSelection(yamlPath).LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).Digest)
                 .IsEqualTo(definition.Digest);
             using var form = new DefinitionFormModel(definition.Preparation);
             using var artifact = Configurator.Core.Artifacts.DefinitionArtifactComposer.Compose(
@@ -319,14 +320,14 @@ public sealed partial class TerminalOfflineWorkflowTests
             await Assert.That(System.Text.Encoding.UTF8.GetString(artifact!.Bytes.Span)).IsEqualTo("""{"HOST":"example.test"}""");
             await Assert.That(artifact!.Sensitivity).IsEqualTo(Configurator.Core.ArtifactSensitivity.Restricted);
             using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(), directory);
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             await Assert.That(operation.ProtectedOutputAvailable).IsFalse();
-            var outcome = await operation.ExecuteAsync(CancellationToken.None);
+            var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Status)
                 .IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
             await Assert.That(Directory.GetFiles(directory)).Count().IsEqualTo(2);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     private static DefinitionFormModel ExperienceForm()
@@ -367,7 +368,7 @@ public sealed partial class TerminalOfflineWorkflowTests
             _workspace.Activate();
             Window = new(_application, _workspace, Operation, _secret, dispatch: callback => callback(),
                 cooperativeYield: _ => ValueTask.CompletedTask);
-            Window.Frame = new System.Drawing.Rectangle(0, 0, 100, 30);
+            Window.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 100, height: 30);
             Window.ApplyViewportPolicy(Window.Frame.Size);
         }
 

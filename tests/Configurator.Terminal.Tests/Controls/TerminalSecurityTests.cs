@@ -8,14 +8,14 @@ using Configurator.Terminal;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;
 
-public sealed class TerminalSecurityTests
+internal sealed class TerminalSecurityTests
 {
     [Test]
     [Arguments("--secret")]
     [Arguments("--answers")]
     public async Task ProcessArgumentsCannotTransportPrivateAnswers(string argument)
     {
-        await Assert.That(await TerminalProgram.RunAsync([argument, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))]))
+        await Assert.That(await TerminalProgram.RunAsync([argument, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))]).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(64);
         await Assert.That(TerminalDefinitionSelection.TryParse([], out _)).IsFalse();
     }
@@ -23,15 +23,15 @@ public sealed class TerminalSecurityTests
     [Test]
     public async Task EmptyOutputSelectionCannotPublishPrivateAnswers()
     {
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-empty-" + Guid.NewGuid());
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-empty-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         try
         {
             using var form = TerminalDefinitionFixture.Form();
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory);
             operation.ToggleCurrentArtifact();
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Invalid);
-            var outcome = await operation.ExecuteAsync(CancellationToken.None);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Invalid);
+            var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Succeeded).IsFalse();
             await Assert.That(operation.IsPrepared).IsFalse();
             await Assert.That(Directory.EnumerateFiles(directory)).IsEmpty();
@@ -100,10 +100,10 @@ public sealed class TerminalSecurityTests
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), Path.GetTempPath());
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.That(async () => await operation.ExecuteAsync(cancellation.Token)).Throws<OperationCanceledException>();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(async () => await operation.ExecuteAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         await Assert.That(operation.IsPrepared).IsFalse();
     }
 
@@ -111,7 +111,7 @@ public sealed class TerminalSecurityTests
     public async Task SignalBeforeBundlePublicationCancelsAndClearsState()
     {
         if (!OperatingSystem.IsLinux()) return;
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-signal-" + Guid.NewGuid());
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-signal-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -121,14 +121,14 @@ public sealed class TerminalSecurityTests
             using var secret = new TerminalSecretBuffer();
             using var cancellation = new CancellationTokenSource();
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory,
-                async token => { reached.TrySetResult(); await resume.Task.WaitAsync(token); });
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+                async token => { reached.TrySetResult(); await resume.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true); });
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             secret.TryReplace("opaque");
             using var signals = new TerminalSignalScope(secret, cancellation.Cancel);
             Task execution = operation.ExecuteAsync(cancellation.Token);
-            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             signals.RequestStop();
-            await Assert.That(async () => await execution).Throws<OperationCanceledException>();
+            await Assert.That(async () => await execution.ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
             await Assert.That(secret.Count).IsEqualTo(0);
             await Assert.That(operation.IsPrepared).IsFalse();
             await Assert.That(Directory.EnumerateFiles(directory)).IsEmpty();
@@ -140,21 +140,21 @@ public sealed class TerminalSecurityTests
     public async Task SharedPublisherLeavesNoVisibleStagingFiles()
     {
         if (!OperatingSystem.IsLinux()) return;
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-staging-" + Guid.NewGuid());
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-staging-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
         try
         {
             using var form = TerminalDefinitionFixture.Form();
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory);
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-            var outcome = await operation.ExecuteAsync(CancellationToken.None);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+            var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Succeeded)
-                .IsEqualTo(true);
+                .IsEqualTo(expected: true);
             await Assert.That(Directory.EnumerateFiles(directory).Select(Path.GetFileName))
                 .Contains("config.json");
             await Assert.That(Directory.EnumerateFiles(directory).Count()).IsEqualTo(1);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Test]
@@ -181,7 +181,7 @@ public sealed class TerminalSecurityTests
         {
             await Assert.That(dialog.X).IsEqualTo(Pos.Center());
             await Assert.That(dialog.Y).IsEqualTo(Pos.Center());
-            await Assert.That(await dialog.PreviewCandidateAsync()).IsTrue();
+            await Assert.That(await dialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
             await Assert.That(dialog.PreviewBuffer.Count).IsGreaterThanOrEqualTo(24);
             string previewText = dialog.ExportAllVisibleText();
             await Assert.That(previewText).DoesNotContain("\x1b]52;");
@@ -191,7 +191,7 @@ public sealed class TerminalSecurityTests
             await Assert.That(session.HasCandidate).IsFalse();
             await Assert.That(form.Snapshot().Values.ContainsKey("password")).IsFalse();
 
-            await Assert.That(await dialog.PreviewCandidateAsync()).IsTrue();
+            await Assert.That(await dialog.PreviewCandidateAsync().ConfigureAwait(continueOnCapturedContext: true)).IsTrue();
             await Assert.That(dialog.PreviewBuffer.Count).IsGreaterThanOrEqualTo(24);
         }
         finally

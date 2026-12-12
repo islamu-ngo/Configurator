@@ -38,13 +38,9 @@ internal sealed class ControlledTerminalSynchronizationContext : Synchronization
 
     internal Task InvokeAsync(Action action)
     {
-        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _callbacks.Add(() =>
-        {
-            try { action(); completed.SetResult(); }
-            catch (Exception exception) { completed.SetException(exception); }
-        });
-        return completed.Task;
+        var callback = new Task(action, TaskCreationOptions.RunContinuationsAsynchronously);
+        _callbacks.Add(() => callback.RunSynchronously(TaskScheduler.Default));
+        return callback;
     }
 
     private void Run()

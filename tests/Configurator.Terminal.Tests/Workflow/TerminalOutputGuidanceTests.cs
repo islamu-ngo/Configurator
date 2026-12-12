@@ -13,7 +13,7 @@ using global::Terminal.Gui.App;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.Views;
 
-public sealed partial class TerminalOutputGuidanceTests
+internal sealed partial class TerminalOutputGuidanceTests
 {
     [Test]
     [NotInParallel]
@@ -31,13 +31,13 @@ public sealed partial class TerminalOutputGuidanceTests
         using var dialog = new TerminalTransferReviewDialog(form, form.ReviewOutputTransition("identity"), application);
         dialog.BeginInit();
         dialog.EndInit();
-        dialog.Frame = new System.Drawing.Rectangle(0, 0, columns * 9 / 10, 17);
+        dialog.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: columns * 9 / 10, height: 17);
         await Assert.That(dialog.Layout(dialog.Frame.Size)).IsTrue();
         Button[] buttons = dialog.SubViews.OfType<Button>().ToArray();
         await Assert.That(buttons.All(button => button.Frame.Left >= 0 && button.Frame.Top >= 0
             && button.Frame.Right <= dialog.Viewport.Width && button.Frame.Bottom <= dialog.Viewport.Height)).IsTrue();
         await Assert.That(buttons.SelectMany((button, index) => buttons.Skip(index + 1)
-            .Select(other => System.Drawing.Rectangle.Intersect(button.Frame, other.Frame)))
+            .Select(other => System.Drawing.Rectangle.Intersect(a: button.Frame, b: other.Frame)))
             .All(overlap => overlap.Width == 0 || overlap.Height == 0)).IsTrue();
     }
 
@@ -48,9 +48,9 @@ public sealed partial class TerminalOutputGuidanceTests
     public async Task NonTaskExamplesRemainQuietAfterAcknowledgedExport(string example)
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Configurator.slnx"))) root = root.Parent;
+        while (root is not null && !File.Exists(Path.Combine(path1: root.FullName, path2: "Configurator.slnx"))) root = root.Parent;
         using var form = new DefinitionFormModel(Configurator.Core.Definitions.DefinitionSourceCodec.ParseJson(
-            await File.ReadAllBytesAsync(Path.Combine(root!.FullName, "examples", example, "setup-definition.json"))).Preparation);
+            await File.ReadAllBytesAsync(Path.Combine(path1: root!.FullName, path2: "examples", path3: example, path4: "setup-definition.json")).ConfigureAwait(continueOnCapturedContext: true)).Preparation);
         string[] eligible = form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
         await Assert.That(eligible.Length).IsGreaterThan(0);
         var context = form.CaptureOutputExportContext(form.InputRevision, eligible);
@@ -82,8 +82,8 @@ public sealed partial class TerminalOutputGuidanceTests
         });
         operation.ArtifactId = "companion";
         operation.ToggleCurrentArtifact();
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-        try { await operation.ExecuteAsync(CancellationToken.None); }
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+        try { await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true); }
         catch (InvalidOperationException) when (unknown) { }
         operation.AcknowledgePublication(operation.PublicationHistory.Single());
 
@@ -117,7 +117,7 @@ public sealed partial class TerminalOutputGuidanceTests
             dispatch: callback => callbacks.Writer.TryWrite(callback));
         window.BeginInit();
         window.EndInit();
-        window.Frame = new System.Drawing.Rectangle(0, 0, 110, 36);
+        window.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 110, height: 36);
         window.ApplyViewportPolicy(window.Frame.Size);
         window.Layout(window.Frame.Size);
         window.SetStage(TerminalWorkbenchStage.ReviewAndImport);
@@ -125,7 +125,7 @@ public sealed partial class TerminalOutputGuidanceTests
         await Assert.That(window.SubViews.OfType<Label>().Any(label => label.Visible &&
             label.Text.Contains(locale == "ar" ? "مفقود" : "Missing", StringComparison.Ordinal))).IsTrue();
         Button files = window.SubViews.OfType<Button>()
-            .Single(button => button.Text == TerminalStrings.Get("StageFiles", locale));
+            .Single(button => button.Text == TerminalStrings.Get(key: "StageFiles", locale: locale));
         await Assert.That(files.Visible && files.Enabled).IsTrue();
         files.SetFocus();
         bool routed = false;
@@ -134,17 +134,17 @@ public sealed partial class TerminalOutputGuidanceTests
         await Assert.That(routed).IsTrue();
         await Assert.That(window.ActiveStage).IsEqualTo(TerminalWorkbenchStage.FilesAndSave);
         window.Prepare();
-        await window.PreparationCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+        await window.PreparationCompletion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         while (callbacks.Reader.TryRead(out var callback)) callback();
         window.Save();
-        await window.SaveCompletion.WaitAsync(TimeSpan.FromSeconds(5));
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await window.SaveCompletion.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         while (callbacks.Reader.TryRead(out var callback)) callback();
 
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(1);
         await Assert.That(form.Snapshot().Values["source"].GetString()).IsEqualTo("synthetic-retained");
         await Assert.That(window.SubViews.OfType<Label>().Any(label => label.Visible
-            && label.Text.Contains(PresentationStrings.Get("NextActionsTitle", locale), StringComparison.Ordinal))).IsTrue();
+            && label.Text.Contains(PresentationStrings.Get(key: "NextActionsTitle", locale: locale), StringComparison.Ordinal))).IsTrue();
         await Assert.That(window.StatusText).DoesNotContain("synthetic-retained");
         window.ClearPrivateState();
         await Assert.That(form.OutputWorkflow.ProposedNextActions).IsEmpty();
@@ -172,8 +172,8 @@ public sealed partial class TerminalOutputGuidanceTests
             button.Text.Contains(PresentationStrings.OutputStatus(state, locale), StringComparison.Ordinal))).IsTrue();
         foreach (string key in new[] { "OutputTasks", "ReuseValue", "TransferSelect", "TransferNextCandidate" })
         {
-            await Assert.That(TerminalStrings.Get(key, locale)).IsNotEqualTo(key);
-            await Assert.That(TerminalStrings.Get(key, "ar")).IsNotEqualTo(TerminalStrings.Get(key, "en"));
+            await Assert.That(TerminalStrings.Get(key: key, locale: locale)).IsNotEqualTo(key);
+            await Assert.That(TerminalStrings.Get(key: key, locale: "ar")).IsNotEqualTo(TerminalStrings.Get(key: key, locale: "en"));
         }
     }
 
@@ -196,12 +196,12 @@ public sealed partial class TerminalOutputGuidanceTests
         using var dialog = new TerminalTransferReviewDialog(form, review);
         string detail = dialog.SubViews.OfType<Label>().Single().Text;
         await Assert.That(detail.Contains("synthetic-source", StringComparison.Ordinal)).IsEqualTo(!secret);
-        await Assert.That(detail).Contains(PresentationStrings.Get("TransferOverwrite", locale));
-        await Assert.That(detail).Contains(TerminalStrings.Get("NotSelected", locale));
+        await Assert.That(detail).Contains(PresentationStrings.Get(key: "TransferOverwrite", locale: locale));
+        await Assert.That(detail).Contains(TerminalStrings.Get(key: "NotSelected", locale: locale));
 
         dialog.SubViews.OfType<Button>().Single(button =>
-            button.Text == TerminalStrings.Get("TransferSelect", locale)).InvokeCommand(Command.Accept);
-        dialog.Apply(false);
+            button.Text == TerminalStrings.Get(key: "TransferSelect", locale: locale)).InvokeCommand(Command.Accept);
+        dialog.Apply(switchWithoutCopy: false);
 
         await Assert.That(dialog.TransferResult!.Succeeded).IsTrue();
         await Assert.That(form.Snapshot().Values["target"].GetString()).IsEqualTo("synthetic-source");
@@ -239,13 +239,13 @@ public sealed partial class TerminalOutputGuidanceTests
         long revision = form.InputRevision;
         using var dialog = new TerminalTransferReviewDialog(form,
             form.ReviewSuggestion(Configurator.Core.Definitions.DefinitionPath.Parse("/target")));
-        dialog.Apply(false);
+        dialog.Apply(switchWithoutCopy: false);
         await Assert.That(dialog.TransferResult!.Succeeded).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(revision + 1);
         await Assert.That(form.Snapshot().Values["target"].GetString()).IsEqualTo("synthetic-source");
         form.Undo();
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
-        dialog.Apply(false);
+        dialog.Apply(switchWithoutCopy: false);
         await Assert.That(dialog.TransferResult!.Succeeded).IsFalse();
     }
 
@@ -259,7 +259,7 @@ public sealed partial class TerminalOutputGuidanceTests
         form.EditValue(["source"], "changed");
         await Assert.That(dialog.SubViews.OfType<Label>().Single().Text).IsEmpty();
 
-        dialog.Apply(false);
+        dialog.Apply(switchWithoutCopy: false);
 
         await Assert.That(dialog.TransferResult!.Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("target")).IsFalse();
@@ -276,10 +276,10 @@ public sealed partial class TerminalOutputGuidanceTests
             : ProtectedArtifactCommitResult.InstalledUnverified();
         using var operation = Operation(form, (_, _, _, _) => Task.FromResult(
             new TerminalArtifactResult([new("settings", installed)])));
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         await Assert.That(form.OutputWorkflow.ProposedNextActions).IsEmpty();
 
-        await operation.ExecuteAsync(CancellationToken.None);
+        await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         operation.AcknowledgePublication(operation.PublicationHistory.Single());
 
         await Assert.That(form.OutputWorkflow.Tasks.Single(task => task.Option == "settings").Status)
@@ -298,9 +298,9 @@ public sealed partial class TerminalOutputGuidanceTests
         using var operation = Operation(form, (_, _, _, _) => Task.FromResult(
             new TerminalArtifactResult([new("settings",
                 ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsupportedPlatform))])));
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
 
-        await operation.ExecuteAsync(CancellationToken.None);
+        await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         operation.AcknowledgePublication(operation.PublicationHistory.Single());
 
         await Assert.That(form.OutputWorkflow.ProposedNextActions).IsEmpty();
@@ -317,18 +317,18 @@ public sealed partial class TerminalOutputGuidanceTests
         using var operation = Operation(form, async (_, _, _, token) =>
         {
             entered.SetResult();
-            await release.Task.WaitAsync(token);
+            await release.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true);
             return new TerminalArtifactResult([new("settings", ProtectedArtifactCommitResult.InstalledVerified())]);
         });
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         Task execution = operation.ExecuteAsync(CancellationToken.None);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            form.SetValue(["enabled"], JsonSerializer.SerializeToElement(false));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            form.SetValue(["enabled"], JsonSerializer.SerializeToElement(value: false));
         }
         finally { release.TrySetResult(); }
-        await execution.WaitAsync(TimeSpan.FromSeconds(5));
+        await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         operation.AcknowledgePublication(operation.PublicationHistory.Single());
 
         await Assert.That(form.OutputWorkflow.Tasks.Single(task => task.Option == "settings").Status)

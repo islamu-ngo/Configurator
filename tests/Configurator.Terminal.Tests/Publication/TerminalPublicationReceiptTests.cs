@@ -5,14 +5,14 @@ using Configurator.Artifacts;
 using Configurator.Presentation;
 using Configurator.Terminal;
 
-public sealed class TerminalPublicationReceiptTests
+internal sealed class TerminalPublicationReceiptTests
 {
     [Test]
     public async Task PreparedWorkRequiresOwnerAdoptionAndRejectsRetiredSelection()
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), Path.GetTempPath());
-        TerminalPreparationOutcome outcome = await operation.PrepareAsync();
+        TerminalPreparationOutcome outcome = await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(outcome.Code).IsEqualTo(TerminalPreparationCode.Ready);
         await Assert.That(operation.IsPrepared).IsFalse();
         operation.ToggleCurrentArtifact();
@@ -20,7 +20,7 @@ public sealed class TerminalPublicationReceiptTests
         await Assert.That(form.InputRevision).IsEqualTo(outcome.InputRevision);
         await Assert.That(operation.AdoptPreparation(outcome)).IsEqualTo(TerminalPreparationCode.Retired);
         await Assert.That(operation.IsPrepared).IsFalse();
-        TerminalPreparationOutcome current = await operation.PrepareAsync();
+        TerminalPreparationOutcome current = await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(operation.AdoptPreparation(current)).IsEqualTo(TerminalPreparationCode.Ready);
         await Assert.That(operation.AdoptPreparation(current)).IsEqualTo(TerminalPreparationCode.Retired);
         await Assert.That(operation.IsPrepared).IsTrue();
@@ -32,8 +32,8 @@ public sealed class TerminalPublicationReceiptTests
         using var cancellation = new CancellationTokenSource();
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), Path.GetTempPath());
-        TerminalPreparationOutcome outcome = await operation.PrepareAsync(cancellation.Token);
-        await cancellation.CancelAsync();
+        TerminalPreparationOutcome outcome = await operation.PrepareAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(operation.AdoptPreparation(outcome)).IsEqualTo(TerminalPreparationCode.Cancelled);
         await Assert.That(operation.IsPrepared).IsFalse();
     }
@@ -44,21 +44,21 @@ public sealed class TerminalPublicationReceiptTests
         using var form = TerminalDefinitionFixture.Form();
         SynchronizationContext? consumerContext = null;
         using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(available: true),
-            Path.GetTempPath(), beforePublication: _ =>
+            Path.GetTempPath(), _ =>
             {
                 consumerContext = SynchronizationContext.Current;
                 return Task.CompletedTask;
             }, publishBundle: (artifacts, _, _, _) => Task.FromResult(new TerminalArtifactResult(
                 artifacts.Select(artifact => new ProtectedArtifactBundleOutcome(artifact.ArtifactId,
                     ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsupportedPlatform))))));
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         SynchronizationContext? previous = SynchronizationContext.Current;
         var owner = new SynchronizationContext();
         Task execution;
         SynchronizationContext.SetSynchronizationContext(owner);
         try { execution = operation.ExecuteAsync(CancellationToken.None); }
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
-        await execution.WaitAsync(TimeSpan.FromSeconds(5));
+        await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(consumerContext).IsNull();
         await Assert.That(operation.PublicationHistory.Single().IsSettled).IsTrue();
     }
@@ -75,12 +75,12 @@ public sealed class TerminalPublicationReceiptTests
             beforePreparation: async token =>
             {
                 entered.SetResult();
-                await release.Task.WaitAsync(token);
+                await release.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true);
             });
         Task<TerminalPreparationOutcome> preparing = operation.PrepareAsync(cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await cancellation.CancelAsync();
-        await Assert.That((await preparing.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo(TerminalPreparationCode.Cancelled);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await preparing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo(TerminalPreparationCode.Cancelled);
         await Assert.That(operation.IsPrepared).IsFalse();
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsTrue();
@@ -91,7 +91,7 @@ public sealed class TerminalPublicationReceiptTests
     public async Task ReceiptGuidanceUsesExplicitLocaleAndPreservesTypedFacts()
     {
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
-            [new("config", ProtectedArtifactCommitResult.InstalledUnverified())], true,
+            [new("config", ProtectedArtifactCommitResult.InstalledUnverified())], isSettled: true,
             ProtectedArtifactBundleCompletionCode.Completed);
         string english = TerminalStrings.FormatReceipt(receipt, 0, "en");
         string arabic = TerminalStrings.FormatReceipt(receipt, 0, "ar");
@@ -128,8 +128,8 @@ public sealed class TerminalPublicationReceiptTests
         active = operation;
         operation.ArtifactId = "environment";
         operation.ToggleCurrentArtifact();
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-        await Assert.That(async () => await operation.ExecuteAsync(cancellation.Token)).Throws<OperationCanceledException>();
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(async () => await operation.ExecuteAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         ProtectedArtifactPublicationReceipt receipt = operation.PublicationHistory.Single();
         await Assert.That(receipt.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.Cancelled);
         await Assert.That(receipt.Outcomes[0].Result!.InstallationEstablished).IsTrue();
@@ -154,9 +154,9 @@ public sealed class TerminalPublicationReceiptTests
     {
         using var form = TerminalDefinitionFixture.Form();
         using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(available: true), Path.GetTempPath(),
-            beforePublication: _ => throw new InvalidOperationException("synthetic-private-path"));
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-        await Assert.That(async () => await operation.ExecuteAsync(CancellationToken.None)).Throws<InvalidOperationException>();
+            _ => throw new InvalidOperationException("synthetic-private-path"));
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(async () => await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).Throws<InvalidOperationException>();
         ProtectedArtifactPublicationReceipt receipt = operation.PublicationHistory.Single();
         await Assert.That(receipt.Failed).IsTrue();
         await Assert.That(receipt.IsUnknown).IsTrue();
@@ -176,8 +176,8 @@ public sealed class TerminalPublicationReceiptTests
         var attempts = new List<Guid>();
         for (int attempt = 0; attempt < 18; attempt++)
         {
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-            await operation.ExecuteAsync(CancellationToken.None);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+            await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             attempts.Add(operation.PublicationHistory[^1].AttemptId);
         }
         IReadOnlyList<ProtectedArtifactPublicationReceipt> snapshot = operation.PublicationHistory;
@@ -194,7 +194,7 @@ public sealed class TerminalPublicationReceiptTests
         await Assert.That(operation.LatestPublication).IsNull();
         await Assert.That(snapshot).Count().IsEqualTo(16);
         ProtectedArtifactBundleOutcome[] callerOwned = [new("declared", ProtectedArtifactCommitResult.InstalledVerified())];
-        var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), callerOwned, true);
+        var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), callerOwned, isSettled: true);
         var result = new TerminalArtifactResult(callerOwned);
         callerOwned[0] = new("changed", null);
         await Assert.That(receipt.Outcomes[0].ArtifactId).IsEqualTo("declared");
@@ -208,27 +208,27 @@ public sealed class TerminalPublicationReceiptTests
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(available: true), Path.GetTempPath(),
-            beforePublication: async _ => { reached.TrySetResult(); await release.Task; });
+            async _ => { reached.TrySetResult(); await release.Task.ConfigureAwait(continueOnCapturedContext: true); });
         using var cancellation = new CancellationTokenSource();
-        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+        await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         Task execution = operation.ExecuteAsync(cancellation.Token);
         try
         {
-            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await cancellation.CancelAsync();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
             operation.ClearPrivateState();
             await Assert.That(operation.IsPublishing).IsTrue();
-            await Assert.That((await operation.PrepareAsync()).Code).IsEqualTo(TerminalPreparationCode.Retired);
-            await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None); }).Throws<InvalidOperationException>();
+            await Assert.That((await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo(TerminalPreparationCode.Retired);
+            await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true); }).Throws<InvalidOperationException>();
             operation.MarkPublicationUnknown();
             await Assert.That(operation.CurrentPublication!.IsUnknown).IsTrue();
-            await Assert.That(ReferenceEquals(operation.LatestPublication, operation.CurrentPublication)).IsTrue();
+            await Assert.That(ReferenceEquals(objA: operation.LatestPublication, objB: operation.CurrentPublication)).IsTrue();
             await Assert.That(operation.CurrentPublication.IsSettled).IsFalse();
         }
         finally { release.TrySetResult(); }
-        await Assert.That(async () => await execution.WaitAsync(TimeSpan.FromSeconds(5))).Throws<OperationCanceledException>();
+        await Assert.That(async () => await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         await Assert.That(operation.CurrentPublication).IsNull();
-        await Assert.That(ReferenceEquals(operation.LatestPublication, operation.PublicationHistory[0])).IsTrue();
+        await Assert.That(ReferenceEquals(objA: operation.LatestPublication, objB: operation.PublicationHistory[0])).IsTrue();
         await Assert.That(operation.PublicationHistory[0].IsSettled).IsTrue();
         await Assert.That(operation.PublicationHistory[0].Outcomes[0].Result).IsNull();
         await Assert.That(operation.PublicationHistory[0].CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.Cancelled);
@@ -246,8 +246,8 @@ public sealed class TerminalPublicationReceiptTests
                 outcomeObserver: _ => throw new InvalidOperationException("synthetic-private-exception"));
             operation.ArtifactId = "environment";
             operation.ToggleCurrentArtifact();
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
-            await operation.ExecuteAsync(CancellationToken.None);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
+            await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             ProtectedArtifactPublicationReceipt receipt = operation.PublicationHistory.Single();
             await Assert.That(receipt.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.ObserverFailed);
             await Assert.That(receipt.Outcomes[0].Result!.InstallationEstablished).IsTrue();
@@ -256,7 +256,7 @@ public sealed class TerminalPublicationReceiptTests
             await Assert.That(receipt.ToString()).DoesNotContain("synthetic-private-exception");
             await Assert.That(Directory.GetFiles(directory)).Count().IsEqualTo(1);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Test]
@@ -274,12 +274,12 @@ public sealed class TerminalPublicationReceiptTests
             using var form = TerminalDefinitionFixture.Form();
             int written = 0;
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory,
-                beforePublication: async token =>
+                async token =>
                 {
                     if (prefix != 0) return;
                     reached.TrySetResult();
-                    await release.Task.WaitAsync(token);
-                }, outcomeObserver: outcome =>
+                    await release.Task.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: true);
+                }, outcome =>
                 {
                     if (outcome.Result is not { InstallationEstablished: true } || ++written != prefix) return;
                     reached.TrySetResult();
@@ -291,17 +291,17 @@ public sealed class TerminalPublicationReceiptTests
             WorkspaceId.TryCreate("definition", out var id);
             using var workspace = session.CreateWorkspace(id, operation);
             workspace.Activate();
-            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync())).IsEqualTo(TerminalPreparationCode.Ready);
+            await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             Task execution = Task.Run(() => workspace.ExecuteAsync(Guid.NewGuid()));
             try
             {
-                await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
                 workspace.Cancel();
                 operation.ClearPrivateState();
             }
             finally { release.TrySetResult(); }
-            await execution.WaitAsync(TimeSpan.FromSeconds(5));
-            await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            await workspace.WaitForPendingOperationsAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(operation.PublicationHistory).Count().IsEqualTo(1);
             ProtectedArtifactPublicationReceipt receipt = operation.PublicationHistory[0];
             await Assert.That(receipt.IsSettled).IsTrue();
@@ -315,15 +315,15 @@ public sealed class TerminalPublicationReceiptTests
             await Assert.That(Directory.GetFiles(directory)).Count().IsEqualTo(prefix);
             if (prefix > 0)
             {
-                string path = Path.Combine(directory, "config.json");
-                await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo("""{"name":"sample","token":"privateValue"}""");
+                string path = Path.Combine(path1: directory, path2: "config.json");
+                await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo("""{"name":"sample","token":"privateValue"}""");
                 await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
         }
         finally
         {
             release.TrySetResult();
-            Directory.Delete(directory, true);
+            Directory.Delete(directory, recursive: true);
         }
     }
 

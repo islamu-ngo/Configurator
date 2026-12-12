@@ -7,7 +7,7 @@ using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using Configurator.Terminal;
 
-public sealed class TerminalRecursiveConformanceTests
+internal sealed class TerminalRecursiveConformanceTests
 {
     [Test]
     [Arguments("literal-map-keys-and-null")]
@@ -32,7 +32,7 @@ public sealed class TerminalRecursiveConformanceTests
     public async Task NativeAdapterPreparesAndPublishesExactCompleteCorpusOrRefuses(string identity)
     {
         using Stream casesStream = Resource("Conformance.Cases");
-        using JsonDocument cases = JsonDocument.Parse(casesStream);
+        using JsonDocument cases = await JsonDocument.ParseAsync(casesStream).ConfigureAwait(continueOnCapturedContext: true);
         JsonElement item = cases.RootElement.GetProperty("cases").EnumerateArray()
             .Single(candidate => candidate.GetProperty("id").GetString() == identity);
         using Stream definitionStream = Resource(item.GetProperty("definition").GetString() switch
@@ -43,7 +43,7 @@ public sealed class TerminalRecursiveConformanceTests
             _ => throw new InvalidDataException("Unknown conformance definition.")
         });
         using var bytes = new MemoryStream();
-        definitionStream.CopyTo(bytes);
+        await definitionStream.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: true);
         Definition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray());
         using var form = new DefinitionFormModel(definition.Preparation);
         // Fixture setup retains malformed imported values too. The adapter must not silently drop them.
@@ -81,27 +81,27 @@ public sealed class TerminalRecursiveConformanceTests
             if (property.Name == "branches")
                 await Assert.That(TerminalFieldEditor.ItemCount(slot!)).IsEqualTo(property.Value.GetArrayLength());
         }
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-terminal-corpus-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-terminal-corpus-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory);
-            TerminalPreparationOutcome prepared = await operation.PrepareAsync();
+            TerminalPreparationOutcome prepared = await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true);
             bool ready = item.GetProperty("ready").GetBoolean();
             await Assert.That(prepared.Code).IsEqualTo(ready ? TerminalPreparationCode.Ready : TerminalPreparationCode.Invalid)
                 .Because(identity);
             await Assert.That(operation.AdoptPreparation(prepared))
                 .IsEqualTo(ready ? TerminalPreparationCode.Ready : TerminalPreparationCode.Invalid);
-            var outcome = await operation.ExecuteAsync(CancellationToken.None);
+            var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             var result = (TerminalArtifactResult)outcome.CoreResult;
             bool published = ready && OperatingSystem.IsLinux();
             await Assert.That(result.Succeeded).IsEqualTo(published).Because(identity);
-            string output = Path.Combine(directory, definition.Preparation.Artifacts.Single().FileName);
+            string output = Path.Combine(path1: directory, path2: definition.Preparation.Artifacts.Single().FileName);
             await Assert.That(File.Exists(output)).IsEqualTo(published).Because(identity);
             if (published)
             {
                 string expected = item.GetProperty("expectedJson").GetString()!;
-                await Assert.That((await File.ReadAllBytesAsync(output)).SequenceEqual(Encoding.UTF8.GetBytes(expected)))
+                await Assert.That((await File.ReadAllBytesAsync(output).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(Encoding.UTF8.GetBytes(expected)))
                     .IsTrue().Because(identity);
                 if (OperatingSystem.IsLinux())
                     await Assert.That(File.GetUnixFileMode(output)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);

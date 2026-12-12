@@ -6,8 +6,26 @@ using Configurator.Core.Definitions;
 using Configurator.Presentation;
 using Configurator.Terminal;
 
-public sealed partial class TerminalOfflineWorkflowTests
+internal sealed partial class TerminalOfflineWorkflowTests
 {
+    [Test]
+    public async Task GeneratedFieldIdentityDoesNotReplaceTheLiteralAnswerKey()
+    {
+        Definition definition = DefinitionSourceCodec.ParseJson("""
+            {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
+             "identity":{"familyId":"69cdb122-41d2-4fab-9b82-7929a889c726","revision":1},
+             "project":{"id":"example","name":"Example"},"applicationVersions":["1"],
+             "configuration":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+               "properties":{"expected/revision":{"type":"string","x-configurator":{"sensitivity":"public","detail":"basic"}}}},
+             "outputs":{"config.json":{"format":"json"}}}
+            """u8.ToArray());
+        using var form = new DefinitionFormModel(definition.Preparation);
+        TerminalFieldEditor.Slot slot = new TerminalFieldEditor(form).Slots.Single();
+        await Assert.That(slot.Location.ToPointer()).IsEqualTo("/expected~1revision");
+        await Assert.That(TerminalFieldEditor.Write(slot, "absent")).IsTrue();
+        await Assert.That(form.Snapshot().Values.Keys).IsEquivalentTo(["expected/revision"]);
+    }
+
     [Test]
     public async Task RootMapEditsLiteralCoordinatesWithoutPropertyProjection()
     {
@@ -21,17 +39,17 @@ public sealed partial class TerminalOfflineWorkflowTests
             """));
         using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
-        var root = editor.Slots.Single(slot => slot.FullPath.Length == 0);
+        var root = editor.Slots.Single(slot => slot.Location.Segments.Count == 0);
         foreach ((string key, string text) in new[] { ("a/b", "7"), ("a~b", "30"), ("0", "0") })
         {
             await Assert.That(TerminalFieldEditor.AddMapEntry(root, key)).IsTrue();
-            var leaf = editor.Slots.Single(slot => slot.FullPath.SequenceEqual([key]));
+            var leaf = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual([key]));
             await Assert.That(TerminalFieldEditor.Write(leaf, text)).IsTrue();
         }
         await Assert.That(TerminalFieldEditor.AddMapEntry(root, "a/b")).IsFalse();
         await Assert.That(TerminalFieldEditor.AddMapEntry(root, "extra")).IsFalse();
         string identity = form.GetEditorIdentity(DefinitionPath.FromSegments(["0"]));
-        var slash = editor.Slots.Single(slot => slot.FullPath.SequenceEqual(["a/b"]));
+        var slash = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["a/b"]));
         await Assert.That(TerminalFieldEditor.Clear(slash)).IsTrue();
         await Assert.That(form.GetEditorIdentity(DefinitionPath.FromSegments(["0"]))).IsEqualTo(identity);
         await Assert.That(form.Snapshot().Values.Keys).IsEquivalentTo(["0", "a~b"]);
@@ -55,19 +73,20 @@ public sealed partial class TerminalOfflineWorkflowTests
             """u8.ToArray());
         using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
-        var root = editor.Slots.Single(slot => slot.FullPath.Length == 0);
+        var root = editor.Slots.Single(slot => slot.Location.Segments.Count == 0);
         await Assert.That(TerminalFieldEditor.AddMapEntry(root, "0")).IsTrue();
-        var rows = editor.Slots.Single(slot => slot.FullPath.SequenceEqual(["0", "rows"]));
+        var rows = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["0", "rows"]));
         await Assert.That(TerminalFieldEditor.AddItem(rows)).IsTrue();
         await Assert.That(TerminalFieldEditor.AddItem(rows)).IsTrue();
         await Assert.That(TerminalFieldEditor.AddItem(rows)).IsFalse();
-        var map = editor.Slots.Single(slot => slot.FullPath.SequenceEqual(["0", "rows", "1", "options"]));
+        var map = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["0", "rows", "1", "options"]));
         await Assert.That(TerminalFieldEditor.AddMapEntry(map, "a/b")).IsTrue();
-        var leaf = editor.Slots.Single(slot => slot.FullPath.SequenceEqual(["0", "rows", "1", "options", "a/b"]));
+        var leaf = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["0", "rows", "1", "options", "a/b"]));
         await Assert.That(TerminalFieldEditor.Write(leaf, "7")).IsTrue();
         string identity = leaf.Identity;
         TerminalFieldEditor.Remove(rows, 0);
-        var survivor = editor.Slots.Single(slot => slot.FullPath.SequenceEqual(["0", "rows", "0", "options", "a/b"]));
+        var survivor = editor.Slots.Single(slot => slot.Location.Segments.SequenceEqual(["0", "rows", "0", "options", "a/b"]));
+        await Assert.That(leaf.Identity).IsEqualTo(identity);
         await Assert.That(survivor.Identity).IsEqualTo(identity);
         await Assert.That(TerminalFieldEditor.Value(survivor)!.Value.GetInt32()).IsEqualTo(7);
         await Assert.That(form.Snapshot().Values["0"].GetProperty("rows").GetArrayLength()).IsEqualTo(1);
@@ -121,7 +140,7 @@ public sealed partial class TerminalOfflineWorkflowTests
             """));
         using var form = new DefinitionFormModel(definition.Preparation);
         var editor = new TerminalFieldEditor(form);
-        await Assert.That(editor.Slots[0].FullPath).IsEmpty();
+        await Assert.That(editor.Slots[0].Location.Segments).IsEmpty();
         await Assert.That(form.Fields).IsEmpty();
         await Assert.That(form.InputRevision).IsEqualTo(0);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
@@ -132,14 +151,14 @@ public sealed partial class TerminalOfflineWorkflowTests
     {
         using var form = new DefinitionFormModel(TypedDefinition().Preparation);
         var editor = new TerminalFieldEditor(form);
-        TerminalFieldEditor.Slot slot = editor.Slots.Single(item => item.FullPath.SequenceEqual(["choice"]));
+        TerminalFieldEditor.Slot slot = editor.Slots.Single(item => item.Location.Segments.SequenceEqual(["choice"]));
         using var document = form.OpenDocument();
         using var parsed = document.Parse(
             """{"answerContractVersion":"0.0.1","values":{"choice":2},"omitted":[]}"""u8.ToArray());
         await Assert.That(parsed.Succeeded).IsTrue();
         await Assert.That(document.Apply(parsed.Candidate!).Succeeded).IsTrue();
         await Assert.That(TerminalFieldEditor.Value(slot)!.Value.GetInt32()).IsEqualTo(2);
-        await Assert.That(ReferenceEquals(slot.Input, form.Fields.Single(field => field.Definition.Name == "choice"))).IsTrue();
+        await Assert.That(ReferenceEquals(objA: slot.Input, objB: form.Fields.Single(field => field.Definition.Name == "choice"))).IsTrue();
     }
 
     [Test]
@@ -147,7 +166,7 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task NativeButtonsEditTypedMapNullAndBranchesWithoutLocaleAnswerChanges()
     {
         using var form = new DefinitionFormModel(TypedDefinition().Preparation);
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         using var harness = new ExperienceHarness(form, initialize: true);
         void Click(string key) => harness.Window.SubViews.OfType<global::Terminal.Gui.Views.Button>()
             .Single(button => button.Text == TerminalStrings.Get(key))
@@ -187,16 +206,16 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task TypedMapAndEqualLabelChoicesKeepLiteralKeysAndExactValues()
     {
         using var form = new DefinitionFormModel(TypedDefinition().Preparation);
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         var editor = new TerminalFieldEditor(form);
-        var choice = editor.Slots.Single(slot => slot.Input.Definition.Id == "choice");
+        var choice = editor.Slots.Single(slot => slot.Input.Definition.Id == DefinitionFieldId.Parse("choice"));
         await Assert.That(TerminalFieldEditor.Choices(choice)).IsEquivalentTo(EqualChoiceLabels);
-        await Assert.That(TerminalFieldEditor.SelectChoice(choice, 1, 0)).IsTrue();
+        await Assert.That(TerminalFieldEditor.SelectChoice(choice, choice: 1, index: 0)).IsTrue();
         await Assert.That(form.Snapshot().Values["choice"].GetInt32()).IsEqualTo(2);
-        var map = editor.Slots.Single(slot => slot.Input.Definition.Id == "map" && slot.Path.Length == 0);
+        var map = editor.Slots.Single(slot => slot.Input.Definition.Id == DefinitionFieldId.Parse("map") && slot.Location.Segments is ["map"]);
         await Assert.That(TerminalFieldEditor.AddMapEntry(map, "literal/key")).IsTrue();
         await Assert.That(TerminalFieldEditor.AddMapEntry(map, "literal/key")).IsFalse();
-        var entry = editor.Slots.Single(slot => slot.Path.SequenceEqual(new[] { "literal/key" }));
+        var entry = editor.Slots.Single(slot => slot.Location.Segments is ["map", "literal/key"]);
         await Assert.That(TerminalFieldEditor.Write(entry, "7")).IsTrue();
         await Assert.That(form.Snapshot().Values["map"].GetProperty("literal/key").GetInt32()).IsEqualTo(7);
         await Assert.That(TerminalFieldEditor.Write(entry, "-")).IsFalse();
@@ -218,20 +237,20 @@ public sealed partial class TerminalOfflineWorkflowTests
     public async Task BranchNavigationUsesOnlySelectedChildrenAndNullRemainsPresent()
     {
         using var form = new DefinitionFormModel(TypedDefinition().Preparation);
-        form.SetAllSectionsExpanded(true);
+        form.SetAllSectionsExpanded(expanded: true);
         var editor = new TerminalFieldEditor(form);
         form.SelectVariant(["provider"], 0);
-        var count = editor.Slots.Single(slot => slot.Path.SequenceEqual(new[] { "count" }));
+        var count = editor.Slots.Single(slot => slot.Location.Segments is ["provider", "count"]);
         await Assert.That(TerminalFieldEditor.Write(count, "3")).IsTrue();
         form.SelectVariant(["provider"], 0);
         await Assert.That(form.Snapshot().Values["provider"].GetProperty("count").GetInt32()).IsEqualTo(3);
         form.SelectVariant(["provider"], 1);
         await Assert.That(TerminalFieldEditor.Write(count, "9")).IsFalse();
         await Assert.That(form.Snapshot().Values["provider"].TryGetProperty("count", out _)).IsFalse();
-        await Assert.That(editor.Slots.Any(slot => slot.Path.SequenceEqual(new[] { "count" }))).IsFalse();
-        await Assert.That(editor.Slots.Any(slot => slot.Path.SequenceEqual(new[] { "other" }))).IsTrue();
+        await Assert.That(editor.Slots.Any(slot => slot.Location.Segments is ["provider", "count"])).IsFalse();
+        await Assert.That(editor.Slots.Any(slot => slot.Location.Segments is ["provider", "other"])).IsTrue();
         form.SetNull(["nullable"]);
-        var nullable = editor.Slots.Single(slot => slot.Input.Definition.Id == "nullable");
+        var nullable = editor.Slots.Single(slot => slot.Input.Definition.Id == DefinitionFieldId.Parse("nullable"));
         await Assert.That(form.Snapshot().Values["nullable"].ValueKind).IsEqualTo(JsonValueKind.Null);
         TerminalFieldEditor.Clear(nullable);
         await Assert.That(form.Validate().TryGetEffectiveValue(DefinitionPath.Parse("/nullable"), out _)).IsFalse();

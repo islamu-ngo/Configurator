@@ -9,7 +9,7 @@ using global::Terminal.Gui.ViewBase;
 using global::Terminal.Gui.Views;
 
 [SupportedOSPlatform("linux")]
-public sealed class TerminalProfileWorkflowTests
+internal sealed class TerminalProfileWorkflowTests
 {
     private const string Passphrase = "synthetic portable profile passphrase";
 
@@ -26,45 +26,45 @@ public sealed class TerminalProfileWorkflowTests
         using var dialog = new TerminalProfileDialog(packed, form, keyring: new MissingKeyring());
         dialog.StoreRoot.Text = directory.Path;
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileSaveBlind", locale);
+        await Accept(dialog, key: "ProfileSaveBlind", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("Succeeded=True", StringComparison.Ordinal)).IsTrue();
         await Assert.That(dialog.RecoveryReference?.State).IsEqualTo(ProfileRecoveryState.ConfiguredUnverified);
         await Assert.That(dialog.Passphrase.Text).IsEmpty();
-        await Accept(dialog, "ProfileList", locale);
+        await Accept(dialog, key: "ProfileList", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileOpen", locale);
+        await Accept(dialog, key: "ProfileOpen", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Profile?.Mode).IsEqualTo(ProfileProtectionMode.ImportUpgradeOnly);
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsFalse();
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileCompare", locale);
+        await Accept(dialog, key: "ProfileCompare", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("SchemaAvailable=True", StringComparison.Ordinal)).IsTrue();
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileCheckRecovery", locale);
+        await Accept(dialog, key: "ProfileCheckRecovery", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("VerifiedForSnapshot", StringComparison.Ordinal)).IsTrue();
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileUpgrade", locale);
+        await Accept(dialog, key: "ProfileUpgrade", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("Succeeded=True", StringComparison.Ordinal)).IsTrue();
         var store = new LocalProfileVaultStore(directory.Path);
-        var revisions = await store.ListAsync();
+        var revisions = await store.ListAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(revisions.Count).IsEqualTo(2);
         var reference = dialog.RecoveryReference!;
         var upgraded = revisions.Single(item => item.SnapshotId == reference.SnapshotId);
         using var codec = new NativeProfileContainerCodec();
         using var opened = await codec.OpenStoredAsync(store, upgraded, 0,
-            System.Text.Encoding.UTF8.GetBytes(Passphrase));
+            System.Text.Encoding.UTF8.GetBytes(Passphrase)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(opened.Mode).IsEqualTo(ProfileProtectionMode.ImportUpgradeOnly);
         dialog.ArtifactId.Text = "config";
-        dialog.TargetPath.Text = System.IO.Path.Combine(directory.Path, "target.json");
-        await Accept(dialog, "ProfileTarget", locale);
+        dialog.TargetPath.Text = System.IO.Path.Combine(path1: directory.Path, path2: "target.json");
+        await Accept(dialog, key: "ProfileTarget", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.LastTargetReceipt?.InstallationEstablished).IsTrue();
-        string target = await File.ReadAllTextAsync(dialog.TargetPath.Text);
+        string target = await File.ReadAllTextAsync(dialog.TargetPath.Text).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(target.Contains("synthetic-held-secret", StringComparison.Ordinal)).IsTrue();
         await Assert.That(dialog.StatusText.Contains("synthetic-held-secret", StringComparison.Ordinal)).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("token")).IsFalse();
         dialog.RetirePath.Text = "/token";
-        ButtonFor(dialog, "ProfileRetire", locale).InvokeCommand(Command.Accept);
+        ButtonFor(dialog, key: "ProfileRetire", locale: locale).InvokeCommand(Command.Accept);
         await Assert.That(form.Profile!.Slots.Single(slot => slot.Path == "/token").IsRetained).IsTrue();
-        ButtonFor(dialog, "ProfileRetire", locale).InvokeCommand(Command.Accept);
+        ButtonFor(dialog, key: "ProfileRetire", locale: locale).InvokeCommand(Command.Accept);
         await Assert.That(form.Profile!.Slots.Single(slot => slot.Path == "/token").IsRetained).IsFalse();
     }
 
@@ -77,11 +77,11 @@ public sealed class TerminalProfileWorkflowTests
         using var form = TerminalDefinitionFixture.Form(packed);
         using var dialog = new TerminalProfileDialog(packed, form, keyring: new MissingKeyring());
         dialog.StoreRoot.Text = directory.Path;
-        await Accept(dialog, "ProfileSaveBlind");
+        await Accept(dialog, "ProfileSaveBlind").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("DeviceBoundAcknowledgementRequired", StringComparison.Ordinal)).IsTrue();
         ButtonFor(dialog, "ProfilePortable").InvokeCommand(Command.Accept);
         ButtonFor(dialog, "ProfileAcknowledge").InvokeCommand(Command.Accept);
-        await Accept(dialog, "ProfileSaveBlind");
+        await Accept(dialog, "ProfileSaveBlind").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("ServiceMissing", StringComparison.Ordinal)).IsTrue();
         await Assert.That(Directory.GetFiles(directory.Path)).IsEmpty();
     }
@@ -97,22 +97,22 @@ public sealed class TerminalProfileWorkflowTests
         dialog.StoreRoot.Text = directory.Path;
         dialog.Passphrase.TryReplaceSensitiveInput(Passphrase);
         dialog.Confirmation.TryReplaceSensitiveInput("different synthetic passphrase");
-        await Accept(dialog, "ProfileSaveBlind");
+        await Accept(dialog, "ProfileSaveBlind").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(dialog.StatusText.Contains("PassphraseConfirmationMismatch", StringComparison.Ordinal)).IsTrue();
         await Assert.That(Directory.GetFiles(directory.Path)).IsEmpty();
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileSaveInspectable");
+        await Accept(dialog, "ProfileSaveInspectable").ConfigureAwait(continueOnCapturedContext: true);
         string file = Directory.GetFiles(directory.Path).Single();
-        string container = await File.ReadAllTextAsync(file);
+        string container = await File.ReadAllTextAsync(file).ConfigureAwait(continueOnCapturedContext: true);
         // Change the authenticated protected header to an unsupported algorithm without a valid tag.
         var document = System.Text.Json.Nodes.JsonNode.Parse(container)!;
         document["protected"] = Convert.ToBase64String(
             """{"enc":"A128GCM","typ":"cfgvault"}"""u8.ToArray())
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        await File.WriteAllTextAsync(file, document.ToJsonString());
-        await Accept(dialog, "ProfileList");
+            .TrimEnd('=').Replace(oldChar: '+', newChar: '-').Replace(oldChar: '/', newChar: '_');
+        await File.WriteAllTextAsync(path: file, contents: document.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
+        await Accept(dialog, "ProfileList").ConfigureAwait(continueOnCapturedContext: true);
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileOpen");
+        await Accept(dialog, "ProfileOpen").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Profile).IsNull();
         await Assert.That(dialog.StatusText.Contains(Passphrase, StringComparison.Ordinal)).IsFalse();
         await Assert.That(dialog.Passphrase.Text).IsEmpty();
@@ -130,12 +130,12 @@ public sealed class TerminalProfileWorkflowTests
         form.SelectLocale(locale);
         using var dialog = new TerminalProfileDialog(packed, form);
         dialog.StoreRoot.Text = directory.Path;
-        await Accept(dialog, "ProfileSaveComparison", locale);
-        await Accept(dialog, "ProfileList", locale);
-        await Accept(dialog, "ProfileCompare", locale);
+        await Accept(dialog, key: "ProfileSaveComparison", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
+        await Accept(dialog, key: "ProfileList", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
+        await Accept(dialog, key: "ProfileCompare", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Profile).IsNull();
         SupplyPassphrase(dialog);
-        await Accept(dialog, "ProfileOpen", locale);
+        await Accept(dialog, key: "ProfileOpen", locale: locale).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Profile).IsNull();
         SupplyPassphrase(dialog);
         dialog.Retire();
@@ -163,7 +163,7 @@ public sealed class TerminalProfileWorkflowTests
         using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
-        dialog.Frame = new System.Drawing.Rectangle(0, 0, 78, 22);
+        dialog.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 78, height: 22);
         dialog.Layout(dialog.Frame.Size);
         dialog.StoreRoot.SetFocus();
         await Assert.That(dialog.StoreRoot.HasFocus).IsTrue();
@@ -174,7 +174,7 @@ public sealed class TerminalProfileWorkflowTests
         await Assert.That(dialog.Passphrase.Text.Contains(Passphrase, StringComparison.Ordinal)).IsFalse();
         dialog.Confirmation.SetFocus();
         await Assert.That(dialog.Confirmation.HasFocus).IsTrue();
-        Button save = ButtonFor(dialog, "ProfileSaveBlind", locale);
+        Button save = ButtonFor(dialog, key: "ProfileSaveBlind", locale: locale);
         save.SetFocus();
         dialog.Layout(dialog.Frame.Size);
         await Assert.That(save.HasFocus).IsTrue();
@@ -187,7 +187,7 @@ public sealed class TerminalProfileWorkflowTests
     }
 
     private static Button ButtonFor(TerminalProfileDialog dialog, string key, string locale = "en") =>
-        dialog.Body.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get(key, locale));
+        dialog.Body.SubViews.OfType<Button>().Single(button => button.Text == TerminalStrings.Get(key: key, locale: locale));
 
     [Test]
     [NotInParallel]
@@ -200,7 +200,7 @@ public sealed class TerminalProfileWorkflowTests
         using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
-        dialog.Frame = new System.Drawing.Rectangle(0, 0, 78, 22);
+        dialog.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 78, height: 22);
         dialog.Layout(dialog.Frame.Size);
         dialog.StoreRoot.SetFocus();
         Button cancel = ButtonFor(dialog, "DialogCancel");
@@ -210,7 +210,7 @@ public sealed class TerminalProfileWorkflowTests
             dialog.Body.AdvanceFocus(NavigationDirection.Forward, TabBehavior.TabStop);
             dialog.Layout(dialog.Frame.Size);
             if (dialog.Body.Focused is not { } focused) continue;
-            reachedCancel |= ReferenceEquals(focused, cancel);
+            reachedCancel |= ReferenceEquals(objA: focused, objB: cancel);
             await Assert.That(focused.Frame.Top).IsGreaterThanOrEqualTo(dialog.Body.Viewport.Top);
             await Assert.That(focused.Frame.Bottom).IsLessThanOrEqualTo(dialog.Body.Viewport.Bottom);
         }
@@ -231,12 +231,12 @@ public sealed class TerminalProfileWorkflowTests
         using var dialog = new TerminalProfileDialog(packed, form);
         dialog.BeginInit();
         dialog.EndInit();
-        dialog.Frame = new System.Drawing.Rectangle(0, 0, 118, 38);
+        dialog.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 118, height: 38);
         dialog.Layout(dialog.Frame.Size);
         int wideHeight = dialog.Body.SubViews.OfType<Label>()
             .Where(label => label.Frame.Width > 32 && !string.IsNullOrEmpty(label.Text))
             .Sum(label => label.Frame.Height);
-        dialog.Frame = new System.Drawing.Rectangle(0, 0, 78, 22);
+        dialog.Frame = new System.Drawing.Rectangle(x: 0, y: 0, width: 78, height: 22);
         dialog.Layout(dialog.Frame.Size);
         Label[] guidance = dialog.Body.SubViews.OfType<Label>()
             .Where(label => label.Frame.Width > 32 && !string.IsNullOrEmpty(label.Text)).ToArray();
@@ -248,8 +248,8 @@ public sealed class TerminalProfileWorkflowTests
 
     private static async Task Accept(TerminalProfileDialog dialog, string key, string locale = "en")
     {
-        ButtonFor(dialog, key, locale).InvokeCommand(Command.Accept);
-        await dialog.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        ButtonFor(dialog, key: key, locale: locale).InvokeCommand(Command.Accept);
+        await dialog.Completion.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private sealed class MissingKeyring : IOsKeyringProvider
@@ -264,7 +264,7 @@ public sealed class TerminalProfileWorkflowTests
     {
         internal PrivateDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "terminal-profile-" + Guid.NewGuid().ToString("N"));
+            Path = System.IO.Path.Combine(path1: System.IO.Path.GetTempPath(), path2: "terminal-profile-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         internal string Path { get; }
