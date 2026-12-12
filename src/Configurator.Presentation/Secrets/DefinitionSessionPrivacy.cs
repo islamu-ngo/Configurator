@@ -39,23 +39,31 @@ internal static class DefinitionSecretPolicy
         if (schema.Variants.Count > 0)
             return DefinitionValidator.SelectVariant(schema, JsonSerializer.SerializeToElement(node)) is { } branch
                 ? RemoveProtected(branch, node) : IsProtected(schema);
+        return RemoveProtectedChildren(schema, node);
+    }
+
+    private static bool RemoveProtectedChildren(DefinitionNode schema, JsonNode node)
+    {
         switch (node)
         {
             case JsonArray rows when schema.Items is { } items:
-                foreach (JsonNode? row in rows)
-                    if (RemoveProtected(items, row)) return true;
-                return false;
+                return rows.Any(row => RemoveProtected(items, row));
             case JsonObject mapping when schema.Type == DefinitionNodeType.Mapping:
-                foreach (string name in mapping.Select(property => property.Key).ToArray())
-                    if ((schema.Properties.GetValueOrDefault(name) ?? schema.AdditionalProperties) is not { } declared ||
-                        RemoveProtected(declared, mapping[name]))
-                        mapping.Remove(name);
+                RemoveProtectedMembers(schema, mapping);
                 return false;
             case JsonArray or JsonObject:
                 return IsProtected(schema);
             default:
                 return schema.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence && IsProtected(schema);
         }
+    }
+
+    private static void RemoveProtectedMembers(DefinitionNode schema, JsonObject mapping)
+    {
+        foreach (string name in mapping.Select(property => property.Key).ToArray())
+            if ((schema.Properties.GetValueOrDefault(name) ?? schema.AdditionalProperties) is not { } declared ||
+                RemoveProtected(declared, mapping[name]))
+                mapping.Remove(name);
     }
 
     internal static bool IsSecret(DefinitionNode schema, bool inherited = false) => inherited ||
@@ -79,23 +87,7 @@ internal static class DefinitionSecretPolicy
     {
         if (IsSecret(schema, inherited)) return null;
         if (schema.Variants.Count > 0 && node is not null)
-        {
-            JsonElement value = JsonSerializer.SerializeToElement(node);
-            if (DefinitionValidator.SelectVariant(schema, value) is { } branch)
-            {
-                node = RemoveSecrets(branch, node);
-                if (node is JsonObject variantMapping)
-                    foreach (DefinitionNode other in schema.Variants.Where(candidate => !ReferenceEquals(objA: candidate, objB: branch)))
-                        foreach (string name in variantMapping.Select(property => property.Key).Where(key => !branch.Properties.ContainsKey(key)).ToArray())
-                            if (other.Properties.TryGetValue(name, out DefinitionNode? inactiveChild) &&
-                                (IsSecret(inactiveChild) || variantMapping[name] is not null && RemoveSecrets(inactiveChild, variantMapping[name]) is null))
-                                variantMapping.Remove(name);
-                return node;
-            }
-            foreach (DefinitionNode variant in schema.Variants)
-                node = RemoveSecrets(variant, node);
-            return node;
-        }
+            return RemoveVariantSecrets(schema, node);
         if (node is JsonArray rows && schema.Items is { } items)
         {
             for (int index = 0; index < rows.Count; index++)
@@ -106,11 +98,39 @@ internal static class DefinitionSecretPolicy
             }
         }
         else if (node is JsonObject mapping)
-            foreach (string name in mapping.Select(property => property.Key).ToArray())
-                if ((schema.Properties.TryGetValue(name, out DefinitionNode? childSchema)
-                    ? childSchema : schema.AdditionalProperties) is { } declared &&
-                    (IsSecret(declared) || mapping[name] is not null && RemoveSecrets(declared, mapping[name]) is null))
-                    mapping.Remove(name);
+            RemoveSecretMembers(schema, mapping);
         return node;
+    }
+
+    private static JsonNode? RemoveVariantSecrets(DefinitionNode schema, JsonNode node)
+    {
+        JsonElement value = JsonSerializer.SerializeToElement(node);
+        if (DefinitionValidator.SelectVariant(schema, value) is not { } branch)
+        {
+            JsonNode? retained = node;
+            foreach (DefinitionNode variant in schema.Variants)
+                retained = RemoveSecrets(variant, retained);
+            return retained;
+        }
+
+        JsonNode? selected = RemoveSecrets(branch, node);
+        if (selected is JsonObject mapping)
+            foreach (DefinitionNode other in schema.Variants)
+                if (!ReferenceEquals(objA: other, objB: branch))
+                    RemoveSecretMembers(other, mapping, branch);
+        return selected;
+    }
+
+    // Only explicit members unique to an inactive branch can contribute additional secrets.
+    private static void RemoveSecretMembers(DefinitionNode schema, JsonObject mapping, DefinitionNode? active = null)
+    {
+        foreach (string name in mapping.Select(property => property.Key).ToArray())
+        {
+            if (active?.Properties.ContainsKey(name) == true) continue;
+            if (!schema.Properties.TryGetValue(name, out DefinitionNode? child) && active is null)
+                child = schema.AdditionalProperties;
+            if (child is not null && (IsSecret(child) || mapping[name] is { } value && RemoveSecrets(child, value) is null))
+                mapping.Remove(name);
+        }
     }
 }

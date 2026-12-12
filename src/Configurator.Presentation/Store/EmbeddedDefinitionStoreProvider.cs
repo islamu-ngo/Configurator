@@ -30,14 +30,15 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
         if (_projects is { } cached)
             return cached;
 
-        await _gate.WaitAsync(cancellationToken);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_projects is { } loaded)
                 return loaded;
 
-            byte[] bytes = await ReadResourceAsync(ResourcePrefix + "index.json", MaximumIndexBytes, cancellationToken);
+            byte[] bytes = await ReadResourceAsync(ResourcePrefix + "index.json", MaximumIndexBytes, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             try
             {
                 _projects = DefinitionStoreIndexParser.ParseIndex(bytes);
@@ -61,29 +62,30 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (string.IsNullOrWhiteSpace(projectId))
-            return new DefinitionStoreResult.ProjectNotFound();
+            return new DefinitionStoreProjectNotFound();
         if (revision < 1)
-            return new DefinitionStoreResult.RevisionNotFound();
+            return new DefinitionStoreRevisionNotFound();
 
         try
         {
-            IReadOnlyList<DefinitionStoreProject> projects = await LoadAsync(cancellationToken);
+            IReadOnlyList<DefinitionStoreProject> projects = await LoadAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             DefinitionStoreProject? project = projects.SingleOrDefault(item => item.ProjectId == projectId);
             if (project is null)
-                return new DefinitionStoreResult.ProjectNotFound();
+                return new DefinitionStoreProjectNotFound();
 
             DefinitionStoreRevision? selected = project.Revisions.SingleOrDefault(item => item.Revision == revision);
             if (selected is null)
-                return new DefinitionStoreResult.RevisionNotFound();
+                return new DefinitionStoreRevisionNotFound();
 
             string resourceName = ResourcePrefix + selected.SnapshotPath;
-            byte[] bytes = await ReadResourceAsync(resourceName, MaximumDefinitionBytes, cancellationToken);
+            byte[] bytes = await ReadResourceAsync(resourceName, MaximumDefinitionBytes, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             try
             {
                 Definition definition = DefinitionCodec.ParseJson(bytes);
                 return DefinitionStoreIndexParser.MatchesDefinition(project, selected, definition)
-                    ? new DefinitionStoreResult.Success(definition)
-                    : new DefinitionStoreResult.SnapshotMismatch();
+                    ? new DefinitionStoreSuccess(definition)
+                    : new DefinitionStoreSnapshotMismatch();
             }
             finally
             {
@@ -94,7 +96,7 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
             or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             // Containment reason: Reject the embedded asset as corrupt if reading or admission fails, without exposing asset or parser details.
-            return new DefinitionStoreResult.CorruptAsset();
+            return new DefinitionStoreCorruptAsset();
         }
     }
 
@@ -111,7 +113,7 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
         if (stream is null)
             throw new DefinitionStoreException("store-index-invalid");
 
-        await using (stream)
+        await using (stream.ConfigureAwait(continueOnCapturedContext: false))
         {
             using var output = new MemoryStream();
             byte[] buffer = ArrayPool<byte>.Shared.Rent(81920);
@@ -120,9 +122,11 @@ public sealed class EmbeddedDefinitionStoreProvider : IDefinitionStoreProvider, 
                 while (output.Length <= maximumBytes)
                 {
                     int count = (int)Math.Min(val1: buffer.Length, val2: maximumBytes + 1L - output.Length);
-                    int read = await stream.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken);
+                    int read = await stream.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken)
+                        .ConfigureAwait(continueOnCapturedContext: false);
                     if (read == 0) break;
-                    output.Write(buffer, offset: 0, count: read);
+                    await output.WriteAsync(buffer.AsMemory(start: 0, length: read), cancellationToken)
+                        .ConfigureAwait(continueOnCapturedContext: false);
                 }
                 if (output.Length is 0 || output.Length > maximumBytes)
                     throw new DefinitionStoreException("store-index-invalid");

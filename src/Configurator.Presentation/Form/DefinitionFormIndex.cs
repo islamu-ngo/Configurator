@@ -18,15 +18,12 @@ internal sealed class DefinitionFormIndex
             Type = schema.JsonType;
             Title = metadata.TryGetProperty("title", out JsonElement title) ? title.GetString() : null;
             Help = metadata.TryGetProperty("description", out JsonElement help) ? help.GetString() : null;
-            JsonElement extension = metadata.TryGetProperty("x-configurator", out JsonElement configured)
-                ? configured : default;
-            JsonElement guidance = extension.ValueKind == JsonValueKind.Object &&
-                extension.TryGetProperty("guidance", out JsonElement declared) ? declared : default;
-            Instructions = guidance.ValueKind == JsonValueKind.Object &&
-                guidance.TryGetProperty("instructions", out JsonElement instructions) ? instructions.GetString() : null;
-            SearchTerms = Array.AsReadOnly(guidance.ValueKind == JsonValueKind.Object &&
-                guidance.TryGetProperty("searchTerms", out JsonElement terms)
-                ? terms.EnumerateArray().Select(term => term.GetString()!).ToArray() : []);
+            JsonElement extension = Property(metadata, "x-configurator");
+            JsonElement guidance = Property(extension, "guidance");
+            Instructions = Text(guidance, "instructions");
+            JsonElement terms = Property(guidance, "searchTerms");
+            SearchTerms = Array.AsReadOnly(terms.ValueKind == JsonValueKind.Undefined
+                ? [] : terms.EnumerateArray().Select(term => term.GetString()!).ToArray());
             Properties = schema.Properties.ToDictionary(child => child.Key,
                 child => new Node(child.Value, this, schemaPath + "/properties/" +
                     child.Key.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal).Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal)), StringComparer.Ordinal);
@@ -35,23 +32,18 @@ internal sealed class DefinitionFormIndex
                 ? new Node(additional, this, schemaPath + "/additionalProperties") : null;
             Variants = Array.AsReadOnly(schema.Variants.Select((variant, index) =>
                 new Node(variant, this, schemaPath + "/oneOf/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray());
-            HasVariants = Variants.Count > 0 || Properties.Values.Any(child => child.HasVariants) ||
-                Item?.HasVariants == true || Additional?.HasVariants == true;
-            IsProtected = DefinitionSensitivityPolicy.SensitivityOf(schema) != FieldSensitivity.Public ||
-                Properties.Values.Any(child => child.IsProtected) || Item?.IsProtected == true ||
-                Additional?.IsProtected == true || Variants.Any(child => child.IsProtected);
-            Disclosure = extension.ValueKind == JsonValueKind.Object &&
-                extension.TryGetProperty("detail", out JsonElement detail) ? detail.GetString() switch
-                {
-                    "basic" => FieldDisclosure.Essential,
-                    "advanced" => FieldDisclosure.Advanced,
-                    _ => FieldDisclosure.Guided
-                } : FieldDisclosure.Guided;
-            HasEssentialDecision = Disclosure == FieldDisclosure.Essential ||
-                Properties.Values.Any(child => child.HasEssentialDecision) || Item?.HasEssentialDecision == true;
-            Controllers = Array.AsReadOnly(extension.ValueKind == JsonValueKind.Object &&
-                extension.TryGetProperty("applicableWhen", out JsonElement condition)
-                ? References(condition).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() : []);
+            HasVariants = ContainsVariants();
+            IsProtected = ContainsProtectedData();
+            Disclosure = Text(extension, "detail") switch
+            {
+                "basic" => FieldDisclosure.Essential,
+                "advanced" => FieldDisclosure.Advanced,
+                _ => FieldDisclosure.Guided
+            };
+            HasEssentialDecision = ContainsEssentialDecision();
+            JsonElement condition = Property(extension, "applicableWhen");
+            ControllerNames = Array.AsReadOnly(condition.ValueKind == JsonValueKind.Undefined
+                ? [] : References(condition).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
             ControllerPaths = Array.AsReadOnly(ConditionPaths(extension).ToArray());
         }
 
@@ -72,8 +64,31 @@ internal sealed class DefinitionFormIndex
         internal bool IsProtected { get; }
         internal bool HasEssentialDecision { get; }
         internal FieldDisclosure Disclosure { get; }
-        internal IReadOnlyList<string> Controllers { get; }
+        internal IReadOnlyList<string> ControllerNames { get; }
         internal IReadOnlyList<DefinitionPath> ControllerPaths { get; }
+
+        private static JsonElement Property(JsonElement owner, string name) =>
+            owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out JsonElement value)
+                ? value : default;
+
+        private static string? Text(JsonElement owner, string name)
+        {
+            JsonElement value = Property(owner, name);
+            return value.ValueKind == JsonValueKind.Undefined ? null : value.GetString();
+        }
+
+        private bool ContainsVariants() =>
+            Variants.Count > 0 || Properties.Values.Any(child => child.HasVariants) ||
+            Item?.HasVariants == true || Additional?.HasVariants == true;
+
+        private bool ContainsProtectedData() =>
+            DefinitionSensitivityPolicy.SensitivityOf(Schema) != FieldSensitivity.Public ||
+            Properties.Values.Any(child => child.IsProtected) || Item?.IsProtected == true ||
+            Additional?.IsProtected == true || Variants.Any(child => child.IsProtected);
+
+        private bool ContainsEssentialDecision() =>
+            Disclosure == FieldDisclosure.Essential ||
+            Properties.Values.Any(child => child.HasEssentialDecision) || Item?.HasEssentialDecision == true;
 
         private static HashSet<DefinitionPath> ConditionPaths(JsonElement extension)
         {
@@ -90,18 +105,21 @@ internal sealed class DefinitionFormIndex
         {
             if (condition.ValueKind != JsonValueKind.Object) return;
             if (condition.TryGetProperty("reference", out JsonElement reference))
-            {
-                if (reference.TryGetProperty("scope", out JsonElement scope) && scope.GetString() == "root" &&
-                    reference.TryGetProperty("path", out JsonElement rawPath) && rawPath.GetString() is { } text)
-                {
-                    DefinitionPath parsed = DefinitionPath.Parse(text);
-                    if (parsed.Segments.Count > 0) paths.Add(parsed);
-                }
-            }
+                AddRootReference(reference, paths);
             else if (condition.TryGetProperty("operands", out JsonElement operands) && operands.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement operand in operands.EnumerateArray())
                     CollectReferencePaths(operand, paths);
+            }
+        }
+
+        private static void AddRootReference(JsonElement reference, HashSet<DefinitionPath> paths)
+        {
+            if (reference.TryGetProperty("scope", out JsonElement scope) && scope.GetString() == "root" &&
+                reference.TryGetProperty("path", out JsonElement rawPath) && rawPath.GetString() is { } text)
+            {
+                DefinitionPath parsed = DefinitionPath.Parse(text);
+                if (parsed.Segments.Count > 0) paths.Add(parsed);
             }
         }
 
@@ -123,37 +141,30 @@ internal sealed class DefinitionFormIndex
         IReadOnlyList<DefinitionFormExperience> experiences)
     {
         Root = new Node(definition.Configuration, schemaPath: "/configuration");
-        Roots = definition.Fields.ToDictionary(field => field.Id, field => Root.Properties[field.Name], StringComparer.Ordinal);
-        FieldIds = Array.AsReadOnly(definition.Fields.Select(field => field.Id).ToArray());
-        RootPaths = FieldIds.ToDictionary(id => id,
-            id => (IReadOnlyList<string>)Array.AsReadOnly(new[] { id }), StringComparer.Ordinal);
-        FieldPositions = FieldIds.Select((id, position) => (Id: id, position))
-            .ToDictionary(item => item.Id, item => item.position, StringComparer.Ordinal);
-        FieldNames = definition.Fields.ToDictionary(keySelector: field => field.Id, elementSelector: field => field.Name, StringComparer.Ordinal);
-        FieldIdsByName = definition.Fields.ToDictionary(keySelector: field => field.Name, elementSelector: field => field.Id, StringComparer.Ordinal);
-        RootIdentities = definition.Fields.ToDictionary(keySelector: field => field.Id,
-            elementSelector: field => "field-" + viewIdentity + "-" +
-                Convert.ToHexString(Encoding.UTF8.GetBytes(field.Id)), StringComparer.Ordinal);
-        RootPathKeys = definition.Fields.ToDictionary(field => field.Id,
-            field => DefinitionPath.FromSegments([field.Id]), StringComparer.Ordinal);
-        SectionsByField = sections.SelectMany(section => section.Fields.Select(field => (field, section)))
-            .GroupBy(item => item.field, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First().section, StringComparer.Ordinal);
-        var byPointer = new Dictionary<DefinitionPath, DefinitionFormSection>();
+        Roots = definition.Fields.ToDictionary(field => field.Id, field => Root.Properties[field.Name]);
+        _fieldIdsByText = definition.Fields.ToDictionary(field => field.Id.ToString(), field => field.Id, StringComparer.Ordinal);
+        RootPaths = Roots.Keys.ToDictionary(id => id,
+            id => (IReadOnlyList<string>)Array.AsReadOnly(new[] { id.ToString() }));
+        FieldPositions = definition.Fields.Select((field, position) => (field.Id, position))
+            .ToDictionary(item => item.Id, item => item.position);
+        FieldNames = definition.Fields.ToDictionary(field => field.Id, field => field.Name);
+        FieldIdsByName = definition.Fields.ToDictionary(field => field.Name, field => field.Id, StringComparer.Ordinal);
+        RootIdentities = Roots.Keys.ToDictionary(id => id,
+            id => "field-" + viewIdentity + "-" + Convert.ToHexString(Encoding.UTF8.GetBytes(id.ToString())));
+        RootPathKeys = Roots.Keys.ToDictionary(id => id, id => DefinitionPath.FromSegments(RootPaths[id]));
+        SectionsByField = sections.SelectMany(section => section.FieldIds.Select(field => (field, section)))
+            .GroupBy(item => item.field)
+            .ToDictionary(group => group.Key, group => group.First().section);
+        var byPath = new Dictionary<DefinitionPath, DefinitionFormSection>();
         foreach (DefinitionFormSection section in sections)
-            foreach (string pointer in section.Pointers)
-                byPointer.TryAdd(DefinitionPath.Parse(pointer), section);
-        SectionsByPointer = byPointer;
+            foreach (DefinitionPath path in section.Paths)
+                byPath.TryAdd(path, section);
+        SectionsByPath = byPath;
         SectionsById = sections.ToDictionary(section => section.Id, StringComparer.Ordinal);
         AuthoredSectionsById = definition.Presentation?.Sections.ToDictionary(section => section.Id, StringComparer.Ordinal)
             ?? new Dictionary<string, DefinitionSection>(StringComparer.Ordinal);
-        var groupPointers = new Dictionary<(string SectionId, string GroupId), DefinitionPath[]>();
-        foreach (DefinitionFormSection section in sections)
-            foreach (DefinitionFormSectionGroup group in section.Groups)
-                groupPointers[(section.Id, group.Id)] = group.Pointers.Select(DefinitionPath.Parse).ToArray();
-        GroupPointers = groupPointers;
         _fallbackSection = sections.Count > 0 ? sections[0] : null;
-        DependentsByController = CollectControllerDependents(Root, ResolveSection);
+        DependentsByController = new DefinitionControllerDependents(ResolveSection).Build(Root);
         ExperienceSections = experiences.ToDictionary(experience => experience.Id, experience =>
         {
             var order = experience.Sections.Select((id, position) => (id, position))
@@ -165,27 +176,26 @@ internal sealed class DefinitionFormIndex
     }
 
     private readonly DefinitionFormSection? _fallbackSection;
-    internal Dictionary<string, Node> Roots { get; }
+    private readonly Dictionary<string, DefinitionFieldId> _fieldIdsByText;
+    internal Dictionary<DefinitionFieldId, Node> Roots { get; }
     internal Node Root { get; }
-    internal Dictionary<string, int> FieldPositions { get; }
-    private Dictionary<string, string> FieldNames { get; }
-    internal Dictionary<string, string> FieldIdsByName { get; }
-    internal IReadOnlyList<string> FieldIds { get; }
-    internal Dictionary<string, IReadOnlyList<string>> RootPaths { get; }
-    internal Dictionary<string, string> RootIdentities { get; }
-    private Dictionary<string, DefinitionPath> RootPathKeys { get; }
+    internal Dictionary<DefinitionFieldId, int> FieldPositions { get; }
+    private Dictionary<DefinitionFieldId, string> FieldNames { get; }
+    internal Dictionary<string, DefinitionFieldId> FieldIdsByName { get; }
+    internal Dictionary<DefinitionFieldId, IReadOnlyList<string>> RootPaths { get; }
+    internal Dictionary<DefinitionFieldId, string> RootIdentities { get; }
+    private Dictionary<DefinitionFieldId, DefinitionPath> RootPathKeys { get; }
     internal Dictionary<string, DefinitionFormSection> SectionsById { get; }
     internal Dictionary<string, DefinitionSection> AuthoredSectionsById { get; }
-    internal Dictionary<(string SectionId, string GroupId), DefinitionPath[]> GroupPointers { get; }
-    internal Dictionary<string, DefinitionFormSection> SectionsByField { get; }
-    internal IReadOnlyDictionary<DefinitionPath, DefinitionFormSection> SectionsByPointer { get; }
+    internal Dictionary<DefinitionFieldId, DefinitionFormSection> SectionsByField { get; }
+    internal IReadOnlyDictionary<DefinitionPath, DefinitionFormSection> SectionsByPath { get; }
     internal IReadOnlyDictionary<DefinitionPath, (IReadOnlyList<DefinitionPath> Fields, int SectionCount)> DependentsByController { get; }
     internal Dictionary<string, IReadOnlyList<DefinitionFormSection>> ExperienceSections { get; }
     internal DefinitionOutputReachIndex OutputReach { get; }
 
     internal DefinitionFormSection? ResolveSection(DefinitionPath dataPath)
     {
-        if (SectionsByPointer.Count > 0)
+        if (SectionsByPath.Count > 0)
         {
             for (int length = dataPath.Segments.Count; length >= 1; length--)
             {
@@ -198,105 +208,65 @@ internal sealed class DefinitionFormIndex
                     for (int i = 0; i < length; i++) prefix[i] = dataPath.Segments[i];
                     probe = DefinitionPath.FromSegments(prefix);
                 }
-                if (SectionsByPointer.TryGetValue(probe, out DefinitionFormSection? owner))
+                if (SectionsByPath.TryGetValue(probe, out DefinitionFormSection? owner))
                     return owner;
             }
         }
         if (dataPath.Segments.Count > 0 &&
-            FieldIdsByName.TryGetValue(dataPath.Segments[0], out string? fieldId) &&
+            FieldIdsByName.TryGetValue(dataPath.Segments[0], out DefinitionFieldId? fieldId) &&
             SectionsByField.TryGetValue(fieldId, out DefinitionFormSection? byField))
             return byField;
         return _fallbackSection;
     }
 
-    private static Dictionary<DefinitionPath, (IReadOnlyList<DefinitionPath> Fields, int SectionCount)> CollectControllerDependents(
-        Node root,
-        Func<DefinitionPath, DefinitionFormSection?> resolveSection)
-    {
-        var map = new Dictionary<DefinitionPath, (HashSet<DefinitionPath> Fields, HashSet<string> Sections)>();
-        Visit(root, []);
-        return map.ToDictionary(pair => pair.Key, pair =>
-            ((IReadOnlyList<DefinitionPath>)Array.AsReadOnly(pair.Value.Fields
-                .OrderBy(path => path.ToPointer(), StringComparer.Ordinal).ToArray()), pair.Value.Sections.Count));
+    private Dictionary<DefinitionFieldId, DefinitionPath>? _rootDataPaths;
 
-        void Visit(Node node, string[] segments)
-        {
-            if (segments.Length > 0 && node.ControllerPaths.Count > 0)
-            {
-                DefinitionPath target = DefinitionPath.FromSegments(segments);
-                string? sectionId = resolveSection(target)?.Id;
-                foreach (DefinitionPath controller in node.ControllerPaths)
-                {
-                    if (!map.TryGetValue(controller, out var bucket))
-                    {
-                        bucket = (new HashSet<DefinitionPath>(), new HashSet<string>(StringComparer.Ordinal));
-                        map.Add(controller, bucket);
-                    }
-                    bucket.Fields.Add(target);
-                    if (sectionId is not null) bucket.Sections.Add(sectionId);
-                }
-            }
-            foreach ((string name, Node child) in node.Properties) Visit(child, [.. segments, name]);
-            if (node.Item is { } item) Visit(item, segments);
-            if (node.Additional is { } additional) Visit(additional, segments);
-            foreach (Node variant in node.Variants) Visit(variant, segments);
-        }
+    // Editor paths carry canonical IDs. Only literal schema paths may use FieldIdsByName.
+    internal DefinitionFieldId? FindFieldId(string text) => _fieldIdsByText.GetValueOrDefault(text);
+
+    internal int FieldPosition(string text) => FieldPositions[_fieldIdsByText[text]];
+
+    internal string RootIdentity(string text) => RootIdentities[_fieldIdsByText[text]];
+
+    internal bool TryGetFieldPosition(string text, out int position)
+    {
+        position = default;
+        return _fieldIdsByText.TryGetValue(text, out DefinitionFieldId? id) && FieldPositions.TryGetValue(id, out position);
     }
 
-    private Dictionary<string, DefinitionPath>? _rootDataPaths;
-    private Dictionary<string, IReadOnlyList<string>>? _rootDataSegments;
+    internal IReadOnlyList<string> RootPath(string text) =>
+        _fieldIdsByText.TryGetValue(text, out DefinitionFieldId? id) ? RootPaths[id] : [text];
 
     internal DefinitionPath PathKey(IReadOnlyList<string> path) =>
-        path.Count == 1 && RootPathKeys.TryGetValue(path[0], out DefinitionPath? key)
-            ? key : DefinitionPath.FromSegments(path);
+        path.Count == 1 && FindFieldId(path[0]) is { } id
+            ? RootPathKeys[id] : DefinitionPath.FromSegments(path);
 
     internal DefinitionPath DataPath(IReadOnlyList<string> path)
     {
-        if (path.Count == 1 && FieldNames.ContainsKey(path[0]))
+        if (path.Count > 0 && FindFieldId(path[0]) is { } id)
         {
-            Dictionary<string, DefinitionPath> cache =
-                System.Threading.LazyInitializer.EnsureInitialized(ref _rootDataPaths, BuildRootDataPaths);
-            if (cache.TryGetValue(path[0], out DefinitionPath? rootDataPath))
+            if (path.Count == 1 && TryGetRootDataPath(id, out DefinitionPath? rootDataPath))
                 return rootDataPath;
-        }
-        if (path.Count > 0 && FieldNames.TryGetValue(path[0], out string? name))
-        {
             string[] segments = new string[path.Count];
-            segments[0] = name;
+            segments[0] = FieldNames[id];
             for (int index = 1; index < path.Count; index++) segments[index] = path[index];
             return DefinitionPath.FromSegments(segments);
         }
         return DefinitionPath.FromSegments(path);
     }
 
-    internal bool TryGetRootDataSegments(string fieldId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IReadOnlyList<string>? segments)
+    internal bool TryGetRootDataPath(DefinitionFieldId fieldId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DefinitionPath? path)
     {
-        Dictionary<string, IReadOnlyList<string>> cache =
-            System.Threading.LazyInitializer.EnsureInitialized(ref _rootDataSegments, BuildRootDataSegments);
-        return cache.TryGetValue(fieldId, out segments);
-    }
-
-    internal bool TryGetRootDataPath(string fieldId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DefinitionPath? path)
-    {
-        Dictionary<string, DefinitionPath> cache =
+        Dictionary<DefinitionFieldId, DefinitionPath> cache =
             System.Threading.LazyInitializer.EnsureInitialized(ref _rootDataPaths, BuildRootDataPaths);
         return cache.TryGetValue(fieldId, out path);
     }
 
-    private Dictionary<string, DefinitionPath> BuildRootDataPaths()
+    private Dictionary<DefinitionFieldId, DefinitionPath> BuildRootDataPaths()
     {
-        var map = new Dictionary<string, DefinitionPath>(FieldNames.Count, StringComparer.Ordinal);
-        foreach ((string fieldId, string name) in FieldNames)
+        var map = new Dictionary<DefinitionFieldId, DefinitionPath>(FieldNames.Count);
+        foreach ((DefinitionFieldId fieldId, string name) in FieldNames)
             map[fieldId] = DefinitionPath.FromSegments([name]);
         return map;
     }
-
-    private Dictionary<string, IReadOnlyList<string>> BuildRootDataSegments()
-    {
-        var map = new Dictionary<string, IReadOnlyList<string>>(FieldNames.Count, StringComparer.Ordinal);
-        foreach ((string fieldId, string name) in FieldNames)
-            map[fieldId] = [name];
-        return map;
-    }
-
 }

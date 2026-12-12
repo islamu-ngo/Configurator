@@ -22,36 +22,36 @@ public enum SectionReviewCoverage
 }
 
 /// <summary>Two-dimensional status, review coverage, and hidden-optional inventory for one definition section.</summary>
-public sealed record SectionStatusProjection(
-    string SectionId,
-    string Title,
-    DefinitionFormProgress Progress,
-    SectionConfigurationStatus ConfigurationStatus,
-    SectionReviewCoverage Coverage,
-    bool HasNewlyRelevantSettings,
-    bool IsApplicable,
-    int AvailableOptionalCount,
-    IReadOnlyList<string> HiddenOptionalTitles,
-    int ActiveFieldCount,
-    int SuppliedOptionalCount)
+public sealed record SectionStatusProjection
 {
+    public required string SectionId { get; init; }
+    public required string Title { get; init; }
+    public required DefinitionFormProgress Progress { get; init; }
+    public required SectionConfigurationStatus ConfigurationStatus { get; init; }
+    public required SectionReviewCoverage Coverage { get; init; }
+    public required bool HasNewlyRelevantSettings { get; init; }
+    public required bool IsApplicable { get; init; }
+    public required int AvailableOptionalCount { get; init; }
+    public required IReadOnlyList<string> HiddenOptionalTitles { get; init; }
+    public required int ActiveFieldCount { get; init; }
+    public required int SuppliedOptionalCount { get; init; }
     public bool HasHiddenOptional => AvailableOptionalCount > 0;
     public IReadOnlyList<DefinitionConstraintNotice> Constraints { get; internal init; } = [];
 }
 
 /// <summary>Dual workspace progress denominators separating required work from section review coverage.</summary>
-public sealed record WorkspaceProgressSummary(
-    int ReadyRequired,
-    int TotalRequired,
-    int MissingRequired,
-    int InvalidCount,
-    int DeferredSecretCount,
-    int ActiveSections,
-    int OpenedSections,
-    int ReviewedSections,
-    int OptionalInvalidCount = 0,
-    int OptionalMissing = 0)
+public sealed record WorkspaceProgressSummary
 {
+    public required int ReadyRequired { get; init; }
+    public required int TotalRequired { get; init; }
+    public required int MissingRequired { get; init; }
+    public required int InvalidCount { get; init; }
+    public required int DeferredSecretCount { get; init; }
+    public required int ActiveSections { get; init; }
+    public required int OpenedSections { get; init; }
+    public required int ReviewedSections { get; init; }
+    public required int OptionalInvalidCount { get; init; }
+    public required int OptionalMissing { get; init; }
     public int? RequiredPercent => TotalRequired == 0 ? null : 100 * ReadyRequired / TotalRequired;
     public int TotalInvalidCount => InvalidCount;
     public int RequiredInvalidCount => Math.Max(val1: 0, val2: InvalidCount - OptionalInvalidCount);

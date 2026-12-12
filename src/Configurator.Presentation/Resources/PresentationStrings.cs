@@ -60,18 +60,24 @@ public static class PresentationStrings
         _ => "ValueConstraintInvalid"
     }, locale: locale);
 
-    public static string OutputStatus(DefinitionOutputTaskState state, string locale) =>
-        string.Join("; ", new[] { Get(key: "OutputStatus" + state.Status, locale: locale) }
+    public static string OutputStatus(DefinitionOutputTaskState state, string locale)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return string.Join("; ", new[] { Get(key: "OutputStatus" + state.Status, locale: locale) }
             .Concat(state.Deliveries.Select(delivery => delivery.Kind).Distinct()
                 .Select(kind => Get(key: "OutputDelivery" + kind, locale: locale))));
+    }
 
-    public static string FieldCorrection(DefinitionFieldValidation facts, string locale) =>
-        string.Join(Environment.NewLine, facts.Reasons.Select(reason => Get(key: "Field" + reason, locale: locale))
+    public static string FieldCorrection(DefinitionFieldValidation facts, string locale)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        return string.Join(Environment.NewLine, facts.Reasons.Select(reason => Get(key: "Field" + reason, locale: locale))
             .Concat(facts.Reasons.Count == 0 ? [] : facts.Bounds.Select(bound =>
                 Format(key: "Field" + bound.Kind, locale: locale, bound.Value)))
             .Concat(facts.Reasons.Count > 0 && facts.AllowedValues.Count > 0
                 ? [Format(key: "FieldAllowedValues", locale: locale, string.Join(", ", facts.AllowedValues.Select(value =>
                     value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : value.GetRawText())))] : []));
+    }
 
     public static string ImportFinding(DefinitionImportFindingKind kind, string locale) => Get(key: kind switch
     {

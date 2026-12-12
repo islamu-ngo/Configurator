@@ -8,17 +8,19 @@ using Configurator.Core.Dotenv;
 
 public abstract class EnvSchemaWorkspaceOutcome
 {
-    private EnvSchemaWorkspaceOutcome() { }
-    public sealed class Opened : EnvSchemaWorkspaceOutcome
-    {
-        internal Opened(LocalEnvWorkspace workspace) => Workspace = workspace;
-        public LocalEnvWorkspace Workspace { get; }
-    }
-    public sealed class Refused : EnvSchemaWorkspaceOutcome
-    {
-        internal Refused(IReadOnlyList<string> codes) => DiagnosticCodes = codes;
-        public IReadOnlyList<string> DiagnosticCodes { get; }
-    }
+    internal EnvSchemaWorkspaceOutcome() { }
+}
+
+public sealed class EnvSchemaWorkspaceOpened : EnvSchemaWorkspaceOutcome
+{
+    internal EnvSchemaWorkspaceOpened(LocalEnvWorkspace workspace) => Workspace = workspace;
+    public LocalEnvWorkspace Workspace { get; }
+}
+
+public sealed class EnvSchemaWorkspaceRefused : EnvSchemaWorkspaceOutcome
+{
+    internal EnvSchemaWorkspaceRefused(IReadOnlyList<string> codes) => DiagnosticCodes = codes;
+    public IReadOnlyList<string> DiagnosticCodes { get; }
 }
 
 /// <summary>One local selection slot. Starting another open retires the previous selection, even on refusal.</summary>
@@ -44,17 +46,17 @@ public sealed class EnvSchemaWorkspaceAdmission : IDisposable
         }
         prior?.Dispose();
         if (privacy is not (DefinitionSessionPrivacy.NativeComplete or DefinitionSessionPrivacy.BrowserNoSecrets))
-            return new EnvSchemaWorkspaceOutcome.Refused(["local-opening-privacy"]);
+            return new EnvSchemaWorkspaceRefused(["local-opening-privacy"]);
         var result = EnvSchemaLocalPreparation.Admit(source, dialect, cancellationToken);
-        if (result.Definition is not { } definition) return new EnvSchemaWorkspaceOutcome.Refused(result.DiagnosticCodes);
+        if (result.Definition is not { } definition) return new EnvSchemaWorkspaceRefused(result.DiagnosticCodes);
         if (definition.RequiredCapabilities.Any(c => !supportedCapabilities.Contains(c)))
-            return new EnvSchemaWorkspaceOutcome.Refused(["consumer-capability-unsupported"]);
+            return new EnvSchemaWorkspaceRefused(["consumer-capability-unsupported"]);
         lock (_gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed || mark != _selection) return new EnvSchemaWorkspaceOutcome.Refused(["local-selection-retired"]);
+            if (_disposed || mark != _selection) return new EnvSchemaWorkspaceRefused(["local-selection-retired"]);
             _current = new LocalEnvWorkspace(new DefinitionFormModel(definition, privacy, supportedCapabilities), result.Origin);
-            return new EnvSchemaWorkspaceOutcome.Opened(_current);
+            return new EnvSchemaWorkspaceOpened(_current);
         }
     }
 
@@ -90,9 +92,9 @@ public sealed class LocalEnvWorkspace : IDisposable
 {
     private readonly PresentationSession _session = new(new StrongReferenceMessenger());
     private OperationGeneration _generation;
-    private CancellationTokenSource? _authority;
+    private OperationCancellation? _authority;
     private DefinitionPreparationResult? _prepared;
-    private CancellationTokenSource? _delivering;
+    private OperationCancellation? _delivering;
     private DefinitionPreparationResult? _inFlight;
     private LocalPreparationReceipt? _receipt;
     private long _revision;
@@ -123,23 +125,22 @@ public sealed class LocalEnvWorkspace : IDisposable
         using (Form.BeginMutation())
         {
             Retire();
-            if (_disposed || Form.IsRetired || cancellationToken.IsCancellationRequested || Form.HasInputErrors ||
-                (!draft && Form.SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets) ||
-                !_session.TryAllocate(out generation)) return null;
+            if (!CanPrepare(draft, cancellationToken) || !_session.TryAllocate(out generation)) return null;
             ids = artifactIds.Take(Form.Definition.Artifacts.Count + 1).ToArray();
             answers = Form.Snapshot();
             _revision = answers.InputRevision;
             _privacy = Form.SessionPrivacy;
             _generation = generation;
-            _authority = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _authority = new(cancellationToken);
             token = _authority.Token;
         }
         DefinitionPreparationResult? staged = null;
         try
         {
-            staged = await DefinitionPreparationSession.PrepareAsync(Form.Definition, ids, answers, draft, cooperativeYield, token);
+            staged = await DefinitionPreparationSession.PrepareAsync(Form.Definition, ids, answers, draft, cooperativeYield, token)
+                .ConfigureAwait(continueOnCapturedContext: true);
             // A host can cooperatively yield even for small inputs. Publication follows, never precedes, that yield.
-            if (cooperativeYield is not null) await cooperativeYield(token);
+            if (cooperativeYield is not null) await cooperativeYield(token).ConfigureAwait(continueOnCapturedContext: true);
             using (Form.BeginMutation())
             {
                 if (!Current(generation)) return null;
@@ -161,24 +162,23 @@ public sealed class LocalEnvWorkspace : IDisposable
         ArgumentNullException.ThrowIfNull(deliver);
         OperationGeneration generation;
         DefinitionPreparationResult? owned = null;
-        CancellationTokenSource? linked = null;
+        OperationCancellation? linked = null;
         try
         {
             ValueTask delivery;
             using (Form.BeginMutation())
             {
                 generation = _generation;
-                if (cancellationToken.IsCancellationRequested || !Current(generation) || !receipt.Succeeded ||
-                    !ReferenceEquals(objA: receipt, objB: _receipt) || _prepared is null) return false;
+                if (!CanExport(receipt, generation, cancellationToken) || _prepared is null) return false;
                 owned = _prepared;
                 _prepared = null;
                 _receipt = null;
-                linked = CancellationTokenSource.CreateLinkedTokenSource(token1: _authority!.Token, token2: cancellationToken);
+                linked = new(caller: cancellationToken, authority: _authority!.Token);
                 _delivering = linked;
                 _inFlight = owned;
                 delivery = deliver(owned.Artifacts, linked.Token);
             }
-            await delivery;
+            await delivery.ConfigureAwait(continueOnCapturedContext: true);
             using (Form.BeginMutation()) return Current(generation) && !linked.IsCancellationRequested;
         }
         catch (OperationCanceledException) when (linked?.IsCancellationRequested == true) { return false; }
@@ -190,12 +190,21 @@ public sealed class LocalEnvWorkspace : IDisposable
                 {
                     _delivering = null;
                     _inFlight = null;
-                    linked?.Dispose();
+                    linked?.Complete();
                 }
                 owned?.Dispose();
             }
         }
     }
+
+    private bool CanPrepare(bool draft, CancellationToken cancellationToken) =>
+        !_disposed && !Form.IsRetired && !cancellationToken.IsCancellationRequested && !Form.HasInputErrors &&
+        (draft || Form.SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets);
+
+    private bool CanExport(LocalPreparationReceipt receipt, OperationGeneration generation, CancellationToken cancellationToken) =>
+        !cancellationToken.IsCancellationRequested && Current(generation) && receipt.Succeeded &&
+        ReferenceEquals(objA: receipt, objB: _receipt);
+
     private bool Current(OperationGeneration generation) => !_disposed && !Form.IsRetired &&
         generation == _generation && _authority is { IsCancellationRequested: false } &&
         _privacy == Form.SessionPrivacy && _revision == Form.InputRevision;
@@ -211,23 +220,12 @@ public sealed class LocalEnvWorkspace : IDisposable
         _prepared = null;
         // Mark the exact token held by the final sink before returning from revocation.
         // A linked token alone can lag its parent's asynchronous cancellation callbacks.
-        if (_delivering is { } delivering)
-        {
-            _delivering = null;
-            _ = CancelAndDispose(delivering);
-        }
+        _delivering?.Dispose();
+        _delivering = null;
         _inFlight?.Dispose();
         _inFlight = null;
-        if (_authority is { } source)
-        {
-            _authority = null;
-            _ = CancelAndDispose(source);
-        }
-        static async Task CancelAndDispose(CancellationTokenSource source)
-        {
-            try { await source.CancelAsync(); }
-            finally { source.Dispose(); }
-        }
+        _authority?.Dispose();
+        _authority = null;
     }
     public void Dispose()
     {
@@ -239,6 +237,31 @@ public sealed class LocalEnvWorkspace : IDisposable
             Retire();
             _session.Dispose();
             Form.Dispose();
+        }
+    }
+
+    /// <summary>Completion releases the link normally. Revocation cancels now and releases it after callbacks settle.</summary>
+    private sealed class OperationCancellation(CancellationToken caller, CancellationToken authority = default) : IDisposable
+    {
+        private readonly CancellationTokenSource _source = authority.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(token1: authority, token2: caller)
+            : CancellationTokenSource.CreateLinkedTokenSource(caller);
+
+        internal CancellationToken Token => _source.Token;
+        internal bool IsCancellationRequested => _source.IsCancellationRequested;
+        internal void Complete() => _source.Dispose();
+
+        public void Dispose()
+        {
+            Task cancellation = _source.CancelAsync();
+            if (cancellation.IsCompletedSuccessfully) _source.Dispose();
+            else _ = DisposeAfterCancellationAsync(cancellation);
+        }
+
+        private async Task DisposeAfterCancellationAsync(Task cancellation)
+        {
+            try { await cancellation.ConfigureAwait(continueOnCapturedContext: false); }
+            finally { _source.Dispose(); }
         }
     }
 }

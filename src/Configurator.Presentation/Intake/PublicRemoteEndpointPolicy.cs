@@ -62,19 +62,19 @@ public static class PublicRemoteEndpointPolicy
             || candidate.Fragment.Length != 0)
             return false;
 
-        string host = candidate.IdnHost.TrimEnd('.');
-        if (host.Length == 0
+        if (IsNonPublicHost(candidate.IdnHost.TrimEnd('.'))) return false;
+        endpoint = candidate;
+        return true;
+    }
+
+    private static bool IsNonPublicHost(string host) =>
+        host.Length == 0
             || IPAddress.TryParse(host, out _)
             || !host.Contains('.', StringComparison.Ordinal)
             || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        endpoint = candidate;
-        return true;
-    }
+            || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Returns true only when the resolved address is a globally routable public

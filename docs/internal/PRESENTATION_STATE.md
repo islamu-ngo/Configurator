@@ -334,7 +334,19 @@ the client constructs `DefinitionFormModel`. Syntax is explicit and canonical
 identity is shared with expanded runtime input. Source bytes and comments do
 not become answer snapshots or prepared output; existing load generations fence
 replacement/cancellation. Browser remote retrieval remains runtime JSON only.
-`DefinitionFormModel` owns typed editing and view state. Authored experiences,
+### Form ownership
+
+`DefinitionFormModel` gives every client one observable form, one subscription
+target and one lifetime. Its declarations forward editing, import, profile
+and document operations to private owners. The aggregate size budget of
+569 lines accounts for the shared members across all declarations. Adding
+a partial file cannot reset the counter. Each collaborator has its own
+300-line limit and the same method and complexity limits as other product code.
+
+`FormLifetime` owns the mutation gate, editor state, undo history, render
+facts and the active leases. Commands update that shared state under the
+gate. Retirement invalidates work and releases private data before detaching
+observers. Authored experiences,
 section expansion and discovery publish `ViewChanged`, not `InputChanged`;
 they preserve answer revision, consent and current preparation. Definitions
 without presentation metadata expose one neutral Configure experience.
@@ -421,22 +433,75 @@ offline package, device or assistive-technology qualification is complete.
 
 ## Form state ownership and API migration
 
+`DefinitionFormSection.Paths` and `DefinitionFormSectionGroup.Paths` carry the
+admitted paths through localization, navigation and disclosure. Field IDs
+identify controls. Literal property names identify data, including names with
+a slash or tilde. Convert to a pointer only at a text boundary.
+
+`DefinitionFieldValueAdmission` checks the proposed snapshot against the
+answer budget before the form accepts an edit. Without Browser secret consent,
+it inspects the actual compound draft. A malformed draft cannot borrow the
+previous accepted value's privacy decision. The form owns diagnostics,
+mutation, invalidation and notification ordering.
+
+Initialize form, navigation, transfer and secret-result projections by
+property name. For example, a failed `DefinitionSecretOperationResult`
+requires both `Succeeded = false` and a value-safe `Code`. Preview generation
+and application still check session eligibility independently.
+
+`PresentationWorkspace` uses the invalidation reason to decide what survives.
+Only cancellation preserves the previous result. Session termination also
+prevents reactivation. A secret preview distinguishes a retired result from
+a consent change or form disposal. Consent changes and disposal clear the
+candidate and recheck availability before notifying observers.
+
 `DefinitionFormModel.Definition` is the admitted `PreparationDefinition`, including for a packed selection. Form-local editor IDs, transfer reviews and export acknowledgements do not carry the family or release digest. Keep the actual `Definition` at the packed selection owner for history, profile operations and pinned disclosure. A repeated open is not continuity of consent.
 
 `DefinitionEditingState` holds stable root input facades, privacy mode and one
 accepted payload containing field data, explicit omissions, input revision and
 stable row identities. Facades resolve the current payload rather than capturing
 retired values; compound public field reads take the form's existing gate.
-`DefinitionViewState` holds experience, editor visibility policy, disclosure,
-expansion, promotion and discovery bookkeeping. Root projection and nested
-editor queries share its section-expansion and authored-detail decisions. The
-form still checks applicability, edit authority and correction reachability
-before applying those decisions. Neither collaborator has a lock, sends
-notifications or duplicates answers. `DefinitionFormModel`
-retains the sole mutation gate and decides when the outermost mutation is
-settled. `DefinitionFormNotificationBatch` queues callbacks and detaches the
-batch under that gate; the form delivers it after releasing the gate. The form
-also owns index, facts and projection lifetimes. View-only changes preserve
+`DefinitionViewState` holds experience, disclosure, expansion, promotion,
+discovery and review acknowledgments. It tracks review signatures so a changed
+review can lose its prior acknowledgment. `DefinitionEditorVisibility` applies
+the same disclosure decisions to root projections and nested editor queries.
+`DefinitionScalarEpochs` tracks which fields and sections need to render again.
+The form creates it on demand. It retains previous field states without
+retaining the entire validation result.
+
+`DefinitionFormIndex` maps exact names to admitted `DefinitionFieldId` values
+and editor path segments to their field positions. Correction lookup checks
+the ID against the current validation result. `DefinitionFormDisplay` builds
+fallback section pointers from the original property names with the same
+escaping as authored pointers.
+
+For field-scoped corrections, `TryResolveCorrection` returns the editor ID
+as the first segment. `TryResolveCorrectionPath` translates it once to the
+literal property name. Root-scoped corrections already use literal names.
+An omission always uses literal segments, even when a dynamic key happens
+to equal a declared field's generated ID. Private clearing checks the
+literal schema location before retaining or discarding that omission.
+Section group membership is read-only across localized snapshots.
+
+The form projection names each progress count, section flag and context
+value at construction. The shared `DefinitionFormProgress.Empty` represents
+zero obligations. Its percentage stays undefined until a required field exists.
+
+Presentation operations that resume into form mutation, callbacks or
+view-model notifications preserve the caller's synchronization context.
+The remote definition reader, embedded store and resource-only cleanup
+can continue independently. The secret-operation yield points deliberately
+return control to the host before work resumes. The form's mutation gate
+and generation checks still decide whether a result is current.
+
+The form checks applicability, edit authority and correction reachability
+before applying visibility decisions. `DefinitionFormModel` coordinates edits.
+`DefinitionFormMutationGate` captures undo state on entry to the outermost
+edit, settles nested edits together and detaches the callback batch under the
+monitor. It releases the monitor before delivering notifications.
+`DefinitionFormRendering` owns the cached projections.
+`DefinitionEditingState` owns settled answer snapshots and restoration.
+View-only changes preserve
 input revision, drafts, origins and row identity.
 
 The former workspace `PublicInput`, `SetPublicInput` and `MaxPublicInputLength`
@@ -972,7 +1037,7 @@ whenever a blocking diagnostic falls inside the group's pointer scope.
 `DefinitionEditorPresentation` projects dual UX naming (`DisplayLabel`,
 `WireToken`, `SecondaryLabel`, `HasCopyableWireToken`), widget/help metadata
 (`Placeholder`, `DefaultText`, `IfOmittedDisplay`, `DeprecationGuidance`,
-`Widget`, `Rows`, `Syntax`, `BooleanLabels`, `ItemTitlePointer`, `UniqueBy`,
+`Widget`, `Rows`, `Syntax`, `BooleanLabels`, `ItemTitlePath`, `UniqueBy`,
 `OrderedPropertyNames`), and `ControllerImpactSummary` from admitted schema
 metadata without materializing answer defaults. `DefinitionDiscovery` projects
 non-private searchable/filterable metadata while enforcing `BrowserNoSecrets`
@@ -1021,6 +1086,6 @@ consumed by both Browser and Desktop adapters:
   and falling back safely on unknown keys or invalid values.
 
 `StoreProjectCardViewModel` and `StoreIconValidator` decode optional curated
-PNG `IconDataUri` (`<= 12 KB` binary PNG, square `IHDR` `16..256`) alongside
+PNG `IconData` (`<= 12 KB` binary PNG, square `IHDR` `16..256`) alongside
 `IconLicense` and `IconAttribution`, computing a deterministic `Monogram`,
 `OutputCount`, and `LatestDigest` without admitting external URLs or SVGs.

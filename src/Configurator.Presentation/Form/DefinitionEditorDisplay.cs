@@ -8,12 +8,44 @@ using Configurator.Core.Definitions;
 /// <summary>Projects admitted editor metadata without reading or retaining answers.</summary>
 internal sealed class DefinitionEditorDisplay(DefinitionLocalization localization)
 {
+    internal string? VariantTitle(DefinitionFormIndex.Node node, int index, string locale)
+    {
+        if (index < 0 || index >= node.Schema.Variants.Count) return null;
+        DefinitionNode branch = node.Schema.Variants[index];
+        JsonElement discriminator = branch.Properties[node.Schema.Discriminator!].Keywords.GetProperty("const");
+        string fallback = branch.Keywords.TryGetProperty("title", out JsonElement title) ? title.GetString()!
+            : discriminator.ValueKind == JsonValueKind.String ? discriminator.GetString()! : discriminator.GetRawText();
+        return localization.Text(locale: locale, schemaPath: node.SchemaPath + "/oneOf/" +
+            index.ToString(CultureInfo.InvariantCulture) + "/title", baseText: fallback);
+    }
+
     internal DefinitionEditorPresentation Create(DefinitionFormIndex.Node node, DefinitionPath path,
         DefinitionFormIndex index, string locale, WorkspaceNamingMode namingMode, bool requiresMasking)
     {
-        JsonElement metadata = node.Metadata;
         DefinitionFieldPresentationMetadata schemaMeta = node.Schema.PresentationMetadata;
-        var text = new LocalizedEditorText(localization, locale, node.SchemaPath);
+        var text = new LocalizedEditorText(localization, locale: locale, schemaPath: node.SchemaPath);
+        var label = Label(node, path, text, locale, namingMode, requiresMasking);
+        var guidance = Guidance(node, text, locale, requiresMasking);
+        var booleans = new DefinitionBooleanLabels(
+            TrueLabel: text.Get(suffix: "x-configurator/booleanLabels/true", fallback: schemaMeta.TrueLabel)
+                ?? PresentationStrings.Get(key: "BooleanTrueDefault", locale: locale),
+            FalseLabel: text.Get(suffix: "x-configurator/booleanLabels/false", fallback: schemaMeta.FalseLabel)
+                ?? PresentationStrings.Get(key: "BooleanFalseDefault", locale: locale));
+        (int controlledFields, int controlledSections) = path.Segments.Count > 0 &&
+            index.DependentsByController.TryGetValue(index.DataPath(path.Segments), out var counts)
+                ? (counts.Fields.Count, counts.SectionCount)
+                : (0, 0);
+        string? summary = controlledFields > 0
+            ? PresentationStrings.FormatControllerImpact(locale, controlledFields: controlledFields, controlledSections: controlledSections)
+            : null;
+        return new(node.Schema, label, node.Title is not null, guidance,
+            ChoiceLabels(node.Schema.OptionMetadata, text, namingMode, requiresMasking), booleans,
+            (controlledFields, controlledSections, summary));
+    }
+
+    private static DefinitionEditorLabel Label(DefinitionFormIndex.Node node, DefinitionPath path, LocalizedEditorText text,
+        string locale, WorkspaceNamingMode namingMode, bool requiresMasking)
+    {
         bool isRoot = path.Segments.Count == 0;
         bool isDynamicMapEntry = node.SchemaPath.EndsWith("/additionalProperties", StringComparison.Ordinal);
         bool hasCopyableWireToken = !isRoot && !(isDynamicMapEntry && requiresMasking);
@@ -21,55 +53,29 @@ internal sealed class DefinitionEditorDisplay(DefinitionLocalization localizatio
         string? explicitTitle = text.Get(suffix: "title", fallback: node.Title);
         string displayLabel = explicitTitle ?? (isRoot
             ? PresentationStrings.Get(key: "Configure", locale: locale)
-            : schemaMeta.DisplayRawKey ? wireToken : DefinitionDisplayText.Humanize(wireToken.Length > 0 ? wireToken : "entry"));
-        bool technical = namingMode == WorkspaceNamingMode.Technical;
-        string activeTitle = technical && wireToken.Length > 0 ? wireToken : displayLabel;
-        string secondaryLabel = technical ? displayLabel : wireToken;
-        string? units = text.Get(suffix: "x-configurator/units", fallback: schemaMeta.Units);
-        string? defaultText = text.Get(suffix: "x-configurator/defaultText", fallback: schemaMeta.DefaultText);
-        string? deprecationGuidance = text.Get(suffix: "x-configurator/deprecationMessage", fallback: schemaMeta.DeprecationGuidance);
-        bool isDeprecated = (metadata.TryGetProperty("deprecated", out JsonElement dep) && dep.ValueKind == JsonValueKind.True) ||
-            deprecationGuidance is not null;
-        (int controlledFields, int controlledSections) = !isRoot &&
-            index.DependentsByController.TryGetValue(index.DataPath(path.Segments), out var counts)
-                ? (counts.Fields.Count, counts.SectionCount)
-                : (0, 0);
+            : node.Schema.PresentationMetadata.DisplayRawKey ? wireToken : DefinitionDisplayText.Humanize(wireToken.Length > 0 ? wireToken : "entry"));
+        return new(display: displayLabel, wireToken: wireToken, namingMode, hasCopyableWireToken);
+    }
 
-        return new(
-            node.Schema,
-            title: activeTitle,
-            description: text.Get(suffix: "description", fallback: node.Help),
-            instructions: text.Get(suffix: "x-configurator/guidance/instructions", fallback: node.Instructions),
-            units: units,
-            ChoiceLabels(node.Schema.OptionMetadata, text, namingMode, requiresMasking: requiresMasking),
-            GuidanceLinks(metadata, text),
-            namingMode,
-            displayLabel: displayLabel,
-            wireToken: wireToken,
-            secondaryLabel: secondaryLabel,
-            hasExplicitTitle: node.Title is not null,
-            hasCopyableWireToken: hasCopyableWireToken,
-            placeholder: requiresMasking ? null : Placeholder(metadata, schemaMeta, text),
-            defaultText: defaultText,
-            ifOmittedDisplay: string.IsNullOrEmpty(defaultText) ? null : PresentationStrings.Format(key: "IfOmittedFormat", locale: locale, defaultText),
-            isDeprecated,
-            deprecationGuidance,
-            schemaMeta.Widget,
-            schemaMeta.Rows,
-            schemaMeta.Syntax,
-            new DefinitionBooleanLabels(
-                TrueLabel: text.Get(suffix: "x-configurator/booleanLabels/true", fallback: schemaMeta.TrueLabel)
-                    ?? PresentationStrings.Get(key: "BooleanTrueDefault", locale: locale),
-                FalseLabel: text.Get(suffix: "x-configurator/booleanLabels/false", fallback: schemaMeta.FalseLabel)
-                    ?? PresentationStrings.Get(key: "BooleanFalseDefault", locale: locale)),
-            schemaMeta.ItemTitlePointer,
-            node.Schema.UniqueBy,
-            node.Schema.OrderedPropertyNames,
-            controlledFieldCount: controlledFields,
-            controlledSectionCount: controlledSections,
-            controllerImpactSummary: controlledFields > 0
-                ? PresentationStrings.FormatControllerImpact(locale, controlledFields: controlledFields, controlledSections: controlledSections)
-                : null);
+    private static DefinitionEditorGuidance Guidance(DefinitionFormIndex.Node node, LocalizedEditorText text,
+        string locale, bool requiresMasking)
+    {
+        JsonElement metadata = node.Metadata;
+        DefinitionFieldPresentationMetadata schemaMeta = node.Schema.PresentationMetadata;
+        string? defaultText = text.Get(suffix: "x-configurator/defaultText", fallback: schemaMeta.DefaultText);
+        return new()
+        {
+            Description = text.Get(suffix: "description", fallback: node.Help),
+            Instructions = text.Get(suffix: "x-configurator/guidance/instructions", fallback: node.Instructions),
+            Units = text.Get(suffix: "x-configurator/units", fallback: schemaMeta.Units),
+            Links = GuidanceLinks(metadata, text),
+            Placeholder = requiresMasking ? null : Placeholder(metadata, schemaMeta, text),
+            DefaultText = defaultText,
+            IfOmittedDisplay = string.IsNullOrEmpty(defaultText) ? null :
+                PresentationStrings.Format(key: "IfOmittedFormat", locale: locale, defaultText),
+            Deprecation = new(metadata.TryGetProperty("deprecated", out JsonElement dep) && dep.ValueKind == JsonValueKind.True,
+                text.Get(suffix: "x-configurator/deprecationMessage", fallback: schemaMeta.DeprecationGuidance))
+        };
     }
 
     private static ReadOnlyCollection<DefinitionChoicePresentation> ChoiceLabels(IReadOnlyList<DefinitionChoice> admittedChoices,
@@ -88,11 +94,8 @@ internal sealed class DefinitionEditorDisplay(DefinitionLocalization localizatio
                 explanation = text.Get(suffix: prefix + "/explanation", fallback: explanation);
                 deprecation = text.Get(suffix: prefix + "/deprecationMessage", fallback: deprecation);
             }
-            string wire = choice.WireToken;
-            string active = namingMode == WorkspaceNamingMode.Technical && !string.IsNullOrEmpty(wire) ? wire : display;
-            choices.Add(new(choice.Value, label: active, explanation: explanation, displayLabel: display, wireToken: wire,
-                isDeprecated: choice.Deprecated || deprecation is not null, deprecationGuidance: deprecation,
-                hasCopyableWireToken: !requiresMasking));
+            var label = new DefinitionEditorLabel(display: display, wireToken: choice.WireToken, namingMode, !requiresMasking);
+            choices.Add(new(choice.Value, label, explanation, new(choice.Deprecated, deprecation)));
         }
         return choices.AsReadOnly();
     }

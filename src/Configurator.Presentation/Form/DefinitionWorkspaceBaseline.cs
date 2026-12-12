@@ -26,12 +26,12 @@ internal sealed class DefinitionWorkspaceBaseline(PreparationDefinition definiti
     internal void ScrubProtected(bool configurationProtected, Func<IReadOnlyList<string>, bool> isProtectedPath)
     {
         DefinitionFormUndoHistory.ScrubSnapshot(_checkpoint, definition, editing.Fields,
-            secretsOnly: false, isProtectedPath, preservePublicSiblings: true);
+            DefinitionFormUndoHistory.SnapshotPurge.ProtectedBaseline, isProtectedPath);
         // A whole-field retirement leaves an omission that suppresses its default. It is not a user edit.
         foreach (DefinitionFieldInput field in editing.Fields)
             if (configurationProtected || DefinitionSecretPolicy.DeclaresProtected(field.Definition.Node))
             {
-                DefinitionPath path = dataPath([field.Definition.Id]);
+                DefinitionPath path = dataPath([field.Definition.Id.ToString()]);
                 if (editing.Omitted.Contains(path)) _checkpoint.Omitted.Add(path);
             }
         _retainedProfileChanged = false;
@@ -41,7 +41,7 @@ internal sealed class DefinitionWorkspaceBaseline(PreparationDefinition definiti
     internal void ScrubSecrets(Func<IReadOnlyList<string>, bool> isSecretPath)
     {
         DefinitionFormUndoHistory.ScrubSnapshot(_checkpoint, definition, editing.Fields,
-            secretsOnly: true, isSecretPath);
+            DefinitionFormUndoHistory.SnapshotPurge.Secrets, isSecretPath);
     }
 
     internal void Invalidate() => _changes = null;

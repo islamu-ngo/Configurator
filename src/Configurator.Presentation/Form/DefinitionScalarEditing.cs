@@ -2,15 +2,23 @@ namespace Configurator.Presentation;
 
 using System.Globalization;
 using System.Text.Json;
+using Configurator.Core.Composition;
 
 /// <summary>Converts supplied scalar drafts; empty strings and admitted empty choices remain values.</summary>
 public static class DefinitionScalarEditing
 {
     public static bool TryParse(string type, string text, JsonElement metadata, out JsonElement? value)
     {
+        ArgumentNullException.ThrowIfNull(text);
         value = null;
-        if (text.Length > 65_536) return false;
-        if (text.Length == 0 && type is "boolean" or "integer" or "number") return true;
+        if (text.Length > CompositionLimits.DefaultScalarCharacters) return false;
+        if (IsOmission(type: type, text: text)) return true;
+        return TryParseValue(type: type, text: text, out value);
+    }
+
+    private static bool TryParseValue(string type, string text, out JsonElement? value)
+    {
+        value = null;
         switch (type)
         {
             case "string":
@@ -32,4 +40,7 @@ public static class DefinitionScalarEditing
                 return false;
         }
     }
+
+    private static bool IsOmission(string type, string text) =>
+        text.Length == 0 && type is "boolean" or "integer" or "number";
 }

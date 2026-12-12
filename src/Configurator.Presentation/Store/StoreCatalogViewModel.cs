@@ -39,7 +39,8 @@ public sealed partial class StoreCatalogViewModel : ObservableObject, IDisposabl
         IsLoading = true;
         try
         {
-            IReadOnlyList<DefinitionStoreProject> projects = await _provider.LoadAsync(cancellationToken);
+            IReadOnlyList<DefinitionStoreProject> projects = await _provider.LoadAsync(cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: true);
             if (!IsCurrent(generation))
                 return false;
 

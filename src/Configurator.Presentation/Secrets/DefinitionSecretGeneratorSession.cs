@@ -1,7 +1,5 @@
 namespace Configurator.Presentation;
 
-using System.ComponentModel;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
@@ -20,8 +18,7 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
     private SecretGenerationOptions _options;
     private SecretGenerationAssessment _assessment;
     private SecretGenerationResult? _candidate;
-    private long _capturedGeneration;
-    private long _capturedRevision;
+    private SecretEditorRevision _captured;
     private bool _hasCandidate;
     private bool _stale;
     private bool _isBusy;
@@ -90,37 +87,15 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         Func<CancellationToken, Task>? cooperativeYield,
         CancellationToken cancellationToken = default)
     {
-        long revision;
-        long generation;
+        SecretEditorRevision revision;
         using (_form.BeginMutation())
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_formDisposed || !_form.CanGenerateSecretFromSession(_path))
-            {
-                _errorCode = "secret-operation-unavailable";
-                _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(Succeeded: false, "secret-operation-unavailable");
-            }
-            if (_isBusy)
-                return new(Succeeded: false, "secret-busy");
-            if (cancellationToken.IsCancellationRequested)
-                return new(Succeeded: false, "secret-cancelled");
-
-            SecretGenerationAssessment assessment = Bounds.Evaluate(_options);
-            _assessment = assessment;
-            if (!assessment.IsValid)
-            {
-                RetireCandidateLocked(stale: false);
-                _errorCode = assessment.ErrorCode;
-                _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(Succeeded: false, assessment.ErrorCode ?? "secret-generation-policy-invalid");
-            }
-
+            if (PreviewRejection(cancellationToken) is { } rejection) return rejection;
             RetireCandidateLocked(stale: false);
             _isBusy = true;
             _errorCode = null;
-            revision = _form.InputRevision;
-            generation = _form.CurrentSecretGeneration;
+            revision = SecretEditorRevision.Capture(_form);
             _form.NotifyAfterMutation(RaiseStateChanged);
         }
 
@@ -129,87 +104,93 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         {
             await Task.Yield();
             if (cancellationToken.IsCancellationRequested)
-                return FailBeforePublish("secret-cancelled");
+                return CancelPreview();
             if (cooperativeYield is not null)
-                await cooperativeYield(cancellationToken);
+                await cooperativeYield(cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             if (cancellationToken.IsCancellationRequested)
-                return FailBeforePublish("secret-cancelled");
+                return CancelPreview();
 
             generated = SecretGenerator.Generate(_specification, _options);
-
             using (_form.BeginMutation())
-            {
-                _isBusy = false;
-                if (_disposed || _formDisposed || !(_form.CurrentSecretGeneration == generation && _form.InputRevision == revision) ||
-                    !_form.CanGenerateSecretFromSession(_path) || _form.GetEditorIdentity(_path) != _identity)
-                {
-                    generated.Dispose();
-                    generated = null;
-                    _stale = true;
-                    _errorCode = "secret-stale";
-                    if (!_disposed && !_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(Succeeded: false, "secret-stale");
-                }
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    generated.Dispose();
-                    generated = null;
-                    _errorCode = "secret-cancelled";
-                    _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(Succeeded: false, "secret-cancelled");
-                }
-                if (!generated.Succeeded)
-                {
-                    string code = generated.ErrorCode ?? "secret-generation-failed";
-                    generated.Dispose();
-                    generated = null;
-                    _errorCode = code;
-                    _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(Succeeded: false, code);
-                }
-
-                JsonElement previewValue = JsonSerializer.SerializeToElement(generated.Output!.CopyValue());
-                DefinitionNode? schema = _form.GetEditorSchema(_path.Segments);
-                if (schema is null || !DefinitionValidator.ValueValid(schema, previewValue))
-                {
-                    generated.Dispose();
-                    generated = null;
-                    _errorCode = "secret-generated-value-invalid";
-                    _form.NotifyAfterMutation(RaiseStateChanged);
-                    return new(Succeeded: false, "secret-generated-value-invalid");
-                }
-
-                _candidate = generated;
-                generated = null;
-                _capturedGeneration = generation;
-                _capturedRevision = revision;
-                _hasCandidate = true;
-                _stale = false;
-                _errorCode = "secret-preview-ready";
-                _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(Succeeded: true, "secret-preview-ready", _candidate.GeneratedPassword is not null);
-            }
+                return PublishPreview(ref generated, revision, cancellationToken);
         }
         catch (OperationCanceledException)
         {
             generated?.Dispose();
-            return FailBeforePublish("secret-cancelled");
+            return CancelPreview();
         }
         finally
         {
             generated?.Dispose();
         }
+    }
 
-        DefinitionSecretOperationResult FailBeforePublish(string code)
+    private DefinitionSecretOperationResult PublishPreview(ref SecretGenerationResult? generated,
+        SecretEditorRevision revision, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        _isBusy = false;
+        bool stale = _disposed || _formDisposed || !revision.IsCurrent(_form) ||
+            !_form.CanGenerateSecretFromSession(_path) || _form.GetEditorIdentity(_path) != _identity;
+        string? failure = stale ? "secret-stale" : PreviewFailure(generated, cancellationToken);
+        if (failure is not null)
         {
-            using (_form.BeginMutation())
-            {
-                _isBusy = false;
-                _errorCode = code;
-                if (!_disposed && !_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return new(Succeeded: false, code);
-            }
+            generated.Dispose();
+            generated = null;
+            if (stale) _stale = true;
+            return ReportFailure(failure);
         }
+
+        _candidate = generated;
+        generated = null;
+        _captured = revision;
+        _hasCandidate = true;
+        _stale = false;
+        _errorCode = "secret-preview-ready";
+        _form.NotifyAfterMutation(RaiseStateChanged);
+        return new() { Succeeded = true, Code = "secret-preview-ready", HasGeneratedPassword = _candidate.GeneratedPassword is not null };
+    }
+
+    private DefinitionSecretOperationResult? PreviewRejection(CancellationToken cancellationToken)
+    {
+        if (_formDisposed || !_form.CanGenerateSecretFromSession(_path))
+        {
+            _errorCode = "secret-operation-unavailable";
+            _form.NotifyAfterMutation(RaiseStateChanged);
+            return DefinitionSecretOperationResult.Failure("secret-operation-unavailable");
+        }
+        if (_isBusy) return DefinitionSecretOperationResult.Failure("secret-busy");
+        if (cancellationToken.IsCancellationRequested) return DefinitionSecretOperationResult.Failure("secret-cancelled");
+
+        _assessment = Bounds.Evaluate(_options);
+        if (_assessment.IsValid) return null;
+        RetireCandidateLocked(stale: false);
+        _errorCode = _assessment.ErrorCode;
+        _form.NotifyAfterMutation(RaiseStateChanged);
+        return DefinitionSecretOperationResult.Failure(_errorCode ?? "secret-generation-policy-invalid");
+    }
+
+    private string? PreviewFailure(SecretGenerationResult generated, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested) return "secret-cancelled";
+        if (!generated.Succeeded) return generated.ErrorCode ?? "secret-generation-failed";
+        return _form.TryReadGeneratedValue(_path, generated, out _) ? null : "secret-generated-value-invalid";
+    }
+
+    private DefinitionSecretOperationResult CancelPreview()
+    {
+        using (_form.BeginMutation())
+        {
+            _isBusy = false;
+            return ReportFailure("secret-cancelled");
+        }
+    }
+
+    private DefinitionSecretOperationResult ReportFailure(string code)
+    {
+        _errorCode = code;
+        if (!_disposed && !_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
+        return DefinitionSecretOperationResult.Failure(code);
     }
 
     /// <summary>Explicit caller custody transfer of the preview value without writing it to form state or any clipboard.</summary>
@@ -231,33 +212,13 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (cancellationToken.IsCancellationRequested)
-            {
-                RetireCandidateLocked(stale: false);
-                _errorCode = "secret-cancelled";
-                if (!_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-cancelled"));
-            }
+                return RejectApplication("secret-cancelled", stale: false);
             if (_isBusy)
-                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-busy"));
+                return Task.FromResult(DefinitionSecretOperationResult.Failure("secret-busy"));
             if (_formDisposed || !_form.CanGenerateSecretFromSession(_path))
-            {
-                bool staleFromEdit = _stale;
-                RetireCandidateLocked(staleFromEdit);
-                string code = staleFromEdit ? "secret-stale" : "secret-operation-unavailable";
-                _errorCode = code;
-                if (!_formDisposed) _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, code));
-            }
-            if (_stale || _candidate is null || !_hasCandidate ||
-                _capturedGeneration != _form.CurrentSecretGeneration ||
-                _capturedRevision != _form.InputRevision ||
-                _form.GetEditorIdentity(_path) != _identity)
-            {
-                RetireCandidateLocked(stale: true);
-                _errorCode = "secret-stale";
-                _form.NotifyAfterMutation(RaiseStateChanged);
-                return Task.FromResult(new DefinitionSecretOperationResult(Succeeded: false, "secret-stale"));
-            }
+                return RejectApplication(_stale ? "secret-stale" : "secret-operation-unavailable", _stale);
+            if (!HasCurrentCandidate())
+                return RejectApplication("secret-stale", stale: true);
 
             SecretGenerationResult? staged = _candidate;
             _candidate = null;
@@ -276,6 +237,17 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         }
     }
 
+    private bool HasCurrentCandidate() =>
+        !_stale && _candidate is not null && _hasCandidate &&
+        _captured.IsCurrent(_form) &&
+        _form.GetEditorIdentity(_path) == _identity;
+
+    private Task<DefinitionSecretOperationResult> RejectApplication(string code, bool stale)
+    {
+        RetireCandidateLocked(stale);
+        return Task.FromResult(ReportFailure(code));
+    }
+
     public void Cancel()
     {
         using (_form.BeginMutation())
@@ -287,19 +259,20 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
         }
     }
 
-    internal void RetireFromForm(bool consentChanged, bool formDisposed)
+    internal void RetireFromForm(SecretSessionRetirement reason)
     {
-        if (consentChanged)
+        if (reason == SecretSessionRetirement.ResultRetired)
+        {
+            if (_hasCandidate || _candidate is not null) RetireCandidateLocked(_hasCandidate);
+        }
+        else
         {
             RetireCandidateLocked(stale: false);
             _errorCode = _form.CanGenerateSecretFromSession(_path) ? null : "secret-operation-unavailable";
+            if (reason == SecretSessionRetirement.FormDisposed) _formDisposed = true;
         }
-        else if (_hasCandidate || _candidate is not null)
-        {
-            RetireCandidateLocked(!formDisposed && _hasCandidate);
-        }
-        if (formDisposed) _formDisposed = true;
-        if (!_disposed && (!_formDisposed || consentChanged)) _form.NotifyAfterMutation(RaiseStateChanged);
+        if (!_disposed && (!_formDisposed || reason != SecretSessionRetirement.ResultRetired))
+            _form.NotifyAfterMutation(RaiseStateChanged);
     }
 
     public void Dispose()
@@ -325,4 +298,13 @@ public sealed class DefinitionSecretGeneratorSession : ObservableObject, IDispos
     }
 
     private void RaiseStateChanged() => OnPropertyChanged(string.Empty);
+}
+
+internal readonly record struct SecretEditorRevision(long InputRevision, long Generation)
+{
+    internal static SecretEditorRevision Capture(DefinitionFormModel form) =>
+        new(InputRevision: form.InputRevision, Generation: form.CurrentSecretGeneration);
+
+    internal bool IsCurrent(DefinitionFormModel form) =>
+        Generation == form.CurrentSecretGeneration && InputRevision == form.InputRevision;
 }

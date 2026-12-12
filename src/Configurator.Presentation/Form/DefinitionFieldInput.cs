@@ -35,7 +35,7 @@ public sealed class DefinitionFieldInput : ObservableObject
     public string Title => Definition.Title;
     public string? Help => Definition.Help;
     public bool RequiresMasking => Definition.Sensitivity != FieldSensitivity.Public;
-    public bool HasAnswerBudgetError => InputDiagnosticCode == "answer-budget-exceeded";
+    public bool HasAnswerBudgetError => InputDiagnosticCode == DefinitionFieldValueAdmission.BudgetExceeded;
     public string? InputDiagnosticCode
     {
         get
@@ -60,11 +60,11 @@ public sealed class DefinitionFieldInput : ObservableObject
         {
             DefinitionFieldState state = State;
             if (state.InputDiagnosticCode is not null)
-                yield return new(Code: state.InputDiagnosticCode, FieldId: Definition.Id);
+                yield return new(Code: state.InputDiagnosticCode, FieldId: Definition.Id.ToString());
             if (!state.HasInvalidPaths) yield break;
             foreach (string[] path in state.InvalidPaths)
                 if (state.InputDiagnosticCode is null || path.Length > 1)
-                    yield return new(code: "input-type-invalid", fieldId: Definition.Id, path.Skip(1).ToArray());
+                    yield return new(code: "input-type-invalid", fieldId: Definition.Id.ToString(), path.Skip(1).ToArray());
         }
     }
 
@@ -73,22 +73,22 @@ public sealed class DefinitionFieldInput : ObservableObject
         get
         {
             lock (_gate)
-                return !HasInputError([Definition.Id]) && _readEffective() is { } effective ? Display(effective) : State.Text;
+                return !HasRootInputError() && _readEffective() is { } effective ? Display(effective) : State.Text;
         }
         set => _changed(() =>
         {
             bool valid = TryValue(value, out JsonElement? parsed);
             if (!_allowsValue(value, valid ? parsed : State.Value))
             {
-                if (!valid) SetDraftValidity([Definition.Id], valid: false);
+                if (!valid) SetDraftValidity([Definition.Id.ToString()], valid: false);
                 return true;
             }
-            SetDraftValidity([Definition.Id], valid);
+            SetDraftValidity([Definition.Id.ToString()], valid);
             if (valid)
             {
-                ClearDrafts([Definition.Id]);
+                ClearDrafts([Definition.Id.ToString()]);
                 State.Value = parsed?.Clone();
-                RecordOrigin([Definition.Id], parsed is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
+                RecordOrigin([Definition.Id.ToString()], parsed is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
             }
             SetProperty(ref State.Text, value);
             State.Touch();
@@ -98,9 +98,7 @@ public sealed class DefinitionFieldInput : ObservableObject
 
     internal bool TrySetValue(JsonElement? value, bool recordOrigin = true)
     {
-        if (value is { } typed && !(typed.ValueKind == JsonValueKind.Null && Definition.Node.IsNullable) &&
-            (Definition.Node.Type == DefinitionNodeType.Mapping && typed.ValueKind != JsonValueKind.Object ||
-            Definition.Node.Type == DefinitionNodeType.Sequence && typed.ValueKind != JsonValueKind.Array)) return false;
+        if (!DefinitionFieldValueAdmission.AcceptsShape(Definition.Node, value)) return false;
         string text = value is { } supplied ? Display(supplied) : string.Empty;
         bool accepted = false;
         _changed(() =>
@@ -109,7 +107,7 @@ public sealed class DefinitionFieldInput : ObservableObject
             if (accepted)
             {
                 State.Value = value?.Clone();
-                if (recordOrigin) RecordOrigin([Definition.Id],
+                if (recordOrigin) RecordOrigin([Definition.Id.ToString()],
                     value is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
                 SetInputDiagnostic(null);
                 if (!SetProperty(ref State.Text, newValue: text, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
@@ -125,7 +123,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         SetInputDiagnostic(null);
         if (State.HasInvalidPaths) State.InvalidPaths.Clear();
         if (State.HasDraftTexts) State.DraftTexts.Clear();
-        RecordOrigin([Definition.Id], DefinitionAnswerOrigin.Imported);
+        RecordOrigin([Definition.Id.ToString()], DefinitionAnswerOrigin.Imported);
         RetainValue(value);
     }
 
@@ -137,7 +135,7 @@ public sealed class DefinitionFieldInput : ObservableObject
 
     internal IEnumerable<string[]> PrivateStatePaths()
     {
-        if (State.InputDiagnosticCode is not null) yield return [Definition.Id];
+        if (State.InputDiagnosticCode is not null) yield return [Definition.Id.ToString()];
         if (State.HasDraftTexts)
             foreach ((string[] path, _) in State.DraftTexts) yield return path;
         if (State.HasInvalidPaths)
@@ -154,7 +152,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         if (State.HasOrigins) State.Origins.RemoveAll(origin => forgetOrigin(origin.Path));
         string text = value is { } retained ? Display(retained) : string.Empty;
         if (!SetProperty(ref State.Text, newValue: text, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
-        if (clearDraft([Definition.Id])) SetInputDiagnostic(null);
+        if (clearDraft([Definition.Id.ToString()])) SetInputDiagnostic(null);
     }
 
     internal void NotifyDocumentChanged()
@@ -168,7 +166,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         State.Value = null;
         if (State.HasInvalidPaths) State.InvalidPaths.Clear();
         if (State.HasDraftTexts) State.DraftTexts.Clear();
-        RecordOrigin([Definition.Id], DefinitionAnswerOrigin.Omitted);
+        RecordOrigin([Definition.Id.ToString()], DefinitionAnswerOrigin.Omitted);
         if (!SetProperty(ref State.Text, newValue: string.Empty, propertyName: nameof(Text))) OnPropertyChanged(nameof(Text));
         SetInputDiagnostic(null);
     }
@@ -183,7 +181,7 @@ public sealed class DefinitionFieldInput : ObservableObject
     {
         lock (_gate)
         {
-            bool valid = !HasInputError([Definition.Id]);
+            bool valid = !HasRootInputError();
             value = valid ? _readEffective() : null;
             return valid;
         }
@@ -199,7 +197,7 @@ public sealed class DefinitionFieldInput : ObservableObject
         if (!State.HasInvalidPaths) return false;
         foreach (string[] existing in State.InvalidPaths)
         {
-            if (existing.Length == 1 && string.Equals(a: existing[0], b: Definition.Id, StringComparison.Ordinal))
+            if (existing.Length == 1 && string.Equals(a: existing[0], b: Definition.Id.ToString(), StringComparison.Ordinal))
                 return true;
         }
         return false;
@@ -273,36 +271,9 @@ public sealed class DefinitionFieldInput : ObservableObject
 
     internal void RemoveItemDrafts(IReadOnlyList<string> path, int index)
     {
-        RemoveItemDrafts(State, path, index);
+        new DefinitionRowRemoval(path, index).RemoveDrafts(State);
         State.Touch();
         OnPropertyChanged(nameof(InputDiagnosticCode));
-    }
-
-    internal static void RemoveItemDrafts(DefinitionFieldState state, IReadOnlyList<string> path, int index)
-    {
-        if (!state.HasDraftTexts && !state.HasOrigins && !state.HasInvalidPaths) return;
-        static bool IsRow(string[] candidate, IReadOnlyList<string> prefix, int row) =>
-            candidate.Length > prefix.Count && candidate.Take(prefix.Count).SequenceEqual(prefix) &&
-            candidate[prefix.Count] == row.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (state.HasDraftTexts) state.DraftTexts.RemoveAll(existing => IsRow(existing.Path, path, index));
-        if (state.HasOrigins) state.Origins.RemoveAll(existing => IsRow(existing.Path, path, index));
-        if (state.HasDraftTexts)
-            foreach ((string[] existing, _) in state.DraftTexts)
-                if (existing.Length > path.Count && existing.Take(path.Count).SequenceEqual(path) &&
-                    int.TryParse(existing[path.Count], out int row) && row > index)
-                    existing[path.Count] = (row - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (state.HasOrigins)
-            foreach ((string[] existing, _) in state.Origins)
-                if (existing.Length > path.Count && existing.Take(path.Count).SequenceEqual(path) &&
-                    int.TryParse(existing[path.Count], out int row) && row > index)
-                    existing[path.Count] = (row - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (!state.HasInvalidPaths) return;
-        state.InvalidPaths.RemoveAll(existing => existing.Length > path.Count &&
-            existing.Take(path.Count).SequenceEqual(path) && existing[path.Count] == index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        foreach (string[] existing in state.InvalidPaths.Where(existing => existing.Length > path.Count &&
-            existing.Take(path.Count).SequenceEqual(path)))
-            if (int.TryParse(existing[path.Count], out int row) && row > index)
-                existing[path.Count] = (row - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     internal void SetInputDiagnostic(string? code)
@@ -314,34 +285,8 @@ public sealed class DefinitionFieldInput : ObservableObject
         OnPropertyChanged(nameof(HasAnswerBudgetError));
     }
 
-    internal bool TryValue(string text, out JsonElement? value)
-    {
-        value = null;
-        if (text.Length > 65_536) return false;
-        switch (Definition.Type)
-        {
-            case "array":
-            case "object":
-                if (text.Length == 0) return true;
-                try
-                {
-                    using JsonDocument document = JsonDocument.Parse(
-                        text, new JsonDocumentOptions { MaxDepth = 32 });
-                    JsonValueKind required = Definition.Node.Type == DefinitionNodeType.Sequence
-                        ? JsonValueKind.Array : JsonValueKind.Object;
-                    if (document.RootElement.ValueKind != required &&
-                        !(document.RootElement.ValueKind == JsonValueKind.Null && Definition.Node.IsNullable)) return false;
-                    value = document.RootElement.Clone();
-                    return true;
-                }
-                catch (JsonException)
-                {
-                    return false;
-                }
-            default:
-                return DefinitionScalarEditing.TryParse(@type: Definition.Type, text: text, Definition.Constraints, out value);
-        }
-    }
+    internal bool TryValue(string text, out JsonElement? value) =>
+        DefinitionFieldValueAdmission.TryValue(Definition, text, out value);
 
     private static string Display(JsonElement value) =>
         value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();

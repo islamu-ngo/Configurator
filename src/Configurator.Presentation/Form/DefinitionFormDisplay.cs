@@ -18,38 +18,36 @@ internal sealed class DefinitionFormDisplay
     internal DefinitionFormDisplay(PreparationDefinition definition)
     {
         _localization = definition.Localization;
-        var assigned = new HashSet<string>(StringComparer.Ordinal);
-        var assignedPointers = new HashSet<string>(StringComparer.Ordinal);
+        var assigned = new HashSet<DefinitionFieldId>();
+        var assignedPaths = new HashSet<DefinitionPath>();
         var sections = new List<DefinitionFormSection>();
         if (definition.Presentation is { } authored)
         {
             foreach (DefinitionSection section in authored.Sections)
             {
                 _sectionPositions.TryAdd(section.Id, sections.Count);
-                string[] ownedPointers = section.Pointers.Where(assignedPointers.Add).ToArray();
-                string[] sectionFields = SectionFieldIdsFromPointers(ownedPointers);
+                DefinitionPath[] ownedPaths = section.Paths.Where(assignedPaths.Add).ToArray();
+                IReadOnlyList<DefinitionFieldId> sectionFields = ownedPaths.Length == section.Paths.Count
+                    ? section.Fields : SectionFieldIds(ownedPaths);
                 assigned.UnionWith(sectionFields);
-                DefinitionFormSectionGroup[] groups = section.Groups.Select(group =>
-                    new DefinitionFormSectionGroup(
-                        Id: group.Id, Title: group.Title, Description: group.Description, group.Disclosure, group.InitiallyCollapsed,
-                        IsApplicable: true, HasBlockingIssue: false, IsExpanded: !group.InitiallyCollapsed,
-                        Pointers: group.Pointers, Fields: SectionFieldIdsFromPointers(group.Pointers))).ToArray();
+                DefinitionFormSectionGroup[] groups = ProjectGroups(section);
                 sections.Add(new(id: section.Id, title: section.Title, description: section.Description,
-                    sectionFields, section.Disclosure, ownedPointers, groups));
+                    sectionFields, section.Disclosure, ownedPaths, groups));
             }
             for (int i = 0; i < authored.Experiences.Count; i++)
                 _experiencePositions.TryAdd(authored.Experiences[i].Id, i);
         }
 
-        string[] unlisted = definition.Fields.Select(field => field.Id).Where(id => !assigned.Contains(id)).ToArray();
+        FieldDefinition[] unlisted = definition.Fields.Where(field => !assigned.Contains(field.Id)).ToArray();
         string? fallback = null;
         if (unlisted.Length > 0 || sections.Count == 0)
         {
             fallback = "configure";
             for (int suffix = 1; sections.Any(section => section.Id == fallback); suffix++)
                 fallback = "configure-" + suffix.ToString(CultureInfo.InvariantCulture);
-            sections.Add(new(id: fallback, title: "Configure", description: null, unlisted,
-                pointers: unlisted.Select(id => "/" + definition.Fields.First(f => f.Id == id).Name)));
+            sections.Add(new(id: fallback, title: "Configure", description: null,
+                fields: unlisted.Select(field => field.Id),
+                paths: unlisted.Select(field => DefinitionPath.FromSegments([field.Name]))));
         }
         Sections = Array.AsReadOnly(sections.ToArray());
         Experiences = Array.AsReadOnly(definition.Presentation is { } presentation
@@ -64,6 +62,21 @@ internal sealed class DefinitionFormDisplay
     internal IReadOnlyList<DefinitionFormSection> Sections { get; }
     internal IReadOnlyList<DefinitionFormExperience> Experiences { get; }
 
+    private static DefinitionFormSectionGroup[] ProjectGroups(DefinitionSection section) =>
+        section.Groups.Select(group => new DefinitionFormSectionGroup
+        {
+            Id = group.Id,
+            Title = group.Title,
+            Description = group.Description,
+            Disclosure = group.Disclosure,
+            InitiallyCollapsed = group.InitiallyCollapsed,
+            IsApplicable = true,
+            HasBlockingIssue = false,
+            IsExpanded = !group.InitiallyCollapsed,
+            Paths = group.Paths,
+            Fields = Array.AsReadOnly(SectionFieldIds(group.Paths).Select(id => id.ToString()).ToArray())
+        }).ToArray();
+
     internal IReadOnlyList<DefinitionFormSection> LocalizedSections(string locale)
     {
         if (_displaySections is not null) return _displaySections;
@@ -73,8 +86,8 @@ internal sealed class DefinitionFormDisplay
             DefinitionFormSection section = Sections[s];
             if (!_sectionPositions.TryGetValue(section.Id, out int index))
             {
-                result[s] = new DefinitionFormSection(id: section.Id, title: PresentationStrings.Get("Configure", locale),
-                    description: section.Description, section.Fields, section.Disclosure, section.Pointers, section.Groups, section.IsApplicable);
+                result[s] = new DefinitionFormSection(id: section.Id, title: PresentationStrings.Get(key: "Configure", locale: locale),
+                    description: section.Description, section.FieldIds, section.Disclosure, section.Paths, section.Groups, section.IsApplicable);
                 continue;
             }
             string prefix = "/presentation/sections/" + index.ToString(CultureInfo.InvariantCulture);
@@ -92,7 +105,7 @@ internal sealed class DefinitionFormDisplay
             result[s] = new DefinitionFormSection(section.Id,
                 _localization.Text(locale: locale, schemaPath: prefix + "/title", baseText: section.Title)!,
                 _localization.Text(locale: locale, schemaPath: prefix + "/description", baseText: section.Description),
-                section.Fields, section.Disclosure, section.Pointers, groups, section.IsApplicable);
+                section.FieldIds, section.Disclosure, section.Paths, groups, section.IsApplicable);
         }
         return _displaySections = Array.AsReadOnly(result);
     }
@@ -155,12 +168,10 @@ internal sealed class DefinitionFormDisplay
 
     internal void InvalidateSearch() => _discovery = null;
 
-    private static string[] SectionFieldIdsFromPointers(IReadOnlyList<string> pointers) =>
-        pointers.Select(pointer => DefinitionPath.Parse(pointer).Segments)
-            .Where(segments => segments.Count > 0)
-            .Select(segments => DefinitionProfile.FieldId(segments[0]))
+    private static DefinitionFieldId[] SectionFieldIds(IReadOnlyList<DefinitionPath> paths) =>
+        paths.Where(path => path.Segments.Count > 0)
+            .Select(path => DefinitionProfile.FieldId(path.Segments[0]))
             .Distinct()
-            .Select(id => id.ToString())
             .ToArray();
 
     // Published projections can evaluate these after the form changes or retires.
@@ -192,7 +203,7 @@ internal sealed class DefinitionFormDisplay
             foreach (DefinitionDiscoveryEntry entry in all)
             {
                 DefinitionPath key = entry.RelativePath.Count == 0
-                    ? index.PathKey(index.RootPaths.TryGetValue(entry.FieldId, out IReadOnlyList<string>? root) ? root : [entry.FieldId])
+                    ? index.PathKey(index.RootPath(entry.FieldId))
                     : index.PathKey([entry.FieldId, .. entry.RelativePath]);
                 if (relevant.Contains(key))
                     selected.Add(entry);

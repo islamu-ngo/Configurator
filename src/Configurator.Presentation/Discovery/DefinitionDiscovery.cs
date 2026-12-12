@@ -25,13 +25,15 @@ public enum WorkspaceCommandId
 }
 
 /// <summary>Localized executable workspace command for unified command palettes.</summary>
-public sealed record WorkspaceCommandDescriptor(
-    WorkspaceCommandId Id,
-    string Title,
-    string Subtitle,
-    string ShortcutHint,
-    bool IsEnabled,
-    string? TargetSectionId = null);
+public sealed record WorkspaceCommandDescriptor
+{
+    public required WorkspaceCommandId Id { get; init; }
+    public required string Title { get; init; }
+    public required string Subtitle { get; init; }
+    public required string ShortcutHint { get; init; }
+    public required bool IsEnabled { get; init; }
+    public string? TargetSectionId { get; init; }
+}
 
 /// <summary>Public metadata and projected facts only; never supply answers, drafts or artifact contents.</summary>
 public sealed class DefinitionDiscoveryEntry
@@ -193,17 +195,18 @@ public sealed record DefinitionDiscoveryMatch(DefinitionDiscoveryEntry Entry, De
 public sealed record DefinitionDiscoveryFacetOption(string Value, int Count);
 
 /// <summary>Privacy-safe aggregate counts explaining why metadata discovery produced zero matches.</summary>
-public sealed record DiscoveryZeroMatchSummary(
-    int TotalEntryCount,
-    int ActiveEntryCount,
-    int InactiveEntryCount,
-    int QueryMatchCount,
-    int HiddenInactiveMatchCount,
-    int FilterOrFacetExcludedCount,
-    bool HasQuery,
-    bool HasFilter,
-    bool HasFacets)
+public sealed record DiscoveryZeroMatchSummary
 {
+    public required int TotalEntryCount { get; init; }
+    public required int ActiveEntryCount { get; init; }
+    public required int InactiveEntryCount { get; init; }
+    public required int QueryMatchCount { get; init; }
+    public required int HiddenInactiveMatchCount { get; init; }
+    public required int FilterOrFacetExcludedCount { get; init; }
+    public required bool HasQuery { get; init; }
+    public required bool HasFilter { get; init; }
+    public required bool HasFacets { get; init; }
+
     public bool HasOutOfScopeMatches => HiddenInactiveMatchCount > 0 || FilterOrFacetExcludedCount > 0;
 }
 
@@ -289,60 +292,41 @@ public static class DefinitionDiscovery
         DefinitionDiscoverySelection selection,
         DefinitionDiscoveryEntry[] queried)
     {
-        int activeCount = 0;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].IsActive) activeCount++;
-        }
-        int inactiveCount = snapshot.Length - activeCount;
-        bool hasQuery = selection.QueryTerms.Count > 0;
-        bool hasFilter = selection.Filter != DefinitionDiscoveryFilter.All;
-        bool hasFacets = false;
-        foreach (KeyValuePair<DefinitionDiscoveryFacet, IReadOnlyList<string>> pair in selection.Facets)
-        {
-            if (pair.Value.Count > 0)
-            {
-                hasFacets = true;
-                break;
-            }
-        }
-        bool explicitlyIncludesInactive = selection.IncludeInactive ||
-            (selection.Facets.TryGetValue(DefinitionDiscoveryFacet.Applicability, out IReadOnlyList<string>? applicability) &&
-             applicability.Contains("inactive", StringComparer.OrdinalIgnoreCase));
-
+        int activeCount = snapshot.Count(entry => entry.IsActive);
+        bool explicitlyIncludesInactive = IncludesInactive(selection);
         int queryMatchCount = 0;
         int hiddenInactiveMatchCount = 0;
         int filterOrFacetExcludedCount = 0;
-        for (int i = 0; i < queried.Length; i++)
+        foreach (DefinitionDiscoveryEntry entry in queried)
         {
-            DefinitionDiscoveryEntry entry = queried[i];
-            if (entry.IsActive)
-            {
-                queryMatchCount++;
-                if (!MatchesFacets(entry, selection, null))
-                    filterOrFacetExcludedCount++;
-            }
+            if (entry.IsActive) queryMatchCount++;
             else if (!explicitlyIncludesInactive)
             {
                 hiddenInactiveMatchCount++;
+                continue;
             }
-            else if (!MatchesFacets(entry, selection, null))
-            {
-                filterOrFacetExcludedCount++;
-            }
+
+            if (!MatchesFacets(entry, selection, null)) filterOrFacetExcludedCount++;
         }
 
-        return new DiscoveryZeroMatchSummary(
-            TotalEntryCount: snapshot.Length,
-            ActiveEntryCount: activeCount,
-            InactiveEntryCount: inactiveCount,
-            QueryMatchCount: queryMatchCount,
-            HiddenInactiveMatchCount: hiddenInactiveMatchCount,
-            FilterOrFacetExcludedCount: filterOrFacetExcludedCount,
-            HasQuery: hasQuery,
-            HasFilter: hasFilter,
-            HasFacets: hasFacets);
+        return new DiscoveryZeroMatchSummary
+        {
+            TotalEntryCount = snapshot.Length,
+            ActiveEntryCount = activeCount,
+            InactiveEntryCount = snapshot.Length - activeCount,
+            QueryMatchCount = queryMatchCount,
+            HiddenInactiveMatchCount = hiddenInactiveMatchCount,
+            FilterOrFacetExcludedCount = filterOrFacetExcludedCount,
+            HasQuery = selection.QueryTerms.Count > 0,
+            HasFilter = selection.Filter != DefinitionDiscoveryFilter.All,
+            HasFacets = selection.Facets.Any(pair => pair.Value.Count > 0)
+        };
     }
+
+    private static bool IncludesInactive(DefinitionDiscoverySelection selection) =>
+        selection.IncludeInactive ||
+        (selection.Facets.TryGetValue(DefinitionDiscoveryFacet.Applicability, out IReadOnlyList<string>? applicability) &&
+            applicability.Contains("inactive", StringComparer.OrdinalIgnoreCase));
 
     private static IEnumerable<string> Metadata(DefinitionDiscoveryEntry entry) =>
         new[] { entry.FieldId, entry.Title, entry.SectionId, entry.SectionTitle,
@@ -354,9 +338,7 @@ public static class DefinitionDiscovery
         DefinitionDiscoveryFacet? ignored)
     {
         // Applicability counts show both options. Selecting inactive is itself deliberate inclusion.
-        if (!entry.IsActive && ignored != DefinitionDiscoveryFacet.Applicability && !selection.IncludeInactive &&
-            !(selection.Facets.TryGetValue(DefinitionDiscoveryFacet.Applicability, out var applicability) &&
-              applicability.Contains("inactive", StringComparer.OrdinalIgnoreCase)))
+        if (!entry.IsActive && ignored != DefinitionDiscoveryFacet.Applicability && !IncludesInactive(selection))
             return false;
         if (!MatchesFilter(entry, selection.Filter))
             return false;
@@ -378,42 +360,33 @@ public static class DefinitionDiscovery
         _ => throw new ArgumentOutOfRangeException(nameof(filter))
     };
 
-    private static IEnumerable<string> Values(DefinitionDiscoveryEntry entry, DefinitionDiscoveryFacet facet)
+    private static IEnumerable<string> Values(DefinitionDiscoveryEntry entry, DefinitionDiscoveryFacet facet) => facet switch
     {
-        switch (facet)
-        {
-            case DefinitionDiscoveryFacet.Section:
-                yield return entry.SectionId;
-                break;
-            case DefinitionDiscoveryFacet.Requirement:
-                yield return entry.IsRequired ? "required" : "optional";
-                break;
-            case DefinitionDiscoveryFacet.Applicability:
-                yield return entry.IsActive ? "active" : "inactive";
-                break;
-            case DefinitionDiscoveryFacet.State:
-                if (entry.NeedsAttention) yield return "needs-attention";
-                if (entry.IsReady) yield return "ready";
-                if (entry.IsProvided) yield return "supplied";
-                if (entry.Origin == DefinitionAnswerOrigin.Defaulted) yield return "defaulted";
-                if (entry.Origin == DefinitionAnswerOrigin.Omitted) yield return "omitted";
-                if (entry.IsDeferred) yield return "secret-deferred";
-                break;
-            case DefinitionDiscoveryFacet.Sensitivity:
-                yield return entry.Sensitivity switch
-                {
-                    FieldSensitivity.Public => "public",
-                    FieldSensitivity.Sensitive => "sensitive",
-                    FieldSensitivity.Secret => "secret",
-                    _ => throw new ArgumentOutOfRangeException(nameof(facet))
-                };
-                break;
-            case DefinitionDiscoveryFacet.Artifact:
-                foreach (string artifact in entry.OutputArtifactIds) yield return artifact;
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(facet));
-        }
+        DefinitionDiscoveryFacet.Section => [entry.SectionId],
+        DefinitionDiscoveryFacet.Requirement => [entry.IsRequired ? "required" : "optional"],
+        DefinitionDiscoveryFacet.Applicability => [entry.IsActive ? "active" : "inactive"],
+        DefinitionDiscoveryFacet.State => StateValues(entry),
+        DefinitionDiscoveryFacet.Sensitivity => [SensitivityValue(entry.Sensitivity) ?? throw new ArgumentOutOfRangeException(nameof(facet))],
+        DefinitionDiscoveryFacet.Artifact => entry.OutputArtifactIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(facet))
+    };
+
+    private static string? SensitivityValue(FieldSensitivity sensitivity) => sensitivity switch
+    {
+        FieldSensitivity.Public => "public",
+        FieldSensitivity.Sensitive => "sensitive",
+        FieldSensitivity.Secret => "secret",
+        _ => null
+    };
+
+    private static IEnumerable<string> StateValues(DefinitionDiscoveryEntry entry)
+    {
+        if (entry.NeedsAttention) yield return "needs-attention";
+        if (entry.IsReady) yield return "ready";
+        if (entry.IsProvided) yield return "supplied";
+        if (entry.Origin == DefinitionAnswerOrigin.Defaulted) yield return "defaulted";
+        if (entry.Origin == DefinitionAnswerOrigin.Omitted) yield return "omitted";
+        if (entry.IsDeferred) yield return "secret-deferred";
     }
 
     private static DefinitionDiscoveryMatch Match(DefinitionDiscoveryEntry entry, DefinitionDiscoverySelection selection)
@@ -429,11 +402,14 @@ public static class DefinitionDiscovery
         if (selection.QueryTerms.All(token => entry.SearchTerms.Concat(entry.Tags).Any(term =>
             term.Contains(token, StringComparison.OrdinalIgnoreCase))))
             return new(entry, DefinitionDiscoveryMatchReason.SearchTerm, 4);
-        return new(entry, selection.QueryTerms.Any(token =>
-            (entry.Help?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false) ||
-            (entry.Instructions?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false))
+        return new(entry, MatchesHelp(entry, selection)
             ? DefinitionDiscoveryMatchReason.Help : DefinitionDiscoveryMatchReason.Metadata, 5);
     }
+
+    private static bool MatchesHelp(DefinitionDiscoveryEntry entry, DefinitionDiscoverySelection selection) =>
+        selection.QueryTerms.Any(token =>
+            (entry.Help?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (entry.Instructions?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false));
 
     private static int CompareMatches(DefinitionDiscoveryMatch left, DefinitionDiscoveryMatch right)
     {

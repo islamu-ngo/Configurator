@@ -7,8 +7,8 @@
     <_EmbeddedDefinitionStoreRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</_EmbeddedDefinitionStoreRoot>
     <_EmbeddedDefinitionStoreSource Condition="'$(DefinitionStoreSourceRoot)' != ''">$([System.IO.Path]::GetFullPath('$(DefinitionStoreSourceRoot)'))</_EmbeddedDefinitionStoreSource>
     <_EmbeddedDefinitionStoreSource Condition="'$(_EmbeddedDefinitionStoreSource)' == ''">$(_EmbeddedDefinitionStoreRoot)/store</_EmbeddedDefinitionStoreSource>
-    <_EmbeddedDefinitionStoreOutput>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/embedded-store'))</_EmbeddedDefinitionStoreOutput>
-    <_EmbeddedDefinitionStoreSchema>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/embedded-store.curation.schema.json'))</_EmbeddedDefinitionStoreSchema>
+    <_EmbeddedDefinitionStoreOutput>$([System.IO.Path]::GetFullPath('$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/embedded-store', '$(MSBuildProjectDirectory)'))</_EmbeddedDefinitionStoreOutput>
+    <_EmbeddedDefinitionStoreSchema>$(_EmbeddedDefinitionStoreOutput).curation.schema.json</_EmbeddedDefinitionStoreSchema>
   </PropertyGroup>
 
   <ItemGroup>

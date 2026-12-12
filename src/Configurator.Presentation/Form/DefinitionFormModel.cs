@@ -2,7 +2,6 @@ namespace Configurator.Presentation;
 
 using System.ComponentModel;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Configurator.Core.Definitions;
 
@@ -12,27 +11,9 @@ using Configurator.Core.Definitions;
 /// </summary>
 public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
 {
-    private readonly object _gate = new();
-    private readonly DefinitionFormNotificationBatch _notifications = new();
-    private int _mutationDepth;
-    private readonly DefinitionEditingState _editing;
-    private readonly DefinitionViewState _view;
-    private readonly DefinitionFormDisplay _display;
-    private readonly DefinitionEditorDisplay _editorDisplay;
-    private readonly DefinitionLocalization _localization;
-    private HashSet<DefinitionPath> Omitted => _editing.Omitted;
-    private DefinitionFormIndex? _index;
-    private DefinitionFormFacts? _facts;
-    private AnswerSnapshot? _snapshot;
-    private bool _promotionPending;
-    private long _bulkStateEpoch;
-    private DefinitionFormProjection? _projection;
-    private readonly DefinitionFormUndoHistory _undoHistory = new();
-    private readonly DefinitionWorkspaceBaseline _workspaceBaseline;
-    private bool _undoReplayActive;
-    private bool _privacyClearingActive;
-    private bool _disposed;
-    internal bool IsRetired => _disposed;
+    private readonly FormLifetime _lifetime;
+    internal DefinitionEditorVisibility Visibility => _lifetime.Rendering.Visibility(_lifetime.Index!);
+    internal bool IsRetired => _lifetime.Disposed;
 
     public DefinitionFormModel(PreparationDefinition definition,
         DefinitionSessionPrivacy sessionPrivacy = DefinitionSessionPrivacy.NativeComplete,
@@ -45,1745 +26,229 @@ public sealed partial class DefinitionFormModel : ObservableObject, IDisposable
         if (supportedCapabilities is not null && definition.RequiredCapabilities.Any(capability => !supportedCapabilities.Contains(capability)))
             throw new ArgumentException(message: "consumer-capability-unsupported", paramName: nameof(supportedCapabilities));
         Definition = definition;
-        _localization = definition.Localization;
-        _editorDisplay = new(_localization);
-        _editing = new(definition.Fields, sessionPrivacy, (field, readState) =>
-            new DefinitionFieldInput(field, _gate, readState, Edit, (text, value) => AllowsValue(field, text, value),
-                () => _disposed ? null : ReadValue([field.Id]), RecordOverride, Notify));
-        _display = new(definition);
-        _view = new(definition.Presentation?.DefaultExperience ?? "configure")
-        {
-            Locale = _localization.DefaultLocale,
-            InitialEditorVisibility = editorVisibility,
-            EditorVisibility = editorVisibility
-        };
-        _index = new DefinitionFormIndex(ViewIdentity, definition, Sections, Experiences);
-        _workspaceBaseline = new(definition, _editing, Sections, DataPath);
+        _lifetime = new(this, sessionPrivacy, editorVisibility);
     }
 
     internal string ViewIdentity { get; } = Guid.NewGuid().ToString("N");
-
     public PreparationDefinition Definition { get; }
-    public IReadOnlyList<DefinitionFormExperience> Experiences => _display.Experiences;
-    public IReadOnlyList<DefinitionFormSection> Sections => _display.Sections;
-    public IReadOnlyList<DefinitionFormSection> DisplaySections
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                return _display.LocalizedSections(Locale);
-            }
-        }
-    }
-    public IReadOnlyList<DefinitionFormExperience> DisplayExperiences
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                return _display.LocalizedExperiences(Locale);
-            }
-        }
-    }
-    public string SelectedExperienceId => _view.SelectedExperienceId;
-    public DefinitionEditorVisibilityPolicy EditorVisibility => _view.EditorVisibility;
-    public string Locale => _view.Locale;
-    public string Direction => _localization.Direction(Locale);
-
-    /// <summary>Edits only a declared output choice; absent or unrelated entry metadata never overrides initialization.</summary>
-    public bool SelectOutput(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        DefinitionOutputSelector? selector = Definition.Presentation?.OutputSelector;
-        return selector is not null && selector.Options.Any(option => option.Value == value)
-            && SetValue(selector.Location, JsonSerializer.SerializeToElement(value));
-    }
-
-    /// <summary>Changes public display metadata without changing answers or retiring prepared output.</summary>
-    public bool SelectLocale(string locale)
-    {
-        ArgumentNullException.ThrowIfNull(locale);
-        using var mutation = BeginMutation();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_localization.Locales.Contains(locale, StringComparer.Ordinal)) return false;
-        if (Locale == locale) return true;
-        _view.Locale = locale;
-        _display.InvalidateLocalizedLayout();
-        OnPropertyChanged(nameof(Locale));
-        OnPropertyChanged(nameof(Direction));
-        OnPropertyChanged(nameof(DisplaySections));
-        OnPropertyChanged(nameof(DisplayExperiences));
-        OnViewChanged();
-        return true;
-    }
-
-    public string? LocalizedText(DefinitionPath location, string? baseText)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            ArgumentNullException.ThrowIfNull(location);
-            return _localization.Text(locale: Locale, schemaPath: location.ToPointer(), baseText: baseText);
-        }
-    }
-    public bool OptionalEditorsExpanded => _view.OptionalEditorsExpanded;
-    public FieldDisclosure? DisclosureOverride => _view.DisclosureOverride;
+    public IReadOnlyList<DefinitionFormExperience> Experiences => _lifetime.Display.Experiences;
+    public IReadOnlyList<DefinitionFormSection> Sections => _lifetime.Display.Sections;
+    public string SelectedExperienceId => _lifetime.View.SelectedExperienceId;
+    public DefinitionEditorVisibilityPolicy EditorVisibility => _lifetime.View.EditorVisibility;
+    public string Locale => _lifetime.View.Locale;
+    public string Direction => _lifetime.Localization.Direction(Locale);
+    public bool OptionalEditorsExpanded => _lifetime.View.OptionalEditorsExpanded;
+    public FieldDisclosure? DisclosureOverride => _lifetime.View.DisclosureOverride;
     public event EventHandler? ViewChanged;
-
-    /// <summary>Selects optional detail independently of the authored experience without editing answers.</summary>
-    public void SetDisclosureOverride(FieldDisclosure? disclosure)
-    {
-        if (disclosure is { } value && !Enum.IsDefined(value))
-            throw new ArgumentOutOfRangeException(nameof(disclosure));
-        using var mutation = BeginMutation();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (DisclosureOverride == disclosure) return;
-        _view.DisclosureOverride = disclosure;
-        _view.OptionalEditorsExpanded = false;
-        _view.ResetExpansion(clearPromotions: false);
-        OnPropertyChanged(nameof(DisclosureOverride));
-        OnViewChanged();
-    }
-
     private FieldDisclosure EffectiveDisclosure =>
         DisclosureOverride ?? Experiences.Single(item => item.Id == SelectedExperienceId).InitialDisclosure;
+    public IReadOnlyList<DefinitionFormSection> DisplaySections => _lifetime.ViewCommands.DisplaySections;
+    public IReadOnlyList<DefinitionFormExperience> DisplayExperiences => _lifetime.ViewCommands.DisplayExperiences;
+    /// <summary>Changes public display metadata without changing answers or retiring prepared output.</summary>
+    public bool SelectLocale(string locale) => _lifetime.ViewCommands.SelectLocale(locale);
+    public string? LocalizedText(DefinitionPath location, string? baseText) => _lifetime.ViewCommands.LocalizedText(location, baseText);
+    /// <summary>Selects optional detail independently of the authored experience without editing answers.</summary>
+    public void SetDisclosureOverride(FieldDisclosure? disclosure) => _lifetime.ViewCommands.SetDisclosureOverride(disclosure);
+    public bool SelectExperience(string id) => _lifetime.ViewCommands.SelectExperience(id);
 
-    public bool SelectExperience(string id)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-        using var mutation = BeginMutation();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!Experiences.Any(experience => experience.Id == id)) return false;
-        if (SelectedExperienceId == id) return true;
-        _view.SelectedExperienceId = id;
-        _display.InvalidateEntries();
-        _view.OptionalEditorsExpanded = false;
-        _view.ResetExpansion(clearPromotions: true);
-        OnPropertyChanged(nameof(SelectedExperienceId));
-        OnViewChanged();
-        return true;
-    }
+    public WorkspacePresentationOptions PresentationOptions { get { lock (_lifetime.Gate) return _lifetime.View.PresentationOptions; } }
+    public WorkspaceDensity WorkspaceDensity => PresentationOptions.Density;
+    public WorkspaceNamingMode WorkspaceNamingMode => PresentationOptions.NamingMode;
+    public ConfigureLayoutMode ConfigureLayoutMode => PresentationOptions.LayoutMode;
+    public WorkspaceStage WorkspaceStage => PresentationOptions.Stage;
+    public string? CurrentSectionId { get { lock (_lifetime.Gate) return _lifetime.View.CurrentSectionId; } }
 
-    public void SetAllSectionsExpanded(bool expanded)
-    {
-        using var mutation = BeginMutation();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _view.OptionalEditorsExpanded = expanded;
-        _view.ResetExpansion(clearPromotions: true);
-        OnViewChanged();
-    }
+    public void SetWorkspaceDensity(WorkspaceDensity density) => _lifetime.ViewCommands.SetWorkspaceDensity(density);
+    public void SetWorkspaceNamingMode(WorkspaceNamingMode mode) => _lifetime.ViewCommands.SetWorkspaceNamingMode(mode);
+    public void SetWorkspaceStage(WorkspaceStage stage) => _lifetime.ViewCommands.SetWorkspaceStage(stage);
+    public void SetConfigureLayoutMode(ConfigureLayoutMode mode, DefinitionEditorVisibilityPolicy? editorVisibility = null) =>
+        _lifetime.ViewCommands.SetConfigureLayoutMode(mode, editorVisibility);
 
-    public bool SetSectionExpanded(string sectionId, bool expanded)
-    {
-        ArgumentNullException.ThrowIfNull(sectionId);
-        using var mutation = BeginMutation();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Continuous
-            ? !Sections.Any(section => section.Id == sectionId)
-            : !Experiences.Single(experience => experience.Id == SelectedExperienceId).Sections.Contains(sectionId))
-            return false;
-        _view.SectionExpansion[sectionId] = expanded;
-        foreach (string rootId in Sections.Single(section => section.Id == sectionId).Fields)
-        {
-            string identity = GetEditorIdentity([rootId]);
-            _view.ClearEditorExpansion(identity, includeSelf: true);
-            _view.ClearPromotions(identity);
-        }
-        OnViewChanged();
-        return true;
-    }
+    public void SetAllSectionsExpanded(bool expanded) => _lifetime.ViewCommands.SetAllSectionsExpanded(expanded);
+    public bool SetSectionExpanded(string sectionId, bool expanded) => _lifetime.ViewCommands.SetSectionExpanded(sectionId, expanded);
+    public bool RecordSectionOpened(string sectionId, bool acknowledgeNewlyRelevant = false) =>
+        _lifetime.ViewCommands.RecordSectionOpened(sectionId, acknowledgeNewlyRelevant);
+    public bool SetSectionReviewed(string sectionId, bool reviewed = true) => _lifetime.ViewCommands.SetSectionReviewed(sectionId, reviewed);
+    public bool SetGroupExpanded(string sectionId, string groupId, bool expanded) =>
+        _lifetime.ViewCommands.SetGroupExpanded(sectionId: sectionId, groupId: groupId, expanded);
+    internal bool? TryGetSectionExpansion(string sectionId) =>
+        _lifetime.View.SectionExpansion.TryGetValue(sectionId, out bool expanded) ? expanded : null;
+    internal bool? TryGetGroupExpansion(string sectionId, string groupId) =>
+        _lifetime.View.GroupExpansion.TryGetValue((sectionId, groupId), out bool expanded) ? expanded : null;
 
-    public bool IsEditorVisible(IReadOnlyList<string> path) => IsEditorVisible(DataPath(path));
-
-    public bool IsEditorVisible(DefinitionPath path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryEditorMetadata(path, out DefinitionFormIndex.Node indexed, out _)) return false;
-            if (path.Segments.Count == 1 && Definition.Deployment is not null &&
-                _index!.FieldIdsByName.TryGetValue(path.Segments[0], out string? selectorFieldId) &&
-                IsConfigurationSelectorRoot(selectorFieldId, Facts.Validation))
-                return false;
-            DefinitionFormFacts facts = Facts;
-            if (!IsEditorActive(path)) return false;
-            bool needsCorrection = facts.NeedsCorrection(path);
-            if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Continuous)
-            {
-                DefinitionFormSection? continuousSection = path.Segments.Count > 0 ? _index!.ResolveSection(path) : null;
-                if (continuousSection is not null)
-                {
-                    DefinitionSection? authoredSection = FindAuthoredSection(continuousSection.Id);
-                    if (authoredSection is not null && !authoredSection.IsApplicable(facts.Validation))
-                        return false;
-                }
-                if (needsCorrection || facts.HasRequiredDescendant(path) ||
-                    _view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(GetEditorIdentity(path)))
-                    return true;
-                if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool continuousExpanded))
-                    return continuousExpanded;
-                return _view.IsSectionExpanded(continuousSection);
-            }
-            if (needsCorrection || facts.HasRequiredDescendant(path) || indexed.HasEssentialDecision ||
-                _view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(GetEditorIdentity(path))) return true;
-            if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool locallyExpanded))
-                return locallyExpanded || facts.HasRequiredDescendant(path);
-            DefinitionFormExperience experience = Experiences.Single(item => item.Id == SelectedExperienceId);
-            DefinitionFormSection? section = path.Segments.Count > 0 ? _index!.ResolveSection(path) : null;
-            if (section is not null && !experience.Sections.Contains(section.Id)) return false;
-            if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Direct && CanEdit(path)) return true;
-            return _view.ShowsAuthoredDetail(section, indexed.Disclosure, experience);
-        }
-    }
-
-    internal bool IsRootFieldEditorVisible(
-        string fieldId,
-        DefinitionFormFacts facts,
-        bool isContinuous,
-        DefinitionFormExperience activeExperience,
-        Dictionary<string, bool>? continuousSectionApplicability)
-    {
-        if (Definition.Deployment is not null && IsConfigurationSelectorRoot(fieldId, facts.Validation))
-            return false;
-        if (!_index!.TryGetRootDataPath(fieldId, out DefinitionPath? path) ||
-            !_index.Roots.TryGetValue(fieldId, out DefinitionFormIndex.Node? indexed))
-            return false;
-        if (facts.Validation.ConfigurationContext is { } context && !context.RelevantLocations.Contains(path))
-            return false;
-        if (facts.EditorState(path) is { IsActive: false })
-            return false;
-        DefinitionFormSection? section = _index.SectionsByField.GetValueOrDefault(fieldId) ?? _index.ResolveSection(path);
-        bool needsCorrection = facts.NeedsCorrection(path);
-        if (isContinuous)
-        {
-            if (section is not null && continuousSectionApplicability is not null &&
-                continuousSectionApplicability.TryGetValue(section.Id, out bool isApplicable) && !isApplicable)
-                return false;
-            if (needsCorrection || facts.HasRequiredDescendant(path) ||
-                (_view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(_index.RootIdentities[fieldId])))
-                return true;
-            if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool continuousExpanded))
-                return continuousExpanded;
-            return _view.IsSectionExpanded(section);
-        }
-        if (needsCorrection || facts.HasRequiredDescendant(path) || indexed.HasEssentialDecision ||
-            (_view.PromotedPaths.Count > 0 && _view.PromotedPaths.Contains(_index.RootIdentities[fieldId])))
-            return true;
-        if (_view.EditorExpansion.Count > 0 && TryLocalExpansion(path, out bool locallyExpanded))
-            return locallyExpanded || facts.HasRequiredDescendant(path);
-        if (section is not null && !activeExperience.Sections.Contains(section.Id))
-            return false;
-        if (_view.EditorVisibility == DefinitionEditorVisibilityPolicy.Direct && CanEdit(path))
-            return true;
-        return _view.ShowsAuthoredDetail(section, indexed.Disclosure, activeExperience);
-    }
-
-    internal DefinitionAnswerOrigin RootFieldAnswerOrigin(
-        string fieldId,
-        DefinitionPath literalPath,
-        bool inputError,
-        DefinitionValidationResult validation)
-    {
-        if (inputError || !_index!.Roots.ContainsKey(fieldId))
-            return DefinitionAnswerOrigin.Omitted;
-        DefinitionFieldInput input = Fields[_index.FieldPositions[fieldId]];
-        if (input.HasRootInputError() || !validation.TryGetEffectiveValue(literalPath, out _))
-            return DefinitionAnswerOrigin.Omitted;
-        if (input.Value is null)
-            return DefinitionAnswerOrigin.Defaulted;
-        DefinitionAnswerOrigin origin = input.OriginAtRoot();
-        return origin == DefinitionAnswerOrigin.Omitted ? DefinitionAnswerOrigin.Defaulted : origin;
-    }
-
-    private long _scalarStampEpoch;
-
-    public long ScalarStampEpoch => Volatile.Read(ref _scalarStampEpoch);
-
-    internal void BumpScalarStampEpoch() => System.Threading.Interlocked.Increment(ref _scalarStampEpoch);
-
-    private void OnViewChanged(bool discoveryOnly = false)
-    {
-        if (!discoveryOnly)
-        {
-            BumpPresentationEpoch();
-            BumpScalarStampEpoch();
-        }
-        OnViewChanged(discoveryOnly ? _projection?.WithDiscovery(CurrentDiscovery) : null);
-    }
-
-    private void OnViewChanged(DefinitionFormProjection? updatedProjection)
-    {
-        _projection = updatedProjection;
-        _promotionPending = true;
-        OnPropertyChanged(nameof(Projection));
-        OnPropertyChanged(nameof(VisibleFields));
-        OnPropertyChanged(nameof(OptionalEditorsExpanded));
-        Notify(() => ViewChanged?.Invoke(this, EventArgs.Empty));
-    }
-    internal DefinitionFormFacts Facts => _facts ??= new DefinitionFormFacts(this, _index!,
+    internal DefinitionFormFacts Facts => _lifetime.Facts ??= new DefinitionFormFacts(this, _lifetime.Index!,
         DefinitionValidator.Validate(Definition, Snapshot()));
-
-    internal IReadOnlyList<DefinitionFormSection> OrderedSections => _display.OrderedSections(_index!, _view);
+    internal IReadOnlyList<DefinitionFormSection> OrderedSections => _lifetime.Display.OrderedSections(_lifetime.Index!, _lifetime.View);
     internal Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> OrderedEntries =>
-        _display.OrderedEntries(Facts, _index!, _view);
+        _lifetime.Display.OrderedEntries(Facts, _lifetime.Index!, _lifetime.View);
     internal Lazy<DefinitionDiscoverySnapshot> CurrentDiscovery =>
-        _display.Discovery(Facts, _index!, _view);
+        _lifetime.Display.Discovery(Facts, _lifetime.Index!, _lifetime.View);
     internal Lazy<IReadOnlyList<DefinitionDiscoveryEntry>> CurrentRelevantEntries =>
-        _display.RelevantEntries(Facts, _index!, _view);
+        _lifetime.Display.RelevantEntries(Facts, _lifetime.Index!, _lifetime.View);
 
-    public DefinitionFormProjection Projection
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_projection is not null) return _projection;
-                ReconcileReviewSignatures(Facts);
-                return _projection ??= DefinitionFormProjection.Create(this);
-            }
-        }
-    }
-
-    internal bool HasField(string fieldId) => _index!.FieldPositions.ContainsKey(fieldId);
-
-    internal DefinitionSection? FindAuthoredSection(string sectionId) =>
-        _index!.AuthoredSectionsById.GetValueOrDefault(sectionId);
-
-    internal DefinitionPath[] GetGroupPointerPaths(string sectionId, string groupId) =>
-        _index!.GroupPointers.TryGetValue((sectionId, groupId), out DefinitionPath[]? paths) ? paths : [];
-
-    /// <summary>Returns the cached root path segment list for a top-level field.</summary>
-    public IReadOnlyList<string> GetRootFieldPath(string fieldId)
-    {
-        ArgumentNullException.ThrowIfNull(fieldId);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _index!.RootPaths.TryGetValue(fieldId, out IReadOnlyList<string>? path) ? path : [fieldId];
-        }
-    }
-
-    /// <summary>Returns the declared artifact IDs and binding keys for an editor path.</summary>
-    public (IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys) GetEditorBindings(IReadOnlyList<string> path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (path.Count == 0 || !TryMetadataNode(path, out _, out _)) return ([], []);
-            var binding = _index!.OutputReach.GetBindings(DataPath(path));
-            return (binding.ArtifactIds, binding.BindingKeys);
-        }
-    }
-
-    /// <summary>Returns a value-free render stamp for a single field slice so sibling fields can skip unchanged UI updates.</summary>
-    public DefinitionScalarFieldStamp GetScalarFieldRenderStamp(IReadOnlyList<string> path, bool inheritedSecret)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (path.Count == 0 || !_index!.FieldPositions.TryGetValue(path[0], out int position))
-                return default;
-            if (!TryMetadataNode(path, out DefinitionFormIndex.Node node, out bool inheritedMetaSecret, out bool inheritedProtected))
-                return default;
-            DefinitionFormFacts facts = Facts;
-            DefinitionPath dataPath = DataPath(path);
-            DefinitionFieldInput fieldInput = Fields[position];
-            DefinitionNodeState? nodeState = facts.EditorState(dataPath);
-            bool isSecret = DefinitionSecretPolicy.IsSecret(node.Schema, inheritedSecret || inheritedMetaSecret);
-            bool masking = inheritedProtected || node.IsProtected ||
-                (nodeState?.Sensitivity is { } sensitivity && sensitivity != FieldSensitivity.Public);
-            return new DefinitionScalarFieldStamp(
-                Exists: true,
-                SupportsSkip: !node.HasVariants && facts.Validation.ConfigurationContext is null &&
-                    node.Schema.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence),
-                FieldVersion: fieldInput.Version,
-                BulkEpoch: _bulkStateEpoch,
-                Locale,
-                WorkspaceNamingMode,
-                SessionPrivacy,
-                OptionalEditorsExpanded: OptionalEditorsExpanded,
-                IsVisible: IsEditorVisible(dataPath),
-                HasNodeState: nodeState is not null,
-                NodeActive: nodeState?.IsActive ?? false,
-                NodeRequired: nodeState?.IsRequired ?? false,
-                NodeProvided: nodeState?.IsProvided ?? false,
-                NodeReady: nodeState?.IsReady ?? false,
-                NodeHasError: nodeState?.HasError ?? false,
-                NodeObligation: nodeState?.IsObligation ?? false,
-                NodeObligationReady: nodeState?.IsObligationReady ?? false,
-                NodeMissing: nodeState?.IsMissing ?? false,
-                nodeState?.Sensitivity ?? FieldSensitivity.Public,
-                AnswerOrigin(path, facts.Validation),
-                HasInputError: HasInputError(path),
-                IsSecretBlocked: SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets && isSecret,
-                ProfileBlocks: ProfileBlocks(dataPath),
-                RequiresMasking: masking,
-                BrowserProfile)
-            {
-                ShowsRequiredCorrection = nodeState is { IsActive: true, IsRequired: true, IsMissing: true }
-                    && RevealsRequiredCorrection(dataPath),
-                ConstraintFingerprint = facts.ConstraintFingerprint(dataPath)
-            };
-        }
-    }
-    public DefinitionDiscoverySelection DiscoverySelection => _view.DiscoverySelection;
+    public DefinitionDiscoverySelection DiscoverySelection => _lifetime.View.DiscoverySelection;
     public string DiscoveryQuery => DiscoverySelection.Query;
-
-    public void SetDiscovery(string query)
-    {
-        SetDiscoverySelection(new(query, DiscoverySelection.IncludeInactive, DiscoverySelection.Facets, DiscoverySelection.Filter));
-    }
-
-    public void SetDiscoverySelection(DefinitionDiscoverySelection selection)
-    {
-        ArgumentNullException.ThrowIfNull(selection);
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _view.DiscoverySelection = selection;
-            _display.InvalidateSearch();
-            OnPropertyChanged(nameof(DiscoverySelection));
-            OnPropertyChanged(nameof(DiscoveryQuery));
-            OnViewChanged(discoveryOnly: true);
-        }
-    }
-
+    public void SetDiscovery(string query) => _lifetime.ViewCommands.SetDiscovery(query);
+    public void SetDiscoverySelection(DefinitionDiscoverySelection selection) => _lifetime.ViewCommands.SetDiscoverySelection(selection);
     public void ClearDiscoveryFilters() => SetDiscoverySelection(new(DiscoveryQuery));
     public void ClearDiscoveryQuery() => SetDiscovery(string.Empty);
     public void ResetDiscovery() => SetDiscoverySelection(new());
 
-    public IReadOnlyList<DefinitionDiagnostic> InputDiagnostics
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                return Array.AsReadOnly(Facts.InputDiagnostics.Select(SafeInputDiagnostic).ToArray());
-            }
-        }
-    }
+    public long ScalarStampEpoch => _lifetime.Rendering.StampEpoch;
+    internal void BumpScalarStampEpoch() => _lifetime.Rendering.AdvanceStamp();
+    /// <summary>Render version for scalar inputs in one section.</summary>
+    public long GetSectionScalarEpoch(string sectionId) => _lifetime.WorkspaceReview.GetSectionScalarEpoch(sectionId);
+    /// <summary>Render version for a single root field.</summary>
+    public long GetRootScalarEpoch(string fieldId) => _lifetime.WorkspaceReview.GetRootScalarEpoch(fieldId);
+    /// <summary>Returns a value-free render stamp for a single field slice so sibling fields can skip unchanged UI updates.</summary>
+    public DefinitionScalarFieldStamp GetScalarFieldRenderStamp(IReadOnlyList<string> path, bool inheritedSecret) =>
+        _lifetime.EditorQueries.GetScalarFieldRenderStamp(path, inheritedSecret);
 
-    /// <summary>
-    /// Removes every declared non-public value, plus drafts at masked locations, while public siblings remain.
-    /// Returns whether one invalidating revision was published, even if nothing protected was supplied.
-    /// </summary>
-    public bool ClearPrivateState()
-    {
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _privacyClearingActive = true;
-            try
-            {
-                RetireProfileSession();
-                OnPropertyChanged(nameof(Profile));
-                RetireOutputWorkflow(clearHistory: true);
-                RetireTransferReviews();
-                RetireImportComparison();
-                RetireDocument();
-                Dictionary<string, JsonElement>? originalBranches = _index!.Root.HasVariants ? _editing.Root.ToDictionary() : null;
-                bool hasProtectedRoots = DefinitionSecretPolicy.IsProtected(Definition.Configuration);
-                bool configurationProtected = DefinitionSecretPolicy.DeclaresProtected(Definition.Configuration);
-                HashSet<string[]> retiredOmissions = DefinitionFormRetiredPaths.CreateSet();
-                foreach (DefinitionFieldInput field in Fields)
-                {
-                    FieldDefinition definition = field.Definition;
-                    if (!configurationProtected && !DefinitionSecretPolicy.IsProtected(definition.Node)) continue;
-                    if (configurationProtected || DefinitionSecretPolicy.DeclaresProtected(definition.Node))
-                    {
-                        ClearRowIdentities([definition.Id]);
-                        field.Clear();
-                        continue;
-                    }
-                    JsonNode? original = field.Value is { } supplied ? JsonNode.Parse(supplied.GetRawText()) : null;
-                    JsonNode? retained = original?.DeepClone();
-                    if (original is not null && DefinitionSecretPolicy.RemoveProtected(definition.Node, retained))
-                    {
-                        ClearRowIdentities([definition.Id]);
-                        field.Clear();
-                        continue;
-                    }
-                    // Location and omission checks resolve rows and branches against the current value, so they run before pruning.
-                    (HashSet<string[]> drafts, HashSet<string[]> origins) = DefinitionFormRetiredPaths.FindDiscarded(field.PrivateStatePaths(),
-                        path => RequiresMaskingAt(path, literal: false), original: original, retained: retained, 1);
-                    foreach (DefinitionPath omitted in Omitted.Where(path =>
-                                 path.Segments.Count > 1 && string.Equals(a: path.Segments[0], b: definition.Id, StringComparison.Ordinal)))
-                    {
-                        string[] segments = omitted.Segments.ToArray();
-                        if (DefinitionFormRetiredPaths.Vanished(original: original, retained: retained, segments, 1) ||
-                            RequiresMaskingAt(segments, literal: false))
-                            retiredOmissions.Add(segments);
-                    }
-                    JsonElement? retainedElement = field.Value is { ValueKind: JsonValueKind.Null } nullable ? nullable :
-                        retained is null ? null : JsonSerializer.SerializeToElement(retained);
-                    field.RetainPublic(retainedElement, clearDraft: drafts.Contains, forgetOrigin: origins.Contains);
-                }
-                DefinitionFieldState rootInput = _editing.RootInput;
-                JsonObject rootOriginal = JsonSerializer.SerializeToNode(_editing.Root)!.AsObject();
-                JsonObject rootRetained = rootOriginal.DeepClone().AsObject();
-                foreach (string name in _editing.Root.Keys.Where(name => !Fields.Any(field => field.Definition.Name == name)).ToArray())
-                {
-                    bool resolved = TryRootMetadata([name], out DefinitionFormIndex.Node node, out _, out bool inheritedProtected);
-                    if (!resolved || inheritedProtected || DefinitionSecretPolicy.RemoveProtected(node.Schema, rootRetained[name]))
-                        rootRetained.Remove(name);
-                }
-                (HashSet<string[]> rootDrafts, HashSet<string[]> rootOrigins) = DefinitionFormRetiredPaths.FindDiscarded(
-                    rootInput.DraftTexts.Select(draft => draft.Path).Concat(rootInput.InvalidPaths)
-                        .Concat(rootInput.Origins.Select(origin => origin.Path)),
-                    path => RequiresMaskingAt(path, literal: true), original: rootOriginal, retained: rootRetained, 0);
-                foreach (DefinitionPath omitted in Omitted.Where(path =>
-                             path.Segments.Count > 0 && !Fields.Any(field => field.Definition.Id == path.Segments[0])))
-                {
-                    string[] segments = omitted.Segments.ToArray();
-                    if (RequiresMaskingAt(segments, literal: true) ||
-                        segments.Length > 1 && DefinitionFormRetiredPaths.Vanished(original: rootOriginal, retained: rootRetained, segments, 0) ||
-                        !TryRootMetadata([segments[0]], out _, out _, out _))
-                        retiredOmissions.Add(segments);
-                }
-                Omitted.RemoveWhere(path => retiredOmissions.Contains(path.Segments.ToArray()));
-                rootInput.DraftTexts.RemoveAll(draft => rootDrafts.Contains(draft.Path));
-                rootInput.InvalidPaths.RemoveAll(rootDrafts.Contains);
-                rootInput.Origins.RemoveAll(origin => rootOrigins.Contains(origin.Path));
-                _editing.Root.Clear();
-                foreach ((string name, JsonNode? value) in rootRetained)
-                    _editing.Root.Add(name, JsonSerializer.SerializeToElement(value));
-                if (originalBranches is not null)
-                    foreach (string identity in ChangedBranchIdentities(replacement: _editing.Root, original: originalBranches))
-                        _editing.RetireBranch(identity);
-                _undoHistory.PurgeProtected(Definition, Fields, IsProtectedPathForUndo);
-                _workspaceBaseline.ScrubProtected(configurationProtected, IsProtectedPathForUndo);
-                NotifyUndoPropertiesChanged();
-                if (hasProtectedRoots) OnInputChanged();
-                else NotifySecretSessions(consentChanged: true, formDisposed: false);
-                return hasProtectedRoots;
-            }
-            finally { _privacyClearingActive = false; }
-        }
-    }
+    internal bool HasField(DefinitionFieldId fieldId) => _lifetime.Index!.FieldPositions.ContainsKey(fieldId);
+    internal DefinitionSection? FindAuthoredSection(string sectionId) =>
+        _lifetime.Index!.AuthoredSectionsById.GetValueOrDefault(sectionId);
+    public IReadOnlyList<DefinitionFieldInput> Fields => _lifetime.Editing.Fields;
+    public long InputRevision => _lifetime.Editing.InputRevision;
+    public bool HasAnswerBudgetError => Fields.Any(input => input.HasAnswerBudgetError);
+    public bool IsEditorVisible(IReadOnlyList<string> path) => IsEditorVisible(DataPath(path));
+    public bool IsEditorVisible(DefinitionPath path) => _lifetime.EditorQueries.IsEditorVisible(path);
+    internal bool IsContinuousActivePathVisible(DefinitionPath path, bool sectionExpanded) =>
+        _lifetime.EditorQueries.IsContinuousActivePathVisible(path, sectionExpanded);
+    internal DefinitionAnswerOrigin RootFieldAnswerOrigin(
+        DefinitionFieldId fieldId,
+        DefinitionPath literalPath,
+        bool inputError,
+        DefinitionValidationResult validation) =>
+        _lifetime.EditorQueries.RootFieldAnswerOrigin(fieldId, literalPath, inputError, validation);
+    /// <summary>Returns the cached root path segment list for a top-level field.</summary>
+    public IReadOnlyList<string> GetRootFieldPath(string fieldId) => _lifetime.EditorQueries.GetRootFieldPath(fieldId);
+    /// <summary>Returns the declared artifact IDs and binding keys for an editor path.</summary>
+    public (IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys) GetEditorBindings(IReadOnlyList<string> path) =>
+        _lifetime.EditorQueries.GetEditorBindings(path);
 
-    /// <summary>Unresolved locations fail closed; a public value is masked when its whole value can hold a protected one.</summary>
-    private bool RequiresMaskingAt(IReadOnlyList<string> path, bool literal)
-    {
-        bool found = literal
-            ? TryRootMetadata(path, out DefinitionFormIndex.Node node, out _, out bool inheritedProtected)
-            : TryMetadataNode(path, out node, out _, out inheritedProtected);
-        return !found || inheritedProtected || node.IsProtected;
-    }
-
-    public DefinitionSessionPrivacy SessionPrivacy => _editing.Privacy;
-    public void SetSecretEntryEnabled(bool enabled)
-    {
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (SessionPrivacy == DefinitionSessionPrivacy.NativeComplete) return;
-            DefinitionSessionPrivacy next = enabled ? DefinitionSessionPrivacy.BrowserSecretsEnabled
-                : DefinitionSessionPrivacy.BrowserNoSecrets;
-            if (SessionPrivacy == next) return;
-            _privacyClearingActive = true;
-            try
-            {
-                _editing.Privacy = next;
-                RetireOutputWorkflow(clearHistory: true);
-                RetireTransferReviews();
-                if (!enabled)
-                {
-                    RetireProfileSession();
-                    OnPropertyChanged(nameof(Profile));
-                    foreach (DefinitionFieldInput field in Fields)
-                    {
-                        field.ClearDeniedDrafts(CanMutate);
-                        if (field.Value is not { } value)
-                        {
-                            if (field.Definition.Sensitivity == FieldSensitivity.Secret) field.Clear();
-                            continue;
-                        }
-                        JsonNode? retained = DefinitionSecretPolicy.RemoveSecrets(field.Definition.Node,
-                            JsonNode.Parse(value.GetRawText()), DefinitionSecretPolicy.IsSecret(Definition.Configuration));
-                        if (retained is null) field.Clear();
-                        else field.RetainValue(JsonSerializer.SerializeToElement(retained));
-                    }
-                    JsonNode? root = DefinitionSecretPolicy.RemoveSecrets(Definition.Configuration,
-                        JsonSerializer.SerializeToNode(_editing.Root));
-                    _editing.Root.Clear();
-                    if (root is JsonObject mapping)
-                        foreach ((string name, JsonNode? value) in mapping)
-                            _editing.Root.Add(name, JsonSerializer.SerializeToElement(value));
-                    _editing.RootInput.DraftTexts.RemoveAll(draft => !CanMutate(draft.Path));
-                    _editing.RootInput.InvalidPaths.RemoveAll(path => !CanMutate(path));
-                    _undoHistory.PurgeSecrets(Definition, Fields, IsSecretPathForUndo);
-                    _workspaceBaseline.ScrubSecrets(IsSecretPathForUndo);
-                    NotifyUndoPropertiesChanged();
-                }
-                OnPropertyChanged(nameof(SessionPrivacy));
-                OnInputChanged();
-                NotifySecretSessions(consentChanged: true, formDisposed: false);
-            }
-            finally { _privacyClearingActive = false; }
-        }
-    }
-
-    public bool CanEdit(IReadOnlyList<string> path)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return false;
-            return CanEditCore(path, literal: false);
-        }
-    }
-
-    public bool CanEdit(DefinitionPath path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            if (_disposed) return false;
-            return TryOrdinaryRootPath(path.Segments, out string[] ordinary)
-                ? CanEditCore(ordinary, literal: false)
-                : CanEditCore(path.Segments, literal: true);
-        }
-    }
-
+    public bool CanEdit(IReadOnlyList<string> path) => _lifetime.EditorQueries.CanEdit(path);
+    public bool CanEdit(DefinitionPath path) => _lifetime.EditorQueries.CanEdit(path);
     // Mutation custody remains independent of the current display affordance.
-    private bool CanMutate(IReadOnlyList<string> path) =>
-        !ProfileBlocks(DataPath(path)) && (SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets ||
-        TryMetadataNode(path, out DefinitionFormIndex.Node node, out bool inheritedSecret) &&
-            !DefinitionSecretPolicy.IsSecret(node.Schema, inheritedSecret));
-
-    public bool SetValue(IReadOnlyList<string> path, JsonElement? value) => ApplyValue(path, value, clearDrafts: true);
-
-    public DefinitionNode? GetEditorSchema(IReadOnlyList<string> path)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return TryMetadataNode(path, out DefinitionFormIndex.Node node, out _) ? node.Schema : null;
-        }
-    }
-
-    public DefinitionNodeState? GetEditorState(IReadOnlyList<string> path)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.EditorState(path);
-        }
-    }
-
+    internal bool CanMutate(IReadOnlyList<string> path) => _lifetime.EditorQueries.CanMutate(path);
+    public DefinitionNode? GetEditorSchema(IReadOnlyList<string> path) => _lifetime.EditorQueries.GetEditorSchema(path);
+    public DefinitionNodeState? GetEditorState(IReadOnlyList<string> path) => _lifetime.EditorQueries.GetEditorState(path);
     public string? GetVariantTitle(IReadOnlyList<string> path, int index) => GetVariantTitle(DataPath(path), index);
-
-    public string? GetVariantTitle(DefinitionPath path, int index)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) ||
-                index < 0 || index >= node.Schema.Variants.Count) return null;
-            DefinitionNode branch = node.Schema.Variants[index];
-            JsonElement discriminator = branch.Properties[node.Schema.Discriminator!].Keywords.GetProperty("const");
-            string fallback = branch.Keywords.TryGetProperty("title", out JsonElement title) ? title.GetString()!
-                : discriminator.ValueKind == JsonValueKind.String ? discriminator.GetString()! : discriminator.GetRawText();
-            return _localization.Text(locale: Locale, schemaPath: node.SchemaPath + "/oneOf/" +
-                index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/title", baseText: fallback);
-        }
-    }
-
+    public string? GetVariantTitle(DefinitionPath path, int index) => _lifetime.EditorQueries.GetVariantTitle(path, index);
     public DefinitionEditorPresentation? GetEditorPresentation(IReadOnlyList<string> path) =>
         GetEditorPresentation(DataPath(path));
+    public DefinitionEditorPresentation? GetEditorPresentation(DefinitionPath path) => _lifetime.EditorQueries.GetEditorPresentation(path);
 
-    public DefinitionEditorPresentation? GetEditorPresentation(DefinitionPath path)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _)) return null;
-            return _editorDisplay.Create(node, path, _index!, locale: Locale, namingMode: _view.PresentationOptions.NamingMode,
-                requiresMasking: RequiresMaskingAt(path.Segments, literal: true));
-        }
-    }
-
-    /// <summary>Chooses an admitted typed enum member by ordinal, never by its display label.</summary>
-    public bool SelectChoice(IReadOnlyList<string> path, int index) => SelectChoice(DataPath(path), index);
-
-    public bool SelectChoice(DefinitionPath path, int index)
-    {
-        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionSelectOption", locale: Locale));
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) &&
-            node.Metadata.TryGetProperty("enum", out JsonElement choices) &&
-            index >= 0 && index < choices.GetArrayLength() && SetValue(path, choices[index]);
-    }
-
-    public bool SetNull(IReadOnlyList<string> path) => SetNull(DataPath(path));
-
-    public bool SetNull(DefinitionPath path)
-    {
-        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale));
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) && node.Schema.IsNullable &&
-            SetValue(path, JsonSerializer.SerializeToElement<object?>(null));
-    }
-
-    /// <summary>Explicitly replaces a branch with its discriminator only; Core resolves declared initialization.</summary>
-    public bool SelectVariant(IReadOnlyList<string> path, int index)
-    {
-        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionChangeVariant", locale: Locale));
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!TryMetadataNode(path, out DefinitionFormIndex.Node node, out _) ||
-            index < 0 || index >= node.Schema.Variants.Count || node.Schema.Discriminator is not { } discriminator)
-            return false;
-        JsonElement value = node.Schema.Variants[index].Properties[discriminator].Keywords.GetProperty("const");
-        if (ReadValue(path) is { } current &&
-            ReferenceEquals(objA: DefinitionValidator.SelectVariant(node.Schema, current), objB: node.Schema.Variants[index]))
-            return SetValue([.. path, discriminator], value);
-        return SetValue(path, JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>
-        { [discriminator] = value }));
-    }
-
-    /// <summary>Adopts a suggestion only through an explicit current-workspace edit.</summary>
-    public bool ApplySuggestion(IReadOnlyList<string> path) => ApplySuggestion(DataPath(path));
-
-    public bool ApplySuggestion(DefinitionPath path)
-    {
-        using var mutation = BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale));
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (TryEditorMetadata(path, out DefinitionFormIndex.Node linked, out _)
-            && linked.Schema.PresentationMetadata.SuggestedSource is not null)
-        {
-            DefinitionTransitionTransferPlan review = ReviewSuggestion(path);
-            return review.Candidates.Count == 1 && ApplyTransfer(review, [review.Candidates[0].Id]).Succeeded;
-        }
-        return TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) &&
-            node.Metadata.TryGetProperty("x-configurator", out JsonElement metadata) &&
-            metadata.TryGetProperty("suggestedValue", out JsonElement suggested) && SetValue(path, suggested);
-    }
-
-    private bool ApplyValue(IReadOnlyList<string> path, JsonElement? value, bool clearDrafts)
-    {
-        using (BeginMutation(PresentationStrings.Get(key: value is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale)))
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (ProfileBlocks(DataPath(path))) return false;
-            if (IsRootLocation(path)) return ApplyRootValue(path, value, clearDrafts);
-            if (path.Count == 0 || !TryMetadata(path, out _, out _) || value is not null && !CanMutate(path)) return false;
-            DefinitionFieldInput field = Fields[_index!.FieldPositions[path[0]]];
-            if (path.Count == 1)
-            {
-                bool accepted = field.TrySetValue(value, clearDrafts);
-                if (accepted && clearDrafts)
-                {
-                    field.ClearDrafts(path);
-                    ClearRowIdentities(path);
-                }
-                if (accepted)
-                {
-                    if (clearDrafts) MarkTouchedCore(DataPath(path));
-                    RemoveSuppliedOmissions();
-                }
-                return accepted;
-            }
-            JsonElement? existing = ReadValue([path[0]]);
-            bool hasValue = !field.HasInputError([path[0]]) && existing is not null;
-            if (!hasValue && value is null)
-            {
-                field.RecordOrigin(path, DefinitionAnswerOrigin.Omitted);
-                field.ClearDrafts(path);
-                if (clearDrafts) MarkTouchedCore(DataPath(path));
-                OnInputChanged();
-                return true;
-            }
-            JsonNode root = hasValue
-                ? JsonNode.Parse(existing!.Value.GetRawText())! : field.Definition.Node.Type == DefinitionNodeType.Sequence
-                    ? new JsonArray() : new JsonObject();
-            JsonNode parent = root;
-            for (int index = 1; index < path.Count - 1; index++)
-            {
-                string segment = path[index];
-                if (parent is JsonArray array)
-                {
-                    if (!int.TryParse(segment, out int row) || row < 0 || row >= array.Count || array[row] is null) return false;
-                    parent = array[row]!;
-                }
-                else if (parent is JsonObject mapping)
-                {
-                    if (mapping[segment] is null)
-                    {
-                        if (value is null)
-                        {
-                            field.RecordOrigin(path, DefinitionAnswerOrigin.Omitted);
-                            field.ClearDrafts(path);
-                            OnInputChanged();
-                            return true;
-                        }
-                        if (!TryMetadataNode(path.Take(index + 1).ToArray(), out DefinitionFormIndex.Node container, out _))
-                            return false;
-                        if (!mapping.ContainsKey(segment) &&
-                            TryMetadataNode(path.Take(index).ToArray(), out DefinitionFormIndex.Node parentSchema, out _) &&
-                            mapping.Count >= MaximumMapEntries(parentSchema.Schema)) return false;
-                        mapping[segment] = container.Schema.Type == DefinitionNodeType.Sequence
-                            ? new JsonArray() : new JsonObject();
-                    }
-                    parent = mapping[segment]!;
-                }
-                else return false;
-            }
-            JsonNode? replacement = value is { } supplied ? JsonNode.Parse(supplied.GetRawText()) : null;
-            if (parent is JsonObject obj)
-            {
-                if (value is not null && !obj.ContainsKey(path[^1]) &&
-                    TryMetadataNode(path.Take(path.Count - 1).ToArray(), out DefinitionFormIndex.Node container, out _) &&
-                    obj.Count >= MaximumMapEntries(container.Schema)) return false;
-                if (value is null) obj.Remove(path[^1]);
-                else obj[path[^1]] = replacement;
-            }
-            else if (parent is JsonArray items && int.TryParse(path[^1], out int row) && row >= 0 && row < items.Count)
-            {
-                if (value is null) return false;
-                items[row] = replacement;
-            }
-            else return false;
-            RecordMaterializedOrigins([path[0]]);
-            if (!field.TrySetValue(JsonSerializer.SerializeToElement(root), recordOrigin: false)) return false;
-            RemoveSuppliedOmissions();
-            if (clearDrafts)
-                field.RecordOrigin(path, value is null ? DefinitionAnswerOrigin.Omitted : DefinitionAnswerOrigin.Explicit);
-            if (clearDrafts)
-            {
-                MarkTouchedCore(DataPath(path));
-                field.ClearDrafts(path);
-                ClearRowIdentities(path);
-            }
-            return true;
-        }
-    }
-
-    /// <summary>Records one deliberate draft edit or omission (null), including rejected or unchanged input, before notifying observers.</summary>
-    public bool EditValue(IReadOnlyList<string> path, string? text)
-    {
-        using (BeginMutation(PresentationStrings.Get(key: text is null ? "UndoActionOmit" : "UndoActionEdit", locale: Locale)))
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (IsRootLocation(path)) return EditRootValue(path, text);
-            if (!TryMetadataNode(path, out DefinitionFormIndex.Node node, out _) || !CanMutate(path)) return false;
-            if (text is not null && Facts.NeedsCorrection(path))
-                for (int length = 1; length <= path.Count; length++)
-                    _view.PromotedPaths.Add(GetEditorIdentity(path.Take(length).ToArray()));
-            DefinitionFieldInput field = Fields[_index!.FieldPositions[path[0]]];
-            long before = InputRevision;
-            if (text is null)
-            {
-                bool omitted = SetValue(path, null);
-                if (omitted && InputRevision == before) OnInputChanged();
-                return omitted;
-            }
-            if (path.Count == 1)
-            {
-                field.Text = text;
-                return field.InputDiagnosticCode is null && field.TryValue(out _);
-            }
-            bool accepted = DefinitionScalarEditing.TryParse(@type: node.Type,
-                text: text, node.Metadata, out JsonElement? value) && SetValue(path, value);
-            field.SetDraftValidity(path, accepted);
-            field.RetainDraft(path, accepted ? null : text);
-            if (InputRevision == before) OnInputChanged();
-            return accepted;
-        }
-    }
-
-    private JsonElement? ReadValue(IReadOnlyList<string> path, DefinitionValidationResult? validation = null)
-    {
-        if (IsRootLocation(path))
-        {
-            DefinitionValidationResult resolved = validation ?? DefinitionValidator.Validate(Definition, Snapshot());
-            return resolved.TryGetEffectiveValue(DataPath(path), out JsonElement effective) ? effective : null;
-        }
-        if (path.Count == 0 || !_index!.FieldPositions.TryGetValue(path[0], out int position) ||
-            Fields[position].HasInputError([path[0]])) return null;
-        return (validation ?? Facts.Validation).TryGetEffectiveValue(DataPath(path), out JsonElement value)
-            ? value : null;
-    }
-
-    internal DefinitionPath DataPath(IReadOnlyList<string> path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            // Retirement clears field origins before releasing the immutable index.
-            ObjectDisposedException.ThrowIf(_index is null, this);
-            return _index!.DataPath(path);
-        }
-    }
-
-    internal bool TryMetadata(IReadOnlyList<string> path, out JsonElement metadata, out bool inheritedSecret)
-    {
-        bool found = TryMetadataNode(path, out DefinitionFormIndex.Node node, out inheritedSecret);
-        metadata = found ? node.Metadata : default;
-        return found;
-    }
-
+    private DefinitionEditorMetadata EditorMetadata => new(this, _lifetime.Index!, _lifetime.Editing);
+    internal JsonElement? ReadEffectiveValue(IReadOnlyList<string> path, DefinitionValidationResult? validation = null) =>
+        _lifetime.EditorQueries.ReadEffectiveValue(path, validation);
+    internal DefinitionPath DataPath(IReadOnlyList<string> path) => _lifetime.EditorQueries.DataPath(path);
+    internal bool TryMetadata(IReadOnlyList<string> path, out JsonElement metadata, out bool inheritedSecret) =>
+        _lifetime.EditorQueries.TryMetadata(path, out metadata, out inheritedSecret);
     internal bool TryMetadataNode(IReadOnlyList<string> path, out DefinitionFormIndex.Node node,
         out bool inheritedSecret, DefinitionValidationResult? validation = null) =>
-        TryMetadataNode(path, out node, out inheritedSecret, out _, validation);
-
+        _lifetime.EditorQueries.TryMetadataNode(path, out node, out inheritedSecret, validation);
     /// <summary>
     /// Also reports whether the configuration, an ancestor or a selected branch above the resolved node declares a
     /// non-public sensitivity. The node's own declaration and descendants are read from the node itself.
     /// </summary>
     internal bool TryMetadataNode(IReadOnlyList<string> path, out DefinitionFormIndex.Node node,
-        out bool inheritedSecret, out bool inheritedProtected, DefinitionValidationResult? validation = null)
-    {
-        node = null!;
-        inheritedSecret = DefinitionSecretPolicy.IsSecret(Definition.Configuration);
-        inheritedProtected = DefinitionSecretPolicy.DeclaresProtected(Definition.Configuration);
-        if (IsRootLocation(path)) return TryRootMetadata(path, out node, out inheritedSecret, out inheritedProtected, validation);
-        if (path.Count == 0 || !_index!.Roots.TryGetValue(path[0], out var root)) return false;
-        node = root;
-        if (path.Count == 1) return true;
-        var prefix = new List<string> { path[0] };
-        foreach (string segment in path.Skip(1))
-        {
-            inheritedSecret |= DefinitionSecretPolicy.IsSecret(node.Schema);
-            inheritedProtected |= DefinitionSecretPolicy.DeclaresProtected(node.Schema);
-            if (node.Variants.Count > 0)
-            {
-                if (ReadValue(prefix, validation) is not { } supplied ||
-                    DefinitionValidator.SelectVariant(node.Schema, supplied) is not { } branch) return false;
-                node = node.Variants.Single(variant => ReferenceEquals(objA: variant.Schema, objB: branch));
-                inheritedSecret |= DefinitionSecretPolicy.IsSecret(node.Schema);
-                inheritedProtected |= DefinitionSecretPolicy.DeclaresProtected(node.Schema);
-            }
-            if (node.Item is { } item)
-            {
-                if (!int.TryParse(segment, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out int index) ||
-                    segment != index.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
-                    ReadValue(prefix, validation) is not { ValueKind: JsonValueKind.Array } rows ||
-                    index < 0 || index >= rows.GetArrayLength()) return false;
-                node = item;
-                prefix.Add(segment);
-                continue;
-            }
-            if (!node.Properties.TryGetValue(segment, out var child))
-            {
-                if (node.Additional is not { } additional) return false;
-                child = additional;
-            }
-            node = child;
-            prefix.Add(segment);
-        }
-        return true;
-    }
+        out bool inheritedSecret, out bool inheritedProtected, DefinitionValidationResult? validation = null) =>
+        _lifetime.EditorQueries.TryMetadataNode(path, out node, out inheritedSecret, out inheritedProtected, validation);
 
-    private bool AllowsValue(FieldDefinition field, string text, JsonElement? candidate)
-    {
-        if (ProfileBlocks(DefinitionPath.FromSegments([field.Name]))) return false;
-        string fieldId = field.Id;
-        DefinitionFieldInput input = Fields[_index!.FieldPositions[fieldId]];
-        bool fitsBudget = text.Length <= 65_536;
-        string? rejection = fitsBudget ? null : "answer-budget-exceeded";
-        if (fitsBudget)
-        {
-            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach ((string name, JsonElement supplied) in _editing.Root)
-                if (name != field.Name) values.Add(name, supplied);
-            if (candidate is { } value) values[field.Name] = value;
-            try
-            {
-                _ = new AnswerSnapshot(InputRevision, values, Omitted.Where(path =>
-                    !values.TryGetValue(path.Segments[0], out JsonElement root) ||
-                    !TrySuppliedValue(root, path.Segments.Skip(1), out _)));
-            }
-            catch (DefinitionException exception)
-            {
-                fitsBudget = false;
-                rejection = exception.Code is "answer-limit" or "scalar-invalid" or "document-limit"
-                    ? "answer-budget-exceeded" : "answer-invalid";
-            }
-        }
-        input.SetInputDiagnostic(rejection);
-        if (!fitsBudget) return false;
-        if (SessionPrivacy != DefinitionSessionPrivacy.BrowserNoSecrets || candidate is null && text.Length == 0) return true;
-        DefinitionNode schema = field.Node;
-        bool inheritedSecret = DefinitionSecretPolicy.IsSecret(Definition.Configuration);
-        if (DefinitionSecretPolicy.IsSecret(schema, inheritedSecret)) return false;
-        if (field.Node.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)) return true;
-        try
-        {
-            using JsonDocument parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 32 });
-            return !DefinitionSecretPolicy.ContainsSecret(schema, parsed.RootElement, inheritedSecret);
-        }
-        catch (JsonException) { return false; }
-    }
-
-    private void RemoveSuppliedOmissions() =>
-        Omitted.RemoveWhere(path => path.Segments.Count > 0 && _editing.Root.TryGetValue(path.Segments[0], out JsonElement supplied) &&
-            TrySuppliedValue(supplied, path.Segments.Skip(1), out _));
-    public IReadOnlyList<DefinitionFieldInput> Fields => _editing.Fields;
     /// <summary>Returns the owned root editor and its immutable admitted schema by literal field identity.</summary>
-    public (DefinitionFieldInput Input, DefinitionNode Schema) GetFieldEditor(string fieldId)
-    {
-        ArgumentNullException.ThrowIfNull(fieldId);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_index!.FieldPositions.TryGetValue(fieldId, out int position))
-                throw new ArgumentException(message: "field-invalid", paramName: nameof(fieldId));
-            return (Fields[position], _index.Roots[fieldId].Schema);
-        }
-    }
+    public (DefinitionFieldInput Input, DefinitionNode Schema) GetFieldEditor(string fieldId) => _lifetime.EditorQueries.GetFieldEditor(fieldId);
     /// <summary>
     /// Returns admitted list-item metadata without serializing row answers.
     /// Row titles, required state and inherited sensitivity remain the renderer's responsibility.
     /// </summary>
     public DefinitionNode GetListItemMetadata(IReadOnlyList<string> path) => GetListItemMetadata(DataPath(path));
-
-    public DefinitionNode GetListItemMetadata(DefinitionPath path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) || node.Item is null)
-                throw new ArgumentException(message: "field-invalid", paramName: nameof(path));
-            return node.Item.Schema;
-        }
-    }
-    public long InputRevision => _editing.InputRevision;
-    public bool HasAnswerBudgetError => Fields.Any(input => input.HasAnswerBudgetError);
-    public event EventHandler? InputChanged;
-
-    public IReadOnlyList<DefinitionFieldInput> VisibleFields
-    {
-        get
-        {
-            DefinitionFormProjection projection = Projection;
-            return Array.AsReadOnly(Fields.Where(input => projection.IsFieldVisible(input.Definition.Id)).ToArray());
-        }
-    }
-
-    public bool HasInputErrors
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                return Facts.HasInputErrors;
-            }
-        }
-    }
-
-    /// <summary>Projects current draft validity for one editor path without exposing draft values.</summary>
-    public bool HasInputError(IReadOnlyList<string> path)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (IsRootLocation(path))
-                return _editing.RootInput.InvalidPaths.Any(existing => existing.SequenceEqual(path));
-            return path.Count > 0 && _index!.FieldPositions.TryGetValue(path[0], out int position) &&
-                Fields[position].HasInputError(path);
-        }
-    }
-
-    /// <summary>Whether the current editing state differs from the adopted workspace, including inactive drafts.</summary>
-    public bool HasWorkspaceChanges
-    {
-        get
-        {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                return WorkspaceChanges.HasChanges;
-            }
-        }
-    }
-
-    internal WorkspaceChangeFacts WorkspaceChanges => _workspaceBaseline.Changes;
-
-    public AnswerSnapshot Snapshot()
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_snapshot is { } cached && _mutationDepth == 0 && cached.InputRevision == InputRevision)
-                return cached;
-            AnswerSnapshot built = new(InputRevision, _editing.Root, Omitted);
-            if (_mutationDepth == 0) _snapshot = built;
-            return built;
-        }
-    }
-
-    public DefinitionValidationResult Validate()
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.Validation;
-        }
-    }
-
-    /// <summary>Reveals inline required corrections without changing answers or readiness.</summary>
-    public DefinitionValidationResult CheckConfiguration()
-    {
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_editing.ExplicitCheck)
-            {
-                _editing.ExplicitCheck = true;
-                BumpScalarStampEpoch();
-                OnViewChanged();
-            }
-            return Facts.Validation;
-        }
-    }
-
-    /// <summary>Records interaction with an active editor without changing its answer.</summary>
-    public void MarkFieldTouched(DefinitionPath path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (path.Segments.Count > 0 && CanEdit(path) && MarkTouchedCore(path)) OnViewChanged();
-        }
-    }
-
-    private bool MarkTouchedCore(DefinitionPath path)
-    {
-        if (path.Segments.Count == 0 || _editing.Touched.Count >= 65_536 || !_editing.Touched.Add(path)) return false;
-        BumpPresentationEpoch();
-        BumpScalarStampEpoch();
-        return true;
-    }
-
-    public async Task<DefinitionImportResult> ImportAsync(string artifactId,
-        Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(read);
-        AnswerSnapshot original;
-        HashSet<string> replaceableDefaults;
-        long generation;
-        using (BeginMutation())
-        {
-            RetireImportComparison();
-            if (SessionPrivacy == DefinitionSessionPrivacy.BrowserNoSecrets)
-                return new(Succeeded: false, null, "import-secret-consent-required");
-            original = Snapshot();
-            generation = _importGeneration;
-            replaceableDefaults = ReplaceableImportDefaults();
-        }
-        if (cancellationToken.IsCancellationRequested)
-            return new(Succeeded: false, null, "import-cancelled");
-        ReadOnlyMemory<byte> bytes;
-        try { bytes = await read(cancellationToken); }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return new(Succeeded: false, null, "import-cancelled");
-        }
-        try
-        {
-            if (cancellationToken.IsCancellationRequested) return new(Succeeded: false, null, "import-cancelled");
-            DefinitionImportResult result = DefinitionImport.Assess(Definition, artifactId, bytes, original, replaceableDefaults);
-            if (!result.Succeeded) return result;
-            return AdoptImportedResult(result, revision: original.InputRevision, generation: generation, cancellationToken);
-        }
-        finally
-        {
-            if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> buffer))
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer.AsSpan());
-        }
-    }
-
-    private DefinitionImportResult AdoptImportedResult(DefinitionImportResult result, long revision,
-        long generation, CancellationToken cancellationToken)
-    {
-        using (BeginMutation(PresentationStrings.Get(key: "UndoActionImport", locale: Locale)))
-        {
-            if (!ImportIsCurrent(generation: generation, revision: revision, cancellationToken))
-                return new(Succeeded: false, null, "import-stale");
-            if (!HasImportStorage(result.Answers!))
-                return new(Succeeded: false, null, "import-workspace-unsupported");
-            if (result.Answers!.Values.Keys.Any(name => ProfileBlocks(DefinitionPath.FromSegments([name])))
-                || result.Answers.Omitted.Any(ProfileBlocks))
-                return new(Succeeded: false, null, "profile-replacement-required");
-            if (_editing.RootInput.InvalidPaths.Count > 0)
-                return new(Succeeded: false, null, "answer-conflict") { Diagnostic = new(Code: "answer-conflict", FieldId: "") };
-            DefinitionFieldInput? pendingDraft = Fields.FirstOrDefault(field =>
-                result.ProvidedFields.Contains(field.Definition.Id) && field.InputDiagnosticCode is not null);
-            if (pendingDraft is not null)
-                return new(Succeeded: false, null, "answer-conflict")
-                {
-                    Diagnostic = new(Code: "answer-conflict", FieldId: pendingDraft.Definition.Id)
-                };
-            IReadOnlyList<string> retiredBranches = ChangedBranchIdentities(result.Answers!.Values);
-            foreach (DefinitionFieldInput field in Fields.Where(field => result.ProvidedFields.Contains(field.Definition.Id)))
-                if (result.Answers!.Values.TryGetValue(field.Definition.Name, out JsonElement value))
-                {
-                    ClearRowIdentities([field.Definition.Id]);
-                    field.SetImported(value);
-                }
-            foreach ((string name, JsonElement value) in result.Answers!.Values)
-                if (!Fields.Any(field => field.Definition.Name == name))
-                {
-                    _editing.Root[name] = value.Clone();
-                    RecordRootOrigin([name], DefinitionAnswerOrigin.Imported);
-                }
-            Omitted.Clear();
-            Omitted.UnionWith(result.Answers!.Omitted);
-            foreach (string identity in retiredBranches) _editing.RetireBranch(identity);
-            _editing.ResetCorrectionTiming();
-            OnInputChanged();
-            return result;
-        }
-    }
-
-    private void Edit(Func<bool> edit)
-    {
-        using (BeginMutation(PresentationStrings.Get(key: "UndoActionEdit", locale: Locale)))
-        {
-            if (_disposed) return;
-            bool hadAdmissionError = Fields.Any(input => input.InputDiagnosticCode is not null);
-            Dictionary<string, JsonElement>? original = _index!.Root.HasVariants ? _editing.Root.ToDictionary() : null;
-            bool changed = edit();
-            if (original is not null)
-                foreach (string identity in ChangedBranchIdentities(replacement: _editing.Root, original: original))
-                    _editing.RetireBranch(identity);
-            if (changed || hadAdmissionError != Fields.Any(input => input.InputDiagnosticCode is not null)) OnInputChanged();
-        }
-    }
-
-    private void OnInputChanged()
-    {
-        BumpScalarStampEpoch();
-        _discardBrowserProfileOutput?.Invoke();
-        RetireProfilePreparation();
-        if (!_undoReplayActive && !_privacyClearingActive) _undoHistory.MarkChanged();
-        RetireSecretResult();
-        RetireDocument();
-        RetireImportComparison();
-        _snapshot = null;
-        _facts = null;
-        _display.InvalidateEntries();
-        _projection = null;
-        _workspaceBaseline.Invalidate();
-        _promotionPending = true;
-        _editing.AdvanceRevision();
-        RetireOutputWorkflow(clearHistory: false);
-        RetireTransferReviews();
-        OnPropertyChanged(nameof(InputRevision));
-        OnPropertyChanged(nameof(HasInputErrors));
-        OnPropertyChanged(nameof(HasWorkspaceChanges));
-        OnPropertyChanged(nameof(HasAnswerBudgetError));
-        OnPropertyChanged(nameof(VisibleFields));
-        Notify(RaiseInputChanged);
-        OnPropertyChanged(nameof(ConfigurationContext));
-        OnPropertyChanged(nameof(ConfigurationScopes));
-        OnPropertyChanged(nameof(EligibleArtifacts));
-    }
-
-    private void RaiseInputChanged()
-    {
-        List<Exception>? failures = null;
-        foreach (EventHandler subscriber in InputChanged?.GetInvocationList() ?? [])
-        {
-            try { subscriber(this, EventArgs.Empty); }
-            catch (Exception exception)
-            {
-                // Containment reason: Let every input-change subscriber run before propagating the collected observer failures.
-                (failures ??= []).Add(exception);
-            }
-        }
-        if (failures is not null) throw new AggregateException(failures);
-    }
-
-    public void Dispose()
-    {
-        using (BeginMutation())
-        {
-            if (_disposed) return;
-            _disposed = true;
-            RetireProfileSession();
-            RetireOutputWorkflow(clearHistory: true);
-            RetireTransferReviews();
-            _undoHistory.Clear();
-            _undoHistory.DiscardPendingEdit();
-            _workspaceBaseline.Retire();
-            RetireSecretResult();
-            NotifySecretSessions(consentChanged: true, formDisposed: true);
-            RetireDocument();
-            RetireImportComparison();
-            _editing.Clear();
-            Omitted.Clear();
-            _snapshot = null;
-            _display.InvalidateLocalizedLayout();
-            _facts = null;
-            _index = null;
-            _projection = null;
-            _promotionPending = false;
-            _view.Clear();
-            InputChanged = null;
-            ViewChanged = null;
-            ImportComparisonChanged = null;
-        }
-    }
-
-    protected override void OnPropertyChanged(PropertyChangedEventArgs e) =>
-        Notify(() => base.OnPropertyChanged(e));
-
-    protected override void OnPropertyChanging(PropertyChangingEventArgs e) =>
-        Notify(() => base.OnPropertyChanging(e));
-
-    private void Notify(Action notification)
-    {
-        if (Monitor.IsEntered(_gate)) _notifications.Enqueue(notification);
-        else notification();
-    }
-
-    internal Mutation BeginMutation(string? undoLabel = null)
-    {
-        Monitor.Enter(_gate);
-        if (++_mutationDepth == 1 && undoLabel is not null && !_disposed && !_undoReplayActive && !_privacyClearingActive)
-            _undoHistory.BeginEdit(undoLabel, _editing.Capture());
-        return new Mutation(this);
-    }
-
-    private void EndMutation()
-    {
-        List<Action>? notifications = null;
-        try
-        {
-            if (--_mutationDepth == 0)
-            {
-                if (_undoHistory.CompleteEdit(canRecord: !_disposed && !_undoReplayActive && !_privacyClearingActive,
-                    _editing, Definition, Fields, IsSecretPathForUndo))
-                    NotifyUndoPropertiesChanged();
-                if (_promotionPending && !_disposed)
-                {
-                    _promotionPending = false;
-                    DefinitionFormFacts facts = Facts;
-                    foreach (DefinitionPath path in facts.PromotionPaths)
-                        if (TryEditorMetadata(path, out _, out _)) _view.PromotedPaths.Add(GetEditorIdentity(path));
-                    ReconcileReviewSignatures(facts);
-                }
-                notifications = _notifications.TakePending();
-            }
-        }
-        finally { Monitor.Exit(_gate); }
-        if (notifications is not null) DefinitionFormNotificationBatch.Deliver(notifications);
-    }
-
-    public bool CanUndo { get { lock (_gate) return !_disposed && _undoHistory.CanUndo; } }
-    public bool CanRedo { get { lock (_gate) return !_disposed && _undoHistory.CanRedo; } }
-    public string? LastUndoLabel { get { lock (_gate) return _disposed ? null : _undoHistory.LastUndoLabel; } }
-    public string? LastRedoLabel { get { lock (_gate) return _disposed ? null : _undoHistory.LastRedoLabel; } }
-
-    public WorkspacePresentationOptions PresentationOptions { get { lock (_gate) return _view.PresentationOptions; } }
-    public WorkspaceDensity WorkspaceDensity => PresentationOptions.Density;
-    public WorkspaceNamingMode WorkspaceNamingMode => PresentationOptions.NamingMode;
-    public ConfigureLayoutMode ConfigureLayoutMode => PresentationOptions.LayoutMode;
-    public WorkspaceStage WorkspaceStage => PresentationOptions.Stage;
-    public string? CurrentSectionId { get { lock (_gate) return _view.CurrentSectionId; } }
-
-    public bool Undo()
-    {
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_undoHistory.TryPopUndo(out DefinitionAcceptedEditingState? restored, out _) || restored is null)
-                return false;
-            AdoptUndoSnapshot(restored);
-            return true;
-        }
-    }
-
-    public bool Redo()
-    {
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_undoHistory.TryPopRedo(out DefinitionAcceptedEditingState? restored, out _) || restored is null)
-                return false;
-            AdoptUndoSnapshot(restored);
-            return true;
-        }
-    }
-
-    private void AdoptUndoSnapshot(DefinitionAcceptedEditingState target)
-    {
-        _undoReplayActive = true;
-        try
-        {
-            ++_bulkStateEpoch;
-            DefinitionAcceptedEditingState previous = _editing.Capture();
-            target.InputRevision = previous.InputRevision;
-            target.NextRow = Math.Max(val1: target.NextRow, val2: previous.NextRow);
-            _editing.Adopt(target);
-            previous.Retire();
-            OnInputChanged();
-            foreach (DefinitionFieldInput field in Fields)
-                field.NotifyDocumentChanged();
-            NotifyUndoPropertiesChanged();
-        }
-        finally { _undoReplayActive = false; }
-    }
-
-    private void NotifyUndoPropertiesChanged()
-    {
-        OnPropertyChanged(nameof(CanUndo));
-        OnPropertyChanged(nameof(CanRedo));
-        OnPropertyChanged(nameof(LastUndoLabel));
-        OnPropertyChanged(nameof(LastRedoLabel));
-    }
-
-    public void SetWorkspaceDensity(WorkspaceDensity density)
-    {
-        if (!Enum.IsDefined(density)) throw new ArgumentOutOfRangeException(nameof(density));
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_view.PresentationOptions.Density == density) return;
-            _view.PresentationOptions = _view.PresentationOptions with { Density = density };
-            OnPropertyChanged(nameof(PresentationOptions));
-            OnPropertyChanged(nameof(WorkspaceDensity));
-            OnViewChanged();
-        }
-    }
-
-    public void SetWorkspaceNamingMode(WorkspaceNamingMode mode)
-    {
-        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_view.PresentationOptions.NamingMode == mode) return;
-            _view.PresentationOptions = _view.PresentationOptions with { NamingMode = mode };
-            OnPropertyChanged(nameof(PresentationOptions));
-            OnPropertyChanged(nameof(WorkspaceNamingMode));
-            OnViewChanged();
-        }
-    }
-
-    public void SetWorkspaceStage(WorkspaceStage stage)
-    {
-        if (!Enum.IsDefined(stage)) throw new ArgumentOutOfRangeException(nameof(stage));
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_view.PresentationOptions.Stage == stage) return;
-            _view.PresentationOptions = _view.PresentationOptions with { Stage = stage };
-            OnPropertyChanged(nameof(PresentationOptions));
-            OnPropertyChanged(nameof(WorkspaceStage));
-            OnViewChanged();
-        }
-    }
-
-    public void SetConfigureLayoutMode(ConfigureLayoutMode mode, DefinitionEditorVisibilityPolicy? editorVisibility = null)
-    {
-        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
-        if (editorVisibility is { } explicitVisibility && !Enum.IsDefined(explicitVisibility))
-            throw new ArgumentOutOfRangeException(nameof(editorVisibility));
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            DefinitionEditorVisibilityPolicy targetVisibility = editorVisibility
-                ?? (mode == ConfigureLayoutMode.SectionBySection && _view.EditorVisibility == DefinitionEditorVisibilityPolicy.Continuous
-                    ? _view.InitialEditorVisibility
-                    : _view.EditorVisibility);
-            bool layoutChanged = _view.PresentationOptions.LayoutMode != mode;
-            bool visibilityChanged = _view.EditorVisibility != targetVisibility;
-            if (!layoutChanged && !visibilityChanged) return;
-            if (layoutChanged)
-            {
-                _view.PresentationOptions = _view.PresentationOptions with { LayoutMode = mode };
-                OnPropertyChanged(nameof(PresentationOptions));
-                OnPropertyChanged(nameof(ConfigureLayoutMode));
-            }
-            if (visibilityChanged)
-            {
-                _view.EditorVisibility = targetVisibility;
-                _display.InvalidateEntries();
-                OnPropertyChanged(nameof(EditorVisibility));
-            }
-            OnViewChanged();
-        }
-    }
-
-    public DefinitionDiagnostic? GetNextActionableDiagnostic(string? preferredSectionId = null)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.GetNextActionableDiagnostic(this, preferredSectionId ?? _view.CurrentSectionId);
-        }
-    }
-
-    public WorkspaceActionableTarget? ResolveNextActionableTarget(
-        string? preferredSectionId = null,
-        bool errorsOnly = false,
-        bool preferMissingRequired = false)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.ResolveNextActionableTarget(this, preferredSectionId ?? _view.CurrentSectionId,
-                errorsOnly: errorsOnly, preferMissingRequired: preferMissingRequired);
-        }
-    }
-
-    /// <summary>Returns definition-declared dependent paths without reading answers or dynamic keys.</summary>
-    public IReadOnlyList<DefinitionPath> GetDeclaredControllerDependents(DefinitionPath controller)
-    {
-        ArgumentNullException.ThrowIfNull(controller);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _index is { } index && index.DependentsByController.TryGetValue(controller, out var impact)
-                ? impact.Fields : [];
-        }
-    }
-
-    public WorkspaceActionableTarget? ResolveActionableTarget(DefinitionDiagnostic diagnostic)
-    {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Facts.ResolveActionableTarget(this, diagnostic);
-        }
-    }
-
-    public DiscoveryZeroMatchSummary? GetDiscoveryZeroMatchSummary()
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return Projection.Discovery.ZeroMatchSummary;
-        }
-    }
-
-    public bool RecordSectionOpened(string sectionId, bool acknowledgeNewlyRelevant = false)
-    {
-        ArgumentNullException.ThrowIfNull(sectionId);
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_index!.SectionsById.ContainsKey(sectionId)) return false;
-            bool changed = !string.Equals(a: _view.CurrentSectionId, b: sectionId, StringComparison.Ordinal);
-            changed |= _view.OpenedSections.Add(sectionId);
-            if (acknowledgeNewlyRelevant)
-                changed |= _view.DowngradedSections.Remove(sectionId);
-            _view.CurrentSectionId = sectionId;
-            if (!changed) return true;
-            OnPropertyChanged(nameof(CurrentSectionId));
-            OnViewChanged(_projection?.WithNavigation(this, sectionId));
-            return true;
-        }
-    }
-
-    public bool SetSectionReviewed(string sectionId, bool reviewed = true)
-    {
-        ArgumentNullException.ThrowIfNull(sectionId);
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_index!.SectionsById.ContainsKey(sectionId)) return false;
-            _view.CurrentSectionId = sectionId;
-            _view.OpenedSections.Add(sectionId);
-            _view.DowngradedSections.Remove(sectionId);
-            if (reviewed)
-            {
-                HashSet<DefinitionPath> signature = Facts.SectionActivePaths.TryGetValue(sectionId, out HashSet<DefinitionPath>? paths)
-                    ? [.. paths]
-                    : [];
-                _view.ReviewedSignatures[sectionId] = signature;
-            }
-            else
-            {
-                _view.ReviewedSignatures.Remove(sectionId);
-            }
-            OnPropertyChanged(nameof(CurrentSectionId));
-            OnViewChanged(_projection?.WithNavigation(this, sectionId));
-            return true;
-        }
-    }
-
-    public bool SetGroupExpanded(string sectionId, string groupId, bool expanded)
-    {
-        ArgumentNullException.ThrowIfNull(sectionId);
-        ArgumentNullException.ThrowIfNull(groupId);
-        using (BeginMutation())
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_index!.SectionsById.TryGetValue(sectionId, out DefinitionFormSection? section) ||
-                !section.Groups.Any(g => g.Id == groupId)) return false;
-            if (_view.GroupExpansion.TryGetValue((sectionId, groupId), out bool current) && current == expanded)
-                return true;
-            _view.GroupExpansion[(sectionId, groupId)] = expanded;
-            OnViewChanged(_projection?.WithGroupExpansion(sectionId: sectionId, groupId: groupId, expanded));
-            return true;
-        }
-    }
-
+    public DefinitionNode GetListItemMetadata(DefinitionPath path) => _lifetime.EditorQueries.GetListItemMetadata(path);
     public IReadOnlyList<long> GetListRowIdentities(IReadOnlyList<string> path) => GetListRowIdentities(DataPath(path));
+    public IReadOnlyList<long> GetListRowIdentities(DefinitionPath path) => _lifetime.EditorQueries.GetListRowIdentities(path);
 
-    public IReadOnlyList<long> GetListRowIdentities(DefinitionPath path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!TryEditorMetadata(path, out DefinitionFormIndex.Node node, out _) ||
-                node.Schema.Type != DefinitionNodeType.Sequence)
-                return Array.Empty<long>();
-            if (ReadEditorValue(path) is not { ValueKind: JsonValueKind.Array } array)
-                return Array.Empty<long>();
-            int count = array.GetArrayLength();
-            if (count == 0) return Array.Empty<long>();
-            string identity = GetEditorIdentity(path);
-            var ids = new long[count];
-            for (int index = 0; index < count; index++)
-                ids[index] = _editing.RowIdentity(identity, count: count, index: index);
-            return Array.AsReadOnly(ids);
-        }
-    }
+    /// <summary>Edits only a declared output choice; absent or unrelated entry metadata never overrides initialization.</summary>
+    public bool SelectOutput(string value) => _lifetime.FieldChanges.SelectOutput(value);
+    public bool SetValue(IReadOnlyList<string> path, JsonElement? value) => _lifetime.FieldChanges.SetValue(path, value);
+    /// <summary>Chooses an admitted typed enum member by ordinal, never by its display label.</summary>
+    public bool SelectChoice(IReadOnlyList<string> path, int index) => SelectChoice(DataPath(path), index);
+    public bool SelectChoice(DefinitionPath path, int index) => _lifetime.FieldChanges.SelectChoice(path, index);
+    public bool SetNull(IReadOnlyList<string> path) => SetNull(DataPath(path));
+    public bool SetNull(DefinitionPath path) => _lifetime.FieldChanges.SetNull(path);
+    /// <summary>Explicitly replaces a branch with its discriminator only; Core resolves declared initialization.</summary>
+    public bool SelectVariant(IReadOnlyList<string> path, int index) => _lifetime.FieldChanges.SelectVariant(path, index);
+    /// <summary>Adopts a suggestion only through an explicit current-workspace edit.</summary>
+    public bool ApplySuggestion(IReadOnlyList<string> path) => ApplySuggestion(DataPath(path));
+    public bool ApplySuggestion(DefinitionPath path) => _lifetime.FieldChanges.ApplySuggestion(path);
+    /// <summary>Records one deliberate draft edit or omission (null), including rejected or unchanged input, before notifying observers.</summary>
+    public bool EditValue(IReadOnlyList<string> path, string? text) => _lifetime.FieldChanges.EditValue(path, text);
+    /// <summary>Records interaction with an active editor without changing its answer.</summary>
+    public void MarkFieldTouched(DefinitionPath path) => _lifetime.FieldChanges.MarkFieldTouched(path);
 
+    public DefinitionSessionPrivacy SessionPrivacy => _lifetime.Editing.Privacy;
+    /// <summary>
+    /// Removes every declared non-public value, plus drafts at masked locations, while public siblings remain.
+    /// Returns whether one invalidating revision was published, even if nothing protected was supplied.
+    /// </summary>
+    public bool ClearPrivateState() => _lifetime.AnswerSession.ClearPrivateState();
+    /// <summary>Unresolved locations fail closed; a public value is masked when its whole value can hold a protected one.</summary>
+    internal bool RequiresMaskingAt(IReadOnlyList<string> path, bool literal) => _lifetime.AnswerSession.RequiresMaskingAt(path, literal);
+
+    public void SetSecretEntryEnabled(bool enabled) => _lifetime.AnswerSession.SetSecretEntryEnabled(enabled);
+
+    public Task<DefinitionImportResult> ImportAsync(string artifactId,
+        Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read,
+        CancellationToken cancellationToken = default) =>
+        _lifetime.AnswerSession.ImportAsync(artifactId, read, cancellationToken);
+
+    public DefinitionFormProjection Projection => _lifetime.WorkspaceReview.Projection;
+    public IReadOnlyList<DefinitionDiagnostic> InputDiagnostics => _lifetime.WorkspaceReview.InputDiagnostics;
+    public IReadOnlyList<DefinitionFieldInput> VisibleFields => _lifetime.WorkspaceReview.VisibleFields;
+    public bool HasInputErrors => _lifetime.WorkspaceReview.HasInputErrors;
+    /// <summary>Projects current draft validity for one editor path without exposing draft values.</summary>
+    public bool HasInputError(IReadOnlyList<string> path) => _lifetime.WorkspaceReview.HasInputError(path);
+    /// <summary>Whether the current editing state differs from the adopted workspace, including inactive drafts.</summary>
+    public bool HasWorkspaceChanges => _lifetime.WorkspaceReview.HasWorkspaceChanges;
+    internal WorkspaceChangeFacts WorkspaceChanges => _lifetime.WorkspaceReview.WorkspaceChanges;
+    public AnswerSnapshot Snapshot() => _lifetime.WorkspaceReview.Snapshot();
+    public DefinitionValidationResult Validate() => _lifetime.WorkspaceReview.Validate();
+    /// <summary>Reveals inline required corrections without changing answers or readiness.</summary>
+    public DefinitionValidationResult CheckConfiguration() => _lifetime.WorkspaceReview.CheckConfiguration();
+
+    public DefinitionDiagnostic? GetNextActionableDiagnostic(string? preferredSectionId = null) =>
+        _lifetime.WorkspaceReview.GetNextActionableDiagnostic(preferredSectionId);
+    public WorkspaceActionableTarget? ResolveNextActionableTarget(string? preferredSectionId = null) =>
+        _lifetime.WorkspaceReview.ResolveNextActionableTarget(preferredSectionId);
+    public WorkspaceActionableTarget? ResolveNextErrorTarget(string? preferredSectionId = null) =>
+        _lifetime.WorkspaceReview.ResolveNextErrorTarget(preferredSectionId);
+    /// <summary>Prioritizes missing required values, falling back to other corrections when none are missing.</summary>
+    public WorkspaceActionableTarget? ResolveNextRequiredTarget(string? preferredSectionId = null) =>
+        _lifetime.WorkspaceReview.ResolveNextRequiredTarget(preferredSectionId);
+    /// <summary>Returns definition-declared dependent paths without reading answers or dynamic keys.</summary>
+    public IReadOnlyList<DefinitionPath> GetDeclaredControllerDependents(DefinitionPath controller) =>
+        _lifetime.WorkspaceReview.GetDeclaredControllerDependents(controller);
+    public WorkspaceActionableTarget? ResolveActionableTarget(DefinitionDiagnostic diagnostic) =>
+        _lifetime.WorkspaceReview.ResolveActionableTarget(diagnostic);
+
+    public DiscoveryZeroMatchSummary? GetDiscoveryZeroMatchSummary() => _lifetime.WorkspaceReview.GetDiscoveryZeroMatchSummary();
     /// <summary>Returns localized metadata and output bindings for one configuration path without reading answers.</summary>
-    public DefinitionDiscoveryEntry? GetFieldMetadata(DefinitionPath dataPath)
-    {
-        ArgumentNullException.ThrowIfNull(dataPath);
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            DefinitionFormProjection projection = Projection;
-            DefinitionFormFacts facts = Facts;
-            IReadOnlyDictionary<string, DefinitionPath> literalPaths = facts.EntryLiteralPaths.Value;
-            foreach (DefinitionDiscoveryEntry entry in projection.Entries)
-            {
-                if (literalPaths.TryGetValue(DefinitionFormFacts.SafePathKey(entry.FieldId, entry.RelativePath), out DefinitionPath? path) &&
-                    path == dataPath)
-                {
-                    return entry;
-                }
-            }
-            return null;
-        }
-    }
+    public DefinitionDiscoveryEntry? GetFieldMetadata(DefinitionPath dataPath) => _lifetime.WorkspaceReview.GetFieldMetadata(dataPath);
+    public IReadOnlyList<WorkspaceCommandDescriptor> GetAvailableCommands(string? query = null) => _lifetime.WorkspaceReview.GetAvailableCommands(query);
+    internal SectionReviewCoverage GetSectionCoverage(string sectionId, out bool hasNewlyRelevantSettings) =>
+        _lifetime.View.GetSectionCoverage(sectionId, out hasNewlyRelevantSettings);
 
-    public IReadOnlyList<WorkspaceCommandDescriptor> GetAvailableCommands(string? query = null)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return new WorkspaceCommandCatalog
-            {
-                Navigation = Projection.Navigation,
-                Locale = Locale,
-                Privacy = SessionPrivacy,
-                CanUndo = CanUndo,
-                CanRedo = CanRedo
-            }.Find(query);
-        }
-    }
+    public bool CanUndo { get { lock (_lifetime.Gate) return !_lifetime.Disposed && _lifetime.UndoHistory.CanUndo; } }
+    public bool CanRedo { get { lock (_lifetime.Gate) return !_lifetime.Disposed && _lifetime.UndoHistory.CanRedo; } }
+    public string? LastUndoLabel { get { lock (_lifetime.Gate) return _lifetime.Disposed ? null : _lifetime.UndoHistory.LastUndoLabel; } }
+    public string? LastRedoLabel { get { lock (_lifetime.Gate) return _lifetime.Disposed ? null : _lifetime.UndoHistory.LastRedoLabel; } }
+    public bool Undo() => _lifetime.HistoryCommands.Undo();
+    public bool Redo() => _lifetime.HistoryCommands.Redo();
 
-    private static bool EntryMatchesFilter(DefinitionDiscoveryEntry entry, DefinitionDiscoveryFilter filter) => filter switch
-    {
-        DefinitionDiscoveryFilter.All => true,
-        DefinitionDiscoveryFilter.Invalid => entry.NeedsAttention,
-        DefinitionDiscoveryFilter.MissingRequired => entry.IsRequired && !entry.IsReady && !entry.IsDeferred,
-        DefinitionDiscoveryFilter.Modified => entry.IsProvided ||
-            entry.Origin is DefinitionAnswerOrigin.Explicit or DefinitionAnswerOrigin.Imported or DefinitionAnswerOrigin.Generated,
-        DefinitionDiscoveryFilter.DeferredSecret => entry.IsDeferred,
-        _ => true
-    };
+    public event EventHandler? InputChanged;
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e) =>
+        _lifetime.Mutations.Notify(() => base.OnPropertyChanged(e));
+    protected override void OnPropertyChanging(PropertyChangingEventArgs e) =>
+        _lifetime.Mutations.Notify(() => base.OnPropertyChanging(e));
+    internal DefinitionFormMutationGate.Scope BeginMutation(string? undoLabel = null) => _lifetime.Mutations.Enter(undoLabel);
 
-    private bool IsSecretPathForUndo(IReadOnlyList<string> path)
-    {
-        DefinitionPath literal = TryOrdinaryRootPath(path, out string[] ordinary) ? DataPath(ordinary) : DefinitionPath.FromSegments(path);
-        return TryRootMetadata(literal.Segments, out DefinitionFormIndex.Node node, out bool inheritedSecret) &&
-               DefinitionSecretPolicy.IsSecret(node.Schema, inheritedSecret);
-    }
-
-    private bool IsProtectedPathForUndo(IReadOnlyList<string> path) =>
-        RequiresMaskingAt(path, literal: true) ||
-        (TryOrdinaryRootPath(path, out string[] ordinary) && RequiresMaskingAt(ordinary, literal: false));
-
-    internal bool? TryGetGroupExpansion(string sectionId, string groupId) =>
-        _view.GroupExpansion.TryGetValue((sectionId, groupId), out bool expanded) ? expanded : null;
-
-    internal SectionReviewCoverage GetSectionCoverage(string sectionId, out bool hasNewlyRelevantSettings)
-    {
-        hasNewlyRelevantSettings = _view.DowngradedSections.Contains(sectionId);
-        if (_view.ReviewedSignatures.ContainsKey(sectionId))
-            return SectionReviewCoverage.Reviewed;
-        return _view.OpenedSections.Contains(sectionId) ? SectionReviewCoverage.Opened : SectionReviewCoverage.NotVisited;
-    }
-
-    internal bool DefinitionHasUndecidedControllersFor(
-        DefinitionFormSection section,
-        DefinitionValidationResult validation)
-    {
-        foreach (string rootId in section.Fields)
-        {
-            if (!_index!.Roots.TryGetValue(rootId, out DefinitionFormIndex.Node? rootNode)) continue;
-            if (HasUndecidedController(rootNode)) return true;
-        }
-        return false;
-
-        bool HasUndecidedController(DefinitionFormIndex.Node node)
-        {
-            foreach (DefinitionPath controller in node.ControllerPaths)
-            {
-                if (validation.IsPathUndecided(controller))
-                    return true;
-            }
-            return node.Properties.Values.Any(HasUndecidedController);
-        }
-    }
-
-    private bool IsSchemaReadOnly(DefinitionPath dataPath)
-    {
-        if (Definition.Configuration.Keywords.TryGetProperty("readOnly", out JsonElement rootRo) &&
-            rootRo.ValueKind == JsonValueKind.True)
-            return true;
-        for (int length = 1; length <= dataPath.Segments.Count; length++)
-        {
-            if (TryRootMetadata(dataPath.Segments.Take(length).ToArray(), out DefinitionFormIndex.Node owner, out _) &&
-                owner.Metadata.TryGetProperty("readOnly", out JsonElement ro) && ro.ValueKind == JsonValueKind.True)
-                return true;
-        }
-        return false;
-    }
-
-    private void ReconcileReviewSignatures(DefinitionFormFacts facts)
-    {
-        if (_view.ReviewedSignatures.Count == 0) return;
-        foreach ((string sectionId, HashSet<DefinitionPath> reviewedPaths) in _view.ReviewedSignatures.ToArray())
-        {
-            if (!facts.SectionActivePaths.TryGetValue(sectionId, out HashSet<DefinitionPath>? currentActive))
-                continue;
-            if (currentActive.Any(path => !reviewedPaths.Contains(path)))
-            {
-                _view.ReviewedSignatures.Remove(sectionId);
-                _view.OpenedSections.Add(sectionId);
-                _view.DowngradedSections.Add(sectionId);
-                _projection = null;
-            }
-        }
-    }
-
-    internal readonly struct Mutation(DefinitionFormModel form) : IDisposable
-    {
-        public void Dispose() => form.EndMutation();
-    }
+    public void Dispose() => _lifetime.Dispose();
 }

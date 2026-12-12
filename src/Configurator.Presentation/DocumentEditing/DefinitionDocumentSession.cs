@@ -105,8 +105,8 @@ public sealed class DefinitionDocumentSession : IDisposable
         Privacy = form.SessionPrivacy;
         if (representation == DefinitionDocumentRepresentation.Environment)
             EnvironmentScope = DefinitionImport.CaptureEditableScope(form.Definition, artifactId!, form.Snapshot());
-        Coverage = DefinitionDocumentEditing.CaptureCoverage(form.Definition.Configuration,
-            form.ConfigurationContext, form.Snapshot());
+        Coverage = new DefinitionDocumentCoverageBuilder(form.ConfigurationContext, form.Snapshot())
+            .Capture(form.Definition.Configuration);
         Scope = representation == DefinitionDocumentRepresentation.Canonical
             ? Array.AsReadOnly(Coverage.Where(item => item.Editable).Select(item => item.Path).ToArray())
             : Array.AsReadOnly(EnvironmentScope!.Mappings.Select(item => item.Path).ToArray());
@@ -199,17 +199,19 @@ public sealed class DefinitionDocumentSession : IDisposable
         }
         byte[]? owned = null;
         DefinitionDocumentParseResult? parsed = null;
+        string failureCode = "document-read-failed";
         try
         {
             owned = await read(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             parsed = ParseOwned(owned, mode, generation, cancellationToken);
+            failureCode = "document-parse-failed";
             CryptographicOperations.ZeroMemory(owned);
             owned = null;
             if (parsed.Succeeded && cooperativeYield is not null)
                 await cooperativeYield(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             lock (Gate)
             {
-                if (parsed.Succeeded && (!IsCurrent(generation) || cancellationToken.IsCancellationRequested))
+                if (parsed.Succeeded && IsPublicationStale(generation, cancellationToken))
                     return DefinitionDocumentParseResult.Reject("document-stale");
                 DefinitionDocumentParseResult result = parsed;
                 parsed = null;
@@ -217,10 +219,10 @@ public sealed class DefinitionDocumentSession : IDisposable
             }
         }
         catch (OperationCanceledException) { return DefinitionDocumentParseResult.Reject("document-cancelled"); }
-        catch (Exception)
+        catch (Exception exception) when (Configurator.Core.ExceptionPolicy.IsRecoverable(exception))
         {
             // Containment reason: Reject a failed input callback or parse with a value-free result while retaining the distinct cancellation outcome.
-            return DefinitionDocumentParseResult.Reject(parsed is null ? "document-read-failed" : "document-parse-failed");
+            return DefinitionDocumentParseResult.Reject(failureCode);
         }
         finally
         {
@@ -228,6 +230,9 @@ public sealed class DefinitionDocumentSession : IDisposable
             if (owned is not null) CryptographicOperations.ZeroMemory(owned);
         }
     }
+
+    private bool IsPublicationStale(long generation, CancellationToken cancellationToken) =>
+        !IsCurrent(generation) || cancellationToken.IsCancellationRequested;
 
     private DefinitionDocumentParseResult ParseOwned(ReadOnlyMemory<byte> source, DefinitionDocumentApplyMode mode,
         long generation, CancellationToken cancellationToken)
@@ -245,7 +250,7 @@ public sealed class DefinitionDocumentSession : IDisposable
                 _form.Definition, this, generation, captured, source, mode, cancellationToken);
             lock (Gate)
             {
-                if (!IsCurrent(generation) || cancellationToken.IsCancellationRequested)
+                if (IsPublicationStale(generation, cancellationToken))
                 {
                     result.Dispose();
                     return DefinitionDocumentParseResult.Reject("document-stale");

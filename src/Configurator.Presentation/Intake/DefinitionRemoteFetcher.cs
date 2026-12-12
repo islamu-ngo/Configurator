@@ -15,6 +15,7 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
     private const int ReadChunkBytes = 64 * 1024;
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
+    private static readonly object s_blockedHost = new();
 
     private readonly Func<string, CancellationToken, ValueTask<IPAddress[]>> _resolveAddresses;
     private readonly Func<IPAddress, int, CancellationToken, ValueTask<Stream>> _connect;
@@ -55,11 +56,11 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         }
     }
 
-    public async Task<DefinitionRemoteResult> FetchAsync(string uri, CancellationToken cancellationToken = default)
+    public async Task<DefinitionRemoteResult> FetchAsync(string address, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!PublicRemoteEndpointPolicy.TryValidatePublicHttpsUri(uri, out Uri? endpoint))
-            return new DefinitionRemoteResult.InvalidUri();
+        if (!PublicRemoteEndpointPolicy.TryValidatePublicHttpsUri(address, out Uri? endpoint))
+            return new DefinitionRemoteInvalidUri();
 
         using var timeout = new CancellationTokenSource(RequestTimeout, _timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token1: cancellationToken, token2: timeout.Token);
@@ -67,15 +68,16 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             using HttpResponseMessage response = await _client.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+                request, HttpCompletionOption.ResponseHeadersRead, linked.Token)
+                .ConfigureAwait(continueOnCapturedContext: false);
             if (!response.IsSuccessStatusCode)
-                return new DefinitionRemoteResult.NetworkError();
+                return new DefinitionRemoteNetworkError();
             if (response.Content.Headers.ContentLength > MaximumPayloadBytes)
-                return new DefinitionRemoteResult.PayloadTooLarge();
+                return new DefinitionRemotePayloadTooLarge();
 
-            byte[]? payload = await ReadBoundedBodyAsync(response.Content, linked.Token);
+            byte[]? payload = await ReadBoundedBodyAsync(response.Content, linked.Token).ConfigureAwait(continueOnCapturedContext: false);
             if (payload is null)
-                return new DefinitionRemoteResult.PayloadTooLarge();
+                return new DefinitionRemotePayloadTooLarge();
 
             return ParseDefinition(endpoint, response.Content.Headers.ContentType?.MediaType, payload);
         }
@@ -85,17 +87,17 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         }
         catch (OperationCanceledException)
         {
-            return new DefinitionRemoteResult.NetworkError();
+            return new DefinitionRemoteNetworkError();
         }
         catch (Exception failure) when (ContainsBlockedHostFailure(failure))
         {
             // Containment reason: Retain a blocked-host verdict even when the transport wraps the host refusal in another exception.
-            return new DefinitionRemoteResult.BlockedHost();
+            return new DefinitionRemoteBlockedHost();
         }
         catch (Exception failure) when (failure is HttpRequestException or SocketException or IOException)
         {
             // Containment reason: Return a network failure without propagating endpoint or transport exception details.
-            return new DefinitionRemoteResult.NetworkError();
+            return new DefinitionRemoteNetworkError();
         }
     }
 
@@ -108,7 +110,8 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
 
     private static async Task<byte[]?> ReadBoundedBodyAsync(HttpContent content, CancellationToken cancellationToken)
     {
-        await using Stream body = await content.ReadAsStreamAsync(cancellationToken);
+        Stream body = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        await using var lifetime = body.ConfigureAwait(continueOnCapturedContext: false);
         int initialCapacity = content.Headers.ContentLength is > 0 and <= MaximumPayloadBytes
             ? (int)content.Headers.ContentLength.Value
             : 0;
@@ -120,9 +123,11 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             {
                 int remainingPlusSentinel = MaximumPayloadBytes + 1 - (int)output.Length;
                 int count = Math.Min(val1: buffer.Length, val2: remainingPlusSentinel);
-                int read = await body.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken);
+                int read = await body.ReadAsync(buffer.AsMemory(start: 0, length: count), cancellationToken)
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 if (read == 0) break;
-                output.Write(buffer, offset: 0, count: read);
+                await output.WriteAsync(buffer.AsMemory(start: 0, length: read), cancellationToken)
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 if (output.Length > MaximumPayloadBytes)
                     return null;
             }
@@ -137,7 +142,7 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
     private static DefinitionRemoteResult ParseDefinition(Uri endpoint, string? mediaType, byte[] payload)
     {
         if (payload.Length == 0)
-            return new DefinitionRemoteResult.ParseError();
+            return new DefinitionRemoteParseError();
 
         bool yaml = mediaType?.Contains("yaml", StringComparison.OrdinalIgnoreCase) == true
             || endpoint.AbsolutePath.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)
@@ -148,12 +153,12 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             Definition definition = yaml
                 ? DefinitionSourceCodec.ParseYaml(payload)
                 : DefinitionSourceCodec.ParseJson(payload);
-            return new DefinitionRemoteResult.Success(definition);
+            return new DefinitionRemoteSuccess(definition);
         }
         catch (Exception failure) when (failure is DefinitionException or JsonException or InvalidOperationException)
         {
             // Containment reason: Return a parse failure rather than exposing diagnostics or content from the remote definition.
-            return new DefinitionRemoteResult.ParseError();
+            return new DefinitionRemoteParseError();
         }
     }
 
@@ -161,16 +166,18 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         SocketsHttpConnectionContext context,
         CancellationToken cancellationToken)
     {
-        IPAddress[] addresses = await _resolveAddresses(context.DnsEndPoint.Host, cancellationToken);
+        IPAddress[] addresses = await _resolveAddresses(context.DnsEndPoint.Host, cancellationToken)
+            .ConfigureAwait(continueOnCapturedContext: false);
         if (addresses.Length == 0 || addresses.Any(address => !PublicRemoteEndpointPolicy.IsPublicAddress(address)))
-            throw new BlockedRemoteHostException();
+            throw new HttpRequestException("remote-host-blocked") { Data = { [s_blockedHost] = true } };
 
         Exception? lastFailure = null;
         foreach (IPAddress address in addresses.Distinct())
         {
             try
             {
-                return await _connect(address, context.DnsEndPoint.Port, cancellationToken);
+                return await _connect(address, context.DnsEndPoint.Port, cancellationToken)
+                    .ConfigureAwait(continueOnCapturedContext: false);
             }
             catch (OperationCanceledException)
             {
@@ -189,14 +196,14 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
     {
         for (Exception? current = failure; current is not null; current = current.InnerException)
         {
-            if (current is BlockedRemoteHostException)
+            if (current is HttpRequestException && current.Data.Contains(s_blockedHost))
                 return true;
         }
         return false;
     }
 
     private static async ValueTask<IPAddress[]> ResolveAddressesAsync(string host, CancellationToken cancellationToken) =>
-        await Dns.GetHostAddressesAsync(host, cancellationToken);
+        await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 
     private static async ValueTask<Stream> OpenSocketAsync(
         IPAddress address,
@@ -206,7 +213,8 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
         Socket? socket = new(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            await socket.ConnectAsync(new IPEndPoint(address, port), cancellationToken);
+            await socket.ConnectAsync(new IPEndPoint(address, port), cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
             var stream = new NetworkStream(socket, ownsSocket: true);
             socket = null;
             return stream;
@@ -216,6 +224,4 @@ public sealed class DefinitionRemoteFetcher : IDefinitionRemoteFetcher
             socket?.Dispose();
         }
     }
-
-    private sealed class BlockedRemoteHostException : Exception;
 }

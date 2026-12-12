@@ -32,11 +32,17 @@ internal sealed class ProfileWorkspaceSession : IDisposable
             : [];
     }
 
-    internal ProfileComparisonProjection Projection => new(ProfileId: _profile.ProfileId, SnapshotId: _profile.SnapshotId,
-        _profile.Mode, _profile.DefinitionDigest, _upgrade,
-        Array.AsReadOnly(_protectedRoots.Select(path => new BlindSecretSlot(path,
+    internal ProfileComparisonProjection Projection => new()
+    {
+        ProfileId = _profile.ProfileId,
+        SnapshotId = _profile.SnapshotId,
+        Mode = _profile.Mode,
+        DefinitionDigest = _profile.DefinitionDigest,
+        Upgrade = _upgrade,
+        Slots = Array.AsReadOnly(_protectedRoots.Select(path => new BlindSecretSlot(path,
             _upgrade.Fields.Single(delta => delta.FieldPath == path).Eligibility,
-            !_excluded.Contains(DefinitionPath.Parse(path)))).ToArray()));
+            !_excluded.Contains(DefinitionPath.Parse(path)))).ToArray())
+    };
 
     internal bool Blocks(DefinitionPath path) => _protectedRoots.Any(root =>
         !_excluded.Contains(DefinitionPath.Parse(root)) &&

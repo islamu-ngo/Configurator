@@ -12,36 +12,33 @@ internal readonly record struct WorkspaceCommandCatalog
     {
         WorkspaceCommandDescriptor[] commands =
         [
-            new(WorkspaceCommandId.Undo, Title: Text("CommandUndoTitle"),
-                Subtitle: Text("CommandUndoSubtitle"), ShortcutHint: "Ctrl+Z", IsEnabled: CanUndo),
-            new(WorkspaceCommandId.Redo, Title: Text("CommandRedoTitle"),
-                Subtitle: Text("CommandRedoSubtitle"), ShortcutHint: "Ctrl+Shift+Z", IsEnabled: CanRedo),
-            new(WorkspaceCommandId.SwitchToSectionBySection, Title: Text("CommandSectionBySectionTitle"),
-                Subtitle: Text("CommandSectionBySectionSubtitle"), ShortcutHint: "Alt+1", IsEnabled: true),
-            new(WorkspaceCommandId.SwitchToAllSections, Title: Text("CommandAllSectionsTitle"),
-                Subtitle: Text("CommandAllSectionsSubtitle"), ShortcutHint: "Alt+2", IsEnabled: true),
-            new(WorkspaceCommandId.SwitchToReview, Title: Text("CommandReviewTitle"),
-                Subtitle: Text("CommandReviewSubtitle"), ShortcutHint: "Alt+3", IsEnabled: true),
-            new(WorkspaceCommandId.SwitchToFiles, Title: Text("CommandFilesTitle"),
-                Subtitle: Text("CommandFilesSubtitle"), ShortcutHint: "Alt+4", IsEnabled: true),
-            new(WorkspaceCommandId.ToggleNamingMode, Title: Text("CommandToggleNamingTitle"),
-                Subtitle: Text("CommandToggleNamingSubtitle"), ShortcutHint: "Ctrl+Shift+K", IsEnabled: true),
-            new(WorkspaceCommandId.ToggleInspector, Title: Text("CommandToggleInspectorTitle"),
-                Subtitle: Text("CommandToggleInspectorSubtitle"), ShortcutHint: "F2", IsEnabled: true),
-            new(WorkspaceCommandId.OpenDocumentEditor, Title: Text("CommandDocumentTitle"),
-                Subtitle: Text("CommandDocumentSubtitle"), ShortcutHint: "Ctrl+Shift+E",
-                IsEnabled: Privacy != DefinitionSessionPrivacy.BrowserNoSecrets),
-            new(WorkspaceCommandId.OpenShortcutsHelp, Title: Text("CommandShortcutsTitle"),
-                Subtitle: Text("CommandShortcutsSubtitle"), ShortcutHint: "?", IsEnabled: true),
-            new(WorkspaceCommandId.JumpToNextError, Title: Text("CommandNextErrorTitle"),
-                Subtitle: Text("CommandNextErrorSubtitle"), ShortcutHint: "F8",
-                IsEnabled: Navigation.NextErrorSectionId is not null, TargetSectionId: Navigation.NextErrorSectionId),
-            new(WorkspaceCommandId.JumpToNextRequired, Title: Text("CommandNextRequiredTitle"),
-                Subtitle: Text("CommandNextRequiredSubtitle"), ShortcutHint: "F9",
-                IsEnabled: Navigation.NextRequiredSectionId is not null, TargetSectionId: Navigation.NextRequiredSectionId),
-            new(WorkspaceCommandId.JumpToNextUnvisited, Title: Text("CommandNextUnvisitedTitle"),
-                Subtitle: Text("CommandNextUnvisitedSubtitle"), ShortcutHint: "F7",
-                IsEnabled: Navigation.NextUnvisitedSectionId is not null, TargetSectionId: Navigation.NextUnvisitedSectionId)
+            Command(WorkspaceCommandId.Undo, title: "CommandUndoTitle", subtitle: "CommandUndoSubtitle",
+                shortcut: "Ctrl+Z", CanUndo),
+            Command(WorkspaceCommandId.Redo, title: "CommandRedoTitle", subtitle: "CommandRedoSubtitle",
+                shortcut: "Ctrl+Shift+Z", CanRedo),
+            Command(WorkspaceCommandId.SwitchToSectionBySection, title: "CommandSectionBySectionTitle", subtitle: "CommandSectionBySectionSubtitle",
+                shortcut: "Alt+1"),
+            Command(WorkspaceCommandId.SwitchToAllSections, title: "CommandAllSectionsTitle", subtitle: "CommandAllSectionsSubtitle",
+                shortcut: "Alt+2"),
+            Command(WorkspaceCommandId.SwitchToReview, title: "CommandReviewTitle", subtitle: "CommandReviewSubtitle",
+                shortcut: "Alt+3"),
+            Command(WorkspaceCommandId.SwitchToFiles, title: "CommandFilesTitle", subtitle: "CommandFilesSubtitle",
+                shortcut: "Alt+4"),
+            Command(WorkspaceCommandId.ToggleNamingMode, title: "CommandToggleNamingTitle", subtitle: "CommandToggleNamingSubtitle",
+                shortcut: "Ctrl+Shift+K"),
+            Command(WorkspaceCommandId.ToggleInspector, title: "CommandToggleInspectorTitle", subtitle: "CommandToggleInspectorSubtitle",
+                shortcut: "F2"),
+            Command(WorkspaceCommandId.OpenDocumentEditor, title: "CommandDocumentTitle", subtitle: "CommandDocumentSubtitle",
+                shortcut: "Ctrl+Shift+E",
+                Privacy != DefinitionSessionPrivacy.BrowserNoSecrets),
+            Command(WorkspaceCommandId.OpenShortcutsHelp, title: "CommandShortcutsTitle", subtitle: "CommandShortcutsSubtitle",
+                shortcut: "?"),
+            Jump(WorkspaceCommandId.JumpToNextError, title: "CommandNextErrorTitle", subtitle: "CommandNextErrorSubtitle",
+                shortcut: "F8", target: Navigation.NextErrorSectionId),
+            Jump(WorkspaceCommandId.JumpToNextRequired, title: "CommandNextRequiredTitle", subtitle: "CommandNextRequiredSubtitle",
+                shortcut: "F9", target: Navigation.NextRequiredSectionId),
+            Jump(WorkspaceCommandId.JumpToNextUnvisited, title: "CommandNextUnvisitedTitle", subtitle: "CommandNextUnvisitedSubtitle",
+                shortcut: "F7", target: Navigation.NextUnvisitedSectionId)
         ];
         if (string.IsNullOrWhiteSpace(query)) return Array.AsReadOnly(commands);
         string needle = query.Trim();
@@ -51,5 +48,20 @@ internal readonly record struct WorkspaceCommandCatalog
             command.ShortcutHint.Contains(needle, StringComparison.OrdinalIgnoreCase)).ToArray());
     }
 
-    private string Text(string key) => PresentationStrings.Get(key, Locale);
+    private WorkspaceCommandDescriptor Jump(WorkspaceCommandId id, string title, string subtitle,
+        string shortcut, string? target) =>
+        Command(id, title: title, subtitle: subtitle, shortcut: shortcut, target is not null, target);
+
+    private WorkspaceCommandDescriptor Command(WorkspaceCommandId id, string title, string subtitle,
+        string shortcut, bool enabled = true, string? target = null) => new()
+    {
+        Id = id,
+        Title = Text(title),
+        Subtitle = Text(subtitle),
+        ShortcutHint = shortcut,
+        IsEnabled = enabled,
+        TargetSectionId = target
+    };
+
+    private string Text(string key) => PresentationStrings.Get(key: key, locale: Locale);
 }

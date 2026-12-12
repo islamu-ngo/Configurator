@@ -1,0 +1,29 @@
+Change-Id: CHG-01M9P4PSJJM6VP12R7M0KEHXQQ
+Title: "Separate form operations from workspace lifetime"
+Type: fix
+Scope: self-hosting
+Summary: "Use the standalone profile actions and typed result cases for import and Store operations."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Use the standalone profile actions and typed result cases for import and Store operations."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: documented
+    Detail: "Retiring the workspace invalidates outstanding work and releases private leases."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Replace DefinitionFormModel.ProfileActions with DefinitionProfileActions and match top-level Store, remote and environment result types."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Replace DefinitionFormModel.ProfileActions with DefinitionProfileActions and match top-level Store, remote and environment result types."

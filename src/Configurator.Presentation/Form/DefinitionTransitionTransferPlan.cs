@@ -4,8 +4,17 @@ using Configurator.Core;
 using Configurator.Core.Definitions;
 
 /// <summary>Public schema coordinates and presence facts only; no retained answer or value reader.</summary>
-public sealed record DefinitionTransferCandidate(int Id, DefinitionPath? Source, DefinitionPath Target,
-    string SourceTitle, string TargetTitle, bool RequiresMasking, bool DestinationProvided, bool SelectedByDefault);
+public sealed record DefinitionTransferCandidate
+{
+    public required int Id { get; init; }
+    public required DefinitionPath? Source { get; init; }
+    public required DefinitionPath Target { get; init; }
+    public required string SourceTitle { get; init; }
+    public required string TargetTitle { get; init; }
+    public required bool RequiresMasking { get; init; }
+    public required bool DestinationProvided { get; init; }
+    public required bool SelectedByDefault { get; init; }
+}
 
 /// <summary>An immutable, value-free review bound to one form lifecycle and exact answer revision.</summary>
 public sealed class DefinitionTransitionTransferPlan

@@ -14,36 +14,18 @@ public static class StoreIconValidator
 
     private static ReadOnlySpan<byte> PngSignature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-    public static bool TryDecodePngDataUri(string? dataUri, [NotNullWhen(true)] out byte[]? pngBytes)
+    public static bool TryDecodePngDataUri(string? encodedIcon, [NotNullWhen(true)] out byte[]? pngBytes)
     {
         pngBytes = null;
-        if (string.IsNullOrEmpty(dataUri)
-            || dataUri.Length > MaximumDataUriLength
-            || !dataUri.StartsWith(PngDataUriPrefix, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(encodedIcon)
+            || encodedIcon.Length > MaximumDataUriLength
+            || !encodedIcon.StartsWith(PngDataUriPrefix, StringComparison.Ordinal))
         {
             return false;
         }
 
-        ReadOnlySpan<char> base64 = dataUri.AsSpan(PngDataUriPrefix.Length);
-        if (base64.Length < 44 || base64.Length % 4 != 0)
-            return false;
-
-        int padding = 0;
-        for (int index = 0; index < base64.Length; index++)
-        {
-            char character = base64[index];
-            if (character == '=')
-            {
-                if (index < base64.Length - 2)
-                    return false;
-                padding++;
-                continue;
-            }
-
-            if (padding > 0 || !IsBase64DataChar(character))
-                return false;
-        }
-
+        ReadOnlySpan<char> base64 = encodedIcon.AsSpan(PngDataUriPrefix.Length);
+        if (!TryMeasureBase64(base64, out int padding)) return false;
         int maximumOutputLength = (base64.Length / 4) * 3;
         if (maximumOutputLength - padding > MaximumDecodedBytes)
             return false;
@@ -63,6 +45,30 @@ public static class StoreIconValidator
         return true;
     }
 
+    private static bool TryMeasureBase64(ReadOnlySpan<char> base64, out int padding)
+    {
+        padding = 0;
+        if (base64.Length < 44 || base64.Length % 4 != 0)
+            return false;
+
+        for (int index = 0; index < base64.Length; index++)
+        {
+            char character = base64[index];
+            if (character == '=')
+            {
+                if (index < base64.Length - 2)
+                    return false;
+                padding++;
+                continue;
+            }
+
+            if (padding > 0 || !IsBase64DataChar(character))
+                return false;
+        }
+
+        return true;
+    }
+
     public static bool IsValidSquarePngHeader(ReadOnlySpan<byte> bytes)
     {
         // Minimum PNG header: 8-byte signature + 4-byte length + 4-byte "IHDR" + 13-byte IHDR + 4-byte CRC = 33 bytes.
@@ -75,7 +81,7 @@ public static class StoreIconValidator
         if (BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(start: 8, length: 4)) != 13)
             return false;
 
-        if (bytes[12] != (byte)'I' || bytes[13] != (byte)'H' || bytes[14] != (byte)'D' || bytes[15] != (byte)'R')
+        if (!bytes[12..16].SequenceEqual("IHDR"u8))
             return false;
 
         int width = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(start: 16, length: 4));
@@ -83,6 +89,11 @@ public static class StoreIconValidator
         if (width < MinimumDimension || width > MaximumDimension || height != width)
             return false;
 
+        return HasValidEncoding(bytes);
+    }
+
+    private static bool HasValidEncoding(ReadOnlySpan<byte> bytes)
+    {
         byte bitDepth = bytes[24];
         byte colorType = bytes[25];
         byte compression = bytes[26];

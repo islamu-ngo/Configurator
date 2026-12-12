@@ -14,10 +14,10 @@ public sealed class StoreProjectCardViewModel
             ? null
             : project.Revisions.MaxBy(static revision => revision.Revision);
         TagsDisplay = project.Tags.Count == 0 ? string.Empty : string.Join(", ", project.Tags);
-        _iconBytes = !string.IsNullOrEmpty(project.IconDataUri)
+        _iconBytes = !string.IsNullOrEmpty(project.IconData)
             && !string.IsNullOrWhiteSpace(project.IconLicense)
             && !string.IsNullOrWhiteSpace(project.IconAttribution)
-            && StoreIconValidator.TryDecodePngDataUri(project.IconDataUri, out byte[]? decoded)
+            && StoreIconValidator.TryDecodePngDataUri(project.IconData, out byte[]? decoded)
             ? decoded
             : [];
         Monogram = ComputeMonogram(name: project.Name, projectId: project.ProjectId);
@@ -38,7 +38,7 @@ public sealed class StoreProjectCardViewModel
     public bool Development => LatestRevisionEntry?.Development == true;
     public int OutputCount => LatestRevisionEntry?.OutputNames.Count ?? 0;
     public string LatestDigest => LatestRevisionEntry?.Digest ?? string.Empty;
-    public string? IconDataUri => HasIcon ? Project.IconDataUri : null;
+    public string? IconData => HasIcon ? Project.IconData : null;
     public string? IconLicense => HasIcon ? Project.IconLicense : null;
     public string? IconAttribution => HasIcon ? Project.IconAttribution : null;
     public bool HasIcon => _iconBytes.Length > 0;

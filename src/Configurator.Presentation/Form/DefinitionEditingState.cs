@@ -7,6 +7,7 @@ using Configurator.Core.Definitions;
 internal sealed class DefinitionEditingState
 {
     private DefinitionAcceptedEditingState _accepted;
+    private AnswerSnapshot? _snapshot;
     internal HashSet<DefinitionPath> Touched { get; } = [];
     internal bool ExplicitCheck { get; set; }
 
@@ -48,7 +49,28 @@ internal sealed class DefinitionEditingState
         _accepted.Branches[identity] = checked(++_accepted.NextRow);
     }
 
-    internal void AdvanceRevision() => _accepted.InputRevision = checked(InputRevision + 1);
+    internal void AdvanceRevision()
+    {
+        _snapshot = null;
+        _accepted.InputRevision = checked(InputRevision + 1);
+    }
+
+    internal AnswerSnapshot Snapshot(bool mutationInProgress)
+    {
+        if (!mutationInProgress && _snapshot is { } cached && cached.InputRevision == InputRevision) return cached;
+        var snapshot = new AnswerSnapshot(InputRevision, Root, Omitted);
+        if (!mutationInProgress) _snapshot = snapshot;
+        return snapshot;
+    }
+
+    internal void Restore(DefinitionAcceptedEditingState target)
+    {
+        DefinitionAcceptedEditingState previous = Capture();
+        target.InputRevision = previous.InputRevision;
+        target.NextRow = Math.Max(val1: target.NextRow, val2: previous.NextRow);
+        Adopt(target);
+        previous.Retire();
+    }
 
     internal DefinitionAcceptedEditingState Capture() => _accepted.Copy();
     internal void Adopt(DefinitionAcceptedEditingState accepted)
@@ -94,6 +116,7 @@ internal sealed class DefinitionEditingState
 
     internal void Clear()
     {
+        _snapshot = null;
         ResetCorrectionTiming();
         foreach (DefinitionFieldInput field in Fields) field.Clear();
         _accepted.RootInput.Retire();
@@ -244,22 +267,28 @@ internal sealed class DefinitionFieldState
         _origins?.RemoveAll(origin => isPrivatePath(origin.Path));
     }
 
-    internal static bool EqualCollections(DefinitionFieldState left, DefinitionFieldState right)
+    private int DraftCount => _draftTexts?.Count ?? 0;
+    private int InvalidPathCount => _invalidPaths?.Count ?? 0;
+
+    internal static bool EqualCollections(DefinitionFieldState left, DefinitionFieldState right) =>
+        left.DraftCount == right.DraftCount && left.InvalidPathCount == right.InvalidPathCount &&
+        EqualDrafts(left: left, right: right) && EqualInvalidPaths(left: left, right: right);
+
+    private static bool EqualDrafts(DefinitionFieldState left, DefinitionFieldState right)
     {
-        int leftDrafts = left._draftTexts?.Count ?? 0;
-        int rightDrafts = right._draftTexts?.Count ?? 0;
-        if (leftDrafts != rightDrafts) return false;
-        int leftInvalid = left._invalidPaths?.Count ?? 0;
-        int rightInvalid = right._invalidPaths?.Count ?? 0;
-        if (leftInvalid != rightInvalid) return false;
-        for (int index = 0; index < leftDrafts; index++)
+        for (int index = 0; index < left.DraftCount; index++)
         {
             (string[] path, string text) a = left._draftTexts![index];
             (string[] path, string text) b = right._draftTexts![index];
             if (!string.Equals(a: a.text, b: b.text, StringComparison.Ordinal) || !a.path.SequenceEqual(b.path))
                 return false;
         }
-        for (int index = 0; index < leftInvalid; index++)
+        return true;
+    }
+
+    private static bool EqualInvalidPaths(DefinitionFieldState left, DefinitionFieldState right)
+    {
+        for (int index = 0; index < left.InvalidPathCount; index++)
         {
             if (!left._invalidPaths![index].SequenceEqual(right._invalidPaths![index]))
                 return false;
