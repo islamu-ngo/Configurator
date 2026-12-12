@@ -133,6 +133,17 @@ build. SDK-generated Brotli/gzip sidecars are transport encodings of public asse
 the store package test requires each sidecar to decode to its exact canonical
 JSON bytes and rejects any other store file.
 
+### Browser workspace assets
+
+The [workspace library](adr/ADR-browser-workspace-presentation.md#browser-assembly-boundary)
+contributes scoped CSS through the SDK static web asset pipeline. The published
+service worker admits the manifest entry
+`_content/Configurator.Browser.Workspace/Configurator.Browser.Workspace.<fingerprint>.bundle.scp.css`
+with a ten-character lowercase alphanumeric fingerprint. Keep the application
+base path when resolving the entry. A matching prefix alone grants no cache
+permission. Preserve the [complete public directory](../public/packaging.md)
+when deploying a new build.
+
 ### Independent profile worker publication
 
 `Configurator.Browser` and `Configurator.Browser.Worker` are separate SDK
@@ -215,6 +226,14 @@ owner. [Microsoft recommends matching a stable SDK with its workload set](https:
 pin also makes `dotnet workload restore` select that set consistently.
 This repairs the earlier capture setup mismatch; captured product-graph
 qualification still requires its own successful execution and receipt checks.
+
+The December 12 full capture reached the Worker SDK publish graph. The
+capture owner rejected unverified task hosts, incomplete JSON factory
+receipts, `BrotliCompress`, `NETSdkInformation` and external commands
+through `Exec`. The latter include the AOT compiler and WebAssembly tools.
+Until the capture owner can bind each tool, its inputs, outputs and task
+completion, treat this graph as unqualified. A failed session cannot supply
+the receipt for `--verify`.
 
 Actual-browser qualification is separate from publication and package checks.
 The 2026-11-13 profile execution exercised Release/AOT workers at root and a
@@ -365,11 +384,15 @@ restores, public schemas/contracts, dependency notices or the SDK's PWA asset
 inventory. The Dockerfile-specific `Dockerfile.dockerignore` admits only build
 inputs and public definitions, excluding `.git`, task workspaces, environment
 files and host `bin`/`obj`/artifact output.
-Ratchet verification references the first-party `Configurator.BuildCapture`
-project to record consumed inputs. Its project file and top-level C# sources
-therefore belong to the image build context; generated capture sessions and
-compiled outputs remain excluded. This build dependency does not enter the
-final static Host image.
+Ratchet verification and the other generators reference
+`Configurator.BuildCapture.Tasks` to record consumed inputs. The build context
+admits the capture host and its nested `Tasks` project, including their C#
+sources, project files and generated locks. Capture sessions and compiled
+outputs stay outside the context. Neither assembly ships in the static Host.
+The independent verifier stages `Configurator.BuildCapture.dll`, its
+`.deps.json` and `.runtimeconfig.json`, and `Configurator.BuildCapture.Tasks.dll`
+from the trusted build. Never resolve either assembly from the session being
+verified.
 The admitted inputs include feature-folder source, English/Arabic resources and
 the editor's reviewed manifest, license, recipe and approval record. The editor
 verifier checks these existing inputs inside the image; it does not rebuild or

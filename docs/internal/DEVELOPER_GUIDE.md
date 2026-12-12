@@ -52,7 +52,7 @@ project registry.
 | Workspace edits, snapshots or stale-result rejection | `src/Configurator.Presentation/` | `tests/Configurator.Presentation.Tests/` |
 | Protected create-only writes | `src/Configurator.Artifacts/` | `tests/Configurator.Artifacts.Tests/` |
 | Machine invocation or JSON result | `src/Configurator.Cli/` | `tests/Configurator.Cli.Tests/` |
-| Rendered browser interaction | `src/Configurator.Browser/Components/Configuration/` | `tests/Configurator.Browser.Tests/` |
+| Rendered browser interaction | `src/Configurator.Browser/Workspace/Components/Configuration/` | `tests/Configurator.Browser.Tests/` |
 | Desktop save and physical lifetime | `src/Configurator.Desktop/ViewModels/` | `tests/Configurator.Desktop.Tests/` |
 | Terminal interaction and publication history | `src/Configurator.Terminal/` | `tests/Configurator.Terminal.Tests/` |
 | Knowledge checks | `eng/configurator/ValidateDefinitionDocumentation.cs`, `eng/knowledge/` | Native self-tests documented by their owners |

@@ -205,28 +205,31 @@ formatting or a private answer file.
 constructs a 0.0.1 envelope and newline-framed bytes.
 [`CliCommandSchemaMetadata`](../../src/Configurator.Cli/Commands/CliCommandSchemaMetadata.cs)
 generates the schema.
-[`CliContractTests.MachineVersionFourRejectsRetiredAndUnknownEnvelopesWithoutCompatibility`](../../tests/Configurator.Cli.Tests/Contracts/CliContractTests.cs)
-mutates a synthetic envelope and checks `machine-version`.
+[`CliContractTests.MachineContractRejectsUnsupportedEnvelopesAndCompilerHandshake`](../../tests/Configurator.Cli.Tests/Contracts/CliContractTests.cs)
+changes a [synthetic envelope](../../tests/Configurator.Cli.Tests/Contracts/CliMachineFixture.cs)
+and checks `machine-version`.
 [`CliMachineContractVerifier`](../../tests/Configurator.Cli.Tests/Contracts/CliMachineContractVerifier.cs)
-and [`CliContractSpecification`](../../tests/Configurator.Cli.Tests/Contracts/CliContractSpecification.cs)
-provide independent closed-field and vocabulary expectations.
+checks the response against independent rules for
+[object shape](../../tests/Configurator.Cli.Tests/Contracts/CliMachineSchema.cs),
+[diagnostics and detail pages](../../tests/Configurator.Cli.Tests/Contracts/CliMachineDetails.cs),
+[values](../../tests/Configurator.Cli.Tests/Contracts/CliMachineValueRules.cs)
+and [command vocabulary](../../tests/Configurator.Cli.Tests/Contracts/CliContractSpecification.cs).
 [`CliMachineBoundaryTests`](../../tests/Configurator.Cli.Tests/Contracts/CliMachineBoundaryTests.cs)
 also verifies actual CLI output through `CliFixture`, rather than only generated
 schema metadata.
 
-**Smallest coherent edit.** Extend the version array in that existing contract
-test with whitespace/case variants. This **partial source example** replaces
-only its version loop; retain the rest of the test, including valid
-authoring/runtime handshake cases:
+**Smallest coherent edit.** The version loop already covers trailing whitespace
+and case changes. To check a leading space too, extend that loop and keep the
+authoring and runtime handshake cases.
 
 ```csharp
 foreach (string version in new[] {
     "islamu-configurator-command/unsupported",
-    "2", "", "islamu-configurator-command/v0.0.1 ",
-    "ISLAMU-CONFIGURATOR-COMMAND/v0.0.1"
+    "islamu-configurator-command/v0.0.1 ", " islamu-configurator-command/v0.0.1",
+    "ISLAMU-CONFIGURATOR-COMMAND/v0.0.1", "0.0.1", ""
 })
     await Assert.That(CliMachineContractVerifier.Validate(
-        CliMachineContractVerifier.Mutate(
+        CliMachineFixture.Mutate(
             root => root["schemaVersion"] = version)))
         .Contains("machine-version");
 ```
@@ -294,9 +297,9 @@ mutation and Core owns validity. Start with
 [Browser ownership](BROWSER_UI.md) and [Presentation state](PRESENTATION_STATE.md).
 
 **Inspected source/test owners.**
-[`ConfigurationField.razor`](../../src/Configurator.Browser/Components/Configuration/ConfigurationField.razor)
+[`ConfigurationField.razor`](../../src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationField.razor)
 captures form, path, input revision and action generation for callbacks.
-[`ConfigurationField.razor.cs`](../../src/Configurator.Browser/Components/Configuration/ConfigurationField.razor.cs)
+[`ConfigurationField.razor.cs`](../../src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationField.razor.cs)
 checks those facts in `IsCurrentAction` before `ChooseVariant` mutates state.
 [`DefinitionFormModel`](../../src/Configurator.Presentation/Form/DefinitionFormModel.cs)
 owns the shared form.

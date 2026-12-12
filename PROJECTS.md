@@ -36,7 +36,8 @@ checkout, backend contracts or running service may be a build input.
 | Machine CLI | `src/Configurator.Cli` |
 | Terminal.Gui client | `src/Configurator.Terminal` |
 | Avalonia Desktop client | `src/Configurator.Desktop` |
-| Static Blazor WASM with transient local configuration | `src/Configurator.Browser` |
+| Static Blazor WASM startup, public assets and publication | `src/Configurator.Browser` |
+| Razor components, transient local workspace and browser services | `src/Configurator.Browser/Workspace` |
 | Dedicated SDK WASM profile custody, Core only | `src/Configurator.Browser.Worker` |
 | Optional container transport serving only published public files | `src/Configurator.Browser.Host` |
 
@@ -81,7 +82,8 @@ remain separate qualification.
 | `eng/configurator/Configurator.CommandSchemaGenerator/Configurator.CommandSchemaGenerator.csproj` | Generic machine command schema generation and freshness checks. |
 | `eng/configurator/DefinitionDelivery.cs` (file-based tool) | Generic unsigned definition delivery verifier (`--source`, `--definition`, `--receipt`, `--source-url`, `--app-version`, `--entry`, `--locale`, `--write` / `--check`, `--self-test`). Checks exact canonical source/runtime agreement, declared selectors, and credential-free public HTTPS URLs while writing/checking deterministic unsigned receipts (`trustBoundary: "unsigned-local-verification-only"`). |
 | `eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj` | Published-browser Playwright (`Microsoft.Playwright` `1.65.1`, MIT, outside product closure) and Chromium CDP qualification runner. Executes `Q01–Q16` across real engines, emits detached `ValidateSupportQualification.cs` receipts (keeping human assistive-technology rows explicitly `unexecuted`), captures 46-sample `>= 36`-cohort `1x`/`4x` CDP timings for `MeasureInteractiveWork.cs` plus `QF01` preparation timings, and runs fail-closed `--self-test` negative controls in CI. |
-| `eng/configurator/Configurator.BuildCapture/Configurator.BuildCapture.csproj` | SDK-bound evaluated-input and controlled-check capture. References the pinned SDK's MSBuild assemblies only; no runtime project references it. A successful project build does not establish graph completeness, consumption-time identity or package qualification; its Architecture capture regressions and actual graph checks own those claims. |
+| `eng/configurator/Configurator.BuildCapture/Configurator.BuildCapture.csproj` | Command-line host for evaluated-input capture, controlled checks, schema validation and receipt verification. Its Architecture regressions and actual graph checks establish capture evidence. |
+| `eng/configurator/Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj` | MSBuild task activation and capture APIs for first-party generators. References the pinned SDK's MSBuild assemblies. No product runtime depends on the capture infrastructure. |
 | `eng/configurator/BuildBrowser.cs` (file-based tool) | Browser discovery staging, independent worker publication, editor and profile asset verification. The `profile-worker` asset command owns exact one-component jose archive/lock/license admission and native generation of worker ESM assets, manifest and original MIT notice. It supports `--self-test`, `--review-closure directory output`, `--write root` and `--check root`; actual-host checks remain separate. |
 | `eng/configurator/probes/communitytoolkit/Configurator.DependencyProbes.CommunityToolkit.csproj` | Approved MVVM dependency closure. |
 | `eng/configurator/probes/dependency-injection/Configurator.DependencyProbes.DependencyInjection.csproj` | Approved DI dependency closure. |
@@ -258,14 +260,15 @@ schemas return 1. Regenerate through these owners after an affected contract
 change; never edit generated schema bytes to satisfy freshness.
 
 The four probes under `eng/configurator/probes/` have narrower contracts than
-product qualification. CommunityToolkit exercises generated observable-property
-and relay-command compilation. DI's `ProbeComposition.cs` constructs a provider
-with a transient registration; compilation alone does not prove resolution.
+product qualification. CI [runs both .NET dependency probes](docs/internal/OPERATIONS.md#run-the-mvvm-and-dependency-injection-probes)
+after the locked Release build. CommunityToolkit executes a generated relay
+command and checks the observable property and its change notification.
+The DI probe resolves a transient service twice from one provider and checks
+that the two instances differ.
 YamlDotNet's executable checks one mapping document with a `root` key.
 Cryptography exercises 37 bounded profiles and known vectors; its colocated
 README requires actual AOT/browser execution and network observation.
-No probe contract changed in the recursive-root work, so it requires no new
-probe execution. Existing probe evidence does not qualify a changed product
+Existing probe evidence does not qualify a changed product
 payload. See the [maintenance routes](docs/internal/CONTRIBUTOR_RECIPES.md#maintenance-owner-routes)
 for independently authored definition cases and actual execution limits.
 

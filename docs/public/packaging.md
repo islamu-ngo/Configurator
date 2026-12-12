@@ -73,6 +73,11 @@ It does not admit other task factories or establish arbitrary file-read
 mediation. A complete publication capture must still pass every other
 consumer boundary before provenance can be sealed.
 
+The current Worker publish graph includes SDK task hosts and external
+WebAssembly tools that the capture tool cannot verify. You can build and
+test the package locally. A successful local build does not provide a
+[verified publication receipt](../internal/PACKAGING.md).
+
 Candidate verification checks both the complete eligible repository file set
 and the consumed bytes against the exact Git candidate, including required
 test inputs. A matching subset of file hashes is insufficient. The
@@ -123,8 +128,15 @@ islamu-configurator/
 > [!TIP]
 > Do not move the executable out of its folder without copying the `schemas/` directory, as the CLI references local schemas for validation.
 
+Build each native package into a fresh directory. The native executable
+contains its managed dependencies. Loose `.dll` or `.pdb` files indicate
+an unexpected package layout.
+
 For the Browser, preserve the entire `wwwroot/`, including its local editor
-bundle, component manifest and original notices under `vendor/`. Do not copy
+bundle, component manifest and original notices under `vendor/`. Serve
+`_content/Configurator.Browser.Workspace/` at the same relative path.
+Its stylesheet includes a build-specific fingerprint. Deploy it together
+with the matching asset manifest so offline pages keep their styling. Do not copy
 only `index.html` or replace the editor with a runtime CDN. Ordinary .NET source
 builds verify the checked assets; regenerating them uses the exact toolchain and
 native recipe in the [editor build guide](../../eng/configurator/editor/README.md).
