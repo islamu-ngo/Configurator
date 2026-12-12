@@ -4,7 +4,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel]
-public sealed class GitRepositoryValidatorTests
+internal sealed class GitRepositoryValidatorTests
 {
     [Test]
     public async Task DescriptorSuppliedTagsAreAuthoritativeAndPriorLineBaseIsAllowed()
@@ -407,7 +407,7 @@ public sealed class GitRepositoryValidatorTests
         string candidate = repo.Commit("v1.1.1 preparation");
         repo.Branch("v1.1", candidate);
         string hostileConfig = System.IO.Path.Combine(repo.Path, "hostile.gitconfig");
-        File.WriteAllText(hostileConfig, "this is not valid git config");
+        await File.WriteAllTextAsync(hostileConfig, "this is not valid git config").ConfigureAwait(false);
         string? previousGlobal = Environment.GetEnvironmentVariable("GIT_CONFIG_GLOBAL");
         string? previousSystem = Environment.GetEnvironmentVariable("GIT_CONFIG_SYSTEM");
         string? previousCount = Environment.GetEnvironmentVariable("GIT_CONFIG_COUNT");
@@ -451,7 +451,7 @@ public sealed class GitRepositoryValidatorTests
         repo.Branch("v1.1", candidate);
         string home = System.IO.Path.Combine(repo.Path, "hostile-home");
         Directory.CreateDirectory(home);
-        File.WriteAllText(System.IO.Path.Combine(home, ".gitconfig"), "[alias]\nrev-parse = !sh -c 'exit 99'\n");
+        await File.WriteAllTextAsync(System.IO.Path.Combine(home, ".gitconfig"), "[alias]\nrev-parse = !sh -c 'exit 99'\n").ConfigureAwait(false);
         string? previousHome = Environment.GetEnvironmentVariable("HOME");
         string[] before = Directory.GetDirectories(System.IO.Path.GetTempPath(), "islamu-release-git-*");
 

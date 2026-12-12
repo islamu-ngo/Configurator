@@ -6,7 +6,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleaseBaselineVerificationTests
+internal sealed class ReleaseBaselineVerificationTests
 {
     [Test]
     public async Task VerifyBaselineAcceptsAuthorizedSignedAnnotatedBaselineAndWritesDeterministicEvidence()
@@ -17,7 +17,7 @@ public sealed class ReleaseBaselineVerificationTests
         string tagObject = fixture.CreateSignedBaselineTag();
 
         (int firstCode, string firstOutput) = fixture.VerifyBaseline(tagObject);
-        byte[] firstBytes = File.ReadAllBytes(fixture.EvidencePath);
+        byte[] firstBytes = await File.ReadAllBytesAsync(fixture.EvidencePath).ConfigureAwait(false);
         (int secondCode, string secondOutput) = fixture.VerifyBaseline(tagObject);
         (int spawnedCode, string spawnedOutput) = fixture.SpawnVerifyBaseline(tagObject);
 
@@ -29,7 +29,7 @@ public sealed class ReleaseBaselineVerificationTests
         await Assert.That(firstOutput).IsEqualTo($"release_baseline_verified: docs/internal/releases/baselines/{fixture.BaselineRef}.v1.json\n");
         await Assert.That(secondOutput).IsEqualTo(firstOutput);
         await Assert.That(spawnedOutput).IsEqualTo(firstOutput);
-        await Assert.That(File.ReadAllBytes(fixture.EvidencePath)).IsEquivalentTo(firstBytes);
+        await Assert.That(await File.ReadAllBytesAsync(fixture.EvidencePath).ConfigureAwait(false)).IsEquivalentTo(firstBytes);
         await Assert.That(root.GetProperty("schemaVersion").GetString()).IsEqualTo("release-baseline.v1");
         await Assert.That(root.GetProperty("baselineRef").GetString()).IsEqualTo(fixture.BaselineRef);
         await Assert.That(root.GetProperty("targetOid").GetString()).IsEqualTo(fixture.BaselineTarget);

@@ -3,7 +3,7 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class ProgramTests
+internal sealed class ProgramTests
 {
     [Test]
     public async Task VerifyToolsRejectsMissingLock()
@@ -20,7 +20,7 @@ public sealed class ProgramTests
     public async Task VerifyToolsRejectsMalformedLock()
     {
         using var fixture = new ToolFixture();
-        File.WriteAllText(fixture.LockPath, "{");
+        await File.WriteAllTextAsync(fixture.LockPath, "{").ConfigureAwait(false);
 
         (int exitCode, string output) = fixture.Run();
 

@@ -2,7 +2,7 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class CommitPolicyTests
+internal sealed class CommitPolicyTests
 {
     private static readonly ReleasePolicy Policy = ReleasePolicy.LoadFromRepositoryRoot(RepositoryRoot.Find());
 

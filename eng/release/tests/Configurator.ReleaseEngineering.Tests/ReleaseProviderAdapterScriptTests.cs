@@ -7,7 +7,7 @@ using YamlDotNet.RepresentationModel;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel]
-public sealed class ReleaseProviderAdapterScriptTests
+internal sealed class ReleaseProviderAdapterScriptTests
 {
     [Test]
     public async Task ProviderAdapterScriptAcceptsTheCheckedInPublicationWorkflow()
@@ -360,7 +360,7 @@ public sealed class ReleaseProviderAdapterScriptTests
     public async Task GitHubFinalDiscoveryChecksOutTrustedDefaultBranchNotEventSha()
     {
         string workflow = await File.ReadAllTextAsync(Path.Combine(FindRepositoryRoot(), "eng", "release", "tests",
-            "Configurator.ReleaseEngineering.Tests", "Fixtures", "Workflows", "release-adapter-final.yml"));
+            "Configurator.ReleaseEngineering.Tests", "Fixtures", "Workflows", "release-adapter-final.yml")).ConfigureAwait(false);
 
         await Assert.That(workflow).DoesNotContain("ref: ${{ github.sha }}");
         await Assert.That(workflow).Contains("ref: ${{ github.event.repository.default_branch }}");
@@ -440,7 +440,7 @@ public sealed class ReleaseProviderAdapterScriptTests
         {
             string planPath = Path.Combine(fixture.OutputRoot, provider + ".transport-plan.v1.json");
             await Assert.That(File.Exists(planPath)).IsTrue();
-            using JsonDocument plan = JsonDocument.Parse(File.ReadAllBytes(planPath));
+            using JsonDocument plan = JsonDocument.Parse(await File.ReadAllBytesAsync(planPath).ConfigureAwait(false));
             JsonElement root = plan.RootElement;
             await Assert.That(root.GetProperty("providerId").GetString()).IsEqualTo(provider);
             await Assert.That(root.GetProperty("authoritativeChecksums").GetRawText()).IsEqualTo(fixture.ExpectedChecksumJson);
@@ -490,7 +490,7 @@ public sealed class ReleaseProviderAdapterScriptTests
               "releaseBundlePath": "promoted-bundle.tar",
               "releaseBundleSha256": "{{bundleSha256 ?? BundleSha256}}",
               "artifactManifestSha256": "{{new string('d', 64)}}",
-              "dirtyWorktree": {{dirtyWorktree.ToString().ToLowerInvariant()}}
+              "dirtyWorktree": {{(dirtyWorktree ? "true" : "false")}}
             }
             """);
         }
@@ -642,8 +642,8 @@ public sealed class ReleaseProviderAdapterScriptTests
                 "event": "{{finalEvent}}",
                 "trustedRef": "{{trustedRef}}",
                 "trustedCodeOnly": true,
-                "environmentApproval": {{(!tangled).ToString().ToLowerInvariant()}},
-                "requiresSelfHostedTrustedRunner": {{forgejo.ToString().ToLowerInvariant()}},
+                "environmentApproval": {{(tangled ? "false" : "true")}},
+                "requiresSelfHostedTrustedRunner": {{(forgejo ? "true" : "false")}},
                 "requiredChecks": ["release-adapter-final"],
                 "alwaysPresentNoop": true,
                 "candidateStopsBeforeFinal": true
@@ -651,9 +651,9 @@ public sealed class ReleaseProviderAdapterScriptTests
               "capabilities": {
                 "artifacts": true,
                 "retentionDays": {{(tangled ? 30 : 90)}},
-                "protectedRefCas": {{(!tangled).ToString().ToLowerInvariant()}},
-                "releasePublication": {{(!tangled).ToString().ToLowerInvariant()}},
-                "operatorEvidenceRequired": {{tangled.ToString().ToLowerInvariant()}}
+                "protectedRefCas": {{(tangled ? "false" : "true")}},
+                "releasePublication": {{(tangled ? "false" : "true")}},
+                "operatorEvidenceRequired": {{(tangled ? "true" : "false")}}
               },
               "guards": {
                 "immutableBundleVerification": true,
@@ -733,6 +733,7 @@ public sealed class ReleaseProviderAdapterScriptTests
     }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateHardLinkW(string fileName, string existingFileName, IntPtr securityAttributes);
 

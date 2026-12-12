@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class PublicationInventoryCommandTests
+internal sealed class PublicationInventoryCommandTests
 {
     private static readonly string[] ExpectedPublishedVersions = ["1.1.0", "1.1.1", "2.0.0"];
 
@@ -17,7 +17,7 @@ public sealed class PublicationInventoryCommandTests
         string proposal = Path.Join(fixture.Root, "corrected-proposal");
         (int code, string output) = Prepare(fixture, EmptyInventory(fixture), "1.1.0", proposal);
         await Assert.That(code).IsEqualTo(Program.Success).Because(output);
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(Path.Join(proposal, "authorized-inventory.v1.json")));
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Join(proposal, "authorized-inventory.v1.json")).ConfigureAwait(false));
         JsonElement entry = document.RootElement.GetProperty("entries")[0];
         JsonElement[] sources = entry.GetProperty("sourceDocuments").EnumerateArray().ToArray();
         await Assert.That(entry.GetProperty("targetOid").GetString()).IsEqualTo(fixture.B);
@@ -43,7 +43,7 @@ public sealed class PublicationInventoryCommandTests
         await Assert.That(code).IsEqualTo(Program.Success);
         await Assert.That(output.Trim()).IsEqualTo("publication_inventory_pending_signature");
         string proposedInventory = Path.Combine(proposal, "authorized-inventory.v1.json");
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(proposedInventory));
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(proposedInventory).ConfigureAwait(false));
         JsonElement entry = document.RootElement.GetProperty("entries")[0];
         await Assert.That(entry.GetProperty("tagObjectId").GetString()).IsEqualTo(fixture.FirstTagObject);
         await Assert.That(entry.GetProperty("targetOid").GetString()).IsEqualTo(fixture.B);
@@ -53,13 +53,13 @@ public sealed class PublicationInventoryCommandTests
         await Assert.That(File.Exists(proposedInventory + ".sig")).IsFalse();
         RetainApprovals(fixture, proposal);
         // A retained detached signature must survive unchanged. Proposals never inherit it.
-        File.WriteAllText(proposedInventory + ".sig", "accepted-signature-sentinel");
+        await File.WriteAllTextAsync(proposedInventory + ".sig", "accepted-signature-sentinel").ConfigureAwait(false);
         string repeated = Path.Combine(fixture.Root, "repeat-proposal");
         (code, _) = Prepare(fixture, proposedInventory, "1.1.0", repeated);
         await Assert.That(code).IsEqualTo(Program.Success);
-        await Assert.That(File.ReadAllBytes(Path.Combine(repeated, "authorized-inventory.v1.json")))
-            .IsEquivalentTo(File.ReadAllBytes(proposedInventory));
-        await Assert.That(File.ReadAllText(proposedInventory + ".sig")).IsEqualTo("accepted-signature-sentinel");
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(repeated, "authorized-inventory.v1.json")).ConfigureAwait(false))
+            .IsEquivalentTo(await File.ReadAllBytesAsync(proposedInventory).ConfigureAwait(false));
+        await Assert.That(await File.ReadAllTextAsync(proposedInventory + ".sig").ConfigureAwait(false)).IsEqualTo("accepted-signature-sentinel");
         await Assert.That(File.Exists(Path.Combine(repeated, "authorized-inventory.v1.json.sig"))).IsFalse();
     }
 
@@ -81,7 +81,7 @@ public sealed class PublicationInventoryCommandTests
         string allLines = Path.Combine(fixture.Root, "all-lines");
         (int result, string diagnostic) = Prepare(fixture, inventory, "2.0.0", allLines);
         if (result != Program.Success) throw new InvalidOperationException(diagnostic);
-        using JsonDocument union = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(allLines, "authorized-inventory.v1.json")));
+        using JsonDocument union = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(allLines, "authorized-inventory.v1.json")).ConfigureAwait(false));
         JsonElement[] entries = union.RootElement.GetProperty("entries").EnumerateArray().ToArray();
         await Assert.That(entries.Select(entry => entry.GetProperty("version").GetString()!).ToArray())
             .IsEquivalentTo(ExpectedPublishedVersions);
@@ -122,7 +122,7 @@ public sealed class PublicationInventoryCommandTests
     {
         using GovernedReleaseFixture fixture = GovernedReleaseFixture.CreateSha1();
         RestoreEvidence(fixture);
-        File.AppendAllText(Path.Combine(fixture.Root, "authority", "promotion-receipt.v1.json"), "tampered");
+        await File.AppendAllTextAsync(Path.Combine(fixture.Root, "authority", "promotion-receipt.v1.json"), "tampered").ConfigureAwait(false);
         string proposal = Path.Combine(fixture.Root, "unpromoted");
         (int code, string output) = Prepare(fixture, EmptyInventory(fixture), "1.1.0", proposal);
         await Assert.That(code).IsEqualTo(Program.ToolchainRejected);
@@ -152,10 +152,10 @@ public sealed class PublicationInventoryCommandTests
         string inventory = EmptyInventory(fixture);
         string proposal = Path.Combine(fixture.Root, "existing");
         Directory.CreateDirectory(proposal);
-        File.WriteAllText(Path.Combine(proposal, "authorized-inventory.v1.json.sig"), "keep");
+        await File.WriteAllTextAsync(Path.Combine(proposal, "authorized-inventory.v1.json.sig"), "keep").ConfigureAwait(false);
         (int code, _) = Prepare(fixture, inventory, "1.1.0", proposal);
         await Assert.That(code).IsEqualTo(Program.ToolchainRejected);
-        await Assert.That(File.ReadAllText(Path.Combine(proposal, "authorized-inventory.v1.json.sig"))).IsEqualTo("keep");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(proposal, "authorized-inventory.v1.json.sig")).ConfigureAwait(false)).IsEqualTo("keep");
         (code, _) = Prepare(fixture, inventory, "1.1.0", Path.Combine(fixture.Root, "safe"), evidence: "../release-evidence.v1.json");
         await Assert.That(code).IsEqualTo(Program.ToolchainRejected);
         string linked = Path.Combine(fixture.Root, "linked-inventory");

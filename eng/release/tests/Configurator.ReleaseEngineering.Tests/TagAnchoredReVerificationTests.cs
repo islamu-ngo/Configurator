@@ -10,7 +10,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// deleted, and a consumer who fetched nothing but the tag.
 /// </summary>
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class TagAnchoredReVerificationTests
+internal sealed class TagAnchoredReVerificationTests
 {
     [Test]
     public async Task ReleaseReVerifiesAfterTheNextReleaseAdvancesTheLineBranch()
@@ -129,18 +129,18 @@ public sealed class TagAnchoredReVerificationTests
 
         using var noteDrift = GovernedReleaseFixture.CreateSha1();
         noteDrift.DeleteIntegrationBranch();
-        File.AppendAllText(Path.Combine(noteDrift.FirstReleaseDirectory, "release-notes.md"), "manual drift\n");
+        await File.AppendAllTextAsync(Path.Combine(noteDrift.FirstReleaseDirectory, "release-notes.md"), "manual drift\n").ConfigureAwait(false);
         (int noteCandidateCode, string noteCandidateOutput) = noteDrift.VerifyCandidate("1.1.0", noteDrift.B);
 
         using var tagNoteDrift = GovernedReleaseFixture.CreateSha1();
         tagNoteDrift.DeleteIntegrationBranch();
         tagNoteDrift.VerifyCandidate("1.1.0", tagNoteDrift.B);
-        File.AppendAllText(Path.Combine(tagNoteDrift.FirstReleaseDirectory, "release-notes.md"), "manual drift\n");
+        await File.AppendAllTextAsync(Path.Combine(tagNoteDrift.FirstReleaseDirectory, "release-notes.md"), "manual drift\n").ConfigureAwait(false);
         (int tagNoteCode, string tagNoteOutput) = tagNoteDrift.VerifyTag("1.1.0", tagNoteDrift.B, tagNoteDrift.FirstTagObject);
 
         using var contextDrift = GovernedReleaseFixture.CreateSha1();
         contextDrift.DeleteIntegrationBranch();
-        File.AppendAllText(Path.Combine(contextDrift.FirstReleaseDirectory, "release-context.v1.json"), "\n");
+        await File.AppendAllTextAsync(Path.Combine(contextDrift.FirstReleaseDirectory, "release-context.v1.json"), "\n").ConfigureAwait(false);
         (int contextCode, string contextOutput) = contextDrift.VerifyCandidate("1.1.0", contextDrift.B);
 
         using var terminal = GovernedReleaseFixture.CreateSha1();

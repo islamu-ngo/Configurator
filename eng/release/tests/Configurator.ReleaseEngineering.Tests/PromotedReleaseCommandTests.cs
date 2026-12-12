@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class PromotedReleaseCommandTests
+internal sealed class PromotedReleaseCommandTests
 {
     private static readonly string[] EngineRuntimeFiles = ["Configurator.ReleaseEngineering.dll", "Configurator.ReleaseEngineering.deps.json", "Configurator.ReleaseEngineering.runtimeconfig.json", "YamlDotNet.dll"];
     [Test]
@@ -35,7 +35,7 @@ public sealed class PromotedReleaseCommandTests
         await Assert.That(incomplete).IsEqualTo(Program.ToolchainRejected);
         await Assert.That(output.ToString().Trim()).IsEqualTo("promoted_command_runtime_incomplete");
 
-        File.AppendAllText(dll, "mutated");
+        await File.AppendAllTextAsync(dll, "mutated").ConfigureAwait(false);
         output.GetStringBuilder().Clear();
         int mutated = WithEnvironment(fixture, () => PromotedReleaseCommand.Run(
             ["run-promoted", "sync-public-changelog"], output, fixture.RepositoryPath));
@@ -55,8 +55,8 @@ public sealed class PromotedReleaseCommandTests
         Require(fixture.VerifyTag("1.1.0", fixture.B, fixture.FirstTagObject));
         PromoteInstalledEngine(fixture);
         string inventory = Path.Combine(fixture.Root, "empty inventory.json");
-        File.WriteAllText(inventory,
-            """{"schemaVersion":"authorized-inventory.v1","producer":"final-lane","completeSet":true,"entries":[]}""");
+        await File.WriteAllTextAsync(inventory,
+            """{"schemaVersion":"authorized-inventory.v1","producer":"final-lane","completeSet":true,"entries":[]}""").ConfigureAwait(false);
         string proposal = Path.Combine(fixture.Root, "proposal with spaces");
         string refsBefore = fixture.AllRefs();
         string[] stagesBefore = Directory.GetDirectories(Path.GetTempPath(), "islamu-promoted-*");
@@ -69,8 +69,8 @@ public sealed class PromotedReleaseCommandTests
                 "--disclosure-approved", "1.1.0", "--output-directory", proposal],
             output, fixture.RepositoryPath));
         await Assert.That(code).IsEqualTo(Program.Success);
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(
-            Path.Combine(proposal, "authorized-inventory.v1.json")));
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(
+            Path.Combine(proposal, "authorized-inventory.v1.json")).ConfigureAwait(false));
         await Assert.That(document.RootElement.GetProperty("entries")[0].GetProperty("tagObjectId").GetString())
             .IsEqualTo(fixture.FirstTagObject);
         await Assert.That(File.Exists(Path.Combine(proposal, "publication-approvals", "1.1.0.json"))).IsTrue();

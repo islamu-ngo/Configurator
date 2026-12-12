@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class SyncPublicChangelogTests
+internal sealed class SyncPublicChangelogTests
 {
     private static readonly string[] ExpectedPublicationFiles = ["README.md", "publication-manifest.v1.json"];
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -16,8 +16,8 @@ public sealed class SyncPublicChangelogTests
         using GovernedReleaseFixture fixture = GovernedReleaseFixture.CreateSha1();
         string changelog = Path.Combine(fixture.RepositoryPath, "docs", "public", "changelog");
         Directory.CreateDirectory(changelog);
-        File.WriteAllText(Path.Combine(changelog, "README.md"),
-            $"{PublicChangelogPolicy.StartMarker}\n{PublicChangelogPolicy.EndMarker}\n");
+        await File.WriteAllTextAsync(Path.Combine(changelog, "README.md"),
+            $"{PublicChangelogPolicy.StartMarker}\n{PublicChangelogPolicy.EndMarker}\n").ConfigureAwait(false);
         AuthorizedInventoryEntry first = VerifyAndRetain(fixture, GovernedReleaseFixture.FirstReleaseVersion,
             fixture.B, fixture.FirstTagObject, fixture.FirstReleaseDirectory);
         string inventoryPath = Path.Combine(fixture.RepositoryPath, "authorized-inventory.v1.json");
@@ -27,8 +27,8 @@ public sealed class SyncPublicChangelogTests
         (int writeCode, string writeOutput) = Run(fixture, inventoryPath);
         string pagePath = Path.Combine(changelog, "README.md");
         string manifestPath = Path.Combine(changelog, "publication-manifest.v1.json");
-        byte[] firstPage = File.ReadAllBytes(pagePath);
-        byte[] firstManifest = File.ReadAllBytes(manifestPath);
+        byte[] firstPage = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
+        byte[] firstManifest = await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false);
         (int currentCode, string currentOutput) = Run(fixture, inventoryPath, check: true);
         (int repeatedCode, string repeatedOutput) = Run(fixture, inventoryPath);
 
@@ -39,31 +39,31 @@ public sealed class SyncPublicChangelogTests
         await Assert.That(currentCode).IsEqualTo(Program.Success).Because(currentOutput);
         await Assert.That(repeatedCode).IsEqualTo(Program.Success).Because(repeatedOutput);
         await Assert.That(repeatedOutput).Contains("changelog_unchanged");
-        await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(firstPage);
-        await Assert.That(File.ReadAllBytes(manifestPath)).IsEquivalentTo(firstManifest);
+        await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(firstPage);
+        await Assert.That(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false)).IsEquivalentTo(firstManifest);
 
         AuthorizedInventoryEntry second = VerifyAndRetain(fixture, GovernedReleaseFixture.SecondReleaseVersion,
             fixture.D, fixture.SecondTagObject, fixture.SecondReleaseDirectory);
         WriteInventory(inventoryPath, [first, second]);
         (int newStale, _) = Run(fixture, inventoryPath, check: true);
         (int unionCode, string unionOutput) = Run(fixture, inventoryPath);
-        string union = File.ReadAllText(pagePath);
+        string union = await File.ReadAllTextAsync(pagePath).ConfigureAwait(false);
 
         await Assert.That(newStale).IsNotEqualTo(Program.Success);
         await Assert.That(unionCode).IsEqualTo(Program.Success).Because(unionOutput);
         await Assert.That(union).Contains("## v1.1.0");
         await Assert.That(union).Contains("## v1.1.1");
         await Assert.That(union.IndexOf("## v1.1.1", StringComparison.Ordinal)).IsLessThan(union.IndexOf("## v1.1.0", StringComparison.Ordinal));
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+        using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false));
         await Assert.That(manifest.RootElement.GetProperty("releases").GetArrayLength()).IsEqualTo(2);
-        await Assert.That(manifest.RootElement.GetProperty("projectionSha256").GetString()).IsEqualTo(Digest(File.ReadAllBytes(pagePath)));
+        await Assert.That(manifest.RootElement.GetProperty("projectionSha256").GetString()).IsEqualTo(Digest(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)));
 
         WriteInventory(inventoryPath, [second]);
-        byte[] acceptedPage = File.ReadAllBytes(pagePath);
+        byte[] acceptedPage = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
         (int omittedCode, string omittedDiagnostic) = Run(fixture, inventoryPath);
         await Assert.That(omittedCode).IsNotEqualTo(Program.Success);
         await Assert.That(omittedDiagnostic).Contains("inventory_accepted_history_omitted");
-        await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(acceptedPage);
+        await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(acceptedPage);
     }
 
     [Test]
@@ -81,8 +81,8 @@ public sealed class SyncPublicChangelogTests
             fixture.RepositoryPath, authority: null);
         (int generated, string generatedOutput) = Run(fixture, inventoryPath);
         string pagePath = Path.Combine(changelog, "README.md");
-        File.AppendAllText(pagePath, "unauthorized mutation\n");
-        byte[] mutated = File.ReadAllBytes(pagePath);
+        await File.AppendAllTextAsync(pagePath, "unauthorized mutation\n").ConfigureAwait(false);
+        byte[] mutated = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
         (int rejected, string diagnostic) = Run(fixture, inventoryPath);
 
         await Assert.That(missingCode).IsNotEqualTo(Program.Success);
@@ -90,7 +90,7 @@ public sealed class SyncPublicChangelogTests
         await Assert.That(generated).IsEqualTo(Program.Success).Because(generatedOutput);
         await Assert.That(rejected).IsNotEqualTo(Program.Success);
         await Assert.That(diagnostic).Contains("changelog_accepted_projection_drift");
-        await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(mutated);
+        await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(mutated);
     }
 
     [Test]
@@ -112,8 +112,8 @@ public sealed class SyncPublicChangelogTests
         WriteInventory(inventoryPath, [first]);
         (int initial, string initialOutput) = Run(fixture, inventoryPath);
         await Assert.That(initial).IsEqualTo(Program.Success).Because(initialOutput);
-        byte[] oldPage = File.ReadAllBytes(pagePath);
-        byte[] oldManifest = File.ReadAllBytes(manifestPath);
+        byte[] oldPage = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
+        byte[] oldManifest = await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false);
         AuthorizedInventoryEntry second = VerifyAndRetain(fixture, GovernedReleaseFixture.SecondReleaseVersion,
             fixture.D, fixture.SecondTagObject, fixture.SecondReleaseDirectory);
         WriteInventory(inventoryPath, [first, second]);
@@ -124,7 +124,7 @@ public sealed class SyncPublicChangelogTests
         try
         {
             failedCode = SyncPublicChangelogCommand.Run(Arguments(inventoryPath, fixture.RepositoryPath),
-                failedOutput, fixture.RepositoryPath, new PinnedInventoryAuthority(Digest(File.ReadAllBytes(inventoryPath))),
+                failedOutput, fixture.RepositoryPath, new PinnedInventoryAuthority(Digest(await File.ReadAllBytesAsync(inventoryPath).ConfigureAwait(false))),
                 member =>
                 {
                     if (member != replacement) return;
@@ -142,19 +142,19 @@ public sealed class SyncPublicChangelogTests
         if (ioFailure)
         {
             await Assert.That(failedCode).IsEqualTo(Program.ToolchainRejected);
-            await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(oldPage);
-            await Assert.That(File.ReadAllBytes(manifestPath)).IsEquivalentTo(oldManifest);
+            await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(oldPage);
+            await Assert.That(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false)).IsEquivalentTo(oldManifest);
             await Assert.That(File.Exists(transactionPath)).IsFalse();
         }
         else
         {
             await Assert.That(File.Exists(transactionPath)).IsTrue();
-            using JsonDocument journal = JsonDocument.Parse(File.ReadAllBytes(transactionPath));
+            using JsonDocument journal = JsonDocument.Parse(await File.ReadAllBytesAsync(transactionPath).ConfigureAwait(false));
             await Assert.That(journal.RootElement.GetProperty("oldPage").GetBytesFromBase64()).IsEquivalentTo(oldPage);
             await Assert.That(journal.RootElement.GetProperty("oldManifest").GetBytesFromBase64()).IsEquivalentTo(oldManifest);
-            await Assert.That(File.ReadAllBytes(manifestPath)).IsEquivalentTo(
+            await Assert.That(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false)).IsEquivalentTo(
                 journal.RootElement.GetProperty("newManifest").GetBytesFromBase64());
-            await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(replacement == "manifest"
+            await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(replacement == "manifest"
                 ? oldPage : journal.RootElement.GetProperty("newPage").GetBytesFromBase64());
         }
 
@@ -167,7 +167,7 @@ public sealed class SyncPublicChangelogTests
         await Assert.That(Directory.GetFiles(changelog).Order(StringComparer.Ordinal).ToArray()).IsEquivalentTo(files);
         for (int index = 0; index < files.Length; index++)
         {
-            await Assert.That(File.ReadAllBytes(files[index])).IsEquivalentTo(beforeCheck[index]);
+            await Assert.That(await File.ReadAllBytesAsync(files[index]).ConfigureAwait(false)).IsEquivalentTo(beforeCheck[index]);
             await Assert.That(File.GetLastWriteTimeUtc(files[index])).IsEqualTo(timestamps[index]);
         }
 
@@ -187,27 +187,27 @@ public sealed class SyncPublicChangelogTests
             await Assert.That(mismatch).IsEqualTo(Program.ToolchainRejected);
             await Assert.That(mismatchOutput).Contains("changelog_transaction_generation_mismatch");
             for (int index = 0; index < files.Length; index++)
-                await Assert.That(File.ReadAllBytes(files[index])).IsEquivalentTo(beforeCheck[index]);
+                await Assert.That(await File.ReadAllBytesAsync(files[index]).ConfigureAwait(false)).IsEquivalentTo(beforeCheck[index]);
             WriteInventory(inventoryPath, [first, second]);
         }
 
         (int recovered, string recoveredOutput) = Run(fixture, inventoryPath);
         await Assert.That(recovered).IsEqualTo(Program.Success).Because(recoveredOutput);
-        string page = File.ReadAllText(pagePath);
+        string page = await File.ReadAllTextAsync(pagePath).ConfigureAwait(false);
         await Assert.That(page).Contains("## v1.1.0");
         await Assert.That(page).Contains("## v1.1.1");
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+        using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false));
         await Assert.That(manifest.RootElement.GetProperty("releases").GetArrayLength()).IsEqualTo(2);
-        await Assert.That(manifest.RootElement.GetProperty("projectionSha256").GetString()).IsEqualTo(Digest(File.ReadAllBytes(pagePath)));
+        await Assert.That(manifest.RootElement.GetProperty("projectionSha256").GetString()).IsEqualTo(Digest(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)));
         await Assert.That(Directory.GetFiles(changelog).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal).ToArray())
             .IsEquivalentTo(ExpectedPublicationFiles);
-        byte[] recoveredPage = File.ReadAllBytes(pagePath);
-        byte[] recoveredManifest = File.ReadAllBytes(manifestPath);
+        byte[] recoveredPage = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
+        byte[] recoveredManifest = await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false);
         (int repeated, string repeatedOutput) = Run(fixture, inventoryPath);
         await Assert.That(repeated).IsEqualTo(Program.Success).Because(repeatedOutput);
         await Assert.That(repeatedOutput).Contains("changelog_unchanged");
-        await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(recoveredPage);
-        await Assert.That(File.ReadAllBytes(manifestPath)).IsEquivalentTo(recoveredManifest);
+        await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(recoveredPage);
+        await Assert.That(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false)).IsEquivalentTo(recoveredManifest);
     }
 
     [Test]
@@ -225,7 +225,7 @@ public sealed class SyncPublicChangelogTests
         try
         {
             SyncPublicChangelogCommand.Run(Arguments(inventoryPath, fixture.RepositoryPath), interruptedOutput,
-                fixture.RepositoryPath, new PinnedInventoryAuthority(Digest(File.ReadAllBytes(inventoryPath))),
+                fixture.RepositoryPath, new PinnedInventoryAuthority(Digest(await File.ReadAllBytesAsync(inventoryPath).ConfigureAwait(false))),
                 _ => throw new PublicationInterruptedException());
         }
         catch (PublicationInterruptedException)
@@ -234,28 +234,28 @@ public sealed class SyncPublicChangelogTests
         }
         await Assert.That(interrupted).IsTrue();
         string transactionPath = Path.Combine(changelog, ".publication-transaction.v1.json");
-        byte[] transaction = File.ReadAllBytes(transactionPath);
+        byte[] transaction = await File.ReadAllBytesAsync(transactionPath).ConfigureAwait(false);
         string pagePath = Path.Combine(changelog, "README.md");
-        File.WriteAllText(pagePath, "unauthorized mutation\n");
-        byte[] mutation = File.ReadAllBytes(pagePath);
+        await File.WriteAllTextAsync(pagePath, "unauthorized mutation\n").ConfigureAwait(false);
+        byte[] mutation = await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false);
         foreach (bool check in new[] { true, false })
         {
             (int rejected, string diagnostic) = Run(fixture, inventoryPath, check);
             await Assert.That(rejected).IsEqualTo(Program.ToolchainRejected);
             await Assert.That(diagnostic).Contains("changelog_transaction_invalid");
-            await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(mutation);
-            await Assert.That(File.ReadAllBytes(transactionPath)).IsEquivalentTo(transaction);
+            await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(mutation);
+            await Assert.That(await File.ReadAllBytesAsync(transactionPath).ConfigureAwait(false)).IsEquivalentTo(transaction);
         }
 
         string external = Path.Combine(fixture.RepositoryPath, "external-journal.json");
-        File.WriteAllBytes(external, transaction);
+        await File.WriteAllBytesAsync(external, transaction).ConfigureAwait(false);
         File.Delete(transactionPath);
         File.CreateSymbolicLink(transactionPath, external);
         (int unsafeCode, string unsafeOutput) = Run(fixture, inventoryPath);
         await Assert.That(unsafeCode).IsEqualTo(Program.ToolchainRejected);
         await Assert.That(unsafeOutput).Contains("changelog_path_invalid");
-        await Assert.That(File.ReadAllBytes(external)).IsEquivalentTo(transaction);
-        await Assert.That(File.ReadAllBytes(pagePath)).IsEquivalentTo(mutation);
+        await Assert.That(await File.ReadAllBytesAsync(external).ConfigureAwait(false)).IsEquivalentTo(transaction);
+        await Assert.That(await File.ReadAllBytesAsync(pagePath).ConfigureAwait(false)).IsEquivalentTo(mutation);
     }
 
     [Test]
@@ -316,7 +316,12 @@ public sealed class SyncPublicChangelogTests
 
     private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    private sealed class PublicationInterruptedException : Exception;
+    private sealed class PublicationInterruptedException : Exception
+    {
+        public PublicationInterruptedException() { }
+        public PublicationInterruptedException(string message) : base(message) { }
+        public PublicationInterruptedException(string message, Exception innerException) : base(message, innerException) { }
+    }
 
     private sealed class PinnedInventoryAuthority(string acceptedDigest) : IFinalLaneInventoryAuthority
     {

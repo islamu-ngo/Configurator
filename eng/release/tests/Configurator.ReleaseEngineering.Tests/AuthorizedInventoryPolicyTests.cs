@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class AuthorizedInventoryPolicyTests
+internal sealed class AuthorizedInventoryPolicyTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly string[] ImpactNames = ["Breaking", "Security", "Migration", "Configuration", "OpenAPI", "Operator"];
@@ -31,7 +31,7 @@ public sealed class AuthorizedInventoryPolicyTests
 
         // A newer committed replacement cannot substitute for the authorized tree's original record.
         string path = Path.Join(fixture.Repository, correction.Path);
-        File.WriteAllText(path, File.ReadAllText(path).Replace("corrected-group", "later-group", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path).ConfigureAwait(false)).Replace("corrected-group", "later-group", StringComparison.Ordinal)).ConfigureAwait(false);
         fixture.Git("add", correction.Path);
         fixture.Git("commit", "-m", "Replace fixture group outside authorized tree");
         await Assert.That(fixture.Verify([entry]).IsValid).IsTrue();
@@ -64,9 +64,9 @@ public sealed class AuthorizedInventoryPolicyTests
         Task<AuthorizedInventoryResult> verification = Task.Run(() => AuthorizedInventoryPolicy.Verify(
             fixture.Repository, json, fixture.EvidenceRoot, authority, [],
             PublicationInventoryVerificationBudget.OverallTimeout, cancellation.Token));
-        await authority.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        cancellation.Cancel();
-        AuthorizedInventoryResult result = await verification.WaitAsync(TimeSpan.FromSeconds(10));
+        await authority.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await cancellation.CancelAsync().ConfigureAwait(false);
+        AuthorizedInventoryResult result = await verification.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         await Assert.That(authority.DeadlineObserved).IsTrue();
         await Assert.That(result.IsValid).IsFalse();
         await Assert.That(result.Releases.Count).IsEqualTo(0);
@@ -226,14 +226,14 @@ public sealed class AuthorizedInventoryPolicyTests
         using var fixture = new InventoryFixture();
         AuthorizedInventoryEntry entry = fixture.AddRelease("1.1.0", "v1.1");
         string path = Path.Combine(fixture.EvidenceRoot, entry.EvidencePath);
-        string evidence = File.ReadAllText(path);
-        File.WriteAllText(path, evidence + "\n");
+        string evidence = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        await File.WriteAllTextAsync(path, evidence + "\n").ConfigureAwait(false);
         await Assert.That(fixture.Verify([entry]).Diagnostics.Single()).IsEqualTo("inventory_evidence_hash_mismatch");
         using JsonDocument document = JsonDocument.Parse(evidence);
         var fields = document.RootElement.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.Clone());
         fields["releaseSummarySha256"] = JsonSerializer.SerializeToElement(new string('0', 64));
         string altered = JsonSerializer.Serialize(fields);
-        File.WriteAllText(path, altered);
+        await File.WriteAllTextAsync(path, altered).ConfigureAwait(false);
         await Assert.That(fixture.Verify([entry with { EvidenceSha256 = Hash(Encoding.UTF8.GetBytes(altered)) }]).Diagnostics.Single()).IsEqualTo("inventory_committed_input_hash_mismatch");
     }
 
@@ -253,8 +253,8 @@ public sealed class AuthorizedInventoryPolicyTests
     {
         using var fixture = new InventoryFixture();
         AuthorizedInventoryEntry entry = fixture.AddRelease("1.1.0", "v1.1");
-        File.WriteAllText(Path.Combine(fixture.Repository, ".inventory-no-global-config"),
-            "hostile checkout-controlled content that is not valid Git configuration");
+        await File.WriteAllTextAsync(Path.Combine(fixture.Repository, ".inventory-no-global-config"),
+            "hostile checkout-controlled content that is not valid Git configuration").ConfigureAwait(false);
 
         AuthorizedInventoryResult result = fixture.Verify([entry]);
 
@@ -305,11 +305,11 @@ public sealed class AuthorizedInventoryPolicyTests
         await Assert.That(candidateCode).IsEqualTo(Program.Success);
         (int tagCode, string tagOutput) = fixture.VerifyTag(version, target, tag);
         await Assert.That(tagCode).IsEqualTo(Program.Success);
-        byte[] evidenceBytes = File.ReadAllBytes(Path.Combine(directory, "release-evidence.v1.json"));
+        byte[] evidenceBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-evidence.v1.json")).ConfigureAwait(false);
         using JsonDocument evidence = JsonDocument.Parse(evidenceBytes);
         JsonElement fields = evidence.RootElement;
         ReleaseContext context = JsonSerializer.Deserialize<ReleaseContext>(
-            File.ReadAllBytes(Path.Combine(directory, "release-context.v1.json")),
+            await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json")).ConfigureAwait(false),
             JsonOptions)!;
         AuthorizedSourceDocument[] documents = context.Changes.Select(change => change.ChangeId).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
@@ -397,7 +397,7 @@ public sealed class AuthorizedInventoryPolicyTests
             string descriptor = $"Version: {version}\nLine: {line}\nRelease-Date: {date}\nBase-Stable-Tag: v1.0.0\nPrevious-Published-Tag: v1.0.0\nRelease-Range:\n  Base-Ref: v1.0.0\n  Base-Oid: {zero}\n  Previous-Ref: v1.0.0\n  Previous-Oid: {zero}\n";
             descriptor += "Compatibility:\n  - v1\nImpact-Dispositions:\n  breaking: not-applicable\n  security: not-applicable\n  migration: not-applicable\n  configuration: not-applicable\n  openapi: not-applicable\n  operator: not-applicable\n";
             var context = new ReleaseContext(1,
-                new ReleaseContextRelease(version, line, date, "v1.0.0", "v1.0.0", "patch", version.Contains('-') ? "rc" : "stable", !version.Contains('-')),
+                new ReleaseContextRelease(version, line, date, "v1.0.0", "v1.0.0", "patch", version.Contains('-', StringComparison.Ordinal) ? "rc" : "stable", !version.Contains('-', StringComparison.Ordinal)),
                 withCorrection ? [new ReleaseContextChange("000000000000", zero, id, "feat", "definitions",
                     "Public fixture change", "Prepare public definitions.", false, false, null)] : [],
                 new ReleaseContextEvidence(zero, zero, []));

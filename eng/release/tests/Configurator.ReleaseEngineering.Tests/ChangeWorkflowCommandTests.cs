@@ -11,7 +11,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// preservation against isolated Git repositories using the shipped release policy.
 /// </summary>
 [NotInParallel]
-public sealed class ChangeWorkflowCommandTests
+internal sealed class ChangeWorkflowCommandTests
 {
     private const string TargetOption = "--target";
     private const string TargetBranch = "main";
@@ -42,13 +42,13 @@ public sealed class ChangeWorkflowCommandTests
         string path = $"docs/internal/releases/group-corrections/{id}.yaml";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Join(repository.Path, path))!);
         string correction = GroupCorrection(original, id);
-        File.WriteAllText(Path.Join(repository.Path, path), correction);
+        await File.WriteAllTextAsync(Path.Join(repository.Path, path), correction).ConfigureAwait(false);
         if (state == "staged") repository.Git("add", path);
         if (state is "modified" or "deleted" or "renamed")
         {
             repository.Git("add", path);
             repository.CommitStaged("chore(release): correct grouping\n\nChangelog: skip\nChangelog-Reason: Correct group compatibility.");
-            if (state == "modified") File.AppendAllText(Path.Join(repository.Path, path), "# changed\n");
+            if (state == "modified") await File.AppendAllTextAsync(Path.Join(repository.Path, path), "# changed\n").ConfigureAwait(false);
             if (state == "deleted") File.Delete(Path.Join(repository.Path, path));
             if (state == "renamed") File.Move(Path.Join(repository.Path, path), Path.Join(repository.Path, path + ".moved"));
         }
@@ -73,7 +73,7 @@ public sealed class ChangeWorkflowCommandTests
         string path = $"docs/internal/releases/group-corrections/{id}.yaml";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Join(repository.Path, path))!);
         repository.Commit(path, GroupCorrection(original, id), "chore(release): record grouping correction");
-        if (state == "modified") File.AppendAllText(Path.Join(repository.Path, path), "# changed\n");
+        if (state == "modified") await File.AppendAllTextAsync(Path.Join(repository.Path, path), "# changed\n").ConfigureAwait(false);
         if (state == "deleted") File.Delete(Path.Join(repository.Path, path));
         if (state == "renamed") File.Move(Path.Join(repository.Path, path), Path.Join(repository.Path, path + ".moved"));
         repository.Git("add", ".");
@@ -94,10 +94,10 @@ public sealed class ChangeWorkflowCommandTests
         string original = FragmentYaml(id) + "\nGroup: original-group\n";
         string fragmentPath = $"docs/internal/releases/changes/{id}.yaml";
         if (wrongDigest) repository.Commit(fragmentPath, original, "chore(release): establish grouped fixture");
-        else File.WriteAllText(Path.Join(repository.Path, fragmentPath), original);
+        else await File.WriteAllTextAsync(Path.Join(repository.Path, fragmentPath), original).ConfigureAwait(false);
         string path = $"docs/internal/releases/group-corrections/{id}.yaml";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Join(repository.Path, path))!);
-        File.WriteAllText(Path.Join(repository.Path, path), GroupCorrection(wrongDigest ? original + "# not committed\n" : original, id));
+        await File.WriteAllTextAsync(Path.Join(repository.Path, path), GroupCorrection(wrongDigest ? original + "# not committed\n" : original, id)).ConfigureAwait(false);
         repository.Git("add", ".");
 
         (int code, _) = repository.Run("preflight-staged", TargetOption, TargetBranch);
@@ -116,7 +116,7 @@ public sealed class ChangeWorkflowCommandTests
             $"feat(self-hosting): publish grouped change\n\nChange-Id: {id}");
         string path = $"docs/internal/releases/group-corrections/{id}.yaml";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Join(repository.Path, path))!);
-        File.WriteAllText(Path.Join(repository.Path, path), GroupCorrection(original, id));
+        await File.WriteAllTextAsync(Path.Join(repository.Path, path), GroupCorrection(original, id)).ConfigureAwait(false);
         repository.Git("add", path);
         (int staged, string stagedOutput) = repository.Run("preflight-staged", TargetOption, TargetBranch);
         await Assert.That(staged).IsEqualTo(Program.Success).Because(stagedOutput);
@@ -147,7 +147,7 @@ public sealed class ChangeWorkflowCommandTests
         repository.CreateBranch("feature");
         string directory = Path.Join(repository.Path, "docs/internal/releases/group-corrections");
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Join(directory, "CHG-2026-9999.yaml"), "not a correction\n");
+        await File.WriteAllTextAsync(Path.Join(directory, "CHG-2026-9999.yaml"), "not a correction\n").ConfigureAwait(false);
 
         (int code, string output) = repository.Run("preflight-range", TargetOption, TargetBranch);
 
@@ -181,7 +181,7 @@ public sealed class ChangeWorkflowCommandTests
     {
         using var repository = ChangeRepositoryFixture.Create();
         string messagePath = Path.Join(repository.Path, "history-message");
-        await File.WriteAllTextAsync(messagePath, "docs: history record\n\n" + new string('x', messageLength));
+        await File.WriteAllTextAsync(messagePath, "docs: history record\n\n" + new string('x', messageLength)).ConfigureAwait(false);
         repository.Git("-c", GitUserName, "-c", GitUserEmail,
             GitCommitCommand, "--allow-empty", "-F", messagePath);
 
@@ -213,7 +213,7 @@ public sealed class ChangeWorkflowCommandTests
         string messagePath = Path.Combine(repository.Path, "COMMIT_EDITMSG");
         await File.WriteAllTextAsync(
             messagePath,
-            $"feat(self-hosting): add attendee correction window\n\nChange-Id: {created}\n");
+            $"feat(self-hosting): add attendee correction window\n\nChange-Id: {created}\n").ConfigureAwait(false);
         (int preflightCode, string preflightOutput) = repository.Run(
             "preflight-commit", messagePath, TargetOption, TargetBranch);
 
@@ -223,8 +223,8 @@ public sealed class ChangeWorkflowCommandTests
         await Assert.That(GeneratedId.IsMatch(created)).IsTrue();
         await Assert.That(created).IsNotEqualTo(allocated);
         await Assert.That(File.Exists(fragmentPath)).IsTrue();
-        await Assert.That(File.ReadAllText(fragmentPath)).Contains($"Change-Id: {created}");
-        await Assert.That(File.ReadAllText(fragmentPath)).Contains("Group: self-hosting-correction");
+        await Assert.That(await File.ReadAllTextAsync(fragmentPath).ConfigureAwait(false)).Contains($"Change-Id: {created}");
+        await Assert.That(await File.ReadAllTextAsync(fragmentPath).ConfigureAwait(false)).Contains("Group: self-hosting-correction");
         await Assert.That(createOutput).Contains($"commit_footer: Change-Id: {created}");
         await Assert.That(preflightCode).IsEqualTo(Program.Success);
         await Assert.That(preflightOutput).Contains($"change_commit_verified: change-id={created}");
@@ -237,7 +237,7 @@ public sealed class ChangeWorkflowCommandTests
         using var repository = ChangeRepositoryFixture.Create();
         string collision = "CHG-2026-0011";
         string messagePath = Path.Combine(repository.Path, "COMMIT_EDITMSG");
-        await File.WriteAllTextAsync(messagePath, $"feat(self-hosting): add another correction flow\n\nChange-Id: {collision}\n");
+        await File.WriteAllTextAsync(messagePath, $"feat(self-hosting): add another correction flow\n\nChange-Id: {collision}\n").ConfigureAwait(false);
         repository.WriteFragment(collision);
 
         (int commitCode, string commitOutput) = repository.Run(
@@ -294,8 +294,8 @@ public sealed class ChangeWorkflowCommandTests
         await Assert.That(renameCode).IsEqualTo(Program.Success);
         await Assert.That(renameOutput).Contains($"change_renamed: commit={commit} from=CHG-2026-0011 to={replacement}");
         await Assert.That(File.Exists(renamePath)).IsTrue();
-        await Assert.That(File.ReadAllText(renamePath)).Contains($"Commit-Oid: {commit}");
-        await Assert.That(File.ReadAllText(renamePath)).Contains($"New-Change-Id: {replacement}");
+        await Assert.That(await File.ReadAllTextAsync(renamePath).ConfigureAwait(false)).Contains($"Commit-Oid: {commit}");
+        await Assert.That(await File.ReadAllTextAsync(renamePath).ConfigureAwait(false)).Contains($"New-Change-Id: {replacement}");
         await Assert.That(message).Contains("Change-Id: CHG-2026-0011");
         await Assert.That(message).DoesNotContain(replacement);
         await Assert.That(rangeCode).IsEqualTo(Program.Success);
@@ -338,12 +338,12 @@ public sealed class ChangeWorkflowCommandTests
             "--git-common-dir").Trim();
         string preCommit = Path.Combine(gitDirectory, "hooks", "pre-commit");
         string commitMessage = Path.Combine(gitDirectory, "hooks", "commit-msg");
-        await File.WriteAllTextAsync(preCommit, "#!/bin/sh\nexit 0\n");
+        await File.WriteAllTextAsync(preCommit, "#!/bin/sh\nexit 0\n").ConfigureAwait(false);
         (int firstCode, string firstOutput) = repository.Run(HookInstallCommand, TargetOption, TargetBranch);
         (int secondCode, _) = repository.Run(HookInstallCommand, TargetOption, TargetBranch);
         string backup = preCommit + ".before-islamu-release";
-        string managedPreCommit = File.ReadAllText(preCommit);
-        await File.WriteAllTextAsync(preCommit, "#!/bin/sh\nexit 7\n");
+        string managedPreCommit = await File.ReadAllTextAsync(preCommit).ConfigureAwait(false);
+        await File.WriteAllTextAsync(preCommit, "#!/bin/sh\nexit 7\n").ConfigureAwait(false);
         (int thirdCode, string thirdOutput) = repository.Run(HookInstallCommand, TargetOption, TargetBranch);
 
         await Assert.That(firstCode).IsEqualTo(Program.Success);
@@ -351,9 +351,9 @@ public sealed class ChangeWorkflowCommandTests
         await Assert.That(File.Exists(preCommit)).IsTrue();
         await Assert.That(File.Exists(commitMessage)).IsTrue();
         await Assert.That(File.Exists(backup)).IsTrue();
-        await Assert.That(File.ReadAllText(backup)).Contains("exit 0");
+        await Assert.That(await File.ReadAllTextAsync(backup).ConfigureAwait(false)).Contains("exit 0");
         await Assert.That(managedPreCommit).Contains(backup);
-        await Assert.That(File.ReadAllText(commitMessage)).Contains("preflight-commit");
+        await Assert.That(await File.ReadAllTextAsync(commitMessage).ConfigureAwait(false)).Contains("preflight-commit");
         await Assert.That(secondCode).IsEqualTo(Program.Success);
         await Assert.That(thirdCode).IsEqualTo(Program.ToolchainRejected);
         await Assert.That(thirdOutput).Contains("change_hooks_failed: existing_hook_not_managed:pre-commit");

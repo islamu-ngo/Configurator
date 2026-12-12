@@ -4,13 +4,13 @@ using System.Text.Json;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel]
-public sealed class ReleaseImpactScriptTests
+internal sealed class ReleaseImpactScriptTests
 {
     [Test]
     public async Task ImgBotModifiedAssetsDoNotRequireHumanChecklist()
     {
         int exit = await RunAsync("imgbot[bot]", "Bot", null, 1,
-            new { filename = "assets/banner.png", status = "modified" });
+            new { filename = "assets/banner.png", status = "modified" }).ConfigureAwait(false);
 
         await Assert.That(exit).IsEqualTo(0);
     }
@@ -25,7 +25,7 @@ public sealed class ReleaseImpactScriptTests
     public async Task AutomaticDispositionRequiresExactIdentityAndSafeModifiedAssets(
         string author, string accountType, string filename, string status)
     {
-        int exit = await RunAsync(author, accountType, null, 1, new { filename, status });
+        int exit = await RunAsync(author, accountType, null, 1, new { filename, status }).ConfigureAwait(false);
 
         await Assert.That(exit).IsNotEqualTo(0);
     }
@@ -36,7 +36,7 @@ public sealed class ReleaseImpactScriptTests
     public async Task MissingOrIncompleteFilesCannotProveNoImpact(int expectedCount)
     {
         int exit = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n",
-            expectedCount, new { filename = "assets/banner.png", status = "modified" });
+            expectedCount, new { filename = "assets/banner.png", status = "modified" }).ConfigureAwait(false);
 
         await Assert.That(exit).IsNotEqualTo(0);
     }
@@ -45,7 +45,7 @@ public sealed class ReleaseImpactScriptTests
     public async Task RenameClassifiesBothOriginalAndCurrentPaths()
     {
         int exit = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1,
-            new { filename = "assets/banner.png", status = "renamed", previous_filename = "src/security.cs" });
+            new { filename = "assets/banner.png", status = "renamed", previous_filename = "src/security.cs" }).ConfigureAwait(false);
 
         await Assert.That(exit).IsNotEqualTo(0);
     }
@@ -55,7 +55,7 @@ public sealed class ReleaseImpactScriptTests
     {
         int exit = await RunAsync("imgbot[bot]", "Bot", null, 2,
             new { filename = "assets/banner.png", status = "modified" },
-            new { filename = "src/security.cs", status = "modified" });
+            new { filename = "src/security.cs", status = "modified" }).ConfigureAwait(false);
 
         await Assert.That(exit).IsNotEqualTo(0);
     }
@@ -63,7 +63,7 @@ public sealed class ReleaseImpactScriptTests
     [Test]
     public async Task EmptyFileMetadataCannotEstablishNoImpact()
     {
-        int exit = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1);
+        int exit = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1).ConfigureAwait(false);
 
         await Assert.That(exit).IsNotEqualTo(0);
     }
@@ -77,9 +77,9 @@ public sealed class ReleaseImpactScriptTests
     public async Task EveryImpactCategoryRequiresItsOwnDisposition(string filename, string label)
     {
         var metadata = new { filename, status = "modified" };
-        int omitted = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1, metadata);
+        int omitted = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1, metadata).ConfigureAwait(false);
         int documented = await RunAsync("contributor", "User",
-            $"## Release Impact\n- [x] {label}\nDetails:\nReviewed release impact.\n", 1, metadata);
+            $"## Release Impact\n- [x] {label}\nDetails:\nReviewed release impact.\n", 1, metadata).ConfigureAwait(false);
 
         await Assert.That(omitted).IsNotEqualTo(0);
         await Assert.That(documented).IsEqualTo(0);
@@ -89,10 +89,10 @@ public sealed class ReleaseImpactScriptTests
     public async Task HumanNoImpactAndDocumentedSecurityDispositionsRemainValid()
     {
         int noImpact = await RunAsync("contributor", "User", "## Release Impact\n- [x] Not applicable\n", 1,
-            new { filename = "assets/banner.png", status = "modified" });
+            new { filename = "assets/banner.png", status = "modified" }).ConfigureAwait(false);
         int security = await RunAsync("contributor", "User",
             "## Release Impact\n- [x] Security/auth impact documented\nDetails:\nReviewed security change.\n", 1,
-            new { filename = "src/security.cs", status = "modified" });
+            new { filename = "src/security.cs", status = "modified" }).ConfigureAwait(false);
 
         await Assert.That(noImpact).IsEqualTo(0);
         await Assert.That(security).IsEqualTo(0);
@@ -115,7 +115,7 @@ public sealed class ReleaseImpactScriptTests
                     body,
                     changed_files = expectedCount
                 }
-            }));
+            })).ConfigureAwait(false);
             var start = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = root,
@@ -138,8 +138,8 @@ public sealed class ReleaseImpactScriptTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             try
             {
-                await exited.Task.WaitAsync(deadline.Token);
-                await Task.WhenAll(output, error).WaitAsync(deadline.Token);
+                await exited.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
+                await Task.WhenAll(output, error).WaitAsync(deadline.Token).ConfigureAwait(false);
             }
             catch
             {

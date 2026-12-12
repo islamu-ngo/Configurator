@@ -8,7 +8,7 @@ using YamlDotNet.Serialization;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class TrustedReleasePolicyTests
+internal sealed class TrustedReleasePolicyTests
 {
     [Test]
     public async Task PublicVerificationContractDoesNotExposePromotionTrustRootOrReplayState()
@@ -65,7 +65,7 @@ public sealed class TrustedReleasePolicyTests
     {
         using var bundle = TrustedBundleFixture.Create();
         using var different = TrustedBundleFixture.Create();
-        File.WriteAllText(Path.Combine(different.Root, "config", "cliff.toml"), "# different packaged config\n");
+        await File.WriteAllTextAsync(Path.Combine(different.Root, "config", "cliff.toml"), "# different packaged config\n").ConfigureAwait(false);
         different.RewriteManifestFromFiles(resignReceipt: true);
         TrustedBundleVerificationRequest request = different.Request() with { PromotionAuthority = bundle.PromotionAuthority };
 
@@ -125,7 +125,7 @@ public sealed class TrustedReleasePolicyTests
         using var first = TrustedBundleFixture.Create();
         using var second = TrustedBundleFixture.Create();
 
-        TrustedBundleResult[] results = await Task.WhenAll(Task.Run(() => first.Verify()), Task.Run(() => second.Verify()));
+        TrustedBundleResult[] results = await Task.WhenAll(Task.Run(() => first.Verify()), Task.Run(() => second.Verify())).ConfigureAwait(false);
 
         await Assert.That(results[0].IsValid).IsTrue();
         await Assert.That(results[1].IsValid).IsTrue();
@@ -156,30 +156,38 @@ public sealed class TrustedReleasePolicyTests
     public async Task RuntimeSignerScopeFailsClosedForMalformedAndMissingSignerInputsThenRestores()
     {
         using var bundle = TrustedBundleFixture.Create();
-        RuntimePromotionTrustRootScope? trustRoot = null;
+        var (malformed, missing, originalHash, restoredHash) = CheckInvalidSigners(bundle);
+
+        await Assert.That(malformed.Diagnostic).IsEqualTo("trusted_bundle_promotion_signature_invalid");
+        await Assert.That(missing.Diagnostic).IsEqualTo("trusted_bundle_promotion_authority_not_configured");
+        await Assert.That(restoredHash).IsEqualTo(originalHash);
+        await Assert.That(bundle.VerifyWithPackagedDefault(bundle.Request()).Diagnostic).IsEqualTo("trusted_bundle_promotion_authority_not_configured");
+    }
+
+    // The named mutex must be released on the thread that acquired it.
+    private static (TrustedBundleResult Malformed, TrustedBundleResult Missing, string OriginalHash, string RestoredHash)
+        CheckInvalidSigners(TrustedBundleFixture bundle)
+    {
+        var scope = RuntimePromotionTrustRootScope.Use(bundle.TrustRootPath);
         TrustedBundleResult malformed;
         TrustedBundleResult missing;
 
-        using (RuntimePromotionTrustRootScope scope = RuntimePromotionTrustRootScope.Use(bundle.TrustRootPath))
+        using (scope)
         {
-            trustRoot = scope;
             File.WriteAllText(scope.RuntimeTrustRootPath, "malformed signer");
             malformed = TrustedBundlePolicy.Verify(bundle.Request());
             File.Delete(scope.RuntimeTrustRootPath);
             missing = TrustedBundlePolicy.Verify(bundle.Request());
         }
 
-        await Assert.That(malformed.Diagnostic).IsEqualTo("trusted_bundle_promotion_signature_invalid");
-        await Assert.That(missing.Diagnostic).IsEqualTo("trusted_bundle_promotion_authority_not_configured");
-        await Assert.That(trustRoot!.RestoredSha256).IsEqualTo(trustRoot.OriginalSha256);
-        await Assert.That(bundle.VerifyWithPackagedDefault(bundle.Request()).Diagnostic).IsEqualTo("trusted_bundle_promotion_authority_not_configured");
+        return (malformed, missing, scope.OriginalSha256, scope.RestoredSha256);
     }
 
     [Test]
     public async Task PromotionReceiptRejectsTamperingWrongRootAndBundleMismatch()
     {
         using var tampered = TrustedBundleFixture.Create();
-        File.AppendAllText(tampered.ReceiptPath, "tampered");
+        await File.AppendAllTextAsync(tampered.ReceiptPath, "tampered").ConfigureAwait(false);
         await Assert.That(tampered.Verify().Diagnostic).IsEqualTo("trusted_bundle_promotion_signature_invalid");
 
         using var wrongRoot = TrustedBundleFixture.Create();
@@ -195,7 +203,7 @@ public sealed class TrustedReleasePolicyTests
     public async Task BundleRejectsDriftMissingExtraTraversalSymlinkAndHashMismatch()
     {
         using var drift = TrustedBundleFixture.Create();
-        File.WriteAllText(Path.Combine(drift.Root, "policy", "release-policy.yaml"), "drift");
+        await File.WriteAllTextAsync(Path.Combine(drift.Root, "policy", "release-policy.yaml"), "drift").ConfigureAwait(false);
         await Assert.That(drift.Verify().Diagnostic).IsEqualTo("trusted_bundle_hash_mismatch");
 
         using var missing = TrustedBundleFixture.Create();
@@ -203,7 +211,7 @@ public sealed class TrustedReleasePolicyTests
         await Assert.That(missing.Verify().Diagnostic).IsEqualTo("trusted_bundle_file_set_mismatch");
 
         using var extra = TrustedBundleFixture.Create();
-        File.WriteAllText(Path.Combine(extra.Root, "extra.txt"), "extra");
+        await File.WriteAllTextAsync(Path.Combine(extra.Root, "extra.txt"), "extra").ConfigureAwait(false);
         await Assert.That(extra.Verify().Diagnostic).IsEqualTo("trusted_bundle_file_set_mismatch");
 
         using var missingRequired = TrustedBundleFixture.Create();
@@ -389,9 +397,9 @@ public sealed class TrustedReleasePolicyTests
     {
         string trustRoot = Path.Combine(RepositoryRoot.Find(), "eng", "release", "tests",
             "Configurator.ReleaseEngineering.Tests", "Fixtures", "Trust");
-        string policyText = File.ReadAllText(Path.Combine(trustRoot, "release-signing-policy.yaml"));
+        string policyText = await File.ReadAllTextAsync(Path.Combine(trustRoot, "release-signing-policy.yaml")).ConfigureAwait(false);
         Dictionary<object, object> policy = new DeserializerBuilder().Build().Deserialize<Dictionary<object, object>>(policyText);
-        string[] signerLines = File.ReadAllLines(Path.Combine(trustRoot, "allowed-signers"))
+        string[] signerLines = (await File.ReadAllLinesAsync(Path.Combine(trustRoot, "allowed-signers")).ConfigureAwait(false))
             .Where(line => line.Length != 0 && !line.StartsWith('#'))
             .ToArray();
 
@@ -429,7 +437,7 @@ public sealed class TrustedReleasePolicyTests
         public string ReceiptPath { get; }
         public string TrustRootPath => allowedSignersPath;
         public string ReceiptId => "promotion-fixture-0001";
-        public string ManifestDigest => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Root, "trusted-bundle.manifest.json")))).ToLowerInvariant();
+        public string ManifestDigest => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(Root, "trusted-bundle.manifest.json"))));
 
         public static TrustedBundleFixture Create(string path = "policy/release-policy.yaml")
         {
@@ -455,7 +463,7 @@ public sealed class TrustedReleasePolicyTests
             List<object> files = BuildManifestFiles(root);
             if (path != "policy/release-policy.yaml")
             {
-                files = [new { path, sha256 = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>())).ToLowerInvariant() }];
+                files = [new { path, sha256 = Convert.ToHexStringLower(SHA256.HashData(Array.Empty<byte>())) }];
             }
 
             string policyHash = HashFile(Path.Combine(root, "policy", "release-policy.yaml"));
@@ -553,7 +561,7 @@ public sealed class TrustedReleasePolicyTests
             List<object> files = root.GetProperty("files").EnumerateArray()
                 .Select(item => (object)new { path = item.GetProperty("path").GetString(), sha256 = item.GetProperty("sha256").GetString() })
                 .ToList();
-            files.Add(new { path, sha256 = Convert.ToHexString(hash).ToLowerInvariant() });
+            files.Add(new { path, sha256 = Convert.ToHexStringLower(hash) });
             RewriteManifest(files);
             if (resignReceipt) ResignReceipt();
         }
@@ -572,7 +580,7 @@ public sealed class TrustedReleasePolicyTests
         {
             foreach (string file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)) File.Delete(file);
             var files = new List<object>(count);
-            string emptyHash = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>())).ToLowerInvariant();
+            string emptyHash = Convert.ToHexStringLower(SHA256.HashData(Array.Empty<byte>()));
             string[] required =
             [
                 "bin/Configurator.ReleaseEngineering.dll",
@@ -605,7 +613,7 @@ public sealed class TrustedReleasePolicyTests
 
         public void SetManifestPaths(params string[] paths)
         {
-            string hash = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>())).ToLowerInvariant();
+            string hash = Convert.ToHexStringLower(SHA256.HashData(Array.Empty<byte>()));
             foreach (string path in paths.Distinct(StringComparer.Ordinal))
             {
                 string fullPath = Path.Combine(Root, path.Replace('/', Path.DirectorySeparatorChar));
@@ -625,7 +633,7 @@ public sealed class TrustedReleasePolicyTests
             {
                 schemaVersion = "trusted-bundle-promotion.v1",
                 receiptId = ReceiptId,
-                bundleManifestSha256 = manifestDigest ?? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Root, "trusted-bundle.manifest.json")))).ToLowerInvariant(),
+                bundleManifestSha256 = manifestDigest ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(Root, "trusted-bundle.manifest.json")))),
                 bundleId = root.GetProperty("bundleId").GetString(),
                 bundleVersion = root.GetProperty("bundleVersion").GetString(),
                 policyVersion = root.GetProperty("policyVersion").GetString(),
@@ -717,7 +725,7 @@ public sealed class TrustedReleasePolicyTests
             .Select(item => (object)item)
             .ToList();
 
-        private static string HashFile(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+        private static string HashFile(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
         public void Dispose() => Directory.Delete(parent, recursive: true);
     }

@@ -6,7 +6,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleasePreparationTests
+internal sealed class ReleasePreparationTests
 {
     private static readonly System.Text.Json.JsonSerializerOptions ContextJsonOptions = new()
     {
@@ -26,20 +26,20 @@ public sealed class ReleasePreparationTests
         using var fixture = new PreparationFixture();
 
         ReleasePreparationResult first = fixture.Prepare();
-        byte[] firstBytes = File.ReadAllBytes(fixture.NotesPath);
+        byte[] firstBytes = await File.ReadAllBytesAsync(fixture.NotesPath).ConfigureAwait(false);
         ReleasePreparationResult second = fixture.Prepare();
 
         await Assert.That(first.IsValid).IsTrue();
         await Assert.That(second.IsValid).IsTrue();
-        await Assert.That(File.ReadAllBytes(fixture.NotesPath)).IsEquivalentTo(firstBytes);
+        await Assert.That(await File.ReadAllBytesAsync(fixture.NotesPath).ConfigureAwait(false)).IsEquivalentTo(firstBytes);
         await Assert.That(Encoding.UTF8.GetString(firstBytes)).IsEqualTo(
             "# Release 1.1.0\n\n## Maintainer Summary\n\nAttendees can now correct self-hosting details.\n\n## Release-Visible Details\n\n- self-hosting: let attendees correct self-hosting details (cccccccccccc)\n\n### Impact Summary\n\n#### Operator\n\n- `CHG-2026-0001` - documented: Restart self\\-hosting workers after deployment\\. (Evidence: `docs/RELEASE\\_RUNBOOK\\.md`)\n\n## Complete Commit Range\n\n- `cccccccccccc`\n");
         await Assert.That(first.CommitMessage).IsEqualTo(
             "docs(release): prepare 1.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit\n");
         await Assert.That(Encoding.UTF8.GetString(firstBytes)).DoesNotContain("generated-region");
         await Assert.That(Directory.EnumerateFiles(fixture.ReleaseDirectory, "*.tmp", SearchOption.TopDirectoryOnly)).IsEmpty();
-        await Assert.That(File.ReadAllText(fixture.SummaryPath)).IsEqualTo("Attendees can now correct self-hosting details.\n");
-        await Assert.That(File.ReadAllText(fixture.ReleasePath)).Contains("Version: 1.1.0");
+        await Assert.That(await File.ReadAllTextAsync(fixture.SummaryPath).ConfigureAwait(false)).IsEqualTo("Attendees can now correct self-hosting details.\n");
+        await Assert.That(await File.ReadAllTextAsync(fixture.ReleasePath).ConfigureAwait(false)).Contains("Version: 1.1.0");
     }
 
     [Test]
@@ -71,11 +71,11 @@ public sealed class ReleasePreparationTests
         await Assert.That(File.Exists(fixture.NotesPath)).IsFalse();
 
         fixture.RendererFails = false;
-        File.WriteAllText(fixture.NotesPath, "unexpected\n");
+        await File.WriteAllTextAsync(fixture.NotesPath, "unexpected\n").ConfigureAwait(false);
         ReleasePreparationResult collision = fixture.Prepare();
         await Assert.That(collision.Diagnostic).IsEqualTo("prepare_generated_file_unexpected");
-        await Assert.That(File.ReadAllText(fixture.NotesPath)).IsEqualTo("unexpected\n");
-        await Assert.That(File.ReadAllText(fixture.SummaryPath)).IsEqualTo("Attendees can now correct self-hosting details.\n");
+        await Assert.That(await File.ReadAllTextAsync(fixture.NotesPath).ConfigureAwait(false)).IsEqualTo("unexpected\n");
+        await Assert.That(await File.ReadAllTextAsync(fixture.SummaryPath).ConfigureAwait(false)).IsEqualTo("Attendees can now correct self-hosting details.\n");
     }
 
     [Test]
@@ -182,7 +182,7 @@ public sealed class ReleasePreparationTests
         ReleasePreparationResult result = fixture.Prepare(context: context, rangeOids: [secondOid, new string('c', 40)]);
 
         await Assert.That(result.IsValid).IsTrue().Because(result.Diagnostic ?? "chronological range");
-        await Assert.That(await File.ReadAllTextAsync(fixture.NotesPath)).Contains(
+        await Assert.That(await File.ReadAllTextAsync(fixture.NotesPath).ConfigureAwait(false)).Contains(
             "## Complete Commit Range\n\n- `dddddddddddd`\n- `cccccccccccc`\n");
         await Assert.That(fixture.AsValidationResult(context.Context!).Json).IsEqualTo(context.Json);
     }
@@ -274,10 +274,10 @@ public sealed class ReleasePreparationTests
         await Assert.That(secondOutput).IsEqualTo(firstOutput);
         await Assert.That(secondNotes).IsEquivalentTo(firstNotes);
         await Assert.That(File.Exists(fixture.CommandContextPath)).IsTrue();
-        await Assert.That(File.ReadAllText(fixture.CommandReleasePath)).Contains("Version: 1.1.0");
-        await Assert.That(File.ReadAllText(fixture.CommandSummaryPath)).IsEqualTo("Attendees can now correct self-hosting details.\n");
-        await Assert.That(File.ReadAllText(fixture.CommandContextPath)).Contains("\"schemaVersion\": 1");
-        await Assert.That(File.ReadAllText(fixture.CommandContextPath)).Contains("Attendees can now correct self-hosting details.");
+        await Assert.That(await File.ReadAllTextAsync(fixture.CommandReleasePath).ConfigureAwait(false)).Contains("Version: 1.1.0");
+        await Assert.That(await File.ReadAllTextAsync(fixture.CommandSummaryPath).ConfigureAwait(false)).IsEqualTo("Attendees can now correct self-hosting details.\n");
+        await Assert.That(await File.ReadAllTextAsync(fixture.CommandContextPath).ConfigureAwait(false)).Contains("\"schemaVersion\": 1");
+        await Assert.That(await File.ReadAllTextAsync(fixture.CommandContextPath).ConfigureAwait(false)).Contains("Attendees can now correct self-hosting details.");
         await Assert.That(firstOutput).IsEqualTo(
             "docs(release): prepare 1.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit\n");
     }
@@ -317,7 +317,7 @@ public sealed class ReleasePreparationTests
         await Assert.That(acceptedOutput).IsEqualTo("docs(release): prepare 0.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit\n");
         await Assert.That(acceptedNotes).IsNotEmpty();
         await Assert.That(File.Exists(accepted.CommandContextPath)).IsTrue();
-        await Assert.That(File.ReadAllText(accepted.CommandContextPath)).Contains("\"version\": \"0.1.0\"");
+        await Assert.That(await File.ReadAllTextAsync(accepted.CommandContextPath).ConfigureAwait(false)).Contains("\"version\": \"0.1.0\"");
         await Assert.That(rejectedCode).IsEqualTo(Program.ToolchainRejected);
         await Assert.That(rejectedOutput).IsEqualTo("prepare_failed: git_baseline_stable_tag_exists:v0.1.0\n");
         await Assert.That(rejectedNotes).IsEmpty();
@@ -355,7 +355,7 @@ public sealed class ReleasePreparationTests
             await Assert.That(firstOutput).IsEqualTo(
                 "docs(release): prepare 1.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit\n");
             await Assert.That(File.Exists(positive.CommandContextPath)).IsTrue();
-            await Assert.That(File.ReadAllText(positive.CommandContextPath)).Contains("\"schemaVersion\": 1");
+            await Assert.That(await File.ReadAllTextAsync(positive.CommandContextPath).ConfigureAwait(false)).Contains("\"schemaVersion\": 1");
         }
 
         using (var negative = new PreparationFixture())

@@ -2,13 +2,13 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class SecurityChangeSelectionTests
+internal sealed class SecurityChangeSelectionTests
 {
     [Test]
     [Arguments("src/Configurator.Core/Definitions/DefinitionAdmission.cs")]
     [Arguments("src/Configurator.Artifacts/ProtectedArtifactWriter.cs")]
     [Arguments("src/Configurator.Presentation/WorkspaceState.cs")]
-    [Arguments("src/Configurator.Browser/Pages/Launch.razor")]
+    [Arguments("src/Configurator.Browser/Workspace/Pages/Launch.razor")]
     public async Task AuthorityOnlyChangeSelectsRealExecution(string path)
     {
         await Assert.That(SecurityChangeSelection.RequiresExecution([path])).IsTrue();

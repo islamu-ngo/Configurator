@@ -5,7 +5,7 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class ReleaseArtifactPolicyTests
+internal sealed class ReleaseArtifactPolicyTests
 {
     [Test]
     [NotInParallel("ReleaseArtifactAmbientState")]
@@ -54,7 +54,7 @@ public sealed class ReleaseArtifactPolicyTests
     [Test]
     public async Task MarkdownEscapesStructureWhilePreservingLegitimateNfcMultilingualText()
     {
-        string[] entries = File.ReadAllLines(Path.Combine(RepositoryRoot.Find(), "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "untrusted-text-corpus.txt"))
+        string[] entries = (await File.ReadAllLinesAsync(Path.Combine(RepositoryRoot.Find(), "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "untrusted-text-corpus.txt")).ConfigureAwait(false))
             .Skip(2)
             .Where(line => line.Length != 0)
             .ToArray();

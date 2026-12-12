@@ -7,7 +7,7 @@ using YamlDotNet.RepresentationModel;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleasePublishWorkflowTests
+internal sealed class ReleasePublishWorkflowTests
 {
     private static readonly string[] PublicationModes = ["propose", "validate", "reconcile"];
     private static readonly string[] PublicationPermissions = ["contents", "pull-requests", "statuses", "checks"];
@@ -81,7 +81,7 @@ public sealed class ReleasePublishWorkflowTests
     {
         ProcessResult[] results = await Task.WhenAll(Steps()
             .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
-            .Select(step => RunBash(Text(step, "run"), syntaxOnly: true)));
+            .Select(step => RunBash(Text(step, "run"), syntaxOnly: true))).ConfigureAwait(false);
         foreach (ProcessResult result in results)
         {
             await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
@@ -94,7 +94,7 @@ public sealed class ReleasePublishWorkflowTests
     {
         string program = "printf 'early-exit\\n' >&2\nexit 23\n#" + new string('x', 65536);
 
-        ProcessResult result = await RunBash(program);
+        ProcessResult result = await RunBash(program).ConfigureAwait(false);
 
         await Assert.That(result.ExitCode).IsEqualTo(23);
         await Assert.That(result.Output).IsEmpty();
@@ -115,39 +115,39 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task UnmergedProposalCannotAdvanceTheMirror()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         fixture.SetPullRequest(merged: false);
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
     [Test]
     public async Task AcceptedMergeWithoutGitBookEvidenceRemainsPendingAndRepeatsWithoutCommits()
     {
-        using var fixture = await TransportFixture.Create();
-        ProcessResult first = await fixture.Reconcile();
-        ProcessResult second = await fixture.Reconcile();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        ProcessResult first = await fixture.Reconcile().ConfigureAwait(false);
+        ProcessResult second = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Error);
         await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Accepted);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Accepted);
-        await Assert.That(File.ReadAllLines(fixture.StatusesPath)).IsEquivalentTo(PendingStatuses);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        await Assert.That(await File.ReadAllLinesAsync(fixture.StatusesPath).ConfigureAwait(false)).IsEquivalentTo(PendingStatuses);
     }
 
     [Test]
     public async Task OnlyObservedAppSuccessForTheExactMirrorCommitIsDelivered()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         fixture.SetChecks(fixture.Accepted, app: 42, conclusion: "success");
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("delivered");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Accepted);
-        await Assert.That(File.ReadAllLines(fixture.StatusesPath)).IsEquivalentTo(DeliveredStatuses);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        await Assert.That(await File.ReadAllLinesAsync(fixture.StatusesPath).ConfigureAwait(false)).IsEquivalentTo(DeliveredStatuses);
     }
 
     [Test]
@@ -157,61 +157,61 @@ public sealed class ReleasePublishWorkflowTests
     [Arguments("newer-failure")]
     public async Task UnrelatedOrSupersededSuccessfulChecksCannotClaimDelivery(string scenario)
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         fixture.SetChecks(
             scenario == "wrong-commit" ? fixture.Initial : fixture.Accepted,
             scenario == "wrong-app" ? 99 : 42, "success",
             scenario == "wrong-branch" ? "docs/publication" : "docs/gitbook-sync",
             newerFailure: scenario == "newer-failure");
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
-        await Assert.That(File.ReadAllLines(fixture.StatusesPath)).IsEquivalentTo(SinglePendingStatus);
+        await Assert.That(await File.ReadAllLinesAsync(fixture.StatusesPath).ConfigureAwait(false)).IsEquivalentTo(SinglePendingStatus);
     }
 
     [Test]
     public async Task MirrorWriteBackIsPreservedInsteadOfSilentlyOverwritten()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         ProcessResult mutation = await fixture.Git("""
             git switch docs/gitbook-sync
             printf '%s\n' 'GitBook write-back' > writeback.txt
             git add writeback.txt
             git commit -m 'Record mirror write-back'
             git push origin docs/gitbook-sync
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(mutation.ExitCode).IsEqualTo(0).Because(mutation.Error);
-        string drift = await fixture.RemoteOid("docs/gitbook-sync");
-        ProcessResult result = await fixture.Reconcile();
+        string drift = await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false);
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(1).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("drift");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(drift);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(drift);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
     [Test]
     public async Task TamperedAcceptedPageCannotReachTheMirror()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         ProcessResult mutation = await fixture.Git("""
             git switch docs/publication
             printf '%s\n' 'Unmanifested page' > docs/public/changelog/README.md
             git add docs/public/changelog/README.md
             git commit -m 'Record invalid accepted projection'
             git push origin docs/publication
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(mutation.ExitCode).IsEqualTo(0).Because(mutation.Error);
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
     [Test]
     public async Task ConcurrentMirrorWriteBackRejectsThePushAndSurvivesReconciliation()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         ProcessResult mutation = await fixture.Git("""
             set -euo pipefail
             git switch -c mirror-race docs/gitbook-sync
@@ -219,9 +219,9 @@ public sealed class ReleasePublishWorkflowTests
             git add writeback.txt
             git commit -m 'Concurrent mirror writer'
             git push origin mirror-race
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(mutation.ExitCode).IsEqualTo(0).Because(mutation.Error);
-        string race = await fixture.RemoteOid("mirror-race");
+        string race = await fixture.RemoteOid("mirror-race").ConfigureAwait(false);
         // Inject the external writer at the exact boundary after the snapshot and before push.
         // All reads and pushes still use real Git; its non-fast-forward rejection must protect it.
         const string concurrentWriter = """
@@ -238,33 +238,33 @@ public sealed class ReleasePublishWorkflowTests
             }
 
             """;
-        ProcessResult result = await fixture.Execute("reconcile", concurrentWriter);
+        ProcessResult result = await fixture.Execute("reconcile", concurrentWriter).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(1).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("drift");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(race);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(race);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
     [Test]
     public async Task UnprotectedAcceptanceCannotPassTheActivationGate()
     {
-        using var fixture = await TransportFixture.Create();
-        File.WriteAllText(Path.Combine(fixture.Root, "branch.json"), """{"protected":false}""");
-        ProcessResult result = await fixture.Execute("propose");
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "branch.json"), """{"protected":false}""").ConfigureAwait(false);
+        ProcessResult result = await fixture.Execute("propose").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
     public async Task MissingRetainedAuthorityFailsInsteadOfReportingSuccessfulNoOp()
     {
-        using var fixture = await TransportFixture.Create();
-        await fixture.RemoveInventorySignature();
-        ProcessResult result = await fixture.Execute("propose");
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await fixture.RemoveInventorySignature().ConfigureAwait(false);
+        ProcessResult result = await fixture.Execute("propose").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Accepted);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
@@ -285,58 +285,58 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task SignedRuntimeProposesValidatesAndDeliversWithDurableIdentityReceipts()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         string proposed = fixture.ProposalHead;
-        ProcessResult repeated = await fixture.Execute("propose");
+        ProcessResult repeated = await fixture.Execute("propose").ConfigureAwait(false);
         await Assert.That(repeated.ExitCode).IsEqualTo(0).Because(repeated.Output + repeated.Error);
-        await Assert.That(await fixture.RemoteOid(fixture.ProposalBranch)).IsEqualTo(proposed);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Initial);
-        ProcessResult validation = await fixture.Execute("validate");
+        await Assert.That(await fixture.RemoteOid(fixture.ProposalBranch).ConfigureAwait(false)).IsEqualTo(proposed);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
+        ProcessResult validation = await fixture.Execute("validate").ConfigureAwait(false);
         await Assert.That(validation.ExitCode).IsEqualTo(0).Because(validation.Output + validation.Error);
         JsonNode[] statuses = fixture.StatusRecords();
         JsonNode validationStatus = statuses.Last(value => value["context"]!.GetValue<string>() == "release-publication/validation");
         await Assert.That(validationStatus["sha"]!.GetValue<string>()).IsEqualTo(proposed);
         await Assert.That(validationStatus["state"]!.GetValue<string>()).IsEqualTo("success");
-        await fixture.AcceptProposal();
+        await fixture.AcceptProposal().ConfigureAwait(false);
         fixture.SetChecks(fixture.Accepted, 42, "success");
-        ProcessResult delivery = await fixture.Reconcile();
+        ProcessResult delivery = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(delivery.ExitCode).IsEqualTo(0).Because(delivery.Output + delivery.Error);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Accepted);
-        JsonNode[] receipts = await fixture.DurableReceipts();
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        JsonNode[] receipts = await fixture.DurableReceipts().ConfigureAwait(false);
         JsonNode delivered = receipts.Single(value => value["state"]!.GetValue<string>() == "delivered");
         await Assert.That(delivered["proposalCommit"]!.GetValue<string>()).IsEqualTo(proposed);
         await Assert.That(delivered["acceptedCommit"]!.GetValue<string>()).IsEqualTo(fixture.Accepted);
-        await Assert.That(delivered["sourceCommit"]!.GetValue<string>()).IsEqualTo(await fixture.RemoteOid("main"));
+        await Assert.That(delivered["sourceCommit"]!.GetValue<string>()).IsEqualTo(await fixture.RemoteOid("main").ConfigureAwait(false));
         await Assert.That(delivered["releases"]!.AsArray().Count).IsEqualTo(1);
         await Assert.That(delivered["releases"]![0]!["version"]!.GetValue<string>()).IsEqualTo("1.1.0");
         await Assert.That(delivered["releases"]![0]!["tagObjectId"]!.GetValue<string>()).IsEqualTo(fixture.FirstTagObject);
         await Assert.That(delivered["inputSetSha256"]!.GetValue<string>().Length).IsEqualTo(64);
         await Assert.That(delivered["projectionSha256"]!.GetValue<string>().Length).IsEqualTo(64);
         await Assert.That(delivered["gitbookCheck"]!["id"]!.GetValue<int>()).IsEqualTo(1);
-        string ledger = await fixture.RemoteOid("docs/publication-receipts");
-        ProcessResult repeatDelivery = await fixture.Reconcile();
+        string ledger = await fixture.RemoteOid("docs/publication-receipts").ConfigureAwait(false);
+        ProcessResult repeatDelivery = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(repeatDelivery.ExitCode).IsEqualTo(0).Because(repeatDelivery.Output + repeatDelivery.Error);
-        await Assert.That(await fixture.RemoteOid("docs/publication-receipts")).IsEqualTo(ledger);
+        await Assert.That(await fixture.RemoteOid("docs/publication-receipts").ConfigureAwait(false)).IsEqualTo(ledger);
     }
 
     [Test]
     public async Task ClosedUnmergedProposalIsReplacedByAnOpenProposal()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         string originalHead = fixture.ProposalHead;
         string pullPath = Path.Combine(fixture.Root, "pull.json");
-        JsonNode closed = JsonNode.Parse(File.ReadAllText(pullPath))!;
+        JsonNode closed = JsonNode.Parse(await File.ReadAllTextAsync(pullPath).ConfigureAwait(false))!;
         closed["state"] = "closed";
-        File.WriteAllText(pullPath, closed.ToJsonString());
+        await File.WriteAllTextAsync(pullPath, closed.ToJsonString()).ConfigureAwait(false);
 
-        ProcessResult result = await fixture.Execute("propose");
+        ProcessResult result = await fixture.Execute("propose").ConfigureAwait(false);
 
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output + result.Error);
-        JsonNode reopened = JsonNode.Parse(File.ReadAllText(pullPath))!;
+        JsonNode reopened = JsonNode.Parse(await File.ReadAllTextAsync(pullPath).ConfigureAwait(false))!;
         await Assert.That(reopened["state"]!.GetValue<string>()).IsEqualTo("open");
         await Assert.That(reopened["merged"]!.GetValue<bool>()).IsFalse();
-        await Assert.That(await fixture.RemoteOid(fixture.ProposalBranch)).IsEqualTo(originalHead);
-        await Assert.That((await fixture.Execute("validate")).ExitCode).IsEqualTo(0);
+        await Assert.That(await fixture.RemoteOid(fixture.ProposalBranch).ConfigureAwait(false)).IsEqualTo(originalHead);
+        await Assert.That((await fixture.Execute("validate").ConfigureAwait(false)).ExitCode).IsEqualTo(0);
     }
 
     [Test]
@@ -344,9 +344,9 @@ public sealed class ReleasePublishWorkflowTests
     [Arguments("false")]
     public async Task MissingOrDisabledActivationFailsExplicitly(string enabled)
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         fixture.Overrides["PUBLICATION_ENABLED"] = enabled;
-        ProcessResult result = await fixture.Execute("guard");
+        ProcessResult result = await fixture.Execute("guard").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
     }
@@ -354,9 +354,9 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task CheckoutLocalExecutableCannotBecomeTheTrustedLauncher()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         fixture.Overrides["TRUSTED_LAUNCHER"] = fixture.PlaceLauncherInCheckout();
-        ProcessResult result = await fixture.Execute("guard");
+        ProcessResult result = await fixture.Execute("guard").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
@@ -364,9 +364,9 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task ModifiedPromotedBundleCannotValidateAProposal()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
-        File.AppendAllText(Path.Combine(fixture.Root, "bundle/policy/release-policy.yaml"), "tampered: true\n");
-        ProcessResult result = await fixture.Execute("validate");
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
+        await File.AppendAllTextAsync(Path.Combine(fixture.Root, "bundle/policy/release-policy.yaml"), "tampered: true\n").ConfigureAwait(false);
+        ProcessResult result = await fixture.Execute("validate").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
     }
@@ -374,14 +374,14 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task ValidlyPromotedUnrunnableEngineCannotFallBackToLauncherCode()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
-        File.WriteAllText(Path.Combine(fixture.Root, "bundle/bin/Configurator.ReleaseEngineering.runtimeconfig.json"),
-            """{"runtimeOptions":{"tfm":"net99.0","framework":{"name":"Microsoft.NETCore.App","version":"99.0.0"}}}""");
-        await fixture.ResignBundle();
-        ProcessResult result = await fixture.Execute("validate");
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "bundle/bin/Configurator.ReleaseEngineering.runtimeconfig.json"),
+            """{"runtimeOptions":{"tfm":"net99.0","framework":{"name":"Microsoft.NETCore.App","version":"99.0.0"}}}""").ConfigureAwait(false);
+        await fixture.ResignBundle().ConfigureAwait(false);
+        ProcessResult result = await fixture.Execute("validate").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
@@ -389,12 +389,12 @@ public sealed class ReleasePublishWorkflowTests
     [Arguments("old-head")]
     public async Task ValidationRequiresTheExactExplicitProposalHead(string head)
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         fixture.Overrides["PROPOSAL_HEAD"] = head.Length == 0 ? "" : fixture.Initial;
-        ProcessResult result = await fixture.Execute("validate");
+        ProcessResult result = await fixture.Execute("validate").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
@@ -402,11 +402,11 @@ public sealed class ReleasePublishWorkflowTests
     [Arguments("reconcile")]
     public async Task NewlyAuthorizedReleaseRejectsPreviouslyGeneratedUnion(string mode)
     {
-        using var fixture = await TransportFixture.Create(accepted: mode == "reconcile");
-        await fixture.PublishSecondRelease();
-        ProcessResult result = await fixture.Execute(mode);
+        using var fixture = await TransportFixture.Create(accepted: mode == "reconcile").ConfigureAwait(false);
+        await fixture.PublishSecondRelease().ConfigureAwait(false);
+        ProcessResult result = await fixture.Execute(mode).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
     }
@@ -414,15 +414,15 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task ChangedAcceptanceBaseCannotReuseProposalValidation()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
         ProcessResult mutation = await fixture.Git("""
             set -euo pipefail
             git switch docs/publication
             git commit --allow-empty -m 'Independent acceptance change'
             git push origin docs/publication
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(mutation.ExitCode).IsEqualTo(0).Because(mutation.Error);
-        ProcessResult result = await fixture.Execute("validate");
+        ProcessResult result = await fixture.Execute("validate").ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
     }
@@ -430,8 +430,8 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task InventoryRaceAfterValidationReceiptCannotPostSuccess()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
-        await fixture.PublishSecondRelease(activate: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
+        await fixture.PublishSecondRelease(activate: false).ConfigureAwait(false);
         ProcessResult result = await fixture.Execute("validate", """
             git() {
               if [[ "$*" == *"ls-remote --exit-code origin refs/heads/main" ]]; then
@@ -444,17 +444,17 @@ public sealed class ReleasePublishWorkflowTests
               command git "$@"
             }
 
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
     public async Task ProposalSnapshotRaceRebuildsTheCompleteNewUnion()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
-        await fixture.PublishSecondRelease(activate: false);
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
+        await fixture.PublishSecondRelease(activate: false).ConfigureAwait(false);
         ProcessResult result = await fixture.Execute("propose", """
             git() {
               if [[ "$*" == *"ls-remote --exit-code origin refs/heads/main" && ! -f "$FIXTURE/race-injected" ]]; then
@@ -464,19 +464,19 @@ public sealed class ReleasePublishWorkflowTests
               command git "$@"
             }
 
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output + result.Error);
         JsonNode receipt = fixture.LocalReceipt();
         await Assert.That(receipt["releases"]!.AsArray().Count).IsEqualTo(2);
         await Assert.That(receipt["proposalCommit"]!.GetValue<string>()).IsNotEqualTo(fixture.ProposalHead);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
     public async Task InventoryRaceBeforeMirrorMutationCannotPublishTheStaleUnion()
     {
-        using var fixture = await TransportFixture.Create();
-        await fixture.PublishSecondRelease(activate: false);
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await fixture.PublishSecondRelease(activate: false).ConfigureAwait(false);
         ProcessResult result = await fixture.Execute("reconcile", """
             git() {
               if [[ "$*" == *"ls-remote --exit-code origin refs/heads/main" ]]; then
@@ -489,9 +489,9 @@ public sealed class ReleasePublishWorkflowTests
               command git "$@"
             }
 
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
@@ -499,28 +499,28 @@ public sealed class ReleasePublishWorkflowTests
     [Test]
     public async Task DurableReceiptOutageStopsBeforeMirrorMutation()
     {
-        using var fixture = await TransportFixture.Create();
-        File.WriteAllText(Path.Combine(fixture.Root, "deny-receipts"), "");
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "deny-receipts"), "").ConfigureAwait(false);
         fixture.SetChecks(fixture.Accepted, 42, "success");
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.LocalReceipt()["reason"]!.GetValue<string>()).IsEqualTo("transport-authorization-denied");
-        await Assert.That(File.ReadAllLines(Path.Combine(fixture.Root, "denied-mutations")).Length).IsEqualTo(1);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That((await File.ReadAllLinesAsync(Path.Combine(fixture.Root, "denied-mutations")).ConfigureAwait(false)).Length).IsEqualTo(1);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
         await Assert.That(File.Exists(fixture.StatusesPath)).IsFalse();
     }
 
     [Test]
     public async Task MergedProposalBranchMayBeDeletedBeforeReconciliation()
     {
-        using var fixture = await TransportFixture.Create();
-        ProcessResult deletion = await fixture.Git($"git push origin --delete {fixture.ProposalBranch}");
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        ProcessResult deletion = await fixture.Git($"git push origin --delete {fixture.ProposalBranch}").ConfigureAwait(false);
         await Assert.That(deletion.ExitCode).IsEqualTo(0).Because(deletion.Error);
         fixture.SetChecks(fixture.Accepted, 42, "success");
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("delivered");
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
     }
 
     [Test]
@@ -550,10 +550,10 @@ public sealed class ReleasePublishWorkflowTests
             {
                 ["STATE"] = root,
                 ["EXHAUSTED"] = exhausted ? "true" : "false",
-            });
+            }).ConfigureAwait(false);
             await Assert.That(result.ExitCode).IsEqualTo(exhausted ? 76 : 0);
-            await Assert.That(File.ReadAllLines(Path.Combine(root, "attempts")).Length).IsEqualTo(exhausted ? 3 : 2);
-            await Assert.That(File.ReadAllLines(Path.Combine(root, "delays"))).IsEquivalentTo(exhausted ? RetryAfterDelays : ["7"]);
+            await Assert.That((await File.ReadAllLinesAsync(Path.Combine(root, "attempts")).ConfigureAwait(false)).Length).IsEqualTo(exhausted ? 3 : 2);
+            await Assert.That(await File.ReadAllLinesAsync(Path.Combine(root, "delays")).ConfigureAwait(false)).IsEquivalentTo(exhausted ? RetryAfterDelays : ["7"]);
         }
         finally
         {
@@ -584,17 +584,17 @@ public sealed class ReleasePublishWorkflowTests
                 ["STATE"] = root,
                 ["TEST_ENDPOINT"] = $"http://127.0.0.1:{port}/check-runs",
                 ["GH_TOKEN"] = Guid.NewGuid().ToString("N"),
-            });
-            await server;
+            }).ConfigureAwait(false);
+            await server.ConfigureAwait(false);
             await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
             using JsonDocument page = JsonDocument.Parse(result.Output);
             await Assert.That(page.RootElement.GetProperty("check_runs").GetArrayLength()).IsEqualTo(0);
         }
         finally
         {
-            timeout.Cancel();
+            await timeout.CancelAsync().ConfigureAwait(false);
             listener.Stop();
-            try { await server; }
+            try { await server.ConfigureAwait(false); }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
                 await Assert.That(server.IsCanceled).IsTrue();
@@ -604,21 +604,22 @@ public sealed class ReleasePublishWorkflowTests
 
         async Task Serve()
         {
-            using System.Net.Sockets.TcpClient client = await accepted;
-            await using System.Net.Sockets.NetworkStream stream = client.GetStream();
+            using System.Net.Sockets.TcpClient client = await accepted.ConfigureAwait(false);
+            System.Net.Sockets.NetworkStream stream = client.GetStream();
+            await using var lifetime = stream.ConfigureAwait(false);
             using var reader = new StreamReader(stream, leaveOpen: true);
-            while (!string.IsNullOrEmpty(await reader.ReadLineAsync(timeout.Token))) { }
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false))) { }
             byte[] response = System.Text.Encoding.UTF8.GetBytes(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"check_runs\":[]}");
-            await stream.WriteAsync(response, timeout.Token);
-            await stream.FlushAsync(timeout.Token);
+            await stream.WriteAsync(response, timeout.Token).ConfigureAwait(false);
+            await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
         }
     }
 
     [Test]
     public async Task FailedFetchDoesNotReturnPreviouslyObservedHead()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         ProcessResult result = await fixture.Git(
             Text(Step("transport"), "run") + "\n" + """
             source "$STATE/transport.sh"
@@ -627,27 +628,27 @@ public sealed class ReleasePublishWorkflowTests
             git_remote() { return 76; }
             if result=$(fetch_branch develop); then exit 91; else status=$?; fi
             [[ "$status" == 76 && -z "$result" ]]
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Error);
     }
 
     [Test]
     public async Task DeliveryReceiptOutageNeverReportsDeliveredStatus()
     {
-        using var fixture = await TransportFixture.Create();
-        File.WriteAllText(Path.Combine(fixture.Root, "deny-delivered-receipt"), "");
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "deny-delivered-receipt"), "").ConfigureAwait(false);
         fixture.SetChecks(fixture.Accepted, 42, "success");
-        ProcessResult result = await fixture.Reconcile();
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsNotEqualTo(0);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("pending");
         await Assert.That(fixture.StatusRecords().Any(value => value["state"]!.GetValue<string>() == "success")).IsFalse();
-        await Assert.That((await fixture.DurableReceipts()).Any(value => value["state"]!.GetValue<string>() == "delivered")).IsFalse();
+        await Assert.That((await fixture.DurableReceipts().ConfigureAwait(false)).Any(value => value["state"]!.GetValue<string>() == "delivered")).IsFalse();
     }
 
     [Test]
     public async Task CrashAfterMirrorPushRecoversFromDurablePendingCheckpoint()
     {
-        using var fixture = await TransportFixture.Create();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
         ProcessResult crash = await fixture.Execute("reconcile", """
             git() {
               local argument
@@ -660,48 +661,48 @@ public sealed class ReleasePublishWorkflowTests
               command git "$@"
             }
 
-            """);
+            """).ConfigureAwait(false);
         await Assert.That(crash.ExitCode).IsNotEqualTo(0);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Accepted);
-        JsonNode[] checkpoints = await fixture.DurableReceipts();
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
+        JsonNode[] checkpoints = await fixture.DurableReceipts().ConfigureAwait(false);
         await Assert.That(checkpoints.Any(value => value["reason"]!.GetValue<string>() == "mirror-prepared")).IsTrue();
         await Assert.That(checkpoints.Any(value => value["state"]!.GetValue<string>() == "delivered")).IsFalse();
         fixture.SetChecks(fixture.Accepted, 42, "success");
-        ProcessResult resumed = await fixture.Reconcile();
+        ProcessResult resumed = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(resumed.ExitCode).IsEqualTo(0).Because(resumed.Output + resumed.Error);
         await Assert.That(fixture.ReceiptState()).IsEqualTo("delivered");
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Accepted);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Accepted);
     }
 
     [Test]
     public async Task CrashAfterProposalCommitReusesItWithoutDuplicateProposalCommits()
     {
-        using var fixture = await TransportFixture.Create(accepted: false);
-        await fixture.PublishSecondRelease();
-        File.WriteAllText(Path.Combine(fixture.Root, "crash-after-proposal"), "");
-        ProcessResult crash = await fixture.Execute("propose");
+        using var fixture = await TransportFixture.Create(accepted: false).ConfigureAwait(false);
+        await fixture.PublishSecondRelease().ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "crash-after-proposal"), "").ConfigureAwait(false);
+        ProcessResult crash = await fixture.Execute("propose").ConfigureAwait(false);
         await Assert.That(crash.ExitCode).IsNotEqualTo(0);
-        ProcessResult refsBefore = await fixture.Git("git --git-dir=../remote.git for-each-ref --format='%(refname) %(objectname)' refs/heads/release-publication");
+        ProcessResult refsBefore = await fixture.Git("git --git-dir=../remote.git for-each-ref --format='%(refname) %(objectname)' refs/heads/release-publication").ConfigureAwait(false);
         await Assert.That(refsBefore.ExitCode).IsEqualTo(0).Because(refsBefore.Error);
         await Assert.That(refsBefore.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length).IsEqualTo(2);
-        ProcessResult recovered = await fixture.Execute("propose");
+        ProcessResult recovered = await fixture.Execute("propose").ConfigureAwait(false);
         await Assert.That(recovered.ExitCode).IsEqualTo(0).Because(recovered.Output + recovered.Error);
-        ProcessResult refsAfter = await fixture.Git("git --git-dir=../remote.git for-each-ref --format='%(refname) %(objectname)' refs/heads/release-publication");
+        ProcessResult refsAfter = await fixture.Git("git --git-dir=../remote.git for-each-ref --format='%(refname) %(objectname)' refs/heads/release-publication").ConfigureAwait(false);
         await Assert.That(refsAfter.Output).IsEqualTo(refsBefore.Output);
         await Assert.That(fixture.LocalReceipt()["releases"]!.AsArray().Count).IsEqualTo(2);
-        await Assert.That(await fixture.RemoteOid("docs/publication")).IsEqualTo(fixture.Initial);
-        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync")).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/publication").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
+        await Assert.That(await fixture.RemoteOid("docs/gitbook-sync").ConfigureAwait(false)).IsEqualTo(fixture.Initial);
     }
 
     [Test]
     public async Task ConcurrentReceiptAppendRetriesWithoutRewritingOtherWriter()
     {
-        using var fixture = await TransportFixture.Create();
-        File.WriteAllText(Path.Combine(fixture.Root, "race-receipt"), "");
-        ProcessResult result = await fixture.Reconcile();
+        using var fixture = await TransportFixture.Create().ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "race-receipt"), "").ConfigureAwait(false);
+        ProcessResult result = await fixture.Reconcile().ConfigureAwait(false);
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output + result.Error);
-        string concurrent = File.ReadAllText(Path.Combine(fixture.Root, "concurrent-receipt")).Trim();
-        ProcessResult ancestry = await fixture.Git($"git merge-base --is-ancestor {concurrent} {await fixture.RemoteOid("docs/publication-receipts")}");
+        string concurrent = (await File.ReadAllTextAsync(Path.Combine(fixture.Root, "concurrent-receipt")).ConfigureAwait(false)).Trim();
+        ProcessResult ancestry = await fixture.Git($"git merge-base --is-ancestor {concurrent} {await fixture.RemoteOid("docs/publication-receipts").ConfigureAwait(false)}").ConfigureAwait(false);
         await Assert.That(ancestry.ExitCode).IsEqualTo(0).Because(ancestry.Error);
     }
 
@@ -758,8 +759,8 @@ public sealed class ReleasePublishWorkflowTests
         try
         {
             process.StandardInput.Close();
-            await process.WaitForExitAsync(cancellation.Token);
-            return new ProcessResult(process.ExitCode, await output, await error);
+            await process.WaitForExitAsync(cancellation.Token).ConfigureAwait(false);
+            return new ProcessResult(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
         }
         finally
         {
@@ -837,12 +838,12 @@ public sealed class ReleasePublishWorkflowTests
             {
                 Directory.CreateDirectory(fixture.State);
                 Directory.CreateDirectory(Path.Combine(fixture.Root, "runner-temp"));
-                await fixture.RetainRelease(second: false);
-                await fixture.RetainRelease(second: true);
+                await fixture.RetainRelease(second: false).ConfigureAwait(false);
+                await fixture.RetainRelease(second: true).ConfigureAwait(false);
                 fixture.secondRelease = fixture.entries[1];
                 fixture.entries.RemoveAt(1);
-                await fixture.WriteInventory();
-                await fixture.ProvisionRuntime();
+                await fixture.WriteInventory().ConfigureAwait(false);
+                await fixture.ProvisionRuntime().ConfigureAwait(false);
                 ProcessResult setup = await fixture.Git("""
                     set -euo pipefail
                     git init --bare ../remote.git
@@ -857,21 +858,21 @@ public sealed class ReleasePublishWorkflowTests
                     git add eng/release/publication/retained
                     git commit -m 'Retain signed complete publication inventory'
                     git push --tags origin main develop docs/gitbook-sync docs/publication docs/publication-receipts
-                    """);
+                    """).ConfigureAwait(false);
                 RequireSuccess(setup);
-                fixture.Initial = await fixture.RemoteOid("docs/publication");
-                File.WriteAllText(Path.Combine(fixture.Root, "checks.json"), """{"check_runs":[]}""");
-                File.WriteAllText(Path.Combine(fixture.Root, "branch.json"), """{"protected":true}""");
-                RequireSuccess(await fixture.Execute("propose"));
-                using (JsonDocument proposal = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(fixture.Root, "pull.json"))))
+                fixture.Initial = await fixture.RemoteOid("docs/publication").ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(fixture.Root, "checks.json"), """{"check_runs":[]}""").ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(fixture.Root, "branch.json"), """{"protected":true}""").ConfigureAwait(false);
+                RequireSuccess(await fixture.Execute("propose").ConfigureAwait(false));
+                using (JsonDocument proposal = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(fixture.Root, "pull.json")).ConfigureAwait(false)))
                 {
                     fixture.ProposalHead = proposal.RootElement.GetProperty("head").GetProperty("sha").GetString()!;
                     fixture.ProposalBranch = proposal.RootElement.GetProperty("head").GetProperty("ref").GetString()!;
                 }
                 if (accepted)
                 {
-                    RequireSuccess(await fixture.Execute("validate"));
-                    await fixture.AcceptProposal();
+                    RequireSuccess(await fixture.Execute("validate").ConfigureAwait(false));
+                    await fixture.AcceptProposal().ConfigureAwait(false);
                 }
                 File.Delete(fixture.StatusesPath);
                 File.Delete(Path.Combine(fixture.Root, "status-records"));
@@ -905,8 +906,8 @@ public sealed class ReleasePublishWorkflowTests
                 git merge --no-ff {ProposalHead} -m 'Accept independently reviewed publication'
                 git push origin docs/publication
                 git push origin {ProposalHead}:refs/pull/17/head
-                """));
-            Accepted = await RemoteOid("docs/publication");
+                """).ConfigureAwait(false));
+            Accepted = await RemoteOid("docs/publication").ConfigureAwait(false);
             SetPullRequest(merged: true);
         }
 
@@ -920,10 +921,10 @@ public sealed class ReleasePublishWorkflowTests
             (int tagCode, string tagOutput) = releases.VerifyTag(version, target, tag);
             if (tagCode != Program.Success) throw new InvalidOperationException(tagOutput);
             string relative = $"docs/internal/releases/{version}/release-evidence.v1.json";
-            byte[] evidence = File.ReadAllBytes(Path.Combine(Repository, relative));
+            byte[] evidence = await File.ReadAllBytesAsync(Path.Combine(Repository, relative)).ConfigureAwait(false);
             string evidencePath = Path.Combine(Retained, "evidence", relative);
             Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
-            File.WriteAllBytes(evidencePath, evidence);
+            await File.WriteAllBytesAsync(evidencePath, evidence).ConfigureAwait(false);
             string approvalPath = Path.Combine(Retained, "evidence/publication-approvals", version + ".json");
             Directory.CreateDirectory(Path.GetDirectoryName(approvalPath)!);
             byte[] approval = JsonSerializer.SerializeToUtf8Bytes(new
@@ -934,32 +935,32 @@ public sealed class ReleasePublishWorkflowTests
                 evidenceSha256 = Digest(evidence),
                 disclosureAuthorized = true,
             });
-            File.WriteAllBytes(approvalPath, approval);
+            await File.WriteAllBytesAsync(approvalPath, approval).ConfigureAwait(false);
             ReleaseContext context = JsonSerializer.Deserialize<ReleaseContext>(
-                File.ReadAllBytes(Path.Combine(Repository, $"docs/internal/releases/{version}/release-context.v1.json")), JsonOptions)!;
+                await File.ReadAllBytesAsync(Path.Combine(Repository, $"docs/internal/releases/{version}/release-context.v1.json")).ConfigureAwait(false), JsonOptions)!;
             var documents = context.Changes.Select(change => change.ChangeId).OfType<string>().Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal).Select(id => new AuthorizedSourceDocument($"docs/internal/releases/changes/{id}.yaml", "fragment")).ToArray();
             using JsonDocument final = JsonDocument.Parse(evidence);
             entries.Add(new AuthorizedInventoryEntry(version, final.RootElement.GetProperty("line").GetString()!,
                 final.RootElement.GetProperty("releaseDate").GetString()!, tag, target,
                 $"docs/internal/releases/{version}", relative, Digest(evidence), true, Digest(approval), documents));
-            await WriteInventory();
+            await WriteInventory().ConfigureAwait(false);
         }
 
         private async Task WriteInventory()
         {
             string inventory = Path.Combine(Retained, "authorized-inventory.v1.json");
-            File.WriteAllBytes(inventory, JsonSerializer.SerializeToUtf8Bytes(new
+            await File.WriteAllBytesAsync(inventory, JsonSerializer.SerializeToUtf8Bytes(new
             {
                 schemaVersion = "authorized-inventory.v1",
                 producer = "final-lane",
                 completeSet = true,
                 entries,
-            }, JsonOptions));
+            }, JsonOptions)).ConfigureAwait(false);
             if (!File.Exists(Path.Combine(Root, "publication-key")))
-                RequireSuccess(await Git("ssh-keygen -q -t ed25519 -N '' -f \"$FIXTURE/publication-key\""));
+                RequireSuccess(await Git("ssh-keygen -q -t ed25519 -N '' -f \"$FIXTURE/publication-key\"").ConfigureAwait(false));
             File.Delete(inventory + ".sig");
-            RequireSuccess(await Git("ssh-keygen -Y sign -f \"$FIXTURE/publication-key\" -n islamu-publication eng/release/publication/retained/authorized-inventory.v1.json"));
+            RequireSuccess(await Git("ssh-keygen -Y sign -f \"$FIXTURE/publication-key\" -n islamu-publication eng/release/publication/retained/authorized-inventory.v1.json").ConfigureAwait(false));
         }
 
         private async Task ProvisionRuntime()
@@ -985,27 +986,27 @@ public sealed class ReleasePublishWorkflowTests
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(Path.Combine(Runtime, "Configurator.ReleaseEngineering"),
                     UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            string publicKey = string.Join(' ', File.ReadAllText(Path.Combine(Root, "publication-key.pub"))
+            string publicKey = string.Join(' ', (await File.ReadAllTextAsync(Path.Combine(Root, "publication-key.pub")).ConfigureAwait(false))
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2));
-            File.WriteAllText(Path.Combine(Bundle, "trust/publication-allowed-signers"),
-                $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n");
-            await ResignBundle();
+            await File.WriteAllTextAsync(Path.Combine(Bundle, "trust/publication-allowed-signers"),
+                $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n").ConfigureAwait(false);
+            await ResignBundle().ConfigureAwait(false);
         }
 
         public async Task ResignBundle()
         {
             string manifestPath = Path.Combine(Bundle, "trusted-bundle.manifest.json");
-            JsonNode manifest = JsonNode.Parse(File.ReadAllBytes(manifestPath))!;
+            JsonNode manifest = JsonNode.Parse(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false))!;
             manifest["files"] = JsonSerializer.SerializeToNode(Directory.EnumerateFiles(Bundle, "*", SearchOption.AllDirectories)
                 .Where(path => path != manifestPath).Order(StringComparer.Ordinal)
                 .Select(path => new { path = Path.GetRelativePath(Bundle, path), sha256 = Digest(File.ReadAllBytes(path)) }));
-            File.WriteAllBytes(manifestPath, ReleaseArtifactPolicy.NormalizeJson(manifest.ToJsonString()).Bytes!);
+            await File.WriteAllBytesAsync(manifestPath, ReleaseArtifactPolicy.NormalizeJson(manifest.ToJsonString()).Bytes!).ConfigureAwait(false);
             string receiptPath = Path.Combine(Root, "authority/promotion-receipt.v1.json");
-            JsonNode receipt = JsonNode.Parse(File.ReadAllBytes(receiptPath))!;
-            receipt["bundleManifestSha256"] = Digest(File.ReadAllBytes(manifestPath));
-            File.WriteAllBytes(receiptPath, ReleaseArtifactPolicy.NormalizeJson(receipt.ToJsonString()).Bytes!);
+            JsonNode receipt = JsonNode.Parse(await File.ReadAllBytesAsync(receiptPath).ConfigureAwait(false))!;
+            receipt["bundleManifestSha256"] = Digest(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false));
+            await File.WriteAllBytesAsync(receiptPath, ReleaseArtifactPolicy.NormalizeJson(receipt.ToJsonString()).Bytes!).ConfigureAwait(false);
             File.Delete(receiptPath + ".sig");
-            RequireSuccess(await Git("ssh-keygen -Y sign -f \"$FIXTURE/authority/promotion-key\" -n islamu-release-promotion \"$FIXTURE/authority/promotion-receipt.v1.json\""));
+            RequireSuccess(await Git("ssh-keygen -Y sign -f \"$FIXTURE/authority/promotion-key\" -n islamu-release-promotion \"$FIXTURE/authority/promotion-receipt.v1.json\"").ConfigureAwait(false));
         }
 
         public async Task RemoveInventorySignature()
@@ -1016,22 +1017,22 @@ public sealed class ReleasePublishWorkflowTests
                 git rm eng/release/publication/retained/authorized-inventory.v1.json.sig
                 git commit -m 'Remove retained authority'
                 git push origin main
-                """));
+                """).ConfigureAwait(false));
         }
 
         public async Task PublishSecondRelease(bool activate = true)
         {
             // Evidence and tag signatures were retained before runtime promotion. Publishing
             // changes only the signed complete authorization set, never the release identities.
-            RequireSuccess(await Git("git switch -c new-inventory main"));
+            RequireSuccess(await Git("git switch -c new-inventory main").ConfigureAwait(false));
             entries.Add(secondRelease);
-            await WriteInventory();
+            await WriteInventory().ConfigureAwait(false);
             RequireSuccess(await Git($"""
                 set -euo pipefail
                 git add eng/release/publication/retained
                 git commit -m 'Authorize the second retained release'
                 git push origin HEAD:refs/heads/{(activate ? "main" : "new-inventory")}
-                """));
+                """).ConfigureAwait(false));
         }
 
         public JsonNode LocalReceipt() => JsonNode.Parse(File.ReadAllBytes(Path.Combine(State, "receipt.json")))!;
@@ -1048,7 +1049,7 @@ public sealed class ReleasePublishWorkflowTests
                 git fetch origin refs/heads/docs/publication-receipts
                 while IFS= read -r path; do git show "FETCH_HEAD:$path" | jq -c .; done \
                   < <(git ls-tree -r --name-only FETCH_HEAD -- receipts)
-                """);
+                """).ConfigureAwait(false);
             RequireSuccess(result);
             return result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonNode.Parse(line)!).ToArray();
         }
@@ -1091,7 +1092,7 @@ public sealed class ReleasePublishWorkflowTests
 
         public async Task<string> RemoteOid(string branch)
         {
-            ProcessResult result = await Git($"git ls-remote --exit-code origin refs/heads/{branch}");
+            ProcessResult result = await Git($"git ls-remote --exit-code origin refs/heads/{branch}").ConfigureAwait(false);
             if (result.ExitCode != 0) throw new InvalidOperationException(result.Error);
             return result.Output.Split('\t')[0].Trim();
         }

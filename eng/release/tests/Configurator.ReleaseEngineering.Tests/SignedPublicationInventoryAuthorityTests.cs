@@ -4,13 +4,13 @@ using System.Text;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class SignedPublicationInventoryAuthorityTests
+internal sealed class SignedPublicationInventoryAuthorityTests
 {
     [Test]
     public async Task CancelledAuthorityAndFinalTagFailClosedBeforeReadingInputs()
     {
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(false);
         var authority = new SignedPublicationInventoryAuthority("", "", "", "", "");
         await Assert.That(authority.VerifyCompleteInventory("", [], cancellation.Token)).IsFalse();
         await Assert.That(TagCommand.IsSignedFinalRelease("", "", "", "", "", "", cancellation.Token)).IsFalse();
@@ -20,13 +20,13 @@ public sealed class SignedPublicationInventoryAuthorityTests
     [Arguments(false)]
     [Arguments(true)]
     public async Task ProcessCancellationOrOutputFaultReapsTheStartedProcess(bool outputFault)
-        => await VerifyProcessCleanup(outputFault, signatureInput: false);
+        => await VerifyProcessCleanup(outputFault, signatureInput: false).ConfigureAwait(false);
 
     [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task SignatureBlockedInputCancellationOrOutputFaultReapsProcess(bool outputFault)
-        => await VerifyProcessCleanup(outputFault, signatureInput: true);
+        => await VerifyProcessCleanup(outputFault, signatureInput: true).ConfigureAwait(false);
 
     [Test]
     public async Task MaximumRetainedInventoryProcessesEveryApprovalWithinSharedBudget()
@@ -39,13 +39,13 @@ public sealed class SignedPublicationInventoryAuthorityTests
         {
             string key = Path.Combine(root, "signer");
             Run(ReleaseToolPaths.SshKeygen, "-q", "-t", "ed25519", "-N", string.Empty, "-f", key);
-            string publicKey = string.Join(' ', File.ReadAllText(key + ".pub")
+            string publicKey = string.Join(' ', (await File.ReadAllTextAsync(key + ".pub").ConfigureAwait(false))
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2));
             string signers = Path.Combine(root, "allowed-signers");
-            File.WriteAllText(signers, $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n");
+            await File.WriteAllTextAsync(signers, $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n").ConfigureAwait(false);
             string evidencePath = Path.Combine(retained, "release-evidence.v1.json");
             byte[] evidence = "{}"u8.ToArray();
-            File.WriteAllBytes(evidencePath, evidence);
+            await File.WriteAllBytesAsync(evidencePath, evidence).ConfigureAwait(false);
             string evidenceDigest = Digest(evidence);
             string tagObjectId = new('a', 40);
             string targetOid = new('b', 40);
@@ -55,7 +55,7 @@ public sealed class SignedPublicationInventoryAuthorityTests
                 string version = $"1.0.{index}";
                 byte[] approval = Encoding.UTF8.GetBytes(
                     $$"""{"schemaVersion":"publication-approval.v1","version":"{{version}}","tagObjectId":"{{tagObjectId}}","evidenceSha256":"{{evidenceDigest}}","disclosureAuthorized":true}""");
-                File.WriteAllBytes(Path.Combine(approvals, version + ".json"), approval);
+                await File.WriteAllBytesAsync(Path.Combine(approvals, version + ".json"), approval).ConfigureAwait(false);
                 entries[index] = new AuthorizedInventoryEntry(
                     version, "v1.0", "2026-09-01", tagObjectId, targetOid, "release",
                     "release-evidence.v1.json", evidenceDigest, true, Digest(approval), []);
@@ -63,7 +63,7 @@ public sealed class SignedPublicationInventoryAuthorityTests
 
             string inventoryPath = Path.Combine(root, "inventory.json");
             byte[] inventory = "{\"completeSet\":true}"u8.ToArray();
-            File.WriteAllBytes(inventoryPath, inventory);
+            await File.WriteAllBytesAsync(inventoryPath, inventory).ConfigureAwait(false);
             Run(ReleaseToolPaths.SshKeygen, "-Y", "sign", "-f", key, "-n", "islamu-publication", inventoryPath);
             int verifiedEntries = 0;
             var authority = new SignedPublicationInventoryAuthority(
@@ -128,11 +128,11 @@ public sealed class SignedPublicationInventoryAuthorityTests
         });
         try
         {
-            using System.Net.Sockets.TcpClient client = await started.WaitAsync(TimeSpan.FromSeconds(10));
+            using System.Net.Sockets.TcpClient client = await started.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             using var reader = new StreamReader(client.GetStream());
-            int pid = int.Parse(await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10)), System.Globalization.CultureInfo.InvariantCulture);
-            if (!outputFault) cancellation.Cancel();
-            Exception? failure = await run.WaitAsync(TimeSpan.FromSeconds(10));
+            int pid = int.Parse(await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
+            if (!outputFault) await cancellation.CancelAsync().ConfigureAwait(false);
+            Exception? failure = await run.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             await Assert.That(outputFault ? failure is IOException : failure is OperationCanceledException).IsTrue();
             bool exited;
             try { using Process process = Process.GetProcessById(pid); exited = process.HasExited; }
@@ -141,8 +141,8 @@ public sealed class SignedPublicationInventoryAuthorityTests
         }
         finally
         {
-            cancellation.Cancel();
-            await run.WaitAsync(TimeSpan.FromSeconds(10));
+            await cancellation.CancelAsync().ConfigureAwait(false);
+            await run.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         }
     }
 
@@ -157,46 +157,46 @@ public sealed class SignedPublicationInventoryAuthorityTests
         (int tagCode, string tagOutput) = fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject);
         if (tagCode != Program.Success) throw new InvalidOperationException(tagOutput);
         string evidencePath = $"docs/internal/releases/{version}/release-evidence.v1.json";
-        byte[] finalEvidence = File.ReadAllBytes(Path.Combine(fixture.RepositoryPath, evidencePath));
+        byte[] finalEvidence = await File.ReadAllBytesAsync(Path.Combine(fixture.RepositoryPath, evidencePath)).ConfigureAwait(false);
         string root = Path.Combine(fixture.Root, "publication-authority");
         string approvals = Path.Combine(fixture.RepositoryPath, "publication-approvals");
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(approvals);
         string key = Path.Combine(root, "signer");
         Run("ssh-keygen", "-q", "-t", "ed25519", "-N", string.Empty, "-f", key);
-        string publicKey = string.Join(' ', File.ReadAllText(key + ".pub")
+        string publicKey = string.Join(' ', (await File.ReadAllTextAsync(key + ".pub").ConfigureAwait(false))
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2));
         string signers = Path.Combine(root, "allowed-signers");
-        File.WriteAllText(signers, $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n");
+        await File.WriteAllTextAsync(signers, $"publication-approver namespaces=\"islamu-publication\" {publicKey}\n").ConfigureAwait(false);
 
         string tag = fixture.FirstTagObject;
         string evidence = Digest(finalEvidence);
         string approval = $$"""{"schemaVersion":"publication-approval.v1","version":"{{version}}","tagObjectId":"{{tag}}","evidenceSha256":"{{evidence}}","disclosureAuthorized":true}""";
         string approvalPath = Path.Combine(approvals, version + ".json");
-        File.WriteAllText(approvalPath, approval);
+        await File.WriteAllTextAsync(approvalPath, approval).ConfigureAwait(false);
         var entry = new AuthorizedInventoryEntry(
             version, "v1.1", "2026-08-14", tag, fixture.B,
             $"docs/internal/releases/{version}", evidencePath, evidence,
             true, Digest(Encoding.UTF8.GetBytes(approval)), []);
         string inventoryPath = Path.Combine(root, "inventory.json");
         byte[] original = "{\"completeSet\":true,\"entries\":[\"1.2.0\"]}"u8.ToArray();
-        File.WriteAllBytes(inventoryPath, original);
+        await File.WriteAllBytesAsync(inventoryPath, original).ConfigureAwait(false);
         Run("ssh-keygen", "-Y", "sign", "-f", key, "-n", "islamu-publication", inventoryPath);
         var authority = new SignedPublicationInventoryAuthority(
             inventoryPath, fixture.RepositoryPath, signers, fixture.RepositoryPath, Path.Combine(fixture.Root, "bundle"));
 
         await Assert.That(authority.VerifyCompleteInventory(Digest(original), [entry])).IsTrue();
         string finalPath = Path.Combine(fixture.RepositoryPath, evidencePath);
-        File.WriteAllText(finalPath, Encoding.UTF8.GetString(finalEvidence)
-            .Replace("\"signerRole\": \"release\"", "\"signerRole\": \"tooling-promotion\"", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(finalPath, Encoding.UTF8.GetString(finalEvidence)
+            .Replace("\"signerRole\": \"release\"", "\"signerRole\": \"tooling-promotion\"", StringComparison.Ordinal)).ConfigureAwait(false);
         await Assert.That(authority.VerifyCompleteInventory(Digest(original), [entry])).IsFalse();
-        File.WriteAllBytes(finalPath, finalEvidence);
+        await File.WriteAllBytesAsync(finalPath, finalEvidence).ConfigureAwait(false);
         await Assert.That(authority.VerifyCompleteInventory(Digest(original), [entry with { DisclosureAuthorized = false }])).IsFalse();
-        File.WriteAllText(approvalPath, approval.Replace("\"disclosureAuthorized\":true", "\"disclosureAuthorized\":false", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(approvalPath, approval.Replace("\"disclosureAuthorized\":true", "\"disclosureAuthorized\":false", StringComparison.Ordinal)).ConfigureAwait(false);
         await Assert.That(authority.VerifyCompleteInventory(Digest(original), [entry])).IsFalse();
-        File.WriteAllText(approvalPath, approval);
-        File.AppendAllText(inventoryPath, "mutation");
-        await Assert.That(authority.VerifyCompleteInventory(Digest(File.ReadAllBytes(inventoryPath)), [entry])).IsFalse();
+        await File.WriteAllTextAsync(approvalPath, approval).ConfigureAwait(false);
+        await File.AppendAllTextAsync(inventoryPath, "mutation").ConfigureAwait(false);
+        await Assert.That(authority.VerifyCompleteInventory(Digest(await File.ReadAllBytesAsync(inventoryPath).ConfigureAwait(false)), [entry])).IsFalse();
     }
 
     private static string Digest(byte[] value) => Convert.ToHexStringLower(SHA256.HashData(value));

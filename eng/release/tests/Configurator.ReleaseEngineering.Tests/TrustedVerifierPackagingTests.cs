@@ -8,10 +8,10 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class TrustedVerifierPackagingTests
+internal sealed class TrustedVerifierPackagingTests
 {
     private static readonly string[] CaptureAssets = ["Configurator.BuildCapture.deps.json", "Configurator.BuildCapture.dll",
-        "Configurator.BuildCapture.runtimeconfig.json"];
+        "Configurator.BuildCapture.runtimeconfig.json", "Configurator.BuildCapture.Tasks.dll"];
 
     [Test]
     public async Task CaptureVerificationRunsOutsideRepositoryWithoutSessionExecutablesOrSdkAssemblies()
@@ -29,22 +29,22 @@ public sealed class TrustedVerifierPackagingTests
                 File.Copy(Path.Combine(built, name), Path.Combine(stage, name));
             foreach (string session in fixture.Sessions)
             {
-                foreach (string relative in new[] { "private/tool/Configurator.BuildCapture.dll", "frozen/sdk/dotnet",
+                foreach (string relative in new[] { "private/tool/Configurator.BuildCapture.dll", "private/tool/Configurator.BuildCapture.Tasks.dll", "frozen/sdk/dotnet",
                     "frozen/sdk/sdk/10.0.404/Microsoft.Build.Framework.dll" })
                 {
                     string poison = Path.Combine(session, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(poison)!);
-                    File.WriteAllText(poison, "must never execute or load");
+                    await File.WriteAllTextAsync(poison, "must never execute or load").ConfigureAwait(false);
                 }
             }
-            File.WriteAllText(Path.Combine(repository, "dotnet"), "must never execute");
+            await File.WriteAllTextAsync(Path.Combine(repository, "dotnet"), "must never execute").ConfigureAwait(false);
             string executable = Path.Combine(stage, "Configurator.BuildCapture.dll");
-            var capture = await PackageEvidenceFixture.Run(executable, stage, "--verify", fixture.Session);
+            var capture = await PackageEvidenceFixture.Run(executable, stage, "--verify", fixture.Session).ConfigureAwait(false);
             await Assert.That(capture.ExitCode).IsEqualTo(0).Because(capture.Output);
             string owner = "Configurator.Architecture";
             var check = await PackageEvidenceFixture.Run(executable, stage, "--verify-check",
                 fixture.CheckSession(owner), Path.Combine(fixture.Evidence, owner + ".execution.json"),
-                Path.Combine(fixture.Evidence, owner + ".report.json"));
+                Path.Combine(fixture.Evidence, owner + ".report.json")).ConfigureAwait(false);
             await Assert.That(check.ExitCode).IsEqualTo(0).Because(check.Output);
             await Assert.That(check.Output).Contains("CAPTURE_CHECK_VALID");
             await Assert.That(Directory.GetFiles(stage).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal).ToArray())
@@ -59,15 +59,15 @@ public sealed class TrustedVerifierPackagingTests
         using GovernedReleaseFixture fixture = GovernedReleaseFixture.CreateSha1();
         PackageEvidenceFixture evidence = fixture.EvidenceFor("1.1.0");
         foreach (string session in evidence.Sessions)
-            foreach (string relative in new[] { "private/tool/Configurator.BuildCapture.dll", "frozen/sdk/dotnet" })
+            foreach (string relative in new[] { "private/tool/Configurator.BuildCapture.dll", "private/tool/Configurator.BuildCapture.Tasks.dll", "frozen/sdk/dotnet" })
             {
                 string path = Path.Combine(session, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, "untrusted executable must not load");
+                await File.WriteAllTextAsync(path, "untrusted executable must not load").ConfigureAwait(false);
             }
         string candidateTool = Path.Combine(fixture.RepositoryPath, "eng/configurator/VerifyPackageProvenance.cs");
         Directory.CreateDirectory(Path.GetDirectoryName(candidateTool)!);
-        File.WriteAllText(candidateTool, "throw new System.Exception(\"candidate code executed\");");
+        await File.WriteAllTextAsync(candidateTool, "throw new System.Exception(\"candidate code executed\");").ConfigureAwait(false);
         var injection = new Dictionary<string, string>
         {
             ["DOTNET_STARTUP_HOOKS"] = Path.Combine(fixture.RepositoryPath, "untrusted.dll"),
@@ -102,23 +102,23 @@ public sealed class TrustedVerifierPackagingTests
         using GovernedReleaseFixture fixture = GovernedReleaseFixture.CreateSha1();
         string profile = Path.Combine(fixture.Root, "bundle/bin/package-verification");
         if (attack == "missing") File.Delete(Path.Combine(profile, "support/Configurator.SupportQualification.dll"));
-        if (attack == "pdb") File.WriteAllText(Path.Combine(profile, "capture/private.pdb"), "private debug data");
-        if (attack == "signers") File.WriteAllText(Path.Combine(profile, "capture/allowed-signers"), "not an authority");
+        if (attack == "pdb") await File.WriteAllTextAsync(Path.Combine(profile, "capture/private.pdb"), "private debug data").ConfigureAwait(false);
+        if (attack == "signers") await File.WriteAllTextAsync(Path.Combine(profile, "capture/allowed-signers"), "not an authority").ConfigureAwait(false);
         if (attack == "probing")
         {
             string path = Path.Combine(profile, "provenance/Configurator.PackageProvenance.runtimeconfig.json");
-            JsonNode document = JsonNode.Parse(File.ReadAllBytes(path))!;
+            JsonNode document = JsonNode.Parse(await File.ReadAllBytesAsync(path).ConfigureAwait(false))!;
             document["runtimeOptions"]!["additionalProbingPaths"] = new JsonArray(fixture.RepositoryPath);
-            File.WriteAllText(path, document.ToJsonString());
+            await File.WriteAllTextAsync(path, document.ToJsonString()).ConfigureAwait(false);
         }
         if (attack == "escaping-dependency")
         {
             string path = Path.Combine(profile, "capture/Configurator.BuildCapture.deps.json");
-            JsonNode document = JsonNode.Parse(File.ReadAllBytes(path))!;
+            JsonNode document = JsonNode.Parse(await File.ReadAllBytesAsync(path).ConfigureAwait(false))!;
             string target = document["runtimeTarget"]!["name"]!.GetValue<string>();
             JsonObject assets = document["targets"]![target]!["Configurator.BuildCapture/0.0.1"]!["runtime"]!.AsObject();
             assets["../../Configurator.BuildCapture.dll"] = new JsonObject();
-            File.WriteAllText(path, document.ToJsonString());
+            await File.WriteAllTextAsync(path, document.ToJsonString()).ConfigureAwait(false);
         }
         fixture.ReadmitBundle();
         VerifiedTrustedBundle admitted = Admit(fixture);
@@ -143,28 +143,31 @@ public sealed class TrustedVerifierPackagingTests
             File.Copy(path, copy);
         }
         string manifestPath = Path.Combine(basis, "trusted-bundle.manifest.json");
-        JsonNode manifest = JsonNode.Parse(File.ReadAllBytes(manifestPath))!;
+        JsonNode manifest = JsonNode.Parse(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(false))!;
         manifest["files"] = new JsonArray(manifest["files"]!.AsArray()
             .Where(item => !item!["path"]!.GetValue<string>().StartsWith("bin/package-verification/", StringComparison.Ordinal))
             .Select(item => item!.DeepClone()).ToArray());
-        File.WriteAllBytes(manifestPath, ReleaseArtifactPolicy.NormalizeJson(manifest.ToJsonString()).Bytes!);
+        await File.WriteAllBytesAsync(manifestPath, ReleaseArtifactPolicy.NormalizeJson(manifest.ToJsonString()).Bytes!).ConfigureAwait(false);
         string[] arguments = ["--base", basis, "--profile", PackageEvidenceFixture.Tools, "--output", destination];
         using var output = new StringWriter();
 
         int code = TrustedBundleRuntime.Assemble(arguments, output);
 
         await Assert.That(code).IsEqualTo(Program.Success).Because(output.ToString());
-        byte[] first = File.ReadAllBytes(Path.Combine(destination, "trusted-bundle.manifest.json"));
+        byte[] first = await File.ReadAllBytesAsync(Path.Combine(destination, "trusted-bundle.manifest.json")).ConfigureAwait(false);
         await Assert.That(TrustedBundleRuntime.Assemble(arguments, output)).IsEqualTo(Program.ToolchainRejected);
-        await Assert.That(File.ReadAllBytes(Path.Combine(destination, "trusted-bundle.manifest.json"))).IsEquivalentTo(first);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(destination, "trusted-bundle.manifest.json")).ConfigureAwait(false)).IsEquivalentTo(first);
         await Assert.That(Directory.GetFiles(destination, "*.sig", SearchOption.AllDirectories)).IsEmpty();
         await Assert.That(Directory.GetFiles(destination, "*promotion-allowed-signers", SearchOption.AllDirectories)).IsEmpty();
-        using RuntimePromotionTrustRootScope inactive = RuntimePromotionTrustRootScope.UsePackagedDefault();
-        TrustedBundleResult result = TrustedBundlePolicy.Verify(Request(fixture) with
+        TrustedBundleResult result;
+        using (RuntimePromotionTrustRootScope.UsePackagedDefault())
         {
-            BundleRoot = destination,
-            ExpectedManifestDigest = PackageEvidenceFixture.Hash(first)
-        });
+            result = TrustedBundlePolicy.Verify(Request(fixture) with
+            {
+                BundleRoot = destination,
+                ExpectedManifestDigest = PackageEvidenceFixture.Hash(first)
+            });
+        }
         await Assert.That(result.Diagnostic).IsEqualTo("trusted_bundle_promotion_authority_not_configured");
     }
 
@@ -540,8 +543,8 @@ internal sealed class PackageEvidenceFixture : IDisposable
         Task<string> stderr = process.StandardError.ReadToEndAsync(timeout.Token);
         try
         {
-            await process.WaitForExitAsync(timeout.Token);
-            return (process.ExitCode, await stdout + await stderr);
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            return (process.ExitCode, await stdout.ConfigureAwait(false) + await stderr.ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {

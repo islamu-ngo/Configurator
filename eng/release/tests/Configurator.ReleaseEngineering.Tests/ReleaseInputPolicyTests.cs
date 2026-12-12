@@ -5,7 +5,7 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class ReleaseInputPolicyTests
+internal sealed class ReleaseInputPolicyTests
 {
     private static readonly string[] DuplicateFragmentDiagnostics = ["fragment_duplicate_change_id:CHG-2026-0001"];
     private static readonly string[] IncompatibleGroupDiagnostics = ["fragment_incompatible_group:self-hosting-upgrade"];

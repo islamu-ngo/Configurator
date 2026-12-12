@@ -12,7 +12,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// Nothing here creates, moves, or pushes a ref in a real repository.
 /// </summary>
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleaseActivationDryRunTests
+internal sealed class ReleaseActivationDryRunTests
 {
     [Test]
     public async Task GovernedFlowClosesTwoReleasesAndProposesAStableMainFastForward()
@@ -49,14 +49,14 @@ public sealed class ReleaseActivationDryRunTests
         // State one: release 1.1.1 has already advanced the branch past 1.1.0's commit B.
         (int movedCandidate, string movedCandidateOutput) = fixture.VerifyCandidate(GovernedReleaseFixture.FirstReleaseVersion, fixture.B);
         (int movedTag, string movedTagOutput) = fixture.VerifyTag(GovernedReleaseFixture.FirstReleaseVersion, fixture.B, fixture.FirstTagObject);
-        byte[] evidenceAfterMove = File.ReadAllBytes(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json"));
+        byte[] evidenceAfterMove = await File.ReadAllBytesAsync(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json")).ConfigureAwait(false);
 
         // State two: the branch is gone entirely. The same bytes must still be reproducible.
         fixture.DeleteGeneratedManifests(GovernedReleaseFixture.FirstReleaseVersion);
         fixture.DeleteIntegrationBranch();
         (int deletedCandidate, string deletedCandidateOutput) = fixture.VerifyCandidate(GovernedReleaseFixture.FirstReleaseVersion, fixture.B);
         (int deletedTag, string deletedTagOutput) = fixture.VerifyTag(GovernedReleaseFixture.FirstReleaseVersion, fixture.B, fixture.FirstTagObject);
-        byte[] evidenceAfterDelete = File.ReadAllBytes(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json"));
+        byte[] evidenceAfterDelete = await File.ReadAllBytesAsync(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json")).ConfigureAwait(false);
 
         await Assert.That(movedCandidate).IsEqualTo(Program.Success).Because(movedCandidateOutput);
         await Assert.That(movedTag).IsEqualTo(Program.Success).Because(movedTagOutput);
@@ -75,9 +75,9 @@ public sealed class ReleaseActivationDryRunTests
         fixture.VerifyCandidate(GovernedReleaseFixture.FirstReleaseVersion, fixture.B);
         fixture.VerifyTag(GovernedReleaseFixture.FirstReleaseVersion, fixture.B, fixture.FirstTagObject);
 
-        string candidate = File.ReadAllText(Path.Combine(fixture.FirstReleaseDirectory, "release-candidate.v1.json"));
-        string evidence = File.ReadAllText(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json"));
-        string notes = File.ReadAllText(Path.Combine(fixture.FirstReleaseDirectory, "release-notes.md"));
+        string candidate = await File.ReadAllTextAsync(Path.Combine(fixture.FirstReleaseDirectory, "release-candidate.v1.json")).ConfigureAwait(false);
+        string evidence = await File.ReadAllTextAsync(Path.Combine(fixture.FirstReleaseDirectory, "release-evidence.v1.json")).ConfigureAwait(false);
+        string notes = await File.ReadAllTextAsync(Path.Combine(fixture.FirstReleaseDirectory, "release-notes.md")).ConfigureAwait(false);
         using JsonDocument candidateDocument = JsonDocument.Parse(candidate);
         using JsonDocument evidenceDocument = JsonDocument.Parse(evidence);
 

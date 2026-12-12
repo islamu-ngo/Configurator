@@ -11,7 +11,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// and cannot be completed by a single operator.
 /// </summary>
 [NotInParallel]
-public sealed class TrustActivationTests
+internal sealed class TrustActivationTests
 {
     [Test]
     public async Task ActivationWritesUsableRootsAndReportsBothFingerprints()
@@ -21,9 +21,9 @@ public sealed class TrustActivationTests
         using var fixture = ActivationFixture.Create();
 
         (int exitCode, string output) = fixture.Activate();
-        string allowedSigners = File.ReadAllText(Path.Combine(fixture.OutputDirectory, "allowed-signers"));
-        string promotionSigners = File.ReadAllText(Path.Combine(fixture.OutputDirectory, "promotion-allowed-signers"));
-        string policy = File.ReadAllText(Path.Combine(fixture.OutputDirectory, "release-signing-policy.yaml"));
+        string allowedSigners = await File.ReadAllTextAsync(Path.Combine(fixture.OutputDirectory, "allowed-signers")).ConfigureAwait(false);
+        string promotionSigners = await File.ReadAllTextAsync(Path.Combine(fixture.OutputDirectory, "promotion-allowed-signers")).ConfigureAwait(false);
+        string policy = await File.ReadAllTextAsync(Path.Combine(fixture.OutputDirectory, "release-signing-policy.yaml")).ConfigureAwait(false);
 
         await Assert.That(exitCode).IsEqualTo(Program.Success).Because(output);
         await Assert.That(output).Contains($"trust_release_signer: principal=release-operator algorithm=ssh-ed25519 fingerprint={fixture.ReleaseFingerprint}");
@@ -133,18 +133,18 @@ public sealed class TrustActivationTests
 
         using var fixture = ActivationFixture.Create();
         (int firstCode, _) = fixture.Activate();
-        byte[] firstRoot = File.ReadAllBytes(Path.Combine(fixture.OutputDirectory, "allowed-signers"));
+        byte[] firstRoot = await File.ReadAllBytesAsync(Path.Combine(fixture.OutputDirectory, "allowed-signers")).ConfigureAwait(false);
 
         (int repeatCode, _) = fixture.Activate();
-        byte[] repeatRoot = File.ReadAllBytes(Path.Combine(fixture.OutputDirectory, "allowed-signers"));
+        byte[] repeatRoot = await File.ReadAllBytesAsync(Path.Combine(fixture.OutputDirectory, "allowed-signers")).ConfigureAwait(false);
 
         // A different key against an already-activated root is a rotation, not an activation.
         string rotatedKey = fixture.CreateAdditionalKey("rotated");
         (int rotationCode, string rotationOutput) = fixture.Activate(releaseKeyPath: rotatedKey);
-        byte[] afterRefusedRotation = File.ReadAllBytes(Path.Combine(fixture.OutputDirectory, "allowed-signers"));
+        byte[] afterRefusedRotation = await File.ReadAllBytesAsync(Path.Combine(fixture.OutputDirectory, "allowed-signers")).ConfigureAwait(false);
 
         (int replaceCode, _) = fixture.Activate(releaseKeyPath: rotatedKey, replace: true);
-        byte[] afterReplace = File.ReadAllBytes(Path.Combine(fixture.OutputDirectory, "allowed-signers"));
+        byte[] afterReplace = await File.ReadAllBytesAsync(Path.Combine(fixture.OutputDirectory, "allowed-signers")).ConfigureAwait(false);
 
         await Assert.That(firstCode).IsEqualTo(Program.Success);
         await Assert.That(repeatCode).IsEqualTo(Program.Success);

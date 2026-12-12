@@ -13,7 +13,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// recorded operator no-op instead of a failed release.
 /// </summary>
 [NotInParallel]
-public sealed class ReleasePublicationDriftScriptTests
+internal sealed class ReleasePublicationDriftScriptTests
 {
     [Test]
     public async Task DriftReporterAcceptsAProjectionCarryingTheNormalizedHashAndTagReference()
@@ -22,7 +22,7 @@ public sealed class ReleasePublicationDriftScriptTests
         fixture.WriteProjections(fixture.InSyncProjection("github"));
 
         ScriptResult result = fixture.Run();
-        using JsonDocument report = JsonDocument.Parse(File.ReadAllBytes(fixture.ReportPath));
+        using JsonDocument report = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.ReportPath).ConfigureAwait(false));
         JsonElement root = report.RootElement;
 
         await Assert.That(result.ExitCode).IsEqualTo(0).Because(result.Output);
@@ -40,11 +40,11 @@ public sealed class ReleasePublicationDriftScriptTests
     {
         using var edited = DriftFixture.Create();
         edited.WriteProjections(edited.ProjectionWithBody("github", "Someone edited this release page and removed the provenance header.\n"));
-        byte[] notesBefore = File.ReadAllBytes(edited.NotesPath);
+        byte[] notesBefore = await File.ReadAllBytesAsync(edited.NotesPath).ConfigureAwait(false);
 
         ScriptResult result = edited.Run();
-        byte[] notesAfter = File.ReadAllBytes(edited.NotesPath);
-        using JsonDocument report = JsonDocument.Parse(File.ReadAllBytes(edited.ReportPath));
+        byte[] notesAfter = await File.ReadAllBytesAsync(edited.NotesPath).ConfigureAwait(false);
+        using JsonDocument report = JsonDocument.Parse(await File.ReadAllBytesAsync(edited.ReportPath).ConfigureAwait(false));
         string findings = report.RootElement.GetProperty("projections")[0].GetProperty("findings").ToString();
 
         // Exit 0: drift is a report. The release is closed by its signed tag and stays valid.
@@ -74,11 +74,11 @@ public sealed class ReleasePublicationDriftScriptTests
         ScriptResult assetResult = missingAsset.Run();
 
         await Assert.That(hashResult.Output).Contains("github: drift");
-        await Assert.That(File.ReadAllText(wrongHash.ReportPath)).Contains("declared_release_notes_sha256_mismatch");
+        await Assert.That(await File.ReadAllTextAsync(wrongHash.ReportPath).ConfigureAwait(false)).Contains("declared_release_notes_sha256_mismatch");
         await Assert.That(tagResult.Output).Contains("github: drift");
-        await Assert.That(File.ReadAllText(wrongTag.ReportPath)).Contains("declared_tag_reference_mismatch");
+        await Assert.That(await File.ReadAllTextAsync(wrongTag.ReportPath).ConfigureAwait(false)).Contains("declared_tag_reference_mismatch");
         await Assert.That(assetResult.Output).Contains("github: drift");
-        await Assert.That(File.ReadAllText(missingAsset.ReportPath)).Contains("required_asset_missing:sbom.spdx.json");
+        await Assert.That(await File.ReadAllTextAsync(missingAsset.ReportPath).ConfigureAwait(false)).Contains("required_asset_missing:sbom.spdx.json");
     }
 
     [Test]
@@ -97,18 +97,18 @@ public sealed class ReleasePublicationDriftScriptTests
         await Assert.That(evidencedResult.Output).Contains("tangled: recorded-no-op");
         await Assert.That(evidencedResult.Output).Contains("publication_drift_none");
         await Assert.That(unevidencedResult.Output).Contains("forgejo-codeberg: drift");
-        await Assert.That(File.ReadAllText(unevidenced.ReportPath)).Contains("recorded_no_op_missing_operator_evidence");
+        await Assert.That(await File.ReadAllTextAsync(unevidenced.ReportPath).ConfigureAwait(false)).Contains("recorded_no_op_missing_operator_evidence");
     }
 
     [Test]
     public async Task DriftReporterFailsClosedOnMalformedInputAndOnLocalNormalizedTampering()
     {
         using var malformed = DriftFixture.Create();
-        File.WriteAllText(malformed.ProjectionsPath, "{\"schemaVersion\":\"something-else\"}\n");
+        await File.WriteAllTextAsync(malformed.ProjectionsPath, "{\"schemaVersion\":\"something-else\"}\n").ConfigureAwait(false);
 
         using var tampered = DriftFixture.Create();
         tampered.WriteProjections(tampered.InSyncProjection("github"));
-        File.AppendAllText(tampered.NotesPath, "locally tampered\n");
+        await File.AppendAllTextAsync(tampered.NotesPath, "locally tampered\n").ConfigureAwait(false);
 
         using var duplicate = DriftFixture.Create();
         duplicate.WriteProjections(duplicate.InSyncProjection("github"), duplicate.InSyncProjection("github"));

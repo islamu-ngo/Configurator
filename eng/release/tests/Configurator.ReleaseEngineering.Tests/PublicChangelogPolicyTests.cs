@@ -3,7 +3,7 @@ using Configurator.ReleaseEngineering;
 
 namespace Configurator.ReleaseEngineering.Tests;
 
-public sealed class PublicChangelogPolicyTests
+internal sealed class PublicChangelogPolicyTests
 {
     [Test]
     public async Task OrdersByDateThenSemVerAndPreservesOlderMaintenanceAndPrereleases()

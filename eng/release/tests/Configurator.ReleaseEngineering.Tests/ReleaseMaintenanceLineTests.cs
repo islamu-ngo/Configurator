@@ -10,7 +10,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// leaves every release on the line fully verifiable.
 /// </summary>
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleaseMaintenanceLineTests
+internal sealed class ReleaseMaintenanceLineTests
 {
     [Test]
     public async Task OpeningALineFromAVerifiedStableTagPlansTheExactOperatorCommandWithoutMutating()
@@ -89,7 +89,7 @@ public sealed class ReleaseMaintenanceLineTests
         using var unverified = GovernedReleaseFixture.CreateSha1();
         unverified.VerifyCandidate(GovernedReleaseFixture.FirstReleaseVersion, unverified.B);
         unverified.VerifyTag(GovernedReleaseFixture.FirstReleaseVersion, unverified.B, unverified.FirstTagObject);
-        File.AppendAllText(Path.Combine(unverified.FirstReleaseDirectory, "release-notes.md"), "drift\n");
+        await File.AppendAllTextAsync(Path.Combine(unverified.FirstReleaseDirectory, "release-notes.md"), "drift\n").ConfigureAwait(false);
         (int unverifiedCode, string unverifiedOutput) = unverified.OpenMaintenanceLine(GovernedReleaseFixture.FirstReleaseVersion, unverified.FirstTagObject);
 
         using var missing = GovernedReleaseFixture.CreateSha1();

@@ -6,7 +6,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel]
-public sealed class ReleaseMainVerificationTests
+internal sealed class ReleaseMainVerificationTests
 {
     [Test]
     public async Task VerifyMainNewestStableEmitsMoveActionAndIsDeterministicWithoutMutation()
@@ -187,7 +187,7 @@ public sealed class ReleaseMainVerificationTests
 
         using var repo = MainFixture.Create();
         string pidPath = Path.Combine(repo.Root, "hung-git.pid");
-        await AssertHungGitFails(repo, "fake-bin", pidPath, $"#!/bin/sh\nprintf '%s' $$ > '{pidPath}'\nsleep 10\n");
+        await AssertHungGitFails(repo, "fake-bin", pidPath, $"#!/bin/sh\nprintf '%s' $$ > '{pidPath}'\nsleep 10\n").ConfigureAwait(false);
     }
 
     [Test]
@@ -197,7 +197,7 @@ public sealed class ReleaseMainVerificationTests
 
         using var repo = MainFixture.Create();
         string childPidPath = Path.Combine(repo.Root, "hung-git-child.pid");
-        await AssertHungGitFails(repo, "fake-bin-child", childPidPath, $"#!/bin/sh\n(sh -c 'printf %s $$ > {childPidPath}; sleep 10') &\nexit 0\n");
+        await AssertHungGitFails(repo, "fake-bin-child", childPidPath, $"#!/bin/sh\n(sh -c 'printf %s $$ > {childPidPath}; sleep 10') &\nexit 0\n").ConfigureAwait(false);
     }
 
     private static async Task AssertHungGitFails(MainFixture repo, string fakeBinName, string pidPath, string script)
@@ -205,16 +205,16 @@ public sealed class ReleaseMainVerificationTests
         string fakeBin = Path.Combine(repo.Root, fakeBinName);
         Directory.CreateDirectory(fakeBin);
         string fakeGit = Path.Combine(fakeBin, "git");
-        File.WriteAllText(fakeGit, script);
+        await File.WriteAllTextAsync(fakeGit, script).ConfigureAwait(false);
         string signalArgumentsPath = Path.Combine(repo.Root, fakeBinName + "-signals");
         string fakeKill = Path.Combine(fakeBin, "kill");
-        File.WriteAllText(fakeKill, $"""
+        await File.WriteAllTextAsync(fakeKill, $"""
             #!/bin/sh
             printf '%s\n' "$@" >> '{signalArgumentsPath}'
             [ "$#" -eq 3 ] && [ "$2" = -- ] || exit 64
             exec /bin/kill "$@"
 
-            """);
+            """).ConfigureAwait(false);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fakeGit, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fakeKill, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         string? originalPath = Environment.GetEnvironmentVariable("PATH");
@@ -228,7 +228,7 @@ public sealed class ReleaseMainVerificationTests
             await Assert.That(code).IsEqualTo(Program.ToolchainRejected);
             await Assert.That(output).IsEqualTo("verify_main_failed: release_main_git_failed\n");
             await Assert.That(stopwatch.Elapsed).IsLessThan(TimeSpan.FromSeconds(2));
-            string[] signalArguments = File.ReadAllLines(signalArgumentsPath);
+            string[] signalArguments = await File.ReadAllLinesAsync(signalArgumentsPath).ConfigureAwait(false);
             await Assert.That(signalArguments).Count().IsEqualTo(6);
             await Assert.That(signalArguments[0]).IsEqualTo("-TERM");
             await Assert.That(signalArguments[1]).IsEqualTo("--");
@@ -236,13 +236,13 @@ public sealed class ReleaseMainVerificationTests
             await Assert.That(signalArguments[4]).IsEqualTo("--");
             await Assert.That(signalArguments[2]).IsEqualTo(signalArguments[5]);
             await Assert.That(int.Parse(signalArguments[2], System.Globalization.CultureInfo.InvariantCulture)).IsLessThan(-1);
-            int pid = int.Parse(File.ReadAllText(pidPath), System.Globalization.CultureInfo.InvariantCulture);
+            int pid = int.Parse(await File.ReadAllTextAsync(pidPath).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
             await Assert.That(Process.GetProcesses().Any(process => process.Id == pid)).IsFalse();
         }
         finally
         {
             Environment.SetEnvironmentVariable("PATH", originalPath);
-            if (File.Exists(pidPath) && int.TryParse(File.ReadAllText(pidPath), out int childPid))
+            if (File.Exists(pidPath) && int.TryParse(await File.ReadAllTextAsync(pidPath).ConfigureAwait(false), out int childPid))
             {
                 try { Process.GetProcessById(childPid).Kill(entireProcessTree: true); } catch (ArgumentException) { }
             }
@@ -266,12 +266,12 @@ public sealed class ReleaseMainVerificationTests
         }
 
         using var shallow = MainFixture.Create();
-        File.WriteAllText(Path.Combine(shallow.GitDirectory, "shallow"), shallow.Initial + "\n");
+        await File.WriteAllTextAsync(Path.Combine(shallow.GitDirectory, "shallow"), shallow.Initial + "\n").ConfigureAwait(false);
         (int shallowCode, string shallowOutput) = shallow.VerifyMain(shallow.V100, shallow.V110TagObject);
 
         using var grafted = MainFixture.Create();
         Directory.CreateDirectory(Path.Combine(grafted.GitDirectory, "info"));
-        File.WriteAllText(Path.Combine(grafted.GitDirectory, "info", "grafts"), $"{grafted.V110} {grafted.V100}\n");
+        await File.WriteAllTextAsync(Path.Combine(grafted.GitDirectory, "info", "grafts"), $"{grafted.V110} {grafted.V100}\n").ConfigureAwait(false);
         (int graftedCode, string graftedOutput) = grafted.VerifyMain(grafted.V100, grafted.V110TagObject);
 
         await Assert.That(shallowCode).IsEqualTo(Program.ToolchainRejected);

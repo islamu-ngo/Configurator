@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel]
-public sealed class ReleaseEvidenceBundleScriptTests
+internal sealed class ReleaseEvidenceBundleScriptTests
 {
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
@@ -18,7 +18,7 @@ public sealed class ReleaseEvidenceBundleScriptTests
         ScriptResult result = fixture.GenerateBundle();
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
-        using JsonDocument bundle = JsonDocument.Parse(File.ReadAllBytes(fixture.BundleJsonPath));
+        using JsonDocument bundle = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.BundleJsonPath).ConfigureAwait(false));
         JsonElement root = bundle.RootElement;
         JsonElement identity = root.GetProperty("releaseIdentity");
         string[] categories = root.GetProperty("artifacts").EnumerateArray()
@@ -26,7 +26,7 @@ public sealed class ReleaseEvidenceBundleScriptTests
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        string checksumText = File.ReadAllText(fixture.ChecksumPath);
+        string checksumText = await File.ReadAllTextAsync(fixture.ChecksumPath).ConfigureAwait(false);
 
         await Assert.That(identity.GetProperty("schemaVersion").GetString()).IsEqualTo("release-evidence.v1");
         await Assert.That(identity.GetProperty("version").GetString()).IsEqualTo("1.1.0");
@@ -93,10 +93,10 @@ public sealed class ReleaseEvidenceBundleScriptTests
 
         await Assert.That(first.ExitCode).IsEqualTo(0);
         await Assert.That(second.ExitCode).IsEqualTo(0);
-        using JsonDocument firstBundle = JsonDocument.Parse(File.ReadAllBytes(fixture.BundleJsonPath));
-        using JsonDocument secondBundle = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(secondOutput, "release-evidence.json")));
+        using JsonDocument firstBundle = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.BundleJsonPath).ConfigureAwait(false));
+        using JsonDocument secondBundle = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(secondOutput, "release-evidence.json")).ConfigureAwait(false));
         await Assert.That(firstBundle.RootElement.GetProperty("releaseIdentity").GetRawText()).IsEqualTo(secondBundle.RootElement.GetProperty("releaseIdentity").GetRawText());
-        await Assert.That(File.ReadAllBytes(fixture.ChecksumPath)).IsEquivalentTo(File.ReadAllBytes(Path.Combine(secondOutput, "release-evidence-checksums.sha256")));
+        await Assert.That(await File.ReadAllBytesAsync(fixture.ChecksumPath).ConfigureAwait(false)).IsEquivalentTo(await File.ReadAllBytesAsync(Path.Combine(secondOutput, "release-evidence-checksums.sha256")).ConfigureAwait(false));
         await Assert.That(firstBundle.RootElement.GetProperty("generatedAtUtc").GetString()).IsNotEqualTo(string.Empty);
         await Assert.That(firstBundle.RootElement.GetProperty("runId").GetString()).IsNotEqualTo(secondBundle.RootElement.GetProperty("runId").GetString());
     }
@@ -109,24 +109,24 @@ public sealed class ReleaseEvidenceBundleScriptTests
         string jsonCollision = Path.Combine(fixture.OutputRoot, "release-evidence.json");
         Directory.CreateDirectory(jsonCollision);
         string collisionMarker = Path.Combine(jsonCollision, "marker.txt");
-        File.WriteAllText(collisionMarker, "keep collision marker\n");
+        await File.WriteAllTextAsync(collisionMarker, "keep collision marker\n").ConfigureAwait(false);
         string checksumPath = Path.Combine(fixture.OutputRoot, "release-evidence-checksums.sha256");
         string markdownPath = Path.Combine(fixture.OutputRoot, "release-evidence.md");
         string releaseNotesPath = Path.Combine(fixture.OutputRoot, "release-evidence-release-notes.md");
-        File.WriteAllText(checksumPath, "keep checksums\n");
-        File.WriteAllText(markdownPath, "keep markdown\n");
-        File.WriteAllText(releaseNotesPath, "keep release notes\n");
-        byte[] checksumBefore = File.ReadAllBytes(checksumPath);
-        byte[] markdownBefore = File.ReadAllBytes(markdownPath);
-        byte[] releaseNotesBefore = File.ReadAllBytes(releaseNotesPath);
-        byte[] markerBefore = File.ReadAllBytes(collisionMarker);
+        await File.WriteAllTextAsync(checksumPath, "keep checksums\n").ConfigureAwait(false);
+        await File.WriteAllTextAsync(markdownPath, "keep markdown\n").ConfigureAwait(false);
+        await File.WriteAllTextAsync(releaseNotesPath, "keep release notes\n").ConfigureAwait(false);
+        byte[] checksumBefore = await File.ReadAllBytesAsync(checksumPath).ConfigureAwait(false);
+        byte[] markdownBefore = await File.ReadAllBytesAsync(markdownPath).ConfigureAwait(false);
+        byte[] releaseNotesBefore = await File.ReadAllBytesAsync(releaseNotesPath).ConfigureAwait(false);
+        byte[] markerBefore = await File.ReadAllBytesAsync(collisionMarker).ConfigureAwait(false);
 
         ScriptResult result = fixture.GenerateBundle();
 
-        await Assert.That(File.ReadAllBytes(checksumPath)).IsEquivalentTo(checksumBefore);
-        await Assert.That(File.ReadAllBytes(markdownPath)).IsEquivalentTo(markdownBefore);
-        await Assert.That(File.ReadAllBytes(releaseNotesPath)).IsEquivalentTo(releaseNotesBefore);
-        await Assert.That(File.ReadAllBytes(collisionMarker)).IsEquivalentTo(markerBefore);
+        await Assert.That(await File.ReadAllBytesAsync(checksumPath).ConfigureAwait(false)).IsEquivalentTo(checksumBefore);
+        await Assert.That(await File.ReadAllBytesAsync(markdownPath).ConfigureAwait(false)).IsEquivalentTo(markdownBefore);
+        await Assert.That(await File.ReadAllBytesAsync(releaseNotesPath).ConfigureAwait(false)).IsEquivalentTo(releaseNotesBefore);
+        await Assert.That(await File.ReadAllBytesAsync(collisionMarker).ConfigureAwait(false)).IsEquivalentTo(markerBefore);
         await Assert.That(result.ExitCode).IsEqualTo(1);
         await Assert.That(result.Output).Contains("release_bundle_output_destination_invalid");
         await Assert.That(result.Output).DoesNotContain("Unhandled exception");
@@ -138,15 +138,15 @@ public sealed class ReleaseEvidenceBundleScriptTests
         using var fixture = BundleFixture.Create();
         Directory.CreateDirectory(fixture.OutputRoot);
         string markerPath = Path.Combine(fixture.OutputRoot, "existing-marker.txt");
-        File.WriteAllText(markerPath, "keep existing output\n");
-        byte[] markerBefore = File.ReadAllBytes(markerPath);
+        await File.WriteAllTextAsync(markerPath, "keep existing output\n").ConfigureAwait(false);
+        byte[] markerBefore = await File.ReadAllBytesAsync(markerPath).ConfigureAwait(false);
 
         ScriptResult result = fixture.GenerateBundle();
 
         await Assert.That(result.ExitCode).IsEqualTo(1);
         await Assert.That(result.Output).Contains("release_bundle_output_destination_invalid");
         await Assert.That(result.Output).DoesNotContain("Unhandled exception");
-        await Assert.That(File.ReadAllBytes(markerPath)).IsEquivalentTo(markerBefore);
+        await Assert.That(await File.ReadAllBytesAsync(markerPath).ConfigureAwait(false)).IsEquivalentTo(markerBefore);
         await Assert.That(Directory.EnumerateFiles(fixture.OutputRoot).Select(path => Path.GetFileName(path)!)).IsEquivalentTo(["existing-marker.txt"]);
     }
 
@@ -161,20 +161,20 @@ public sealed class ReleaseEvidenceBundleScriptTests
         while (DateTimeOffset.UtcNow < deadline && stagingDirectory is null)
         {
             stagingDirectory = Directory.EnumerateDirectories(fixture.Root, stagingPattern, SearchOption.TopDirectoryOnly).SingleOrDefault();
-            if (stagingDirectory is null) await Task.Delay(1);
+            if (stagingDirectory is null) await Task.Delay(1).ConfigureAwait(false);
         }
         await Assert.That(stagingDirectory).IsNotNull();
         Directory.CreateDirectory(fixture.OutputRoot);
         string markerPath = Path.Combine(fixture.OutputRoot, "race-marker.txt");
-        File.WriteAllText(markerPath, "keep racing destination\n");
-        byte[] markerBefore = File.ReadAllBytes(markerPath);
+        await File.WriteAllTextAsync(markerPath, "keep racing destination\n").ConfigureAwait(false);
+        byte[] markerBefore = await File.ReadAllBytesAsync(markerPath).ConfigureAwait(false);
 
-        ScriptResult result = await generation;
+        ScriptResult result = await generation.ConfigureAwait(false);
 
         await Assert.That(result.ExitCode).IsEqualTo(1);
         await Assert.That(result.Output).Contains("release_bundle_output_publish_failed");
         await Assert.That(result.Output).DoesNotContain("Unhandled exception");
-        await Assert.That(File.ReadAllBytes(markerPath)).IsEquivalentTo(markerBefore);
+        await Assert.That(await File.ReadAllBytesAsync(markerPath).ConfigureAwait(false)).IsEquivalentTo(markerBefore);
         await Assert.That(Directory.EnumerateFiles(fixture.OutputRoot).Select(path => Path.GetFileName(path)!)).IsEquivalentTo(["race-marker.txt"]);
         await Assert.That(Directory.EnumerateDirectories(fixture.Root, stagingPattern, SearchOption.TopDirectoryOnly)).IsEmpty();
     }
@@ -197,7 +197,7 @@ public sealed class ReleaseEvidenceBundleScriptTests
         ScriptResult disagreeingVersionResult = disagreeingVersion.GenerateBundle();
 
         using var stale = BundleFixture.Create();
-        File.AppendAllText(stale.NotesPath, "stale\n");
+        await File.AppendAllTextAsync(stale.NotesPath, "stale\n").ConfigureAwait(false);
         ScriptResult staleResult = stale.GenerateBundle();
 
         using var tampered = BundleFixture.Create();
@@ -211,11 +211,11 @@ public sealed class ReleaseEvidenceBundleScriptTests
         ScriptResult disagreeingRefResult = disagreeingRef.GenerateBundle(environmentOverrides: new Dictionary<string, string> { ["GITHUB_REF"] = "refs/tags/v9.9.9" });
 
         using var malformed = BundleFixture.Create();
-        File.WriteAllText(malformed.FinalManifestPath, "{\n");
+        await File.WriteAllTextAsync(malformed.FinalManifestPath, "{\n").ConfigureAwait(false);
         ScriptResult malformedResult = malformed.GenerateBundle();
 
         using var unnormalized = BundleFixture.Create();
-        File.WriteAllText(unnormalized.FinalManifestPath, File.ReadAllText(unnormalized.FinalManifestPath).Replace("\n", "\r\n", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(unnormalized.FinalManifestPath, (await File.ReadAllTextAsync(unnormalized.FinalManifestPath).ConfigureAwait(false)).Replace("\n", "\r\n", StringComparison.Ordinal)).ConfigureAwait(false);
         ScriptResult unnormalizedResult = unnormalized.GenerateBundle();
 
         using var injected = BundleFixture.Create();
@@ -251,19 +251,19 @@ public sealed class ReleaseEvidenceBundleScriptTests
         ScriptResult caseResult = caseAlias.GenerateBundle();
 
         using var unicode = BundleFixture.Create();
-        File.WriteAllText(Path.Combine(unicode.ArtifactRoot, "e\u0301vidence.txt"), "alias\n");
+        await File.WriteAllTextAsync(Path.Combine(unicode.ArtifactRoot, "e\u0301vidence.txt"), "alias\n").ConfigureAwait(false);
         ScriptResult unicodeResult = unicode.GenerateBundle();
 
         using var symlink = BundleFixture.Create();
         string external = Path.Combine(symlink.Root, "external.txt");
-        File.WriteAllText(external, "outside\n");
+        await File.WriteAllTextAsync(external, "outside\n").ConfigureAwait(false);
         File.CreateSymbolicLink(Path.Combine(symlink.ArtifactRoot, "linked.txt"), external);
         ScriptResult symlinkResult = symlink.GenerateBundle();
 
         using var symlinkDirectory = BundleFixture.Create();
         string externalDirectory = Path.Combine(symlinkDirectory.Root, "external-directory");
         Directory.CreateDirectory(externalDirectory);
-        File.WriteAllText(Path.Combine(externalDirectory, "blocked.txt"), "blocked\n");
+        await File.WriteAllTextAsync(Path.Combine(externalDirectory, "blocked.txt"), "blocked\n").ConfigureAwait(false);
         Directory.CreateSymbolicLink(Path.Combine(symlinkDirectory.ArtifactRoot, "linked-directory"), externalDirectory);
         ScriptResult symlinkDirectoryResult = symlinkDirectory.GenerateBundle();
 
@@ -310,8 +310,8 @@ public sealed class ReleaseEvidenceBundleScriptTests
     public async Task BundleAndChecksumScriptsInspectWindowsHardlinkCounts()
     {
         string repoRoot = FindRepositoryRoot();
-        string bundleScript = File.ReadAllText(Path.Combine(repoRoot, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "Scripts", "generate-release-evidence-bundle.cs"));
-        string checksumScript = File.ReadAllText(Path.Combine(repoRoot, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "Scripts", "write-artifact-checksums.cs"));
+        string bundleScript = await File.ReadAllTextAsync(Path.Combine(repoRoot, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "Scripts", "generate-release-evidence-bundle.cs")).ConfigureAwait(false);
+        string checksumScript = await File.ReadAllTextAsync(Path.Combine(repoRoot, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "Scripts", "write-artifact-checksums.cs")).ConfigureAwait(false);
 
         foreach (string script in new[] { bundleScript, checksumScript })
         {
@@ -329,12 +329,12 @@ public sealed class ReleaseEvidenceBundleScriptTests
         using var valid = BundleFixture.Create();
         string checksumPath = Path.Combine(valid.Root, "standalone-checksums.sha256");
         ScriptResult validResult = RunDotnetScript("eng/release/tests/Configurator.ReleaseEngineering.Tests/Fixtures/Scripts/write-artifact-checksums.cs", new Dictionary<string, string>(), valid.ArtifactRoot, checksumPath);
-        string[] lines = File.ReadAllLines(checksumPath);
+        string[] lines = await File.ReadAllLinesAsync(checksumPath).ConfigureAwait(false);
         string[] paths = lines.Select(line => line[(line.IndexOf("  ", StringComparison.Ordinal) + 2)..]).ToArray();
 
         using var alias = BundleFixture.Create();
-        File.WriteAllText(Path.Combine(alias.ArtifactRoot, "ALIAS.txt"), "one\n");
-        File.WriteAllText(Path.Combine(alias.ArtifactRoot, "alias.txt"), "two\n");
+        await File.WriteAllTextAsync(Path.Combine(alias.ArtifactRoot, "ALIAS.txt"), "one\n").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(alias.ArtifactRoot, "alias.txt"), "two\n").ConfigureAwait(false);
         string rejectedPath = Path.Combine(alias.Root, "rejected-checksums.sha256");
         ScriptResult aliasResult = RunDotnetScript("eng/release/tests/Configurator.ReleaseEngineering.Tests/Fixtures/Scripts/write-artifact-checksums.cs", new Dictionary<string, string>(), alias.ArtifactRoot, rejectedPath);
 
@@ -557,6 +557,7 @@ public sealed class ReleaseEvidenceBundleScriptTests
     }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateHardLinkW(string fileName, string existingFileName, IntPtr securityAttributes);
 
