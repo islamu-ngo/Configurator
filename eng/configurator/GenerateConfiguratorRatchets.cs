@@ -5,7 +5,7 @@
 #:property RootNamespace=Configurator.Engineering
 #:project ../../src/Configurator.Core/Configurator.Core.csproj
 #:project ../../src/Configurator.Cli/Configurator.Cli.csproj
-#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
+#:project Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj
 
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -111,7 +111,8 @@ foreach ((string name, JsonObject value) in outputs)
         File.WriteAllBytes(path, bytes);
     }
 }
-Console.WriteLine(args[0] == "--check" ? "Configurator ratchets are current (3/3)." : "Generated Configurator ratchets (3/3).");
+string action = args[0] == "--check" ? "Configurator ratchets are current" : "Generated Configurator ratchets";
+Console.WriteLine($"{action} ({outputs.Count}/{outputs.Count}).");
 return 0;
 
 static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

@@ -12,7 +12,7 @@ internal sealed record CliDefinitionSource(Definition Definition, ReadOnlyMemory
         string path, bool acceptRuntime, CancellationToken token)
     {
         using var input = await files.ReadAsync(path, maximumBytes, token).ConfigureAwait(continueOnCapturedContext: false);
-        bool yaml = Path.GetExtension(path).ToLowerInvariant() is ".yaml" or ".yml";
+        bool yaml = CliDefinitionAuthoring.IsYaml(path);
         if (acceptRuntime && !yaml && IsRuntime(input.Bytes))
             return new(DefinitionCodec.ParseJson(input.Bytes), default, Yaml: false, null);
         token.ThrowIfCancellationRequested();
@@ -20,7 +20,7 @@ internal sealed record CliDefinitionSource(Definition Definition, ReadOnlyMemory
         if (source.Root.TryGetProperty("includes", out _) || source.Root.TryGetProperty("augment", out _))
         {
             if (files is not PublicDefinitionFiles native)
-                throw new AuthoringProjectCaptureException(Core.Composition.CompositionFailureCode.UnsupportedFilesystem);
+                throw new AuthoringProjectException(Core.Composition.CompositionFailureCode.UnsupportedFilesystem);
             var project = await native.OpenProjectAsync(path, input.Bytes, maximumBytes, token).ConfigureAwait(continueOnCapturedContext: false);
             return new(project.Definition, project.RootBytes, yaml, project);
         }

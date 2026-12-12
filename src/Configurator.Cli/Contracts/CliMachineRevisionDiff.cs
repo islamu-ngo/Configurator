@@ -2,25 +2,27 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineRevisionChange(
+internal sealed record CliMachineRevisionChange(
     string Impact,
     string Category,
     string SchemaPath,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null);
 
-public sealed record CliMachineRevisionDiff(
-    string BaselineFamilyId,
-    long BaselineRevision,
-    string BaselineDigest,
-    string CandidateFamilyId,
-    long CandidateRevision,
-    string CandidateDigest,
-    bool SameFamily,
-    bool CanonicalIdentical,
-    bool HasBehavioralChanges,
-    bool HasDisplayOnlyChanges,
-    int BehavioralCount,
-    int DisplayOnlyCount,
-    int TotalChanges,
-    bool Truncated,
-    IReadOnlyList<CliMachineRevisionChange> Changes);
+internal sealed record CliMachineRevisionDiff
+{
+    public required string BaselineFamilyId { get; init; }
+    public required long BaselineRevision { get; init; }
+    public required string BaselineDigest { get; init; }
+    public required string CandidateFamilyId { get; init; }
+    public required long CandidateRevision { get; init; }
+    public required string CandidateDigest { get; init; }
+    public required bool SameFamily { get; init; }
+    public required bool CanonicalIdentical { get; init; }
+    public required bool HasBehavioralChanges { get; init; }
+    public required bool HasDisplayOnlyChanges { get; init; }
+    public required int BehavioralCount { get; init; }
+    public required int DisplayOnlyCount { get; init; }
+    public required int TotalChanges { get; init; }
+    public required bool Truncated { get; init; }
+    public required IReadOnlyList<CliMachineRevisionChange> Changes { get; init => field = Array.AsReadOnly(value.ToArray()); }
+}

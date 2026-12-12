@@ -1,3 +1,4 @@
+using System.Globalization;
 using Configurator.Core;
 using Configurator.Core.Definitions;
 
@@ -27,25 +28,49 @@ internal static class CliResults
 
     internal static CliCommandResult Success(IReadOnlyList<CliMachineArtifact>? artifacts = null,
         CliMachineCoverage? coverage = null, CliMachineReadiness? readiness = null) =>
-        new(CliExitCode.Success, [], artifacts ?? [], coverage ?? EmptyCoverage(), readiness ?? Ready());
+        new()
+        {
+            Exit = CliExitCode.Success,
+            Artifacts = artifacts ?? [],
+            Coverage = coverage ?? EmptyCoverage,
+            Readiness = readiness ?? Ready()
+        };
 
     internal static CliCommandResult Failure(CliExitCode exit, string code, string path = "/arguments") =>
-        new(exit, [new(Code: code, Path: path, Severity: "error")], [], EmptyCoverage(), exit switch
+        new()
         {
-            CliExitCode.Blocked => new("blocked", missingKeys: [], blockedKeys: ["command-boundary"]),
-            CliExitCode.Validation or CliExitCode.Data or CliExitCode.Incomplete =>
-                new("incomplete", missingKeys: ["input-invalid"], blockedKeys: []),
-            _ => Ready()
-        });
+            Exit = exit,
+            Diagnostics = [new(Code: code, Path: path, Severity: "error")],
+            Readiness = exit switch
+            {
+                CliExitCode.Blocked => new("blocked", missingKeys: [], blockedKeys: ["command-boundary"]),
+                CliExitCode.Validation or CliExitCode.Data or CliExitCode.Incomplete =>
+                    new("incomplete", missingKeys: ["input-invalid"], blockedKeys: []),
+                _ => Ready()
+            }
+        };
 
     internal static CliMachineArtifact Artifact(string kind, string mediaType, ReadOnlySpan<byte> bytes,
-        string sensitivity, string pathIntent, string writeStatus, CliMachineCoverage? coverage = null,
-        CliMachineReadiness? readiness = null) =>
-        new(Kind: kind, MediaType: mediaType, Digest: ArtifactDigest.Compute(bytes).Value, Sensitivity: sensitivity, coverage ?? EmptyCoverage(),
-            readiness ?? Ready(), PathIntent: pathIntent, WriteStatus: writeStatus);
+        string sensitivity, string pathIntent, string writeStatus) => new()
+        {
+            Kind = kind,
+            Id = kind,
+            MediaType = mediaType,
+            Digest = ArtifactDigest.Compute(bytes).Value,
+            Sensitivity = sensitivity,
+            PathIntent = pathIntent,
+            WriteStatus = writeStatus
+        };
 
-    internal static CliMachineCoverage EmptyCoverage() => new(coveredKeys: [], missingKeys: []);
+    internal static CliMachineCoverage Coverage(DefinitionValidationResult validation) => new(
+        coveredKeys: validation.Fields.Where(field => field.IsActive && field.IsProvided && !field.HasError)
+            .Select(field => field.Id.ToString()),
+        missingKeys: validation.Fields.Where(field => field.IsRequired && (!field.IsProvided || field.HasError))
+            .Select(field => field.Id.ToString()));
+
+    internal static CliMachineCoverage EmptyCoverage { get; } = new(coveredKeys: [], missingKeys: []);
     internal static CliMachineReadiness Ready() => new("ready", missingKeys: [], blockedKeys: []);
     internal static string PathIntent(string? path) => path == "-" ? "stdout" : path is null ? "none" : "output";
-    internal static string Lower<T>(T value) => value!.ToString()!.ToLowerInvariant();
+    // Machine tokens are emitted in lowercase, never compared through case normalization.
+    internal static string Lower<T>(T value) => CultureInfo.InvariantCulture.TextInfo.ToLower(value!.ToString()!);
 }

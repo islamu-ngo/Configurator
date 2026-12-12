@@ -56,8 +56,10 @@ Artifacts directly without a Presentation dependency.
 `ProfileCommands` registers the closed `profile save|list|inspect|unlock|diff|upgrade-plan|adopt|slots|recovery-check`
 family. Typed settings validate policy identifiers, explicit destinations and
 credential-channel conflicts before I/O, then bind immutable `CliCommand`
-fields. `CliApplication` dispatches to `CliProfileHandlers`; its internal
-store/keyring factories let focused tests replace native boundaries without
+fields. `CliApplication` dispatches to `CliProfileHandlers`. `CliProfileInput`
+reads bounded inputs, `CliProfilePersistence` owns save and publication, and
+`CliProfileResults` projects receipts. Internal store and keyring factories
+let focused tests replace native boundaries without
 changing the executable's default `LocalProfileVaultStore` and
 `OsKeyringProvider` ownership.
 
@@ -175,6 +177,14 @@ fixed value-safe codes rather than leaking framework diagnostics. No secret-word
 substring filter rejects filenames or admitted IDs, and no ambient environment
 enumeration supplies inputs or rejects an invocation.
 
+`CatalogueItemSettings` and `ArtifactImportSettings` validate field options
+with `DefinitionFieldId.TryParse`. Malformed IDs yield `catalogue-key-invalid`
+or `identifier-invalid` before file access. A well-formed ID still needs a
+match in the selected definition. The catalogue reports `catalogue-key-unknown`
+for a missing field. Import requires a string field that the artifact copies
+and checks its state in the validated answers. The command carries typed
+IDs until rendering writes their canonical strings.
+
 `CliInvocation(arguments, mode, io)` has no environment constructor argument.
 The former `SetupCliEnvironmentPresence` is removed without a compatibility adapter. Answers
 come only from explicitly selected bounded files or redirected stdin. Removing
@@ -232,7 +242,11 @@ permission.
 `DefinitionCodec`, rejects duplicate answer properties and snapshots JSON
 answers with `AnswerSnapshot`. `CliArtifactHandlers` uses
 `DefinitionValidator`, `DefinitionArtifactComposer` and the bounded
-`DefinitionImport` inverse; no compiled target DTO, catalogue or transport occurs.
+`DefinitionImport` inverse. `CliArtifactInspection` coordinates inverse
+assessment and comparison. `CliArtifactEquivalence` owns format-specific
+comparison. `CliArtifactBundleHandler` publishes complete and deferred
+bundles through the same receipt ledger after their distinct admission checks.
+No compiled target DTO, catalogue or transport participates.
 For ordinary artifact operations, input represents answers. `artifact
 check-existing` and `artifact prefill` instead read a local projected file for
 one selected artifact. `DefinitionImport.Inspect` owns recovered evidence and its
@@ -316,6 +330,14 @@ unsupported revision shapes rather than pretending a revision check happened.
 Target integrity validation is not duplicated here.
 
 ## Publication and machine output
+
+`CliCommandResult` snapshots diagnostics and receipts at initialization.
+Machine projections also snapshot incoming lists, and `CliMachineSchema`
+clones its JSON document so serialization can outlive the source document.
+Coverage and readiness belong to the result. Each artifact carries its own
+identity, write status, installation and verification facts. An explicit
+publication outcome takes precedence over the initial state inferred from
+the artifact kind and destination.
 
 `ICliWriter.WriteArtifactAsync` has no default plain-file implementation.
 The native adapter calls `IProtectedArtifactWriter.PrepareAsync(kind, path,
@@ -466,12 +488,15 @@ expected-detail-digest options in both human and machine modes. It uses only
 revision-anchor access and build publication. No answers, native output, or
 Presentation dependency belongs to this route.
 
-`CliDefinitionHandlers` builds a combined inventory from admitted
+`CliDefinitionDiscovery` builds a combined inventory from admitted
 `DefinitionOutputSelector.Options`, `DefinitionOutputOption.NextActions` and
 `DefinitionNode.PresentationMetadata.SuggestedSource`. Traversal covers properties,
 items, additional properties and variants. Source locations use the immutable
 `DefinitionSuggestedSource.Location` API; no second metadata parser is involved.
 Static schema pointers escape property names with RFC 6901 `~0` and `~1`.
+`CliDefinitionLintHandler` shares that traversal. The `--quality` option adds
+authoring advisories. Independently, `--strict` makes reported warnings fail
+the command with data exit code 65.
 Inventory IDs equal the item's schema pointer and sort ordinally across all kinds.
 
 `CliMachineWorkflow` snapshots page items. The closed item vocabulary contains
@@ -576,7 +601,7 @@ Top-level discovery replaces `definition schema`:
   schema bytes in text mode (bounded by `CliIo.MaximumBytes`) or one machine
   `schema` payload with profile/capabilities and `0.0.1` contract versions,
   before any authoring or private file authority is consulted.
-- `definition describe` (`DefinitionDescribeSettings`, `CliDefinitionHandlers`)
+- `definition describe` (`DefinitionDescribeSettings`, `CliDefinitionDiscovery`)
   pages public declared fields (schema pointer, type, sensitivity, requiredness,
   optional secret policy, and required `outputReach` with stable `never`,
   `conditional` or `always` tokens) and declared artifacts under an 8,192-byte page budget
@@ -592,7 +617,7 @@ Top-level discovery replaces `definition schema`:
   the entire definition, then emits a value-free structural view or refuses
   it with `tag-view-incoherent` before publication. This view does not encode
   Core's runtime predicates or replace full validation.
-- `definition diff` (`DefinitionDiffSettings`, `CliDefinitionHandlers`) compares
+- `definition diff` (`DefinitionDiffSettings`, `CliDefinitionDiffHandler`) compares
   `--against` (compiled JSON or authoring source) against `--source`/`--root`
   using `DefinitionRevisionComparison.Compare`, emitting `revisionDiff` with
   behavioral vs. display-only counts and up to 256 value-free changes without
@@ -608,13 +633,13 @@ Top-level discovery replaces `definition schema`:
   The normal machine serializer and receipt reserve gate publication before
   `PrepareCreate(..., acceptIdentical: false)`; the existing ledger records
   publication and cleanup outcomes without dropping the planned report.
-- `definition test` (`DefinitionTestSettings`, `CliDefinitionHandlers`) loads a
+- `definition test` (`DefinitionTestSettings`, `CliDefinitionFixtureHandler`) loads a
   bounded data-only fixture file via `ICliAuthoringFiles` and runs
   `DefinitionFixtureRunner.Run`, returning `fixtureReport` bound to
   `(definitionDigest, fixtureDigest, engineVersion, scope)` with `CliExitCode.Data`
   (`65`) for malformed/executable/empty suites and `CliExitCode.Validation` (`2`)
   for failing assertions.
-- `artifact bundle-create --draft` (`BundleOutputSettings`, `CliArtifactHandlers`)
+- `artifact bundle-create --draft` (`BundleOutputSettings`, `CliArtifactBundleHandler`)
   wires `DefinitionDraftArtifactComposer.ComposeBundle` while keeping strict
   `bundle-create` fail-closed when required secrets are omitted. Draft receipts
   report `preparation: "incomplete"`, warning `secret-deferred` diagnostics at

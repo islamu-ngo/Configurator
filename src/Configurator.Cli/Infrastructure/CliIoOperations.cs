@@ -19,7 +19,7 @@ internal static class CliIoOperations
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        CliInputBuffer buffer = await invocation.Io.Input.ReadAsync(path, invocation.Io.MaximumBytes, cancellationToken);
+        CliInputBuffer buffer = await invocation.Io.Input.ReadAsync(path, invocation.Io.MaximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         if (buffer.Bytes.Length > invocation.Io.MaximumBytes || cancellationToken.IsCancellationRequested)
         {
             buffer.Dispose();
@@ -32,15 +32,15 @@ internal static class CliIoOperations
     internal static async ValueTask<Definition> DefinitionAsync(CliInvocation invocation, string path,
         CancellationToken cancellationToken)
     {
-        using CliInputBuffer buffer = await ReadAsync(invocation, path, cancellationToken);
-        return Path.GetExtension(path).ToLowerInvariant() is ".yaml" or ".yml"
+        using CliInputBuffer buffer = await ReadAsync(invocation, path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        return CliDefinitionAuthoring.IsYaml(path)
             ? DefinitionSourceCodec.ParseYaml(buffer.Bytes) : DefinitionSourceCodec.ParseJson(buffer.Bytes);
     }
 
     internal static async ValueTask<AnswerSnapshot> AnswersAsync(CliInvocation invocation, string path,
         string revision, CancellationToken cancellationToken)
     {
-        using CliInputBuffer buffer = await ReadAsync(invocation, path, cancellationToken);
+        using CliInputBuffer buffer = await ReadAsync(invocation, path, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         cancellationToken.ThrowIfCancellationRequested();
         AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(buffer.Bytes, long.Parse(revision, CultureInfo.InvariantCulture));
         cancellationToken.ThrowIfCancellationRequested();

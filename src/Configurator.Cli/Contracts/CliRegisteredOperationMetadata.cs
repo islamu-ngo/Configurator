@@ -1,7 +1,7 @@
 namespace Configurator.Cli;
 
 
-public sealed record CliRegisteredOperationMetadata(
+internal sealed record CliRegisteredOperationMetadata(
     string Name,
     IReadOnlyList<string> Options);
 

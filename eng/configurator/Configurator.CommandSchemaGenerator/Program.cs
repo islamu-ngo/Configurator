@@ -16,9 +16,9 @@ try
         return 0;
     }
     DirectoryInfo? current = new(Directory.GetCurrentDirectory());
-    while (current is not null && !File.Exists(Path.Combine(current.FullName, "Configurator.slnx"))) current = current.Parent;
+    while (current is not null && !File.Exists(Path.Combine(path1: current.FullName, path2: "Configurator.slnx"))) current = current.Parent;
     if (current is null) throw new InvalidDataException("repository-root-not-found");
-    string path = Path.Combine(current.FullName, CliCommandSchemaMetadata.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+    string path = Path.Combine(path1: current.FullName, path2: CliCommandSchemaMetadata.RelativePath.Replace(oldChar: '/', newChar: Path.DirectorySeparatorChar));
     if (args[0] == "--check")
     {
         if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
@@ -26,11 +26,11 @@ try
             Console.Error.WriteLine("configurator-command-schema-stale");
             return 1;
         }
-        Console.WriteLine("configurator-command-schema-current");
+        Console.Out.WriteLine("configurator-command-schema-current");
         return 0;
     }
     File.WriteAllBytes(path, expected);
-    Console.WriteLine("configurator-command-schema-generated");
+    Console.Out.WriteLine("configurator-command-schema-generated");
     return 0;
 }
 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)

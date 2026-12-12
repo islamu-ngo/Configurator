@@ -1,10 +1,12 @@
 namespace Configurator.Cli;
 
-internal sealed record CliCommandResult(
-    CliExitCode Exit, IReadOnlyList<CliMachineDiagnostic> Diagnostics,
-    IReadOnlyList<CliMachineArtifact> Artifacts, CliMachineCoverage Coverage,
-    CliMachineReadiness Readiness)
+internal sealed record CliCommandResult
 {
+    internal required CliExitCode Exit { get; init; }
+    internal IReadOnlyList<CliMachineDiagnostic> Diagnostics { get; init => field = Array.AsReadOnly(value.ToArray()); } = [];
+    internal IReadOnlyList<CliMachineArtifact> Artifacts { get; init => field = Array.AsReadOnly(value.ToArray()); } = [];
+    internal CliMachineCoverage Coverage { get; init; } = CliResults.EmptyCoverage;
+    internal required CliMachineReadiness Readiness { get; init; }
     internal string? DefinitionDigest { get; init; }
     internal CliLocalOrigin? LocalOrigin { get; init; }
     internal CliHelpView? Help { get; init; }

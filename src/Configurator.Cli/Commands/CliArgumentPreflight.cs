@@ -15,39 +15,44 @@ internal static class CliArgumentPreflight
         string[] arguments = invocation.Arguments.ToArray();
         string[] tokens = OptionTokens(arguments).ToArray();
         bool machine = invocation.Mode == CliMode.Machine || tokens.Contains("--machine", StringComparer.Ordinal);
-        bool text = tokens.Contains("--text", StringComparer.Ordinal);
-        if (arguments.Length > 256 || arguments.Any(argument => argument.Length > 4096)
-            || arguments.Sum(argument => System.Text.Encoding.UTF8.GetByteCount(argument) + 1) > 32_768)
-            return Failure(machine, "argument-shape-invalid");
-        if (arguments.Any(argument => argument.Any(char.IsControl)))
-            return Failure(machine, "argument-shape-invalid");
-
+        if (!IsValidShape(arguments)) return Failure(machine, "argument-shape-invalid");
         arguments = NormalizeModePosition(arguments);
+        if (tokens.Contains("--version", StringComparer.Ordinal))
+            return InspectVersion(arguments: arguments, tokens: tokens, machine);
+        return InspectRoute(arguments: arguments, tokens: tokens, machine);
+    }
 
+    private static bool IsValidShape(string[] arguments) =>
+        arguments.Length <= 256 && arguments.All(argument => argument.Length <= 4096)
+        && arguments.Sum(argument => System.Text.Encoding.UTF8.GetByteCount(argument) + 1) <= 32_768
+        && !arguments.Any(argument => argument.Any(char.IsControl));
+
+    private static CliPreflight InspectVersion(string[] arguments, string[] tokens, bool machine)
+    {
+        if (machine && tokens.Contains("--text", StringComparer.Ordinal))
+            return Failure(machine, error: "mode-conflict", family: "cli", operation: "version");
+        if (arguments.Any(argument => argument is not ("--version" or "--machine" or "--text")))
+            return Failure(machine, error: "command-unknown", family: "cli", operation: "version");
+        if (arguments.Count(argument => argument == "--version") > 1
+            || arguments.Count(argument => argument == "--machine") > 1
+            || arguments.Count(argument => argument == "--text") > 1)
+            return Failure(machine, error: "option-duplicate", family: "cli", operation: "version");
+        var versionCommand = new CliCommand
+        {
+            Family = "cli",
+            Operation = "version",
+            Machine = machine,
+            Version = true
+        };
+        return new(versionCommand, [], RunSpectre: true, null);
+    }
+
+    private static CliPreflight InspectRoute(string[] arguments, string[] tokens, bool machine)
+    {
         string family = "cli";
         string operation = "help";
-        bool versionFlag = tokens.Contains("--version", StringComparer.Ordinal);
-        bool help = arguments.Length == 0 || tokens.Any(token => token is "--help" or "-h");
         IReadOnlyList<CliOptionDescriptor>? options = null;
         int optionStart = 0;
-
-        if (versionFlag)
-        {
-            if (machine && text)
-                return Failure(machine, error: "mode-conflict", family: "cli", operation: "version");
-            if (arguments.Any(argument => argument is not ("--version" or "--machine" or "--text")))
-                return Failure(machine, error: "command-unknown", family: "cli", operation: "version");
-            if (arguments.Count(argument => argument == "--version") > 1
-                || arguments.Count(argument => argument == "--machine") > 1
-                || arguments.Count(argument => argument == "--text") > 1)
-                return Failure(machine, error: "option-duplicate", family: "cli", operation: "version");
-            CliCommand versionCommand = new(Family: "cli", Operation: "version", machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null)
-            {
-                Version = true
-            };
-            return new(versionCommand, [], RunSpectre: true, null);
-        }
-
         if (arguments.Length > 0 && !arguments[0].StartsWith('-'))
         {
             family = arguments[0];
@@ -69,20 +74,32 @@ internal static class CliArgumentPreflight
                 options = descriptor!.Options;
                 optionStart = 2;
             }
-            else
-                help = true;
         }
 
+        return InspectOptions(arguments: arguments, tokens: tokens, machine, family: family, operation: operation, options, optionStart);
+    }
+
+    private static CliPreflight InspectOptions(string[] arguments, string[] tokens, bool machine,
+        string family, string operation, IReadOnlyList<CliOptionDescriptor>? options, int optionStart)
+    {
         if (options is null)
         {
             // Root and branch admission must not expose framework-owned diagnostic/export routes.
             if (arguments.Skip(optionStart).Any(argument => argument is not ("--help" or "-h" or "--machine" or "--text")))
                 return Failure(machine, error: "command-unknown", family: family);
-            help = true;
         }
 
-        if (machine && text)
+        if (machine && tokens.Contains("--text", StringComparer.Ordinal))
             return Failure(machine, error: "mode-conflict", family: family, operation: operation);
+        if (HasDuplicate(tokens, options))
+            return Failure(machine, error: "option-duplicate", family: family, operation: operation);
+        bool help = options is null || tokens.Any(token => token is "--help" or "-h");
+        var command = new CliCommand { Family = family, Operation = operation, Machine = machine, Help = help };
+        return new(command, NormalizeStandardIo(arguments, options), RunSpectre: true, null);
+    }
+
+    private static bool HasDuplicate(string[] tokens, IReadOnlyList<CliOptionDescriptor>? options)
+    {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string token in tokens)
         {
@@ -90,12 +107,9 @@ internal static class CliArgumentPreflight
             if (name == "-h") name = "--help";
             bool singleton = name is "--machine" or "--text" or "--help" or "--version"
                 || options?.Any(option => option.Name == name && !option.Repeatable) == true;
-            if (singleton && !seen.Add(name))
-                return Failure(machine, error: "option-duplicate", family: family, operation: operation);
+            if (singleton && !seen.Add(name)) return true;
         }
-
-        var command = new CliCommand(Family: family, Operation: operation, machine, DryRun: false, help, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
-        return new(command, NormalizeStandardIo(arguments, options), RunSpectre: true, null);
+        return false;
     }
 
     private static IEnumerable<string> OptionTokens(IReadOnlyList<string> arguments)
@@ -106,7 +120,7 @@ internal static class CliArgumentPreflight
             if (token == "--") yield break;
             if (!token.StartsWith('-')) continue;
             yield return token;
-            if (!token.Contains('=') && ValueOptions.TryGetValue(token, out bool requiresValue) && requiresValue
+            if (!token.Contains('=', StringComparison.Ordinal) && ValueOptions.TryGetValue(token, out bool requiresValue) && requiresValue
                 && index + 1 < arguments.Count && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
                 index++;
         }
@@ -154,5 +168,5 @@ internal static class CliArgumentPreflight
     }
 
     private static CliPreflight Failure(bool machine, string error, string family = "cli", string operation = "help") =>
-        new(new CliCommand(Family: family, Operation: operation, machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null), [], RunSpectre: false, error);
+        new(new CliCommand { Family = family, Operation = operation, Machine = machine }, [], RunSpectre: false, error);
 }

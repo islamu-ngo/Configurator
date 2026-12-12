@@ -1,6 +1,6 @@
 namespace Configurator.Cli;
 
-public sealed record CliIo
+internal sealed record CliIo
 {
     public CliIo(ICliInput input, ICliWriter output, ICliWriter error,
         ICliAuthoringFiles authoringFiles, int maximumOutputBytes, int maximumBytes)

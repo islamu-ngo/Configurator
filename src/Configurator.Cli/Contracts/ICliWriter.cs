@@ -4,7 +4,7 @@ using Configurator.Core.Artifacts;
 
 namespace Configurator.Cli;
 
-public interface ICliWriter
+internal interface ICliWriter
 {
     ValueTask<ProtectedArtifactStatus?> CheckArtifactDestinationAsync(string path, CancellationToken cancellationToken);
 

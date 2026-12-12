@@ -4,7 +4,7 @@ using Configurator.Artifacts.Composition;
 namespace Configurator.Cli;
 
 /// <summary>Explicit native public-file authority; path checks do not establish captured-handle authority.</summary>
-public sealed class PublicDefinitionFiles : ICliAuthoringFiles
+internal sealed class PublicDefinitionFiles : ICliAuthoringFiles
 {
     private readonly ICompositionPublicationCommitBarrier _projectBarrier;
 

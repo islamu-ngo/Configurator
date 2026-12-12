@@ -1,7 +1,7 @@
 namespace Configurator.Cli;
 
 /// <summary>Supplies an invocation's public authoring authority, independently of private answer I/O.</summary>
-public interface ICliAuthoringFiles
+internal interface ICliAuthoringFiles
 {
     ValueTask<string> DiscoverSourceAsync(string root, string? source, CancellationToken cancellationToken);
     ValueTask<CliInputBuffer> ReadAsync(string path, int maximumBytes, CancellationToken cancellationToken);

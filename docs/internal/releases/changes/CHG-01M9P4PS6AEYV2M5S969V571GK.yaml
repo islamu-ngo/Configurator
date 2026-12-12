@@ -1,0 +1,28 @@
+Change-Id: CHG-01M9P4PS6AEYV2M5S969V571GK
+Title: "Reject ambiguous field selectors in command input"
+Type: fix
+Scope: cli
+Summary: "Use literal keys for catalogue lookups and import revision fields and consume the generated machine contract."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Use literal keys for catalogue lookups and import revision fields and consume the generated machine contract."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use the executable and generated command schema instead of CLI implementation types. Supply literal keys for catalogue and revision selectors."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Use the executable and generated command schema instead of CLI implementation types. Supply literal keys for catalogue and revision selectors."

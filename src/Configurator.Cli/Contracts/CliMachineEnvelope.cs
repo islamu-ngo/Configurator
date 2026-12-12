@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineEnvelope
+internal sealed record CliMachineEnvelope
 {
     private readonly CliMachineDiagnostic[] _diagnostics;
     private readonly CliMachineArtifact[] _artifacts;

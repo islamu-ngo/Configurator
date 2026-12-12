@@ -441,9 +441,10 @@ or promise that a proposed action is currently eligible.
 
 For reusable values, author `suggestedFrom` only where the provider establishes
 matching semantics, types and sensitivity. Equal names alone do not establish that
-two settings mean the same thing. `definition lint --quality` reports Core's
-structural authoring advisories; advisory warnings do not reject an otherwise valid
-definition.
+two settings mean the same thing. `definition lint --quality` adds Core's
+structural authoring advisories. Warnings leave the exit code unchanged by
+default. Use `--strict` to fail on warnings with exit code 65. Combine both
+flags to include quality advisories in that decision.
 
 ```bash
 islamu-configurator --version
@@ -518,7 +519,13 @@ offset zero. Values and native paths are never recovery identifiers.
 
 ### Catalogue Inspection
 
-Inspect definition structure without supplying answers:
+Use `catalogue list` to inspect definition structure without supplying answers.
+Copy the field's `id` exactly into `catalogue describe --key` or
+`artifact import --revision-field`. An ID starting with `f-` must include all
+64 lowercase hexadecimal digits that follow the prefix. A malformed ID returns
+exit code `64` (`Usage`) before file access. If the ID is valid but absent,
+check that the catalogue came from the same definition. Keep the original
+property name in the answer file, even when the catalogue shows a generated ID.
 
 ```bash
 # List all declared fields to a JSON catalogue

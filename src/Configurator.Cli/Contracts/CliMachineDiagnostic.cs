@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineDiagnostic(string Code, string Path, string Severity)
+internal sealed record CliMachineDiagnostic(string Code, string Path, string Severity)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Line { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Column { get; init; }

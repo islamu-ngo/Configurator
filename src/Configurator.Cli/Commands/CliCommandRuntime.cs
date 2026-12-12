@@ -1,8 +1,4 @@
-using System.Text;
-using System.Text.Json;
 using Configurator.Cli.Commands;
-using Configurator.Core.Definitions;
-using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Configurator.Cli;
@@ -19,10 +15,9 @@ internal sealed class CliCommandRuntime(CliApplication application, CliInvocatio
         CliCommand bound = settings.Bind(family: family, operation: operation, invocation.Mode);
         string? error = remaining.Raw.Count > 0 || remaining.Parsed.Count > 0 ? "arguments-invalid" : settings.ValidateInput();
         Command = error is null ? bound
-            : new CliCommand(Family: family, Operation: operation, bound.Machine,
-                DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
+            : new CliCommand { Family = family, Operation = operation, Machine = bound.Machine };
         Result = error is not null ? CliResults.Failure(CliExitCode.Usage, error)
-            : await application.ExecuteAsync(Command, invocation, ledger, cancellationToken);
+            : await application.ExecuteAsync(Command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         return (int)Result.Exit;
     }
 }

@@ -49,27 +49,44 @@ internal sealed class CliOutcomeLedger
         CliMachineArtifact[] artifacts = _planned.Artifacts.ToArray();
         CliMachineArtifact artifact = artifacts[index];
         if (artifact.Installation == "established" && outcome.Result is not { InstallationEstablished: true }) return;
-        ProtectedArtifactCommitResult? result = outcome.Result;
         artifacts[index] = artifact with
         {
-            WriteStatus = outcome.DeliveredToStandardOutput || result?.InstallationEstablished == true ? "written"
-                : outcome.Unknown ? "unknown" : result?.Status switch
-                {
-                    ProtectedArtifactStatus.TargetExists or ProtectedArtifactStatus.TargetChanged => "conflict",
-                    ProtectedArtifactStatus.IoFailure => "failed",
-                    null => "not-attempted",
-                    ProtectedArtifactStatus.UnsupportedPlatform or ProtectedArtifactStatus.UnsafeTarget
-                        or ProtectedArtifactStatus.PermissionDenied or ProtectedArtifactStatus.InvalidRequest => "blocked",
-                    _ => "unknown"
-                },
-            Installation = outcome.DeliveredToStandardOutput ? "not-applicable"
-                : result is not null ? result.InstallationEstablished ? "established" : "not-established"
-                : outcome.Unknown ? "unknown" : "not-attempted",
-            Verification = outcome.DeliveredToStandardOutput ? "not-applicable"
-                : result is not null ? result.InstallationEstablished ? result.VerificationSucceeded ? "succeeded" : "failed" : "not-attempted"
-                : outcome.Unknown ? "unknown" : "not-attempted"
+            WriteStatus = WriteStatus(outcome),
+            Installation = InstallationStatus(outcome),
+            Verification = VerificationStatus(outcome)
         };
         _planned = _planned with { Artifacts = artifacts };
+    }
+
+    private static string WriteStatus(CliPublicationOutcome outcome)
+    {
+        if (outcome.DeliveredToStandardOutput || outcome.Result?.InstallationEstablished == true) return "written";
+        return outcome.Unknown ? "unknown" : RejectionStatus(outcome.Result?.Status);
+    }
+
+    private static string RejectionStatus(ProtectedArtifactStatus? status) => status switch
+    {
+        ProtectedArtifactStatus.TargetExists or ProtectedArtifactStatus.TargetChanged => "conflict",
+        ProtectedArtifactStatus.IoFailure => "failed",
+        null => "not-attempted",
+        ProtectedArtifactStatus.UnsupportedPlatform or ProtectedArtifactStatus.UnsafeTarget
+            or ProtectedArtifactStatus.PermissionDenied or ProtectedArtifactStatus.InvalidRequest => "blocked",
+        _ => "unknown"
+    };
+
+    private static string InstallationStatus(CliPublicationOutcome outcome)
+    {
+        if (outcome.DeliveredToStandardOutput) return "not-applicable";
+        if (outcome.Result is { } result) return result.InstallationEstablished ? "established" : "not-established";
+        return outcome.Unknown ? "unknown" : "not-attempted";
+    }
+
+    private static string VerificationStatus(CliPublicationOutcome outcome)
+    {
+        if (outcome.DeliveredToStandardOutput) return "not-applicable";
+        if (outcome.Result is not { } result) return outcome.Unknown ? "unknown" : "not-attempted";
+        if (!result.InstallationEstablished) return "not-attempted";
+        return result.VerificationSucceeded ? "succeeded" : "failed";
     }
 
     internal void Cleanup(string status)
@@ -88,7 +105,7 @@ internal sealed class CliOutcomeLedger
         if (_planned is null) throw new InvalidOperationException("publication-plan-missing");
         if (publication.Outcomes.Count != _planned.Artifacts.Count)
         {
-            for (int index = 0; index < _planned.Artifacts.Count; index++) Record(index, "unknown");
+            BeginPublication();
             Cleanup("unknown");
             return Preserve(CliResults.Failure(CliExitCode.Internal, "publication-status-invalid"));
         }
@@ -96,24 +113,8 @@ internal sealed class CliOutcomeLedger
             Record(index, publication.Outcomes[index]);
         bool cleanupFailed = publication.CleanupFailed || publication.Outcomes.Any(item => item.Result?.CleanupFailed == true);
         Cleanup(cleanupFailed ? "failed" : "completed");
-        bool failed = publication.Outcomes.Any(item => item.Unknown || item.Result is { Succeeded: false })
-            || !publication.Cancelled && publication.Outcomes.Any(item => item.Result is null && !item.DeliveredToStandardOutput);
-        if (cleanupFailed || failed)
-            result = result with
-            {
-                Exit = !cleanupFailed && blockedRejections
-                    && publication.Outcomes.Any(item => item.Result is { InstallationEstablished: false })
-                    && publication.Outcomes.All(item => !item.Unknown && (item.Result is null or { Succeeded: true }
-                        or
-                    {
-                        InstallationEstablished: false, Status: ProtectedArtifactStatus.UnsupportedPlatform or ProtectedArtifactStatus.TargetExists
-                            or ProtectedArtifactStatus.TargetChanged or ProtectedArtifactStatus.PermissionDenied
-                            or ProtectedArtifactStatus.UnsafeTarget or ProtectedArtifactStatus.InvalidRequest
-                    }))
-                    ? CliExitCode.Blocked : CliExitCode.Io,
-                Completion = "failed",
-                Diagnostics = [new(Code: cleanupFailed ? "publication-cleanup-failed" : "publication-failed", Path: "/output", Severity: "error")]
-            };
+        if (cleanupFailed || Failed(publication))
+            result = Failure(publication, result, cleanupFailed: cleanupFailed, blockedRejections: blockedRejections);
         else if (publication.Cancelled)
             result = result with
             {
@@ -123,6 +124,28 @@ internal sealed class CliOutcomeLedger
             };
         return Preserve(result);
     }
+
+    private static bool Failed(CliPublicationResult publication) =>
+        publication.Outcomes.Any(item => item.Unknown || item.Result is { Succeeded: false })
+        || !publication.Cancelled && publication.Outcomes.Any(item => item.Result is null && !item.DeliveredToStandardOutput);
+
+    private static CliCommandResult Failure(CliPublicationResult publication, CliCommandResult result,
+        bool cleanupFailed, bool blockedRejections) => result with
+    {
+        Exit = !cleanupFailed && blockedRejections
+            && publication.Outcomes.Any(item => item.Result is { InstallationEstablished: false })
+            && publication.Outcomes.All(IsKnownOrRejected)
+            ? CliExitCode.Blocked : CliExitCode.Io,
+        Completion = "failed",
+        Diagnostics = [new(Code: cleanupFailed ? "publication-cleanup-failed" : "publication-failed", Path: "/output", Severity: "error")]
+    };
+
+    private static bool IsKnownOrRejected(CliPublicationOutcome outcome) =>
+        !outcome.Unknown && outcome.Result is null or { Succeeded: true }
+            or { InstallationEstablished: false, Status: ProtectedArtifactStatus.UnsupportedPlatform
+                or ProtectedArtifactStatus.TargetExists or ProtectedArtifactStatus.TargetChanged
+                or ProtectedArtifactStatus.PermissionDenied or ProtectedArtifactStatus.UnsafeTarget
+                or ProtectedArtifactStatus.InvalidRequest };
 
     internal CliCommandResult Preserve(CliCommandResult result)
     {

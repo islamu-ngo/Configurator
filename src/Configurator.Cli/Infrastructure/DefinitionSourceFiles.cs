@@ -93,8 +93,9 @@ internal static class DefinitionSourceFiles
     private static async ValueTask WriteTemporaryAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192,
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
+        await using var lifetime = stream.ConfigureAwait(continueOnCapturedContext: false);
         await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
     }

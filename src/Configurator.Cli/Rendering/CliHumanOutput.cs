@@ -5,26 +5,46 @@ using Spectre.Console;
 
 namespace Configurator.Cli;
 
-internal static class CliHumanOutput
+internal sealed class CliHumanOutput(CultureInfo culture)
 {
     internal static void Render(IAnsiConsole console, CliCommandResult result, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(culture);
-        string TextFor(string key) => CliStrings.Get(key, culture);
-        string State(string token) => CliStrings.State(token, culture);
-
         if (result.Schema is { } schema)
         {
             console.Write(new Text(schema.Document.GetRawText() + "\n"));
             return;
         }
+        Grid grid = new CliHumanOutput(culture).BuildGrid(result);
+        console.Write(new Panel(grid).Header("islamu-configurator"));
+    }
+
+    private string TextFor(string key) => CliStrings.Get(key, culture);
+    private string State(string token) => CliStrings.State(token, culture);
+
+    private Grid BuildGrid(CliCommandResult result)
+    {
         var grid = new Grid();
         grid.AddColumn();
         grid.AddColumn();
         grid.AddRow(new Text(TextFor("Status")), new Text(State(CliResults.Lower(result.Exit))));
         grid.AddRow(new Text(TextFor("Scope")), new Text(TextFor("ScopeDescription")));
+        AddOriginAndDiscovery(grid, result);
+        AddDescription(grid, result);
+        AddDefinitionReports(grid, result);
+        AddWorkflow(grid, result);
+        AddAssessment(grid, result);
+        AddArtifacts(grid, result);
+        AddDiagnostics(grid, result);
+        if (result.Readiness.State != "ready")
+            grid.AddRow(new Text(TextFor("Readiness")), new Text(State(result.Readiness.State)));
+        return grid;
+    }
+
+    private void AddOriginAndDiscovery(Grid grid, CliCommandResult result)
+    {
         if (result.LocalOrigin is { } local)
         {
             grid.AddRow(new Text(TextFor("Scope")), new Text(TextFor("EnvSpecScope")));
@@ -46,6 +66,10 @@ internal static class CliHumanOutput
             foreach (CliMachineSchemaDescriptor item in catalog.Schemas)
                 grid.AddRow(new Text(item.Kind), new Text($"{item.FileName} ({item.Digest[..12]}…)"));
         }
+    }
+
+    private void AddDescription(Grid grid, CliCommandResult result)
+    {
         if ((result.DefinitionDescription?.Tag ?? result.TagView) is { } tag)
             grid.AddRow(new Text(TextFor("TagView")), new Text(tag));
         if (result.DefinitionDescription is { } description)
@@ -57,6 +81,10 @@ internal static class CliHumanOutput
             if (description.NextOffset is { } nextDesc)
                 grid.AddRow(new Text("--offset"), new Text(nextDesc.ToString(CultureInfo.InvariantCulture)));
         }
+    }
+
+    private void AddDefinitionReports(Grid grid, CliCommandResult result)
+    {
         if (result.RevisionDiff is { } revisionDiff)
         {
             grid.AddRow(new Text("diff"), new Text(string.Create(CultureInfo.InvariantCulture,
@@ -75,6 +103,10 @@ internal static class CliHumanOutput
         if (result.EnvSchemaReport is { } envReport)
             grid.AddRow(new Text(TextFor("EnvSchemaReport")), new Text(CliStrings.Format("EnvSchemaReportGuidance",
                 culture, envReport.Transformations.Count)));
+    }
+
+    private static void AddWorkflow(Grid grid, CliCommandResult result)
+    {
         if (result.Workflow is { } workflow)
         {
             grid.AddRow(new Text("workflow"), new Text(string.Create(CultureInfo.InvariantCulture,
@@ -85,6 +117,10 @@ internal static class CliHumanOutput
             if (workflow.NextOffset is { } next)
                 grid.AddRow(new Text("--offset"), new Text(next.ToString(CultureInfo.InvariantCulture)));
         }
+    }
+
+    private void AddAssessment(Grid grid, CliCommandResult result)
+    {
         if (result.Assessment is { } assessment)
         {
             grid.AddRow(new Text(TextFor("AssessmentExecution")), new Text(State(result.Completion)));
@@ -99,6 +135,10 @@ internal static class CliHumanOutput
             if (assessment.Findings.Count > 16)
                 grid.AddRow(new Text(TextFor("MoreFindings")), new Text(TextFor("MoreFindingsGuidance")));
         }
+    }
+
+    private void AddArtifacts(Grid grid, CliCommandResult result)
+    {
         if (result.Artifacts.Count > 0)
             grid.AddRow(new Text(TextFor("Artifacts")), new Text(string.Join(", ", result.Artifacts.Select(artifact => artifact.Kind))));
         foreach (CliMachineArtifact artifact in result.Artifacts.Where(artifact =>
@@ -107,6 +147,10 @@ internal static class CliHumanOutput
         if (result.Exit != CliExitCode.Success && result.Artifacts.Any(artifact =>
             artifact.Id == "generated-password-output" && artifact.Installation == "established"))
             grid.AddRow(new Text(TextFor("Recovery")), new Text(TextFor("RecoveryGuidance")));
+    }
+
+    private void AddDiagnostics(Grid grid, CliCommandResult result)
+    {
         if (result.Diagnostics.Count > 0)
         {
             foreach (CliMachineDiagnostic diagnostic in result.Diagnostics.Take(16).Select(CliMachineOutput.Sanitize))
@@ -125,8 +169,5 @@ internal static class CliHumanOutput
             if (result.Diagnostics.Count > 16)
                 grid.AddRow(new Text(TextFor("MoreDiagnostics")), new Text(TextFor("MoreDiagnosticsGuidance")));
         }
-        if (result.Readiness.State != "ready")
-            grid.AddRow(new Text(TextFor("Readiness")), new Text(State(result.Readiness.State)));
-        console.Write(new Panel(grid).Header("islamu-configurator"));
     }
 }

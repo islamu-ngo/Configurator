@@ -2,19 +2,23 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineArtifact(string Kind, string MediaType,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Digest, string Sensitivity,
-    [property: JsonIgnore] CliMachineCoverage Coverage,
-    [property: JsonIgnore] CliMachineReadiness Readiness, string PathIntent, string WriteStatus)
+internal sealed record CliMachineArtifact
 {
-    public string Id { get; init; } = Kind;
-    public string Installation { get; init; } = PathIntent == "output"
-        && Kind is not ("authoring-source" or "compiled-definition" or "logical-id-map") ? "not-attempted" : "not-applicable";
-    public string Verification { get; init; } = PathIntent == "output"
-        && Kind is not ("authoring-source" or "compiled-definition" or "logical-id-map") ? "not-attempted" : "not-applicable";
+    public required string Kind { get; init; }
+    public required string MediaType { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Digest { get; init; }
+    public required string Sensitivity { get; init; }
+    public required string PathIntent { get; init; }
+    public required string WriteStatus { get; init; }
+    public required string Id { get; init; }
+    public string Installation { get => field ?? InitialPublicationState; init; }
+    public string Verification { get => field ?? InitialPublicationState; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Completeness { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DeferredFieldCount { get; init; }
-}
 
+    private string InitialPublicationState => PathIntent == "output"
+        && Kind is not ("authoring-source" or "compiled-definition" or "logical-id-map") ? "not-attempted" : "not-applicable";
+}

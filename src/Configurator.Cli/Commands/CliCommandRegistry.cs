@@ -58,16 +58,18 @@ internal static class CliCommandRegistry
 
     internal static CliOperationDescriptor Operation<TSettings>(string name)
         where TSettings : CliCommandSettings =>
-        new(
-            name,
-            typeof(TSettings),
-            DescribeOptions(typeof(TSettings)),
-            (branch, family, runtime) => branch.AddAsyncDelegate<TSettings>(
+        new()
+        {
+            Name = name,
+            SettingsType = typeof(TSettings),
+            Options = Array.AsReadOnly(DescribeOptions(typeof(TSettings))),
+            RegisterBranch = (branch, family, runtime) => branch.AddAsyncDelegate<TSettings>(
                 name,
                 (context, settings, token) => runtime.ExecuteAsync(family: family, operation: name, settings, context.Remaining, token)),
-            (root, family, runtime) => root.AddAsyncDelegate<TSettings>(
+            RegisterRoot = (root, family, runtime) => root.AddAsyncDelegate<TSettings>(
                 name,
-                (context, settings, token) => runtime.ExecuteAsync(family: family, operation: name, settings, context.Remaining, token)));
+                (context, settings, token) => runtime.ExecuteAsync(family: family, operation: name, settings, context.Remaining, token))
+        };
 
     internal static bool TryResolve(string family, string operation, out CliOperationDescriptor? descriptor)
     {

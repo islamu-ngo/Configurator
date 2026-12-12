@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineReadiness
+internal sealed record CliMachineReadiness
 {
     private readonly string[] _missingKeys;
     private readonly string[] _blockedKeys;

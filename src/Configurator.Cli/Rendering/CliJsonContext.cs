@@ -9,5 +9,5 @@ namespace Configurator.Cli;
 [JsonSerializable(typeof(CliMachineDefinitionDescription))]
 [JsonSerializable(typeof(CliMachineRevisionDiff))]
 [JsonSerializable(typeof(CliMachineFixtureReport))]
-public partial class CliJsonContext : JsonSerializerContext;
+internal partial class CliJsonContext : JsonSerializerContext;
 

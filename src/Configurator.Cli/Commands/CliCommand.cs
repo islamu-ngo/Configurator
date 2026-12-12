@@ -1,16 +1,25 @@
+using Configurator.Core.Definitions;
+
 namespace Configurator.Cli;
 
-
-internal sealed record CliCommand(
-    string Family, string Operation, bool Machine, bool DryRun, bool Help,
-    string? Definition, string? Artifact, string? Input, string? Baseline,
-    string? Output, string? Key)
+internal sealed record CliCommand
 {
+    internal required string Family { get; init; }
+    internal required string Operation { get; init; }
+    internal required bool Machine { get; init; }
+    internal bool DryRun { get; init; }
+    internal bool Help { get; init; }
+    internal string? Definition { get; init; }
+    internal string? Artifact { get; init; }
+    internal string? Input { get; init; }
+    internal string? Baseline { get; init; }
+    internal string? Output { get; init; }
+    internal DefinitionFieldId? Key { get; init; }
     internal string? Format { get; init; }
     internal string? SourceFormat { get; init; }
     internal string InputRevision { get; init; } = "0";
     internal string? ExpectedRevision { get; init; }
-    internal string? RevisionField { get; init; }
+    internal DefinitionFieldId? RevisionField { get; init; }
     internal string? Answers { get; init; }
     internal string[]? Artifacts { get; init; }
     internal string? Detail { get; init; }

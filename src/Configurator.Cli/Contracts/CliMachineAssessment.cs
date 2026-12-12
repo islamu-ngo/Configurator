@@ -1,17 +1,18 @@
-using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineAssessment(string DefinitionDigest, string ArtifactId, string Compatibility,
-    string Coverage, string Inventory, string Autofill, int RetainedCount,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Total)
+internal sealed record CliMachineAssessment
 {
-    private ReadOnlyCollection<CliMachineFinding> _findings = Array.AsReadOnly(Array.Empty<CliMachineFinding>());
+    public required string DefinitionDigest { get; init; }
+    public required string ArtifactId { get; init; }
+    public required string Compatibility { get; init; }
+    public required string Coverage { get; init; }
+    public required string Inventory { get; init; }
+    public required string Autofill { get; init; }
+    public required int RetainedCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
     [JsonIgnore]
-    public IReadOnlyList<CliMachineFinding> Findings
-    {
-        get => _findings;
-        init => _findings = Array.AsReadOnly(value.ToArray());
-    }
+    public IReadOnlyList<CliMachineFinding> Findings { get; init => field = Array.AsReadOnly(value.ToArray()); } = [];
 }

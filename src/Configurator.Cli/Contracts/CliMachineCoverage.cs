@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Configurator.Cli;
 
-public sealed record CliMachineCoverage
+internal sealed record CliMachineCoverage
 {
     private readonly string[] _coveredKeys;
     private readonly string[] _missingKeys;

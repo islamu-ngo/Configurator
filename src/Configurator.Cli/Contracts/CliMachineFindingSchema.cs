@@ -1,6 +1,6 @@
 namespace Configurator.Cli;
 
-public sealed record CliMachineFindingSchema
+internal sealed record CliMachineFindingSchema
 {
     public CliMachineFindingSchema(string fieldId, IReadOnlyList<string> relativePath)
     {

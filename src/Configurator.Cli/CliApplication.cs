@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Artifacts;
 using Configurator.Artifacts.Profiles;
-using Configurator.Cli.Commands;
 using Configurator.Cli.Resources;
+using Configurator.Core;
 using Configurator.Core.Definitions;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -11,7 +11,7 @@ using Spectre.Console.Cli;
 namespace Configurator.Cli;
 
 
-public sealed class CliApplication
+internal sealed class CliApplication
 {
     private readonly Func<string, IProfileVaultStore> _profileStore;
     private readonly Func<IOsKeyringProvider> _profileKeyring;
@@ -50,7 +50,12 @@ public sealed class CliApplication
             Interactive = InteractionSupport.No,
             Out = new AnsiConsoleOutput(text)
         });
-        CliCommand command = new(Family: "doctor", Operation: "doctor", invocation.Mode == CliMode.Machine, DryRun: false, Help: false, Definition: null, Artifact: null, Input: null, Baseline: null, Output: null, Key: null);
+        var command = new CliCommand
+        {
+            Family = "doctor",
+            Operation = "doctor",
+            Machine = invocation.Mode == CliMode.Machine
+        };
         CliCommandResult result;
         var ledger = new CliOutcomeLedger();
         try
@@ -63,19 +68,11 @@ public sealed class CliApplication
             else if (command.Version)
                 result = CliDiscoveryHandlers.Version(_isProtectedWriterAvailable());
             else
-            {
-                var runtime = new CliCommandRuntime(this, invocation, ledger);
-                CliHelpProvider? helpProvider = command.Machine ? new() : null;
-                int exit = await CliCommandRegistry.Create(runtime, console, helpProvider).RunAsync(preflight.Arguments, cancellationToken);
-                command = runtime.Command ?? command;
-                result = helpProvider?.View is { } help ? CliResults.Success() with { Help = help }
-                    : command.Help && command.Machine ? CliResults.Failure(CliExitCode.Internal, "help-unavailable")
-                    : runtime.Result ?? (exit == (int)CliExitCode.Cancelled
-                        ? Cancelled() : CliResults.Success() with { Exit = (CliExitCode)exit });
-            }
+                (command, result) = await RunSpectreAsync(preflight, invocation, console, ledger, cancellationToken)
+                    .ConfigureAwait(continueOnCapturedContext: false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { result = Cancelled(); }
-        catch (Exception exception)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             // Containment reason: Discard partial console output and map command or framework failures to the CLI's safe result contract.
             text.GetStringBuilder().Clear();
@@ -85,44 +82,72 @@ public sealed class CliApplication
         result = ledger.Preserve(result);
         if (result.Exit is not (CliExitCode.Cancelled or CliExitCode.Io or CliExitCode.Internal))
             result = CliMachineOutput.ValidateDetail(command, result);
+        return await DeliverAsync(invocation, command, result, text, console).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    private async Task<(CliCommand Command, CliCommandResult Result)> RunSpectreAsync(CliPreflight preflight,
+        CliInvocation invocation, IAnsiConsole console, CliOutcomeLedger ledger, CancellationToken cancellationToken)
+    {
+        var runtime = new CliCommandRuntime(this, invocation, ledger);
+        CliHelpProvider? helpProvider = preflight.Command.Machine ? new() : null;
+        int exit = await CliCommandRegistry.Create(runtime, console, helpProvider)
+            .RunAsync(preflight.Arguments, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        CliCommand command = runtime.Command ?? preflight.Command;
+        CliCommandResult result = helpProvider?.View is { } help ? CliResults.Success() with { Help = help }
+            : command.Help && command.Machine ? CliResults.Failure(CliExitCode.Internal, "help-unavailable")
+            : runtime.Result ?? (exit == (int)CliExitCode.Cancelled
+                ? Cancelled() : CliResults.Success() with { Exit = (CliExitCode)exit });
+        return (command, result);
+    }
+
+    private static async Task<CliExitCode> DeliverAsync(CliInvocation invocation, CliCommand command,
+        CliCommandResult result, StringWriter text, IAnsiConsole console)
+    {
         using var delivery = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
             // No operation is inside this delivery boundary: once a write starts, never emit a replacement receipt.
             if (command.Machine)
                 await invocation.Io.Output.WriteAsync("-", CliMachineOutput.Serialize(command, result, invocation.Io.MaximumOutputBytes),
-                    invocation.Io.MaximumOutputBytes, delivery.Token);
+                    invocation.Io.MaximumOutputBytes, delivery.Token).ConfigureAwait(continueOnCapturedContext: false);
             else if (result.Exit == CliExitCode.Success && result.RawTextOutput is { } rawText)
             {
                 byte[] rawBytes = Encoding.UTF8.GetBytes(rawText);
-                await invocation.Io.Output.WriteAsync("-", rawBytes, invocation.Io.MaximumBytes, delivery.Token);
+                await invocation.Io.Output.WriteAsync("-", rawBytes, invocation.Io.MaximumBytes, delivery.Token).ConfigureAwait(continueOnCapturedContext: false);
             }
             else
-            {
-                if (text.GetStringBuilder().Length == 0) CliHumanOutput.Render(console, result, invocation.Culture);
-                else if (command is { Family: "definition", Operation: "init", Help: true })
-                    console.Write(new Text(CliStrings.Get("EnvSchemaInitHelp", invocation.Culture) + "\n"));
-                byte[] bytes = Encoding.UTF8.GetBytes(text.ToString());
-                ICliWriter writer = command.Output == "-" || result.Exit != CliExitCode.Success
-                    ? invocation.Io.Error : invocation.Io.Output;
-                if (bytes.Length > 0) await writer.WriteAsync("-", bytes, invocation.Io.MaximumOutputBytes, delivery.Token);
-            }
+                await WriteTextAsync(invocation, command, result, text, console, delivery.Token)
+                    .ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (Exception)
+        catch (Exception deliveryFailure) when (ExceptionPolicy.IsRecoverable(deliveryFailure))
         {
             // Containment reason: Turn a failure of either output transport into the I/O exit code after a best-effort diagnostic.
             try
             {
                 await invocation.Io.Error.WriteAsync("-", "configurator: result delivery failed\n"u8.ToArray(),
-                invocation.Io.MaximumOutputBytes, delivery.Token);
+                invocation.Io.MaximumOutputBytes, delivery.Token).ConfigureAwait(continueOnCapturedContext: false);
             }
-            catch (Exception)
+            catch (Exception diagnosticFailure) when (ExceptionPolicy.IsRecoverable(diagnosticFailure))
             {
                 // Containment reason: Keep a broken diagnostic stream from replacing the delivery failure's I/O exit code.
             }
             return CliExitCode.Io;
         }
         return result.Exit;
+    }
+
+    private static async Task WriteTextAsync(CliInvocation invocation, CliCommand command, CliCommandResult result,
+        StringWriter text, IAnsiConsole console, CancellationToken cancellationToken)
+    {
+        if (text.GetStringBuilder().Length == 0) CliHumanOutput.Render(console, result, invocation.Culture);
+        else if (command is { Family: "definition", Operation: "init", Help: true })
+            console.Write(new Text(CliStrings.Get("EnvSchemaInitHelp", invocation.Culture) + "\n"));
+        byte[] bytes = Encoding.UTF8.GetBytes(text.ToString());
+        ICliWriter writer = command.Output == "-" || result.Exit != CliExitCode.Success
+            ? invocation.Io.Error : invocation.Io.Output;
+        if (bytes.Length > 0)
+            await writer.WriteAsync("-", bytes, invocation.Io.MaximumOutputBytes, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
     }
 
     internal async Task<CliCommandResult> ExecuteAsync(CliCommand command, CliInvocation invocation,
@@ -138,19 +163,19 @@ public sealed class CliApplication
             return command.Family switch
             {
                 "info" => CliDiscoveryHandlers.Info(_isProtectedWriterAvailable()),
-                "schema" => await CliDiscoveryHandlers.SchemaAsync(command, invocation, ledger, cancellationToken),
-                "catalogue" => await CliCatalogueEnvironmentHandlers.CatalogueAsync(command, invocation, ledger, cancellationToken),
-                "artifact" => await CliArtifactHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken),
-                "definition" => await CliDefinitionHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken),
-                "secret" => await CliSecretHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken),
+                "schema" => await CliDiscoveryHandlers.SchemaAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+                "catalogue" => await CliCatalogueEnvironmentHandlers.CatalogueAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+                "artifact" => await CliArtifactHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+                "definition" => await CliDefinitionHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+                "secret" => await CliSecretHandlers.ExecuteAsync(command, invocation, ledger, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
                 "profile" => await CliProfileHandlers.ExecuteAsync(command, invocation, ledger,
-                    _profileStore, _profileKeyring, cancellationToken),
+                    _profileStore, _profileKeyring, cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
                 "doctor" => CliDiscoveryHandlers.Doctor(command, _isProtectedWriterAvailable()),
                 _ => CliResults.Failure(CliExitCode.Usage, "command-unknown")
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return Cancelled(); }
-        catch (Exception exception)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             // Containment reason: Translate handler exceptions so machine and human output share the same safe error codes.
             return MapFailure(exception);

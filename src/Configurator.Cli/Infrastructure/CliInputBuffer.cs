@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace Configurator.Cli;
 
 /// <summary>Owns the supplied byte array and clears it, including unused capacity, on disposal.</summary>
-public sealed class CliInputBuffer : IDisposable
+internal sealed class CliInputBuffer : IDisposable
 {
     private byte[]? _ownedBytes;
     private readonly int _length;

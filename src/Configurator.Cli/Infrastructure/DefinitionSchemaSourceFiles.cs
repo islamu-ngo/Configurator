@@ -32,17 +32,11 @@ internal static class DefinitionSchemaSourceFiles
                     cancellationToken.ThrowIfCancellationRequested();
                     string name = reference.Split('#')[0];
                     if (name.Length == 0) continue;
-                    if (name.Length > 256 || name.StartsWith('/') || name.Contains(':') || name.Contains('\\') || name.Contains('?') || name.Contains('%')
-                        || name.Split('/').Any(part => part is "" or "." or ".." || part.Any(character => character < ' ' || character == 0x7f)))
-                        throw new DefinitionFileException("schema-reference-unsupported");
-                    string prefix = item.Name.Contains('/') ? item.Name[..(item.Name.LastIndexOf('/') + 1)] : "";
-                    name = prefix + name;
+                    ValidateName(name);
+                    name = item.Name[..(item.Name.LastIndexOf('/') + 1)] + name;
                     if (references.ContainsKey(name)) continue;
                     if (references.Count >= 63) throw new DefinitionFileException("schema-reference-bound");
-                    string candidate = Path.GetFullPath(Path.Combine(path1: root, path2: name));
-                    string relative = Path.GetRelativePath(relativeTo: root, path: candidate);
-                    if (Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative == "..")
-                        throw new DefinitionFileException("schema-reference-unsupported");
+                    string candidate = Resolve(root: root, name: name);
                     CliInputBuffer input = await files.ReadAsync(candidate, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                     inputs.Add(input);
                     ReadOnlyMemory<byte> bytes = input.Bytes;
@@ -61,6 +55,22 @@ internal static class DefinitionSchemaSourceFiles
         {
             foreach (CliInputBuffer input in inputs) input.Dispose();
         }
+    }
+
+    private static void ValidateName(string name)
+    {
+        if (name.Length > 256 || name.StartsWith('/') || name.AsSpan().ContainsAny(":\\?%")
+            || name.Split('/').Any(part => part is "" or "." or ".." || part.Any(character => character < ' ' || character == 0x7f)))
+            throw new DefinitionFileException("schema-reference-unsupported");
+    }
+
+    private static string Resolve(string root, string name)
+    {
+        string candidate = Path.GetFullPath(Path.Combine(path1: root, path2: name));
+        string relative = Path.GetRelativePath(relativeTo: root, path: candidate);
+        if (Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative == "..")
+            throw new DefinitionFileException("schema-reference-unsupported");
+        return candidate;
     }
 
     private static IEnumerable<string> References(JsonElement value, CancellationToken cancellationToken)

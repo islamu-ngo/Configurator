@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Configurator.Cli;
 
-public sealed record CliInvocation
+internal sealed record CliInvocation
 {
     private readonly string[] _arguments;
     public CliInvocation(IEnumerable<string> arguments, CliMode mode, CliIo io, CultureInfo? culture = null)

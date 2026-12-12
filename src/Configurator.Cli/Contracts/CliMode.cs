@@ -1,4 +1,4 @@
 namespace Configurator.Cli;
 
 
-public enum CliMode { Text, Machine }
+internal enum CliMode { Text, Machine }
