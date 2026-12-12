@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Configurator.Core.Composition;
+using static DefinitionFixtureJson;
 
 public enum DefinitionFixtureCaseKind
 {
@@ -126,16 +127,6 @@ public sealed class DefinitionFixtureDocument
         "id", "description", "kind", "draft", "artifactId", "answers", "contextAnswers", "contentUtf8", "contentBase64", "expect"
     };
 
-    private static readonly HashSet<string> ExpectMembers = new(StringComparer.Ordinal)
-    {
-        "ready", "refusal", "diagnosticCodes", "artifacts", "importCompatibility", "importReady"
-    };
-
-    private static readonly HashSet<string> ArtifactExpectMembers = new(StringComparer.Ordinal)
-    {
-        "id", "fileName", "contentUtf8", "contentBase64", "sha256", "deferred"
-    };
-
     private readonly byte[] _canonicalBytes;
 
     private DefinitionFixtureDocument(byte[] canonicalBytes, IReadOnlyList<DefinitionFixtureCase> cases)
@@ -160,20 +151,7 @@ public sealed class DefinitionFixtureDocument
 
         using JsonDocument doc = JsonDocument.Parse(canonical);
         JsonElement root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid);
-
-        EnsureAllowedMembers(root, RootMembers);
-
-        if (root.TryGetProperty("$schema", out JsonElement schemaElement)
-            && (schemaElement.ValueKind != JsonValueKind.String
-                || !string.Equals(a: schemaElement.GetString(), b: SchemaId, StringComparison.Ordinal)))
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureSchema);
-
-        if (!root.TryGetProperty("fixtureContractVersion", out JsonElement versionElement)
-            || versionElement.ValueKind != JsonValueKind.String
-            || !string.Equals(a: versionElement.GetString(), b: ContractVersion, StringComparison.Ordinal))
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureVersion);
+        ValidateContract(root);
 
         if (!root.TryGetProperty("cases", out JsonElement casesElement) || casesElement.ValueKind != JsonValueKind.Array)
             throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid);
@@ -200,6 +178,24 @@ public sealed class DefinitionFixtureDocument
         return new DefinitionFixtureDocument(canonical, parsedCases.AsReadOnly());
     }
 
+    private static void ValidateContract(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid);
+
+        EnsureAllowedMembers(root, RootMembers);
+
+        if (root.TryGetProperty("$schema", out JsonElement schemaElement)
+            && (schemaElement.ValueKind != JsonValueKind.String
+                || !string.Equals(a: schemaElement.GetString(), b: SchemaId, StringComparison.Ordinal)))
+            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureSchema);
+
+        if (!root.TryGetProperty("fixtureContractVersion", out JsonElement versionElement)
+            || versionElement.ValueKind != JsonValueKind.String
+            || !string.Equals(a: versionElement.GetString(), b: ContractVersion, StringComparison.Ordinal))
+            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureVersion);
+    }
+
     private static DefinitionFixtureCase ParseCase(JsonElement element, string casePath)
     {
         if (element.ValueKind != JsonValueKind.Object)
@@ -224,150 +220,42 @@ public sealed class DefinitionFixtureDocument
         bool draft = ReadOptionalBool(element, name: "draft", path: casePath + "/draft") ?? false;
         string? artifactId = ReadOptionalString(element, "artifactId", MaximumCaseIdLength, casePath + "/artifactId");
 
-        bool hasAnswers = element.TryGetProperty("answers", out JsonElement answersElement);
-        bool hasContextAnswers = element.TryGetProperty("contextAnswers", out JsonElement contextElement);
-        bool hasContentUtf8 = element.TryGetProperty("contentUtf8", out JsonElement contentUtf8Element);
-        bool hasContentBase64 = element.TryGetProperty("contentBase64", out JsonElement contentBase64Element);
-
         AnswerSnapshot? answers = null;
         AnswerSnapshot? contextAnswers = null;
         byte[]? importBytes = null;
-
         if (kind == DefinitionFixtureCaseKind.Prepare)
-        {
-            if (!hasAnswers || hasContentUtf8 || hasContentBase64 || hasContextAnswers)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(casePath);
-            answers = ParseInlineAnswers(answersElement, casePath + "/answers");
-        }
+            answers = ReadPrepareAnswers(element, casePath);
         else
-        {
-            if (draft || hasAnswers || string.IsNullOrEmpty(artifactId) || hasContentUtf8 == hasContentBase64)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(casePath);
-            importBytes = hasContentUtf8
-                ? Encoding.UTF8.GetBytes(RequireString(contentUtf8Element, casePath + "/contentUtf8"))
-                : DecodeBase64(contentBase64Element, casePath + "/contentBase64");
-            if (hasContextAnswers)
-                contextAnswers = ParseInlineAnswers(contextElement, casePath + "/contextAnswers");
-        }
+            (contextAnswers, importBytes) = ReadImportInputs(element, draft, artifactId: artifactId, casePath: casePath);
 
         if (!element.TryGetProperty("expect", out JsonElement expectElement))
             throw new DefinitionException(DefinitionDiagnosticCodes.FixtureExpectationEmpty).AtSchemaPath(casePath + "/expect");
 
-        DefinitionFixtureExpectation expect = ParseExpectation(expectElement, kind, casePath + "/expect");
+        DefinitionFixtureExpectation expect = DefinitionFixtureExpectationReader.Read(expectElement, kind, casePath + "/expect");
         return new DefinitionFixtureCase(id: id, description: description, kind, draft, artifactId, answers: answers, contextAnswers: contextAnswers, importBytes, expect);
     }
 
-    private static DefinitionFixtureExpectation ParseExpectation(
-        JsonElement element,
-        DefinitionFixtureCaseKind kind,
-        string path)
+    private static AnswerSnapshot ReadPrepareAnswers(JsonElement element, string casePath)
     {
-        if (element.ValueKind != JsonValueKind.Object)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-
-        EnsureAllowedMembers(element, ExpectMembers, path);
-
-        bool? ready = ReadOptionalBool(element, name: "ready", path: path + "/ready");
-        string? refusal = ReadOptionalString(element, "refusal", MaximumCaseIdLength, path + "/refusal");
-
-        var diagnosticCodes = new List<string>();
-        if (element.TryGetProperty("diagnosticCodes", out JsonElement codesElement))
-        {
-            if (codesElement.ValueKind != JsonValueKind.Array)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/diagnosticCodes");
-            if (codesElement.GetArrayLength() > MaximumDiagnosticCodesPerCase)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureLimit).AtSchemaPath(path + "/diagnosticCodes");
-            foreach (JsonElement item in codesElement.EnumerateArray())
-            {
-                string code = RequireString(item, path + "/diagnosticCodes");
-                if (string.IsNullOrWhiteSpace(code) || code.Length > MaximumCaseIdLength)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/diagnosticCodes");
-                diagnosticCodes.Add(code);
-            }
-        }
-
-        var artifacts = new List<DefinitionFixtureArtifactExpectation>();
-        if (element.TryGetProperty("artifacts", out JsonElement artifactsElement))
-        {
-            if (kind != DefinitionFixtureCaseKind.Prepare || artifactsElement.ValueKind != JsonValueKind.Array)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/artifacts");
-            if (artifactsElement.GetArrayLength() > MaximumArtifactExpectationsPerCase)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureLimit).AtSchemaPath(path + "/artifacts");
-            int artIndex = 0;
-            foreach (JsonElement item in artifactsElement.EnumerateArray())
-            {
-                artifacts.Add(ParseArtifactExpectation(item, path + "/artifacts/" + artIndex.ToString(CultureInfo.InvariantCulture)));
-                artIndex++;
-            }
-        }
-
-        DefinitionImportCompatibility? importCompatibility = null;
-        if (element.TryGetProperty("importCompatibility", out JsonElement compatElement))
-        {
-            if (kind != DefinitionFixtureCaseKind.Import || compatElement.ValueKind != JsonValueKind.String)
-                throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/importCompatibility");
-            importCompatibility = compatElement.GetString() switch
-            {
-                "compatible" => DefinitionImportCompatibility.Compatible,
-                "changes-required" => DefinitionImportCompatibility.ChangesRequired,
-                "incomplete" => DefinitionImportCompatibility.Incomplete,
-                "unsupported" => DefinitionImportCompatibility.Unsupported,
-                "invalid-input" => DefinitionImportCompatibility.InvalidInput,
-                _ => throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/importCompatibility")
-            };
-        }
-
-        bool? importReady = ReadOptionalBool(element, name: "importReady", path: path + "/importReady");
-        if (importReady.HasValue && kind != DefinitionFixtureCaseKind.Import)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/importReady");
-
-        bool hasAnyAssertion = ready.HasValue
-            || refusal is not null
-            || diagnosticCodes.Count > 0
-            || artifacts.Count > 0
-            || importCompatibility.HasValue
-            || importReady.HasValue;
-
-        if (!hasAnyAssertion)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureExpectationEmpty).AtSchemaPath(path);
-
-        return new DefinitionFixtureExpectation(
-            ready,
-            refusal,
-            diagnosticCodes.AsReadOnly(),
-            artifacts.AsReadOnly(),
-            importCompatibility,
-            importReady);
+        if (!element.TryGetProperty("answers", out JsonElement answersElement)
+            || element.TryGetProperty("contentUtf8", out _)
+            || element.TryGetProperty("contentBase64", out _)
+            || element.TryGetProperty("contextAnswers", out _))
+            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(casePath);
+        return ParseInlineAnswers(answersElement, casePath + "/answers");
     }
 
-    private static DefinitionFixtureArtifactExpectation ParseArtifactExpectation(JsonElement element, string path)
+    private static (AnswerSnapshot? ContextAnswers, byte[] ImportBytes) ReadImportInputs(
+        JsonElement element, bool draft, string? artifactId, string casePath)
     {
-        if (element.ValueKind != JsonValueKind.Object)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-
-        EnsureAllowedMembers(element, ArtifactExpectMembers, path);
-
-        string id = ReadRequiredString(element, name: "id", parentPath: path);
-        if (string.IsNullOrWhiteSpace(id) || id.Length > MaximumCaseIdLength)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/id");
-
-        string? fileName = ReadOptionalString(element, "fileName", MaximumCaseIdLength, path + "/fileName");
-        bool hasUtf8 = element.TryGetProperty("contentUtf8", out JsonElement utf8Element);
-        bool hasBase64 = element.TryGetProperty("contentBase64", out JsonElement base64Element);
-        if (hasUtf8 && hasBase64)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-
-        byte[]? expectedBytes = hasUtf8
-            ? Encoding.UTF8.GetBytes(RequireString(utf8Element, path + "/contentUtf8"))
-            : hasBase64 ? DecodeBase64(base64Element, path + "/contentBase64") : null;
-
-        string? sha256 = ReadOptionalString(element, "sha256", 64, path + "/sha256");
-        if (sha256 is not null && !IsLowerHexSha256(sha256))
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path + "/sha256");
-
-        bool? deferred = ReadOptionalBool(element, name: "deferred", path: path + "/deferred");
-
-        return new DefinitionFixtureArtifactExpectation(id: id, fileName: fileName, expectedBytes, sha256, deferred);
+        bool hasContentUtf8 = element.TryGetProperty("contentUtf8", out JsonElement contentUtf8Element);
+        bool hasContentBase64 = element.TryGetProperty("contentBase64", out JsonElement contentBase64Element);
+        if (draft || element.TryGetProperty("answers", out _) || string.IsNullOrEmpty(artifactId) || hasContentUtf8 == hasContentBase64)
+            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(casePath);
+        byte[] importBytes = ReadContent(utf8: contentUtf8Element, base64: contentBase64Element, casePath);
+        AnswerSnapshot? contextAnswers = element.TryGetProperty("contextAnswers", out JsonElement contextElement)
+            ? ParseInlineAnswers(contextElement, casePath + "/contextAnswers") : null;
+        return (contextAnswers, importBytes);
     }
 
     private static AnswerSnapshot ParseInlineAnswers(JsonElement element, string path)
@@ -384,59 +272,6 @@ public sealed class DefinitionFixtureDocument
         }
     }
 
-    private static void EnsureAllowedMembers(JsonElement element, HashSet<string> allowed, string? path = null)
-    {
-        foreach (JsonProperty property in element.EnumerateObject())
-        {
-            if (!allowed.Contains(property.Name))
-            {
-                DefinitionException exception = new(DefinitionDiagnosticCodes.FixtureMember);
-                throw path is null ? exception : exception.AtSchemaPath(path);
-            }
-        }
-    }
-
-    private static string ReadRequiredString(JsonElement element, string name, string parentPath)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(parentPath + "/" + name);
-        return value.GetString()!;
-    }
-
-    private static string? ReadOptionalString(JsonElement element, string name, int maxLength, string path)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value)) return null;
-        if (value.ValueKind != JsonValueKind.String)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-        string text = value.GetString()!;
-        if (text.Length == 0 || text.Length > maxLength)
-            throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-        return text;
-    }
-
-    private static bool? ReadOptionalBool(JsonElement element, string name, string path)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value)) return null;
-        return value.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path)
-        };
-    }
-
-    private static string RequireString(JsonElement element, string path) =>
-        element.ValueKind == JsonValueKind.String
-            ? element.GetString()!
-            : throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path);
-
-    private static byte[] DecodeBase64(JsonElement element, string path)
-    {
-        string encoded = RequireString(element, path);
-        try { return Convert.FromBase64String(encoded); }
-        catch (FormatException) { throw new DefinitionException(DefinitionDiagnosticCodes.FixtureInvalid).AtSchemaPath(path); }
-    }
-
     private static bool IsValidCaseId(string id)
     {
         if (id.Length is 0 or > MaximumCaseIdLength) return false;
@@ -445,17 +280,6 @@ public sealed class DefinitionFixtureDocument
         {
             char character = id[index];
             if (!char.IsAsciiLetterLower(character) && !char.IsAsciiDigit(character) && character is not ('.' or '_' or '-'))
-                return false;
-        }
-        return true;
-    }
-
-    private static bool IsLowerHexSha256(string text)
-    {
-        if (text.Length != 64) return false;
-        foreach (char character in text)
-        {
-            if (character is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
                 return false;
         }
         return true;

@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionFixtureRunnerTests
+internal sealed class DefinitionFixtureRunnerTests
 {
     [Test]
     public async Task AdversarialExecutableNetworkAndUnknownKeywordsRejectFailClosedWithoutEchoingValues()
@@ -81,6 +81,72 @@ public sealed class DefinitionFixtureRunnerTests
         catch (DefinitionException exception) { sizeFailure = exception; }
         await Assert.That(sizeFailure).IsNotNull();
         await Assert.That(sizeFailure!.Code).IsEqualTo("document-limit");
+    }
+
+    [Test]
+    public async Task CaseEvidenceRetainsItsDiagnosticAndArtifactSnapshots()
+    {
+        string[] diagnostics = ["value-required"];
+        string[] artifacts = ["config"];
+        var result = new DefinitionFixtureCaseResult
+        {
+            CaseId = "example",
+            Kind = "prepare",
+            ExpectedRefusal = false,
+            FailureCode = "diagnostic-mismatch",
+            ObservedDiagnosticCodes = diagnostics,
+            ObservedArtifactIds = artifacts
+        };
+        diagnostics[0] = "changed";
+        artifacts[0] = "changed";
+
+        await Assert.That(result.ObservedDiagnosticCodes.Single()).IsEqualTo("value-required");
+        await Assert.That(result.ObservedArtifactIds.Single()).IsEqualTo("config");
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ImportCasesRejectPreparationReadinessEvenWithAnotherAssertion(bool ready)
+    {
+        string suite = $$"""
+            {
+              "fixtureContractVersion": "0.0.1",
+              "cases": [{
+                "id": "wrong-readiness", "kind": "import", "artifactId": "configuration", "contentUtf8": "{",
+                "expect": { "ready": {{JsonSerializer.Serialize(ready)}}, "importCompatibility": "invalid-input" }
+              }]
+            }
+            """;
+
+        DefinitionException? error = null;
+        try { _ = DefinitionFixtureDocument.ParseJson(Encoding.UTF8.GetBytes(suite)); }
+        catch (DefinitionException exception) { error = exception; }
+        await Assert.That(error).IsNotNull();
+        await Assert.That(error!.Code).IsEqualTo("fixture-invalid");
+        await Assert.That(error.SchemaPath).IsEqualTo("/cases/0/expect/ready");
+    }
+
+    [Test]
+    public async Task CompatibleImportCannotPassAsAnExpectedRefusal()
+    {
+        Definition definition = DefinitionAuthoringTests.Compile();
+        string suite = $$"""
+            {
+              "fixtureContractVersion": "0.0.1",
+              "cases": [{
+                "id": "success-is-not-refusal", "kind": "import",
+                "artifactId": "{{definition.Preparation.Artifacts.Single().Id}}",
+                "contentUtf8": "SERVICE_PORT=8080\nSERVICE_TOKEN=synthetic-fixture-token\n",
+                "expect": { "importCompatibility": "compatible", "refusal": "compatible" }
+              }]
+            }
+            """;
+        var report = DefinitionFixtureRunner.Run(definition, DefinitionFixtureDocument.ParseJson(Encoding.UTF8.GetBytes(suite)));
+
+        await Assert.That(report.Passed).IsFalse();
+        await Assert.That(report.ExpectedRefusalCases).IsEqualTo(0);
+        await Assert.That(report.Results.Single().FailureCode).IsEqualTo("refusal-mismatch");
     }
 
     [Test]

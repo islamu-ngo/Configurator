@@ -29,6 +29,33 @@
           "kind",
           "expect"
         ],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "import"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "expect": {
+              "properties": {
+                "ready": false,
+                "artifacts": false
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "expect": {
+              "properties": {
+                "importReady": false,
+                "importCompatibility": false
+              }
+            }
+          }
+        },
         "properties": {
           "id": {
             "type": "string",
@@ -207,7 +234,7 @@
               },
               "importReady": {
                 "type": "boolean",
-                "description": "Expected post-import readiness for import cases."
+                "description": "Whether the inspected input is eligible for autofill."
               }
             }
           }

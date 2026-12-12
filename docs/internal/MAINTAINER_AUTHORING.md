@@ -387,6 +387,11 @@ separates expected per-case refusals (`PassedExpectedRefusal`) from runner
 failures (`Failed`), disposes every composed artifact buffer immediately, and
 claims no target runtime acceptance.
 
+Keep assertions specific to the case kind. Preparation accepts `ready` and
+`artifacts`, while import accepts `importReady` (autofill eligibility) and
+`importCompatibility`. Receiving a compatible import report cannot satisfy
+`refusal`. Use `importCompatibility: "compatible"` for that assertion.
+
 ## Generated schemas and examples
 
 The native `Configurator.DefinitionSchemaGenerator` owns `--write` and `--check`

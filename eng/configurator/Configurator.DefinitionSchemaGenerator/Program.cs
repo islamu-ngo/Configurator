@@ -51,18 +51,20 @@ if (args is ["--write"] or ["--check"])
 {
     bool write = args[0] == "--write";
     bool matches = true;
-    foreach ((string schemaPath, string content) in new[]
-    {
+    (string Path, string Content)[] schemas =
+    [
         ("schemas/setup-definition.schema.json", DefinitionSchema.Generate()),
         ("schemas/configurator-authoring.schema.json", DefinitionAuthoringSchema.Generate()),
         ("schemas/configurator-answers.schema.json", DefinitionSchema.GenerateAnswers()),
         ("schemas/configurator-fixtures.schema.json", DefinitionFixtureSchema.Generate())
-    })
+    ];
+    foreach ((string schemaPath, string content) in schemas)
     {
-        if (write) File.WriteAllText(schemaPath, content);
+        if (write) File.WriteAllText(path: schemaPath, contents: content);
         else matches &= File.Exists(schemaPath) && File.ReadAllText(schemaPath) == content;
     }
-    Console.WriteLine(write ? "Definition schemas generated." : matches ? "Definition schemas are current." : "Definition schemas are missing or stale.");
+    string status = write ? "generated" : matches ? "current" : "missing or stale";
+    Console.WriteLine($"Definition schemas {status} ({schemas.Length} checked).");
     return matches ? 0 : 1;
 }
 Console.Error.WriteLine("Usage: Configurator.DefinitionSchemaGenerator [--write|--check|--write-examples|--renew-example-families|--check-examples]");

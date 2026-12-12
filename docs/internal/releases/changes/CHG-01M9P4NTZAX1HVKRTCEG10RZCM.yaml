@@ -1,0 +1,28 @@
+Change-Id: CHG-01M9P4NTZAX1HVKRTCEG10RZCM
+Title: "Validate fixture expectations against the selected case kind"
+Type: fix
+Scope: definitions
+Summary: "Reject import-only assertions on other cases and distinguish autofill eligibility from readiness."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Reject import-only assertions on other cases and distinguish autofill eligibility from readiness."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use expect.importReady for import cases and reserve ready and artifacts for other case kinds."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Use expect.importReady for import cases and reserve ready and artifacts for other case kinds."

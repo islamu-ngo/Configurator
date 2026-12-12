@@ -1,5 +1,6 @@
 namespace Configurator.Core.Definitions.Authoring;
 
+using System.Collections.ObjectModel;
 using Configurator.Core.Artifacts;
 
 public enum DefinitionFixtureCaseOutcome
@@ -9,14 +10,28 @@ public enum DefinitionFixtureCaseOutcome
     Failed
 }
 
-public sealed record DefinitionFixtureCaseResult(
-    string CaseId,
-    string Kind,
-    DefinitionFixtureCaseOutcome Outcome,
-    bool ExpectedRefusal,
-    string? FailureCode,
-    IReadOnlyList<string> ObservedDiagnosticCodes,
-    IReadOnlyList<string> ObservedArtifactIds);
+public sealed record DefinitionFixtureCaseResult
+{
+    public required string CaseId { get; init; }
+    public required string Kind { get; init; }
+    public required bool ExpectedRefusal { get; init; }
+    public required string? FailureCode { get; init; }
+    public DefinitionFixtureCaseOutcome Outcome => FailureCode is not null
+        ? DefinitionFixtureCaseOutcome.Failed
+        : ExpectedRefusal ? DefinitionFixtureCaseOutcome.PassedExpectedRefusal : DefinitionFixtureCaseOutcome.Passed;
+
+    public required IReadOnlyList<string> ObservedDiagnosticCodes
+    {
+        get;
+        init => field = Array.AsReadOnly(value.ToArray());
+    }
+
+    public required IReadOnlyList<string> ObservedArtifactIds
+    {
+        get;
+        init => field = Array.AsReadOnly(value.ToArray());
+    }
+}
 
 public sealed class DefinitionFixtureRunReport
 {
@@ -100,47 +115,20 @@ public static class DefinitionFixtureRunner
         DefinitionFixtureExpectation expect = fixtureCase.Expect;
         bool expectsRefusal = expect.Refusal is not null;
 
-        if (fixtureCase.Draft)
-            return RunDraftPrepareCase(definition, fixtureCase, expectsRefusal, cancellationToken);
-
         try
         {
+            if (fixtureCase.Draft)
+            {
+                using DefinitionDraftBundleResult draft = fixtureCase.ArtifactId is { } draftId
+                    ? DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation, [draftId], fixtureCase.Answers!, cancellationToken)
+                    : DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, fixtureCase.Answers!, cancellationToken);
+                return VerifyPreparation(fixtureCase, draft.Succeeded, draft.Diagnostics, draft.Artifacts, draft.Completions);
+            }
+
             using DefinitionBundleResult bundle = fixtureCase.ArtifactId is { } selectedId
                 ? DefinitionBundleComposer.Compose(definition.Preparation, [selectedId], fixtureCase.Answers!, cancellationToken)
                 : DefinitionBundleComposer.ComposeActive(definition.Preparation, fixtureCase.Answers!, cancellationToken);
-
-            IReadOnlyList<string> observedCodes = DistinctCodes(bundle.Diagnostics);
-            IReadOnlyList<string> observedIds = bundle.Artifacts.Select(static item => item.ArtifactId).ToArray();
-            string? observedRefusal = bundle.Succeeded ? null : ResolvePrepareRefusal(bundle.Diagnostics);
-
-            if (expect.Ready is { } expectedReady && bundle.Succeeded != expectedReady)
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, "readiness-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            if (expectsRefusal)
-            {
-                if (!MatchesRefusal(expect.Refusal!, observedRefusal, observedCodes))
-                    return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal: true, "refusal-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-            }
-            else if (!bundle.Succeeded && expect.Ready != false && expect.DiagnosticCodes.Count == 0)
-            {
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal: false, observedRefusal ?? "validation-failed", observedCodes: observedCodes, observedArtifacts: observedIds);
-            }
-
-            if (!MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, "diagnostic-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            string? artifactFailure = VerifyCompleteArtifacts(expect.Artifacts, bundle.Artifacts);
-            if (artifactFailure is not null)
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, artifactFailure, observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            return new DefinitionFixtureCaseResult(
-                CaseId: fixtureCase.Id,
-                Kind: "prepare",
-                expectsRefusal ? DefinitionFixtureCaseOutcome.PassedExpectedRefusal : DefinitionFixtureCaseOutcome.Passed,
-                expectsRefusal,
-                null,
-                ObservedDiagnosticCodes: observedCodes,
-                ObservedArtifactIds: observedIds);
+            return VerifyPreparation(fixtureCase, bundle.Succeeded, bundle.Diagnostics, bundle.Artifacts, []);
         }
         catch (DefinitionException exception)
         {
@@ -149,80 +137,50 @@ public static class DefinitionFixtureRunner
                 && expect.Ready != true
                 && MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
             {
-                return new DefinitionFixtureCaseResult(
-                    CaseId: fixtureCase.Id,
-                    Kind: "prepare",
-                    DefinitionFixtureCaseOutcome.PassedExpectedRefusal,
-                    ExpectedRefusal: true,
-                    null,
-                    ObservedDiagnosticCodes: observedCodes,
-                    ObservedArtifactIds: Array.Empty<string>());
+                return CaseResult(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal: true, null, observedCodes: observedCodes, observedArtifacts: []);
             }
 
-            return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal,
+            return CaseResult(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal,
                 expectsRefusal ? "refusal-mismatch" : exception.Code, observedCodes: observedCodes, observedArtifacts: Array.Empty<string>());
         }
     }
 
-    private static DefinitionFixtureCaseResult RunDraftPrepareCase(
-        Definition definition,
+    private static DefinitionFixtureCaseResult VerifyPreparation(
         DefinitionFixtureCase fixtureCase,
-        bool expectsRefusal,
-        CancellationToken cancellationToken)
+        bool succeeded,
+        IReadOnlyList<DefinitionDiagnostic> diagnostics,
+        IReadOnlyList<DefinitionArtifact> artifacts,
+        IReadOnlyList<DefinitionDraftCompletion> completions)
+    {
+        IReadOnlyList<string> observedCodes = DistinctCodes(diagnostics);
+        string[] observedIds = artifacts.Select(static item => item.ArtifactId).ToArray();
+        string? refusal = succeeded ? null : ResolvePrepareRefusal(diagnostics);
+
+        string? failure = VerifyReadiness(fixtureCase, succeeded, refusal, observedCodes)
+            ?? VerifyArtifacts(fixtureCase.Expect.Artifacts, artifacts, completions);
+        return CaseResult(caseId: fixtureCase.Id, kind: "prepare", fixtureCase.Expect.Refusal is not null,
+            failure, observedCodes: observedCodes, observedArtifacts: observedIds);
+    }
+
+    private static string? VerifyReadiness(
+        DefinitionFixtureCase fixtureCase, bool succeeded, string? refusal, IReadOnlyList<string> observedCodes)
     {
         DefinitionFixtureExpectation expect = fixtureCase.Expect;
-        try
+        if (expect.Ready is { } expectedReady && succeeded != expectedReady)
+            return "readiness-mismatch";
+
+        if (expect.Refusal is { } expectedRefusal)
         {
-            using DefinitionDraftBundleResult draft = fixtureCase.ArtifactId is { } selectedId
-                ? DefinitionDraftArtifactComposer.ComposeBundle(definition.Preparation, [selectedId], fixtureCase.Answers!, cancellationToken)
-                : DefinitionDraftArtifactComposer.ComposeActiveBundle(definition.Preparation, fixtureCase.Answers!, cancellationToken);
-
-            IReadOnlyList<string> observedCodes = DistinctCodes(draft.Diagnostics);
-            IReadOnlyList<string> observedIds = draft.Artifacts.Select(static item => item.ArtifactId).ToArray();
-            string? observedRefusal = draft.Succeeded ? null : ResolvePrepareRefusal(draft.Diagnostics);
-
-            if (expect.Ready is { } expectedReady && draft.Succeeded != expectedReady)
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, "readiness-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            if (expectsRefusal && !MatchesRefusal(expect.Refusal!, observedRefusal, observedCodes))
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal: true, "refusal-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            if (!MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, "diagnostic-mismatch", observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            string? artifactFailure = VerifyDraftArtifacts(expect.Artifacts, draft);
-            if (artifactFailure is not null)
-                return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal, artifactFailure, observedCodes: observedCodes, observedArtifacts: observedIds);
-
-            return new DefinitionFixtureCaseResult(
-                CaseId: fixtureCase.Id,
-                Kind: "prepare",
-                expectsRefusal ? DefinitionFixtureCaseOutcome.PassedExpectedRefusal : DefinitionFixtureCaseOutcome.Passed,
-                expectsRefusal,
-                null,
-                ObservedDiagnosticCodes: observedCodes,
-                ObservedArtifactIds: observedIds);
+            if (!MatchesRefusal(expectedRefusal: expectedRefusal, observedRefusal: refusal, observedCodes))
+                return "refusal-mismatch";
         }
-        catch (DefinitionException exception)
+        else if (!fixtureCase.Draft && refusal is not null && expect.Ready != false && expect.DiagnosticCodes.Count == 0)
         {
-            string[] observedCodes = [exception.Code];
-            if (expectsRefusal && string.Equals(a: expect.Refusal, b: exception.Code, StringComparison.Ordinal)
-                && expect.Ready != true
-                && MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
-            {
-                return new DefinitionFixtureCaseResult(
-                    CaseId: fixtureCase.Id,
-                    Kind: "prepare",
-                    DefinitionFixtureCaseOutcome.PassedExpectedRefusal,
-                    ExpectedRefusal: true,
-                    null,
-                    ObservedDiagnosticCodes: observedCodes,
-                    ObservedArtifactIds: Array.Empty<string>());
-            }
-
-            return Fail(caseId: fixtureCase.Id, kind: "prepare", expectsRefusal,
-                expectsRefusal ? "refusal-mismatch" : exception.Code, observedCodes: observedCodes, observedArtifacts: Array.Empty<string>());
+            return refusal;
         }
+
+        return MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes)
+            ? null : "diagnostic-mismatch";
     }
 
     private static DefinitionFixtureCaseResult RunImportCase(
@@ -241,6 +199,27 @@ public static class DefinitionFixtureRunner
             cancellationToken);
 
         DefinitionImportReport report = assessment.Report;
+        IReadOnlyList<string> observedCodes = DistinctCodes(report);
+        string[] observedArtifacts = [fixtureCase.ArtifactId!];
+
+        if (expect.ImportCompatibility is { } expectedCompat && report.Compatibility != expectedCompat)
+            return CaseResult(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "import-compatibility-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
+
+        if (expect.ImportReady is { } expectedImportReady && report.AutofillEligible != expectedImportReady)
+            return CaseResult(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "readiness-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
+
+        if (expectsRefusal && (report.Compatibility == DefinitionImportCompatibility.Compatible ||
+            !string.Equals(a: expect.Refusal, b: report.Code, StringComparison.Ordinal)))
+            return CaseResult(caseId: fixtureCase.Id, kind: "import", expectsRefusal: true, "refusal-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
+
+        if (!MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
+            return CaseResult(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "diagnostic-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
+
+        return CaseResult(caseId: fixtureCase.Id, kind: "import", expectsRefusal, null, observedCodes: observedCodes, observedArtifacts: observedArtifacts);
+    }
+
+    private static ReadOnlyCollection<string> DistinctCodes(DefinitionImportReport report)
+    {
         var observedCodesList = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (!string.IsNullOrEmpty(report.Code) && seen.Add(report.Code))
@@ -248,87 +227,46 @@ public static class DefinitionFixtureRunner
         foreach (DefinitionImportFinding finding in report.Findings)
             if (seen.Add(finding.Code))
                 observedCodesList.Add(finding.Code);
-        IReadOnlyList<string> observedCodes = observedCodesList.AsReadOnly();
-        string[] observedArtifacts = [fixtureCase.ArtifactId!];
-
-        if (expect.ImportCompatibility is { } expectedCompat && report.Compatibility != expectedCompat)
-            return Fail(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "import-compatibility-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
-
-        if (expect.ImportReady is { } expectedImportReady && report.AutofillEligible != expectedImportReady)
-            return Fail(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "readiness-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
-
-        if (expectsRefusal && !string.Equals(a: expect.Refusal, b: report.Code, StringComparison.Ordinal))
-            return Fail(caseId: fixtureCase.Id, kind: "import", expectsRefusal: true, "refusal-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
-
-        if (!MatchesDiagnostics(expectedCodes: expect.DiagnosticCodes, observedCodes: observedCodes))
-            return Fail(caseId: fixtureCase.Id, kind: "import", expectsRefusal, "diagnostic-mismatch", observedCodes: observedCodes, observedArtifacts: observedArtifacts);
-
-        return new DefinitionFixtureCaseResult(
-            CaseId: fixtureCase.Id,
-            Kind: "import",
-            expectsRefusal ? DefinitionFixtureCaseOutcome.PassedExpectedRefusal : DefinitionFixtureCaseOutcome.Passed,
-            expectsRefusal,
-            null,
-            ObservedDiagnosticCodes: observedCodes,
-            ObservedArtifactIds: observedArtifacts);
+        return observedCodesList.AsReadOnly();
     }
 
-    private static string? VerifyCompleteArtifacts(
+    private static string? VerifyArtifacts(
         IReadOnlyList<DefinitionFixtureArtifactExpectation> expected,
-        IReadOnlyList<DefinitionArtifact> actual)
+        IReadOnlyList<DefinitionArtifact> actual,
+        IReadOnlyList<DefinitionDraftCompletion> completions)
     {
         if (expected.Count == 0) return null;
         var actualMap = new Dictionary<string, DefinitionArtifact>(StringComparer.Ordinal);
         foreach (DefinitionArtifact artifact in actual)
             actualMap[artifact.ArtifactId] = artifact;
 
-        foreach (DefinitionFixtureArtifactExpectation expectation in expected)
-        {
-            if (!actualMap.TryGetValue(expectation.Id, out DefinitionArtifact? artifact))
-                return "artifact-missing";
-            if (expectation.FileName is not null && !string.Equals(a: artifact.FileName, b: expectation.FileName, StringComparison.Ordinal))
-                return "artifact-filename-mismatch";
-            if (expectation.Deferred == true)
-                return "artifact-deferred-mismatch";
-            if (expectation.ExpectedSha256 is not null
-                && !string.Equals(a: artifact.Digest.Value, b: expectation.ExpectedSha256, StringComparison.Ordinal))
-                return "artifact-digest-mismatch";
-            if (!expectation.MatchesBytes(artifact.Bytes.Span))
-                return "artifact-content-mismatch";
-        }
-
-        return null;
-    }
-
-    private static string? VerifyDraftArtifacts(
-        IReadOnlyList<DefinitionFixtureArtifactExpectation> expected,
-        DefinitionDraftBundleResult draft)
-    {
-        if (expected.Count == 0) return null;
-        var actualMap = new Dictionary<string, DefinitionArtifact>(StringComparer.Ordinal);
-        foreach (DefinitionArtifact artifact in draft.Artifacts)
-            actualMap[artifact.ArtifactId] = artifact;
-
         var deferredArtifactIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (DefinitionDraftCompletion completion in draft.Completions)
+        foreach (DefinitionDraftCompletion completion in completions)
             deferredArtifactIds.Add(completion.ArtifactId);
 
         foreach (DefinitionFixtureArtifactExpectation expectation in expected)
         {
             if (!actualMap.TryGetValue(expectation.Id, out DefinitionArtifact? artifact))
                 return "artifact-missing";
-            if (expectation.FileName is not null && !string.Equals(a: artifact.FileName, b: expectation.FileName, StringComparison.Ordinal))
-                return "artifact-filename-mismatch";
-            bool isDeferred = deferredArtifactIds.Contains(artifact.ArtifactId);
-            if (expectation.Deferred is { } expectedDeferred && isDeferred != expectedDeferred)
-                return "artifact-deferred-mismatch";
-            if (expectation.ExpectedSha256 is not null
-                && !string.Equals(a: artifact.Digest.Value, b: expectation.ExpectedSha256, StringComparison.Ordinal))
-                return "artifact-digest-mismatch";
-            if (!expectation.MatchesBytes(artifact.Bytes.Span))
-                return "artifact-content-mismatch";
+            string? mismatch = VerifyArtifact(expectation, artifact, deferredArtifactIds.Contains(artifact.ArtifactId));
+            if (mismatch is not null) return mismatch;
         }
 
+        return null;
+    }
+
+    private static string? VerifyArtifact(
+        DefinitionFixtureArtifactExpectation expectation, DefinitionArtifact artifact, bool isDeferred)
+    {
+        if (expectation.FileName is not null && !string.Equals(a: artifact.FileName, b: expectation.FileName, StringComparison.Ordinal))
+            return "artifact-filename-mismatch";
+        if (expectation.Deferred is { } expectedDeferred && isDeferred != expectedDeferred)
+            return "artifact-deferred-mismatch";
+        if (expectation.ExpectedSha256 is not null
+            && !string.Equals(a: artifact.Digest.Value, b: expectation.ExpectedSha256, StringComparison.Ordinal))
+            return "artifact-digest-mismatch";
+        if (!expectation.MatchesBytes(artifact.Bytes.Span))
+            return "artifact-content-mismatch";
         return null;
     }
 
@@ -358,12 +296,20 @@ public static class DefinitionFixtureRunner
         return ordered.AsReadOnly();
     }
 
-    private static DefinitionFixtureCaseResult Fail(
+    private static DefinitionFixtureCaseResult CaseResult(
         string caseId,
         string kind,
         bool expectsRefusal,
-        string failureCode,
+        string? failureCode,
         IReadOnlyList<string> observedCodes,
         IReadOnlyList<string> observedArtifacts) =>
-        new(CaseId: caseId, Kind: kind, DefinitionFixtureCaseOutcome.Failed, expectsRefusal, failureCode, ObservedDiagnosticCodes: observedCodes, ObservedArtifactIds: observedArtifacts);
+        new()
+        {
+            CaseId = caseId,
+            Kind = kind,
+            ExpectedRefusal = expectsRefusal,
+            FailureCode = failureCode,
+            ObservedDiagnosticCodes = observedCodes,
+            ObservedArtifactIds = observedArtifacts
+        };
 }
