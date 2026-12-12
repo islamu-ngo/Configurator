@@ -8,6 +8,7 @@
     <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Configurator.AssembleTrustedBundle" />
     <InternalsVisibleTo Include="Configurator.ReleaseEngineering.Tests" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>

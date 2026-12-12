@@ -9,7 +9,7 @@ namespace Configurator.ReleaseEngineering;
 /// Stages authenticated runtime bytes before execution. Unsigned assembly is a separate
 /// data operation and never creates a promotion receipt, signature, or signer root.
 /// </summary>
-public sealed class TrustedBundleRuntime : IDisposable
+internal sealed class TrustedBundleRuntime : IDisposable
 {
     internal const string Engine = "Configurator.ReleaseEngineering";
     internal const string PromotionSigners = Engine + ".promotion-allowed-signers";
@@ -234,7 +234,7 @@ public sealed class TrustedBundleRuntime : IDisposable
         Require(!config.RootElement.GetProperty("runtimeOptions").TryGetProperty("additionalProbingPaths", out _));
         using JsonDocument deps = JsonDocument.Parse(files[entry + ".deps.json"]);
         string target = deps.RootElement.GetProperty("runtimeTarget").GetProperty("name").GetString()!;
-        string prefix = entry.Contains('/') ? entry[..(entry.LastIndexOf('/') + 1)] : string.Empty;
+        string prefix = entry.Contains('/', StringComparison.Ordinal) ? entry[..(entry.LastIndexOf('/') + 1)] : string.Empty;
         foreach (JsonProperty library in deps.RootElement.GetProperty("targets").GetProperty(target).EnumerateObject())
             foreach (string group in RuntimeAssetGroups.Where(group => library.Value.TryGetProperty(group, out _)))
                 foreach (JsonProperty asset in library.Value.GetProperty(group).EnumerateObject())
@@ -317,7 +317,7 @@ public sealed class TrustedBundleRuntime : IDisposable
         else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
     private static bool Relative(string path) => path.Length is > 0 and <= TrustedBundlePolicy.MaximumPathUtf8Bytes
-        && path.All(c => c is >= '!' and <= '~') && !path.Contains('\\') && !path.Contains(':')
+        && path.All(c => c is >= '!' and <= '~') && !path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal)
         && path.Split('/').All(part => part.Length > 0 && part is not ("." or ".."))
         && path.Split('/').Length <= TrustedBundlePolicy.MaximumPathDepth;
     private static bool Overlaps(string left, string right)

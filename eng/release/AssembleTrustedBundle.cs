@@ -1,4 +1,5 @@
 #:project src/Configurator.ReleaseEngineering/Configurator.ReleaseEngineering.csproj
+#:property AssemblyName=Configurator.AssembleTrustedBundle
 #:property RestorePackagesWithLockFile=false
 #:property PublishAot=false
 

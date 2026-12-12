@@ -7,14 +7,14 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record GitCliffRenderRequest(
+internal sealed record GitCliffRenderRequest(
     VerifiedTrustedBundle TrustedBundle,
     byte[] NormalizedContext,
     string Platform,
     string IsolationRoot,
     TimeSpan Timeout);
 
-public sealed record GitCliffRenderResult(bool IsValid, byte[]? Markdown, string? Diagnostic);
+internal sealed record GitCliffRenderResult(bool IsValid, byte[]? Markdown, string? Diagnostic);
 
 internal static class PresentationConfigGrammar
 {
@@ -110,7 +110,7 @@ internal static class PresentationConfigGrammar
     }
 }
 
-public static class GitCliffRenderer
+internal static class GitCliffRenderer
 {
     private const int MaximumDiagnosticCharacters = 4096;
     private const int MaximumOutputCharacters = ReleaseArtifactPolicy.MaximumDocumentUtf8Bytes;
@@ -563,7 +563,7 @@ public static class GitCliffRenderer
         int count = 0;
         while (count < result.Length)
         {
-            int read = await reader.ReadAsync(result.AsMemory(count, result.Length - count), cancellationToken);
+            int read = await reader.ReadAsync(result.AsMemory(count, result.Length - count), cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
                 return new string(result, 0, count);
@@ -572,7 +572,7 @@ public static class GitCliffRenderer
             count += read;
         }
 
-        if (await reader.ReadAsync(new char[1], cancellationToken) != 0)
+        if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0)
         {
             throw new OperationCanceledException();
         }

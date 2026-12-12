@@ -6,13 +6,13 @@ using YamlDotNet.RepresentationModel;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record ReleaseInputValidationResult(
+internal sealed record ReleaseInputValidationResult(
     bool IsValid,
     ReleaseDescriptor? Descriptor,
     IReadOnlyList<PublicChangeFragment> Fragments,
     IReadOnlyList<string> Diagnostics);
 
-public sealed record ReleaseDescriptor(
+internal sealed record ReleaseDescriptor(
     string Version,
     string Line,
     DateOnly ReleaseDate,
@@ -22,13 +22,13 @@ public sealed record ReleaseDescriptor(
     IReadOnlyList<string> Compatibility,
     IReadOnlyDictionary<string, string> ImpactDispositions);
 
-public sealed record ReleaseRangeReference(
+internal sealed record ReleaseRangeReference(
     string BaseRef,
     string BaseOid,
     string PreviousRef,
     string PreviousOid);
 
-public sealed record PublicChangeFragment(
+internal sealed record PublicChangeFragment(
     string ChangeId,
     string Title,
     string Type,
@@ -40,13 +40,13 @@ public sealed record PublicChangeFragment(
     IReadOnlyDictionary<string, FragmentImpact> Impacts,
     string NormalizedSnapshot);
 
-public sealed record FragmentImpact(
+internal sealed record FragmentImpact(
     string Reference,
     string Disposition,
     string? PublicDisclosure,
     string? Detail);
 
-public sealed record RefNamespaceDecision(bool IsAllowed, string? Diagnostic);
+internal sealed record RefNamespaceDecision(bool IsAllowed, string? Diagnostic);
 
 /// <summary>
 /// Governs which Git ref names the release model is allowed to create.
@@ -56,7 +56,7 @@ public sealed record RefNamespaceDecision(bool IsAllowed, string? Diagnostic);
 /// Maintenance lines therefore use <c>release/&lt;major&gt;.&lt;minor&gt;</c> and are opened on demand
 /// from a verified signed stable tag, never provisioned eagerly at release time.
 /// </summary>
-public static class ReleaseRefNamespacePolicy
+internal static class ReleaseRefNamespacePolicy
 {
     private const string BranchPrefix = "refs/heads/";
     private static readonly Regex MaintenanceBranchPattern = new("^release/(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
@@ -95,7 +95,7 @@ public static class ReleaseRefNamespacePolicy
     }
 }
 
-public static class ReleaseInputPolicy
+internal static class ReleaseInputPolicy
 {
     private const int MaximumYamlBytes = 65_536;
     private const int MaximumFragments = 1_024;
@@ -106,9 +106,9 @@ public static class ReleaseInputPolicy
     private static readonly Regex FullOidPattern = new("^(?:[0-9a-f]{40}|[0-9a-f]{64})$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex GroupPattern = new("^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex RestrictedValuePattern = new(
-        @"^\s*restricted\s*$|\[\s*restricted\s*\]|(?<![\p{L}\p{N}_])restricted\s*[:=]|(?<![\p{L}\p{N}_])restricted[\s_-]+(?:details?|credentials?)(?![\p{L}\p{N}_])",
+        @"^\s*RESTRICTED\s*$|\[\s*RESTRICTED\s*\]|(?<![\p{L}\p{N}_])RESTRICTED\s*[:=]|(?<![\p{L}\p{N}_])RESTRICTED[\s_-]+(?:DETAILS?|CREDENTIALS?)(?![\p{L}\p{N}_])",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-    private static readonly Regex RestrictedKeyPattern = new(@"^restricted[\s_-]*details$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex RestrictedKeyPattern = new(@"^RESTRICTED[\s_-]*DETAILS$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly string[] GroupCorrectionKeys = ["Schema-Version", "Change-Id", "Fragment-Sha256", "Group"];
     private static readonly Regex SecretPattern = new("(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\\bBearer\\s+[A-Za-z0-9._~+/=-]{16,}|\\b(?:gh[pousr]_|github_pat_|glpat-|xox[baprs]-)[A-Za-z0-9_-]{8,}|\\b(?:password|passwd|client_secret|api[_-]?key|(?:access|output)[_-]?token|refresh[_-]?token)\\s*[:=]\\s*\\S+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
     private static readonly Regex ProviderIdentityPattern = new("(?:https?://(?:www\\.)?(?:github\\.com|gitlab\\.com|codeberg\\.org|bitbucket\\.org)/\\S+|(?<![\\w@])@[A-Za-z0-9][A-Za-z0-9-]{0,38}(?![\\w-])|\\b(?:workflow|pipeline|job|run)[ _-]?id\\s*[:=]\\s*[0-9]{3,}\\b)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
@@ -328,8 +328,8 @@ public static class ReleaseInputPolicy
         foreach (KeyValuePair<YamlNode, YamlNode> child in impacts!.Children)
         {
             string impactKey = Key(child.Key);
-            string normalizedImpact = impactKey.ToLowerInvariant();
-            if (!RequiredImpacts.Contains(normalizedImpact, StringComparer.Ordinal))
+            string? normalizedImpact = RequiredImpacts.FirstOrDefault(name => name.Equals(impactKey, StringComparison.OrdinalIgnoreCase));
+            if (normalizedImpact is null)
             {
                 diagnostics.Add($"fragment_unknown_impact:{changeId}:{impactKey}");
                 continue;
@@ -848,7 +848,7 @@ public static class ReleaseInputPolicy
 
     private static bool ContainsAmbiguousUnicode(string value) => value.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format && rune.Value is not '\r' and not '\n' and not '\t');
 
-    private static string NormalizeForMarkerScan(string value) => value.Normalize(NormalizationForm.FormKC).ToLowerInvariant().Replace('\u0455', 's');
+    private static string NormalizeForMarkerScan(string value) => value.Normalize(NormalizationForm.FormKC).ToUpperInvariant().Replace('\u0405', 'S');
 
     private static string NormalizeSnapshot(string yaml) => yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').TrimEnd() + "\n";
     private static string Key(YamlNode node) => node is YamlScalarNode scalar ? scalar.Value ?? string.Empty : string.Empty;

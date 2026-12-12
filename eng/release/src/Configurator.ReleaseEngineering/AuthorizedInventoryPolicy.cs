@@ -8,23 +8,23 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record AuthorizedSourceDocument(string Path, string Kind);
+internal sealed record AuthorizedSourceDocument(string Path, string Kind);
 
-public sealed record AuthorizedInventoryEntry(
+internal sealed record AuthorizedInventoryEntry(
     string Version, string Line, string ReleaseDate, string TagObjectId, string TargetOid,
     string SourceDirectory, string EvidencePath, string EvidenceSha256,
     bool DisclosureAuthorized, string AuthorizationEvidenceSha256,
     IReadOnlyList<AuthorizedSourceDocument> SourceDocuments);
 
-public sealed record AcceptedReleaseIdentity(string Version, string TagObjectId, string EvidenceSha256);
+internal sealed record AcceptedReleaseIdentity(string Version, string TagObjectId, string EvidenceSha256);
 
-public sealed record AuthorizedRelease(
+internal sealed record AuthorizedRelease(
     string Version, DateOnly ReleaseDate, string Line, string TagObjectId, string TargetOid,
     string EvidencePath, string SummarySha256, string ContextSha256, string EvidenceSha256,
     string NotesSha256, string Summary, ReleaseContext Context, ReleaseDescriptor Descriptor,
     IReadOnlyList<PublicChangeFragment> Fragments);
 
-public sealed record AuthorizedInventoryResult(
+internal sealed record AuthorizedInventoryResult(
     bool IsValid, IReadOnlyList<AuthorizedRelease> Releases, IReadOnlyList<string> Diagnostics);
 
 internal static class PublicationInventoryVerificationBudget
@@ -51,12 +51,12 @@ internal static class PublicationInventoryVerificationBudget
 /// does not implement this contract. No production authority is inferred from release-evidence.v1:
 /// that format attests tag verification, not completeness or permission to disclose.
 /// </summary>
-public interface IFinalLaneInventoryAuthority
+internal interface IFinalLaneInventoryAuthority
 {
     bool VerifyCompleteInventory(string inventorySha256, IReadOnlyList<AuthorizedInventoryEntry> entries, CancellationToken cancellationToken = default);
 }
 
-public static class AuthorizedInventoryPolicy
+internal static class AuthorizedInventoryPolicy
 {
     private const int MaximumBytes = 1_048_576;
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -134,134 +134,9 @@ public static class AuthorizedInventoryPolicy
             var releases = new List<AuthorizedRelease>();
             foreach (AuthorizedInventoryEntry entry in entries)
             {
-                using var entryDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                entryDeadline.CancelAfter(PublicationInventoryVerificationBudget.PerEntryTimeout);
-                CancellationToken entryCancellationToken = entryDeadline.Token;
-                string tagRef = $"refs/tags/v{entry.Version}";
-                if (GitText(repository, entryCancellationToken, "cat-file", "-t", entry.TagObjectId).Trim() != "tag")
-                    return Invalid("inventory_tag_not_annotated");
-                if (GitText(repository, entryCancellationToken, "rev-parse", "--verify", tagRef).Trim() != entry.TagObjectId)
-                    return Invalid("inventory_tag_ref_mismatch");
-                string tag = GitText(repository, entryCancellationToken, "cat-file", "-p", entry.TagObjectId);
-                string header = tag.Split("\n\n", 2, StringSplitOptions.None)[0];
-                if (!header.StartsWith($"object {entry.TargetOid}\ntype commit\n", StringComparison.Ordinal) ||
-                    !header.Split('\n').Contains($"tag v{entry.Version}", StringComparer.Ordinal) ||
-                    GitText(repository, entryCancellationToken, "rev-parse", "--verify", $"{entry.TagObjectId}^{{commit}}").Trim() != entry.TargetOid)
-                    return Invalid("inventory_tag_target_mismatch");
-
-                string evidencePath = ResolveEvidencePath(evidenceRoot, entry.EvidencePath);
-                if (!File.Exists(evidencePath)) return Invalid("inventory_evidence_missing");
-                using var stream = new FileStream(evidencePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (stream.Length > MaximumBytes) return Invalid("inventory_evidence_too_large");
-                byte[] evidenceBytes = ReadBounded(stream, entryCancellationToken).GetAwaiter().GetResult();
-                if (Sha256(evidenceBytes) != entry.EvidenceSha256) return Invalid("inventory_evidence_hash_mismatch");
-                ArtifactPolicyResult evidenceNormalized = ReleaseArtifactPolicy.NormalizeJson(Utf8.GetString(evidenceBytes));
-                if (!evidenceNormalized.IsValid) return Invalid("inventory_evidence_invalid");
-                using JsonDocument evidence = JsonDocument.Parse(evidenceBytes);
-                JsonElement fields = evidence.RootElement;
-                if (Text(fields, "schemaVersion") != "release-evidence.v1" ||
-                    Text(fields, "version") != entry.Version || Text(fields, "line") != entry.Line ||
-                    Text(fields, "releaseDate") != entry.ReleaseDate || Text(fields, "tagName") != $"v{entry.Version}" ||
-                    Text(fields, "tagObjectId") != entry.TagObjectId || Text(fields, "targetOid") != entry.TargetOid ||
-                    Text(fields, "candidateOid") != entry.TargetOid)
-                    return Invalid("inventory_evidence_identity_mismatch");
-
-                ValidateRelativePath(entry.SourceDirectory);
-                byte[] descriptorBytes = ReadInput("release.yaml", "releaseDescriptorSha256", normalize: true);
-                byte[] summaryBytes = ReadInput("summary.md", "releaseSummarySha256");
-                byte[] contextBytes = ReadInput("release-context.v1.json", "releaseContextSha256");
-                _ = ReadInput("release-notes.md", "releaseNotesSha256");
-                ArtifactPolicyResult contextNormalized = ReleaseArtifactPolicy.NormalizeJson(Utf8.GetString(contextBytes));
-                if (!contextNormalized.IsValid)
-                    return Invalid("inventory_context_invalid");
-                ReleaseContext? context = JsonSerializer.Deserialize<ReleaseContext>(contextBytes, JsonOptions);
-                if (context is null || context.SchemaVersion != 1 || context.Release is null ||
-                    context.Changes is null || context.Evidence is null || context.Evidence.Objects is null ||
-                    context.Changes.Count > PublicationInventoryVerificationBudget.MaximumEntries ||
-                    context.Release.Version != entry.Version || context.Release.Line != entry.Line ||
-                    context.Release.ReleaseDate != entry.ReleaseDate)
-                    return Invalid("inventory_context_invalid");
-
-                var fragments = new List<string>();
-                var corrections = new List<KeyValuePair<string, string>>();
-                var sourceTexts = new List<string>();
-                var sourcePaths = new HashSet<string>(StringComparer.Ordinal);
-                HashSet<string> correctionIds = context.Changes.Select(change => change.ChangeId).OfType<string>().ToHashSet(StringComparer.Ordinal);
-                string[] expectedCorrectionPaths = GitText(repository, entryCancellationToken, "ls-tree", "-r", "--name-only",
-                    entry.TargetOid, "--", "docs/internal/releases/group-corrections")
-                    .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Where(path => correctionIds.Contains(Path.GetFileNameWithoutExtension(path)))
-                    .Order(StringComparer.Ordinal).ToArray();
-                var observedCorrectionPaths = new List<string>();
-                foreach (AuthorizedSourceDocument source in entry.SourceDocuments)
-                {
-                    if (source is null || (source.Kind != "fragment" && source.Kind != "change-id-rename" && source.Kind != "fragment-group-correction") || !sourcePaths.Add(source.Path))
-                        return Invalid("inventory_source_documents_invalid");
-                    if (source.Kind == "fragment-group-correction")
-                    {
-                        string id = Path.GetFileNameWithoutExtension(source.Path);
-                        if (!ChangeIdPolicy.IsValid(id) || source.Path != $"docs/internal/releases/group-corrections/{id}.yaml")
-                            return Invalid("inventory_source_documents_invalid");
-                        observedCorrectionPaths.Add(source.Path);
-                    }
-                    else if (observedCorrectionPaths.Count != 0) return Invalid("inventory_source_documents_invalid");
-                    string sourceText = Utf8.GetString(CommittedBlob(repository, entry.TargetOid, source.Path, entryCancellationToken));
-                    ArtifactPolicyResult sourceNormalized = ReleaseArtifactPolicy.NormalizeText(sourceText);
-                    if (!sourceNormalized.IsValid || sourceNormalized.Bytes is null) return Invalid("inventory_source_documents_invalid");
-                    string normalizedText = Utf8.GetString(sourceNormalized.Bytes);
-                    sourceTexts.Add(normalizedText);
-                    if (source.Kind == "fragment") fragments.Add(normalizedText);
-                    if (source.Kind == "fragment-group-correction")
-                        corrections.Add(new(Path.GetFileNameWithoutExtension(source.Path), normalizedText));
-                }
-                if (!expectedCorrectionPaths.SequenceEqual(observedCorrectionPaths, StringComparer.Ordinal))
-                    return Invalid("inventory_group_correction_set_mismatch");
-                if (Sha256(Utf8.GetBytes(string.Join("\n---\n", sourceTexts))) != Text(fields, "releaseFragmentsSha256"))
-                    return Invalid("inventory_fragment_hash_mismatch");
-                // Match candidate verification's release-local fragment set. Prior snapshots enforce
-                // immutability of the same IDs; they do not supply historical reference resolution.
-                ReleaseInputValidationResult input = ReleaseInputPolicy.Validate(Utf8.GetString(descriptorBytes), fragments, [], corrections);
-                if (!input.IsValid || input.Descriptor is null) return Invalid("inventory_descriptor_invalid");
-                ReleaseDescriptor descriptor = input.Descriptor;
-                if (descriptor.Version != entry.Version || descriptor.Line != entry.Line ||
-                    descriptor.ReleaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) != entry.ReleaseDate ||
-                    descriptor.BaseStableTag != context.Release.BaseStableTag || descriptor.PreviousPublishedTag != context.Release.PreviousPublishedTag ||
-                    descriptor.ReleaseRange.BaseOid != context.Evidence.BaseStableOid ||
-                    descriptor.ReleaseRange.PreviousOid != context.Evidence.PreviousPublishedOid)
-                    return Invalid("inventory_presentation_identity_mismatch");
-                string[] linkedIds = context.Changes.Select(change => change.ChangeId).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-                if (!linkedIds.SequenceEqual(input.Fragments.Select(fragment => fragment.ChangeId).Order(StringComparer.Ordinal), StringComparer.Ordinal))
-                    return Invalid("inventory_fragment_set_mismatch");
-                foreach (ReleaseContextChange change in context.Changes)
-                {
-                    if (!IsOid(change.Oid) || string.IsNullOrEmpty(change.DisplayId) ||
-                        !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Title).IsValid ||
-                        !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Summary).IsValid ||
-                        !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Scope).IsValid)
-                        return Invalid("inventory_context_invalid");
-                }
-                string summary = Utf8.GetString(summaryBytes);
-                if (summary.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
-                    .Any(line => !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(line).IsValid))
-                    return Invalid("inventory_summary_invalid");
-                releases.Add(new AuthorizedRelease(entry.Version, descriptor.ReleaseDate, entry.Line,
-                    entry.TagObjectId, entry.TargetOid, entry.EvidencePath,
-                    Text(fields, "releaseSummarySha256"), Text(fields, "releaseContextSha256"), entry.EvidenceSha256,
-                    Text(fields, "releaseNotesSha256"), summary, context, descriptor, input.Fragments));
-
-                byte[] ReadInput(string name, string hashField, bool normalize = false)
-                {
-                    byte[] bytes = CommittedBlob(repository, entry.TargetOid, $"{entry.SourceDirectory}/{name}", entryCancellationToken);
-                    if (normalize)
-                    {
-                        ArtifactPolicyResult text = ReleaseArtifactPolicy.NormalizeText(Utf8.GetString(bytes));
-                        if (!text.IsValid || text.Bytes is null) throw new InventoryException("inventory_committed_input_invalid");
-                        bytes = text.Bytes;
-                    }
-                    if (!IsDigest(Text(fields, hashField)) || Sha256(bytes) != Text(fields, hashField))
-                        throw new InventoryException("inventory_committed_input_hash_mismatch");
-                    return bytes;
-                }
+                AuthorizedInventoryResult? failure = AppendVerifiedEntryAsync(entry, repository, evidenceRoot, releases, cancellationToken)
+                    .GetAwaiter().GetResult();
+                if (failure is not null) return failure;
             }
             // Ref identity can change while artifacts are read; do not return a partial or stale set.
             foreach (AuthorizedInventoryEntry entry in entries)
@@ -279,6 +154,140 @@ public static class AuthorizedInventoryPolicy
             JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OperationCanceledException)
         {
             return Invalid("inventory_input_invalid");
+        }
+    }
+
+    private static async Task<AuthorizedInventoryResult?> AppendVerifiedEntryAsync(AuthorizedInventoryEntry entry, string repository,
+        string evidenceRoot, List<AuthorizedRelease> releases, CancellationToken cancellationToken)
+    {
+        using var entryDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        entryDeadline.CancelAfter(PublicationInventoryVerificationBudget.PerEntryTimeout);
+        CancellationToken entryCancellationToken = entryDeadline.Token;
+        string tagRef = $"refs/tags/v{entry.Version}";
+        if (GitText(repository, entryCancellationToken, "cat-file", "-t", entry.TagObjectId).Trim() != "tag")
+            return Invalid("inventory_tag_not_annotated");
+        if (GitText(repository, entryCancellationToken, "rev-parse", "--verify", tagRef).Trim() != entry.TagObjectId)
+            return Invalid("inventory_tag_ref_mismatch");
+        string tag = GitText(repository, entryCancellationToken, "cat-file", "-p", entry.TagObjectId);
+        string header = tag.Split("\n\n", 2, StringSplitOptions.None)[0];
+        if (!header.StartsWith($"object {entry.TargetOid}\ntype commit\n", StringComparison.Ordinal) ||
+            !header.Split('\n').Contains($"tag v{entry.Version}", StringComparer.Ordinal) ||
+            GitText(repository, entryCancellationToken, "rev-parse", "--verify", $"{entry.TagObjectId}^{{commit}}").Trim() != entry.TargetOid)
+            return Invalid("inventory_tag_target_mismatch");
+
+        string evidencePath = ResolveEvidencePath(evidenceRoot, entry.EvidencePath);
+        if (!File.Exists(evidencePath)) return Invalid("inventory_evidence_missing");
+        using var stream = new FileStream(evidencePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > MaximumBytes) return Invalid("inventory_evidence_too_large");
+        byte[] evidenceBytes = await ReadBounded(stream, entryCancellationToken).ConfigureAwait(false);
+        if (Sha256(evidenceBytes) != entry.EvidenceSha256) return Invalid("inventory_evidence_hash_mismatch");
+        ArtifactPolicyResult evidenceNormalized = ReleaseArtifactPolicy.NormalizeJson(Utf8.GetString(evidenceBytes));
+        if (!evidenceNormalized.IsValid) return Invalid("inventory_evidence_invalid");
+        using JsonDocument evidence = JsonDocument.Parse(evidenceBytes);
+        JsonElement fields = evidence.RootElement;
+        if (Text(fields, "schemaVersion") != "release-evidence.v1" ||
+            Text(fields, "version") != entry.Version || Text(fields, "line") != entry.Line ||
+            Text(fields, "releaseDate") != entry.ReleaseDate || Text(fields, "tagName") != $"v{entry.Version}" ||
+            Text(fields, "tagObjectId") != entry.TagObjectId || Text(fields, "targetOid") != entry.TargetOid ||
+            Text(fields, "candidateOid") != entry.TargetOid)
+            return Invalid("inventory_evidence_identity_mismatch");
+
+        ValidateRelativePath(entry.SourceDirectory);
+        byte[] descriptorBytes = ReadInput("release.yaml", "releaseDescriptorSha256", normalize: true);
+        byte[] summaryBytes = ReadInput("summary.md", "releaseSummarySha256");
+        byte[] contextBytes = ReadInput("release-context.v1.json", "releaseContextSha256");
+        _ = ReadInput("release-notes.md", "releaseNotesSha256");
+        ArtifactPolicyResult contextNormalized = ReleaseArtifactPolicy.NormalizeJson(Utf8.GetString(contextBytes));
+        if (!contextNormalized.IsValid)
+            return Invalid("inventory_context_invalid");
+        ReleaseContext? context = JsonSerializer.Deserialize<ReleaseContext>(contextBytes, JsonOptions);
+        if (context is null || context.SchemaVersion != 1 || context.Release is null ||
+            context.Changes is null || context.Evidence is null || context.Evidence.Objects is null ||
+            context.Changes.Count > PublicationInventoryVerificationBudget.MaximumEntries ||
+            context.Release.Version != entry.Version || context.Release.Line != entry.Line ||
+            context.Release.ReleaseDate != entry.ReleaseDate)
+            return Invalid("inventory_context_invalid");
+
+        var fragments = new List<string>();
+        var corrections = new List<KeyValuePair<string, string>>();
+        var sourceTexts = new List<string>();
+        var sourcePaths = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> correctionIds = context.Changes.Select(change => change.ChangeId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        string[] expectedCorrectionPaths = GitText(repository, entryCancellationToken, "ls-tree", "-r", "--name-only",
+            entry.TargetOid, "--", "docs/internal/releases/group-corrections")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => correctionIds.Contains(Path.GetFileNameWithoutExtension(path)))
+            .Order(StringComparer.Ordinal).ToArray();
+        var observedCorrectionPaths = new List<string>();
+        foreach (AuthorizedSourceDocument source in entry.SourceDocuments)
+        {
+            if (source is null || (source.Kind != "fragment" && source.Kind != "change-id-rename" && source.Kind != "fragment-group-correction") || !sourcePaths.Add(source.Path))
+                return Invalid("inventory_source_documents_invalid");
+            if (source.Kind == "fragment-group-correction")
+            {
+                string id = Path.GetFileNameWithoutExtension(source.Path);
+                if (!ChangeIdPolicy.IsValid(id) || source.Path != $"docs/internal/releases/group-corrections/{id}.yaml")
+                    return Invalid("inventory_source_documents_invalid");
+                observedCorrectionPaths.Add(source.Path);
+            }
+            else if (observedCorrectionPaths.Count != 0) return Invalid("inventory_source_documents_invalid");
+            string sourceText = Utf8.GetString(CommittedBlob(repository, entry.TargetOid, source.Path, entryCancellationToken));
+            ArtifactPolicyResult sourceNormalized = ReleaseArtifactPolicy.NormalizeText(sourceText);
+            if (!sourceNormalized.IsValid || sourceNormalized.Bytes is null) return Invalid("inventory_source_documents_invalid");
+            string normalizedText = Utf8.GetString(sourceNormalized.Bytes);
+            sourceTexts.Add(normalizedText);
+            if (source.Kind == "fragment") fragments.Add(normalizedText);
+            if (source.Kind == "fragment-group-correction")
+                corrections.Add(new(Path.GetFileNameWithoutExtension(source.Path), normalizedText));
+        }
+        if (!expectedCorrectionPaths.SequenceEqual(observedCorrectionPaths, StringComparer.Ordinal))
+            return Invalid("inventory_group_correction_set_mismatch");
+        if (Sha256(Utf8.GetBytes(string.Join("\n---\n", sourceTexts))) != Text(fields, "releaseFragmentsSha256"))
+            return Invalid("inventory_fragment_hash_mismatch");
+        // Match candidate verification's release-local fragment set. Prior snapshots enforce
+        // immutability of the same IDs; they do not supply historical reference resolution.
+        ReleaseInputValidationResult input = ReleaseInputPolicy.Validate(Utf8.GetString(descriptorBytes), fragments, [], corrections);
+        if (!input.IsValid || input.Descriptor is null) return Invalid("inventory_descriptor_invalid");
+        ReleaseDescriptor descriptor = input.Descriptor;
+        if (descriptor.Version != entry.Version || descriptor.Line != entry.Line ||
+            descriptor.ReleaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) != entry.ReleaseDate ||
+            descriptor.BaseStableTag != context.Release.BaseStableTag || descriptor.PreviousPublishedTag != context.Release.PreviousPublishedTag ||
+            descriptor.ReleaseRange.BaseOid != context.Evidence.BaseStableOid ||
+            descriptor.ReleaseRange.PreviousOid != context.Evidence.PreviousPublishedOid)
+            return Invalid("inventory_presentation_identity_mismatch");
+        string[] linkedIds = context.Changes.Select(change => change.ChangeId).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (!linkedIds.SequenceEqual(input.Fragments.Select(fragment => fragment.ChangeId).Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            return Invalid("inventory_fragment_set_mismatch");
+        foreach (ReleaseContextChange change in context.Changes)
+        {
+            if (!IsOid(change.Oid) || string.IsNullOrEmpty(change.DisplayId) ||
+                !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Title).IsValid ||
+                !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Summary).IsValid ||
+                !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(change.Scope).IsValid)
+                return Invalid("inventory_context_invalid");
+        }
+        string summary = Utf8.GetString(summaryBytes);
+        if (summary.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+            .Any(line => !ReleaseArtifactPolicy.EscapeUntrustedMarkdown(line).IsValid))
+            return Invalid("inventory_summary_invalid");
+        releases.Add(new AuthorizedRelease(entry.Version, descriptor.ReleaseDate, entry.Line,
+            entry.TagObjectId, entry.TargetOid, entry.EvidencePath,
+            Text(fields, "releaseSummarySha256"), Text(fields, "releaseContextSha256"), entry.EvidenceSha256,
+            Text(fields, "releaseNotesSha256"), summary, context, descriptor, input.Fragments));
+        return null;
+
+        byte[] ReadInput(string name, string hashField, bool normalize = false)
+        {
+            byte[] bytes = CommittedBlob(repository, entry.TargetOid, $"{entry.SourceDirectory}/{name}", entryCancellationToken);
+            if (normalize)
+            {
+                ArtifactPolicyResult text = ReleaseArtifactPolicy.NormalizeText(Utf8.GetString(bytes));
+                if (!text.IsValid || text.Bytes is null) throw new InventoryException("inventory_committed_input_invalid");
+                bytes = text.Bytes;
+            }
+            if (!IsDigest(Text(fields, hashField)) || Sha256(bytes) != Text(fields, hashField))
+                throw new InventoryException("inventory_committed_input_hash_mismatch");
+            return bytes;
         }
     }
 
@@ -332,8 +341,8 @@ public static class AuthorizedInventoryPolicy
 
         async Task<byte[]> ReadOutput(Stream stream)
         {
-            try { return await ReadBounded(stream, cancellation.Token); }
-            catch { cancellation.Cancel(); throw; }
+            try { return await ReadBounded(stream, cancellation.Token).ConfigureAwait(false); }
+            catch { await cancellation.CancelAsync().ConfigureAwait(false); throw; }
         }
     }
 
@@ -342,10 +351,10 @@ public static class AuthorizedInventoryPolicy
         using var output = new MemoryStream();
         byte[] buffer = new byte[8_192];
         int count;
-        while ((count = await stream.ReadAsync(buffer, cancellation)) != 0)
+        while ((count = await stream.ReadAsync(buffer, cancellation).ConfigureAwait(false)) != 0)
         {
             if (output.Length + count > MaximumBytes) throw new InventoryException("inventory_artifact_too_large");
-            output.Write(buffer, 0, count);
+            await output.WriteAsync(buffer.AsMemory(0, count), cancellation).ConfigureAwait(false);
         }
         return output.ToArray();
     }
@@ -376,5 +385,9 @@ public static class AuthorizedInventoryPolicy
     private static string Text(JsonElement element, string name) => element.GetProperty(name).GetString() ?? throw new InventoryException("inventory_evidence_invalid");
     private static AuthorizedInventoryResult Invalid(string diagnostic) => new(false, [], [diagnostic]);
     private sealed record Inventory(string SchemaVersion, string Producer, bool CompleteSet, AuthorizedInventoryEntry[] Entries);
-    private sealed class InventoryException(string diagnostic) : Exception(diagnostic);
+    private sealed class InventoryException(string diagnostic, Exception? innerException) : Exception(diagnostic, innerException)
+    {
+        public InventoryException() : this("inventory_evidence_invalid") { }
+        public InventoryException(string diagnostic) : this(diagnostic, null) { }
+    }
 }

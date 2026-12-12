@@ -144,10 +144,10 @@ internal sealed class SignedPublicationInventoryAuthority(
         {
             try
             {
-                await process.StandardInput.BaseStream.WriteAsync(original, cancellationToken);
+                await process.StandardInput.BaseStream.WriteAsync(original, cancellationToken).ConfigureAwait(false);
                 process.StandardInput.Close();
             }
-            catch { deadline.Cancel(); throw; }
+            catch { await deadline.CancelAsync().ConfigureAwait(false); throw; }
         }
 
         async Task Drain(StreamReader reader)
@@ -157,13 +157,13 @@ internal sealed class SignedPublicationInventoryAuthority(
                 var buffer = new char[4_096];
                 int count = 0;
                 int read;
-                while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken)) != 0)
+                while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
                 {
                     count += read;
                     if (count >= buffer.Length) throw new IOException("publication_signature_output_too_large");
                 }
             }
-            catch { deadline.Cancel(); throw; }
+            catch { await deadline.CancelAsync().ConfigureAwait(false); throw; }
         }
     }
 

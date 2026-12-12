@@ -1,6 +1,6 @@
 namespace Configurator.ReleaseEngineering;
 
-public static class SecurityChangeSelection
+internal static class SecurityChangeSelection
 {
     private static readonly string[] Prefixes =
     [

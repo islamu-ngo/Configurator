@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class TagCommand
+internal static class TagCommand
 {
     private const int MaximumGitOutputCharacters = 131_072;
     private const int MaximumArtifactBytes = 1_048_576;
@@ -545,8 +545,8 @@ public static class TagCommand
 
         async Task<string> ReadOutput(StreamReader reader)
         {
-            try { return await ReadBoundedAsync(reader, cancellationToken); }
-            catch { deadline.Cancel(); throw; }
+            try { return await ReadBoundedAsync(reader, cancellationToken).ConfigureAwait(false); }
+            catch { await deadline.CancelAsync().ConfigureAwait(false); throw; }
         }
     }
 
@@ -556,11 +556,11 @@ public static class TagCommand
         int count = 0;
         while (count < buffer.Length)
         {
-            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken);
+            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken).ConfigureAwait(false);
             if (read == 0) return new string(buffer, 0, count);
             count += read;
         }
-        if (await reader.ReadAsync(new char[1].AsMemory(), cancellationToken) != 0) throw new IOException("release_process_output_too_large");
+        if (await reader.ReadAsync(new char[1].AsMemory(), cancellationToken).ConfigureAwait(false) != 0) throw new IOException("release_process_output_too_large");
         return new string(buffer);
     }
 

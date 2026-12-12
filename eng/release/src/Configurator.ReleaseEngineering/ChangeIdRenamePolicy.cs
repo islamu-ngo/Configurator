@@ -2,19 +2,19 @@ using System.Text;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record ChangeIdRename(
+internal sealed record ChangeIdRename(
     string CommitOid,
     string OldChangeId,
     string NewChangeId,
     string Reason);
 
-public sealed record ChangeIdRenameLoadResult(
+internal sealed record ChangeIdRenameLoadResult(
     bool IsValid,
     IReadOnlyList<ChangeIdRename> Renames,
     IReadOnlyList<string> NormalizedDocuments,
     IReadOnlyList<string> Diagnostics);
 
-public static class ChangeIdRenamePolicy
+internal static class ChangeIdRenamePolicy
 {
     private const int MaximumRenameFiles = 1_024;
     private const int MaximumRenameBytes = 16_384;

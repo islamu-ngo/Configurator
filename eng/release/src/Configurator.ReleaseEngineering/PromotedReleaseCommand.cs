@@ -7,7 +7,7 @@ namespace Configurator.ReleaseEngineering;
 /// stage and the independently installed launcher's promotion authority, never candidate code.
 /// Child output is discarded because it may contain operator inputs or secrets.
 /// </summary>
-public static class PromotedReleaseCommand
+internal static class PromotedReleaseCommand
 {
     private static readonly TimeSpan ProcessTimeout = PublicationInventoryVerificationBudget.PromotedProcessTimeout;
 

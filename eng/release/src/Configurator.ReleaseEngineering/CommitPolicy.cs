@@ -4,21 +4,21 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace Configurator.ReleaseEngineering;
 
-public enum ReleaseVisibility
+internal enum ReleaseVisibility
 {
     Visible,
     Omitted,
     Skipped,
 }
 
-public enum ScopeKind
+internal enum ScopeKind
 {
     Unknown,
     Public,
     Engineering,
 }
 
-public sealed record CommitPolicyResult(
+internal sealed record CommitPolicyResult(
     bool IsValid,
     ReleaseVisibility ReleaseVisibility,
     ScopeKind ScopeKind,
@@ -30,7 +30,7 @@ public sealed record CommitPolicyResult(
     string? ChangeId,
     IReadOnlyList<string> Diagnostics);
 
-public sealed class ReleasePolicy
+internal sealed class ReleasePolicy
 {
     private static readonly Regex HeaderPattern = new(
         "^(?<type>[a-z]+)(?<typeBang>!)?\\((?<scope>[a-z][a-z0-9-]*)\\)(?<scopeBang>!)?: (?<description>[^\\r\\n]+)$",

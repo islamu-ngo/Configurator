@@ -15,7 +15,7 @@ namespace Configurator.ReleaseEngineering;
 /// re-verifies, which structurally rules out opening a line from <c>develop</c>, <c>main</c>, or an
 /// arbitrary commit: such a branch would carry commits that were never in the release.
 /// </summary>
-public static class MaintenanceLineCommand
+internal static class MaintenanceLineCommand
 {
     private const int MaximumEvidenceBytes = 1_048_576;
     private static readonly Regex StableVersionPattern = new("^(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromMilliseconds(100));

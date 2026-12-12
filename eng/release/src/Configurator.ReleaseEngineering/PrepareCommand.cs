@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class PrepareCommand
+internal static class PrepareCommand
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -224,7 +224,7 @@ public static class PrepareCommand
             .Where(entry => entry.Length != 0)
             .Select(entry =>
             {
-                int separator = entry.IndexOf('\0');
+                int separator = entry.IndexOf('\0', StringComparison.Ordinal);
                 if (separator <= 0) throw new IOException();
                 return new ReleaseCommit(entry[..separator], entry[(separator + 1)..].TrimEnd('\n'));
             })

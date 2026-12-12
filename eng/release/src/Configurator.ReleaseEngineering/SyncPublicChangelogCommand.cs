@@ -9,7 +9,7 @@ namespace Configurator.ReleaseEngineering;
 /// An offline projection of final-lane authorized releases. This command neither grants publication
 /// authority nor writes a protected ref; the final lane authenticates the complete inventory first.
 /// </summary>
-public static class SyncPublicChangelogCommand
+internal static class SyncPublicChangelogCommand
 {
     private const int MaximumInputBytes = 1_048_576;
     private static readonly UTF8Encoding Utf8 = new(false, true);

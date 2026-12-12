@@ -10,7 +10,7 @@ namespace Configurator.ReleaseEngineering;
 /// Prepares the complete retained set for human review and signing. An unsigned proposal is not
 /// publication authority; no signature or accepted artifact is created or replaced by this command.
 /// </summary>
-public static class PublicationInventoryCommand
+internal static class PublicationInventoryCommand
 {
     private const int MaximumBytes = 1_048_576;
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -256,7 +256,7 @@ public static class PublicationInventoryCommand
         var text = new StringBuilder();
         char[] buffer = new char[8_192];
         int count;
-        while ((count = await reader.ReadAsync(buffer.AsMemory(), token)) != 0)
+        while ((count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
         {
             if (text.Length + count > MaximumBytes) throw new IOException("git_output_too_large");
             text.Append(buffer, 0, count);

@@ -10,7 +10,7 @@ namespace Configurator.ReleaseEngineering;
 /// A branch ref is deliberately absent — a release must stay verifiable after the branch that carried
 /// its commits has moved on, been deleted, or never existed in the consumer's clone.
 /// </summary>
-public sealed record GitReleaseValidationRequest(
+internal sealed record GitReleaseValidationRequest(
     string RepositoryPath,
     string ReleaseLine,
     string SelectedVersion,
@@ -19,12 +19,12 @@ public sealed record GitReleaseValidationRequest(
     string CandidateOid,
     IReadOnlyDictionary<string, string>? ExpectedTagObjectOids = null);
 
-public sealed record GitReleaseValidationResult(
+internal sealed record GitReleaseValidationResult(
     bool IsValid,
     GitRepositoryObjectIdentity? Identity,
     IReadOnlyList<string> Diagnostics);
 
-public sealed record GitRepositoryObjectIdentity(
+internal sealed record GitRepositoryObjectIdentity(
     string ObjectFormat,
     int OidLength,
     string BaseStableTag,
@@ -35,7 +35,7 @@ public sealed record GitRepositoryObjectIdentity(
     string PreviousPublishedTagObjectOid,
     string CandidateOid);
 
-public static class GitRepositoryValidator
+internal static class GitRepositoryValidator
 {
     private const int MaximumGitOutput = 16_384;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
@@ -578,7 +578,7 @@ public static class GitRepositoryValidator
             int count = 0;
             while (count < buffer.Length)
             {
-                int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken);
+                int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                 {
                     return new string(buffer, 0, count);
@@ -587,7 +587,7 @@ public static class GitRepositoryValidator
                 count += read;
             }
 
-            if (await reader.ReadAsync(new char[1], cancellationToken) != 0)
+            if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0)
             {
                 throw new OperationCanceledException();
             }

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record ReleasePreparationRequest(
+internal sealed record ReleasePreparationRequest(
     string ReleaseDirectory,
     ReleaseInputValidationResult Input,
     ReleaseContextValidationResult Context,
@@ -11,9 +11,9 @@ public sealed record ReleasePreparationRequest(
     IReadOnlyList<string> RangeOids,
     GitCliffRenderRequest Renderer);
 
-public sealed record ReleasePreparationResult(bool IsValid, string? Diagnostic, string? CommitMessage, byte[]? Notes);
+internal sealed record ReleasePreparationResult(bool IsValid, string? Diagnostic, string? CommitMessage, byte[]? Notes);
 
-public static class ReleasePreparation
+internal static class ReleasePreparation
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly string[] HighImpacts = ["breaking", "security", "migration", "configuration", "openapi", "operator"];

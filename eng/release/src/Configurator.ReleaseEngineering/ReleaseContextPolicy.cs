@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public enum VersionBump
+internal enum VersionBump
 {
     None = 0,
     Patch = 1,
@@ -13,21 +13,21 @@ public enum VersionBump
     Major = 3,
 }
 
-public sealed record ReleaseCommit(string Oid, string Message);
+internal sealed record ReleaseCommit(string Oid, string Message);
 
-public sealed record ReleaseContextValidationResult(
+internal sealed record ReleaseContextValidationResult(
     bool IsValid,
     ReleaseContext? Context,
     string? Json,
     IReadOnlyList<string> Diagnostics);
 
-public sealed record ReleaseContext(
+internal sealed record ReleaseContext(
     int SchemaVersion,
     ReleaseContextRelease Release,
     IReadOnlyList<ReleaseContextChange> Changes,
     ReleaseContextEvidence Evidence);
 
-public sealed record ReleaseContextRelease(
+internal sealed record ReleaseContextRelease(
     string Version,
     string Line,
     string ReleaseDate,
@@ -37,7 +37,7 @@ public sealed record ReleaseContextRelease(
     string Channel,
     bool AdvancesMain);
 
-public sealed record ReleaseContextChange(
+internal sealed record ReleaseContextChange(
     string DisplayId,
     string Oid,
     string? ChangeId,
@@ -49,14 +49,14 @@ public sealed record ReleaseContextChange(
     bool Backport,
     string? BackportOf);
 
-public sealed record ReleaseContextEvidence(
+internal sealed record ReleaseContextEvidence(
     string BaseStableOid,
     string PreviousPublishedOid,
     IReadOnlyList<ReleaseContextObject> Objects);
 
-public sealed record ReleaseContextObject(string DisplayId, string Oid);
+internal sealed record ReleaseContextObject(string DisplayId, string Oid);
 
-public static class ReleaseContextPolicy
+internal static class ReleaseContextPolicy
 {
     private static readonly Regex FullOidPattern = new("^(?:[0-9a-f]{40}|[0-9a-f]{64})$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex IdentityOrProviderPattern = new("(?:[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.[\\p{L}]{2,}|https?://(?:www\\.)?(?:github\\.com|gitlab\\.com|codeberg\\.org|bitbucket\\.org)/\\S+|(?<![\\w@])@[A-Za-z0-9][A-Za-z0-9-]{0,38}(?![\\w-])|\\b(?:workflow|pipeline|job|run)[ _-]?id\\s*[:=]\\s*[0-9]{3,}\\b)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
@@ -156,7 +156,14 @@ public static class ReleaseContextPolicy
                 descriptor.ReleaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 descriptor.BaseStableTag,
                 descriptor.PreviousPublishedTag,
-                minimumBump.ToString().ToLowerInvariant(),
+                minimumBump switch
+                {
+                    VersionBump.None => "none",
+                    VersionBump.Patch => "patch",
+                    VersionBump.Minor => "minor",
+                    VersionBump.Major => "major",
+                    _ => throw new InvalidOperationException("unknown_version_bump")
+                },
                 selected.Channel,
                 !selected.IsPrerelease),
             changes,

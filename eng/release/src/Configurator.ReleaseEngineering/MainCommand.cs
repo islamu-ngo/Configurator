@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class MainCommand
+internal static class MainCommand
 {
     private const int MaximumGitOutputCharacters = 16_384;
     private const int MaximumEvidenceBytes = 1_048_576;
@@ -365,12 +365,12 @@ public static class MainCommand
         int count = 0;
         while (count < buffer.Length)
         {
-            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken);
+            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken).ConfigureAwait(false);
             if (read == 0) return new string(buffer, 0, count);
             count += read;
         }
 
-        if (await reader.ReadAsync(new char[1], cancellationToken) != 0) throw new OperationCanceledException();
+        if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0) throw new OperationCanceledException();
         return new string(buffer);
     }
 

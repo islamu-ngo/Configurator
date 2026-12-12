@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class Program
+internal static class Program
 {
     public const int Success = 0;
     public const int ToolchainNotConfigured = 1;
@@ -276,7 +276,7 @@ public static class Program
         int count = 0;
         while (count < result.Length)
         {
-            int read = await reader.ReadAsync(result.AsMemory(count, result.Length - count), cancellationToken);
+            int read = await reader.ReadAsync(result.AsMemory(count, result.Length - count), cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
                 return new string(result, 0, count);
@@ -285,7 +285,7 @@ public static class Program
             count += read;
         }
 
-        if (await reader.ReadAsync(new char[1], cancellationToken) != 0)
+        if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0)
         {
             throw new OperationCanceledException("Process output exceeded the configured limit.");
         }

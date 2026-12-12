@@ -137,7 +137,7 @@ internal static class PackageEvidencePolicy
 
     internal static bool IsRepositoryAlias(string? name) => name is not null
         && name.StartsWith("repo/", StringComparison.Ordinal) && name.Length <= MaximumRepositoryNameLength
-        && !name.Contains('\\') && !name.Contains(':') && !name.Contains('\0')
+        && !name.Contains('\\', StringComparison.Ordinal) && !name.Contains(':', StringComparison.Ordinal) && !name.Contains('\0', StringComparison.Ordinal)
         && !Path.IsPathRooted(name[5..])
         && name[5..].Split('/').All(part => part.Length > 0 && part is not ("." or ".."));
 
@@ -147,7 +147,7 @@ internal static class PackageEvidencePolicy
         return JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 32 });
     }
     internal static bool RelativeRepositoryPath(string path) => path.Length is > 0 and <= 1024
-        && !path.Contains('\\') && !path.Contains(':') && !path.Any(char.IsControl)
+        && !path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal) && !path.Any(char.IsControl)
         && path.Split('/').All(part => part.Length > 0 && part is not ("." or ".." or ".git"));
     private static string Text(JsonElement element, string property) => element.GetProperty(property).GetString() ?? throw new InvalidDataException();
     private static bool Digest(string value) => value.Length == 64 && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record PublicChangelogRelease(
+internal sealed record PublicChangelogRelease(
     ReleaseDescriptor Descriptor,
     ReleaseContext Context,
     IReadOnlyList<PublicChangeFragment> Fragments,
@@ -13,10 +13,10 @@ public sealed record PublicChangelogRelease(
     string TagObjectId,
     string TargetOid);
 
-public sealed record PublicChangelogResult(
+internal sealed record PublicChangelogResult(
     bool IsValid, byte[]? Page, string? Diagnostic, string? HighestStableVersion, string? Warning = null);
 
-public static class PublicChangelogPolicy
+internal static class PublicChangelogPolicy
 {
     public const string StartMarker = "<!-- BEGIN GENERATED RELEASES -->";
     public const string EndMarker = "<!-- END GENERATED RELEASES -->";

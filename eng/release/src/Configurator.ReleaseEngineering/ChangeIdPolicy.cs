@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class ChangeIdPolicy
+internal static class ChangeIdPolicy
 {
     public const string ValuePattern = "CHG-(?:[0-9]{4}-[0-9]{4}|[0-9A-HJKMNP-TV-Z]{26})";
 

@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record VerifiedBaseline(string Ref, string TargetOid, string TagObjectId);
+internal sealed record VerifiedBaseline(string Ref, string TargetOid, string TagObjectId);
 
-public static class BaselineEvidencePolicy
+internal static class BaselineEvidencePolicy
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly Regex BaselineRefPattern = new("^changelog-baseline-[0-9]{4}-[0-9]{2}-[0-9]{2}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));

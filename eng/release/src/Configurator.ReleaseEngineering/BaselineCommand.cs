@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class BaselineCommand
+internal static class BaselineCommand
 {
     private const int MaximumGitOutputCharacters = 131_072;
     private const int MaximumArtifactBytes = 1_048_576;
@@ -206,7 +206,7 @@ public static class BaselineCommand
         int count = 0;
         while (count < buffer.Length)
         {
-            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count));
+            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count)).ConfigureAwait(false);
             if (read == 0) return new string(buffer, 0, count);
             count += read;
         }

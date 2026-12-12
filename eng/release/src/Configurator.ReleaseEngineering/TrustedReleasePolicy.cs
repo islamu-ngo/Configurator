@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record TrustedBundleVerificationRequest(
+internal sealed record TrustedBundleVerificationRequest(
     string BundleRoot,
     string CandidateCheckoutRoot,
     PromotionAuthorityInput PromotionAuthority,
@@ -20,14 +20,14 @@ public sealed record TrustedBundleVerificationRequest(
     public string? ExpectedManifestDigest { get; init; }
 }
 
-public sealed record PromotionAuthorityInput(
+internal sealed record PromotionAuthorityInput(
     string ReceiptPath,
     string SignaturePath,
     string Principal);
 
-public sealed record TrustedBundleResult(bool IsValid, string? ManifestDigest, string? Diagnostic, VerifiedTrustedBundle? Bundle = null);
+internal sealed record TrustedBundleResult(bool IsValid, string? ManifestDigest, string? Diagnostic, VerifiedTrustedBundle? Bundle = null);
 
-public sealed class VerifiedTrustedBundle
+internal sealed class VerifiedTrustedBundle
 {
     internal VerifiedTrustedBundle(string root, string manifestDigest, string configDigest, string toolchainLockDigest)
     {
@@ -47,7 +47,7 @@ public sealed class VerifiedTrustedBundle
     public string ToolchainLockPath { get; }
 }
 
-public sealed record TrustedSshSigner(
+internal sealed record TrustedSshSigner(
     string Principal,
     string Role,
     string KeyFingerprint,
@@ -56,7 +56,7 @@ public sealed record TrustedSshSigner(
     DateOnly ValidUntil,
     DateOnly? RevokedOn);
 
-public sealed record SshTagAuthorizationRequest(
+internal sealed record SshTagAuthorizationRequest(
     bool IsAnnotatedTag,
     bool CryptographicSignatureVerified,
     string Principal,
@@ -68,9 +68,9 @@ public sealed record SshTagAuthorizationRequest(
     string ObservedTagObjectId,
     string? PreviouslyRecordedTagObjectId);
 
-public sealed record TrustPolicyResult(bool IsValid, string? Diagnostic);
+internal sealed record TrustPolicyResult(bool IsValid, string? Diagnostic);
 
-public sealed record RestrictedSecurityInput(
+internal sealed record RestrictedSecurityInput(
     string RestrictedDetails,
     string Secret,
     string Identity,
@@ -79,11 +79,11 @@ public sealed record RestrictedSecurityInput(
     string ApprovedPublicReference,
     string ApprovedPublicDisposition);
 
-public sealed record PublicSecurityDisposition(string Reference, string Disposition);
+internal sealed record PublicSecurityDisposition(string Reference, string Disposition);
 
-public sealed record PublicSecurityDispositionResult(bool IsValid, PublicSecurityDisposition? Disposition, string? Diagnostic);
+internal sealed record PublicSecurityDispositionResult(bool IsValid, PublicSecurityDisposition? Disposition, string? Diagnostic);
 
-public static class TrustedBundlePolicy
+internal static class TrustedBundlePolicy
 {
     private const string ManifestName = "trusted-bundle.manifest.json";
     private const string PromotionNamespace = "islamu-release-promotion";
@@ -566,7 +566,7 @@ public static class TrustedBundlePolicy
 
     private static bool IsSafeRelativePath(string path, string root)
     {
-        if (string.IsNullOrWhiteSpace(path) || StrictUtf8.GetByteCount(path) > MaximumPathUtf8Bytes || path.Contains('\\') || path != path.Normalize(NormalizationForm.FormC) || Path.IsPathFullyQualified(path))
+        if (string.IsNullOrWhiteSpace(path) || StrictUtf8.GetByteCount(path) > MaximumPathUtf8Bytes || path.Contains('\\', StringComparison.Ordinal) || path != path.Normalize(NormalizationForm.FormC) || Path.IsPathFullyQualified(path))
         {
             return false;
         }
@@ -738,10 +738,10 @@ public static class TrustedBundlePolicy
             hash.AppendData(buffer, 0, read);
         }
 
-        return new FileHashResult(Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(), total, null);
+        return new FileHashResult(Convert.ToHexStringLower(hash.GetHashAndReset()), total, null);
     }
 
-    private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private static TrustedBundleResult Invalid(string diagnostic) => new(false, null, diagnostic);
@@ -754,7 +754,7 @@ public static class TrustedBundlePolicy
     private sealed record LinkSafetyResult(string? Diagnostic);
 }
 
-public static class SshSignerPolicy
+internal static class SshSignerPolicy
 {
     private static readonly Regex ObjectIdPattern = new("^(?:[0-9a-f]{40}|[0-9a-f]{64})$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
@@ -791,7 +791,7 @@ public static class SshSignerPolicy
     private static TrustPolicyResult Invalid(string diagnostic) => new(false, diagnostic);
 }
 
-public static class EmbargoPolicy
+internal static class EmbargoPolicy
 {
     private static readonly Regex PublicReferencePattern = new("^(?:CVE-[0-9]{4}-[0-9]{4,}|SEC-[0-9]{4}-[0-9]{4})$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
@@ -807,7 +807,7 @@ public static class EmbargoPolicy
         }
 
         UntrustedTextResult disposition = ReleaseArtifactPolicy.EscapeUntrustedMarkdown(input.ApprovedPublicDisposition);
-        if (!PublicReferencePattern.IsMatch(input.ApprovedPublicReference) || !disposition.IsValid || input.ApprovedPublicDisposition.Contains('/') || input.ApprovedPublicDisposition.Contains('\\') || AliasesRestrictedInput(input))
+        if (!PublicReferencePattern.IsMatch(input.ApprovedPublicReference) || !disposition.IsValid || input.ApprovedPublicDisposition.Contains('/', StringComparison.Ordinal) || input.ApprovedPublicDisposition.Contains('\\', StringComparison.Ordinal) || AliasesRestrictedInput(input))
         {
             return Invalid("embargo_public_disposition_invalid");
         }
@@ -851,7 +851,7 @@ public static class EmbargoPolicy
                 continue;
             }
 
-            builder.Append(rune.ToString().ToLowerInvariant());
+            builder.Append(Rune.ToLowerInvariant(rune).ToString());
             previousWhitespace = false;
         }
 

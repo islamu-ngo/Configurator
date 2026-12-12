@@ -7,11 +7,11 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public sealed record ArtifactPolicyResult(bool IsValid, byte[]? Bytes, IReadOnlyList<string> Diagnostics);
+internal sealed record ArtifactPolicyResult(bool IsValid, byte[]? Bytes, IReadOnlyList<string> Diagnostics);
 
-public sealed record UntrustedTextResult(bool IsValid, string? Text, string? Diagnostic);
+internal sealed record UntrustedTextResult(bool IsValid, string? Text, string? Diagnostic);
 
-public static class ReleaseArtifactPolicy
+internal static class ReleaseArtifactPolicy
 {
     public const int MaximumFieldUtf8Bytes = 4_096;
     public const int MaximumDocumentUtf8Bytes = 1_048_576;
@@ -497,8 +497,10 @@ public static class ReleaseArtifactPolicy
 
     private static ArtifactPolicyResult Invalid(string diagnostic) => new(false, null, [diagnostic]);
 
-    private sealed class JsonNormalizationException(string diagnostic) : Exception
+    private sealed class JsonNormalizationException(string diagnostic, Exception? innerException) : Exception(diagnostic, innerException)
     {
+        public JsonNormalizationException() : this("normalized_json_malformed") { }
+        public JsonNormalizationException(string diagnostic) : this(diagnostic, null) { }
         public string Diagnostic { get; } = diagnostic;
     }
 }

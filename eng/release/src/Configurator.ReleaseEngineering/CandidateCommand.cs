@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace Configurator.ReleaseEngineering;
 
-public static class CandidateCommand
+internal static class CandidateCommand
 {
     private const int MaximumGitOutputCharacters = 65_536;
     private const int MaximumGitNamespaceBytes = PackageEvidencePolicy.MaximumJsonBytes
@@ -445,7 +445,7 @@ public static class CandidateCommand
             .Where(entry => entry.Length != 0)
             .Select(entry =>
             {
-                int separator = entry.IndexOf('\0');
+                int separator = entry.IndexOf('\0', StringComparison.Ordinal);
                 if (separator <= 0) throw new IOException();
                 return new ReleaseCommit(entry[..separator], entry[(separator + 1)..].TrimEnd('\n'));
             })
@@ -495,7 +495,7 @@ public static class CandidateCommand
             byte[] bytes = ReleaseArtifactPolicy.ReadRegularFile(path, 512L * 1024 * 1024);
             if (bytes.LongLength != input.Length || Sha256(bytes) != input.Sha256) return false;
             string tree = RunGit(root, "ls-tree", "-z", "--full-name", candidateOid, "--", input.Path);
-            int tab = tree.IndexOf('\t');
+            int tab = tree.IndexOf('\t', StringComparison.Ordinal);
             if (tab < 0 || tree[(tab + 1)..] != input.Path + "\0") return false;
             string[] fields = tree[..tab].Split(' ');
             if (fields.Length != 3 || fields[0] is not ("100644" or "100755") || fields[1] != "blob"
@@ -558,10 +558,10 @@ public static class CandidateCommand
         while (true)
         {
             int available = Math.Min(buffer.Length, MaximumGitNamespaceBytes - checked((int)output.Length) + 1);
-            int read = await stream.ReadAsync(buffer.AsMemory(0, available), cancellationToken);
+            int read = await stream.ReadAsync(buffer.AsMemory(0, available), cancellationToken).ConfigureAwait(false);
             if (read == 0) return output.ToArray();
             if (output.Length + read > MaximumGitNamespaceBytes) throw new OperationCanceledException();
-            output.Write(buffer, 0, read);
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -670,12 +670,12 @@ public static class CandidateCommand
         int count = 0;
         while (count < buffer.Length)
         {
-            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken);
+            int read = await reader.ReadAsync(buffer.AsMemory(count, buffer.Length - count), cancellationToken).ConfigureAwait(false);
             if (read == 0) return new string(buffer, 0, count);
             count += read;
         }
 
-        if (await reader.ReadAsync(new char[1], cancellationToken) != 0) throw new OperationCanceledException();
+        if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0) throw new OperationCanceledException();
         return new string(buffer);
     }
 

@@ -17,7 +17,7 @@ namespace Configurator.ReleaseEngineering;
 /// then a single compromised key forges the entire chain. This is why activation is inherently a
 /// two-person act and cannot be completed by any single operator or agent.
 /// </summary>
-public static class TrustActivationCommand
+internal static class TrustActivationCommand
 {
     private const int MaximumKeyBytes = 16 * 1024;
     private const string ReleaseNamespace = "git";
@@ -269,8 +269,10 @@ public static class TrustActivationCommand
 
     private sealed record SignerKey(string Algorithm, string Key, string Fingerprint);
 
-    private sealed class TrustActivationException(string code) : Exception(code)
+    private sealed class TrustActivationException(string code, Exception? innerException) : Exception(code, innerException)
     {
+        public TrustActivationException() : this("trust_activation_input_invalid") { }
+        public TrustActivationException(string code) : this(code, null) { }
         public string Code { get; } = code;
     }
 }

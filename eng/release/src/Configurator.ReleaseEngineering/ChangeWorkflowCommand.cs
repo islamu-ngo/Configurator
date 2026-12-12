@@ -8,7 +8,7 @@ namespace Configurator.ReleaseEngineering;
 /// Allocates public change identifiers and checks their Git ownership before commits or merges,
 /// including exact-commit collision corrections and optional local preflight hooks.
 /// </summary>
-public static class ChangeWorkflowCommand
+internal static class ChangeWorkflowCommand
 {
     private const int MaximumGitOutputCharacters = 4_194_304;
     private const string TargetOption = "--target";
@@ -622,7 +622,7 @@ public static class ChangeWorkflowCommand
             .Where(entry => entry.Length != 0)
             .Select(entry =>
             {
-                int separator = entry.IndexOf('\0');
+                int separator = entry.IndexOf('\0', StringComparison.Ordinal);
                 if (separator <= 0)
                 {
                     throw new ChangeWorkflowException("change_git_log_invalid");
@@ -743,7 +743,7 @@ public static class ChangeWorkflowCommand
         {
             int read = await reader.ReadAsync(
                 buffer.AsMemory(count, buffer.Length - count),
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
                 return new string(buffer, 0, count);
@@ -752,7 +752,7 @@ public static class ChangeWorkflowCommand
             count += read;
         }
 
-        if (await reader.ReadAsync(new char[1], cancellationToken) != 0)
+        if (await reader.ReadAsync(new char[1], cancellationToken).ConfigureAwait(false) != 0)
         {
             throw new OperationCanceledException();
         }
@@ -906,8 +906,8 @@ public static class ChangeWorkflowCommand
     {
         if (string.IsNullOrWhiteSpace(value) ||
             value.Length > 2_048 ||
-            value.Contains('\r') ||
-            value.Contains('\n') ||
+            value.Contains('\r', StringComparison.Ordinal) ||
+            value.Contains('\n', StringComparison.Ordinal) ||
             value.Any(char.IsControl))
         {
             throw new ChangeWorkflowException(diagnostic);
@@ -973,8 +973,10 @@ public static class ChangeWorkflowCommand
             Get(name) ?? throw new ChangeWorkflowException($"change_argument_required:{name}");
     }
 
-    private sealed class ChangeWorkflowException(string diagnostic) : Exception
+    private sealed class ChangeWorkflowException(string diagnostic, Exception? innerException) : Exception(diagnostic, innerException)
     {
+        public ChangeWorkflowException() : this("change_workflow_input_invalid") { }
+        public ChangeWorkflowException(string diagnostic) : this(diagnostic, null) { }
         public string Diagnostic { get; } = diagnostic;
     }
 }
