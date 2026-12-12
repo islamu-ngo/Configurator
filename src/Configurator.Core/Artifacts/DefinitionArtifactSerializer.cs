@@ -20,25 +20,9 @@ internal static class DefinitionArtifactSerializer
         {
             cancellationToken.ThrowIfCancellationRequested();
             JsonElement binding = members.GetProperty(property.Name);
-            string text;
-            if (DotenvCompoundValue.IsEncoded(binding))
-            {
-                string outputPath = "/" + property.Name;
-                if (draft && completions.Any(item => item.OutputPath == outputPath ||
-                    item.OutputPath.StartsWith(outputPath + "/", StringComparison.Ordinal)))
-                    throw new DefinitionException(DefinitionDiagnosticCodes.DraftDependencyUnresolved);
-                var path = DefinitionPath.Parse(binding.GetProperty("reference").GetProperty("path").GetString()!);
-                DefinitionNode schema = DefinitionImportProjection.SourceNode(configuration, path, out _, out _)
-                    ?? throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
-                text = DotenvCompoundValue.Encode(binding, schema, property.Value, budget, cancellationToken);
-            }
-            else
-            {
-                if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.Null)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
-                text = property.Value.ValueKind == JsonValueKind.String
-                    ? property.Value.GetString()! : property.Value.GetRawText();
-            }
+            string text = DotenvCompoundValue.IsEncoded(binding)
+                ? EncodeCompound(binding, property, configuration, draft, completions, budget, cancellationToken)
+                : RenderScalar(property.Value);
             bool placeholder = draft && text.Length == 0;
             entries.Add(new(key: property.Name, value: placeholder ? null : text,
                 placeholder ? DotenvEntryKind.EmptyPlaceholder : DotenvEntryKind.LocalHumanValue, isSecret: true, DotenvProvenance.UserInput));
@@ -48,6 +32,32 @@ internal static class DefinitionArtifactSerializer
         if (!rendered.Succeeded) throw new DefinitionException(DefinitionDiagnosticCodes.DotenvValue);
         return rendered.Bytes.ToArray();
     }
+
+    private static string EncodeCompound(JsonElement binding, JsonProperty property, DefinitionNode configuration,
+        bool draft, IReadOnlyList<DefinitionDraftCompletion> completions, CompositionBudget budget,
+        CancellationToken cancellationToken)
+    {
+        string outputPath = "/" + property.Name;
+        if (draft && completions.Any(item => item.OutputPath == outputPath ||
+            item.OutputPath.StartsWith(outputPath + "/", StringComparison.Ordinal)))
+            throw new DefinitionException(DefinitionDiagnosticCodes.DraftDependencyUnresolved);
+        var path = DefinitionPath.Parse(binding.GetProperty("reference").GetProperty("path").GetString()!);
+        DefinitionNode schema = DefinitionImportProjection.SourceNode(configuration, path, out _, out _)
+            ?? throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape);
+        return DotenvCompoundValue.Encode(binding, schema, property.Value, budget, cancellationToken);
+    }
+
+    private static string RenderScalar(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.Null =>
+            throw new DefinitionException(DefinitionDiagnosticCodes.DotenvShape),
+        JsonValueKind.String => value.GetString()!,
+        _ => value.GetRawText()
+    };
+
+    private static bool IsYamlContainer(JsonElement child) =>
+        child.ValueKind == JsonValueKind.Object && child.EnumerateObject().Any()
+        || child.ValueKind == JsonValueKind.Array && child.GetArrayLength() > 0;
 
     internal static byte[] WriteYaml(JsonElement value)
     {
@@ -76,8 +86,7 @@ internal static class DefinitionArtifactSerializer
         }
         void Child(JsonElement child, int indent)
         {
-            if (child.ValueKind == JsonValueKind.Object && child.EnumerateObject().Any()
-                || child.ValueKind == JsonValueKind.Array && child.GetArrayLength() > 0)
+            if (IsYamlContainer(child))
             {
                 result.Append('\n');
                 Write(child, indent + 2);

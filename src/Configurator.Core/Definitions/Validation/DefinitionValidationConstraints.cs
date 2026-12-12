@@ -82,11 +82,7 @@ internal sealed class DefinitionValidationConstraints(DefinitionValidationState 
         {
             if (path.Segments.Count > 0 && (!TryRead(path, out JsonElement container)
                 || container.ValueKind != JsonValueKind.Object)) continue;
-            int itemDepth = -1;
-            for (int i = 0; i < correction.Segments.Count; i++)
-                if (correction.Segments[i].Kind is DefinitionLocationSegmentKind.ArrayRow or DefinitionLocationSegmentKind.MapEntry)
-                    itemDepth = i + 1;
-            DefinitionPath? itemPath = itemDepth < 0 ? null : DefinitionPath.FromSegments(path.Segments.Take(itemDepth));
+            DefinitionPath? itemPath = LastItemPath(path, correction);
             JsonElement? item = itemPath is not null && TryRead(itemPath, out var itemValue) ? itemValue : null;
             foreach (DefinitionConstraint constraint in schema.Constraints)
             {
@@ -103,6 +99,14 @@ internal sealed class DefinitionValidationConstraints(DefinitionValidationState 
                 };
             }
         }
+    }
+
+    private static DefinitionPath? LastItemPath(DefinitionPath path, DefinitionCorrectionLocation correction)
+    {
+        for (int index = correction.Segments.Count - 1; index >= 0; index--)
+            if (correction.Segments[index].Kind is DefinitionLocationSegmentKind.ArrayRow or DefinitionLocationSegmentKind.MapEntry)
+                return DefinitionPath.FromSegments(path.Segments.Take(index + 1));
+        return null;
     }
 
     private DefinitionDiagnostic CreateDiagnostic(ConstraintCandidate candidate)

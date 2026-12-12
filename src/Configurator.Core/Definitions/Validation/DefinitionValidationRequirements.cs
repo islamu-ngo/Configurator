@@ -13,6 +13,11 @@ internal sealed class DefinitionValidationRequirements(DefinitionValidationState
     {
         internal HashSet<string> Unknown { get; } = unknown;
         internal bool? Verdict { get; set; }
+        internal HashSet<string> Required { get; } = new(StringComparer.Ordinal);
+        internal HashSet<string> Witnesses { get; } = new(StringComparer.Ordinal);
+        internal HashSet<string> DiagnosticFields { get; } = new(StringComparer.Ordinal);
+        internal HashSet<(string FieldId, DefinitionPath Path)> DiagnosticPaths { get; } = [];
+        internal HashSet<string> ChildObligations { get; } = new(StringComparer.Ordinal);
     }
 
     internal void Settle()
@@ -60,7 +65,7 @@ internal sealed class DefinitionValidationRequirements(DefinitionValidationState
                         .ConfigureAwait(continueOnCapturedContext: false);
                     break;
                 case StepKind.Guard:
-                    settlement.Verdict = await EvaluateGuardAsync(step.Expression, state.Effective, settlement.Unknown,
+                    settlement.Verdict = await DefinitionValidationGuards.EvaluateGuardAsync(step.Expression, state.Effective, settlement.Unknown,
                         state.Observations, state.Work, DefinitionPath.Parse(""), state.InvalidLocations)
                         .ConfigureAwait(continueOnCapturedContext: false);
                     break;
@@ -74,32 +79,46 @@ internal sealed class DefinitionValidationRequirements(DefinitionValidationState
     // The driver settles each yielded effect before the traversal advances.
     private IEnumerator<Step> Steps(Settlement settlement)
     {
-        HashSet<string> unknown = settlement.Unknown;
-        var relationshipRequired = new HashSet<string>(StringComparer.Ordinal);
-        var witnesses = new HashSet<string>(StringComparer.Ordinal);
-        using (var closure = CloseUncertainty())
-            while (closure.MoveNext()) yield return closure.Current;
+        foreach (var step in CloseUncertainty(settlement)) yield return step;
+        foreach (var step in RegisterMissing(settlement)) yield return step;
+        foreach (var step in RegisterRelationships(settlement)) yield return step;
+        settlement.Unknown.UnionWith(settlement.Witnesses);
+        settlement.Unknown.UnionWith(state.RootDeferred);
+        foreach (var step in CloseUncertainty(settlement)) yield return step;
+        foreach (var step in IndexFindings(settlement)) yield return step;
+        foreach (var step in UpdateFields(settlement)) yield return step;
+        state.Unresolved.UnionWith(settlement.Unknown.Except(state.RootDeferred).Except(state.InvalidControllers)
+            .Except(state.Observations is null ? [] : settlement.Witnesses));
+        foreach (var step in UpdateNodes(settlement)) yield return step;
+    }
+
+    private IEnumerable<Step> RegisterMissing(Settlement settlement)
+    {
         foreach (var absent in state.Missing)
         {
             if (state.Work is not null) yield return new(StepKind.Visit);
-            if (absent.Path.Length > 0 || !unknown.Contains(absent.Root))
+            if (absent.Path.Length > 0 || !settlement.Unknown.Contains(absent.Root))
             {
                 // A missing nested member leaves only that member undecided, never its answered siblings.
                 if (absent.Path.Length > 0) state.UnresolvedLocations.Add(DefinitionPath.FromSegments([absent.Root, .. absent.Path]));
-                else witnesses.Add(absent.Root);
+                else settlement.Witnesses.Add(absent.Root);
                 yield return new(StepKind.Diagnostic, Diagnostic: new(code: DefinitionDiagnosticCodes.ValueRequired, fieldId: absent.Id,
                     new DefinitionCorrectionLocation(state.Answers.InputRevision, absent.Correction)));
             }
         }
-        foreach (string name in relationshipRequired)
+    }
+
+    private IEnumerable<Step> RegisterRelationships(Settlement settlement)
+    {
+        foreach (string name in settlement.Required)
         {
             if (state.Work is not null) yield return new(StepKind.Visit);
             if (state.Observations?.State(DefinitionPath.FromSegments([name])) == DefinitionImportObservationState.Unobserved)
             {
-                yield return new(StepKind.Diagnostic, Diagnostic: new(Code: DefinitionDiagnosticCodes.ValueUnobserved, FieldId: state.Fields[name].Id));
+                yield return new(StepKind.Diagnostic, Diagnostic: new(Code: DefinitionDiagnosticCodes.ValueUnobserved, FieldId: state.Fields[name].Id.ToString()));
                 continue;
             }
-            if (!state.Effective.ContainsKey(name) && !unknown.Contains(name) && state.States[name].IsActive)
+            if (!state.Effective.ContainsKey(name) && !settlement.Unknown.Contains(name) && state.States[name].IsActive)
             {
                 state.UncertainLocations.Add(DefinitionPath.FromSegments([name]));
                 if (state.Draft && FieldDefinition.EffectiveSensitivity(state.Fields[name].Node) == FieldSensitivity.Secret)
@@ -109,33 +128,31 @@ internal sealed class DefinitionValidationRequirements(DefinitionValidationState
                 }
                 else
                 {
-                    witnesses.Add(name);
+                    settlement.Witnesses.Add(name);
                     yield return new(StepKind.Diagnostic, Diagnostic: new(code: DefinitionDiagnosticCodes.ValueRequired,
-                        fieldId: state.Fields[name].Id, state.EmptyRootLocation));
+                        fieldId: state.Fields[name].Id.ToString(), state.EmptyRootLocation));
                 }
             }
         }
-        unknown.UnionWith(witnesses);
-        unknown.UnionWith(state.RootDeferred);
-        using (var closure = CloseUncertainty())
-            while (closure.MoveNext()) yield return closure.Current;
-        var diagnosticFields = new HashSet<string>(state.Diagnostics.Count, StringComparer.Ordinal);
-        var diagnosticPaths = new HashSet<(string FieldId, DefinitionPath Path)>(state.Diagnostics.Count);
+    }
+
+    private IEnumerable<Step> IndexFindings(Settlement settlement)
+    {
         foreach (DefinitionDiagnostic diagnostic in state.Diagnostics)
         {
             if (state.Work is not null) yield return new(StepKind.Visit);
-            diagnosticFields.Add(diagnostic.FieldId);
-            diagnosticPaths.Add((diagnostic.FieldId, DefinitionPath.FromSegments(diagnostic.RelativePath)));
+            settlement.DiagnosticFields.Add(diagnostic.FieldId);
+            settlement.DiagnosticPaths.Add((diagnostic.FieldId, DefinitionPath.FromSegments(diagnostic.RelativePath)));
         }
-        var childObligations = new HashSet<string>(StringComparer.Ordinal);
         foreach (DefinitionNodeState node in state.Nodes)
         {
             if (state.Work is not null) yield return new(StepKind.Visit);
-            if (node.RelativePath.Count > 0 && node.IsObligation) childObligations.Add(node.FieldId);
+            if (node.RelativePath.Count > 0 && node.IsObligation) settlement.ChildObligations.Add(node.FieldId);
         }
-        var fieldsById = new Dictionary<string, FieldDefinition>(state.RootFields.Count, StringComparer.Ordinal);
-        foreach (FieldDefinition rootField in state.RootFields)
-            fieldsById.Add(rootField.Id, rootField);
+    }
+
+    private IEnumerable<Step> UpdateFields(Settlement settlement)
+    {
         foreach (FieldDefinition field in state.RootFields)
         {
             FieldState previous = state.States[field.Name];
@@ -146,84 +163,109 @@ internal sealed class DefinitionValidationRequirements(DefinitionValidationState
                 yield return new(StepKind.Predicate, condition);
                 applicable = settlement.Verdict;
             }
-            bool active = applicable == true && state.InScope([field.Name]);
-            if (applicable is null && state.InScope([field.Name])) state.Unresolved.Add(field.Name);
-            if (!active) state.Effective.Remove(field.Name);
-            bool required = active && (field.Required || relationshipRequired.Contains(field.Name));
-            state.States[field.Name] = new(field, active: active, @required: required, provided: active && previous.IsProvided,
-                error: diagnosticFields.Contains(field.Id));
+            UpdateField(settlement, field, previous, applicable);
         }
-        state.Unresolved.UnionWith(unknown.Except(state.RootDeferred).Except(state.InvalidControllers)
-            .Except(state.Observations is null ? [] : witnesses));
+    }
+
+    private void UpdateField(Settlement settlement, FieldDefinition field, FieldState previous, bool? applicable)
+    {
+        bool active = applicable == true && state.InScope([field.Name]);
+        if (applicable is null && state.InScope([field.Name])) state.Unresolved.Add(field.Name);
+        if (!active) state.Effective.Remove(field.Name);
+        bool required = active && (field.Required || settlement.Required.Contains(field.Name));
+        state.States[field.Name] = new(field, active: active, @required: required, provided: active && previous.IsProvided,
+            error: settlement.DiagnosticFields.Contains(field.Id.ToString()));
+    }
+
+    private IEnumerable<Step> UpdateNodes(Settlement settlement)
+    {
+        var fieldsById = new Dictionary<string, FieldDefinition>(state.RootFields.Count, StringComparer.Ordinal);
+        foreach (FieldDefinition rootField in state.RootFields)
+            fieldsById.Add(rootField.Id.ToString(), rootField);
         for (int index = 0; index < state.Nodes.Count; index++)
         {
             if (state.Work is not null) yield return new(StepKind.Visit);
             DefinitionNodeState node = state.Nodes[index];
             if (node.FieldId.Length == 0) continue;
             FieldState root = state.States[fieldsById[node.FieldId].Name];
-            bool active = root.IsActive && node.IsActive;
-            bool required = node.RelativePath.Count == 0 ? root.IsRequired : node.IsRequired;
-            bool error = diagnosticPaths.Contains((node.FieldId, DefinitionPath.FromSegments(node.RelativePath)));
-            bool rootObligation = required && node.RelativePath.Count == 0 &&
-                (root.Definition.Node.Type != DefinitionNodeType.Mapping ||
-                 !childObligations.Contains(node.FieldId));
-            state.Nodes[index] = new(node.FieldId, node.RelativePath, active: active, @required: required, provided: active && node.IsProvided,
-                valid: !error && node.IsReady, obligation: active && (node.IsObligation || rootObligation),
-                obligationReady: node.IsObligationReady, missing: node.IsMissing, node.Sensitivity, node.Location);
+            state.Nodes[index] = UpdateNode(settlement, root, node);
         }
+    }
 
-        IEnumerator<Step> CloseUncertainty()
+    private static DefinitionNodeState UpdateNode(Settlement settlement, FieldState root, DefinitionNodeState node)
+    {
+        bool active = root.IsActive && node.IsActive;
+        bool required = node.RelativePath.Count == 0 ? root.IsRequired : node.IsRequired;
+        bool error = settlement.DiagnosticPaths.Contains((node.FieldId, DefinitionPath.FromSegments(node.RelativePath)));
+        bool rootObligation = required && node.RelativePath.Count == 0 &&
+            (root.Definition.Node.Type != DefinitionNodeType.Mapping ||
+             !settlement.ChildObligations.Contains(node.FieldId));
+        return new(node.FieldId, node.RelativePath, active: active, @required: required, provided: active && node.IsProvided,
+            valid: !error && node.IsReady, obligation: active && (node.IsObligation || rootObligation),
+            obligationReady: node.IsObligationReady, missing: node.IsMissing, node.Sensitivity, node.Location);
+    }
+
+    private IEnumerable<Step> CloseUncertainty(Settlement settlement)
+    {
+        for (int scan = 0; scan <= state.Fields.Count; scan++)
         {
-            for (int scan = 0; scan <= state.Fields.Count; scan++)
+            state.CancellationToken.ThrowIfCancellationRequested();
+            int count = settlement.Unknown.Count;
+            settlement.Required.Clear();
+            foreach (var step in EvaluateFields(settlement)) yield return step;
+            JsonElement keywords = state.RootSchema.Keywords;
+            if (keywords.TryGetProperty("if", out JsonElement guard))
             {
-                state.CancellationToken.ThrowIfCancellationRequested();
-                int count = unknown.Count;
-                relationshipRequired.Clear();
-                foreach (FieldDefinition field in state.RootFields)
-                {
-                    if (state.Work is not null) yield return new(StepKind.Visit);
-                    if (state.InScope([field.Name]) && field.ActiveWhen is { } condition)
-                    {
-                        yield return new(StepKind.Predicate, condition);
-                        if (settlement.Verdict is null) unknown.Add(field.Name);
-                    }
-                    if (field.RequiredWhen is { } requirement && state.States[field.Name].IsActive)
-                    {
-                        yield return new(StepKind.Predicate, requirement);
-                        RequireName(field.Name, settlement.Verdict);
-                    }
-                }
-                JsonElement keywords = state.RootSchema.Keywords;
-                if (keywords.TryGetProperty("if", out JsonElement guard))
-                {
-                    yield return new(StepKind.Guard, guard);
-                    bool? holds = settlement.Verdict;
-                    Require(keywords.GetProperty("then").GetProperty("required"), holds);
-                    if (keywords.TryGetProperty("else", out var alternative))
-                        Require(alternative.GetProperty("required"), !holds);
-                }
-                if (keywords.TryGetProperty("dependentRequired", out JsonElement dependencies))
-                    foreach (JsonProperty dependency in dependencies.EnumerateObject())
-                        Require(dependency.Value, unknown.Contains(dependency.Name) ||
-                            state.InvalidControllers.Contains(dependency.Name) ||
-                            state.Observations?.State(DefinitionPath.FromSegments([dependency.Name])) == DefinitionImportObservationState.Unobserved
-                                ? null : state.Effective.ContainsKey(dependency.Name));
-                if (unknown.Count == count) yield break;
+                yield return new(StepKind.Guard, guard);
+                bool? holds = settlement.Verdict;
+                Require(settlement, keywords.GetProperty("then").GetProperty("required"), holds);
+                if (keywords.TryGetProperty("else", out var alternative))
+                    Require(settlement, alternative.GetProperty("required"), !holds);
             }
-            throw new DefinitionException(DefinitionDiagnosticCodes.ValidationLimit);
+            ApplyDependencies(settlement, keywords);
+            if (settlement.Unknown.Count == count) yield break;
         }
+        throw new DefinitionException(DefinitionDiagnosticCodes.ValidationLimit);
+    }
 
-        void Require(JsonElement targets, bool? holds)
+    private IEnumerable<Step> EvaluateFields(Settlement settlement)
+    {
+        foreach (FieldDefinition field in state.RootFields)
         {
-            if (holds == false) return;
-            foreach (JsonElement target in targets.EnumerateArray()) RequireName(target.GetString()!, holds);
+            if (state.Work is not null) yield return new(StepKind.Visit);
+            if (state.InScope([field.Name]) && field.ActiveWhen is { } condition)
+            {
+                yield return new(StepKind.Predicate, condition);
+                if (settlement.Verdict is null) settlement.Unknown.Add(field.Name);
+            }
+            if (field.RequiredWhen is { } requirement && state.States[field.Name].IsActive)
+            {
+                yield return new(StepKind.Predicate, requirement);
+                RequireName(settlement, field.Name, settlement.Verdict);
+            }
         }
+    }
 
-        void RequireName(string name, bool? holds)
-        {
-            if (holds == false || !state.InScope([name])) return;
-            if (holds == true) relationshipRequired.Add(name);
-            else if (!state.Effective.ContainsKey(name) && state.States[name].IsActive) unknown.Add(name);
-        }
+    private void ApplyDependencies(Settlement settlement, JsonElement keywords)
+    {
+        if (!keywords.TryGetProperty("dependentRequired", out JsonElement dependencies)) return;
+        foreach (JsonProperty dependency in dependencies.EnumerateObject())
+            Require(settlement, dependency.Value, settlement.Unknown.Contains(dependency.Name) ||
+                state.InvalidControllers.Contains(dependency.Name) ||
+                state.Observations?.State(DefinitionPath.FromSegments([dependency.Name])) == DefinitionImportObservationState.Unobserved
+                    ? null : state.Effective.ContainsKey(dependency.Name));
+    }
+
+    private void Require(Settlement settlement, JsonElement targets, bool? holds)
+    {
+        if (holds == false) return;
+        foreach (JsonElement target in targets.EnumerateArray()) RequireName(settlement, target.GetString()!, holds);
+    }
+
+    private void RequireName(Settlement settlement, string name, bool? holds)
+    {
+        if (holds == false || !state.InScope([name])) return;
+        if (holds == true) settlement.Required.Add(name);
+        else if (!state.Effective.ContainsKey(name) && state.States[name].IsActive) settlement.Unknown.Add(name);
     }
 }

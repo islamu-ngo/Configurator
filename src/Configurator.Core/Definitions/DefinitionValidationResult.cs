@@ -6,7 +6,7 @@ using System.Text.Json;
 public sealed class DefinitionValidationResult
 {
     private IReadOnlyDictionary<string, IReadOnlyList<DefinitionDiagnostic>>? _diagnosticsByField;
-    private IReadOnlyDictionary<string, FieldState>? _fieldsById;
+    private IReadOnlyDictionary<DefinitionFieldId, FieldState>? _fieldsById;
 
     internal DefinitionValidationResult(IEnumerable<FieldState> fields,
         IEnumerable<DefinitionDiagnostic> diagnostics, Dictionary<string, JsonElement> values,
@@ -44,11 +44,11 @@ public sealed class DefinitionValidationResult
     }
 
     /// <summary>Returns the <see cref="FieldState"/> for <paramref name="fieldId"/> in O(1) lookup time, or null when absent.</summary>
-    public FieldState? FindField(string fieldId)
+    public FieldState? FindField(DefinitionFieldId fieldId)
     {
         ArgumentNullException.ThrowIfNull(fieldId);
         if (Fields.Count == 0) return null;
-        IReadOnlyDictionary<string, FieldState> index = _fieldsById ?? BuildFieldsById();
+        IReadOnlyDictionary<DefinitionFieldId, FieldState> index = _fieldsById ?? BuildFieldsById();
         return index.GetValueOrDefault(fieldId);
     }
 
@@ -68,12 +68,12 @@ public sealed class DefinitionValidationResult
         return Interlocked.CompareExchange(ref _diagnosticsByField, value: ro, comparand: null) ?? _diagnosticsByField;
     }
 
-    private IReadOnlyDictionary<string, FieldState> BuildFieldsById()
+    private IReadOnlyDictionary<DefinitionFieldId, FieldState> BuildFieldsById()
     {
-        var map = new Dictionary<string, FieldState>(Fields.Count, StringComparer.Ordinal);
+        var map = new Dictionary<DefinitionFieldId, FieldState>(Fields.Count);
         foreach (FieldState field in Fields)
             map[field.Id] = field;
-        var ro = new ReadOnlyDictionary<string, FieldState>(map);
+        var ro = new ReadOnlyDictionary<DefinitionFieldId, FieldState>(map);
         return Interlocked.CompareExchange(ref _fieldsById, value: ro, comparand: null) ?? _fieldsById;
     }
     public IReadOnlyList<DefinitionNodeState> Nodes { get; }

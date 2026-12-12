@@ -4,6 +4,7 @@ using System.Text.Json;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Composition;
 
+using static Configurator.Core.Definitions.DefinitionLocalValueRules;
 using static Configurator.Core.Definitions.DefinitionValidator;
 
 /// <summary>
@@ -68,9 +69,8 @@ internal static class DefinitionValidationSession
     }
 
     internal static async ValueTask<DefinitionValidationResult> RunAsync(PreparationDefinition definition, AnswerSnapshot answers,
-        bool draft, CancellationToken cancellationToken, DefinitionImportEvidence? observations = null,
-        DefinitionImportWork? work = null, Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved = null,
-        CooperativeYieldGate? yieldGate = null)
+        bool draft, DefinitionImportEvidence? observations, DefinitionImportWork? work,
+        Func<DefinitionDiagnostic, ValueTask>? diagnosticObserved, CooperativeYieldGate? yieldGate, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(answers);
         var (state, refusal) = Start(definition, new DefinitionEvaluationInput(answers), draft, cancellationToken,
@@ -87,17 +87,17 @@ internal static class DefinitionValidationSession
         var requirements = new DefinitionValidationRequirements(state, predicates);
         try
         {
-            using (var checks = CheckInputs(state, scopeObservation: null))
+            using (var checks = CheckInputs(state, null))
                 while (checks.MoveNext())
                     await state.EmitAsync(checks.Current).ConfigureAwait(continueOnCapturedContext: false);
             await values.ResolveRootsAsync().ConfigureAwait(continueOnCapturedContext: false);
             await requirements.SettleAsync().ConfigureAwait(continueOnCapturedContext: false);
             TrackRootConstraints(state, constraints);
             await constraints.CheckAsync().ConfigureAwait(continueOnCapturedContext: false);
-            using (var checks = CheckResult(state, scopeObservation: null))
+            using (var checks = CheckResult(state, null))
                 while (checks.MoveNext())
                     await state.EmitAsync(checks.Current).ConfigureAwait(continueOnCapturedContext: false);
-            return Complete(state, scopeObservation: null);
+            return Complete(state, null);
         }
         catch (CompositionException)
         {
@@ -155,14 +155,19 @@ internal static class DefinitionValidationSession
         if (state.RootSchema.AdditionalProperties is null && state.Answers.Values.Keys.Any(name => !state.Fields.ContainsKey(name)))
             yield return new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: "");
         if (state.ConfigurationContext is not null && scopeObservation is null)
-            foreach ((string name, JsonElement value) in state.Answers.Values)
-                if (state.Fields.TryGetValue(name, out FieldDefinition? field))
-                {
-                    using var checks = CheckStructure(state, field.Node, value, field.Id, depth: 1);
-                    while (checks.MoveNext()) yield return checks.Current;
-                }
+            foreach (DefinitionDiagnostic diagnostic in CheckSuppliedFields(state)) yield return diagnostic;
         using var omissions = CheckOmissions(state);
         while (omissions.MoveNext()) yield return omissions.Current;
+    }
+
+    private static IEnumerable<DefinitionDiagnostic> CheckSuppliedFields(DefinitionValidationState state)
+    {
+        foreach ((string name, JsonElement value) in state.Answers.Values)
+        {
+            if (!state.Fields.TryGetValue(name, out FieldDefinition? field)) continue;
+            using var checks = CheckStructure(state, field.Node, value, field.Id.ToString(), 1);
+            while (checks.MoveNext()) yield return checks.Current;
+        }
     }
 
     private static void TrackRootConstraints(DefinitionValidationState state, DefinitionValidationConstraints constraints)
@@ -238,22 +243,36 @@ internal static class DefinitionValidationSession
             yield break;
         }
         if (schema.Type == DefinitionNodeType.Mapping && value.ValueKind == JsonValueKind.Object)
-            foreach (JsonProperty property in value.EnumerateObject())
-            {
-                DefinitionNode? child = schema.Properties.GetValueOrDefault(property.Name) ?? schema.AdditionalProperties;
-                if (child is null)
-                    yield return new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: fieldId);
-                else
-                {
-                    using var checks = CheckStructure(state, child, property.Value, fieldId, depth + 1);
-                    while (checks.MoveNext()) yield return checks.Current;
-                }
-            }
+            foreach (DefinitionDiagnostic diagnostic in CheckProperties(state, schema, value, fieldId, depth))
+                yield return diagnostic;
         if (schema.Type == DefinitionNodeType.Sequence && value.ValueKind == JsonValueKind.Array)
-            foreach (JsonElement item in value.EnumerateArray())
+            foreach (DefinitionDiagnostic diagnostic in CheckItems(state, schema.Items!, value, fieldId, depth))
+                yield return diagnostic;
+    }
+
+    private static IEnumerable<DefinitionDiagnostic> CheckItems(DefinitionValidationState state,
+        DefinitionNode itemSchema, JsonElement value, string fieldId, int depth)
+    {
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            using var checks = CheckStructure(state, itemSchema, item, fieldId, depth + 1);
+            while (checks.MoveNext()) yield return checks.Current;
+        }
+    }
+
+    private static IEnumerable<DefinitionDiagnostic> CheckProperties(DefinitionValidationState state,
+        DefinitionNode schema, JsonElement value, string fieldId, int depth)
+    {
+        foreach (JsonProperty property in value.EnumerateObject())
+        {
+            DefinitionNode? child = schema.Properties.GetValueOrDefault(property.Name) ?? schema.AdditionalProperties;
+            if (child is null)
             {
-                using var checks = CheckStructure(state, schema.Items!, item, fieldId, depth + 1);
-                while (checks.MoveNext()) yield return checks.Current;
+                yield return new(Code: DefinitionDiagnosticCodes.FieldUnknown, FieldId: fieldId);
+                continue;
             }
+            using var checks = CheckStructure(state, child, property.Value, fieldId, depth + 1);
+            while (checks.MoveNext()) yield return checks.Current;
+        }
     }
 }

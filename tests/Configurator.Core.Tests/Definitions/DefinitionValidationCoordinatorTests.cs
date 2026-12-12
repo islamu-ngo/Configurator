@@ -3,7 +3,7 @@ namespace Configurator.Core.Tests.Definitions;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionValidationCoordinatorTests
+internal sealed class DefinitionValidationCoordinatorTests
 {
     [Test]
     [Arguments(false)]
@@ -33,7 +33,7 @@ public sealed class DefinitionValidationCoordinatorTests
             {"service.name":"sample","routes":{
              "z/remote":{"kind":"remote","available":false},
              "a~local":{"kind":"local","available":false}}}
-            """, revision: 42);
+            """, 42);
 
         DefinitionValidationResult result = draft ? DefinitionValidator.ValidateDraft(definition, answers)
             : DefinitionValidator.Validate(definition, answers);

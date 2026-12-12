@@ -5,14 +5,14 @@ using Configurator.Core.Environment;
 
 namespace Configurator.Core.Tests;
 
-public sealed class ArtifactSensitivityTests
+internal sealed class ArtifactSensitivityTests
 {
     [Test]
     public async Task GeneratedEnvironmentAndUnknownKindsHaveNoPublicProjection()
     {
         const string value = "private-value-marker";
         DotenvRenderResult rendered = DotenvCodec.Render(new DotenvDocument(
-            [new DotenvEntry("SERVICE_TOKEN", value, DotenvEntryKind.LocalHumanValue, true, DotenvProvenance.UserInput)]), true);
+            [new DotenvEntry(key: "SERVICE_TOKEN", value: value, DotenvEntryKind.LocalHumanValue, isSecret: true, DotenvProvenance.UserInput)]), finalNewline: true);
         await Assert.That(rendered.Succeeded).IsTrue();
         await Assert.That(Encoding.UTF8.GetString(rendered.Bytes.Span)).Contains(value);
 

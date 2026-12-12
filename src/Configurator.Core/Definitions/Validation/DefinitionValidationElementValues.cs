@@ -2,15 +2,13 @@ namespace Configurator.Core.Definitions;
 
 using System.Globalization;
 using System.Text.Json;
-using Configurator.Core.Secrets;
 
+using static Configurator.Core.Definitions.DefinitionLocalValueRules;
 using static Configurator.Core.Definitions.DefinitionValidator;
 
 internal sealed class DefinitionValidationElementValues(DefinitionValidationState state, DefinitionValidationConstraints constraints,
     DefinitionValidationPredicates predicates)
 {
-    private readonly DefinitionValidationElementMapping _mapping = new(state, predicates);
-
     // Child traversals are drained before their result is read; the next child can reuse the same slot.
     internal sealed class Resolution
     {
@@ -22,48 +20,86 @@ internal sealed class DefinitionValidationElementValues(DefinitionValidationStat
         DefinitionNode schema, JsonElement? value, bool present, string[] location, string fieldId,
         string[] safePath, bool active, bool required, FieldSensitivity inherited,
         DefinitionValidationMappingOverlay? row = null, HashSet<string>? rowUnknown = null,
-        DefinitionLocationSegment[]? correction = null, DefinitionPath? rowLocation = null)
+        DefinitionLocationSegment[]? correction = null, DefinitionPath? rowLocation = null) =>
+        new Node(this, state, constraints, predicates, resolution, schema, value, present,
+            location, fieldId, safePath, active: active, @required: required, inherited, row, rowUnknown, correction ?? [], rowLocation).Resolve();
+
+    private sealed class Node(DefinitionValidationElementValues values, DefinitionValidationState state,
+        DefinitionValidationConstraints constraints, DefinitionValidationPredicates predicates, Resolution resolution,
+        DefinitionNode schema, JsonElement? value, bool present, string[] location, string fieldId, string[] safePath,
+        bool active, bool required, FieldSensitivity inherited, DefinitionValidationMappingOverlay? row,
+        HashSet<string>? rowUnknown, DefinitionLocationSegment[] correction, DefinitionPath? rowLocation)
     {
-        correction ??= [];
-        active &= state.InScope(location);
-        required &= active;
-        state.CancellationToken.ThrowIfCancellationRequested();
-        if (state.YieldGate is not null) yield return null;
-        state.Budget.Node(location.Length);
-        DefinitionPath observedPath = DefinitionPath.FromSegments(location);
-        int diagnosticsBefore = state.Diagnostics.Count;
-        var sensitivity = (FieldSensitivity)Math.Max(val1: (int)inherited, val2: (int)FieldDefinition.SensitivityOf(schema));
-        bool modified = false;
-        if (!active || (state.Answers.Omitted.Count > 0 && state.Answers.Omitted.Contains(observedPath)))
+        private FieldSensitivity _sensitivity;
+        private DefinitionPath _observedPath = null!;
+        private bool _modified;
+        private bool _valid;
+        private JsonElement _resolved;
+
+        internal IEnumerator<DefinitionDiagnostic?> Resolve()
         {
-            if (present) modified = true;
-            present = false;
+            active &= state.InScope(location);
+            required &= active;
+            state.CancellationToken.ThrowIfCancellationRequested();
+            if (state.YieldGate is not null) yield return null;
+            state.Budget.Node(location.Length);
+            _observedPath = DefinitionPath.FromSegments(location);
+            int diagnosticsBefore = state.Diagnostics.Count;
+            _sensitivity = (FieldSensitivity)Math.Max(val1: (int)inherited, val2: (int)FieldDefinition.SensitivityOf(schema));
+            ResolvePresence();
+            if (IsVariant())
+            {
+                foreach (var diagnostic in ResolveVariant(value!.Value)) yield return diagnostic;
+                yield break;
+            }
+            int start = state.Nodes.Count;
+            state.Nodes.Add(default!);
+            RecordAbsence();
+            foreach (var diagnostic in ResolveValue(start)) yield return diagnostic;
+            foreach (var diagnostic in Failures(diagnosticsBefore)) yield return diagnostic;
+            values.CompleteNode(start, schema, _resolved, fieldId, safePath, correction, inherited,
+                active: active, present: present, required: required, valid: _valid);
+            resolution.Result = (active && present, _resolved, _modified, _valid);
         }
-        else if (!present && schema.Keywords.TryGetProperty("x-configurator", out JsonElement metadata)
-            && metadata.TryGetProperty("initialValue", out JsonElement initial))
+
+        private bool IsVariant() =>
+            active && present && value is { ValueKind: not JsonValueKind.Null } && schema.Variants.Count > 0;
+
+        private void ResolvePresence()
         {
-            value = initial;
-            present = true;
-            modified = true;
+            if (!active || state.Answers.Omitted.Count > 0 && state.Answers.Omitted.Contains(_observedPath))
+            {
+                _modified = present;
+                present = false;
+                return;
+            }
+            if (!present && schema.Keywords.TryGetProperty("x-configurator", out JsonElement metadata)
+                && metadata.TryGetProperty("initialValue", out JsonElement initial))
+            {
+                value = initial;
+                present = true;
+                _modified = true;
+            }
+            if (present && value is { ValueKind: JsonValueKind.Object })
+                constraints.Track(schema, fieldId, location, correction);
         }
-        if (active && present && value is { ValueKind: JsonValueKind.Object })
-            constraints.Track(schema, fieldId, location, correction);
-        if (active && present && value is { ValueKind: not JsonValueKind.Null } variantCandidate && schema.Variants.Count > 0)
+
+        private IEnumerable<DefinitionDiagnostic?> ResolveVariant(JsonElement variantCandidate)
         {
             DefinitionNode? branch = SelectVariant(schema, variantCandidate);
             if (branch is null)
             {
-                state.InvalidLocations.Add(observedPath);
+                state.InvalidLocations.Add(_observedPath);
                 yield return new(code: DefinitionDiagnosticCodes.ValueVariant, fieldId: fieldId,
                     new DefinitionCorrectionLocation(state.Answers.InputRevision, correction));
                 state.Nodes.Add(new(fieldId, safePath, active: true, required, provided: true, valid: false, required, obligationReady: false, missing: false,
                     FieldDefinition.EffectiveSensitivity(schema, inherited),
                     new DefinitionCorrectionLocation(state.Answers.InputRevision, correction)));
-                resolution.Result = (true, variantCandidate, modified, false);
+                resolution.Result = (true, variantCandidate, _modified, false);
                 yield break;
             }
-            using (var steps = ResolveSteps(resolution, branch, variantCandidate, present: true, location, fieldId, safePath,
-                active: true, required, sensitivity, row, rowUnknown, correction, rowLocation))
+            using (var steps = values.ResolveSteps(resolution, branch, variantCandidate, present: true, location, fieldId, safePath,
+                active: true, required, _sensitivity, row, rowUnknown, correction, rowLocation))
                 while (steps.MoveNext()) yield return steps.Current;
             var resolvedBranch = resolution.Result;
             if (resolvedBranch.Valid && !LocalValueValid(schema, resolvedBranch.Value, complete: true))
@@ -72,83 +108,73 @@ internal sealed class DefinitionValidationElementValues(DefinitionValidationStat
                     new DefinitionCorrectionLocation(state.Answers.InputRevision, correction));
                 resolvedBranch.Valid = false;
             }
-            resolution.Result = (resolvedBranch.Present, resolvedBranch.Value, modified || resolvedBranch.Modified, resolvedBranch.Valid);
-            yield break;
+            resolution.Result = (resolvedBranch.Present, resolvedBranch.Value, _modified || resolvedBranch.Modified, resolvedBranch.Valid);
         }
-        int start = state.Nodes.Count;
-        state.Nodes.Add(default!);
-        bool missingSecret = active && !present && state.Draft && sensitivity == FieldSensitivity.Secret
-            && schema.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence);
-        if (missingSecret)
+
+        private void RecordAbsence()
         {
-            state.Deferred.Add(location[0]);
-            if (location.Length == 1) state.RootDeferred.Add(location[0]);
-            else state.NestedDeferred.Add(observedPath);
-            state.DeferredLocations.Add(observedPath);
+            if (!active || present) return;
+            if (state.Draft && _sensitivity == FieldSensitivity.Secret &&
+                schema.Type is not (DefinitionNodeType.Mapping or DefinitionNodeType.Sequence))
+            {
+                state.Deferred.Add(location[0]);
+                if (location.Length == 1) state.RootDeferred.Add(location[0]);
+                else state.NestedDeferred.Add(_observedPath);
+                state.DeferredLocations.Add(_observedPath);
+            }
+            else if (required)
+            {
+                state.UncertainLocations.Add(_observedPath);
+                state.Missing.Add((location[0], fieldId, safePath, correction));
+            }
         }
-        bool valid = !active || !present;
-        if (active && !present && required && !missingSecret)
+
+        private IEnumerable<DefinitionDiagnostic?> ResolveValue(int start)
         {
-            state.UncertainLocations.Add(observedPath);
-            state.Missing.Add((location[0], fieldId, safePath, correction));
+            _valid = !active || !present;
+            if (schema.Type == DefinitionNodeType.Mapping)
+            {
+                var mapping = new DefinitionValidationElementMapping(state, predicates, values, resolution, schema,
+                    value, present, location, fieldId, safePath, active, _sensitivity, row, rowUnknown, correction,
+                    rowLocation: rowLocation, observedPath: _observedPath, start, _modified);
+                using var steps = mapping.ResolveSteps();
+                while (steps.MoveNext()) yield return steps.Current;
+                (_, _resolved, _modified, _valid) = resolution.Result;
+            }
+            else if (active && present)
+            {
+                if (schema.Type == DefinitionNodeType.Sequence && value is { ValueKind: JsonValueKind.Array } array)
+                {
+                    foreach (var diagnostic in ResolveSequence(array)) yield return diagnostic;
+                }
+                else
+                {
+                    _resolved = value!.Value;
+                    _valid = LocalScalarValueValid(schema, _resolved);
+                }
+            }
         }
-        JsonElement resolvedElement = default;
-        bool containerPresent = active && present && value is { ValueKind: JsonValueKind.Object };
-        if (schema.Type == DefinitionNodeType.Mapping)
+
+        private IEnumerable<DefinitionDiagnostic?> ResolveSequence(JsonElement arrayValue)
         {
-            using var steps = _mapping.ResolveSteps(this, resolution, schema, value, present, location, fieldId,
-                safePath, active, sensitivity, row, rowUnknown, correction, rowLocation: rowLocation, observedPath: observedPath, start, containerPresent: containerPresent,
-                modified: modified, valid: valid);
-            while (steps.MoveNext()) yield return steps.Current;
-            (_, resolvedElement, modified, valid) = resolution.Result;
-        }
-        else if (schema.Type == DefinitionNodeType.Sequence && active && present
-            && value is { ValueKind: JsonValueKind.Array } arrayValue)
-        {
-            valid = true;
-            int length = arrayValue.GetArrayLength();
+            _valid = true;
             List<(bool Present, JsonElement Value)>? updatedItems = null;
             int index = 0;
             foreach (JsonElement itemElement in arrayValue.EnumerateArray())
             {
-                string ordinal = index.ToString(CultureInfo.InvariantCulture);
-                DefinitionPath itemPath = DefinitionPath.FromSegments([.. location, ordinal]);
-                DefinitionValidationMappingOverlay? itemRow = itemElement.ValueKind == JsonValueKind.Object ? new DefinitionValidationMappingOverlay(itemElement) : null;
-                using var steps = ResolveSteps(resolution, schema.Items!, itemElement, present: true, [.. location, ordinal], fieldId,
-                    [.. safePath, ordinal], active: true, @required: true, sensitivity, itemRow,
-                    new(StringComparer.Ordinal), [.. correction, DefinitionLocationSegment.ArrayRow(index)],
-                    itemPath);
+                using var steps = ResolveItem(itemElement, index);
                 while (steps.MoveNext()) yield return steps.Current;
                 var child = resolution.Result;
-                valid &= child.Valid;
+                _valid &= child.Valid;
                 bool itemChanged = !child.Present || child.Modified;
-                if (itemChanged && updatedItems is null)
-                {
-                    updatedItems = new List<(bool Present, JsonElement Value)>(length);
-                    int copy = 0;
-                    foreach (JsonElement prior in arrayValue.EnumerateArray())
-                    {
-                        if (copy++ == index) break;
-                        updatedItems.Add((true, prior));
-                    }
-                }
-                if (updatedItems is not null)
-                {
-                    updatedItems.Add((child.Present, child.Present ? child.Value : default));
-                }
+                if (itemChanged && updatedItems is null) updatedItems = CopyPrefix(arrayValue, index);
+                updatedItems?.Add((child.Present, child.Present ? child.Value : default));
                 index++;
             }
-            if (updatedItems is not null)
-            {
-                modified = true;
-                resolvedElement = MaterializeArray(updatedItems);
-            }
-            else
-            {
-                resolvedElement = arrayValue;
-            }
-            valid &= LocalValueValid(schema, resolvedElement, complete: true);
-            int duplicate = DuplicateIndex(schema, resolvedElement);
+            _modified |= updatedItems is not null;
+            _resolved = updatedItems is null ? arrayValue : MaterializeArray(updatedItems);
+            _valid &= LocalValueValid(schema, _resolved, complete: true);
+            int duplicate = DuplicateIndex(schema, _resolved);
             if (duplicate >= 0)
             {
                 JsonElement uniqueBy = schema.Keywords.GetProperty("x-configurator").GetProperty("uniqueBy");
@@ -157,25 +183,36 @@ internal sealed class DefinitionValidationElementValues(DefinitionValidationStat
                      .. DefinitionUniqueKey.Paths(uniqueBy)[0].Segments.Select(DefinitionLocationSegment.Property)]));
             }
         }
-        else if (active && present)
+
+        private IEnumerator<DefinitionDiagnostic?> ResolveItem(JsonElement item, int index)
         {
-            resolvedElement = value!.Value;
-            valid = LocalScalarValueValid(schema, resolvedElement);
+            string ordinal = index.ToString(CultureInfo.InvariantCulture);
+            DefinitionPath itemPath = DefinitionPath.FromSegments([.. location, ordinal]);
+            DefinitionValidationMappingOverlay? itemRow = item.ValueKind == JsonValueKind.Object ? new(item) : null;
+            return values.ResolveSteps(resolution, schema.Items!, item, present: true, [.. location, ordinal], fieldId,
+                [.. safePath, ordinal], active: true, @required: true, _sensitivity, itemRow,
+                new(StringComparer.Ordinal), [.. correction, DefinitionLocationSegment.ArrayRow(index)], itemPath);
         }
-        if (active && present && !valid && !LocalValueValid(schema, resolvedElement, complete: true))
-            state.InvalidLocations.Add(observedPath);
-        if (active && present && !valid && state.Diagnostics.Count == diagnosticsBefore)
+
+        private static List<(bool Present, JsonElement Value)> CopyPrefix(JsonElement array, int index)
         {
-            IReadOnlyList<string> secretFailures = schema.Secret is { } secret && resolvedElement.ValueKind == JsonValueKind.String
-                ? SecretValueValidator.Validate(secret, resolvedElement.GetString()!) : [];
-            IReadOnlyList<string> codes = secretFailures.Count != 0 ? secretFailures
-                : FormatInvalid(schema, resolvedElement) ? [DefinitionDiagnosticCodes.FormatInvalid] : [DefinitionDiagnosticCodes.ValueInvalid];
-            foreach (string code in codes)
+            var items = new List<(bool Present, JsonElement Value)>(array.GetArrayLength());
+            foreach (JsonElement prior in array.EnumerateArray())
+            {
+                if (items.Count == index) break;
+                items.Add((true, prior));
+            }
+            return items;
+        }
+
+        private IEnumerable<DefinitionDiagnostic> Failures(int diagnosticsBefore)
+        {
+            if (!active || !present || _valid) yield break;
+            if (!LocalValueValid(schema, _resolved, complete: true)) state.InvalidLocations.Add(_observedPath);
+            if (state.Diagnostics.Count != diagnosticsBefore) yield break;
+            foreach (string code in FailureCodes(schema, _resolved))
                 yield return new(code: code, fieldId: fieldId, new DefinitionCorrectionLocation(state.Answers.InputRevision, correction));
         }
-        CompleteNode(start, schema, resolvedElement, fieldId, safePath, correction, inherited,
-            active: active, present: present, required: required, valid: valid);
-        resolution.Result = (active && present, resolvedElement, modified, valid);
     }
 
     private void CompleteNode(int start, DefinitionNode schema, JsonElement resolvedElement,

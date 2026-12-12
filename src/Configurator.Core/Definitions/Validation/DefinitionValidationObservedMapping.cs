@@ -4,10 +4,11 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using static Configurator.Core.Definitions.DefinitionValidator;
 using static Configurator.Core.Definitions.DefinitionValidationObservedValues;
 
-internal sealed class DefinitionValidationObservedMapping(DefinitionValidationState state, DefinitionValidationPredicates predicates)
+internal sealed class DefinitionValidationObservedMapping(DefinitionValidationState state,
+    DefinitionValidationPredicates predicates, DefinitionValidationObservedValues values, Resolution resolution,
+    DefinitionValidationObservedMapping.Context context)
 {
     internal sealed record Context
     {
@@ -30,238 +31,185 @@ internal sealed class DefinitionValidationObservedMapping(DefinitionValidationSt
         internal required bool Valid { get; init; }
     }
 
-    internal IEnumerator<Step> ResolveSteps(DefinitionValidationObservedValues values, Resolution resolution, Context context)
-    {
-        DefinitionNode schema = context.Schema;
-        JsonNode? value = context.Value;
-        bool present = context.Present;
-        string[] location = context.Location;
-        string fieldId = context.FieldId;
-        string[] safePath = context.SafePath;
-        bool active = context.Active;
-        FieldSensitivity sensitivity = context.Sensitivity;
-        JsonObject? row = context.Row;
-        HashSet<string>? rowUnknown = context.RowUnknown;
-        DefinitionLocationSegment[] correction = context.Correction;
-        DefinitionPath? rowLocation = context.RowLocation;
-        int start = context.Start;
-        bool containerPresent = context.ContainerPresent;
-        bool valid = context.Valid;
-        JsonElement resolvedElement = default;
-        var mapping = value as JsonObject;
-        // Root-scoped conditions inside this root object read its partially resolved value, so a nested
-        // member can depend on a sibling that admission ordered before it.
-        if (row is null && location.Length == 1 && containerPresent) predicates.CurrentRoot = (location[0], mapping!);
-        bool childrenValid = true;
-        if (containerPresent && schema.AdditionalProperties is null && mapping!.Any(member => !schema.Properties.ContainsKey(member.Key)))
-        {
-            yield return new(Effect.Emit, Diagnostic: new(code: DefinitionDiagnosticCodes.ValueInvalid, fieldId: fieldId,
-                new DefinitionCorrectionLocation(state.Answers.InputRevision, correction)));
-            childrenValid = false;
-        }
-        var resolvedNames = new HashSet<string>(schema.Properties.Count, StringComparer.Ordinal);
-        var localUnknown = ReferenceEquals(objA: row, objB: mapping) && rowUnknown is not null
-            ? rowUnknown : new HashSet<string>(StringComparer.Ordinal);
-        if (state.Observations is not null)
-            foreach (string name in schema.Properties.Keys)
-                if (state.Observations.State(DefinitionPath.FromSegments(location.Append(name))) == DefinitionImportObservationState.Unobserved)
-                    localUnknown.Add(name);
-        foreach (string name in schema.Properties.Keys)
-        {
-            using var steps = ResolveProperty(name);
-            while (steps.MoveNext()) yield return steps.Current;
-        }
+    private readonly HashSet<string> _resolved = new(context.Schema.Properties.Count, StringComparer.Ordinal);
+    private readonly HashSet<string> _unknown = ReferenceEquals(objA: context.Row, objB: context.Value as JsonObject)
+        && context.RowUnknown is not null ? context.RowUnknown : new(StringComparer.Ordinal);
+    private bool _childrenValid = true;
+    private JsonObject? Mapping => context.Value as JsonObject;
 
-        IEnumerator<Step> ResolveProperty(string name)
+    internal IEnumerator<Step> ResolveSteps()
+    {
+        TrackCurrentRoot();
+        if (HasUndeclaredMembers())
         {
-            if (!resolvedNames.Add(name)) yield break;
-            DefinitionNode childSchema = schema.Properties[name];
-            JsonElement? condition = childSchema.Keywords.TryGetProperty("x-configurator", out var extension)
-                && extension.TryGetProperty("applicableWhen", out var predicate) ? predicate : null;
-            resolution.MappingContext = context;
-            resolution.Member = name;
-            yield return new(Effect.MappingDependencies, Schema: childSchema);
-            foreach (string dependency in resolution.Dependencies)
-            {
-                using var steps = ResolveProperty(dependency);
-                while (steps.MoveNext()) yield return steps.Current;
-            }
-            bool? applicable = true;
-            if (condition is { } test)
-            {
-                yield return Predicate(test);
-                applicable = resolution.Verdict;
-            }
-            if (applicable is null && active && state.InScope(location.Append(name)))
-            {
-                state.UncertainLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                localUnknown.Add(name);
-                if (state.Observations is null) state.UnresolvedLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                else yield return UnobservedCondition(name);
-            }
-            // A conditional requirement is decided only for a collected member; its uncertainty is reported
-            // exactly like an undecided applicability condition.
-            bool? conditionallyRequired = false;
-            if (containerPresent && applicable == true && extension.ValueKind == JsonValueKind.Object
-                && extension.TryGetProperty("requiredWhen", out JsonElement requirement))
-            {
-                yield return Predicate(requirement);
-                conditionallyRequired = resolution.Verdict;
-                if (conditionallyRequired is null && active && state.InScope(location.Append(name)))
-                {
-                    state.UncertainLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                    localUnknown.Add(name);
-                    if (state.Observations is null) state.UnresolvedLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                    else yield return UnobservedCondition(name);
-                }
-            }
-            bool childPresent = containerPresent && mapping!.ContainsKey(name);
-            JsonNode? childValue = childPresent ? mapping![name] : null;
-            bool childRequired = containerPresent && (schema.RequiredSet.Contains(name)
-                || conditionallyRequired == true);
-            using (var steps = values.ResolveSteps(resolution, childSchema, childValue, childPresent, [.. location, name], fieldId,
-                [.. safePath, name], active: containerPresent && applicable == true, @required: childRequired, sensitivity,
-                row, rowUnknown, [.. correction, DefinitionLocationSegment.Property(name)], rowLocation))
-                while (steps.MoveNext()) yield return steps.Current;
-            var child = resolution.Result;
-            childrenValid &= child.Valid;
-            if (applicable == true && state.InScope(location.Append(name)) && (!child.Valid || childRequired && !child.Present || state.Draft && !child.Present &&
-                FieldDefinition.EffectiveSensitivity(childSchema, sensitivity) == FieldSensitivity.Secret))
-                localUnknown.Add(name);
-            if (containerPresent)
-            {
-                if (!child.Present) mapping!.Remove(name);
-                else if (!ReferenceEquals(objA: mapping![name], objB: child.Value)) mapping![name] = child.Value;
-            }
+            yield return Step.Emit(new(code: DefinitionDiagnosticCodes.ValueInvalid, fieldId: context.FieldId,
+                new DefinitionCorrectionLocation(state.Answers.InputRevision, context.Correction)));
+            _childrenValid = false;
         }
-        if (containerPresent)
+        MarkUnobserved();
+        foreach (string name in context.Schema.Properties.Keys)
+            foreach (Step step in ResolveProperty(name)) yield return step;
+        if (context.ContainerPresent)
         {
-            using var steps = SettleRequirements();
+            foreach (Step step in SettleRequirements()) yield return step;
+            if (context.Schema.AdditionalProperties is { } mapSchema)
+                foreach (Step step in ResolveEntries(mapSchema)) yield return step;
+        }
+        foreach (Step step in Complete()) yield return step;
+    }
+
+    private void TrackCurrentRoot()
+    {
+        if (context.Row is null && context.Location.Length == 1 && context.ContainerPresent)
+            predicates.CurrentRoot = (context.Location[0], Mapping!);
+    }
+
+    private bool HasUndeclaredMembers() => context.ContainerPresent && context.Schema.AdditionalProperties is null
+        && Mapping!.Any(member => !context.Schema.Properties.ContainsKey(member.Key));
+
+    private void MarkUnobserved()
+    {
+        if (state.Observations is null) return;
+        foreach (string name in context.Schema.Properties.Keys)
+            if (state.Observations.State(DefinitionPath.FromSegments(context.Location.Append(name))) == DefinitionImportObservationState.Unobserved)
+                _unknown.Add(name);
+    }
+
+    private IEnumerable<Step> ResolveProperty(string name)
+    {
+        if (!_resolved.Add(name)) yield break;
+        DefinitionNode child = context.Schema.Properties[name];
+        JsonElement? condition = child.Keywords.TryGetProperty("x-configurator", out var extension)
+            && extension.TryGetProperty("applicableWhen", out var predicate) ? predicate : null;
+        resolution.MappingContext = context;
+        resolution.Member = name;
+        yield return new() { Kind = Effect.MappingDependencies, Schema = child };
+        foreach (string dependency in resolution.Dependencies)
+            foreach (Step step in ResolveProperty(dependency)) yield return step;
+        bool? applicable = true;
+        if (condition is { } test)
+        {
+            yield return Predicate(test);
+            applicable = resolution.Verdict;
+            if (UnknownCondition(name, applicable) is { } failure) yield return failure;
+        }
+        foreach (Step step in ResolveMember(name, child, extension, applicable)) yield return step;
+    }
+
+    private IEnumerable<Step> ResolveMember(string name, DefinitionNode child, JsonElement extension, bool? applicable)
+    {
+        bool? conditionallyRequired = false;
+        if (context.ContainerPresent && applicable == true && extension.ValueKind == JsonValueKind.Object
+            && extension.TryGetProperty("requiredWhen", out JsonElement requirement))
+        {
+            yield return Predicate(requirement);
+            conditionallyRequired = resolution.Verdict;
+            if (UnknownCondition(name, conditionallyRequired) is { } failure) yield return failure;
+        }
+        bool childRequired = context.ContainerPresent && (context.Schema.RequiredSet.Contains(name) || conditionallyRequired == true);
+        foreach (Step step in ResolveChild(name, child, applicable, childRequired)) yield return step;
+    }
+
+    private Step? UnknownCondition(string name, bool? verdict)
+    {
+        if (verdict is not null || !context.Active || !state.InScope(context.Location.Append(name))) return null;
+        DefinitionPath childPath = DefinitionPath.FromSegments(context.Location.Append(name));
+        state.UncertainLocations.Add(childPath);
+        _unknown.Add(name);
+        if (state.Observations is null)
+        {
+            state.UnresolvedLocations.Add(childPath);
+            return null;
+        }
+        return Step.Emit(new(code: DefinitionDiagnosticCodes.ConditionUnobserved, fieldId: context.FieldId,
+            new DefinitionCorrectionLocation(state.Answers.InputRevision, [.. context.Correction, DefinitionLocationSegment.Property(name)])));
+    }
+
+    private Step Predicate(JsonElement expression)
+    {
+        resolution.MappingContext = context;
+        resolution.Unknown = state.Unknown();
+        return new() { Kind = Effect.MappingPredicate, Element = expression };
+    }
+
+    private IEnumerable<Step> ResolveChild(string name, DefinitionNode schema, bool? applicable, bool required)
+    {
+        bool present = context.ContainerPresent && Mapping!.ContainsKey(name);
+        using (var steps = values.ResolveSteps(resolution, schema, present ? Mapping![name] : null, present,
+            [.. context.Location, name], context.FieldId, [.. context.SafePath, name],
+            active: context.ContainerPresent && applicable == true, @required: required, context.Sensitivity,
+            context.Row, context.RowUnknown, [.. context.Correction, DefinitionLocationSegment.Property(name)], context.RowLocation))
             while (steps.MoveNext()) yield return steps.Current;
-        }
-        if (containerPresent && schema.AdditionalProperties is { } mapSchema)
+        var child = resolution.Result;
+        _childrenValid &= child.Valid;
+        if (applicable == true && state.InScope(context.Location.Append(name)) && IsUncertain(schema, required))
+            _unknown.Add(name);
+        ApplyChild(name);
+    }
+
+    private void ApplyChild(string name)
+    {
+        if (!context.ContainerPresent) return;
+        var child = resolution.Result;
+        if (!child.Present) Mapping!.Remove(name);
+        else if (!ReferenceEquals(objA: Mapping![name], objB: child.Value)) Mapping[name] = child.Value;
+    }
+
+    private bool IsUncertain(DefinitionNode schema, bool required) => !resolution.Result.Valid ||
+        !resolution.Result.Present && (required || state.Draft &&
+            FieldDefinition.EffectiveSensitivity(schema, context.Sensitivity) == FieldSensitivity.Secret);
+
+    private IEnumerable<Step> SettleRequirements()
+    {
+        var requirements = new DefinitionMappingRequirements(state, context.Schema, context.Location, context.FieldId,
+            context.SafePath, context.Correction, context.Sensitivity, context.Start, _unknown, Mapping!.ContainsKey);
+        JsonElement keywords = context.Schema.Keywords;
+        if (keywords.TryGetProperty("if", out var guard) && predicates.GuardRelevant(keywords, context.Location))
         {
-            int entry = 0;
-            foreach ((string name, JsonNode? childValue) in mapping!.ToArray())
-            {
-                if (schema.Properties.ContainsKey(name)) continue;
-                state.Budget.Scalar(name);
-                using var steps = values.ResolveSteps(resolution, mapSchema, childValue, present: true, [.. location, name], fieldId,
-                    [.. safePath, "@entry", entry.ToString(CultureInfo.InvariantCulture)], active: true, @required: true, sensitivity,
-                    row, rowUnknown, [.. correction, DefinitionLocationSegment.MapEntry(entry)], rowLocation);
-                while (steps.MoveNext()) yield return steps.Current;
-                var child = resolution.Result;
-                childrenValid &= child.Valid;
-                if (!ReferenceEquals(objA: mapping![name], objB: child.Value)) mapping[name] = child.Value;
-                entry++;
-            }
+            resolution.MappingContext = context;
+            resolution.Unknown = _unknown;
+            yield return new() { Kind = Effect.MappingGuard, Node = Mapping, Element = guard };
+            if (requirements.ApplyGuard(resolution.Verdict) is { } diagnostic) yield return Step.Emit(diagnostic);
         }
-        if (active && present)
+        foreach (DefinitionDiagnostic? step in requirements.Settle())
+            yield return step is null ? new() { Kind = Effect.Visit } : Step.Emit(step);
+    }
+
+    private IEnumerable<Step> ResolveEntries(DefinitionNode mapSchema)
+    {
+        int entry = 0;
+        foreach ((string name, JsonNode? childValue) in Mapping!.ToArray())
         {
-            yield return new(Effect.Materialize, Node: value);
+            if (context.Schema.Properties.ContainsKey(name)) continue;
+            state.Budget.Scalar(name);
+            using var steps = values.ResolveSteps(resolution, mapSchema, childValue, present: true,
+                [.. context.Location, name], context.FieldId, [.. context.SafePath, "@entry", entry.ToString(CultureInfo.InvariantCulture)],
+                active: true, @required: true, context.Sensitivity, context.Row, context.RowUnknown,
+                [.. context.Correction, DefinitionLocationSegment.MapEntry(entry)], context.RowLocation);
+            while (steps.MoveNext()) yield return steps.Current;
+            var child = resolution.Result;
+            _childrenValid &= child.Valid;
+            if (!ReferenceEquals(objA: Mapping![name], objB: child.Value)) Mapping[name] = child.Value;
+            entry++;
+        }
+    }
+
+    private IEnumerable<Step> Complete()
+    {
+        JsonElement resolvedElement = default;
+        bool valid = context.Valid;
+        if (context.Active && context.Present)
+        {
+            yield return new() { Kind = Effect.Materialize, Node = context.Value };
             resolvedElement = resolution.Element;
             valid = false;
-            if (childrenValid)
+            if (_childrenValid)
             {
-                yield return new(Effect.CheckValue, Schema: schema, Element: resolvedElement, Complete: context.Complete);
+                yield return new() { Kind = Effect.CheckValue, Schema = context.Schema, Element = resolvedElement, Complete = context.Complete };
                 valid = resolution.Valid;
             }
         }
         resolution.Element = resolvedElement;
         resolution.Valid = valid;
-
-        Step Predicate(JsonElement expression)
-        {
-            resolution.MappingContext = context;
-            resolution.Unknown = state.Unknown();
-            return new(Effect.MappingPredicate, Element: expression);
-        }
-
-        Step UnobservedCondition(string name) =>
-            new(Effect.Emit, Diagnostic: new(code: DefinitionDiagnosticCodes.ConditionUnobserved, fieldId: fieldId,
-                new DefinitionCorrectionLocation(state.Answers.InputRevision, [.. correction, DefinitionLocationSegment.Property(name)])));
-
-        IEnumerator<Step> SettleRequirements()
-        {
-            var requiredNames = new HashSet<string>(StringComparer.Ordinal);
-            JsonElement keywords = schema.Keywords;
-            if (keywords.TryGetProperty("if", out var guard) && predicates.GuardRelevant(keywords, location))
-            {
-                resolution.MappingContext = context;
-                resolution.Unknown = localUnknown;
-                yield return new(Effect.MappingGuard, Node: mapping, Element: guard);
-                bool? holds = resolution.Verdict;
-                if (holds == true) RequireLocal(keywords.GetProperty("then").GetProperty("required"));
-                else if (holds == false && keywords.TryGetProperty("else", out var alternative))
-                    RequireLocal(alternative.GetProperty("required"));
-                else if (holds is null)
-                {
-                    if (state.Observations is null) state.UnresolvedLocations.Add(DefinitionPath.FromSegments(location));
-                    else yield return new(Effect.Emit,
-                        Diagnostic: new(code: DefinitionDiagnosticCodes.ConditionUnobserved, fieldId: fieldId,
-                            new DefinitionCorrectionLocation(state.Answers.InputRevision, correction)));
-                }
-            }
-            if (keywords.TryGetProperty("dependentRequired", out var relationships))
-                foreach (JsonProperty dependency in relationships.EnumerateObject())
-                    if (localUnknown.Contains(dependency.Name)) state.UnresolvedLocations.Add(DefinitionPath.FromSegments(location));
-                    else if (mapping!.ContainsKey(dependency.Name)) RequireLocal(dependency.Value);
-            foreach (string name in requiredNames)
-            {
-                string[] requiredPath = [.. safePath, name];
-                int nodeIndex = -1;
-                for (int candidate = start; candidate < state.Nodes.Count; candidate++)
-                {
-                    if (state.Work is not null) yield return new(Effect.Visit);
-                    DefinitionNodeState node = state.Nodes[candidate];
-                    if (node.FieldId != fieldId ||
-                        !node.RelativePath.SequenceEqual(requiredPath, StringComparer.Ordinal)) continue;
-                    nodeIndex = candidate;
-                    break;
-                }
-                if (nodeIndex >= 0)
-                {
-                    DefinitionNodeState node = state.Nodes[nodeIndex];
-                    if (!node.IsActive) continue;
-                    bool hasChildObligation = false;
-                    foreach (DefinitionNodeState descendant in state.Nodes.Skip(start))
-                    {
-                        if (state.Work is not null) yield return new(Effect.Visit);
-                        if (descendant.FieldId == fieldId && descendant.IsObligation &&
-                            descendant.RelativePath.Count > requiredPath.Length &&
-                            descendant.RelativePath.Take(requiredPath.Length).SequenceEqual(requiredPath, StringComparer.Ordinal))
-                        {
-                            hasChildObligation = true;
-                            break;
-                        }
-                    }
-                    state.Nodes[nodeIndex] = new(node.FieldId, node.RelativePath, node.IsActive, @required: true, provided: node.IsProvided,
-                        valid: node.IsReady, obligation: !hasChildObligation, obligationReady: node.IsProvided && node.IsReady, missing: node.IsMissing, node.Sensitivity, node.Location);
-                }
-                if (localUnknown.Contains(name))
-                {
-                    if (state.Observations is not null) yield return new(Effect.Emit,
-                        Diagnostic: new(code: DefinitionDiagnosticCodes.ValueUnobserved, fieldId: fieldId,
-                            new DefinitionCorrectionLocation(state.Answers.InputRevision, [.. correction, DefinitionLocationSegment.Property(name)])));
-                    continue;
-                }
-                if (mapping!.ContainsKey(name)) continue;
-                state.UncertainLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                DefinitionNode child = schema.Properties[name];
-                if (state.Draft && FieldDefinition.EffectiveSensitivity(child, sensitivity) == FieldSensitivity.Secret)
-                {
-                    state.Deferred.Add(location[0]);
-                    state.NestedDeferred.Add(DefinitionPath.FromSegments(location.Append(name)));
-                    state.DeferredLocations.Add(DefinitionPath.FromSegments(location.Append(name)));
-                }
-                else state.Missing.Add((location[0], fieldId, [.. safePath, name],
-                    [.. correction, DefinitionLocationSegment.Property(name)]));
-            }
-            void RequireLocal(JsonElement names)
-            {
-                foreach (JsonElement name in names.EnumerateArray())
-                    if (state.InScope(location.Append(name.GetString()!))) requiredNames.Add(name.GetString()!);
-            }
-        }
     }
 }

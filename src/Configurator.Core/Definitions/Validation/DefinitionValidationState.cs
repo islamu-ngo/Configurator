@@ -64,7 +64,7 @@ internal sealed class DefinitionValidationState(PreparationDefinition definition
         if (ConfigurationContext is not null) return ConfigurationContext.Includes(location);
         if (Definition.Deployment is not { } deployment) return true;
         DefinitionPath path = DefinitionPath.FromSegments(location);
-        return path.ToPointer() != deployment.RecipePointer && path.ToPointer() != deployment.ScopePointer;
+        return path != deployment.RecipePath && path != deployment.ScopePath;
     }
 
     internal IReadOnlySet<string> Unknown()

@@ -3,6 +3,7 @@ namespace Configurator.Core.Definitions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using static Configurator.Core.Definitions.DefinitionValidationElements;
 using static Configurator.Core.Definitions.DefinitionValidator;
 
 internal sealed class DefinitionValidationPredicates(DefinitionValidationState state)
