@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
 using Configurator.Artifacts;
+using Configurator.Core;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
@@ -126,6 +127,7 @@ namespace Configurator.Engineering;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                // Containment reason: The fixture tool must reject the write without printing the destination.
                 Console.Error.WriteLine("phase4-fixture:write-refused");
                 return 1;
             }
@@ -171,14 +173,24 @@ namespace Configurator.Engineering;
                 if (_stamps.Count == 128) { _overflow = true; return; }
                 long pauseBefore = GC.GetTotalPauseDuration().Ticks;
                 var collectionsBefore = new CollectionCounts(
-                    GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+                    Gen0: GC.CollectionCount(0), Gen1: GC.CollectionCount(1), Gen2: GC.CollectionCount(2));
                 long timestamp = Stopwatch.GetTimestamp();
                 var collectionsAfter = new CollectionCounts(
-                    GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+                    Gen0: GC.CollectionCount(0), Gen1: GC.CollectionCount(1), Gen2: GC.CollectionCount(2));
                 long pauseAfter = GC.GetTotalPauseDuration().Ticks;
-                _stamps.Add(new(stage, timestamp, Environment.CurrentManagedThreadId,
-                    GC.GetAllocatedBytesForCurrentThread(),
-                    pauseBefore, pauseAfter, collectionsBefore, collectionsAfter));
+                int thread = Environment.CurrentManagedThreadId;
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
+                _stamps.Add(new Stamp
+                {
+                    Stage = stage,
+                    Ticks = timestamp,
+                    Thread = thread,
+                    ThreadAllocatedBytes = allocated,
+                    GcPauseBeforeTimeSpanTicks = pauseBefore,
+                    GcPauseAfterTimeSpanTicks = pauseAfter,
+                    GcCollectionsBefore = collectionsBefore,
+                    GcCollectionsAfter = collectionsAfter
+                });
                 if (stage == "worker-start")
                 {
                     _workerThread = Environment.CurrentManagedThreadId;
@@ -205,128 +217,174 @@ namespace Configurator.Engineering;
             byte[] actualArtifact = new byte[expectedArtifact.Length];
             try
             {
-                if (scenario is not ("prepare" or "save" or "cancel-prepare" or "cancel-save"))
-                    throw new InvalidOperationException();
-                string locale = Environment.GetEnvironmentVariable("CONFIGURATOR_NATIVE_UI_CULTURE") ?? "en";
-                if (locale is not ("en" or "ar")) throw new InvalidOperationException();
-                System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(locale);
-                System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.CurrentUICulture;
-                byte[] fixture = NativePreparationFixture.Create();
-                Definition definition = DefinitionCodec.ParseJson(fixture);
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                Task fixtureSetup = Task.CompletedTask;
-                await UiAsync(() => { fixtureSetup = SetupDesktopAsync(); }).ConfigureAwait(false);
-                await fixtureSetup.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-
-                async Task SetupDesktopAsync()
-                {
-                    if (((MainWindow)_root!).TryGetPlatformHandle()?.HandleDescriptor != "XID")
-                        throw new InvalidOperationException();
-                    if (!await Shell.Loader.LoadDefinitionBytesNonInteractiveAsync(fixture))
-                        throw new InvalidOperationException();
-                    Shell.Publisher.ArtifactId = "config";
-                    if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
-                }
-#else
-                await UiAsync(() =>
-                {
-                    if (Window.ProbeRelease.Digest != definition.Digest) throw new InvalidOperationException();
-                    Window.SelectProbeArtifact("config");
-                    if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
-                }).ConfigureAwait(false);
-#endif
-                using var preparationListener = new ActivityListener
-                {
-                    ShouldListenTo = source => source.Name == "Configurator.Core.Preparation",
-                    Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-                    SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllData,
-                    ActivityStarted = ObservePreparation
-                };
-                ActivitySource.AddActivityListener(preparationListener);
-                // A distinct process/scenario retains first use and every warmup/measured attempt.
-                for (int index = 0; index < 46; index++)
-                {
-                    _stage = "setup";
-                    await UiAsync(() =>
-                    {
-                        if (!Form.SetValue(["payload"], JsonSerializer.SerializeToElement(new string('x', 65536))))
-                            throw new InvalidOperationException();
-                        string directory = Path.Combine(Environment.CurrentDirectory, "phase4-" + scenario + "-" + index);
-                        if (Directory.Exists(directory)) throw new InvalidOperationException();
-                        Directory.CreateDirectory(directory);
-                        _destination = directory;
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                        Shell.Publisher.OutputDirectory = directory;
-#else
-                        Window.ProbeOutputDirectory = directory;
-#endif
-                    }).ConfigureAwait(false);
-                    object? setupObservation = null;
-                    if (scenario is "save" or "cancel-save")
-                    {
-                        Task prepared = Task.CompletedTask;
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                        await UiAsync(() => prepared = Prepare()).ConfigureAwait(false);
-                        await prepared.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                        await UiAsync(() => { if (!Prepared) throw new InvalidOperationException(); }).ConfigureAwait(false);
-#else
-                        TerminalPaintObservation? setupPaint = null;
-                        try
-                        {
-                            await UiAsync(() =>
-                            {
-                                setupPaint = new TerminalPaintObservation(Window, -index - 1);
-                                prepared = Prepare();
-                            }).ConfigureAwait(false);
-                            await prepared.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                            Task setupCycle = Task.CompletedTask;
-                            await UiAsync(() =>
-                            {
-                                if (!Prepared) throw new InvalidOperationException();
-                                setupCycle = setupPaint!.ObserveLatest("setup-ready-frame");
-                            }).ConfigureAwait(false);
-                            await setupCycle.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                        }
-                        finally
-                        {
-                            setupPaint?.Dispose();
-                            setupObservation = setupPaint?.Snapshot();
-                        }
-#endif
-                    }
-                    await PaintAsync().ConfigureAwait(false);
-                    await ObserveAsync(scenario, index, setupObservation, expectedArtifact, actualArtifact).ConfigureAwait(false);
-                }
+                string locale = ConfigureCulture(scenario);
+                await LoadFixtureAsync(locale).ConfigureAwait(continueOnCapturedContext: false);
+                await CollectSamplesAsync(scenario, expectedArtifact: expectedArtifact, actualArtifact: actualArtifact)
+                    .ConfigureAwait(continueOnCapturedContext: false);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
+                // Containment reason: Keep the stage and exception type while excluding input data and private paths.
                 error = new { code = "observation-failed", type = exception.GetType().Name, stage = _stage };
             }
             finally
             {
                 _requested?.Dispose();
             }
-            var host = new
+            var receipt = CreateReceipt(scenario: scenario, gcLatencyModeAtStart: gcLatencyModeAtStart, expectedArtifact, error);
+            try
             {
-                os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-                architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
-                runtimeIdentifier = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier,
-                framework = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
-                processors = Environment.ProcessorCount,
-                locale = System.Globalization.CultureInfo.CurrentUICulture.Name,
+                using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await JsonSerializer.SerializeAsync(stream, receipt, JsonOptions).ConfigureAwait(continueOnCapturedContext: false);
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                // Containment reason: Fail the diagnostic process without exposing the receipt destination.
+                Environment.Exit(1);
+                return;
+            }
+            Environment.Exit(error is null ? 0 : 1);
+        }
+
+        private static string ConfigureCulture(string scenario)
+        {
+            if (scenario is not ("prepare" or "save" or "cancel-prepare" or "cancel-save"))
+                throw new InvalidOperationException();
+            string locale = Environment.GetEnvironmentVariable("CONFIGURATOR_NATIVE_UI_CULTURE") ?? "en";
+            if (locale is not ("en" or "ar")) throw new InvalidOperationException();
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(locale);
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.CurrentUICulture;
+            return locale;
+        }
+
+        private static async Task LoadFixtureAsync(string locale)
+        {
+            byte[] fixture = NativePreparationFixture.Create();
+            Definition definition = DefinitionCodec.ParseJson(fixture);
 #if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                surface = "X11-XID"
+            Task fixtureSetup = Task.CompletedTask;
+            await UiAsync(() => { fixtureSetup = SetupDesktopAsync(); }).ConfigureAwait(continueOnCapturedContext: false);
+            await fixtureSetup.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+
+            async Task SetupDesktopAsync()
+            {
+                if (((MainWindow)_root!).TryGetPlatformHandle()?.HandleDescriptor != "XID")
+                    throw new InvalidOperationException();
+                if (!await Shell.Loader.LoadDefinitionBytesNonInteractiveAsync(fixture).ConfigureAwait(continueOnCapturedContext: true))
+                    throw new InvalidOperationException();
+                Shell.Publisher.ArtifactId = "config";
+                if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
+            }
 #else
-                surface = "PTY-required-by-entrypoint",
-                mainLoop = new
-                {
-                    inheritedMaximumIterationsPerSecond = _inheritedLoopCadence,
-                    frameworkDefaultMaximumIterationsPerSecond = _defaultLoopCadence,
-                    configuredMaximumIterationsPerSecond = global::Terminal.Gui.App.Application.MaximumIterationsPerSecond
-                }
+            await UiAsync(() =>
+            {
+                if (Window.ProbeRelease.Digest != definition.Digest) throw new InvalidOperationException();
+                Window.SelectProbeArtifact("config");
+                if (!Form.SelectLocale(locale)) throw new InvalidOperationException();
+            }).ConfigureAwait(continueOnCapturedContext: false);
 #endif
+        }
+
+        private static async Task CollectSamplesAsync(string scenario, byte[] expectedArtifact, byte[] actualArtifact)
+        {
+            using var preparationListener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == "Configurator.Core.Preparation",
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllData,
+                ActivityStarted = ObservePreparation
             };
-            var receipt = new
+            ActivitySource.AddActivityListener(preparationListener);
+            // A distinct process/scenario retains first use and every warmup/measured attempt.
+            for (int index = 0; index < 46; index++)
+            {
+                _stage = "setup";
+                await UiAsync(() => SetUpDestination(scenario, index)).ConfigureAwait(continueOnCapturedContext: false);
+                object? setupObservation = scenario is "save" or "cancel-save"
+                    ? await PrepareForSaveAsync(index).ConfigureAwait(continueOnCapturedContext: false)
+                    : null;
+                await PaintAsync().ConfigureAwait(continueOnCapturedContext: false);
+                var observation = new PreparationObservation(scenario, index, setupObservation);
+                await observation.ObserveAsync(expectedArtifact: expectedArtifact, actualArtifact: actualArtifact)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+            }
+        }
+
+        private static void SetUpDestination(string scenario, int index)
+        {
+            if (!Form.SetValue(["payload"], JsonSerializer.SerializeToElement(new string('x', 65536))))
+                throw new InvalidOperationException();
+            string directory = Path.Combine(path1: Environment.CurrentDirectory, path2: "phase4-" + scenario + "-" + index);
+            if (Directory.Exists(directory)) throw new InvalidOperationException();
+            Directory.CreateDirectory(directory);
+            _destination = directory;
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+            Shell.Publisher.OutputDirectory = directory;
+#else
+            Window.ProbeOutputDirectory = directory;
+#endif
+        }
+
+        private static async Task<object?> PrepareForSaveAsync(int index)
+        {
+            object? setupObservation = null;
+            Task prepared = Task.CompletedTask;
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+            await UiAsync(() => prepared = Prepare()).ConfigureAwait(continueOnCapturedContext: false);
+            await prepared.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+            await UiAsync(() => { if (!Prepared) throw new InvalidOperationException(); }).ConfigureAwait(continueOnCapturedContext: false);
+#else
+            TerminalPaintObservation? setupPaint = null;
+            try
+            {
+                await UiAsync(() =>
+                {
+                    setupPaint = new TerminalPaintObservation(Window, -index - 1);
+                    prepared = Prepare();
+                }).ConfigureAwait(continueOnCapturedContext: false);
+                await prepared.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+                Task setupCycle = Task.CompletedTask;
+                await UiAsync(() =>
+                {
+                    if (!Prepared) throw new InvalidOperationException();
+                    setupCycle = setupPaint!.ObserveLatest("setup-ready-frame");
+                }).ConfigureAwait(continueOnCapturedContext: false);
+                await setupCycle.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+            }
+            finally
+            {
+                setupPaint?.Dispose();
+                setupObservation = setupPaint?.Snapshot();
+            }
+#endif
+            return setupObservation;
+        }
+
+        private static object Host() => new
+        {
+            os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+            architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
+            runtimeIdentifier = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier,
+            framework = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+            processors = Environment.ProcessorCount,
+            locale = System.Globalization.CultureInfo.CurrentUICulture.Name,
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+            surface = "X11-XID"
+#else
+            surface = "PTY-required-by-entrypoint",
+            mainLoop = new
+            {
+                inheritedMaximumIterationsPerSecond = _inheritedLoopCadence,
+                frameworkDefaultMaximumIterationsPerSecond = _defaultLoopCadence,
+                configuredMaximumIterationsPerSecond = global::Terminal.Gui.App.Application.MaximumIterationsPerSecond
+            }
+#endif
+        };
+
+        private static object CreateReceipt(string scenario, string gcLatencyModeAtStart, byte[] expectedArtifact, object? error)
+        {
+            object host = Host();
+            return new
             {
                 schemaVersion = "0.0.1",
                 diagnosticCandidate = true,
@@ -350,172 +408,197 @@ namespace Configurator.Engineering;
                 host,
                 hostSha256 = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(host))),
                 stopwatchFrequency = Stopwatch.Frequency,
-                gc = new
-                {
-                    serverGC = System.Runtime.GCSettings.IsServerGC,
-                    latencyModeAtStart = gcLatencyModeAtStart,
-                    latencyModeAtReceipt = System.Runtime.GCSettings.LatencyMode.ToString(),
-                    pauseCounter = "GC.GetTotalPauseDuration; cumulative runtime-reported process GC suspension time",
-                    pauseUnit = "TimeSpan ticks; 100 ns; distinct from Stopwatch ticks",
-                    readOrder = "pause-before, generation counts before, Stopwatch timestamp, generation counts after, pause-after",
-                    intervalPauseLowerBound = "max(0, end.GcPauseBeforeTimeSpanTicks - start.GcPauseAfterTimeSpanTicks)",
-                    intervalPauseUpperBound = "max(0, end.GcPauseAfterTimeSpanTicks - start.GcPauseBeforeTimeSpanTicks)",
-                    intervalCollectionBounds = "per generation: max(0, end.GcCollectionsBefore - start.GcCollectionsAfter) through max(0, end.GcCollectionsAfter - start.GcCollectionsBefore); do not sum generations",
-                    interpretation = "bounds describe increases in process-wide reported counters across timestamp brackets; runtime reporting can lag actual suspension, and these are not exact overlapping pause intervals or allocation-source attribution",
-                    remainder = "wall time minus reported suspension is not product CPU time; scheduling, JIT, lock waits, concurrent GC work and host interference remain unseparated",
-                    instrumentation = "two pause reads, six collection-count reads and one current-thread allocation read per stamp; no collection is forced and no GC setting is changed",
-                    allocationCounter = "GC.GetAllocatedBytesForCurrentThread is cumulative for the recorded managed thread; subtract only same-thread endpoints; callback gaps are not allocator stack or CPU attribution"
-                },
-                stageSemantics = new
-                {
-                    validation = "ValidationStarted to ValidationCompleted brackets real validation with scopeObservation null; owner validation separately bracketed; ValidationCompleted precedes validation-result construction",
-                    validationSetup = "worker-start to ValidationStarted includes caller/composer setup before real validation",
-                    validationResultRemainder = "ValidationCompleted to ProjectionStarted includes validation-result construction, caller return, artifact eligibility and projection setup; these cannot be separately attributed from the current events",
-                    projection = "ProjectionStarted to ProjectionCompleted brackets Project and its argument lookup; omitted projection can complete without serialization",
-                    serialization = "SerializationStarted to SerializationCompleted brackets intermediate JSON creation/parsing, canonicalization, format serialization, draft prefix and final size/cancellation checks; excludes result construction and cleanup",
-                    historicalCombinedIntervals = "historical worker-start to ValidationCompleted combines setup and validation; ValidationCompleted to ArtifactComposed combines result construction, caller/projection setup, projection and serialization",
-                    artifactRemainder = "ArtifactComposed to composition-end includes artifact/result construction, byte clearing, JSON disposal and bundle accounting; existing ArtifactComposed semantics unchanged",
-                    missingCompletions = "failure or early return may leave a start without completion; never infer or substitute a missing stage endpoint",
-                    feedback = "queue sentinel and scene observation armed on-owner before operation-trigger; feedback-owner timestamps sentinel entry; neither proves physical presentation",
-                    feedbackQueue = "feedback-request to feedback-owner includes the command turn and queued owner work, without waiting for worker completion",
-                    feedbackScene = "Desktop uses two animation callbacks; Terminal feedback-frame is the first application completion following an actual correlated status draw, which may show a result after coalescing progress; sentinel and draw ordering are independent",
-#if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                    terminalDispatch = "all diagnostic UI actions use one-shot AddTimeout(TimeSpan.Zero) callbacks on the owner loop, including calls made while already on-owner; feedback includes owner-loop timeout cadence",
-                    terminalPaint = "numeric operation/mutation/owner-generation identities only; progress/result categories contain no text; superseded mutations without an application-completed draw are coalesced; result-frame/cancel-frame records reference an already completed matching cycle when available and are observer-observation timestamps, not new frames; no forced invalidation or drawing",
-                    terminalSetup = "save scenarios await the actual prepared-status draw/application cycle before starting the first measured save; setupObservation records that prerequisite without invoking or warming Save; all first/warmup/measured save attempts remain",
-                    terminalRootDraw = "numbered root View.DrawComplete callbacks localize framework drawing order relative to status and application completion; they do not by themselves establish descendant completion or terminal presentation",
-#endif
-                    artifactOracle = "one independent literal expectation and one equal-sized read buffer allocated before all scenarios; each save compares the complete file length and bytes after measured stages, without regenerating large oracle buffers between samples",
-                    cancellation = "Desktop uses Shell.Cancel; Terminal preparation uses the diagnostic requested token and existing invalidation; Terminal save requests workspace cancellation",
-                    cancellationWindow = "observed-pending describes the awaited completion task at cancel-owner-enter, which can include owner processing after physical settlement; compare physical-settled with cancel-owner-enter separately before claiming interruption of active work",
-                    cleanup = "consumer-end to physical-settled includes cleanup and settlement bookkeeping; exceptions can omit consumer-end",
-                    settlementObservation = "physical-settled is the native hook; physical-observed is the later observer continuation after feedback and is not a physical completion timestamp",
-                    close = "not driven; parent NativeHost/PTY close journeys remain separate"
-                },
+                gc = GcSemantics(gcLatencyModeAtStart),
+                stageSemantics = StageSemantics(),
                 samples = Samples,
                 executionComplete = error is null && Samples.Count == 46,
                 timingAcceptance = "not-evaluated",
                 error
             };
-            try
-            {
-                using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                await JsonSerializer.SerializeAsync(stream, receipt, JsonOptions).ConfigureAwait(false);
-            }
-            catch (Exception) { Environment.Exit(1); return; }
-            Environment.Exit(error is null ? 0 : 1);
         }
 
-        private static async Task ObserveAsync(string scenario, int index, object? setupObservation,
-            byte[] expectedArtifact, byte[] actualArtifact)
+        private static object GcSemantics(string gcLatencyModeAtStart) => new
         {
-            _requested = new CancellationTokenSource();
-            _worker = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (Gate) { _stamps = []; _overflow = false; _workerThread = 0; }
-            _stage = "operation";
-            Task operation = Task.CompletedTask;
-            Task physical = Task.CompletedTask;
-            Task feedback = Task.CompletedTask;
-            bool cancelPending = false;
-            bool ready = false;
-            object? publication = null;
-            bool completed = false;
-            bool? artifactMatches = null;
+            serverGC = System.Runtime.GCSettings.IsServerGC,
+            latencyModeAtStart = gcLatencyModeAtStart,
+            latencyModeAtReceipt = System.Runtime.GCSettings.LatencyMode.ToString(),
+            pauseCounter = "GC.GetTotalPauseDuration; cumulative runtime-reported process GC suspension time",
+            pauseUnit = "TimeSpan ticks; 100 ns; distinct from Stopwatch ticks",
+            readOrder = "pause-before, generation counts before, Stopwatch timestamp, generation counts after, pause-after",
+            intervalPauseLowerBound = "max(0, end.GcPauseBeforeTimeSpanTicks - start.GcPauseAfterTimeSpanTicks)",
+            intervalPauseUpperBound = "max(0, end.GcPauseAfterTimeSpanTicks - start.GcPauseBeforeTimeSpanTicks)",
+            intervalCollectionBounds = "per generation: max(0, end.GcCollectionsBefore - start.GcCollectionsAfter) through max(0, end.GcCollectionsAfter - start.GcCollectionsBefore); do not sum generations",
+            interpretation = "bounds describe increases in process-wide reported counters across timestamp brackets; runtime reporting can lag actual suspension, and these are not exact overlapping pause intervals or allocation-source attribution",
+            remainder = "wall time minus reported suspension is not product CPU time; scheduling, JIT, lock waits, concurrent GC work and host interference remain unseparated",
+            instrumentation = "two pause reads, six collection-count reads and one current-thread allocation read per stamp; no collection is forced and no GC setting is changed",
+            allocationCounter = "GC.GetAllocatedBytesForCurrentThread is cumulative for the recorded managed thread; subtract only same-thread endpoints; callback gaps are not allocator stack or CPU attribution"
+        };
+
+        private static object StageSemantics() => new
+        {
+            validation = "ValidationStarted to ValidationCompleted brackets real validation with scopeObservation null; owner validation separately bracketed; ValidationCompleted precedes validation-result construction",
+            validationSetup = "worker-start to ValidationStarted includes caller/composer setup before real validation",
+            validationResultRemainder = "ValidationCompleted to ProjectionStarted includes validation-result construction, caller return, artifact eligibility and projection setup; these cannot be separately attributed from the current events",
+            projection = "ProjectionStarted to ProjectionCompleted brackets Project and its argument lookup; omitted projection can complete without serialization",
+            serialization = "SerializationStarted to SerializationCompleted brackets intermediate JSON creation/parsing, canonicalization, format serialization, draft prefix and final size/cancellation checks; excludes result construction and cleanup",
+            historicalCombinedIntervals = "historical worker-start to ValidationCompleted combines setup and validation; ValidationCompleted to ArtifactComposed combines result construction, caller/projection setup, projection and serialization",
+            artifactRemainder = "ArtifactComposed to composition-end includes artifact/result construction, byte clearing, JSON disposal and bundle accounting; existing ArtifactComposed semantics unchanged",
+            missingCompletions = "failure or early return may leave a start without completion; never infer or substitute a missing stage endpoint",
+            feedback = "queue sentinel and scene observation armed on-owner before operation-trigger; feedback-owner timestamps sentinel entry; neither proves physical presentation",
+            feedbackQueue = "feedback-request to feedback-owner includes the command turn and queued owner work, without waiting for worker completion",
+            feedbackScene = "Desktop uses two animation callbacks; Terminal feedback-frame is the first application completion following an actual correlated status draw, which may show a result after coalescing progress; sentinel and draw ordering are independent",
 #if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
-            object? statusObservation = null;
+            terminalDispatch = "all diagnostic UI actions use one-shot AddTimeout(TimeSpan.Zero) callbacks on the owner loop, including calls made while already on-owner; feedback includes owner-loop timeout cadence",
+            terminalPaint = "numeric operation/mutation/owner-generation identities only; progress/result categories contain no text; superseded mutations without an application-completed draw are coalesced; result-frame/cancel-frame records reference an already completed matching cycle when available and are observer-observation timestamps, not new frames; no forced invalidation or drawing",
+            terminalSetup = "save scenarios await the actual prepared-status draw/application cycle before starting the first measured save; setupObservation records that prerequisite without invoking or warming Save; all first/warmup/measured save attempts remain",
+            terminalRootDraw = "numbered root View.DrawComplete callbacks localize framework drawing order relative to status and application completion; they do not by themselves establish descendant completion or terminal presentation",
 #endif
-            try
+            artifactOracle = "one independent literal expectation and one equal-sized read buffer allocated before all scenarios; each save compares the complete file length and bytes after measured stages, without regenerating large oracle buffers between samples",
+            cancellation = "Desktop uses Shell.Cancel; Terminal preparation uses the diagnostic requested token and existing invalidation; Terminal save requests workspace cancellation",
+            cancellationWindow = "observed-pending describes the awaited completion task at cancel-owner-enter, which can include owner processing after physical settlement; compare physical-settled with cancel-owner-enter separately before claiming interruption of active work",
+            cleanup = "consumer-end to physical-settled includes cleanup and settlement bookkeeping; exceptions can omit consumer-end",
+            settlementObservation = "physical-settled is the native hook; physical-observed is the later observer continuation after feedback and is not a physical completion timestamp",
+            close = "not driven; parent NativeHost/PTY close journeys remain separate"
+        };
+
+        /// <summary>Retains partial observations if a stage fails, including the publication and byte oracle.</summary>
+        private sealed class PreparationObservation(string scenario, int index, object? setupObservation)
+        {
+            private Task _operation = Task.CompletedTask;
+            private Task _physical = Task.CompletedTask;
+            private Task _feedback = Task.CompletedTask;
+            private bool _cancelPending;
+            private bool _ready;
+            private object? _publication;
+            private bool? _artifactMatches;
+
+            internal async Task ObserveAsync(byte[] expectedArtifact, byte[] actualArtifact)
             {
-                Mark("request");
-                await UiAsync(() =>
+                _requested = new CancellationTokenSource();
+                _worker = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                lock (Gate) { _stamps = []; _overflow = false; _workerThread = 0; }
+                _stage = "operation";
+                bool completed = false;
+                try
                 {
-                    Mark("owner-enter");
-#if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                    _terminalPaint?.Dispose();
-                    _terminalPaint = new TerminalPaintObservation(Window, index);
-#endif
-                    feedback = ArmFeedback();
-                    Mark("operation-trigger");
-                    operation = scenario is "save" or "cancel-save" ? Save() : Prepare();
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                    physical = Shell.ActiveCompletion;
-#else
-                    physical = operation;
-#endif
-                    Mark("owner-return");
-                }).ConfigureAwait(false);
-                if (scenario.StartsWith("cancel-", StringComparison.Ordinal))
-                {
-                    await Task.WhenAny(_worker.Task, operation).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                    Mark("cancel-request");
-                    await UiAsync(() =>
+                    Mark("request");
+                    await UiAsync(Trigger).ConfigureAwait(continueOnCapturedContext: false);
+                    if (scenario.StartsWith("cancel-", StringComparison.Ordinal))
                     {
-                        cancelPending = !physical.IsCompleted;
-                        Mark("cancel-owner-enter");
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                        Shell.Cancel();
-#else
-                        if (scenario == "cancel-save") _ = Window.CancelProbeSave();
-                        else Window.CancelProbePreparation();
-#endif
-                        Mark("cancel-owner-return");
-                    }).ConfigureAwait(false);
-                    await PaintAsync("cancel-frame").ConfigureAwait(false);
-                }
-                await feedback.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                try { await operation.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (scenario.StartsWith("cancel-", StringComparison.Ordinal)) { }
-                await physical.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                Mark("physical-observed");
-                await UiAsync(() =>
-                {
-                    ready = Prepared;
-                    if (scenario is "prepare" && !ready) throw new InvalidOperationException();
-                    if (cancelPending && ready) throw new InvalidOperationException();
-#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
-                    ProtectedArtifactPublicationReceipt? receipt = Shell.Publisher.LatestPublication;
-#else
-                    ProtectedArtifactPublicationReceipt? receipt = Window.ProbeReceipt;
-#endif
-                    if (scenario is "save" or "cancel-save")
-                    {
-                        if (receipt is null || !receipt.IsSettled) throw new InvalidOperationException();
-                        publication = new
-                        {
-                            settled = receipt.IsSettled, unknown = receipt.IsUnknown, failed = receipt.Failed,
-                            cleanupFailed = receipt.CleanupFailed, completion = receipt.CompletionCode?.ToString(),
-                            outcomes = receipt.Outcomes.Select(item => new
-                            {
-                                attempted = item.Result is not null, status = item.Result?.Status.ToString(),
-                                installed = item.Result?.InstallationEstablished,
-                                verified = item.Result?.VerificationSucceeded
-                            }).ToArray()
-                        };
-                        if (scenario == "save" && (receipt.IsUnknown || receipt.Failed ||
-                            receipt.Outcomes.Any(item => item.Result is not { InstallationEstablished: true, VerificationSucceeded: true })))
-                            throw new InvalidOperationException();
+                        await Task.WhenAny(task1: _worker.Task, task2: _operation).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+                        Mark("cancel-request");
+                        await UiAsync(Cancel).ConfigureAwait(continueOnCapturedContext: false);
+                        await PaintAsync("cancel-frame").ConfigureAwait(continueOnCapturedContext: false);
                     }
-                }).ConfigureAwait(false);
-                await PaintAsync("result-frame").ConfigureAwait(false);
-                if (_overflow) throw new InvalidOperationException();
-                if (scenario == "save")
-                {
-                    // Independent literal expectation; outside the measured application stages.
-                    await using var actual = new FileStream(Path.Combine(_destination!, "phase4.json"),
-                        FileMode.Open, FileAccess.Read, FileShare.Read, 8192, FileOptions.Asynchronous);
-                    artifactMatches = actual.Length == expectedArtifact.Length;
-                    if (artifactMatches == true)
-                    {
-                        await actual.ReadExactlyAsync(actualArtifact).ConfigureAwait(false);
-                        artifactMatches = actualArtifact.SequenceEqual(expectedArtifact);
-                    }
-                    if (artifactMatches != true) throw new InvalidOperationException();
+                    await _feedback.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+                    try { await _operation.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false); }
+                    catch (OperationCanceledException) when (scenario.StartsWith("cancel-", StringComparison.Ordinal)) { }
+                    await _physical.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+                    Mark("physical-observed");
+                    await UiAsync(InspectResult).ConfigureAwait(continueOnCapturedContext: false);
+                    await PaintAsync("result-frame").ConfigureAwait(continueOnCapturedContext: false);
+                    if (_overflow) throw new InvalidOperationException();
+                    if (scenario == "save")
+                        await VerifyArtifactAsync(expectedArtifact: expectedArtifact, actualArtifact: actualArtifact)
+                            .ConfigureAwait(continueOnCapturedContext: false);
+                    completed = true;
                 }
-                completed = true;
+                finally
+                {
+                    RecordSample(completed);
+                    _requested.Dispose();
+                    _requested = null;
+                }
             }
-            finally
+
+            private void Trigger()
+            {
+                Mark("owner-enter");
+#if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                _terminalPaint?.Dispose();
+                _terminalPaint = new TerminalPaintObservation(Window, index);
+#endif
+                _feedback = ArmFeedback();
+                Mark("operation-trigger");
+                _operation = scenario is "save" or "cancel-save" ? Save() : Prepare();
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                _physical = Shell.ActiveCompletion;
+#else
+                _physical = _operation;
+#endif
+                Mark("owner-return");
+            }
+
+            private void Cancel()
+            {
+                _cancelPending = !_physical.IsCompleted;
+                Mark("cancel-owner-enter");
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                Shell.Cancel();
+#else
+                if (scenario == "cancel-save") _ = Window.CancelProbeSave();
+                else Window.CancelProbePreparation();
+#endif
+                Mark("cancel-owner-return");
+            }
+
+            private void InspectResult()
+            {
+                _ready = Prepared;
+                if (scenario is "prepare" && !_ready) throw new InvalidOperationException();
+                if (_cancelPending && _ready) throw new InvalidOperationException();
+#if CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                ProtectedArtifactPublicationReceipt? receipt = Shell.Publisher.LatestPublication;
+#else
+                ProtectedArtifactPublicationReceipt? receipt = Window.ProbeReceipt;
+#endif
+                if (scenario is "save" or "cancel-save")
+                    InspectPublication(receipt);
+            }
+
+            private void InspectPublication(ProtectedArtifactPublicationReceipt? receipt)
+            {
+                if (receipt is null || !receipt.IsSettled) throw new InvalidOperationException();
+                _publication = new
+                {
+                    settled = receipt.IsSettled, unknown = receipt.IsUnknown, failed = receipt.Failed,
+                    cleanupFailed = receipt.CleanupFailed, completion = receipt.CompletionCode?.ToString(),
+                    outcomes = receipt.Outcomes.Select(item => new
+                    {
+                        attempted = item.Result is not null, status = item.Result?.Status.ToString(),
+                        installed = item.Result?.InstallationEstablished,
+                        verified = item.Result?.VerificationSucceeded
+                    }).ToArray()
+                };
+                if (scenario == "save" && !VerifiedPublication(receipt))
+                    throw new InvalidOperationException();
+            }
+
+            private static bool VerifiedPublication(ProtectedArtifactPublicationReceipt receipt) =>
+                !receipt.IsUnknown && !receipt.Failed &&
+                receipt.Outcomes.All(item => item.Result is { InstallationEstablished: true, VerificationSucceeded: true });
+
+            private async Task VerifyArtifactAsync(byte[] expectedArtifact, byte[] actualArtifact)
+            {
+                // Independent literal expectation; outside the measured application stages.
+                var actual = new FileStream(Path.Combine(_destination!, "phase4.json"),
+                    FileMode.Open, FileAccess.Read, FileShare.Read, 8192, FileOptions.Asynchronous);
+                await using (actual.ConfigureAwait(continueOnCapturedContext: false))
+                {
+                    _artifactMatches = actual.Length == expectedArtifact.Length;
+                    if (_artifactMatches == true)
+                    {
+                        await actual.ReadExactlyAsync(actualArtifact).ConfigureAwait(continueOnCapturedContext: false);
+                        _artifactMatches = actualArtifact.SequenceEqual(expectedArtifact);
+                    }
+                }
+                if (_artifactMatches != true) throw new InvalidOperationException();
+            }
+
+            private void RecordSample(bool completed)
             {
 #if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
+                object? statusObservation = null;
                 if (_terminalPaint is { } paint)
                 {
                     paint.Dispose();
@@ -529,15 +612,14 @@ namespace Configurator.Engineering;
                 {
                     sample = index, phase = index == 0 ? "first" : index <= 5 ? "warmup" : "measured",
                     scenario, cancellationWindow = scenario.StartsWith("cancel-", StringComparison.Ordinal)
-                        ? cancelPending ? "observed-pending" : "missed" : "not-requested",
-                    preparedAfter = ready, publication, artifactMatches, completed, overflow = _overflow, events,
+                        ? _cancelPending ? "observed-pending" : "missed" : "not-requested",
+                    preparedAfter = _ready, publication = _publication, artifactMatches = _artifactMatches,
+                    completed, overflow = _overflow, events,
                     setupObservation,
 #if !CONFIGURATOR_DESKTOP_NATIVE_PROBE
                     statusObservation,
 #endif
                 });
-                _requested.Dispose();
-                _requested = null;
             }
         }
 
@@ -600,7 +682,11 @@ namespace Configurator.Engineering;
             void Run()
             {
                 try { action(); done.TrySetResult(); }
-                catch (Exception exception) { done.TrySetException(exception); }
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                {
+                    // Containment reason: Pass a callback failure to the waiting preparation driver.
+                    done.TrySetException(exception);
+                }
             }
 #if CONFIGURATOR_DESKTOP_NATIVE_PROBE
             Dispatcher.UIThread.Post(Run);
@@ -794,15 +880,21 @@ namespace Configurator.Engineering;
                     if (!last.Cycle || last.Progress || last.Coalesced) return false;
                     if (coalescing && !(_mutations[0] is { Progress: true, Drawn: false, Cycle: false, Coalesced: true }))
                         return false;
-                    int previous = Array.FindIndex(events, stamp => stamp.Stage == "operation-trigger");
-                    foreach (string stage in new[] { "status-mutation-", "status-draw-", "status-cycle-" })
-                    {
-                        int position = Array.FindIndex(events, stamp => stamp.Stage == stage + last.Sequence);
-                        if (position <= previous || events[position].Thread != ownerThread) return false;
-                        previous = position;
-                    }
-                    return _feedbackMutation == last.Sequence;
+                    return HasOrderedOwnerEvents(events, sequence: last.Sequence, ownerThread: ownerThread) &&
+                        _feedbackMutation == last.Sequence;
                 }
+            }
+
+            private static bool HasOrderedOwnerEvents(Stamp[] events, int sequence, int ownerThread)
+            {
+                int previous = Array.FindIndex(events, stamp => stamp.Stage == "operation-trigger");
+                foreach (string stage in new[] { "status-mutation-", "status-draw-", "status-cycle-" })
+                {
+                    int position = Array.FindIndex(events, stamp => stamp.Stage == stage + sequence);
+                    if (position <= previous || events[position].Thread != ownerThread) return false;
+                    previous = position;
+                }
+                return true;
             }
 
             private void Disposing(object? sender, EventArgs args) => Dispose();
@@ -856,8 +948,8 @@ namespace Configurator.Engineering;
                     Mark("operation-trigger");
                     trigger();
                     Mark("owner-return");
-                }).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-                await feedback.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: false);
+                await feedback.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: false);
                 Stamp[] events;
                 lock (Gate) events = _stamps!.ToArray();
                 string[] order = ["feedback-request", "feedback-scene-armed", "operation-trigger",
@@ -892,19 +984,19 @@ namespace Configurator.Engineering;
                 {
                     if (frame == 1 && stage is not null) Mark(stage);
                     done.TrySetResult();
-                })).ConfigureAwait(false);
-                await done.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                })).ConfigureAwait(continueOnCapturedContext: false);
+                await done.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
             }
 #else
             if (stage is null)
             {
                 // Setup barrier only; the normal loop owns rendering.
-                await UiAsync(() => { }).ConfigureAwait(false);
+                await UiAsync(() => { }).ConfigureAwait(continueOnCapturedContext: false);
                 return;
             }
             Task observed = Task.CompletedTask;
-            await UiAsync(() => observed = _terminalPaint!.ObserveLatest(stage)).ConfigureAwait(false);
-            await observed.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            await UiAsync(() => observed = _terminalPaint!.ObserveLatest(stage)).ConfigureAwait(continueOnCapturedContext: false);
+            await observed.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
 #endif
         }
 
@@ -918,9 +1010,17 @@ namespace Configurator.Engineering;
         private static bool Prepared => Window.ProbePrepared;
 #endif
 
-        internal sealed record Stamp(string Stage, long Ticks, int Thread, long ThreadAllocatedBytes,
-            long GcPauseBeforeTimeSpanTicks, long GcPauseAfterTimeSpanTicks,
-            CollectionCounts GcCollectionsBefore, CollectionCounts GcCollectionsAfter);
+        internal sealed record Stamp
+        {
+            public required string Stage { get; init; }
+            public required long Ticks { get; init; }
+            public required int Thread { get; init; }
+            public required long ThreadAllocatedBytes { get; init; }
+            public required long GcPauseBeforeTimeSpanTicks { get; init; }
+            public required long GcPauseAfterTimeSpanTicks { get; init; }
+            public required CollectionCounts GcCollectionsBefore { get; init; }
+            public required CollectionCounts GcCollectionsAfter { get; init; }
+        }
 
         internal readonly record struct CollectionCounts(int Gen0, int Gen1, int Gen2);
 

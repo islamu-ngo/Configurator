@@ -4,17 +4,17 @@
     <ConfiguratorImportComparisonMemoryProbe>true</ConfiguratorImportComparisonMemoryProbe>
     <DefineConstants>$(DefineConstants);CONFIGURATOR_IMPORT_OWNERSHIP_PROBE</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Configurator.Browser' and '$(ConfiguratorImportComparisonMemoryProbe)' == 'true'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Configurator.Browser.Workspace' and '$(ConfiguratorImportComparisonMemoryProbe)' == 'true'">
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Configurator.Browser' and '$(ConfiguratorImportComparisonMemoryProbe)' == 'true'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Configurator.Browser.Workspace' and '$(ConfiguratorImportComparisonMemoryProbe)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)ImportComparisonMemoryProbe.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Configurator.Core' and '$(ConfiguratorImportComparisonOwnershipProbe)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)ImportComparisonOwnershipProbe.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(ConfiguratorImportComparisonOwnershipProbe)' == 'true' and ('$(MSBuildProjectName)' == 'Configurator.Core' or '$(MSBuildProjectName)' == 'Configurator.Presentation')">
-    <InternalsVisibleTo Include="Configurator.Browser" />
+    <InternalsVisibleTo Include="Configurator.Browser.Workspace" />
     <InternalsVisibleTo Include="Configurator.Desktop" />
     <InternalsVisibleTo Include="Configurator.Terminal" />
   </ItemGroup>

@@ -85,7 +85,7 @@ internal static class ImportComparisonOwnershipProbe
         if (_started == 0) return;
         Cycle cycle = Cycles[_started - 1]!;
         if (cycle.InputObserved == 0 || cycle.RetiredAt != 0 ||
-            !cycle.Editor.TryGetTarget(out object? observed) || !ReferenceEquals(editor, observed)) return;
+            !cycle.Editor.TryGetTarget(out object? observed) || !ReferenceEquals(objA: editor, objB: observed)) return;
         cycle.ReadEditor!(editor).CopyTo(cycle.RetirementEditor, 0);
         if (cycle.Form.TryGetTarget(out object? form))
             cycle.ReadForm!(form).CopyTo(cycle.RetirementForm, 0);
@@ -111,7 +111,7 @@ internal static class ImportComparisonOwnershipProbe
         if (_started == 0) return;
         Cycle cycle = Cycles[_started - 1]!;
         if (cycle.InputCompleted != 0 || cycle.InputObserved == 0 ||
-            !cycle.Input.TryGetTarget(out object? observed) || !ReferenceEquals(observed, input))
+            !cycle.Input.TryGetTarget(out object? observed) || !ReferenceEquals(objA: observed, objB: input))
         {
             ++_errors;
             return;
@@ -126,7 +126,7 @@ internal static class ImportComparisonOwnershipProbe
     public static void ObserveProposal(object owner, object? evidence, object? answers, object? assignments)
     {
 #if CONFIGURATOR_NATIVE_IMPORT_PROBE
-        NativeImportComparisonProbe.Proposal?.Invoke(owner, evidence, answers, assignments);
+        NativeImportComparisonProbe.Proposal?.Invoke(owner: owner, evidence: evidence, answers: answers, assignments: assignments);
 #endif
         if (_started == 0) return;
         Cycle cycle = Cycles[_started - 1]!;
@@ -150,7 +150,7 @@ internal static class ImportComparisonOwnershipProbe
         if (_started == 0) return;
         Cycle cycle = Cycles[_started - 1]!;
         if (cycle.ProposalDisposed != 0 || cycle.ProposalObserved == 0 ||
-            !cycle.Proposal.TryGetTarget(out object? observed) || !ReferenceEquals(observed, owner))
+            !cycle.Proposal.TryGetTarget(out object? observed) || !ReferenceEquals(objA: observed, objB: owner))
         {
             ++_errors;
             return;
@@ -194,19 +194,19 @@ internal static class ImportComparisonOwnershipProbe
             ? cycle.ReadEditor!(owner) : new long[] { -1, -1, -1, -1, -1 };
         long[] form = cycle.InputObserved != 0 && cycle.Form.TryGetTarget(out object? model)
             ? cycle.ReadForm!(model) : new long[] { -1, -1, -1 };
+        long retiredAt = cycle.RetiredAt;
+        long[] retiredEditor = retiredAt == 0 ? [-1, -1, -1, -1, -1] : cycle.RetirementEditor;
+        long[] retiredForm = retiredAt == 0 ? [-1, -1, -1] : cycle.RetirementForm;
         return "[" + string.Join(",", new long[]
         {
             cycle.Cancellation, cycle.OperationGeneration, cycle.OperationFormGeneration,
             editor[0], editor[1], editor[2], editor[3], editor[4],
             form[0], form[1], form[2],
-            cycle.RetiredAt == 0 ? -1 : cycle.RetirementEditor[0], cycle.RetiredAt == 0 ? -1 : cycle.RetirementEditor[1],
-            cycle.RetiredAt == 0 ? -1 : cycle.RetirementEditor[2], cycle.RetiredAt == 0 ? -1 : cycle.RetirementEditor[3],
-            cycle.RetiredAt == 0 ? -1 : cycle.RetirementEditor[4],
-            cycle.RetiredAt == 0 ? -1 : cycle.RetirementForm[0], cycle.RetiredAt == 0 ? -1 : cycle.RetirementForm[1],
-            cycle.RetiredAt == 0 ? -1 : cycle.RetirementForm[2],
+            retiredEditor[0], retiredEditor[1], retiredEditor[2], retiredEditor[3], retiredEditor[4],
+            retiredForm[0], retiredForm[1], retiredForm[2],
             cycle.ComparisonObserved, cycle.ComparisonSettled,
             cycle.HandlerObserved, cycle.HandlerSettled,
-            Stopwatch.Frequency, cycle.InputStartedAt, cycle.RetiredAt,
+            Stopwatch.Frequency, cycle.InputStartedAt, retiredAt,
             cycle.InputCompletedAt, cycle.ComparisonSettledAt, cycle.HandlerSettledAt
         }) + "]";
     }

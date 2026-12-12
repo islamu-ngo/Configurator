@@ -20,9 +20,9 @@ internal sealed partial class TerminalWindow
 
     internal Task StartProbeImport(string path)
     {
-        _importPath.Text = path;
-        StartImport(true);
-        return _importOperation.Completion;
+        ImportPathInput.Text = path;
+        ImportSelected();
+        return ImportCompletion;
     }
 
     internal void NextProbeFinding() => NextComparisonFinding();
@@ -32,7 +32,7 @@ internal sealed partial class TerminalWindow
     internal Task StartProbePreparation()
     {
         Prepare();
-        return _preparationCompletion;
+        return PreparationCompletion;
     }
 
     internal Task StartProbeSave()
@@ -63,8 +63,8 @@ internal sealed partial class TerminalWindow
             throw new InvalidOperationException("partial-save-selection-refused");
     }
 
-    internal bool ProbePartialResultCurrent => _receipt is { IsSettled: true }
-        && _receipt.AttemptId == _operation.LatestPublication?.AttemptId;
+    internal bool ProbePartialResultCurrent => Publication.Receipt is { IsSettled: true } receipt
+        && receipt.AttemptId == _operation.LatestPublication?.AttemptId;
 
     internal void FailProbePartialSave()
     {
@@ -74,9 +74,9 @@ internal sealed partial class TerminalWindow
 
     internal void ClearProbeHistory(string mode)
     {
-        if (mode is "importPath" or "all") _importPath.ClearHistoryChanges();
-        if (mode is "value" or "all") _value.ClearHistoryChanges();
-        if (mode is "status" or "all") _status.ClearHistoryChanges();
+        if (mode is "importPath" or "all") ImportPathInput.ClearHistoryChanges();
+        if (mode is "value" or "all") PublicInput.ClearHistoryChanges();
+        if (mode is "status" or "all") ProbeStatusView.ClearHistoryChanges();
     }
 }
 
@@ -107,191 +107,261 @@ internal sealed class TerminalPartialSaveProbe
         if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("partial-save-host-refused");
         string directory = Directory.GetCurrentDirectory();
         string? output = Environment.GetEnvironmentVariable("CONFIGURATOR_NATIVE_PROBE_OUTPUT");
-        Definition expected = DefinitionCodec.ParseJson(NativePreparationFixture.CreatePartialSave());
-        if (definition.Digest != expected.Digest
-            || !definition.Preparation.Artifacts.Select(artifact => artifact.Id).SequenceEqual(ArtifactIds)
-            || !definition.Preparation.Artifacts.Select(artifact => artifact.FileName).SequenceEqual(FileNames)
+        if (!MatchesFixture(definition)
             || Directory.EnumerateFileSystemEntries(directory).Any()
             || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0
             || string.IsNullOrWhiteSpace(output) || !Path.IsPathFullyQualified(output))
             throw new InvalidOperationException("partial-save-binding-refused");
+        string report = ResolveReportPath(directory: directory, output: output);
+        return new(directory: directory, report: report, definition.Digest);
+    }
+
+    private static bool MatchesFixture(Definition definition)
+    {
+        Definition expected = DefinitionCodec.ParseJson(NativePreparationFixture.CreatePartialSave());
+        return definition.Digest == expected.Digest
+            && definition.Preparation.Artifacts.Select(artifact => artifact.Id).SequenceEqual(ArtifactIds)
+            && definition.Preparation.Artifacts.Select(artifact => artifact.FileName).SequenceEqual(FileNames);
+    }
+
+    private static string ResolveReportPath(string directory, string output)
+    {
         string report = Path.GetFullPath(output);
         if (report.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || report == directory || File.Exists(report) || Directory.Exists(report))
             throw new InvalidOperationException("partial-save-report-refused");
-        return new(directory, report, definition.Digest);
+        return report;
     }
 
     private void RequireBoundDirectory()
     {
-        if (!string.Equals(Directory.GetCurrentDirectory(), _directory, StringComparison.Ordinal)
+        if (!string.Equals(a: Directory.GetCurrentDirectory(), b: _directory, StringComparison.Ordinal)
             || (File.GetAttributes(_directory) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("partial-save-directory-changed");
     }
+
+    private static bool IsFirstWrite(ProtectedArtifactBundleOutcome outcome) =>
+        outcome.ArtifactId == "first" && outcome.Result is
+            { Status: ProtectedArtifactStatus.Written, InstallationEstablished: true, VerificationSucceeded: true, CleanupFailed: false };
+
+    private static bool IsSecondConflict(ProtectedArtifactBundleOutcome outcome) =>
+        outcome.ArtifactId == "second" && outcome.Result is
+            { Status: ProtectedArtifactStatus.TargetChanged, InstallationEstablished: false, VerificationSucceeded: false, CleanupFailed: false };
 
     internal void ObserveOutcome(ProtectedArtifactBundleOutcome outcome)
     {
         if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("partial-save-host-refused");
         RequireBoundDirectory();
         _outcomes++;
-        if (_outcomes == 1 && outcome.ArtifactId == "first" && outcome.Result is
-            { Status: ProtectedArtifactStatus.Written, InstallationEstablished: true, VerificationSucceeded: true, CleanupFailed: false })
+        if (_outcomes == 1 && IsFirstWrite(outcome))
         {
-            string first = Path.Combine(_directory, "phase4-first.json");
+            string first = Path.Combine(path1: _directory, path2: "phase4-first.json");
             _firstVerifiedBeforeConflict = File.ReadAllBytes(first).SequenceEqual(ExpectedOutput())
                 && File.GetUnixFileMode(first) == PrivateMode;
             if (!_firstVerifiedBeforeConflict) throw new InvalidOperationException("partial-save-first-write-refused");
-            using (var conflict = new FileStream(Path.Combine(_directory, "phase4-second.json"), new FileStreamOptions
+            using (var conflict = new FileStream(Path.Combine(path1: _directory, path2: "phase4-second.json"), new FileStreamOptions
             {
                 Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = PrivateMode
             }))
             {
                 conflict.Write(ConcurrentBytes);
-                conflict.Flush(true);
+                conflict.Flush(flushToDisk: true);
             }
             _conflictCreated = true;
         }
-        else if (_outcomes != 2 || !_conflictCreated || outcome.ArtifactId != "second"
-            || outcome.Result is not
-                { Status: ProtectedArtifactStatus.TargetChanged, InstallationEstablished: false, VerificationSucceeded: false, CleanupFailed: false })
+        else if (_outcomes != 2 || !_conflictCreated || !IsSecondConflict(outcome))
             throw new InvalidOperationException("partial-save-outcome-refused");
     }
 
     internal void Attach(TerminalWindow window) => _ = Task.Run(() => RunAsync(window));
 
+    // Keep every completed observation for a failure report, even when a later checkpoint times out.
+    private sealed class Observation
+    {
+        internal MeasureNativePreparation.TerminalPaintObservation? Paint { get; set; }
+        internal ProtectedArtifactPublicationReceipt? Receipt { get; set; }
+        internal bool PreparedBefore { get; set; }
+        internal bool ReadyAfter { get; set; } = true;
+        internal bool ResultCurrent { get; set; }
+        internal bool ResultCycle { get; set; }
+        internal bool FirstComplete { get; set; }
+        internal bool ConcurrentUnchanged { get; set; }
+        internal bool ModesPrivate { get; set; }
+        internal bool NoExtraFiles { get; set; }
+        internal bool FilesVerified => FirstComplete && ConcurrentUnchanged && ModesPrivate && NoExtraFiles;
+    }
+
     private async Task RunAsync(TerminalWindow window)
     {
         if (!OperatingSystem.IsLinux()) { Environment.Exit(70); return; }
-        MeasureNativePreparation.TerminalPaintObservation? paint = null;
+        var observed = new Observation();
         string? error = null;
-        bool preparedBefore = false, readyAfter = true, resultCurrent = false, resultCycle = false;
-        bool firstComplete = false, concurrentUnchanged = false, modesPrivate = false, noExtraFiles = false;
-        ProtectedArtifactPublicationReceipt? receipt = null;
         string? locale = Environment.GetEnvironmentVariable("CONFIGURATOR_NATIVE_UI_CULTURE");
         try
         {
             RequireBoundDirectory();
-            Task preparation = Task.CompletedTask;
-            Task preparationReadyCycle = Task.CompletedTask;
-            await UiAsync(window, () =>
-            {
-                if (window.ProbeRelease.Digest != _digest)
-                    throw new InvalidOperationException("partial-save-definition-changed");
-                if (locale is not ("en" or "ar") || !window.ProbeForm.SelectLocale(locale))
-                    throw new InvalidOperationException("partial-save-locale-refused");
-                System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(locale);
-                window.SelectProbePartialOutputs();
-                paint = new(window, 0);
-                preparationReadyCycle = paint.ObserveCurrentResult(() => window.ProbePrepared);
-                preparation = window.StartProbePreparation();
-            }).ConfigureAwait(false);
-            await preparation.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await preparationReadyCycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            Task publication = Task.CompletedTask;
-            Task currentResultCycle = Task.CompletedTask;
-            await UiAsync(window, () =>
-            {
-                preparedBefore = window.ProbePrepared;
-                if (!preparedBefore) throw new InvalidOperationException("partial-save-not-prepared");
-                paint!.Dispose();
-                paint = new(window, 1);
-                currentResultCycle = paint.ObserveCurrentResult(() => window.ProbePartialResultCurrent);
-                publication = window.StartProbeSave();
-            }).ConfigureAwait(false);
-            await publication.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            await currentResultCycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            Task cycle = Task.CompletedTask;
-            await UiAsync(window, () =>
-            {
-                receipt = window.ProbeReceipt;
-                readyAfter = window.ProbePrepared;
-                resultCurrent = window.ProbePartialResultCurrent;
-                if (receipt is not { IsSettled: true, IsUnknown: false, Failed: false, CleanupFailed: false }
-                    || receipt.CompletionCode != ProtectedArtifactBundleCompletionCode.Completed
-                    || receipt.Outcomes.Count != 2 || readyAfter || !resultCurrent
-                    || receipt.Outcomes[0] is not { ArtifactId: "first", Result:
-                        { Status: ProtectedArtifactStatus.Written, InstallationEstablished: true, VerificationSucceeded: true, CleanupFailed: false } }
-                    || receipt.Outcomes[1] is not { ArtifactId: "second", Result:
-                        { Status: ProtectedArtifactStatus.TargetChanged, InstallationEstablished: false, VerificationSucceeded: false, CleanupFailed: false } }
-                    || window.ExitCode != 4)
-                    throw new InvalidOperationException("partial-save-result-refused");
-                cycle = paint!.ObserveLatest("partial-result-observed");
-            }).ConfigureAwait(false);
-            await cycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            await UiAsync(window, () =>
-            {
-                resultCycle = paint!.CurrentResultCycleObserved && window.ProbePartialResultCurrent;
-                if (!resultCycle) throw new InvalidOperationException("partial-save-result-draw-missing");
-            }).ConfigureAwait(false);
-            RequireBoundDirectory();
-            string first = Path.Combine(_directory, "phase4-first.json");
-            string second = Path.Combine(_directory, "phase4-second.json");
-            firstComplete = File.ReadAllBytes(first).SequenceEqual(ExpectedOutput());
-            concurrentUnchanged = File.ReadAllBytes(second).SequenceEqual(ConcurrentBytes);
-            modesPrivate = File.GetUnixFileMode(first) == PrivateMode && File.GetUnixFileMode(second) == PrivateMode;
-            noExtraFiles = Directory.EnumerateFileSystemEntries(_directory).Select(Path.GetFileName)
-                .Order(StringComparer.Ordinal).SequenceEqual(FileNames);
-            if (!_firstVerifiedBeforeConflict || !_conflictCreated || _outcomes != 2
-                || !firstComplete || !concurrentUnchanged || !modesPrivate || !noExtraFiles)
-                throw new InvalidOperationException("partial-save-physical-facts-refused");
+            await ObservePreparationAsync(window, observed, locale).ConfigureAwait(continueOnCapturedContext: false);
+            await ObservePublicationAsync(window, observed).ConfigureAwait(continueOnCapturedContext: false);
+            await ObserveResultAsync(window, observed).ConfigureAwait(continueOnCapturedContext: false);
+            await VerifyFilesAsync(observed).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (Exception)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
+            // Containment reason: Keep the failure code and exclude raw output paths and file content.
             error = "partial-save-observation-failed";
         }
-        finally { paint?.Dispose(); }
+        finally { observed.Paint?.Dispose(); }
+
         try
         {
-            byte[] report = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                schemaVersion = "0.0.1", diagnosticCandidate = true,
-                recipe = "terminal-partial-save-fixed-conflict-natural-result-v1",
-                locale,
-                definitionDigest = _digest.Value,
-                fixtureSha256 = Convert.ToHexStringLower(SHA256.HashData(NativePreparationFixture.CreatePartialSave())),
-                expectedOutputSha256 = Convert.ToHexStringLower(SHA256.HashData(ExpectedOutput())),
-                candidateAssemblies = new[]
-                {
-                    typeof(TerminalWindow).Assembly, typeof(Definition).Assembly,
-                    typeof(DefinitionFormModel).Assembly, typeof(ProtectedArtifactWriter).Assembly
-                }.Select(assembly => new
-                {
-                    name = assembly.GetName().Name,
-                    sha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(assembly.Location)))
-                }).ToArray(),
-                completed = error is null, error, preparedBefore, readinessInvalidated = !readyAfter,
-                resultCurrent, naturalCurrentResultCycle = resultCycle,
-                firstVerifiedBeforeConflict = _firstVerifiedBeforeConflict, conflictCreated = _conflictCreated,
-                firstComplete, concurrentUnchanged, modes0600 = modesPrivate, noExtraFiles,
-                outcomes = receipt?.Outcomes.Select(outcome => new
-                {
-                    artifact = outcome.ArtifactId, status = outcome.Result?.Status.ToString(),
-                    installed = outcome.Result?.InstallationEstablished, verified = outcome.Result?.VerificationSucceeded,
-                    cleanupFailed = outcome.Result?.CleanupFailed
-                }).ToArray(),
-                expectedProcessExit = error is null ? 4 : (int?)null,
-                closePending = true
-            });
-            if (report.Length > 16384) throw new InvalidOperationException("partial-save-report-size-refused");
-            using var stream = new FileStream(_report, new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = PrivateMode
-            });
-            stream.Write(report);
-            stream.Flush(true);
-            if (File.GetUnixFileMode(_report) != PrivateMode)
-                throw new InvalidOperationException("partial-save-report-mode-refused");
+            byte[] report = SerializeReport(observed, locale: locale, error: error);
+            await WriteReportAsync(report).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (Exception) { error = "partial-save-report-failed"; }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            // Containment reason: Fail the probe if its private, create-only receipt could not be established.
+            error = "partial-save-report-failed";
+        }
         try
         {
             await UiAsync(window, () =>
             {
                 if (error is null) window.RequestStopFromSignal();
                 else window.FailProbePartialSave();
-            }).ConfigureAwait(false);
+            }).ConfigureAwait(continueOnCapturedContext: false);
         }
-        catch (Exception) { Environment.Exit(70); }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            // Containment reason: Exit the diagnostic process if the terminal can no longer accept a stop request.
+            Environment.Exit(70);
+        }
+    }
+
+    private async Task ObservePreparationAsync(TerminalWindow window, Observation observed, string? locale)
+    {
+        Task preparation = Task.CompletedTask;
+        Task preparationReadyCycle = Task.CompletedTask;
+        await UiAsync(window, () =>
+        {
+            if (window.ProbeRelease.Digest != _digest)
+                throw new InvalidOperationException("partial-save-definition-changed");
+            if (locale is not ("en" or "ar") || !window.ProbeForm.SelectLocale(locale))
+                throw new InvalidOperationException("partial-save-locale-refused");
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(locale);
+            window.SelectProbePartialOutputs();
+            observed.Paint = new(window, 0);
+            preparationReadyCycle = observed.Paint.ObserveCurrentResult(() => window.ProbePrepared);
+            preparation = window.StartProbePreparation();
+        }).ConfigureAwait(continueOnCapturedContext: false);
+        await preparation.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+        await preparationReadyCycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    private static async Task ObservePublicationAsync(TerminalWindow window, Observation observed)
+    {
+        Task publication = Task.CompletedTask;
+        Task currentResultCycle = Task.CompletedTask;
+        await UiAsync(window, () =>
+        {
+            observed.PreparedBefore = window.ProbePrepared;
+            if (!observed.PreparedBefore) throw new InvalidOperationException("partial-save-not-prepared");
+            observed.Paint!.Dispose();
+            observed.Paint = new(window, 1);
+            currentResultCycle = observed.Paint.ObserveCurrentResult(() => window.ProbePartialResultCurrent);
+            publication = window.StartProbeSave();
+        }).ConfigureAwait(continueOnCapturedContext: false);
+        await publication.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(continueOnCapturedContext: false);
+        await currentResultCycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    private static async Task ObserveResultAsync(TerminalWindow window, Observation observed)
+    {
+        Task cycle = Task.CompletedTask;
+        await UiAsync(window, () =>
+        {
+            observed.Receipt = window.ProbeReceipt;
+            observed.ReadyAfter = window.ProbePrepared;
+            observed.ResultCurrent = window.ProbePartialResultCurrent;
+            if (!HasExpectedResult(observed) || window.ExitCode != 4)
+                throw new InvalidOperationException("partial-save-result-refused");
+            cycle = observed.Paint!.ObserveLatest("partial-result-observed");
+        }).ConfigureAwait(continueOnCapturedContext: false);
+        await cycle.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
+        await UiAsync(window, () =>
+        {
+            observed.ResultCycle = observed.Paint!.CurrentResultCycleObserved && window.ProbePartialResultCurrent;
+            if (!observed.ResultCycle) throw new InvalidOperationException("partial-save-result-draw-missing");
+        }).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    private static bool HasExpectedResult(Observation observed) =>
+        observed.Receipt is { IsSettled: true, IsUnknown: false, Failed: false, CleanupFailed: false } receipt
+        && receipt.CompletionCode == ProtectedArtifactBundleCompletionCode.Completed
+        && receipt.Outcomes.Count == 2 && !observed.ReadyAfter && observed.ResultCurrent
+        && IsFirstWrite(receipt.Outcomes[0]) && IsSecondConflict(receipt.Outcomes[1]);
+
+    private async Task VerifyFilesAsync(Observation observed)
+    {
+        if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("partial-save-host-refused");
+        RequireBoundDirectory();
+        string first = Path.Combine(path1: _directory, path2: "phase4-first.json");
+        string second = Path.Combine(path1: _directory, path2: "phase4-second.json");
+        observed.FirstComplete = (await File.ReadAllBytesAsync(first).ConfigureAwait(continueOnCapturedContext: false)).SequenceEqual(ExpectedOutput());
+        observed.ConcurrentUnchanged = (await File.ReadAllBytesAsync(second).ConfigureAwait(continueOnCapturedContext: false)).SequenceEqual(ConcurrentBytes);
+        observed.ModesPrivate = File.GetUnixFileMode(first) == PrivateMode && File.GetUnixFileMode(second) == PrivateMode;
+        observed.NoExtraFiles = Directory.EnumerateFileSystemEntries(_directory).Select(Path.GetFileName)
+            .Order(StringComparer.Ordinal).SequenceEqual(FileNames);
+        if (!_firstVerifiedBeforeConflict || !_conflictCreated || _outcomes != 2 || !observed.FilesVerified)
+            throw new InvalidOperationException("partial-save-physical-facts-refused");
+    }
+
+    private byte[] SerializeReport(Observation observed, string? locale, string? error) =>
+        JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schemaVersion = "0.0.1", diagnosticCandidate = true,
+            recipe = "terminal-partial-save-fixed-conflict-natural-result-v1",
+            locale,
+            definitionDigest = _digest.Value,
+            fixtureSha256 = Convert.ToHexStringLower(SHA256.HashData(NativePreparationFixture.CreatePartialSave())),
+            expectedOutputSha256 = Convert.ToHexStringLower(SHA256.HashData(ExpectedOutput())),
+            candidateAssemblies = new[]
+            {
+                typeof(TerminalWindow).Assembly, typeof(Definition).Assembly,
+                typeof(DefinitionFormModel).Assembly, typeof(ProtectedArtifactWriter).Assembly
+            }.Select(assembly => new
+            {
+                name = assembly.GetName().Name,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(assembly.Location)))
+            }).ToArray(),
+            completed = error is null, error, preparedBefore = observed.PreparedBefore, readinessInvalidated = !observed.ReadyAfter,
+            resultCurrent = observed.ResultCurrent, naturalCurrentResultCycle = observed.ResultCycle,
+            firstVerifiedBeforeConflict = _firstVerifiedBeforeConflict, conflictCreated = _conflictCreated,
+            firstComplete = observed.FirstComplete, concurrentUnchanged = observed.ConcurrentUnchanged,
+            modes0600 = observed.ModesPrivate, noExtraFiles = observed.NoExtraFiles,
+            outcomes = observed.Receipt?.Outcomes.Select(outcome => new
+            {
+                artifact = outcome.ArtifactId, status = outcome.Result?.Status.ToString(),
+                installed = outcome.Result?.InstallationEstablished, verified = outcome.Result?.VerificationSucceeded,
+                cleanupFailed = outcome.Result?.CleanupFailed
+            }).ToArray(),
+            expectedProcessExit = error is null ? 4 : (int?)null,
+            closePending = true
+        });
+
+    private async Task WriteReportAsync(byte[] report)
+    {
+        if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("partial-save-host-refused");
+        if (report.Length > 16384) throw new InvalidOperationException("partial-save-report-size-refused");
+        using var stream = new FileStream(_report, new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+            Options = FileOptions.Asynchronous, UnixCreateMode = PrivateMode
+        });
+        await stream.WriteAsync(report).ConfigureAwait(continueOnCapturedContext: false);
+        await stream.FlushAsync().ConfigureAwait(continueOnCapturedContext: false);
+        RandomAccess.FlushToDisk(stream.SafeFileHandle);
+        if (File.GetUnixFileMode(_report) != PrivateMode)
+            throw new InvalidOperationException("partial-save-report-mode-refused");
     }
 
     private static Task UiAsync(TerminalWindow window, Action action)
@@ -300,7 +370,11 @@ internal sealed class TerminalPartialSaveProbe
         window.ProbeApplication.AddTimeout(TimeSpan.Zero, () =>
         {
             try { action(); done.TrySetResult(); }
-            catch (Exception) { done.TrySetException(new InvalidOperationException("partial-save-owner-action-failed")); }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                // Containment reason: Settle the dispatch waiter with a value-free fault when the UI action fails.
+                done.TrySetException(new InvalidOperationException("partial-save-owner-action-failed"));
+            }
             return false;
         });
         return done.Task.WaitAsync(TimeSpan.FromSeconds(30));

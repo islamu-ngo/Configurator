@@ -313,7 +313,8 @@ read/completion/clearing callbacks, native UI attachment and checkpoints on both
 sides of cooperative yields. The targets compile engineering sources and internal
 friend access only when explicitly enabled; they never rewrite compiler input.
 Ordinary builds contain neither the callbacks nor the observer state. Browser's
-numeric JavaScript exports remain confined to the measurement candidate.
+numeric JavaScript exports reside in `Configurator.Browser.Workspace` only
+in the measurement candidate.
 
 The native driver is compiled into the actual Desktop or Terminal application,
 not run as a standalone C# file. Generate synthetic fixtures with
@@ -326,6 +327,11 @@ and `CONFIGURATOR_NATIVE_PROBE_OUTPUT` to a new receipt path. Set
 `CONFIGURATOR_NATIVE_PROBE_MODE=memory` for six warmups followed by twenty observed
 compare/clear cycles; the default timing mode retains first use, five warmups and
 forty samples for comparison, followed by cancellation samples.
+
+The optional Desktop `CONFIGURATOR_NATIVE_PROBE_DIRECTION` selects an
+admitted locale whose declared direction matches `ltr` or `rtl`. The
+probe rejects a direction that the fixture cannot provide. Omit the
+variable to keep the form's current locale.
 
 Use a separate build output directory for measurement candidates, then rebuild
 normally before package qualification. Candidate observations are not proof that
