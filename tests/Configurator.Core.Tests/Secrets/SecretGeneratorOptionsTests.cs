@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 
-public sealed class SecretGeneratorOptionsTests
+internal sealed class SecretGeneratorOptionsTests
 {
     [Test]
     public async Task BoundsEnforceSchemaLimitsAnd128BitEntropyFloor()
@@ -138,6 +138,24 @@ public sealed class SecretGeneratorOptionsTests
             entropy: replayB);
         await Assert.That(a.Succeeded && b.Succeeded).IsTrue();
         await Assert.That(a.Output!.CopyValue()).IsEqualTo(b.Output!.CopyValue());
+    }
+
+    [Test]
+    public async Task AssessmentRejectsAnyFailedCheckEvenWhenCopiedFromAValidResult()
+    {
+        var bounds = SecretGenerationBounds.From(new DefinitionSecretSpecification
+        {
+            Kind = DefinitionSecretKind.OpaqueToken,
+            Acquisition = DefinitionSecretAcquisition.Local,
+            Encoding = DefinitionSecretEncoding.Hex,
+            Generation = new() { Bytes = 32 }
+        });
+        SecretGenerationAssessment valid = bounds.Evaluate(null);
+        await Assert.That(valid.IsValid).IsTrue();
+        await Assert.That((valid with { MeetsEntropyFloor = false }).IsValid).IsFalse();
+        await Assert.That((valid with { MeetsSchemaBounds = false }).IsValid).IsFalse();
+        await Assert.That((valid with { MeetsCategoryPolicy = false }).IsValid).IsFalse();
+        await Assert.That((valid with { ErrorCode = "secret-generation-unavailable" }).IsValid).IsFalse();
     }
 
     [Test]

@@ -7,6 +7,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
+using static Configurator.Core.Secrets.SecretKeyParameters;
 
 public static partial class SecretKeyMaterial
 {
@@ -44,14 +45,19 @@ public static partial class SecretKeyMaterial
         var identities = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement key in keys.EnumerateArray())
         {
-            if (key.ValueKind != JsonValueKind.Object || !key.TryGetProperty("kid", out JsonElement identifier)
-                || identifier.ValueKind != JsonValueKind.String
-                || identifier.GetString() is not { Length: > 0 and <= 256 } kid
-                || string.IsNullOrWhiteSpace(kid) || kid.Any(char.IsControl) || !identities.Add(kid)
-                || key.TryGetProperty("use", out JsonElement use) && use.GetString() != "sig"
-                || !ValidateKey(policy, key, extensions: true)) return false;
+            if (!AdmitIdentity(key, identities) || !ValidateKey(policy, key, extensions: true)) return false;
         }
         return true;
+    }
+
+    private static bool AdmitIdentity(JsonElement key, HashSet<string> identities)
+    {
+        if (key.ValueKind != JsonValueKind.Object || !key.TryGetProperty("kid", out JsonElement identifier)
+            || identifier.ValueKind != JsonValueKind.String
+            || identifier.GetString() is not { Length: > 0 and <= 256 } kid
+            || string.IsNullOrWhiteSpace(kid) || kid.Any(char.IsControl) || !identities.Add(kid))
+            return false;
+        return !key.TryGetProperty("use", out JsonElement use) || use.GetString() == "sig";
     }
 
     private static bool UniqueMembers(JsonElement value)

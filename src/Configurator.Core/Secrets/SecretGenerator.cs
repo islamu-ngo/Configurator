@@ -28,42 +28,20 @@ public static class SecretGenerator
         ReadOnlySpan<char> input, RandomNumberGenerator? entropy)
     {
         ArgumentNullException.ThrowIfNull(specification);
-        if (!DefinitionSecretVocabulary.IsAdmitted(specification))
-            return Denied("secret-profile-unavailable");
-        if (specification.Acquisition != DefinitionSecretAcquisition.Local || specification.Generation is null)
-            return Denied("secret-generation-unavailable");
-        if (options is not null)
-        {
-            SecretGenerationAssessment assessment = SecretGenerationBounds.From(specification).Evaluate(options);
-            if (!assessment.IsValid)
-                return Denied(assessment.ErrorCode ?? "secret-generation-policy-invalid");
-        }
+        if (Preflight(specification, options) is { } refusal) return Denied(refusal);
         SecretValue? original = null;
         try
         {
-            string value;
-            switch (specification.Kind)
+            string? value;
+            if (specification.Kind is DefinitionSecretKind.PasswordHash or DefinitionSecretKind.Digest)
             {
-                case DefinitionSecretKind.Password: value = Password(specification, options, entropy); break;
-                case DefinitionSecretKind.OpaqueToken:
-                case DefinitionSecretKind.SymmetricKey: value = RandomBytes(specification, options, entropy); break;
-                case DefinitionSecretKind.PrivateKey: value = SecretKeyMaterial.Generate(specification); break;
-                case DefinitionSecretKind.PasswordHash:
-                case DefinitionSecretKind.Digest:
-                    if (specification.Generation.Input == DefinitionSecretInput.Generated)
-                    {
-                        if (!input.IsEmpty || specification.Generation.Password is not { Kind: DefinitionSecretKind.Password } password)
-                            return Denied("secret-input-invalid");
-                        using var generated = GenerateCore(password, options, default, entropy);
-                        if (!generated.Succeeded) return Denied(generated.ErrorCode!);
-                        original = new SecretValue(generated.Output!.Characters);
-                        input = original.Characters;
-                    }
-                    else if (specification.Generation.Input != DefinitionSecretInput.Entered) return Denied("secret-input-invalid");
-                    value = SecretDerivation.Derive(specification, input, entropy);
-                    break;
-                default: return Denied("secret-generation-unavailable");
+                if (PrepareInput(specification.Generation!, options, input, entropy, out original) is { } error)
+                    return Denied(error);
+                if (original is not null) input = original.Characters;
+                value = SecretDerivation.Derive(specification, input, entropy);
             }
+            else value = GenerateFresh(specification, options, entropy);
+            if (value is null) return Denied("secret-generation-unavailable");
             IReadOnlyList<string> failures = SecretValueValidator.Validate(specification, value);
             if (failures.Count != 0) return Denied(failures[0]);
             var result = new SecretGenerationResult(output: new SecretValue(value), generatedPassword: original);
@@ -77,12 +55,44 @@ public static class SecretGenerator
         finally { original?.Dispose(); }
     }
 
+    private static string? GenerateFresh(DefinitionSecretSpecification specification, SecretGenerationOptions? options,
+        RandomNumberGenerator? entropy) => specification.Kind switch
+    {
+        DefinitionSecretKind.Password => Password(specification, options, entropy),
+        DefinitionSecretKind.OpaqueToken or DefinitionSecretKind.SymmetricKey => RandomBytes(specification, options, entropy),
+        DefinitionSecretKind.PrivateKey => SecretKeyMaterial.Generate(specification),
+        _ => null
+    };
+
+    private static string? Preflight(DefinitionSecretSpecification specification, SecretGenerationOptions? options)
+    {
+        if (!DefinitionSecretVocabulary.IsAdmitted(specification)) return "secret-profile-unavailable";
+        if (specification.Acquisition != DefinitionSecretAcquisition.Local || specification.Generation is null)
+            return "secret-generation-unavailable";
+        if (options is null) return null;
+        SecretGenerationAssessment assessment = SecretGenerationBounds.From(specification).Evaluate(options);
+        return assessment.IsValid ? null : assessment.ErrorCode ?? "secret-generation-policy-invalid";
+    }
+
+    private static string? PrepareInput(DefinitionSecretGeneration generation, SecretGenerationOptions? options,
+        ReadOnlySpan<char> input, RandomNumberGenerator? entropy, out SecretValue? original)
+    {
+        original = null;
+        if (generation.Input == DefinitionSecretInput.Entered) return null;
+        if (generation.Input != DefinitionSecretInput.Generated || !input.IsEmpty
+            || generation.Password is not { Kind: DefinitionSecretKind.Password } password)
+            return "secret-input-invalid";
+        using var generated = GenerateCore(password, options, default, entropy);
+        if (!generated.Succeeded) return generated.ErrorCode;
+        original = new SecretValue(generated.Output!.Characters);
+        return null;
+    }
+
     private static string RandomBytes(DefinitionSecretSpecification specification, SecretGenerationOptions? options,
         RandomNumberGenerator? entropy)
     {
         int length = options?.Bytes ?? specification.Generation!.Bytes;
-        int floor = specification.Algorithm switch { DefinitionSecretAlgorithm.Hs384 => 48, DefinitionSecretAlgorithm.Hs512 => 64, DefinitionSecretAlgorithm.Hs256 => 32, _ => 16 };
-        int exact = specification.Algorithm switch { DefinitionSecretAlgorithm.Aes128 => 16, DefinitionSecretAlgorithm.Aes192 => 24, DefinitionSecretAlgorithm.Aes256 => 32, _ => 0 };
+        var (floor, exact) = SecretGenerationBounds.ByteRequirements(specification.Algorithm);
         if (length < floor || length > 4096 || length < specification.Constraints.MinBytes
             || length > specification.Constraints.MaxBytes || exact != 0 && length != exact)
             throw new ArgumentException("secret-generation-policy-invalid");
@@ -110,42 +120,27 @@ public static class SecretGenerator
         int length = options?.Length ?? specification.Generation!.Length;
         int[] minima = [policy.MinLowercase, policy.MinUppercase, policy.MinDigits, policy.MinSymbols];
         long required = minima.Sum(value => (long)value);
-        if (length is < 1 or > 1024 || length < specification.MinLength || length > specification.MaxLength
-            || length > policy.MaxUtf8Bytes || minima.Any(value => value is < 0 or > 1024) || required > length)
-            throw new ArgumentException("secret-generation-policy-invalid");
-        bool[] include =
-        [
-            options?.IncludeLowercase ?? true,
-            options?.IncludeUppercase ?? true,
-            options?.IncludeDigits ?? true,
-            options?.IncludeSymbols ?? true
-        ];
-        string extraForbidden = options?.AdditionalForbiddenCharacters ?? "";
-        string[] categories =
-        [
-            SecretGenerationBounds.LowercaseAlphabet,
-            SecretGenerationBounds.UppercaseAlphabet,
-            SecretGenerationBounds.DigitAlphabet,
-            policy.AllowedSymbols
-        ];
-        for (int i = 0; i < categories.Length; i++)
-        {
-            if (!include[i])
-            {
-                if (minima[i] != 0) throw new ArgumentException("secret-generation-policy-invalid");
-                categories[i] = "";
-                continue;
-            }
-            categories[i] = new string(categories[i].Where(c => c is >= '!' and <= '~'
-                && !policy.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)
-                && !extraForbidden.Contains(c, StringComparison.Ordinal)
-                && (i != 3 || !char.IsAsciiLetterOrDigit(c))).Distinct().ToArray());
-            if (minima[i] != 0 && categories[i].Length == 0) throw new ArgumentException("secret-generation-policy-invalid");
-        }
+        CheckPasswordLength(specification, length, minima, required);
+        PasswordAlphabet selected = PasswordAlphabet.From(policy).Select(options);
+        if (!selected.Satisfies(policy)) throw new ArgumentException("secret-generation-policy-invalid");
+
+        string[] categories = [selected.Lower, selected.Upper, selected.Digits, selected.Symbols];
         string alphabet = string.Concat(categories);
         // Only free draws count toward the bound; category draws and shuffle add no credited entropy.
-        if (alphabet.Length < 2 || (length - required) * Math.Log2(alphabet.Length) < 128)
+        if (alphabet.Length < 2 || (length - required) * Math.Log2(alphabet.Length) < SecretGenerationBounds.MinimumEntropyBits)
             throw new ArgumentException("secret-generation-entropy-insufficient");
+        return DrawPassword(length, minima, categories, alphabet, entropy);
+    }
+
+    private static void CheckPasswordLength(DefinitionSecretSpecification specification, int length, int[] minima, long required)
+    {
+        if (length is < 1 or > 1024 || length < specification.MinLength || length > specification.MaxLength
+            || length > specification.Constraints.MaxUtf8Bytes || minima.Any(value => value is < 0 or > 1024) || required > length)
+            throw new ArgumentException("secret-generation-policy-invalid");
+    }
+
+    private static string DrawPassword(int length, int[] minima, string[] categories, string alphabet, RandomNumberGenerator? entropy)
+    {
         char[] characters = new char[length];
         try
         {

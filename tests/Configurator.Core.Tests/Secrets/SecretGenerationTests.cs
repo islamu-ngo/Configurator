@@ -4,7 +4,7 @@ using Configurator.Core.Secrets;
 
 namespace Configurator.Core.Tests.Secrets;
 
-public sealed class SecretGenerationTests
+internal sealed class SecretGenerationTests
 {
     [Test]
     [Arguments(0)]

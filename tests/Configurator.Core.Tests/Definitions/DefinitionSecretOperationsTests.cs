@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSecretOperationsTests
+internal sealed class DefinitionSecretOperationsTests
 {
     [Test]
     public async Task RootMapSecretTargetsUseTypedEntryCoordinatesWithoutStaticFields()

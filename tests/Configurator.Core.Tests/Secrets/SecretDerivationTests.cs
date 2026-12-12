@@ -9,7 +9,7 @@ using Org.BouncyCastle.Crypto.Generators;
 
 namespace Configurator.Core.Tests.Secrets;
 
-public sealed class SecretDerivationTests
+internal sealed class SecretDerivationTests
 {
     [Test]
     public async Task HostileHashCostsAndOversizedValuesRejectBeforeDerivation()
@@ -26,9 +26,9 @@ public sealed class SecretDerivationTests
     public async Task BcryptRejectsEmbeddedNullAndOversizedUtf8Input()
     {
         await Assert.That(() => SecretDerivation.Derive(Hash("bcrypt"), "a\0b"))
-            .Throws<ArgumentException>().WithMessage("secret-input-invalid");
+            .Throws<ArgumentException>().WithMessage("secret-input-invalid", StringComparison.Ordinal);
         await Assert.That(() => SecretDerivation.Derive(Hash("bcrypt"), new string('é', 37)))
-            .Throws<ArgumentException>().WithMessage("secret-input-invalid");
+            .Throws<ArgumentException>().WithMessage("secret-input-invalid", StringComparison.Ordinal);
     }
 
     [Test]
@@ -63,8 +63,8 @@ public sealed class SecretDerivationTests
             await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(envelope.AsSpan(1))).IsEqualTo(2u);
             await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(envelope.AsSpan(5))).IsEqualTo(210000u);
             await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(envelope.AsSpan(9))).IsEqualTo(16u);
-            byte[] expected = Rfc2898DeriveBytes.Pbkdf2("synthetic-fixture", envelope.AsSpan(13, 16), 210000, HashAlgorithmName.SHA512, 32);
-            try { await Assert.That(CryptographicOperations.FixedTimeEquals(expected, envelope.AsSpan(29))).IsTrue(); }
+            byte[] expected = Rfc2898DeriveBytes.Pbkdf2("synthetic-fixture", envelope.AsSpan(start: 13, length: 16), 210000, HashAlgorithmName.SHA512, 32);
+            try { await Assert.That(CryptographicOperations.FixedTimeEquals(left: expected, right: envelope.AsSpan(29))).IsTrue(); }
             finally { CryptographicOperations.ZeroMemory(expected); }
             await Assert.That(SecretDerivation.Validate(spec, encoded)).IsNull();
         }
@@ -84,8 +84,8 @@ public sealed class SecretDerivationTests
         if (algorithm == "argon2id")
         {
             await Assert.That(encoded.StartsWith("$argon2id$v=19$m=19456,t=2,p=1$", StringComparison.Ordinal)).IsTrue();
-            await Assert.That(encoded.Split('$')[4].Contains('=')).IsFalse();
-            await Assert.That(encoded.Split('$')[5].Contains('=')).IsFalse();
+            await Assert.That(encoded.Split('$')[4].Contains('=', StringComparison.Ordinal)).IsFalse();
+            await Assert.That(encoded.Split('$')[5].Contains('=', StringComparison.Ordinal)).IsFalse();
         }
         else if (algorithm == "bcrypt")
         {
@@ -161,8 +161,8 @@ public sealed class SecretDerivationTests
         byte[] second = Convert.FromBase64String(SecretDerivation.Derive(Hash("aspnet-identity-v3"), "synthetic-fixture", entropy));
         try
         {
-            await Assert.That(Convert.ToHexStringLower(first.AsSpan(13, 16))).IsEqualTo("01010101010101010101010101010101");
-            await Assert.That(Convert.ToHexStringLower(second.AsSpan(13, 16))).IsEqualTo("02020202020202020202020202020202");
+            await Assert.That(Convert.ToHexStringLower(first.AsSpan(start: 13, length: 16))).IsEqualTo("01010101010101010101010101010101");
+            await Assert.That(Convert.ToHexStringLower(second.AsSpan(start: 13, length: 16))).IsEqualTo("02020202020202020202020202020202");
         }
         finally { CryptographicOperations.ZeroMemory(first); CryptographicOperations.ZeroMemory(second); }
     }

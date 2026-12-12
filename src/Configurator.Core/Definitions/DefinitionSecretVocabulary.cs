@@ -7,13 +7,26 @@ public static class DefinitionSecretVocabulary
         IsAdmitted(policy.Kind) && IsAdmitted(policy.Acquisition)
         && (policy.Algorithm is null || IsAdmitted(policy.Algorithm.Value))
         && (policy.Encoding is null || IsAdmitted(policy.Encoding.Value))
-        && IsAdmitted(policy.Constraints.CharacterSet)
-        && (policy.Constraints.Curve is null || IsAdmitted(policy.Constraints.Curve.Value))
-        && (policy.Generation is null || IsAdmitted(policy.Generation.Input) && IsAdmitted(policy.Generation.InputEncoding));
+        && IsAdmitted(policy.Constraints) && IsAdmitted(policy.Generation);
+
+    private static bool IsAdmitted(DefinitionSecretConstraints constraints) =>
+        IsAdmitted(constraints.CharacterSet) && (constraints.Curve is null || IsAdmitted(constraints.Curve.Value));
+
+    private static bool IsAdmitted(DefinitionSecretGeneration? generation) =>
+        generation is null || IsAdmitted(generation.Input) && IsAdmitted(generation.InputEncoding);
+
+    internal static string?[] AlgorithmsFor(string kind) => kind switch
+    {
+        "symmetric-key" => ["HS256", "HS384", "HS512", "AES128", "AES192", "AES256"],
+        "private-key" => ["RS256", "PS256", "ES256", "ES384", "ES512"],
+        "password-hash" => ["argon2id", "pbkdf2-sha256", "pbkdf2-sha512", "aspnet-identity-v3", "bcrypt"],
+        "digest" => ["SHA256", "SHA384", "SHA512"],
+        _ => [null]
+    };
 
     // The secret enums name their CLR defaults, but zero never expresses a policy choice.
     private static bool IsAdmitted<TEnum>(TEnum value) where TEnum : struct, Enum =>
-        !EqualityComparer<TEnum>.Default.Equals(value, default) && Enum.IsDefined(value);
+        !EqualityComparer<TEnum>.Default.Equals(x: value, y: default) && Enum.IsDefined(value);
 
     public static DefinitionSecretKind ParseKind(string token) => token switch
     {

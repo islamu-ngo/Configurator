@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionSecretAdmissionTests
+internal sealed class DefinitionSecretAdmissionTests
 {
     [Test]
     [Arguments("RS256", "pkcs8-pem", DefinitionSecretAlgorithm.Rs256, DefinitionSecretEncoding.Pkcs8Pem)]
@@ -51,8 +51,8 @@ public sealed class DefinitionSecretAdmissionTests
     [Test]
     public async Task SecretMetadataEstablishesSensitivityWithoutAnExplicitLabel()
     {
-        string json = DefinitionFixture.Json.Replace("\"sensitivity\":\"public\",\"detail\":\"advanced\"",
-            "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\"}", StringComparison.Ordinal);
+        string json = DefinitionFixture.Json.Replace(oldValue: "\"sensitivity\":\"public\",\"detail\":\"advanced\"",
+            newValue: "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\"}", StringComparison.Ordinal);
         Definition definition = DefinitionFixture.Parse(json);
         await Assert.That(definition.Preparation.Fields.Single().Sensitivity).IsEqualTo(FieldSensitivity.Secret);
     }
@@ -60,8 +60,8 @@ public sealed class DefinitionSecretAdmissionTests
     [Test]
     public async Task ContradictoryPublicSecretDeclarationRejects()
     {
-        string json = DefinitionFixture.Json.Replace("\"detail\":\"advanced\"",
-            "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\"}", StringComparison.Ordinal);
+        string json = DefinitionFixture.Json.Replace(oldValue: "\"detail\":\"advanced\"",
+            newValue: "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\"}", StringComparison.Ordinal);
         await Assert.That(() => DefinitionFixture.Parse(json)).Throws<DefinitionException>();
     }
 
@@ -78,6 +78,21 @@ public sealed class DefinitionSecretAdmissionTests
         if (conflict) metadata["secret"] = JsonNode.Parse("""{"kind":"password","acquisition":"issuer"}""");
         configuration["properties"]!["service.name"] = new JsonObject { ["$ref"] = "#/$defs/password", ["x-configurator"] = metadata };
         await Assert.That(() => DefinitionFixture.Parse(source.ToJsonString())).Throws<DefinitionException>();
+    }
+
+    [Test]
+    public async Task OneSecretChildRaisesTheSubtreeFloorWithoutReclassifyingItsPublicSibling()
+    {
+        JsonObject source = JsonNode.Parse(DefinitionFixture.Json)!.AsObject();
+        source["configuration"]!["properties"]!["password"] = JsonNode.Parse(
+            """{"type":"string","x-configurator":{"secret":{"kind":"password","acquisition":"existing"}}}""");
+        DefinitionNode root = DefinitionFixture.Parse(source.ToJsonString()).Preparation.Configuration;
+        await Assert.That(DefinitionSensitivityPolicy.DeclaresSecret(root)).IsFalse();
+        await Assert.That(DefinitionSensitivityPolicy.DeclaresSecret(root.Properties["password"])).IsTrue();
+        await Assert.That(DefinitionSensitivityPolicy.ContainsSecret(root)).IsTrue();
+        await Assert.That(DefinitionSensitivityPolicy.SubtreeSensitivity(root)).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(DefinitionSensitivityPolicy.SubtreeSensitivity(root.Properties["service.name"]))
+            .IsEqualTo(FieldSensitivity.Public);
     }
 
     [Test]

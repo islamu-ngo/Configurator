@@ -3,7 +3,7 @@ using Configurator.Core.Secrets;
 
 namespace Configurator.Core.Tests.Secrets;
 
-public sealed class SecretValueTests
+internal sealed class SecretValueTests
 {
     [Test]
     public async Task InputAndExportedCopiesHaveIndependentOwnership()
@@ -37,7 +37,7 @@ public sealed class SecretValueTests
     public async Task ResultDisposalRevokesBothOutputsEvenWhenTheyShareOneOwner()
     {
         using var secret = new SecretValue("synthetic-fixture");
-        using var result = new SecretGenerationResult(secret, secret);
+        using var result = new SecretGenerationResult(output: secret, generatedPassword: secret);
         result.Dispose();
         result.Dispose();
         await Assert.That(() => result.Output!.CopyValue()).Throws<ObjectDisposedException>();

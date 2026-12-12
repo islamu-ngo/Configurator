@@ -1,6 +1,7 @@
 namespace Configurator.Core.Definitions;
 
 using System.Text.Json;
+using Configurator.Core.Secrets;
 
 internal static class DefinitionSecretAdmission
 {
@@ -13,20 +14,48 @@ internal static class DefinitionSecretAdmission
         Require(acquisition is "local" or "existing" or "issuer");
         string? algorithm = OptionalText(secret, "algorithm");
         string? encoding = OptionalText(secret, "encoding");
-        Require(kind switch
+        Require(DefinitionSecretVocabulary.AlgorithmsFor(kind).Contains(algorithm, StringComparer.Ordinal));
+        RequireEncoding(kind: kind, encoding: encoding);
+        var range = ByteRange(algorithm);
+        var constraints = ReadConstraints(secret, kind: kind, algorithm: algorithm, range);
+        var lengths = ReadLengths(schema, constraints);
+        CheckOutputLength(kind: kind, algorithm: algorithm, encoding: encoding, constraints, lengths);
+        DefinitionSecretGeneration? generation = null;
+        if (secret.TryGetProperty("generation", out JsonElement recipe))
         {
-            "symmetric-key" => algorithm is "HS256" or "HS384" or "HS512" or "AES128" or "AES192" or "AES256",
-            "private-key" => algorithm is "RS256" or "PS256" or "ES256" or "ES384" or "ES512",
-            "password-hash" => algorithm is "argon2id" or "pbkdf2-sha256" or "pbkdf2-sha512" or "aspnet-identity-v3" or "bcrypt",
-            "digest" => algorithm is "SHA256" or "SHA384" or "SHA512",
-            _ => algorithm is null
-        });
+            Require(acquisition == "local" && kind != "connection-string");
+            generation = ReadGeneration(recipe, kind: kind, algorithm: algorithm, range);
+            if (kind == "password")
+                CheckPasswordGeneration(generation.Length, constraints, lengths);
+            if (kind is "opaque-token" or "symmetric-key")
+            {
+                Require(generation.Bytes >= Math.Max(val1: 16, val2: constraints.MinBytes) && generation.Bytes <= constraints.MaxBytes);
+                lengths.Check(EncodedLength(generation.Bytes, encoding!));
+            }
+        }
+        return new()
+        {
+            Kind = DefinitionSecretVocabulary.ParseKind(kind),
+            Acquisition = DefinitionSecretVocabulary.ParseAcquisition(acquisition),
+            Algorithm = algorithm is null ? null : DefinitionSecretVocabulary.ParseAlgorithm(algorithm),
+            Encoding = encoding is null ? null : DefinitionSecretVocabulary.ParseEncoding(encoding),
+            MinLength = lengths.Minimum,
+            MaxLength = lengths.Maximum,
+            Constraints = constraints,
+            Generation = generation
+        };
+    }
+
+    private static void RequireEncoding(string kind, string? encoding) =>
         Require(kind switch
         {
             "opaque-token" or "symmetric-key" or "digest" => encoding is "base64" or "base64url" or "hex",
             "private-key" => encoding is "pkcs8-pem" or "jwk" or "jwks",
             _ => encoding is null
         });
+
+    internal static (int Minimum, int Maximum) ByteRange(string? algorithm)
+    {
         int minimumBytes = algorithm switch
         {
             "HS256" => 32,
@@ -38,25 +67,34 @@ internal static class DefinitionSecretAdmission
             _ => 0
         };
         int maximumBytes = algorithm is "AES128" or "AES192" or "AES256" ? minimumBytes : 4096;
+        return (minimumBytes, maximumBytes);
+    }
+
+    private static string[] ConstraintNames(string kind, string? algorithm) => kind switch
+    {
+        "password" => ["characterSet", "allowWhitespace", "maxUtf8Bytes", "minLowercase", "minUppercase", "minDigits", "minSymbols", "allowedSymbols", "forbiddenCharacters"],
+        "opaque-token" or "symmetric-key" => ["minBytes", "maxBytes"],
+        "private-key" => algorithm is "RS256" or "PS256" ? ["keySize"] : ["curve"],
+        "password-hash" => algorithm switch
+        {
+            "argon2id" => ["memoryKiB", "iterations", "parallelism", "saltBytes", "derivedBytes"],
+            "pbkdf2-sha256" or "pbkdf2-sha512" => ["iterations", "saltBytes", "derivedBytes"],
+            "bcrypt" => ["cost"],
+            _ => []
+        },
+        _ => []
+    };
+
+    private static DefinitionSecretConstraints ReadConstraints(JsonElement secret, string kind, string? algorithm,
+        (int Minimum, int Maximum) range)
+    {
+        var (minimumBytes, maximumBytes) = range;
         int iterations = algorithm switch { "pbkdf2-sha256" => 600000, "pbkdf2-sha512" or "aspnet-identity-v3" => 210000, _ => 2 };
         string? curve = algorithm switch { "ES256" => "P-256", "ES384" => "P-384", "ES512" => "P-521", _ => null };
         var constraints = new DefinitionSecretConstraints { MinBytes = minimumBytes, MaxBytes = maximumBytes, Iterations = iterations, Curve = curve is null ? null : DefinitionSecretVocabulary.ParseCurve(curve) };
         if (secret.TryGetProperty("constraints", out JsonElement source))
         {
-            Only(source, kind switch
-            {
-                "password" => ["characterSet", "allowWhitespace", "maxUtf8Bytes", "minLowercase", "minUppercase", "minDigits", "minSymbols", "allowedSymbols", "forbiddenCharacters"],
-                "opaque-token" or "symmetric-key" => ["minBytes", "maxBytes"],
-                "private-key" => algorithm is "RS256" or "PS256" ? ["keySize"] : ["curve"],
-                "password-hash" => algorithm switch
-                {
-                    "argon2id" => ["memoryKiB", "iterations", "parallelism", "saltBytes", "derivedBytes"],
-                    "pbkdf2-sha256" or "pbkdf2-sha512" => ["iterations", "saltBytes", "derivedBytes"],
-                    "bcrypt" => ["cost"],
-                    _ => []
-                },
-                _ => []
-            });
+            Only(source, ConstraintNames(kind: kind, algorithm: algorithm));
             constraints = constraints with
             {
                 CharacterSet = DefinitionSecretVocabulary.ParseCharacterSet(Text(source, name: "characterSet", fallback: DefinitionSecretVocabulary.Token(constraints.CharacterSet))),
@@ -80,35 +118,53 @@ internal static class DefinitionSecretAdmission
                 Cost = Number(source, "cost", fallback: 12, minimum: 10, maximum: 14)
             };
         }
+        CheckConstraints(constraints, curve);
+        return constraints;
+    }
+
+    private static void CheckConstraints(DefinitionSecretConstraints constraints, string? curve)
+    {
         Require(constraints.MinBytes <= constraints.MaxBytes);
         Require(constraints.KeySize is 2048 or 3072 or 4096);
         Require(constraints.Curve == (curve is null ? null : DefinitionSecretVocabulary.ParseCurve(curve)));
         Require(constraints.AllowedSymbols.Length <= 94 && constraints.AllowedSymbols.Distinct().Count() == constraints.AllowedSymbols.Length
             && constraints.AllowedSymbols.All(c => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c)));
         Require(constraints.MinSymbols == 0 || constraints.AllowedSymbols.Length != 0);
+    }
+
+    private readonly record struct Lengths(int Minimum, int? Maximum, int Required)
+    {
+        internal void Check(int length) => Require(length >= Minimum && (Maximum is null || length <= Maximum));
+    }
+
+    private static Lengths ReadLengths(JsonElement schema, DefinitionSecretConstraints constraints)
+    {
         int minimum = Number(schema, "minLength", fallback: 0, minimum: 0, maximum: int.MaxValue);
         int? maximum = schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("maxLength", out _) ? Number(schema, "maxLength", fallback: 0, minimum: 0, maximum: int.MaxValue) : null;
         Require(maximum is null || minimum <= maximum);
         int required = constraints.MinLowercase + constraints.MinUppercase + constraints.MinDigits + constraints.MinSymbols;
         Require(maximum is null || required <= maximum);
+        return new(minimum, maximum, required);
+    }
+
+    private static void CheckOutputLength(string kind, string? algorithm, string? encoding,
+        DefinitionSecretConstraints constraints, Lengths lengths)
+    {
         if (kind == "password")
         {
-            Require((constraints.MinLowercase == 0 || "abcdefghijklmnopqrstuvwxyz".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
-                && (constraints.MinUppercase == 0 || "ABCDEFGHIJKLMNOPQRSTUVWXYZ".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
-                && (constraints.MinDigits == 0 || "0123456789".Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)))
-                && (constraints.MinSymbols == 0 || constraints.AllowedSymbols.Any(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal))));
-            Require(constraints.MaxUtf8Bytes is null || Math.Max(val1: required, val2: minimum) <= constraints.MaxUtf8Bytes);
+            Require(PasswordAlphabet.From(constraints).Satisfies(constraints));
+            Require(constraints.MaxUtf8Bytes is null || Math.Max(val1: lengths.Required, val2: lengths.Minimum) <= constraints.MaxUtf8Bytes);
         }
         if (kind == "digest")
         {
             int bytes = algorithm switch { "SHA256" => 32, "SHA384" => 48, _ => 64 };
             int characters = EncodedLength(bytes, encoding!);
-            Require(characters >= minimum && (maximum is null || characters <= maximum));
+            lengths.Check(characters);
         }
         if (kind == "password-hash" && algorithm is "bcrypt" or "aspnet-identity-v3")
         {
             int characters = algorithm == "bcrypt" ? 60 : 84;
-            Require(characters >= minimum && (maximum is null || characters <= maximum));
+            lengths.Check(characters);
         }
         if (kind == "password-hash" && algorithm is "argon2id" or "pbkdf2-sha256" or "pbkdf2-sha512")
         {
@@ -117,74 +173,61 @@ internal static class DefinitionSecretAdmission
                     + EncodedLength(constraints.SaltBytes, "base64url") + 1 + EncodedLength(constraints.DerivedBytes, "base64url")
                 : FormattableString.Invariant($"{{\"version\":1,\"algorithm\":\"{algorithm}\",\"iterations\":{constraints.Iterations},\"salt\":\"\",\"derivedKey\":\"\"}}").Length
                     + EncodedLength(constraints.SaltBytes, "base64") + EncodedLength(constraints.DerivedBytes, "base64");
-            Require(characters >= minimum && (maximum is null || characters <= maximum));
+            lengths.Check(characters);
         }
-        DefinitionSecretGeneration? generation = null;
-        if (secret.TryGetProperty("generation", out JsonElement recipe))
+    }
+
+    private static DefinitionSecretGeneration ReadGeneration(JsonElement recipe, string kind, string? algorithm,
+        (int Minimum, int Maximum) range)
+    {
+        Only(recipe, kind switch
         {
-            Require(acquisition == "local" && kind != "connection-string");
-            Only(recipe, kind switch
-            {
-                "password" => ["length"],
-                "opaque-token" or "symmetric-key" => ["bytes"],
-                "password-hash" or "digest" => ["input", "inputEncoding", "password"],
-                _ => []
-            });
-            Require(kind is not ("password-hash" or "digest") || recipe.TryGetProperty("input", out _));
-            string input = Text(recipe, name: "input", fallback: "entered");
-            string inputEncoding = Text(recipe, name: "inputEncoding", fallback: "utf8");
-            Require(input is "entered" or "generated");
-            Require(inputEncoding is "utf8" or "base64" or "base64url" or "hex");
-            Require(kind != "password-hash" || inputEncoding == "utf8");
-            Require(input != "generated" || inputEncoding == "utf8");
-            DefinitionSecretSpecification? password = null;
-            if (recipe.TryGetProperty("password", out JsonElement passwordSource))
-            {
-                Require(input == "generated" && passwordSource.TryGetProperty("kind", out JsonElement passwordKind)
-                    && passwordKind.GetString() == "password");
-                password = Read(secret: passwordSource, schema: default);
-                Require(password.Acquisition == DefinitionSecretAcquisition.Local && password.Generation is not null);
-                Require(algorithm != "bcrypt" || password.Generation!.Length <= 72);
-            }
-            Require(input != "generated" || password is not null);
-            generation = new()
-            {
-                Length = Number(recipe, "length", fallback: 32, minimum: 1, maximum: 1024),
-                Bytes = Number(recipe, "bytes", fallback: Math.Min(val1: maximumBytes, val2: Math.Max(val1: 32, val2: minimumBytes)), minimum: 1, maximum: 4096),
-                Input = DefinitionSecretVocabulary.ParseInput(input),
-                InputEncoding = DefinitionSecretVocabulary.ParseEncoding(inputEncoding),
-                Password = password
-            };
-            if (kind == "password")
-            {
-                Require(generation.Length >= Math.Max(val1: minimum, val2: required) && (maximum is null || generation.Length <= maximum)
-                    && (constraints.MaxUtf8Bytes is null || generation.Length <= constraints.MaxUtf8Bytes));
-                string alphabet = new(("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + constraints.AllowedSymbols)
-                    .Where(c => !constraints.ForbiddenCharacters.Contains(c, StringComparison.Ordinal)).Distinct().ToArray());
-                Require(alphabet.Length > 1 && (generation.Length - required) * Math.Log2(alphabet.Length) >= 128);
-                Require((constraints.MinLowercase == 0 || alphabet.Any(char.IsAsciiLetterLower))
-                    && (constraints.MinUppercase == 0 || alphabet.Any(char.IsAsciiLetterUpper))
-                    && (constraints.MinDigits == 0 || alphabet.Any(char.IsAsciiDigit))
-                    && (constraints.MinSymbols == 0 || alphabet.Any(c => !char.IsAsciiLetterOrDigit(c))));
-            }
-            if (kind is "opaque-token" or "symmetric-key")
-            {
-                Require(generation.Bytes >= Math.Max(val1: 16, val2: constraints.MinBytes) && generation.Bytes <= constraints.MaxBytes);
-                int outputLength = EncodedLength(generation.Bytes, encoding!);
-                Require(outputLength >= minimum && (maximum is null || outputLength <= maximum));
-            }
-        }
+            "password" => ["length"],
+            "opaque-token" or "symmetric-key" => ["bytes"],
+            "password-hash" or "digest" => ["input", "inputEncoding", "password"],
+            _ => []
+        });
+        Require(kind is not ("password-hash" or "digest") || recipe.TryGetProperty("input", out _));
+        string input = Text(recipe, name: "input", fallback: "entered");
+        string inputEncoding = Text(recipe, name: "inputEncoding", fallback: "utf8");
+        Require(input is "entered" or "generated");
+        Require(inputEncoding is "utf8" or "base64" or "base64url" or "hex");
+        Require(kind != "password-hash" || inputEncoding == "utf8");
+        Require(input != "generated" || inputEncoding == "utf8");
+        var password = ReadGeneratedPassword(recipe, input: input, algorithm: algorithm);
+        int defaultBytes = Math.Min(val1: range.Maximum, val2: Math.Max(val1: 32, val2: range.Minimum));
         return new()
         {
-            Kind = DefinitionSecretVocabulary.ParseKind(kind),
-            Acquisition = DefinitionSecretVocabulary.ParseAcquisition(acquisition),
-            Algorithm = algorithm is null ? null : DefinitionSecretVocabulary.ParseAlgorithm(algorithm),
-            Encoding = encoding is null ? null : DefinitionSecretVocabulary.ParseEncoding(encoding),
-            MinLength = minimum,
-            MaxLength = maximum,
-            Constraints = constraints,
-            Generation = generation
+            Length = Number(recipe, "length", fallback: 32, minimum: 1, maximum: 1024),
+            Bytes = Number(recipe, "bytes", fallback: defaultBytes, minimum: 1, maximum: 4096),
+            Input = DefinitionSecretVocabulary.ParseInput(input),
+            InputEncoding = DefinitionSecretVocabulary.ParseEncoding(inputEncoding),
+            Password = password
         };
+    }
+
+    private static DefinitionSecretSpecification? ReadGeneratedPassword(JsonElement recipe, string input, string? algorithm)
+    {
+        DefinitionSecretSpecification? password = null;
+        if (recipe.TryGetProperty("password", out JsonElement passwordSource))
+        {
+            Require(input == "generated" && passwordSource.TryGetProperty("kind", out JsonElement passwordKind)
+                && passwordKind.GetString() == "password");
+            password = Read(secret: passwordSource, schema: default);
+            Require(password.Acquisition == DefinitionSecretAcquisition.Local && password.Generation is not null);
+            Require(algorithm != "bcrypt" || password.Generation!.Length <= 72);
+        }
+        Require(input != "generated" || password is not null);
+        return password;
+    }
+
+    private static void CheckPasswordGeneration(int length, DefinitionSecretConstraints constraints, Lengths lengths)
+    {
+        lengths.Check(length);
+        Require(length >= lengths.Required && (constraints.MaxUtf8Bytes is null || length <= constraints.MaxUtf8Bytes));
+        PasswordAlphabet alphabet = PasswordAlphabet.From(constraints);
+        Require(alphabet.Size > 1 && (length - lengths.Required) * Math.Log2(alphabet.Size) >= SecretGenerationBounds.MinimumEntropyBits);
+        Require(alphabet.Satisfies(constraints));
     }
 
     private static int EncodedLength(int bytes, string encoding) => encoding switch

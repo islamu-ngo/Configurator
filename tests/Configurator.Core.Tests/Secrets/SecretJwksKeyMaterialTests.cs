@@ -9,7 +9,7 @@ using Configurator.Core.Tests.Definitions;
 
 namespace Configurator.Core.Tests.Secrets;
 
-public sealed class SecretJwksKeyMaterialTests
+internal sealed class SecretJwksKeyMaterialTests
 {
     private const string InvalidFormat = "secret-key-format-invalid";
 
@@ -19,7 +19,7 @@ public sealed class SecretJwksKeyMaterialTests
     [Arguments("ES512", "P-521", 66)]
     public async Task GeneratedEcJwksCarriesThumbprintKidAndSignsWithNativeEcdsa(string algorithm, string curve, int width)
     {
-        DefinitionSecretSpecification policy = Policy(algorithm, curve);
+        DefinitionSecretSpecification policy = Policy(algorithm: algorithm, curve: curve);
         string value = SecretKeyMaterial.Generate(policy);
         JsonObject key = SingleKey(value);
         await Assert.That(SecretKeyMaterial.Validate(policy, value)).IsNull();
@@ -34,12 +34,12 @@ public sealed class SecretJwksKeyMaterialTests
 
         byte[] scalar = Base64Url.DecodeFromChars(Text(key, "d"));
         using var derived = ECDsa.Create(new ECParameters { Curve = NativeCurve(curve), D = scalar });
-        ECParameters point = derived.ExportParameters(false);
+        ECParameters point = derived.ExportParameters(includePrivateParameters: false);
         await Assert.That(Base64Url.EncodeToString(point.Q.X!)).IsEqualTo(Text(key, "x"));
         await Assert.That(Base64Url.EncodeToString(point.Q.Y!)).IsEqualTo(Text(key, "y"));
         using var verifier = ECDsa.Create(new ECParameters { Curve = NativeCurve(curve), Q = point.Q });
         byte[] data = [1, 2, 3];
-        await Assert.That(verifier.VerifyData(data, derived.SignData(data, Hash(algorithm)), Hash(algorithm))).IsTrue();
+        await Assert.That(verifier.VerifyData(data: data, signature: derived.SignData(data, Hash(algorithm)), Hash(algorithm))).IsTrue();
         CryptographicOperations.ZeroMemory(scalar);
 
         JsonObject other = SingleKey(SecretKeyMaterial.Generate(policy));
@@ -68,8 +68,8 @@ public sealed class SecretJwksKeyMaterialTests
         byte[] data = [4, 5, 6];
         RSASignaturePadding padding = algorithm == "PS256" ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
         byte[] signature = native.SignData(data, HashAlgorithmName.SHA256, padding);
-        using var verifier = RSA.Create(native.ExportParameters(false));
-        await Assert.That(verifier.VerifyData(data, signature, HashAlgorithmName.SHA256, padding)).IsTrue();
+        using var verifier = RSA.Create(native.ExportParameters(includePrivateParameters: false));
+        await Assert.That(verifier.VerifyData(data: data, signature: signature, HashAlgorithmName.SHA256, padding)).IsTrue();
     }
 
     [Test]
@@ -84,7 +84,7 @@ public sealed class SecretJwksKeyMaterialTests
             keys[index]["status"] = index == 0 ? "active" : "retired";
         }
         string value = Jwks(keys);
-        DefinitionSecretSpecification policy = Policy("ES256", "P-256");
+        DefinitionSecretSpecification policy = Policy(algorithm: "ES256", curve: "P-256");
         await Assert.That(SecretKeyMaterial.Validate(policy, value)).IsNull();
         await Assert.That(SecretValueValidator.Validate(policy, value)).IsEmpty();
     }
@@ -135,20 +135,20 @@ public sealed class SecretJwksKeyMaterialTests
         await Assert.That(imported.Succeeded).IsTrue().Because(imported.Code);
         string restored = imported.Answers!.Values["signingKeys"].GetString()!;
         await Assert.That(restored).IsEqualTo(jwks);
-        await Assert.That(SecretKeyMaterial.Validate(definition.Preparation.Fields.Single(field => field.Id == "signingKeys").Node.Secret!, restored)).IsNull();
+        await Assert.That(SecretKeyMaterial.Validate(definition.Preparation.Fields.Single(field => field.Id.ToString() == "signingKeys").Node.Secret!, restored)).IsNull();
     }
 
     [Test]
     public async Task TamperedOrMalformedJwksIsRefusedWithoutEchoingPrivateMaterial()
     {
-        DefinitionSecretSpecification ec = Policy("ES256", "P-256");
+        DefinitionSecretSpecification ec = Policy(algorithm: "ES256", curve: "P-256");
         DefinitionSecretSpecification rsa = Policy("RS256");
         var cases = new List<(string Scenario, DefinitionSecretSpecification Policy, string Value)>
         {
             ("tampered-x", ec, Jwks(Mutate(EcJwk(), key => key["x"] = FlipLastBit(Text(key, "x"))))),
             ("tampered-y", ec, Jwks(Mutate(EcJwk(), key => key["y"] = FlipLastBit(Text(key, "y"))))),
             ("wrong-curve-label", ec, Jwks(Mutate(EcJwk(), key => key["crv"] = "P-384"))),
-            ("wrong-algorithm-policy", Policy("ES384", "P-384"), Jwks(EcJwk())),
+            ("wrong-algorithm-policy", Policy(algorithm: "ES384", curve: "P-384"), Jwks(EcJwk())),
             ("wrong-key-type-policy", ec, Jwks(RsaJwk("ES256"))),
             ("missing-d", ec, Jwks(Mutate(EcJwk(), key => key.Remove("d")))),
             ("missing-rsa-d", rsa, Jwks(Mutate(RsaJwk("RS256"), key => key.Remove("d")))),
@@ -158,7 +158,7 @@ public sealed class SecretJwksKeyMaterialTests
             ("empty-keys", ec, """{"keys":[]}"""),
             ("missing-keys", ec, "{}"),
             ("single-jwk-not-set", ec, EcJwk().ToJsonString()),
-            ("seventeen-keys", ec, Jwks(Enumerable.Range(0, 17).Select(_ => EcJwk()).ToArray())),
+            ("seventeen-keys", ec, Jwks(Enumerable.Range(start: 0, count: 17).Select(_ => EcJwk()).ToArray())),
             ("oversized", ec, Padded(Jwks(EcJwk()), 65_537)),
         };
         JsonObject first = EcJwk();
@@ -166,7 +166,7 @@ public sealed class SecretJwksKeyMaterialTests
         second["kid"] = Text(first, "kid");
         cases.Add(("duplicate-kid", ec, Jwks(first, second)));
         string single = Jwks(EcJwk());
-        cases.Add(("duplicate-property", ec, single.Replace("\"kty\":\"EC\"", "\"kty\":\"EC\",\"kty\":\"EC\"", StringComparison.Ordinal)));
+        cases.Add(("duplicate-property", ec, single.Replace(oldValue: "\"kty\":\"EC\"", newValue: "\"kty\":\"EC\",\"kty\":\"EC\"", StringComparison.Ordinal)));
         cases.Add(("duplicate-keys-member", ec, single.Insert(1, "\"keys\":[],")));
 
         foreach ((string scenario, DefinitionSecretSpecification policy, string value) in cases)
@@ -184,7 +184,7 @@ public sealed class SecretJwksKeyMaterialTests
     [Test]
     public async Task SizeBoundAdmitsExactlySixtyFourKibibytesOfUtf8()
     {
-        DefinitionSecretSpecification policy = Policy("ES256", "P-256");
+        DefinitionSecretSpecification policy = Policy(algorithm: "ES256", curve: "P-256");
         string value = Jwks(EcJwk());
         await Assert.That(SecretKeyMaterial.Validate(policy, Padded(value, 65_536))).IsNull();
         await Assert.That(SecretKeyMaterial.Validate(policy, Padded(value, 65_537))).IsEqualTo(InvalidFormat);
@@ -239,7 +239,7 @@ public sealed class SecretJwksKeyMaterialTests
     private static JsonObject EcJwk()
     {
         using ECDsa native = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        ECParameters parameters = native.ExportParameters(true);
+        ECParameters parameters = native.ExportParameters(includePrivateParameters: true);
         var key = new JsonObject
         {
             ["kty"] = "EC",
@@ -258,7 +258,7 @@ public sealed class SecretJwksKeyMaterialTests
     private static JsonObject RsaJwk(string algorithm)
     {
         using RSA native = RSA.Create(2048);
-        RSAParameters parameters = native.ExportParameters(true);
+        RSAParameters parameters = native.ExportParameters(includePrivateParameters: true);
         var key = new JsonObject
         {
             ["kty"] = "RSA",
@@ -283,7 +283,7 @@ public sealed class SecretJwksKeyMaterialTests
     {
         byte[] modulus = Base64Url.DecodeFromChars(Text(key, "n"));
         byte[] prime = Base64Url.DecodeFromChars(Text(key, "p"));
-        int half = Math.Max(prime.Length, Base64Url.DecodeFromChars(Text(key, "q")).Length);
+        int half = Math.Max(val1: prime.Length, val2: Base64Url.DecodeFromChars(Text(key, "q")).Length);
         return RSA.Create(new RSAParameters
         {
             Modulus = modulus,

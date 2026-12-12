@@ -4,14 +4,14 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionSecretValidationTests
+internal sealed class DefinitionSecretValidationTests
 {
     [Test]
     public async Task WeakPasswordFailsCompleteAndDraftWithSafeCorrection()
     {
         using JsonDocument policy = JsonDocument.Parse("""{"kind":"password","acquisition":"existing","constraints":{"minSymbols":1}}""");
-        string source = DefinitionFixture.Json.Replace("\"sensitivity\":\"public\",\"detail\":\"advanced\"",
-            "\"secret\":" + policy.RootElement.GetRawText(), StringComparison.Ordinal);
+        string source = DefinitionFixture.Json.Replace(oldValue: "\"sensitivity\":\"public\",\"detail\":\"advanced\"",
+            newValue: "\"secret\":" + policy.RootElement.GetRawText(), StringComparison.Ordinal);
         Definition definition = DefinitionFixture.Parse(source);
         AnswerSnapshot answers = DefinitionFixture.Answers("""{"service.name":"SyntheticPassword123"}""");
         foreach (DefinitionValidationResult result in new[]
@@ -35,8 +35,8 @@ public sealed class DefinitionSecretValidationTests
     [Test]
     public async Task MissingSecretDefersInDraftButNullAndEnteredInvalidRemainDistinct()
     {
-        string source = DefinitionFixture.Json.Replace("\"sensitivity\":\"public\",\"detail\":\"advanced\"",
-            "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\",\"constraints\":{\"minSymbols\":1}}",
+        string source = DefinitionFixture.Json.Replace(oldValue: "\"sensitivity\":\"public\",\"detail\":\"advanced\"",
+            newValue: "\"secret\":{\"kind\":\"password\",\"acquisition\":\"existing\",\"constraints\":{\"minSymbols\":1}}",
             StringComparison.Ordinal);
         Definition definition = DefinitionFixture.Parse(source);
         DefinitionValidationResult missing = DefinitionValidator.ValidateDraft(definition.Preparation, DefinitionFixture.Answers("{}"));

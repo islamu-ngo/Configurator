@@ -3,7 +3,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionSecretReferenceTests
+internal sealed class DefinitionSecretReferenceTests
 {
     [Test]
     [Arguments("public")]

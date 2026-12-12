@@ -6,15 +6,15 @@ using Configurator.Core.Secrets;
 
 namespace Configurator.Core.Tests.Secrets;
 
-public sealed class SecretKeyMaterialTests
+internal sealed class SecretKeyMaterialTests
 {
     [Test]
     public async Task MalformedAndOversizedKeysFailWithoutAcceptedMaterial()
     {
-        var policy = Policy("RS256", "pkcs8-pem");
+        var policy = Policy(algorithm: "RS256", encoding: "pkcs8-pem");
         await Assert.That(SecretKeyMaterial.Validate(policy, new string('x', 65537))).IsEqualTo("secret-key-format-invalid");
         await Assert.That(SecretKeyMaterial.Validate(policy, "-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----")).IsEqualTo("secret-key-format-invalid");
-        await Assert.That(SecretKeyMaterial.Validate(Policy("ES256", "jwk"), "{}")).IsEqualTo("secret-key-format-invalid");
+        await Assert.That(SecretKeyMaterial.Validate(Policy(algorithm: "ES256", encoding: "jwk"), "{}")).IsEqualTo("secret-key-format-invalid");
     }
 
     [Test]
@@ -23,7 +23,7 @@ public sealed class SecretKeyMaterialTests
     [Arguments("ES512", "P-521", 66)]
     public async Task EcJwkHasFixedWidthAndInteroperates(string algorithm, string curve, int width)
     {
-        var policy = Policy(algorithm, "jwk", curve);
+        var policy = Policy(algorithm: algorithm, encoding: "jwk", curve: curve);
         string value = SecretKeyMaterial.Generate(policy);
         var json = JsonNode.Parse(value)!.AsObject();
         await Assert.That(SecretKeyMaterial.Validate(policy, value)).IsNull();
@@ -36,7 +36,7 @@ public sealed class SecretKeyMaterialTests
             Q = new ECPoint { X = Base64Url.DecodeFromChars(json["x"]!.GetValue<string>()), Y = Base64Url.DecodeFromChars(json["y"]!.GetValue<string>()) },
         });
         byte[] data = [1, 2, 3];
-        await Assert.That(key.VerifyData(data, key.SignData(data, HashAlgorithmName.SHA512), HashAlgorithmName.SHA512)).IsTrue();
+        await Assert.That(key.VerifyData(data: data, signature: key.SignData(data, HashAlgorithmName.SHA512), HashAlgorithmName.SHA512)).IsTrue();
         json["d"] = Base64Url.EncodeToString(new byte[width]);
         await Assert.That(SecretKeyMaterial.Validate(policy, json.ToJsonString())).IsEqualTo("secret-key-format-invalid");
         json["d"] = "AQ";
@@ -52,7 +52,7 @@ public sealed class SecretKeyMaterialTests
         byte[] scalar = new byte[width];
         scalar[^1] = 1;
         using var key = ECDsa.Create(new ECParameters { Curve = ECCurve.CreateFromFriendlyName(nativeCurve), D = scalar });
-        ECParameters coordinates = key.ExportParameters(false);
+        ECParameters coordinates = key.ExportParameters(includePrivateParameters: false);
         var json = new JsonObject
         {
             ["kty"] = "EC",
@@ -62,7 +62,7 @@ public sealed class SecretKeyMaterialTests
             ["y"] = Base64Url.EncodeToString(coordinates.Q.Y!),
             ["d"] = Base64Url.EncodeToString(scalar),
         };
-        var policy = Policy(algorithm, "jwk", curve);
+        var policy = Policy(algorithm: algorithm, encoding: "jwk", curve: curve);
         await Assert.That(SecretKeyMaterial.Validate(policy, json.ToJsonString())).IsNull();
         scalar[^1] = 2;
         json["d"] = Base64Url.EncodeToString(scalar);
@@ -78,15 +78,15 @@ public sealed class SecretKeyMaterialTests
     [Arguments("RS256", 4096)]
     public async Task RsaPemInteroperatesAndRejectsWrongPolicy(string algorithm, int bits)
     {
-        var policy = Policy(algorithm, "pkcs8-pem") with { Constraints = new() { KeySize = bits } };
+        var policy = Policy(algorithm: algorithm, encoding: "pkcs8-pem") with { Constraints = new() { KeySize = bits } };
         string value = SecretKeyMaterial.Generate(policy);
         await Assert.That(SecretKeyMaterial.Validate(policy, value)).IsNull();
         using var key = RSA.Create();
         key.ImportFromPem(value);
         byte[] data = [4, 5, 6];
         var padding = algorithm == "PS256" ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
-        await Assert.That(key.VerifyData(data, key.SignData(data, HashAlgorithmName.SHA256, padding), HashAlgorithmName.SHA256, padding)).IsTrue();
-        await Assert.That(SecretKeyMaterial.Validate(Policy("ES256", "pkcs8-pem", "P-256"), value)).IsNotNull();
+        await Assert.That(key.VerifyData(data: data, signature: key.SignData(data, HashAlgorithmName.SHA256, padding), HashAlgorithmName.SHA256, padding)).IsTrue();
+        await Assert.That(SecretKeyMaterial.Validate(Policy(algorithm: "ES256", encoding: "pkcs8-pem", curve: "P-256"), value)).IsNotNull();
         await Assert.That(SecretKeyMaterial.Validate(policy with { Constraints = new() { KeySize = bits == 2048 ? 3072 : 2048 } }, value)).IsNotNull();
     }
 
@@ -96,27 +96,27 @@ public sealed class SecretKeyMaterialTests
     [Arguments("ES512", "P-521")]
     public async Task EcPemInteroperatesAndRejectsWrongCurve(string algorithm, string curve)
     {
-        var policy = Policy(algorithm, "pkcs8-pem", curve);
+        var policy = Policy(algorithm: algorithm, encoding: "pkcs8-pem", curve: curve);
         string value = SecretKeyMaterial.Generate(policy);
         await Assert.That(SecretKeyMaterial.Validate(policy, value)).IsNull();
         using var key = ECDsa.Create();
         key.ImportFromPem(value);
         byte[] data = [7, 8, 9];
-        await Assert.That(key.VerifyData(data, key.SignData(data, HashAlgorithmName.SHA512), HashAlgorithmName.SHA512)).IsTrue();
-        var wrongPolicy = Policy(algorithm == "ES256" ? "ES384" : "ES256", "pkcs8-pem", algorithm == "ES256" ? "P-384" : "P-256");
+        await Assert.That(key.VerifyData(data: data, signature: key.SignData(data, HashAlgorithmName.SHA512), HashAlgorithmName.SHA512)).IsTrue();
+        var wrongPolicy = Policy(algorithm: algorithm == "ES256" ? "ES384" : "ES256", encoding: "pkcs8-pem", curve: algorithm == "ES256" ? "P-384" : "P-256");
         await Assert.That(SecretKeyMaterial.Validate(wrongPolicy, value)).IsNotNull();
     }
 
     [Test]
     public async Task DuplicateAlgorithmAndAppendedContainersAreRejected()
     {
-        var policy = Policy("ES256", "jwk", "P-256");
+        var policy = Policy(algorithm: "ES256", encoding: "jwk", curve: "P-256");
         string value = SecretKeyMaterial.Generate(policy);
-        string duplicate = value.Replace("\"alg\":\"ES256\"", "\"alg\":\"ES256\",\"alg\":\"ES256\"", StringComparison.Ordinal);
+        string duplicate = value.Replace(oldValue: "\"alg\":\"ES256\"", newValue: "\"alg\":\"ES256\",\"alg\":\"ES256\"", StringComparison.Ordinal);
         await Assert.That(SecretKeyMaterial.Validate(policy, duplicate)).IsNotNull();
-        string wrongAlgorithm = value.Replace("\"alg\":\"ES256\"", "\"alg\":\"ES384\"", StringComparison.Ordinal);
+        string wrongAlgorithm = value.Replace(oldValue: "\"alg\":\"ES256\"", newValue: "\"alg\":\"ES384\"", StringComparison.Ordinal);
         await Assert.That(SecretKeyMaterial.Validate(policy, wrongAlgorithm)).IsNotNull();
-        var pemPolicy = Policy("ES256", "pkcs8-pem", "P-256");
+        var pemPolicy = Policy(algorithm: "ES256", encoding: "pkcs8-pem", curve: "P-256");
         string pem = SecretKeyMaterial.Generate(pemPolicy);
         await Assert.That(SecretKeyMaterial.Validate(pemPolicy, pem + "\n" + pem)).IsNotNull();
     }
@@ -124,7 +124,7 @@ public sealed class SecretKeyMaterialTests
     [Test]
     public async Task RsaJwkRejectsNoncanonicalAndInconsistentCrt()
     {
-        var policy = Policy("RS256", "jwk");
+        var policy = Policy(algorithm: "RS256", encoding: "jwk");
         var json = JsonNode.Parse(SecretKeyMaterial.Generate(policy))!.AsObject();
         await Assert.That(SecretKeyMaterial.Validate(policy, json.ToJsonString())).IsNull();
         using var native = RSA.Create(new RSAParameters
@@ -139,7 +139,7 @@ public sealed class SecretKeyMaterialTests
             InverseQ = Base64Url.DecodeFromChars(json["qi"]!.GetValue<string>()),
         });
         byte[] message = [10, 11, 12];
-        await Assert.That(native.VerifyData(message, native.SignData(message, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+        await Assert.That(native.VerifyData(data: message, signature: native.SignData(message, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
             HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)).IsTrue();
         string modulus = json["n"]!.GetValue<string>();
         byte[] inconsistentModulus = Base64Url.DecodeFromChars(modulus);

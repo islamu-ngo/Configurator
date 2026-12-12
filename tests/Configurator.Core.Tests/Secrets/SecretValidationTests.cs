@@ -3,7 +3,7 @@ namespace Configurator.Core.Tests.Secrets;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 
-public sealed class SecretValidationTests
+internal sealed class SecretValidationTests
 {
     [Test]
     [Arguments("kind")]

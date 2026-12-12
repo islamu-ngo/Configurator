@@ -19,10 +19,10 @@ public sealed record SecretGenerationOptions
             return new SecretGenerationOptions
             {
                 Length = bounds.DefaultLength,
-                IncludeLowercase = bounds.LowerPool.Length > 0,
-                IncludeUppercase = bounds.UpperPool.Length > 0,
-                IncludeDigits = bounds.DigitPool.Length > 0,
-                IncludeSymbols = bounds.SymbolPool.Length > 0
+                IncludeLowercase = bounds.Alphabet.Lower.Length > 0,
+                IncludeUppercase = bounds.Alphabet.Upper.Length > 0,
+                IncludeDigits = bounds.Alphabet.Digits.Length > 0,
+                IncludeSymbols = bounds.Alphabet.Symbols.Length > 0
             };
         }
         if (bounds.IsByteTokenBased)
