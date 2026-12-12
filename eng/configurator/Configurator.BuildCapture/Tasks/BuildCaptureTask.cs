@@ -4,8 +4,29 @@ using Microsoft.Build.Framework;
 
 namespace Configurator.BuildCapture;
 
+/// <summary>Exposes the child graph's native MSBuild parameters without publishing mutable arrays as a .NET API.</summary>
+public sealed class CaptureGraphTaskFactory : ITaskFactory
+{
+    internal const string TaskName = "Configurator.BuildCapture.BuildCaptureTask";
+    public string FactoryName => nameof(CaptureGraphTaskFactory);
+    public Type TaskType => typeof(BuildCaptureTask);
+
+    public bool Initialize(string taskName, IDictionary<string, TaskPropertyInfo> parameterGroup,
+        string taskBody, IBuildEngine taskFactoryLoggingHost) =>
+        taskName == TaskName && parameterGroup is { Count: 0 } && string.IsNullOrEmpty(taskBody);
+
+    public TaskPropertyInfo[] GetTaskParameters() =>
+        TaskType.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Select(property => new TaskPropertyInfo(property.Name, property.PropertyType,
+                output: property.IsDefined(typeof(OutputAttribute)), @required: property.IsDefined(typeof(RequiredAttribute))))
+            .ToArray();
+
+    public ITask CreateTask(IBuildEngine taskFactoryLoggingHost) => new BuildCaptureTask();
+    public void CleanupTask(ITask task) { }
+}
+
 /// <summary>Runs an explicitly admitted child graph with the same capture owner.</summary>
-public sealed class BuildCaptureTask : Microsoft.Build.Utilities.Task
+internal sealed class BuildCaptureTask : Microsoft.Build.Utilities.Task
 {
     [Required] public string Session { get; set; } = "";
     [Required] public string Project { get; set; } = "";
@@ -25,7 +46,7 @@ public sealed class BuildCaptureTask : Microsoft.Build.Utilities.Task
             var session = CaptureSession.Open(Session);
             if (Operation == "frameworks")
             {
-                CaptureSession.Require(CaptureSession.Inside(Path.GetFullPath(InventoryOutput), Path.Combine(Session, "private/tmp")),
+                CaptureSession.Require(CaptureSession.Inside(path: Path.GetFullPath(InventoryOutput), root: Path.Combine(path1: Session, path2: "private/tmp")),
                     "CAPTURE_OUTPUT_ROOT_UNADMITTED");
                 File.WriteAllBytes(InventoryOutput, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -49,7 +70,7 @@ public sealed class BuildCaptureTask : Microsoft.Build.Utilities.Task
                 return true;
             }
             int exit = Operation == "build"
-                ? session.Build(Project, Target, Properties.Select(item => item.ItemSpec))
+                ? session.Build(project: Project, target: Target, Properties.Select(item => item.ItemSpec))
                 : session.Generator(Operation, Arguments.Select(item => item.ItemSpec).ToArray());
             if (exit != 0) Log.LogError("CAPTURE_CHILD_FAILED");
             return exit == 0;
@@ -87,7 +108,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
         _directory = binding.Attribute("Directory")!.Value;
         CaptureSession.Require(Path.IsPathRooted(_project) && Path.IsPathRooted(_directory), "CAPTURE_TASK_CONTEXT_UNBOUND");
         var session = CaptureSession.Open(_session);
-        session.Observe(assembly, "tool");
+        session.Observe(path: assembly, kind: "tool");
         _implementation = Assembly.LoadFrom(assembly).GetType(type, throwOnError: true)!;
         CaptureSession.Require(typeof(ITask).IsAssignableFrom(_implementation)
             && BuildCaptureLogger.KnownTasks.Contains(_implementation.Name), "CAPTURE_TASK_FACTORY_UNADMITTED");
@@ -99,7 +120,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
                 // BuildEngine9. It is not an XML task parameter or an environment dump.
                 && property.PropertyType != typeof(TaskEnvironment))
             .Select(property => new TaskPropertyInfo(property.Name, property.PropertyType,
-                property.IsDefined(typeof(OutputAttribute)), property.IsDefined(typeof(RequiredAttribute)))).ToArray();
+                output: property.IsDefined(typeof(OutputAttribute)), @required: property.IsDefined(typeof(RequiredAttribute)))).ToArray();
         return true;
     }
 
@@ -113,7 +134,7 @@ public sealed class BuildCaptureTaskFactory : ITaskFactory2
     }
 
     public ITask CreateTask(IBuildEngine taskFactoryLoggingHost) =>
-        new CapturedBuildTask((ITask)Activator.CreateInstance(_implementation)!, _session, _project, _directory, _parameters);
+        new CapturedBuildTask((ITask)Activator.CreateInstance(_implementation)!, sessionPath: _session, project: _project, directory: _directory, _parameters);
     public ITask CreateTask(IBuildEngine taskFactoryLoggingHost, IDictionary<string, string> taskIdentityParameters)
     {
         ArgumentNullException.ThrowIfNull(taskIdentityParameters);
@@ -145,7 +166,7 @@ internal sealed class CapturedBuildTask(ITask implementation, string sessionPath
     {
         ArgumentNullException.ThrowIfNull(property);
         _boundParameters.Add(property.Name);
-        implementation.GetType().GetProperty(property.Name)!.SetValue(implementation, value);
+        implementation.GetType().GetProperty(property.Name)!.SetValue(obj: implementation, value: value);
     }
     public object GetPropertyValue(TaskPropertyInfo property)
     {
@@ -159,13 +180,13 @@ internal sealed class CapturedBuildTask(ITask implementation, string sessionPath
         var inputs = new List<(string Path, string Hash)>();
         try
         {
-            session.Consumer(project, implementation.GetType().Name, expected: false);
+            session.Consumer(project: project, task: implementation.GetType().Name, expected: false);
             if (implementation.GetType().Name == "Csc")
             {
                 CaptureSession.Require(implementation.GetType().GetProperty("UseSharedCompilation")!.GetValue(implementation) is false,
                     "CAPTURE_COMPILER_SERVER_UNSUPPORTED");
                 object? pathMap = implementation.GetType().GetProperty("PathMap")!.GetValue(implementation);
-                session.Setting(project, "Csc.PathMap", System.Text.Json.JsonSerializer.SerializeToElement(new
+                session.Setting(project: project, name: "Csc.PathMap", System.Text.Json.JsonSerializer.SerializeToElement(new
                 {
                     type = typeof(string).FullName,
                     sha256 = CaptureSession.Hash(CaptureSession.Canonical(Describe(pathMap, session)))
@@ -175,44 +196,44 @@ internal sealed class CapturedBuildTask(ITask implementation, string sessionPath
             {
                 object? parameterValue = GetPropertyValue(parameter);
                 if (parameterValue is bool boolean)
-                    session.Setting(project, implementation.GetType().Name + "." + parameter.Name,
+                    session.Setting(project: project, name: implementation.GetType().Name + "." + parameter.Name,
                         System.Text.Json.JsonSerializer.SerializeToElement(boolean));
                 else if (parameterValue is int number)
-                    session.Setting(project, implementation.GetType().Name + "." + parameter.Name,
+                    session.Setting(project: project, name: implementation.GetType().Name + "." + parameter.Name,
                         System.Text.Json.JsonSerializer.SerializeToElement(number));
                 else
-                    session.Setting(project, implementation.GetType().Name + "." + parameter.Name,
+                    session.Setting(project: project, name: implementation.GetType().Name + "." + parameter.Name,
                         System.Text.Json.JsonSerializer.SerializeToElement(new
                         {
                             type = parameter.PropertyType.FullName,
                             sha256 = CaptureSession.Hash(CaptureSession.Canonical(Describe(parameterValue, session)))
                         }));
-                bool destination = IsDestination(implementation.GetType().Name, parameter.Name);
-                foreach (string value in Values(GetPropertyValue(parameter), includeMetadata: !destination))
+                bool destination = IsDestination(task: implementation.GetType().Name, name: parameter.Name);
+                foreach (string value in Values(GetPropertyValue(parameter), !destination))
                 {
                     if (string.IsNullOrWhiteSpace(value) || value.IndexOfAny(['\n', '\r', '\0']) >= 0) continue;
                     if (implementation.GetType().Name == "Csc" && parameter.Name == "ToolExe")
                         CaptureSession.Require(value is "csc.dll" or "csc.exe", "CAPTURE_TOOL_UNADMITTED");
-                    string path = Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), directory);
+                    string path = Path.GetFullPath(path: value.Replace(oldChar: '\\', newChar: Path.DirectorySeparatorChar), basePath: directory);
                     if (parameter.Name == "ToolPath")
                         CaptureSession.Require(session.Logical(path).StartsWith("sdk/", StringComparison.Ordinal), "CAPTURE_TOOL_UNADMITTED");
                     if (destination)
                     {
-                        bool admitted = path == session.Work || path == Path.Combine(sessionPath, "private/tmp")
-                            || path == Path.Combine(sessionPath, "work/external-store")
-                            || CaptureSession.Inside(path, session.Work)
-                            || CaptureSession.Inside(path, Path.Combine(sessionPath, "private/tmp"))
-                            || CaptureSession.Inside(path, Path.Combine(sessionPath, "work/external-store"));
+                        bool admitted = path == session.Work || path == Path.Combine(path1: sessionPath, path2: "private/tmp")
+                            || path == Path.Combine(path1: sessionPath, path2: "work/external-store")
+                            || CaptureSession.Inside(path: path, root: session.Work)
+                            || CaptureSession.Inside(path: path, root: Path.Combine(path1: sessionPath, path2: "private/tmp"))
+                            || CaptureSession.Inside(path: path, root: Path.Combine(path1: sessionPath, path2: "work/external-store"));
                         if (!admitted)
-                            File.AppendAllText(Path.Combine(sessionPath, "private/rejected-consumers.log"),
-                                implementation.GetType().FullName + " " + parameter.Name + " " + path + "\n");
+                            File.AppendAllText(path: Path.Combine(path1: sessionPath, path2: "private/rejected-consumers.log"),
+                                contents: implementation.GetType().FullName + " " + parameter.Name + " " + path + "\n");
                         CaptureSession.Require(admitted, "CAPTURE_OUTPUT_ROOT_UNADMITTED");
                         continue;
                     }
                     if (!File.Exists(path)) continue;
-                    session.Observe(path, "asset");
+                    session.Observe(path: path, kind: "asset");
                     if (implementation.GetType().Name == "ResolvePackageAssets" && parameter.Name == "ProjectAssetsFile")
-                        session.RecordAssets(project, path);
+                        session.RecordAssets(project: project, path: path);
                     inputs.Add((path, CaptureSession.FileHash(path)));
                 }
             }
@@ -222,10 +243,10 @@ internal sealed class CapturedBuildTask(ITask implementation, string sessionPath
             {
                 bool unchanged = File.Exists(path) ? CaptureSession.FileHash(path) == hash
                     : implementation.GetType().Name == "Move"
-                        && !File.Exists(Path.Combine(session.Frozen, session.Logical(path)));
+                        && !File.Exists(Path.Combine(path1: session.Frozen, path2: session.Logical(path)));
                 if (!unchanged)
-                    File.AppendAllText(Path.Combine(sessionPath, "private/mutated-consumers.log"),
-                        System.Text.Json.JsonSerializer.Serialize(new
+                    File.AppendAllText(path: Path.Combine(path1: sessionPath, path2: "private/mutated-consumers.log"),
+                        contents: System.Text.Json.JsonSerializer.Serialize(new
                         {
                             task = implementation.GetType().FullName,
                             input = session.Logical(path),
@@ -239,7 +260,7 @@ internal sealed class CapturedBuildTask(ITask implementation, string sessionPath
         catch (CaptureException error)
         {
             session.Rejected(error.Code);
-            BuildEngine.LogErrorEvent(new BuildErrorEventArgs("", error.Code, "", 0, 0, 0, 0, error.Code, "", nameof(CapturedBuildTask)));
+            BuildEngine.LogErrorEvent(new BuildErrorEventArgs(subcategory: "", code: error.Code, @file: "", lineNumber: 0, columnNumber: 0, endLineNumber: 0, endColumnNumber: 0, message: error.Code, helpKeyword: "", senderName: nameof(CapturedBuildTask)));
             return false;
         }
     }

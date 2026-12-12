@@ -6,7 +6,8 @@
   </PropertyGroup>
   <Import Project="$(ConfiguratorCaptureOverrides)"
           Condition="'$(ConfiguratorCaptureOverrides)' != '' and '$(ConfiguratorCaptureBindingsLoaded)' != 'true'" />
-  <UsingTask TaskName="Configurator.BuildCapture.BuildCaptureTask" AssemblyFile="$(ConfiguratorCaptureTool)" />
+  <UsingTask TaskName="Configurator.BuildCapture.BuildCaptureTask" AssemblyFile="$(ConfiguratorCaptureTool)"
+             TaskFactory="Configurator.BuildCapture.CaptureGraphTaskFactory" />
   <Target Name="WriteConfiguratorCapturedFrameworks" DependsOnTargets="ProcessFrameworkReferences">
     <BuildCaptureTask Session="$(ConfiguratorCaptureSession)" Project="$(MSBuildProjectFullPath)" Operation="frameworks"
       RuntimePacks="@(RuntimePack)" FrameworkReferences="@(FrameworkReference)" InventoryOutput="$(ConfiguratorFrameworkInventory)" />

@@ -23,8 +23,8 @@ internal static class BuildCaptureHost
     internal static int Run(string sessionPath, string project, string target, string[] arguments)
     {
         var session = CaptureSession.Open(sessionPath);
-        string jsonOverride = Path.Combine(session.Work, "artifacts/capture-overrides.targets");
-        string toolsetRecipe = Path.Combine(session.Work, ReadWasmPropsProfile.ToolsetRecipe);
+        string jsonOverride = Path.Combine(path1: session.Work, path2: "artifacts/capture-overrides.targets");
+        string toolsetRecipe = Path.Combine(path1: session.Work, path2: ReadWasmPropsProfile.ToolsetRecipe);
         CaptureSession.Require(File.Exists(jsonOverride)
             && File.ReadAllText(jsonOverride) == ReadWasmPropsProfile.OverrideProject(session.Tool).ToString(),
             "CAPTURE_JSON_OVERRIDE_CHANGED");
@@ -43,19 +43,19 @@ internal static class BuildCaptureHost
             && properties.GetValueOrDefault("ConfiguratorCaptureOverrides") == jsonOverride
             && properties.GetValueOrDefault("CustomBeforeMicrosoftCommonTargets") == jsonOverride
             && properties.GetValueOrDefault("CustomAfterMicrosoftCommonProps")
-                == Path.Combine(session.Work, "artifacts/capture-early.props"), "CAPTURE_HOST_PROPERTIES_UNSUPPORTED");
+                == Path.Combine(path1: session.Work, path2: "artifacts/capture-early.props"), "CAPTURE_HOST_PROPERTIES_UNSUPPORTED");
         properties["UseSharedCompilation"] = "false";
         properties["BuildInParallel"] = "false";
-        session.ContractQueryOutcome(project, target, properties, null);
+        session.ContractQueryOutcome(project: project, target: target, properties, null);
         string mode = properties.GetValueOrDefault("ConfiguratorCaptureCalibration") ?? "synchronous";
         CaptureSession.Require(mode is "synchronous" or "asynchronous" or "early-read", "CAPTURE_CALIBRATION_MODE_INVALID");
-        Environment.SetEnvironmentVariable("CONFIGURATOR_CAPTURE_CALIBRATION", mode);
-        string directory = Path.Combine(sessionPath, "private/tmp/calibration", CaptureSession.CurrentGraph);
+        Environment.SetEnvironmentVariable(variable: "CONFIGURATOR_CAPTURE_CALIBRATION", value: mode);
+        string directory = Path.Combine(path1: sessionPath, path2: "private/tmp/calibration", path3: CaptureSession.CurrentGraph);
         Directory.CreateDirectory(directory);
-        string input = Path.Combine(directory, "input.txt");
-        string calibrationProject = Path.Combine(directory, "calibration.proj");
-        File.WriteAllText(input, CanaryBefore);
-        File.WriteAllText(calibrationProject, new XElement("Project",
+        string input = Path.Combine(path1: directory, path2: "input.txt");
+        string calibrationProject = Path.Combine(path1: directory, path2: "calibration.proj");
+        File.WriteAllText(path: input, contents: CanaryBefore);
+        File.WriteAllText(path: calibrationProject, contents: new XElement("Project",
             new XElement("UsingTask",
                 new XAttribute("TaskName", typeof(BuildCaptureCalibrationTask).FullName!),
                 new XAttribute("AssemblyFile", session.Tool)),
@@ -74,7 +74,7 @@ internal static class BuildCaptureHost
             ValidateJsonProject = (projectPath, globals) =>
             {
                 var evaluated = collection.LoadProject(projectPath,
-                    globals.ToDictionary(property => property.Key, property => (string?)property.Value,
+                    globals.ToDictionary(keySelector: property => property.Key, elementSelector: property => (string?)property.Value,
                         StringComparer.OrdinalIgnoreCase), null);
                 bool usesReader = evaluated.Imports.Select(import => import.ImportedProject).Append(evaluated.Xml)
                     .SelectMany(root => root.UsingTasks).Any(declaration =>
@@ -88,11 +88,11 @@ internal static class BuildCaptureHost
             ValidateTaskHost = (projectPath, taskName, targetName, globals, report) =>
             {
                 var evaluated = collection.LoadProject(projectPath,
-                    globals.ToDictionary(property => property.Key, property => (string?)property.Value,
+                    globals.ToDictionary(keySelector: property => property.Key, elementSelector: property => (string?)property.Value,
                         StringComparer.OrdinalIgnoreCase), null);
                 if (taskName == "Move" && targetName == "PublishConfigurator")
                     CaptureSession.Require(evaluated.Targets.TryGetValue(targetName, out var owner)
-                        && owner.FullPath == Path.Combine(session.Work, "eng/configurator/Configurator.Release.proj"),
+                        && owner.FullPath == Path.Combine(path1: session.Work, path2: "eng/configurator/Configurator.Release.proj"),
                         "CAPTURE_MOVE_RECIPE_UNSUPPORTED");
                 var candidates = new List<Dictionary<string, object?>>();
                 bool unsupported = false;
@@ -146,9 +146,9 @@ internal static class BuildCaptureHost
                                 var condition = ProjectRootElement.Create(conditions);
                                 condition.FullPath = Path.Combine(Path.GetDirectoryName(declaration.ContainingProject.FullPath)!,
                                     ".configurator-condition-" + Guid.NewGuid().ToString("N") + ".proj");
-                                var admitted = condition.AddPropertyGroup().AddProperty("ConfiguratorCaptureUsingTask", "true");
+                                var admitted = condition.AddPropertyGroup().AddProperty(name: "ConfiguratorCaptureUsingTask", unevaluatedValue: "true");
                                 admitted.Condition = evaluated.ExpandString(declaration.Condition);
-                                if (new Project(condition, null, null, conditions).GetPropertyValue("ConfiguratorCaptureUsingTask") != "true")
+                                if (new Project(condition, globalProperties: null, toolsVersion: null, conditions).GetPropertyValue("ConfiguratorCaptureUsingTask") != "true")
                                 {
                                     if (candidate is not null) candidate["condition"] = "inactive";
                                     continue;
@@ -167,7 +167,7 @@ internal static class BuildCaptureHost
                             if (taskName == ReadWasmPropsProfile.Name)
                             {
                                 string recipePath = Path.GetFullPath(declaration.ContainingProject.FullPath);
-                                string overridePath = Path.Combine(session.Work, "artifacts/capture-overrides.targets");
+                                string overridePath = Path.Combine(path1: session.Work, path2: "artifacts/capture-overrides.targets");
                                 bool isOverride = recipePath == overridePath
                                     && declaration.TaskName == ReadWasmPropsProfile.Name
                                     && factory == ReadWasmPropsProfile.AdapterFactory
@@ -186,7 +186,7 @@ internal static class BuildCaptureHost
                                         declaration.ParameterGroup.OuterElement)) == ReadWasmPropsProfile.GroupHash
                                     && declaration.AssemblyName.Length == 0
                                     && session.Logical(Path.GetFullPath(evaluated.ExpandString(declaration.AssemblyFile)
-                                        .Replace('\\', Path.DirectorySeparatorChar), Path.GetDirectoryName(recipePath)!))
+                                        .Replace(oldChar: '\\', newChar: Path.DirectorySeparatorChar), Path.GetDirectoryName(recipePath)!))
                                         == ReadWasmPropsProfile.Assembly;
                                 CaptureSession.Require(runtime.Length == 0 && architecture.Length == 0
                                     && (isOriginal || isOverride || isToolsetOverride), "CAPTURE_JSON_DECLARATION_UNSUPPORTED");
@@ -195,14 +195,24 @@ internal static class BuildCaptureHost
                                 if (isToolsetOverride) jsonToolsetOverrides++;
                                 continue;
                             }
+                            if (taskName == nameof(BuildCaptureTask))
+                            {
+                                CaptureSession.Require(declaration.TaskName == CaptureGraphTaskFactory.TaskName
+                                    && factory == typeof(CaptureGraphTaskFactory).FullName
+                                    && evaluated.ExpandString(declaration.AssemblyFile) == session.Tool
+                                    && declaration.AssemblyName.Length == 0 && declaration.ParameterGroup is null
+                                    && declaration.TaskBody is null && runtime.Length == 0 && architecture.Length == 0,
+                                    "CAPTURE_TASK_HOST_UNSUPPORTED");
+                                continue;
+                            }
                             if (factory.Length != 0 || runtime is not ("" or "NET" or "CurrentRuntime" or "*")
                                 || !(architecture is "" or "CurrentArchitecture" or "*"
                                     || architecture.Equals(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
                                         StringComparison.OrdinalIgnoreCase)))
                             {
                                 if (!unsupported)
-                                    File.AppendAllText(Path.Combine(sessionPath, "private/task-hosts.log"),
-                                        System.Text.Json.JsonSerializer.Serialize(new
+                                    File.AppendAllText(path: Path.Combine(path1: sessionPath, path2: "private/task-hosts.log"),
+                                        contents: System.Text.Json.JsonSerializer.Serialize(new
                                         {
                                             taskName,
                                             factory,
@@ -233,7 +243,7 @@ internal static class BuildCaptureHost
                         candidates,
                         completeness = !completed || failed ? "failed" : truncated ? "truncated" : "completed",
                         truncated
-                    }, Program.Json));
+                    }, CaptureJson.Options));
                 }
                 CaptureSession.Require(!unsupported && !failed, "CAPTURE_TASK_HOST_UNSUPPORTED");
             }
@@ -251,7 +261,7 @@ internal static class BuildCaptureHost
                         || declaration.TaskName.Contains("$(", StringComparison.Ordinal) && !fixedLeaf;
                     if (!maySelectReader)
                         continue;
-                    bool original = root.FullPath == Path.Combine(session.Frozen, ReadWasmPropsProfile.Recipe)
+                    bool original = root.FullPath == Path.Combine(path1: session.Frozen, path2: ReadWasmPropsProfile.Recipe)
                         && CaptureSession.FileHash(root.FullPath) == ReadWasmPropsProfile.RecipeHash
                         && declaration.TaskName == ReadWasmPropsProfile.Name
                         && declaration.TaskFactory == ReadWasmPropsProfile.Factory;
@@ -272,11 +282,11 @@ internal static class BuildCaptureHost
             }
         };
         Toolset originalToolset = collection.GetToolset(collection.DefaultToolsVersion)!;
-        collection.AddToolset(new Toolset(originalToolset.ToolsVersion, originalToolset.ToolsPath,
-            originalToolset.Properties.ToDictionary(property => property.Key, property => property.Value.EvaluatedValue,
+        collection.AddToolset(new Toolset(toolsVersion: originalToolset.ToolsVersion, toolsPath: originalToolset.ToolsPath,
+            originalToolset.Properties.ToDictionary(keySelector: property => property.Key, elementSelector: property => property.Value.EvaluatedValue,
                 StringComparer.OrdinalIgnoreCase), collection, Path.GetDirectoryName(toolsetRecipe)!));
         defaultTaskDeclarations = CaptureSession.DefaultTaskRecipes
-            .Select(name => ProjectRootElement.Open(Path.Combine(session.Frozen, "sdk/sdk", CaptureSession.SdkVersion, name), collection))
+            .Select(name => ProjectRootElement.Open(Path.Combine(path1: session.Frozen, path2: "sdk/sdk", path3: CaptureSession.SdkVersion, path4: name), collection))
             .Append(ProjectRootElement.Open(toolsetRecipe, collection)).ToArray();
         var parameters = new BuildParameters(collection)
         {
@@ -291,8 +301,8 @@ internal static class BuildCaptureHost
         // ProjectStarted is too late for an omitted override.
         try
         {
-            logger.ValidateJsonProject(project, properties.ToDictionary(property => property.Key,
-                property => property.Value ?? "", StringComparer.OrdinalIgnoreCase));
+            logger.ValidateJsonProject(project, properties.ToDictionary(keySelector: property => property.Key,
+                elementSelector: property => property.Value ?? "", StringComparer.OrdinalIgnoreCase));
         }
         catch (Microsoft.Build.Exceptions.InvalidProjectFileException)
         {
@@ -303,14 +313,14 @@ internal static class BuildCaptureHost
         manager.BeginBuild(parameters);
         try
         {
-            session.Observe(toolsetRecipe, "recipe");
+            session.Observe(path: toolsetRecipe, kind: "recipe");
             var calibration = manager.PendBuildRequest(new BuildRequestData(
                 calibrationProject, properties, null, ["Calibrate"], null)).Execute();
             CaptureSession.Require(!File.Exists(input + ".early"), "CAPTURE_EARLY_READ_UNSUPPORTED");
             logger.RequireAccepted();
             CaptureSession.Require(calibration.OverallResult == BuildResultCode.Success
                 && logger.CalibrationObserved && mode == "synchronous", "CAPTURE_CALIBRATION_FAILED");
-            session.Setting(project, "capture.eventBoundary", System.Text.Json.JsonSerializer.SerializeToElement(new
+            session.Setting(project: project, name: "capture.eventBoundary", System.Text.Json.JsonSerializer.SerializeToElement(new
             {
                 engine = CaptureSession.SdkVersion,
                 synchronousLogging = true,
@@ -326,15 +336,21 @@ internal static class BuildCaptureHost
             // that distinction for package-free orchestration projects.
             if (target == "Restore" && !collection.LoadProject(project, properties, null).Targets.ContainsKey("Restore"))
             {
-                session.InvocationEvent("target-event", CaptureSession.CurrentGraph + "/host-restore",
-                    System.Text.Json.JsonSerializer.SerializeToElement(new CapturedTarget(
-                        CaptureSession.CurrentGraph + "/host-restore", session.Logical(project), "Restore", "skipped",
-                        "HostRestoreTargetNotDefined"), Program.Json));
+                var skipped = new CapturedTarget
+                {
+                    Id = CaptureSession.CurrentGraph + "/host-restore",
+                    Project = session.Logical(project),
+                    Target = "Restore",
+                    Outcome = "skipped",
+                    Reason = "HostRestoreTargetNotDefined"
+                };
+                session.InvocationEvent(operation: "target-event", id: skipped.Id,
+                    System.Text.Json.JsonSerializer.SerializeToElement(skipped, CaptureJson.Options));
                 return 0;
             }
             var result = manager.PendBuildRequest(new BuildRequestData(project, properties, null, [target], null)).Execute();
             logger.RequireAccepted();
-            session.ContractQueryOutcome(project, target, properties, result.OverallResult == BuildResultCode.Success);
+            session.ContractQueryOutcome(project: project, target: target, properties, result.OverallResult == BuildResultCode.Success);
             return result.OverallResult == BuildResultCode.Success ? 0 : 1;
         }
         finally
@@ -372,7 +388,7 @@ internal static class BuildCaptureHost
             // Never resolve AssemblyName by loading an assembly or a factory.
             if (file && reference.Length is > 0 and <= 16384)
             {
-                string path = Path.GetFullPath(reference.Replace('\\', Path.DirectorySeparatorChar),
+                string path = Path.GetFullPath(reference.Replace(oldChar: '\\', newChar: Path.DirectorySeparatorChar),
                     Path.GetDirectoryName(declaration.ContainingProject.FullPath)!);
                 string alias = session.Logical(path);
                 CaptureSession.Unlinked(path);
@@ -482,7 +498,7 @@ public sealed class BuildCaptureCalibrationTask : Microsoft.Build.Utilities.Task
             if (Environment.GetEnvironmentVariable("CONFIGURATOR_CAPTURE_CALIBRATION") == "early-read")
             {
                 _ = File.ReadAllBytes(value);
-                File.WriteAllText(value + ".early", "setter-read");
+                File.WriteAllText(path: value + ".early", contents: "setter-read");
             }
         }
     }
@@ -504,8 +520,8 @@ public sealed class BuildCaptureCalibrationTask : Microsoft.Build.Utilities.Task
                 && receipt.RootElement.GetProperty("finalNumber").GetInt32() == FinalNumber
                 && receipt.RootElement.GetProperty("finalFlag").GetBoolean() == FinalFlag;
         }
-        File.WriteAllText(InputFile, BuildCaptureHost.CanaryAfter);
-        File.WriteAllText(InputFile + ".entered", "execute");
+        File.WriteAllText(path: InputFile, contents: BuildCaptureHost.CanaryAfter);
+        File.WriteAllText(path: InputFile + ".entered", contents: "execute");
         if (!frozen) Log.LogError("CAPTURE_CALIBRATION_ORDERING");
         return frozen;
     }

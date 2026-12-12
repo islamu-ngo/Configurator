@@ -23,11 +23,11 @@ public sealed class ReadWasmPropsCaptureFactory : ITaskFactory
     }
 
     public TaskPropertyInfo[] GetTaskParameters() =>
-        ReadWasmPropsProfile.Outputs.Select(name => new TaskPropertyInfo(name, typeof(ITaskItem[]), true, false))
-            .Append(new("JsonFilePath", typeof(string), false, true)).ToArray();
+        ReadWasmPropsProfile.Outputs.Select(name => new TaskPropertyInfo(name, typeof(ITaskItem[]), output: true, @required: false))
+            .Append(new("JsonFilePath", typeof(string), output: false, @required: true)).ToArray();
 
     public ITask CreateTask(IBuildEngine taskFactoryLoggingHost) => new ReadWasmPropsCaptureTask(
-        _initializationHost ?? throw new InvalidOperationException("CAPTURE_JSON_INITIALIZATION_FAILED"), taskFactoryLoggingHost);
+        initializationHost: _initializationHost ?? throw new InvalidOperationException("CAPTURE_JSON_INITIALIZATION_FAILED"), creationHost: taskFactoryLoggingHost);
     public void CleanupTask(ITask task)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -81,9 +81,9 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
                 CaptureSession.Require(!_entered && !_disposed && !_cancelled, "CAPTURE_JSON_LIFETIME_INVALID");
                 _entered = true;
             }
-            var receipt = Exchange("freeze", token, Values(), false);
+            var receipt = Exchange(phase: "freeze", token: token, Values(), succeeded: false);
             permit = JsonSerializer.Deserialize<JsonFactoryPermit>(receipt["permit"]
-                ?? throw new CaptureException("CAPTURE_JSON_ACK_INVALID"), Program.Json)
+                ?? throw new CaptureException("CAPTURE_JSON_ACK_INVALID"), CaptureJson.Options)
                 ?? throw new CaptureException("CAPTURE_JSON_ACK_INVALID");
             CaptureSession.Require(Path.GetFullPath(JsonFilePath) == permit.InputPath, "CAPTURE_JSON_INPUT_MISMATCH");
             CheckInputs(permit);
@@ -97,7 +97,7 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
                 var factoryType = assembly.GetType(ReadWasmPropsProfile.Factory, throwOnError: true)!;
                 _factory = (ITaskFactory)Activator.CreateInstance(factoryType)!;
                 var group = ReadWasmPropsProfile.Outputs.ToDictionary(name => name,
-                    name => new TaskPropertyInfo(name, typeof(ITaskItem[]), true, false), StringComparer.Ordinal);
+                    name => new TaskPropertyInfo(name, typeof(ITaskItem[]), output: true, @required: false), StringComparer.Ordinal);
                 CaptureSession.Require(_factory.Initialize(ReadWasmPropsProfile.Name, group, "", _initializationHost),
                     "CAPTURE_JSON_INITIALIZATION_FAILED");
                 _parameters = ValidateShape(_factory);
@@ -139,7 +139,7 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
                 if (permit is not null)
                 {
                     CheckInputs(permit);
-                    _ = Exchange("outcome", token, Values(), succeeded);
+                    _ = Exchange(phase: "outcome", token: token, Values(), succeeded);
                 }
             }
             catch (Exception error) when (error is CaptureException or IOException or UnauthorizedAccessException
@@ -162,7 +162,7 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
             ["thread"] = thread,
             ["assembly"] = GetType().Assembly.Location,
             ["type"] = GetType().FullName!,
-            ["values"] = JsonSerializer.Serialize(values, Program.Json),
+            ["values"] = JsonSerializer.Serialize(values, CaptureJson.Options),
             ["succeeded"] = succeeded.ToString()
         };
         var request = new ExtendedCustomBuildEventArgs(ReadWasmPropsProfile.Event) { ExtendedMetadata = fields };
@@ -180,14 +180,14 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
         FormattableString.Invariant($"{context.SubmissionId}/{context.NodeId}/{context.EvaluationId}/{context.ProjectInstanceId}/{context.ProjectContextId}/{context.TargetId}/{context.TaskId}/{context.BuildRequestId}");
 
     private JsonFactoryValue[] Values() => ReadWasmPropsProfile.Outputs.Select((name, index) =>
-        new JsonFactoryValue(name, "Microsoft.Build.Framework.ITaskItem[]", _bound[index],
+        new JsonFactoryValue(Name: name, Type: "Microsoft.Build.Framework.ITaskItem[]", _bound[index],
             JsonSerializer.SerializeToElement(_outputs[index]?.Select(item => new
             {
                 item = item.ItemSpec,
                 metadata = item.CloneCustomMetadata().Keys.Cast<string>().Order(StringComparer.Ordinal)
                     .Select(name => new { name, value = item.GetMetadata(name) }).ToArray()
-            }).ToArray(), Program.Json)))
-        .Append(new("JsonFilePath", "System.String", true, JsonSerializer.SerializeToElement(JsonFilePath)))
+            }).ToArray(), CaptureJson.Options)))
+        .Append(new(Name: "JsonFilePath", Type: "System.String", Bound: true, JsonSerializer.SerializeToElement(JsonFilePath)))
         .OrderBy(value => value.Name, StringComparer.Ordinal).ToArray();
 
     private static Dictionary<string, TaskPropertyInfo> ValidateShape(ITaskFactory factory)
@@ -219,7 +219,7 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
     }
 
     private void Error(string code) =>
-        BuildEngine.LogErrorEvent(new BuildErrorEventArgs("", code, "", 0, 0, 0, 0, code, "", ReadWasmPropsProfile.Name));
+        BuildEngine.LogErrorEvent(new BuildErrorEventArgs(subcategory: "", code: code, @file: "", lineNumber: 0, columnNumber: 0, endLineNumber: 0, endColumnNumber: 0, message: code, helpKeyword: "", senderName: ReadWasmPropsProfile.Name));
 
     public void Cancel()
     {
@@ -259,7 +259,7 @@ internal sealed class ReadWasmPropsCaptureTask : ICancelableTask, IDisposable
             if (name.Name == typeof(ITask).Assembly.GetName().Name) return typeof(ITask).Assembly;
             if (name.Name == typeof(Microsoft.Build.Utilities.Task).Assembly.GetName().Name)
                 return typeof(Microsoft.Build.Utilities.Task).Assembly;
-            string path = Path.Combine(directory, name.Name + ".dll");
+            string path = Path.Combine(path1: directory, path2: name.Name + ".dll");
             return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
         }
     }

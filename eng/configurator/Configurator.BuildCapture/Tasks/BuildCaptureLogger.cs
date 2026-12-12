@@ -36,9 +36,15 @@ public sealed class BuildCaptureLogger : ILogger
         internal bool Rejected { get; set; }
         internal int Parameters { get; set; }
     }
-    private sealed record Invocation(string Id, string Project, string Target, string Task, TaskContract Contract,
-        FileIdentity Assembly, FileIdentity Recipe)
+    private sealed class Invocation
     {
+        internal required string Id { get; init; }
+        internal required string Project { get; init; }
+        internal required string Target { get; init; }
+        internal required string Task { get; init; }
+        internal required TaskContract Contract { get; init; }
+        internal required FileIdentity Assembly { get; init; }
+        internal required FileIdentity Recipe { get; init; }
         internal Dictionary<string, CapturedParameter> Parameters { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, (string Path, FileIdentity? Before)> Transformations { get; } = new(StringComparer.Ordinal);
         internal string Operation { get; set; } = "";
@@ -123,7 +129,7 @@ public sealed class BuildCaptureLogger : ILogger
         _session = CaptureSession.Open(Parameters ?? throw new LoggerException("CAPTURE_SESSION_MISSING"));
         CaptureSession.Require(ValidateTaskHost is not null, "CAPTURE_HOST_REQUIRED");
         _contracts = JsonSerializer.Deserialize<TaskContract[]>(
-            File.ReadAllBytes(Path.Combine(Parameters!, "private/task-parameters.json")), Program.Json)!;
+            File.ReadAllBytes(Path.Combine(Parameters!, "private/task-parameters.json")), CaptureJson.Options)!;
         _session.Started();
         if (eventSource is IEventSource3 inputs) inputs.IncludeTaskInputs();
         else throw new LoggerException("CAPTURE_EVENTS_UNSUPPORTED");
@@ -163,8 +169,8 @@ public sealed class BuildCaptureLogger : ILogger
                     }
                     Diagnostic(new { kind = "rejected", id = diagnostic.Id, code = error.Code }, diagnostic.Id);
                 }
-                File.AppendAllText(Path.Combine(Parameters!, "private/rejected-events.log"),
-                    error.Code + " " + args.GetType().Name + " " + args.Message + "\n");
+                File.AppendAllText(path: Path.Combine(Parameters!, "private/rejected-events.log"),
+                    contents: error.Code + " " + args.GetType().Name + " " + args.Message + "\n");
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             { _failures.Add("CAPTURE_EVENT_INVALID"); }
@@ -267,22 +273,31 @@ public sealed class BuildCaptureLogger : ILogger
                     CaptureSession.Require(transformation.Before is null, "CAPTURE_TRANSFORMATION_OUTPUT_MISSING");
                     continue;
                 }
-                var after = _session.Observe(transformation.Path, "generated");
+                var after = _session.Observe(path: transformation.Path, kind: "generated");
                 CaptureSession.Require(after.Path.StartsWith("generated/versions/", StringComparison.Ordinal),
                     "CAPTURE_ORIGINAL_WRITE");
                 string logical = _session.Logical(transformation.Path);
-                transformations.Add(new(parameter, logical.StartsWith("generated/", StringComparison.Ordinal)
-                    ? logical : "generated/" + logical, transformation.Before, after));
+                transformations.Add(new(Parameter: parameter, Path: logical.StartsWith("generated/", StringComparison.Ordinal)
+                    ? logical : "generated/" + logical, Before: transformation.Before, After: after));
             }
-            var finished = new CapturedInvocation(captured.Id, captured.Project, captured.Target, captured.Task,
-                    captured.Assembly, captured.Recipe, parameters, CaptureSession.Hash(CaptureSession.Canonical(parameters)),
-                    transformations.OrderBy(transformation => transformation.Parameter, StringComparer.Ordinal).ToArray(),
-                    completed.Succeeded);
-            _session.InvocationEvent("invocation-finished", captured.Id, JsonSerializer.SerializeToElement(finished, Program.Json));
+            var finished = new CapturedInvocation
+            {
+                Id = captured.Id,
+                Project = captured.Project,
+                Target = captured.Target,
+                Task = captured.Task,
+                Assembly = captured.Assembly,
+                Recipe = captured.Recipe,
+                Parameters = parameters,
+                Receipt = CaptureSession.Hash(CaptureSession.Canonical(parameters)),
+                Transformations = transformations.OrderBy(transformation => transformation.Parameter, StringComparer.Ordinal).ToArray(),
+                Succeeded = completed.Succeeded
+            };
+            _session.InvocationEvent(operation: "invocation-finished", id: captured.Id, JsonSerializer.SerializeToElement(finished, CaptureJson.Options));
             if (captured.Task == "Move" && captured.Target == "PublishConfigurator" && completed.Succeeded)
-                _session.RecordMove(finished, captured.MoveSources, captured.MoveDestinations);
+                _session.RecordMove(finished, sources: captured.MoveSources, destinations: captured.MoveDestinations);
             if (captured.Task == "BuildCaptureTask")
-                Environment.SetEnvironmentVariable("CONFIGURATOR_CAPTURE_PARENT_INVOCATION", null);
+                Environment.SetEnvironmentVariable(variable: "CONFIGURATOR_CAPTURE_PARENT_INVOCATION", value: null);
         }
         switch (args)
         {
@@ -290,21 +305,21 @@ public sealed class BuildCaptureLogger : ILogger
                 var targetContext = target.BuildEventContext ?? throw new CaptureException("CAPTURE_TARGET_CONTEXT_MISSING");
                 _targets[(targetContext.NodeId, targetContext.ProjectContextId,
                     targetContext.TargetId)] = target.TargetName;
-                TargetEvent(targetContext, target.ProjectFile, target.TargetName, "started", null);
+                TargetEvent(targetContext, project: target.ProjectFile, target: target.TargetName, outcome: "started", reason: null);
                 break;
             case TargetFinishedEventArgs target:
-                TargetEvent(target.BuildEventContext, target.ProjectFile, target.TargetName,
-                    target.Succeeded ? "succeeded" : "failed", null);
+                TargetEvent(target.BuildEventContext, project: target.ProjectFile, target: target.TargetName,
+                    outcome: target.Succeeded ? "succeeded" : "failed", reason: null);
                 break;
             case TargetSkippedEventArgs target:
-                TargetEvent(target.BuildEventContext, target.ProjectFile, target.TargetName,
-                    "skipped", target.SkipReason.ToString());
+                TargetEvent(target.BuildEventContext, project: target.ProjectFile, target: target.TargetName,
+                    outcome: "skipped", reason: target.SkipReason.ToString());
                 break;
             case BuildErrorEventArgs error:
                 Console.Error.WriteLine(error.Code + " " + error.Message);
                 break;
             case ProjectImportedEventArgs import when !import.ImportIgnored && File.Exists(import.ImportedProjectFile):
-                _session.Observe(import.ImportedProjectFile, "recipe");
+                _session.Observe(path: import.ImportedProjectFile, kind: "recipe");
                 break;
             case ProjectEvaluationFinishedEventArgs evaluation when evaluation.ProjectFile is not null:
                 if (evaluation.ProjectFile != CalibrationProject)
@@ -312,10 +327,10 @@ public sealed class BuildCaptureLogger : ILogger
                     var evaluationGlobals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     foreach (Microsoft.Build.Execution.ProjectPropertyInstance global in evaluation.GlobalProperties
                         ?? throw new LoggerException("CAPTURE_JSON_GLOBALS_UNAVAILABLE"))
-                        evaluationGlobals.Add(global.Name, global.EvaluatedValue);
+                        evaluationGlobals.Add(key: global.Name, value: global.EvaluatedValue);
                     (ValidateJsonProject ?? throw new CaptureException("CAPTURE_HOST_REQUIRED"))(evaluation.ProjectFile, evaluationGlobals);
                 }
-                _session.Observe(evaluation.ProjectFile, "recipe");
+                _session.Observe(path: evaluation.ProjectFile, kind: "recipe");
                 Properties(evaluation.ProjectFile, evaluation.Properties);
                 break;
             case ProjectStartedEventArgs project when project.ProjectFile is not null:
@@ -325,7 +340,7 @@ public sealed class BuildCaptureLogger : ILogger
                 if (project.ProjectFile != CalibrationProject)
                     (ValidateJsonProject ?? throw new CaptureException("CAPTURE_HOST_REQUIRED"))(
                         project.ProjectFile, _projectGlobals[(projectContext.NodeId, projectContext.ProjectContextId)]);
-                _session.Observe(project.ProjectFile, "recipe");
+                _session.Observe(path: project.ProjectFile, kind: "recipe");
                 Properties(project.ProjectFile, project.Properties);
                 break;
             case TaskStartedEventArgs task:
@@ -368,12 +383,12 @@ public sealed class BuildCaptureLogger : ILogger
                     ?? throw new CaptureException("CAPTURE_PROJECT_CONTEXT_MISSING");
                 string ownerTarget = _targets.GetValueOrDefault((taskContext.NodeId, taskContext.ProjectContextId, taskContext.TargetId))
                     ?? throw new CaptureException("CAPTURE_TARGET_CONTEXT_MISSING");
-                (ValidateTaskHost ?? throw new CaptureException("CAPTURE_HOST_REQUIRED"))(task.ProjectFile, name, ownerTarget, globals,
+                (ValidateTaskHost ?? throw new CaptureException("CAPTURE_HOST_REQUIRED"))(arg1: task.ProjectFile, arg2: name, arg3: ownerTarget, globals,
                     declarations => _diagnostics[Key(taskContext)].Declarations = declarations);
                 if (!KnownTasks.Contains(name) && name != ReadWasmPropsProfile.Name)
                 {
-                    File.AppendAllText(Path.Combine(Parameters!, "private/task-contracts.log"),
-                        JsonSerializer.Serialize(new
+                    File.AppendAllText(path: Path.Combine(Parameters!, "private/task-contracts.log"),
+                        contents: JsonSerializer.Serialize(new
                         {
                             task = task.TaskName,
                             assembly = string.IsNullOrEmpty(task.TaskAssemblyLocation) ? null : _session.Logical(task.TaskAssemblyLocation),
@@ -388,7 +403,7 @@ public sealed class BuildCaptureLogger : ILogger
                         && _session.Logical(task.TaskFile) == "sdk/sdk/10.0.404/Roslyn/Microsoft.Managed.Core.targets",
                         "CAPTURE_MAP_IDENTITY_UNSUPPORTED");
                     _metadataProjects[Key(task.BuildEventContext)] = task.ProjectFile;
-                    _session.Setting(task.ProjectFile, "MapSourceRoots.contract", JsonSerializer.SerializeToElement(new
+                    _session.Setting(project: task.ProjectFile, name: "MapSourceRoots.contract", JsonSerializer.SerializeToElement(new
                     {
                         sdkVersion = CaptureSession.SdkVersion,
                         assumption = "no-additional-file-content-input",
@@ -397,7 +412,7 @@ public sealed class BuildCaptureLogger : ILogger
                 }
                 if (name is not ("MSBuild" or "CallTarget" or "MapSourceRoots" or "BuildCaptureTask"))
                     CaptureSession.Require(_session.RequiresBoundary(name), "CAPTURE_TASK_BOUNDARY_UNREGISTERED_" + name);
-                _session.Observe(task.TaskFile, "recipe");
+                _session.Observe(path: task.TaskFile, kind: "recipe");
                 if (!string.IsNullOrEmpty(task.TaskAssemblyLocation) && File.Exists(task.TaskAssemblyLocation))
                 {
                     string alias = _session.Logical(task.TaskAssemblyLocation);
@@ -405,7 +420,7 @@ public sealed class BuildCaptureLogger : ILogger
                         || alias.StartsWith("package/", StringComparison.Ordinal)
                         || alias.StartsWith("capture-tool/", StringComparison.Ordinal),
                         "CAPTURE_TASK_ASSEMBLY_UNADMITTED");
-                    _session.Observe(task.TaskAssemblyLocation, "tool");
+                    _session.Observe(path: task.TaskAssemblyLocation, kind: "tool");
                 }
                 if (name == "Exec") throw new CaptureException("CAPTURE_SUBPROCESS_UNADMITTED");
                 {
@@ -414,21 +429,27 @@ public sealed class BuildCaptureLogger : ILogger
                     var contract = _contracts.SingleOrDefault(contract => contract.Name == name
                             && _session.Logical(contract.Assembly) == assemblyAlias)
                         ?? _contracts.SingleOrDefault(contract => contract.Name == name
-                            && contract.Assembly == Path.Combine(_session.Frozen, "sdk/sdk", CaptureSession.SdkVersion, "Microsoft.Build.Tasks.Core.dll"))
+                            && contract.Assembly == Path.Combine(path1: _session.Frozen, path2: "sdk/sdk", path3: CaptureSession.SdkVersion, path4: "Microsoft.Build.Tasks.Core.dll"))
                         ?? throw new CaptureException("CAPTURE_TASK_SHAPE_UNREGISTERED_" + name);
                     bool engineRouting = name is "MSBuild" or "CallTarget"
-                        && taskAssembly == Path.Combine(_session.Frozen, "sdk/sdk", CaptureSession.SdkVersion, "Microsoft.Build.dll");
+                        && taskAssembly == Path.Combine(path1: _session.Frozen, path2: "sdk/sdk", path3: CaptureSession.SdkVersion, path4: "Microsoft.Build.dll");
                     if (!engineRouting && assemblyAlias != _session.Logical(contract.Assembly))
-                        File.AppendAllText(Path.Combine(Parameters!, "private/task-bindings.log"),
-                            JsonSerializer.Serialize(new { task.TaskName, task.TaskAssemblyLocation, expected = contract.Assembly, task.TaskFile }) + "\n");
+                        File.AppendAllText(path: Path.Combine(Parameters!, "private/task-bindings.log"),
+                            contents: JsonSerializer.Serialize(new { task.TaskName, task.TaskAssemblyLocation, expected = contract.Assembly, task.TaskFile }) + "\n");
                     CaptureSession.Require(engineRouting || assemblyAlias == _session.Logical(contract.Assembly), "CAPTURE_TASK_IDENTITY_UNADMITTED");
                     var context = task.BuildEventContext ?? throw new CaptureException("CAPTURE_TASK_CONTEXT_MISSING");
                     string id = $"{CaptureSession.CurrentGraph}/{context.NodeId}/{context.ProjectContextId}/{context.TargetId}/{context.TaskId}";
                     CaptureSession.Require(_targets.TryGetValue((context.NodeId, context.ProjectContextId, context.TargetId), out string? targetName),
                         "CAPTURE_TARGET_CONTEXT_MISSING");
-                    var started = new Invocation(id, _session.Logical(task.ProjectFile), targetName!, name, contract,
-                        _session.Observe(taskAssembly, "tool"), _session.Observe(task.TaskFile, "recipe"))
+                    var started = new Invocation
                     {
+                        Id = id,
+                        Project = _session.Logical(task.ProjectFile),
+                        Target = targetName!,
+                        Task = name,
+                        Contract = contract,
+                        Assembly = _session.Observe(path: taskAssembly, kind: "tool"),
+                        Recipe = _session.Observe(path: task.TaskFile, kind: "recipe"),
                         JsonFactory = name == ReadWasmPropsProfile.Name ? new(context, task.TaskFile) : null
                     };
                     if (started.JsonFactory is not null)
@@ -436,16 +457,16 @@ public sealed class BuildCaptureLogger : ILogger
                             && taskAssembly == Path.GetFullPath(_session.Tool),
                             "CAPTURE_JSON_DISPATCH_UNSUPPORTED");
                     CaptureSession.Require(_invocations.TryAdd(Key(context), started), "CAPTURE_TASK_CONTEXT_DUPLICATE");
-                    _session.InvocationEvent("invocation-started", id, JsonSerializer.SerializeToElement(new
+                    _session.InvocationEvent(operation: "invocation-started", id: id, JsonSerializer.SerializeToElement(new
                     {
                         started.Project,
                         started.Target,
                         started.Task,
                         started.Assembly,
                         started.Recipe
-                    }, Program.Json));
+                    }, CaptureJson.Options));
                     if (name == "BuildCaptureTask")
-                        Environment.SetEnvironmentVariable("CONFIGURATOR_CAPTURE_PARENT_INVOCATION", id);
+                        Environment.SetEnvironmentVariable(variable: "CONFIGURATOR_CAPTURE_PARENT_INVOCATION", value: id);
                 }
                 break;
             case TaskParameterEventArgs parameter when _tasks.TryGetValue(Key(parameter.BuildEventContext), out var calibration)
@@ -455,7 +476,7 @@ public sealed class BuildCaptureLogger : ILogger
                     string calibrationName = parameter.ParameterName ?? parameter.ItemType;
                     CaptureSession.Require(calibrationName is "InputFile" or "FinalValue" or "FinalNumber" or "FinalFlag"
                         && parameter.Items.Count == 1
-                        && _calibrationParameters.TryAdd(calibrationName, parameter.Items[0]?.ToString() ?? ""),
+                        && _calibrationParameters.TryAdd(key: calibrationName, value: parameter.Items[0]?.ToString() ?? ""),
                         "CAPTURE_CALIBRATION_INPUT");
                     if (_calibrationParameters.Count != 4) break;
                     CaptureSession.Require(_calibrationParameters["InputFile"] == CalibrationInput
@@ -494,7 +515,7 @@ public sealed class BuildCaptureLogger : ILogger
                 {
                     CaptureSession.Require(parameter.Items.Count == 1
                         && bool.TryParse(parameter.Items[0]?.ToString(), out _), "CAPTURE_MAP_SHAPE_UNSUPPORTED");
-                    _session.Setting(metadataProject, "MapSourceRoots.Deterministic",
+                    _session.Setting(project: metadataProject, name: "MapSourceRoots.Deterministic",
                         JsonSerializer.SerializeToElement(bool.Parse(parameter.Items[0]!.ToString()!)));
                 }
                 else
@@ -507,7 +528,7 @@ public sealed class BuildCaptureLogger : ILogger
                         metadata = item.CloneCustomMetadata().Keys.Cast<string>().Order(StringComparer.Ordinal)
                             .Select(key => new { name = key, value = _session.NormalizeSetting(item.GetMetadata(key)) }).ToArray()
                     }).ToArray();
-                    _session.Setting(metadataProject, "MapSourceRoots." + parameterName, JsonSerializer.SerializeToElement(new
+                    _session.Setting(project: metadataProject, name: "MapSourceRoots." + parameterName, JsonSerializer.SerializeToElement(new
                     {
                         type = "source-root-metadata",
                         sha256 = CaptureSession.Hash(CaptureSession.Canonical(metadata))
@@ -521,22 +542,22 @@ public sealed class BuildCaptureLogger : ILogger
                 {
                     string text = value is ITaskItem item ? item.ItemSpec : value?.ToString() ?? "";
                     if (consumer.Name == "Exec" && (parameter.ParameterName ?? parameter.ItemType) == "Command")
-                        File.AppendAllText(Path.Combine(Parameters!, "private/native-commands.log"),
-                            JsonSerializer.Serialize(new { directory = _session.Logical(consumer.Directory), command = _session.NormalizeSetting(text) }) + "\n");
+                        File.AppendAllText(path: Path.Combine(Parameters!, "private/native-commands.log"),
+                            contents: JsonSerializer.Serialize(new { directory = _session.Logical(consumer.Directory), command = _session.NormalizeSetting(text) }) + "\n");
                     if (consumer.Name == "Csc" && (parameter.ParameterName ?? parameter.ItemType) == "GeneratedFilesOutputPath" && text.Length > 0)
-                        _generated[Key(parameter.BuildEventContext)] = Path.GetFullPath(text, consumer.Directory);
+                        _generated[Key(parameter.BuildEventContext)] = Path.GetFullPath(path: text, basePath: consumer.Directory);
                 }
                 break;
             case TaskFinishedEventArgs task when task.Succeeded && _generated.Remove(Key(task.BuildEventContext), out string? generated):
                 if (Directory.Exists(generated))
-                    foreach (string path in Directory.EnumerateFiles(generated, "*.cs", SearchOption.AllDirectories))
-                        _session.Observe(path, "generated");
+                    foreach (string path in Directory.EnumerateFiles(path: generated, searchPattern: "*.cs", SearchOption.AllDirectories))
+                        _session.Observe(path: path, kind: "generated");
                 break;
             case BuildFinishedEventArgs finished:
                 CaptureSession.Require(_invocations.Count == 0, "CAPTURE_INVOCATION_INCOMPLETE");
                 foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic))
                     if (!string.IsNullOrEmpty(assembly.Location) && File.Exists(assembly.Location))
-                        _session.Observe(assembly.Location, "tool");
+                        _session.Observe(path: assembly.Location, kind: "tool");
                 _session.Finished(finished.Succeeded && _failures.Count == 0);
                 break;
         }
@@ -580,16 +601,16 @@ public sealed class BuildCaptureLogger : ILogger
         {
             CaptureSession.Require(parameter.Items.Count == 1 && parameter.Items[0] is string path && path.Length > 0,
                 "CAPTURE_JSON_INPUT_MISMATCH");
-            invocation.JsonFactory!.InputPath = Path.GetFullPath((string)parameter.Items[0]!,
-                _tasks[Key(parameter.BuildEventContext)].Directory);
-            inputs.Add(_session.Observe(invocation.JsonFactory.InputPath, "asset"));
+            invocation.JsonFactory!.InputPath = Path.GetFullPath(path: (string)parameter.Items[0]!,
+                basePath: _tasks[Key(parameter.BuildEventContext)].Directory);
+            inputs.Add(_session.Observe(path: invocation.JsonFactory.InputPath, kind: "asset"));
         }
         if (invocation.Task is not ("MapSourceRoots" or ReadWasmPropsProfile.Name))
             foreach (object? entry in parameter.Items)
             {
                 string text = entry is ITaskItem item ? item.ItemSpec : entry?.ToString() ?? "";
-                var observed = Input(invocation.Task, name, text, Path.GetDirectoryName(
-                    Path.Combine(_session.Work, invocation.Project["repo/".Length..]))!);
+                var observed = Input(task: invocation.Task, parameter: name, value: text, Path.GetDirectoryName(
+                    Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]))!);
                 if (observed is not null) inputs.Add(observed);
                 if ((invocation.Task == "DefineStaticWebAssets" && name == "CacheManifestPath"
                     || invocation.Task == "CompileAvaloniaXamlTask" && name is "AssemblyFile" or "RefAssemblyFile"
@@ -597,20 +618,20 @@ public sealed class BuildCaptureLogger : ILogger
                 {
                     CaptureSession.Require(observed is null
                         || observed.Path.StartsWith("generated/versions/", StringComparison.Ordinal), "CAPTURE_ORIGINAL_WRITE");
-                    string path = Path.GetFullPath(text, Path.GetDirectoryName(Path.Combine(_session.Work, invocation.Project["repo/".Length..]))!);
+                    string path = Path.GetFullPath(text, Path.GetDirectoryName(Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]))!);
                     CaptureSession.Require(invocation.Task == "BuildCaptureTask"
-                        ? CaptureSession.Inside(path, Path.Combine(Parameters!, "private/tmp"))
-                        : CaptureSession.Inside(path, _session.Work), "CAPTURE_OUTPUT_ROOT_UNADMITTED");
+                        ? CaptureSession.Inside(path: path, root: Path.Combine(Parameters!, "private/tmp"))
+                        : CaptureSession.Inside(path: path, root: _session.Work), "CAPTURE_OUTPUT_ROOT_UNADMITTED");
                     invocation.Transformations.Add(name, (path, observed));
                 }
                 if (invocation.Task == "ResolvePackageAssets" && name == "ProjectAssetsFile")
-                    _session.RecordAssets(Path.Combine(_session.Work, invocation.Project["repo/".Length..]),
-                        Path.GetFullPath(text, Path.GetDirectoryName(Path.Combine(_session.Work, invocation.Project["repo/".Length..]))!));
-                if (entry is ITaskItem metadata && !CapturedBuildTask.IsDestination(invocation.Task, name))
+                    _session.RecordAssets(project: Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]),
+                        path: Path.GetFullPath(text, Path.GetDirectoryName(Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]))!));
+                if (entry is ITaskItem metadata && !CapturedBuildTask.IsDestination(task: invocation.Task, name: name))
                     foreach (DictionaryEntry attribute in metadata.CloneCustomMetadata())
                     {
                         var file = Input(invocation.Task, attribute.Key.ToString()!, attribute.Value?.ToString() ?? "",
-                            Path.GetDirectoryName(Path.Combine(_session.Work, invocation.Project["repo/".Length..]))!, required: false);
+                            Path.GetDirectoryName(Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]))!, required: false);
                         if (file is not null) inputs.Add(file);
                     }
             }
@@ -626,8 +647,8 @@ public sealed class BuildCaptureLogger : ILogger
         {
             var paths = parameter.Items.Cast<object>().Select(item => Path.GetFullPath(
                 item is ITaskItem taskItem ? taskItem.ItemSpec : item.ToString()!,
-                Path.GetDirectoryName(Path.Combine(_session.Work, invocation.Project["repo/".Length..]))!)).ToArray();
-            CaptureSession.Require(paths.Length == 1 && paths.All(path => CaptureSession.Inside(path, _session.Work)),
+                Path.GetDirectoryName(Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]))!)).ToArray();
+            CaptureSession.Require(paths.Length == 1 && paths.All(path => CaptureSession.Inside(path: path, root: _session.Work)),
                 "CAPTURE_MOVE_PAIRING_INVALID");
             if (name == "SourceFiles")
             {
@@ -646,10 +667,10 @@ public sealed class BuildCaptureLogger : ILogger
                 paths = paths.Select(path => "generated/" + _session.Logical(path)).ToArray()
             });
         }
-        var receipt = new CapturedParameter(name, contract.Type, typed,
+        var receipt = new CapturedParameter(Name: name, Type: contract.Type, typed,
             inputs.DistinctBy(input => (input.Path, input.Sha256)).OrderBy(input => input.Path, StringComparer.Ordinal).ToArray());
         CaptureSession.Require(invocation.Parameters.TryAdd(name, receipt), "CAPTURE_PARAMETER_DUPLICATE");
-        _session.InvocationEvent("invocation-freeze", invocation.Id, JsonSerializer.SerializeToElement(receipt, Program.Json));
+        _session.InvocationEvent(operation: "invocation-freeze", id: invocation.Id, JsonSerializer.SerializeToElement(receipt, CaptureJson.Options));
         if (invocation.Task == "Csc" && name == "UseSharedCompilation")
             CaptureSession.Require(value is false, "CAPTURE_COMPILER_SERVER_UNSUPPORTED");
         if (name is "MSBuildRuntime" or "MSBuildArchitecture")
@@ -657,15 +678,15 @@ public sealed class BuildCaptureLogger : ILogger
                 && parameter.Items[0]?.ToString() is "" or "CurrentRuntime" or "CurrentArchitecture" or "*",
                 "CAPTURE_TASK_HOST_UNSUPPORTED");
         if (invocation.Task == "Csc" && name == "PathMap")
-            _session.Setting(Path.Combine(_session.Work, invocation.Project["repo/".Length..]), "Csc.PathMap", typed);
+            _session.Setting(project: Path.Combine(path1: _session.Work, path2: invocation.Project["repo/".Length..]), name: "Csc.PathMap", typed);
     }
 
     private void ObserveJsonFactory(CustomBuildEventArgs args, IExtendedBuildEventArgs extended)
     {
         RequireAccepted();
         var request = extended.ExtendedMetadata ?? throw new CaptureException("CAPTURE_JSON_REQUEST_INVALID");
-        var fields = request.ToDictionary(pair => pair.Key,
-            pair => pair.Value ?? throw new CaptureException("CAPTURE_JSON_REQUEST_INVALID"), StringComparer.Ordinal);
+        var fields = request.ToDictionary(keySelector: pair => pair.Key,
+            elementSelector: pair => pair.Value ?? throw new CaptureException("CAPTURE_JSON_REQUEST_INVALID"), StringComparer.Ordinal);
         CaptureSession.Require(fields.Count == 7
             && _invocations.TryGetValue(Key(args.BuildEventContext), out _), "CAPTURE_JSON_REQUEST_INVALID");
         var invocation = _invocations[Key(args.BuildEventContext)];
@@ -674,16 +695,16 @@ public sealed class BuildCaptureLogger : ILogger
             && fields["type"] == ReadWasmPropsProfile.AdapterTask
             && Path.GetFullPath(fields["assembly"]) == Path.GetFullPath(_session.Tool)
             && fields["thread"] == Environment.CurrentManagedThreadId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            && fields["values"].Length <= 1048576 && Guid.TryParseExact(fields["token"], "N", out _),
+            && fields["values"].Length <= 1048576 && Guid.TryParseExact(input: fields["token"], format: "N", out _),
             "CAPTURE_JSON_REQUEST_INVALID");
-        var values = JsonSerializer.Deserialize<JsonFactoryValue[]>(fields["values"], Program.Json)
+        var values = JsonSerializer.Deserialize<JsonFactoryValue[]>(fields["values"], CaptureJson.Options)
             ?? throw new CaptureException("CAPTURE_JSON_REQUEST_INVALID");
         var contract = invocation.Contract.Parameters.OrderBy(value => value.Name, StringComparer.Ordinal).ToArray();
         CaptureSession.Require(values.Length == contract.Length && values.Length == 6
             && values.Select(value => (value.Name, value.Type)).SequenceEqual(contract.Select(value => (value.Name, value.Type)))
             && values.Single(value => value.Name == "JsonFilePath") is { Bound: true, Value.ValueKind: JsonValueKind.String },
             "CAPTURE_JSON_SHAPE_UNSUPPORTED");
-        var normalized = values.Select(value => new CapturedParameter(value.Name, value.Type,
+        var normalized = values.Select(value => new CapturedParameter(Name: value.Name, Type: value.Type,
             value.Value.ValueKind == JsonValueKind.Null ? JsonSerializer.SerializeToElement<object?>(null)
                 : JsonSerializer.SerializeToElement(new { sha256 = CaptureSession.Hash(CaptureSession.Canonical(NormalizeJson(value.Value))) }),
             [])).ToArray();
@@ -703,19 +724,26 @@ public sealed class BuildCaptureLogger : ILogger
                 {
                     CaptureSession.Require(value.Name != "JsonFilePath" && value.Value.ValueKind == JsonValueKind.Null
                         && invocation.Parameters.TryAdd(value.Name, normalized[index]), "CAPTURE_JSON_INPUT_MISMATCH");
-                    _session.InvocationEvent("invocation-freeze", invocation.Id, JsonSerializer.SerializeToElement(normalized[index], Program.Json));
+                    _session.InvocationEvent(operation: "invocation-freeze", id: invocation.Id, JsonSerializer.SerializeToElement(normalized[index], CaptureJson.Options));
                 }
             }
-            FileIdentity input = _session.Observe(state.InputPath, "asset");
+            FileIdentity input = _session.Observe(path: state.InputPath, kind: "asset");
             CaptureSession.Require(invocation.Parameters["JsonFilePath"].Inputs.SequenceEqual([input]), "CAPTURE_JSON_INPUT_MISMATCH");
             var tools = FreezeJsonTools(invocation);
             state.Token = fields["token"];
             state.Permit = new(state.InputPath, input, tools);
-            var barrier = new JsonFactoryBarrier(invocation.Id, state.Token, ReadWasmPropsCaptureTask.Context(args.BuildEventContext),
-                Environment.CurrentManagedThreadId, input, tools.Select(tool => tool.Identity).Distinct().OrderBy(tool => tool.Path, StringComparer.Ordinal).ToArray(),
-                invocation.Parameters.Values.OrderBy(value => value.Name, StringComparer.Ordinal).ToArray());
-            _session.InvocationEvent("json-factory-barrier", invocation.Id, JsonSerializer.SerializeToElement(barrier, Program.Json));
-            fields.Add("permit", JsonSerializer.Serialize(state.Permit, Program.Json));
+            var barrier = new JsonFactoryBarrier
+            {
+                Id = invocation.Id,
+                Token = state.Token,
+                Context = ReadWasmPropsCaptureTask.Context(args.BuildEventContext),
+                Thread = Environment.CurrentManagedThreadId,
+                Input = input,
+                Tools = tools.Select(tool => tool.Identity).Distinct().OrderBy(tool => tool.Path, StringComparer.Ordinal).ToArray(),
+                Parameters = invocation.Parameters.Values.OrderBy(value => value.Name, StringComparer.Ordinal).ToArray()
+            };
+            _session.InvocationEvent(operation: "json-factory-barrier", id: invocation.Id, JsonSerializer.SerializeToElement(barrier, CaptureJson.Options));
+            fields.Add(key: "permit", value: JsonSerializer.Serialize(state.Permit, CaptureJson.Options));
         }
         else
         {
@@ -731,16 +759,16 @@ public sealed class BuildCaptureLogger : ILogger
             CaptureSession.Require(JsonRuntimePaths().All(admitted.Contains), "CAPTURE_JSON_RUNTIME_CHANGED");
             CaptureSession.Require(bool.TryParse(fields["succeeded"], out bool succeeded), "CAPTURE_JSON_REQUEST_INVALID");
             state.Succeeded = succeeded;
-            _session.InvocationEvent("json-factory-outcome", invocation.Id, JsonSerializer.SerializeToElement(
+            _session.InvocationEvent(operation: "json-factory-outcome", id: invocation.Id, JsonSerializer.SerializeToElement(
                 new JsonFactoryOutcome(invocation.Id, state.Token!, succeeded,
-                    normalized.Where(value => value.Name != "JsonFilePath").ToArray()), Program.Json));
+                    normalized.Where(value => value.Name != "JsonFilePath").ToArray()), CaptureJson.Options));
         }
-        fields.Add("ack-token", fields["token"]);
-        fields.Add("ack-context", ReadWasmPropsCaptureTask.Context(args.BuildEventContext));
-        fields.Add("ack-thread", fields["thread"]);
-        fields.Add("ack-count", "1");
+        fields.Add(key: "ack-token", value: fields["token"]);
+        fields.Add(key: "ack-context", value: ReadWasmPropsCaptureTask.Context(args.BuildEventContext));
+        fields.Add(key: "ack-thread", value: fields["thread"]);
+        fields.Add(key: "ack-count", value: "1");
         foreach (var field in fields.Where(field => field.Key.StartsWith("ack-", StringComparison.Ordinal) || field.Key == "permit"))
-            request.Add(field.Key, field.Value);
+            request.Add(key: field.Key, value: field.Value);
     }
 
     private static void RequirePreservedCaptureProperties(string properties)
@@ -758,46 +786,46 @@ public sealed class BuildCaptureLogger : ILogger
     private JsonElement NormalizeJson(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => JsonSerializer.SerializeToElement(_session.NormalizeSetting(value.GetString()!)),
-        JsonValueKind.Array => JsonSerializer.SerializeToElement(value.EnumerateArray().Select(NormalizeJson).ToArray(), Program.Json),
+        JsonValueKind.Array => JsonSerializer.SerializeToElement(value.EnumerateArray().Select(NormalizeJson).ToArray(), CaptureJson.Options),
         JsonValueKind.Object => JsonSerializer.SerializeToElement(value.EnumerateObject()
-            .ToDictionary(property => property.Name, property => NormalizeJson(property.Value), StringComparer.Ordinal), Program.Json),
+            .ToDictionary(property => property.Name, property => NormalizeJson(property.Value), StringComparer.Ordinal), CaptureJson.Options),
         _ => value
     };
 
     private JsonFactoryTool[] FreezeJsonTools(Invocation invocation)
     {
-        string reader = Path.Combine(_session.Frozen, ReadWasmPropsProfile.Assembly);
-        string recipe = Path.Combine(_session.Frozen, ReadWasmPropsProfile.Recipe);
+        string reader = Path.Combine(path1: _session.Frozen, path2: ReadWasmPropsProfile.Assembly);
+        string recipe = Path.Combine(path1: _session.Frozen, path2: ReadWasmPropsProfile.Recipe);
         CaptureSession.Require(CaptureSession.FileHash(reader) == ReadWasmPropsProfile.AssemblyHash
             && CaptureSession.FileHash(recipe) == ReadWasmPropsProfile.RecipeHash, "CAPTURE_JSON_IDENTITY_UNSUPPORTED");
         // The finite reader assumption includes SDKUtilities and the native host,
         // including ICU. These are byte-bound dependencies, not a purity claim.
-        _ = System.Globalization.CultureInfo.GetCultureInfo("en-US").CompareInfo.Compare("a", "b",
+        _ = System.Globalization.CultureInfo.GetCultureInfo("en-US").CompareInfo.Compare(string1: "a", string2: "b",
             System.Globalization.CompareOptions.IgnoreCase);
         var paths = JsonRuntimePaths()
             .Concat(Directory.EnumerateFiles(Path.GetDirectoryName(reader)!, "*", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(Path.Combine(_session.Frozen, "sdk/shared"), "*", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(Path.Combine(_session.Frozen, "sdk/host"), "*", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(Path.Combine(_session.Frozen, "sdk/sdk", CaptureSession.SdkVersion), "*.dll"))
+            .Concat(Directory.EnumerateFiles(path: Path.Combine(path1: _session.Frozen, path2: "sdk/shared"), searchPattern: "*", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(path: Path.Combine(path1: _session.Frozen, path2: "sdk/host"), searchPattern: "*", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(path: Path.Combine(path1: _session.Frozen, path2: "sdk/sdk", path3: CaptureSession.SdkVersion), searchPattern: "*.dll"))
             .Concat(Directory.EnumerateFiles(Path.GetDirectoryName(_session.Tool)!))
             .Append(recipe).Append(invocation.JsonFactory!.RecipePath)
-            .Append(Path.Combine(_session.Work, "artifacts/capture-overrides.targets"))
+            .Append(Path.Combine(path1: _session.Work, path2: "artifacts/capture-overrides.targets"))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         var tools = new List<JsonFactoryTool>();
         foreach (string path in paths)
         {
             string frozen = path;
-            if (!CaptureSession.Inside(path, _session.Frozen) && !CaptureSession.Inside(path, Path.GetDirectoryName(_session.Tool)!)
-                && !CaptureSession.Inside(path, _session.Work))
+            if (!CaptureSession.Inside(path: path, root: _session.Frozen) && !CaptureSession.Inside(path, Path.GetDirectoryName(_session.Tool)!)
+                && !CaptureSession.Inside(path: path, root: _session.Work))
             {
                 CaptureSession.Unlinked(path);
                 string hash = CaptureSession.FileHash(path);
-                frozen = Path.Combine(Path.GetDirectoryName(_session.Tool)!, "host-runtime", hash, Path.GetFileName(path));
+                frozen = Path.Combine(Path.GetDirectoryName(_session.Tool)!, path2: "host-runtime", path3: hash, path4: Path.GetFileName(path));
                 Directory.CreateDirectory(Path.GetDirectoryName(frozen)!);
-                if (!File.Exists(frozen)) File.Copy(path, frozen);
+                if (!File.Exists(frozen)) File.Copy(sourceFileName: path, destFileName: frozen);
                 CaptureSession.Require(CaptureSession.FileHash(frozen) == hash, "CAPTURE_JSON_RUNTIME_CHANGED");
             }
-            tools.Add(new(path, _session.Observe(frozen, path == recipe || path == invocation.JsonFactory!.RecipePath
+            tools.Add(new(path, _session.Observe(path: frozen, kind: path == recipe || path == invocation.JsonFactory!.RecipePath
                 || path.EndsWith("capture-overrides.targets", StringComparison.Ordinal) ? "recipe" : "tool")));
         }
         CaptureSession.Require(tools.Any(tool => tool.Identity == invocation.Assembly)
@@ -818,8 +846,15 @@ public sealed class BuildCaptureLogger : ILogger
     {
         var required = context ?? throw new CaptureException("CAPTURE_TARGET_CONTEXT_MISSING");
         string id = $"{CaptureSession.CurrentGraph}/{required.NodeId}/{required.ProjectContextId}/{required.TargetId}";
-        _session.InvocationEvent("target-event", id, JsonSerializer.SerializeToElement(
-            new CapturedTarget(id, _session.Logical(project), target, outcome, reason), Program.Json));
+        var targetEvent = new CapturedTarget
+        {
+            Id = id,
+            Project = _session.Logical(project),
+            Target = target,
+            Outcome = outcome,
+            Reason = reason
+        };
+        _session.InvocationEvent(operation: "target-event", id: id, JsonSerializer.SerializeToElement(targetEvent, CaptureJson.Options));
     }
 
     private FileIdentity? Input(string task, string parameter, string value, string directory, bool required = true)
@@ -827,9 +862,9 @@ public sealed class BuildCaptureLogger : ILogger
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (value.IndexOfAny(['\n', '\r', '\0']) >= 0) return null;
         string path;
-        try { path = Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), directory); }
+        try { path = Path.GetFullPath(path: value.Replace(oldChar: '\\', newChar: Path.DirectorySeparatorChar), basePath: directory); }
         catch (ArgumentException) { return null; }
-        bool consumes = !CapturedBuildTask.IsDestination(task, parameter);
+        bool consumes = !CapturedBuildTask.IsDestination(task: task, name: parameter);
         FileIdentity? result = null;
         if (parameter == "ToolPath")
             CaptureSession.Require(_session.Logical(path).StartsWith("sdk/", StringComparison.Ordinal), "CAPTURE_TOOL_UNADMITTED");
@@ -839,13 +874,13 @@ public sealed class BuildCaptureLogger : ILogger
         {
             CaptureSession.Require(path == _session.Work || path == Path.Combine(Parameters!, "private/tmp")
                 || path == Path.Combine(Parameters!, "work/external-store")
-                || CaptureSession.Inside(path, _session.Work)
-                || CaptureSession.Inside(path, Path.Combine(Parameters!, "private/tmp"))
-                || CaptureSession.Inside(path, Path.Combine(Parameters!, "work/external-store")), "CAPTURE_OUTPUT_ROOT_UNADMITTED");
+                || CaptureSession.Inside(path: path, root: _session.Work)
+                || CaptureSession.Inside(path: path, root: Path.Combine(Parameters!, "private/tmp"))
+                || CaptureSession.Inside(path: path, root: Path.Combine(Parameters!, "work/external-store")), "CAPTURE_OUTPUT_ROOT_UNADMITTED");
         }
         if (File.Exists(path) && consumes)
         {
-            result = _session.Observe(path, task is "Csc" or "GenerateResource" ? "compiler" : "asset");
+            result = _session.Observe(path: path, kind: task is "Csc" or "GenerateResource" ? "compiler" : "asset");
             if (task == "ResolvePackageAssets" && parameter == "ProjectAssetsFile")
             {
                 _session.PackageMetadata(path);
@@ -855,10 +890,10 @@ public sealed class BuildCaptureLogger : ILogger
             && (task is "Csc" or "GenerateResource" or "Copy" or "Move"
                 || parameter is "SourceFiles" or "FilesToBundle" or "InputFiles"))
             throw new CaptureException("CAPTURE_CONSUMER_INPUT_MISSING");
-        if (!consumes && File.Exists(path) && CaptureSession.Inside(path, _session.Work))
+        if (!consumes && File.Exists(path) && CaptureSession.Inside(path: path, root: _session.Work))
         {
             string logical = _session.Logical(path);
-            if (File.Exists(Path.Combine(_session.Frozen, logical)))
+            if (File.Exists(Path.Combine(path1: _session.Frozen, path2: logical)))
                 throw new CaptureException("CAPTURE_ORIGINAL_WRITE");
         }
         return result;
@@ -874,13 +909,13 @@ public sealed class BuildCaptureLogger : ILogger
             string text = entry.Value?.ToString() ?? "";
             if (name == "MSBuildAllProjects")
                 foreach (string path in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
-                    if (File.Exists(path)) _session.Observe(path, "recipe");
+                    if (File.Exists(path)) _session.Observe(path: path, kind: "recipe");
             if (!SafeProperties.Contains(name)) continue;
             CaptureSession.Require(!text.Contains('/', StringComparison.Ordinal)
                 && !text.Contains('\\', StringComparison.Ordinal) && text.Length <= 4096, "CAPTURE_SETTING_UNSAFE");
             JsonElement typed = bool.TryParse(text, out bool boolean) ? JsonSerializer.SerializeToElement(boolean)
                 : JsonSerializer.SerializeToElement(text);
-            _session.Setting(project, name, typed);
+            _session.Setting(project: project, name: name, typed);
         }
     }
 
@@ -920,7 +955,7 @@ public sealed class BuildCaptureLogger : ILogger
             }
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using var stream = new FileStream(Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json"), options);
+            using var stream = new FileStream(Path.Combine(path1: directory, path2: Guid.NewGuid().ToString("N") + ".json"), options);
             stream.Write(bytes);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
