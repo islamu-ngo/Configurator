@@ -74,7 +74,7 @@
                 SelectedItem="{Binding Profiles.SelectedRecipient, Mode=TwoWay}"
                 AutomationProperties.Name="{Binding Workspace.Strings[ProfileRecipientLabel]}">
         <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:ProfileManagerViewModel+ProfileRecipientOption">
+          <DataTemplate x:DataType="vm:ProfileRecipientOption">
             <TextBlock Text="{Binding Label}" />
           </DataTemplate>
         </ComboBox.ItemTemplate>

@@ -1,21 +1,18 @@
 namespace Configurator.Desktop.ViewModels.Fields;
 
 using System.Collections.ObjectModel;
-using Configurator.Core.Definitions;
 
-public sealed class ObjectFieldViewModel : FieldViewModel
+internal sealed class ObjectFieldViewModel : FieldViewModel
 {
     private readonly ObservableCollection<FieldViewModel> _visibleChildren = [];
     private bool _isExpanded;
-    internal ObjectFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal ObjectFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
-        _isExpanded = parent is null or RootFieldViewModel;
+        _isExpanded = Parent is null or RootFieldViewModel;
         VisibleChildren = new(_visibleChildren);
-        Children = Array.AsReadOnly(schema.OrderedPropertyNames
-            .Select(name => FormFieldFactory.Project(schema.Properties[name], name,
-                schema.Required.Contains(name, StringComparer.Ordinal), this, listItem: false)).ToArray());
+        Children = Array.AsReadOnly(Schema.OrderedPropertyNames
+            .Select(name => FormFieldFactory.Project(FieldProjection.Property(this, Schema, name))).ToArray());
     }
     public IReadOnlyList<FieldViewModel> Children { get; }
     public ReadOnlyObservableCollection<FieldViewModel> VisibleChildren { get; }

@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Configurator.Desktop.ViewModels.Fields;
 
 /// <summary>Bridges declarative focus requests to native controls without exposing controls to viewmodels.</summary>
-public sealed class FocusBehavior : AvaloniaObject
+internal sealed class FocusBehavior : AvaloniaObject
 {
     public static readonly AttachedProperty<int> RequestProperty =
         AvaloniaProperty.RegisterAttached<FocusBehavior, Control, int>("Request");
@@ -77,15 +77,19 @@ public sealed class FocusBehavior : AvaloniaObject
         FocusTarget(control);
     }
 
+    private static Control Resolve(Control owner) => owner is Window window && GetTarget(owner) is { } name
+        ? window.GetLogicalDescendants().OfType<Control>().FirstOrDefault(item => item.Name == name) ?? owner : owner;
+
+    private static bool TryFocusVisible(Control target) =>
+        target.IsLoaded && target.IsEffectivelyVisible && target.IsEffectivelyEnabled && target.Focus();
+
     private static void FocusTarget(Control control)
     {
         control.GetValue(CancelPendingProperty)?.Invoke();
-        static Control Resolve(Control owner) => owner is Window window && GetTarget(owner) is { } name
-            ? window.GetLogicalDescendants().OfType<Control>().FirstOrDefault(item => item.Name == name) ?? owner : owner;
         Control target = Resolve(control);
         bool Current() => target.DataContext is not FieldViewModel field || field.IsFocusRequestCurrent;
         if (!Current()) return;
-        if (target.IsLoaded && target.IsEffectivelyVisible && target.IsEffectivelyEnabled && target.Focus())
+        if (TryFocusVisible(target))
         {
             target.BringIntoView();
             return;
@@ -102,8 +106,7 @@ public sealed class FocusBehavior : AvaloniaObject
         void TryFocus()
         {
             if (!Current()) { Cancel(); return; }
-            if (target.IsLoaded && target.IsAttachedToVisualTree() && target.IsEffectivelyVisible &&
-                target.IsEffectivelyEnabled && target.Focus())
+            if (target.IsAttachedToVisualTree() && TryFocusVisible(target))
             {
                 target.BringIntoView();
                 Cancel();

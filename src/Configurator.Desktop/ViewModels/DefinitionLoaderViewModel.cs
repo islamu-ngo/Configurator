@@ -4,10 +4,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Configurator.Artifacts;
-using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
-using Configurator.Core.Dotenv;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.Services;
@@ -16,17 +13,13 @@ using Configurator.Presentation.Intake;
 using Configurator.Presentation.Store;
 
 /// <summary>Admits bounded local, remote HTTPS, and embedded store definitions before creating a workspace.</summary>
-public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDisposable
+internal sealed partial class DefinitionLoaderViewModel : ObservableObject, IDisposable
 {
     private readonly IMessenger _messenger;
     private readonly IStorageDialogService _dialogs;
-    private readonly Func<string, Stream> _openRead;
-    private readonly IDefinitionRemoteFetcher _remoteFetcher;
-    private readonly IDefinitionStoreProvider _storeProvider;
-    private readonly bool _ownsRemoteFetcher;
-    private readonly bool _ownsStoreProvider;
-    private readonly EnvSchemaWorkspaceAdmission _localAdmission = new();
-    private readonly object _localOpenGate = new();
+    private readonly DesktopDefinitionAdmission _admission;
+    private readonly DesktopDefinitionSources _sources;
+    private readonly DesktopDefinitionPicker _picker;
     private Definition? _definition;
     private string? _locale;
     private long _generation;
@@ -72,29 +65,10 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
 
         _messenger = messenger;
         _dialogs = dialogs;
-        _openRead = openRead;
-
-        if (remoteFetcher is null)
-        {
-            _remoteFetcher = new DefinitionRemoteFetcher();
-            _ownsRemoteFetcher = true;
-        }
-        else
-        {
-            _remoteFetcher = remoteFetcher;
-        }
-
-        if (storeProvider is null)
-        {
-            _storeProvider = new EmbeddedDefinitionStoreProvider();
-            _ownsStoreProvider = true;
-        }
-        else
-        {
-            _storeProvider = storeProvider;
-        }
-
-        StoreCatalog = new StoreCatalogViewModel(_storeProvider);
+        _admission = new DesktopDefinitionAdmission(messenger, openRead, () => _generation);
+        _picker = new DesktopDefinitionPicker(messenger, dialogs, openRead, () => _generation, () => _disposed);
+        _sources = new DesktopDefinitionSources(messenger, _admission, () => _generation, remoteFetcher, storeProvider);
+        StoreCatalog = new StoreCatalogViewModel(_sources.StoreProvider);
         StoreCatalog.PropertyChanged += OnStoreCatalogPropertyChanged;
         Explorer = new DefinitionExplorerViewModel(definition =>
         {
@@ -152,7 +126,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     {
         if (_applyingPickedPath)
         {
-            SetManualPathPending(false);
+            SetManualPathPending(value: false);
             return;
         }
         SetManualPathPending(!string.IsNullOrWhiteSpace(value));
@@ -191,92 +165,36 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
     public async Task<bool> SelectEnvSchemaAsync(string? dialect, CancellationToken cancellationToken = default)
     {
         if (!CanSelectEnvSchema(dialect)) return false;
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        if (operation is null) return false;
-        bool accepted = false;
-        try
-        {
-            var selected = await _dialogs.SelectAsync(DesktopPathSelectionKind.EnvSchema, operation.Token);
-            if (!operation.IsCurrent || selected.Status == StorageSelectionStatus.Cancelled) return false;
-            if (selected.Status != StorageSelectionStatus.Selected || selected.Value is null ||
-                !AvaloniaStorageDialogService.TryGetLocalPath(selected.Value, out string path))
-                return Fail("env-schema-selection-invalid", _generation, DesktopStatusGuidance.SelectionUnavailable);
-
-            Task<bool>? retire = null;
-            _messenger.Send(new LocalWorkspaceOpeningMessage(operation, result => retire = result));
-            if (retire is null || !await retire || !operation.IsCurrent) return false;
-            if (!path.EndsWith(".env.schema", StringComparison.OrdinalIgnoreCase))
-                return Fail("env-schema-format", _generation, DesktopStatusGuidance.DefinitionInvalid);
-
-            using var source = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path)),
-                CompositionLimits.DefaultAggregateSourceBytes, operation.Token);
-            if (!operation.IsCurrent) return false;
-            var chosen = dialect == "compose" ? EnvironmentDestinationDialect.Compose : EnvironmentDestinationDialect.DockerRun;
-            var outcome = await Task.Run(() =>
-            {
-                lock (_localOpenGate)
-                {
-                    operation.Token.ThrowIfCancellationRequested();
-                    return _localAdmission.Open(source.Bytes, chosen, DefinitionSessionPrivacy.NativeComplete,
-                        DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal), operation.Token);
-                }
-            }, operation.Token);
-            if (outcome is EnvSchemaWorkspaceOutcome.Refused refused)
-                return operation.IsCurrent && Fail("definition-invalid:" + string.Join(",", refused.DiagnosticCodes),
-                    _generation, DesktopStatusGuidance.DefinitionInvalid);
-            if (outcome is not EnvSchemaWorkspaceOutcome.Opened opened) return false;
-            try
-            {
-                if (!operation.IsCurrent) return false;
-                Task<bool>? adoption = null;
-                _messenger.Send(new LocalWorkspaceOpenedMessage(operation, opened.Workspace, result => adoption = result));
-                accepted = adoption is not null && await adoption;
-                return accepted;
-            }
-            finally { if (!accepted) opened.Workspace.Dispose(); }
-        }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { return false; }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            ArgumentException or NotSupportedException or InvalidOperationException)
-        {
-            // Containment reason: Turn workspace open or selection failures into a value-free status only for the current load operation.
-            return operation.IsCurrent && Fail("env-schema-unreadable", _generation, DesktopStatusGuidance.DefinitionInvalid);
-        }
-        finally
-        {
-            if (!accepted && operation.IsCurrent)
-                _messenger.Send(new FocusRequestedMessage(dialect == "compose" ? "SelectComposeEnvSchema" : "SelectEnvSchema"));
-        }
+        return await _picker.SelectEnvSchemaAsync(dialect, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     /// <summary>Admits supplied bytes without prompting to discard workspace changes.</summary>
-    public async Task<bool> LoadDefinitionBytesNonInteractiveAsync(ReadOnlyMemory<byte> source, bool yaml = false,
-        CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        return operation is not null &&
-            await ParseAndAdmitAsync(source, yaml, operation, interactive: false);
-    }
+    public Task<bool> LoadDefinitionBytesNonInteractiveAsync(ReadOnlyMemory<byte> source,
+        DefinitionSourceFormat format = DefinitionSourceFormat.Json, CancellationToken cancellationToken = default) =>
+        LoadSuppliedBytesAsync(source, format, WorkspaceReplacementMode.NonInteractive, cancellationToken);
 
-    public async Task<bool> LoadDefinitionBytesAsync(ReadOnlyMemory<byte> source, bool yaml = false,
-        CancellationToken cancellationToken = default)
+    public Task<bool> LoadDefinitionBytesAsync(ReadOnlyMemory<byte> source,
+        DefinitionSourceFormat format = DefinitionSourceFormat.Json, CancellationToken cancellationToken = default) =>
+        LoadSuppliedBytesAsync(source, format, WorkspaceReplacementMode.Interactive, cancellationToken);
+
+    private async Task<bool> LoadSuppliedBytesAsync(ReadOnlyMemory<byte> source, DefinitionSourceFormat format,
+        WorkspaceReplacementMode mode, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        return operation is not null && await ParseAndAdmitAsync(source, yaml, operation);
+        return operation is not null && await _admission.LoadBytesAsync(source, format, operation, mode).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private async Task ConfigureExploredAsync(Definition definition)
     {
         using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger);
-        if (operation is not null) await AdmitAsync(definition, operation);
+        if (operation is not null) await _admission.AdmitAsync(definition, operation).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     public async Task<bool> LoadStoreAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        bool loaded = await StoreCatalog.LoadAsync(cancellationToken);
+        bool loaded = await StoreCatalog.LoadAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         if (!loaded && !_disposed && StoreCatalog.LoadFailed)
             _messenger.Send(new StatusChangedMessage("store-unavailable", _generation, DesktopStatusGuidance.StoreOpenFailed));
         return loaded;
@@ -289,37 +207,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         if (!CanSelectPath) return false;
 
         string url = (DefinitionUrl ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            _messenger.Send(new StatusChangedMessage("remote-uri-invalid", _generation, DesktopStatusGuidance.RemoteUriInvalid));
-            _messenger.Send(new FocusRequestedMessage("DefinitionUrl"));
-            return false;
-        }
-
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        if (operation is null) return false;
-
-        bool accepted = false;
-        long focusGeneration = operation.Generation;
-        try
-        {
-            DefinitionRemoteResult result = await _remoteFetcher.FetchAsync(url, operation.Token);
-            if (!operation.IsCurrent) return false;
-            accepted = result is DefinitionRemoteResult.Success(var definition)
-                ? await AdmitAsync(definition, operation)
-                : ApplyRemoteFailure(result, _generation);
-            return accepted;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-        finally
-        {
-            operation.Dispose();
-            if (!accepted && !_disposed && focusGeneration == _generation)
-                _messenger.Send(new FocusRequestedMessage("DefinitionUrl"));
-        }
+        return await _sources.FetchAsync(url, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [RelayCommand(CanExecute = nameof(CanConfigureStoreProject))]
@@ -330,30 +218,9 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         ArgumentNullException.ThrowIfNull(card);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!CanSelectPath) return false;
-        if (card.LatestRevision < 1)
-        {
-            _messenger.Send(new StatusChangedMessage("store-revision-not-found", _generation, DesktopStatusGuidance.StoreOpenFailed));
-            return false;
-        }
-
-        using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "store-inspect", cancellationToken);
-        if (operation is null) return false;
-
-        try
-        {
-            DefinitionStoreResult result = await _storeProvider.OpenAsync(card.ProjectId, card.LatestRevision, operation.Token);
-            if (!operation.IsCurrent) return false;
-            if (result is DefinitionStoreResult.Success(var definition))
-            {
-                Explorer.Show(definition, new DesktopStrings(_locale), card.Development);
-                return true;
-            }
-            return ApplyStoreFailure(result, operation.Generation);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+        return await _sources.OpenStoreProjectAsync(card,
+            definition => Explorer.Show(definition, new DesktopStrings(_locale), card.Development),
+            cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [RelayCommand(CanExecute = nameof(CanConfigureStoreProject))]
@@ -364,27 +231,7 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         ArgumentNullException.ThrowIfNull(card);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!CanSelectPath) return false;
-        if (card.LatestRevision < 1)
-        {
-            _messenger.Send(new StatusChangedMessage("store-revision-not-found", _generation, DesktopStatusGuidance.StoreOpenFailed));
-            return false;
-        }
-
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        if (operation is null) return false;
-
-        try
-        {
-            DefinitionStoreResult result = await _storeProvider.OpenAsync(card.ProjectId, card.LatestRevision, operation.Token);
-            if (!operation.IsCurrent) return false;
-            return result is DefinitionStoreResult.Success(var definition)
-                ? await AdmitAsync(definition, operation)
-                : ApplyStoreFailure(result, _generation);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+        return await _sources.OpenStoreProjectAsync(card, null, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private bool CanConfigureStoreProject(StoreProjectCardViewModel? card) => CanSelectPath && card is not null;
@@ -402,169 +249,43 @@ public sealed partial class DefinitionLoaderViewModel : ObservableObject, IDispo
         }
         using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
         if (operation is null) return false;
-        return await LoadPathAsync(path, operation);
+        return await LoadPathAsync(path, operation).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private async Task<bool> LoadPathAsync(string path, DesktopOperation operation)
     {
-        try
-        {
-            string extension = Path.GetExtension(path).ToLowerInvariant();
-            if (extension is not (".json" or ".yaml" or ".yml"))
-            {
-                _messenger.Send(new StatusChangedMessage("definition-invalid:source-format-invalid", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
-                return false;
-            }
-            using BoundedFileInput source = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openRead(path)),
-                ProtectedArtifactWriter.MaximumBytes, operation.Token);
-            if (!operation.IsCurrent) return false;
-            bool accepted = await ParseAndAdmitAsync(source.Bytes, extension is ".yaml" or ".yml", operation);
-            if (accepted && string.Equals(a: DefinitionPath, b: path, StringComparison.Ordinal))
-            {
-                SetManualPathPending(value: false);
-            }
-            return accepted;
-        }
-        catch (InvalidDataException)
-        {
-            if (operation.IsCurrent)
-                _messenger.Send(new StatusChangedMessage("definition-invalid:source-limit", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
-            return false;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            // Containment reason: Reject the unreadable definition without exposing its path or notifying a superseded load.
-            if (operation.IsCurrent)
-                _messenger.Send(new StatusChangedMessage("definition-unreadable", operation.Generation, DesktopStatusGuidance.DefinitionInvalid));
-            return false;
-        }
+        bool accepted = await _admission.LoadPathAsync(path, operation).ConfigureAwait(continueOnCapturedContext: true);
+        if (accepted && string.Equals(a: DefinitionPath, b: path, StringComparison.Ordinal))
+            SetManualPathPending(value: false);
+        return accepted;
     }
 
     [RelayCommand(CanExecute = nameof(CanSelectPath))]
     public async Task<bool> SelectDefinitionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using DesktopOperation? operation = DesktopOperation.BeginAdmission(_messenger, cancellationToken);
-        if (operation is null) return false;
-        bool accepted = false;
-        long focusGeneration = operation.Generation;
-        try
-        {
-            StorageSelection<Uri> selected = await _dialogs.SelectAsync(DesktopPathSelectionKind.Definition, operation.Token);
-            if (!operation.IsCurrent || selected.Status == StorageSelectionStatus.Cancelled) return false;
-            if (selected.Status == StorageSelectionStatus.Unavailable)
-            {
-                _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
-                return false;
-            }
-            if (selected.Status != StorageSelectionStatus.Selected || selected.Value is null ||
-                !AvaloniaStorageDialogService.TryGetLocalPath(selected.Value, out string path))
-            {
-                _messenger.Send(new StatusChangedMessage("selection-nonlocal", operation.Generation, DesktopStatusGuidance.SelectionNonlocal));
-                return false;
-            }
-            _applyingPickedPath = true;
-            try { DefinitionPath = path; }
-            finally { _applyingPickedPath = false; }
-            accepted = await LoadPathAsync(path, operation);
-            return accepted;
-        }
-        catch (OperationCanceledException) { return false; }
-        catch (ArgumentException)
-        {
-            _messenger.Send(new StatusChangedMessage("selection-nonlocal", operation.Generation, DesktopStatusGuidance.SelectionNonlocal));
-            return false;
-        }
-        catch (Exception exception) when (exception is NotSupportedException or IOException or
-            UnauthorizedAccessException or InvalidOperationException)
-        {
-            // Containment reason: Convert supported picker failures to selection-unavailable rather than surfacing native dialog details.
-            _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
-            return false;
-        }
-        finally
-        {
-            operation.Dispose();
-            if (!accepted && !_disposed && focusGeneration == _generation)
-                _messenger.Send(new FocusRequestedMessage("SelectDefinition"));
-        }
+        return await _picker.SelectDefinitionAsync(LoadPickedPathAsync, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
     }
 
-    private async Task<bool> ParseAndAdmitAsync(ReadOnlyMemory<byte> source, bool yaml, DesktopOperation operation,
-        bool interactive = true)
+    private Task<bool> LoadPickedPathAsync(string path, DesktopOperation operation)
     {
-        try
-        {
-            Definition Parse() => yaml ? DefinitionSourceCodec.ParseYaml(source) : DefinitionSourceCodec.ParseJson(source);
-            Definition definition = interactive ? await Task.Run(Parse, operation.Token) : Parse();
-            return operation.IsCurrent && await AdmitAsync(definition, operation, interactive);
-        }
-        catch (DefinitionException exception)
-        {
-            if (operation.IsCurrent)
-                _messenger.Send(new StatusChangedMessage($"definition-invalid:{exception.Code}", _generation, DesktopStatusGuidance.DefinitionInvalid));
-            return false;
-        }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { return false; }
-    }
-
-    private bool ApplyRemoteFailure(DefinitionRemoteResult result, long generation) => result switch
-    {
-        DefinitionRemoteResult.InvalidUri => Fail("remote-uri-invalid", generation, DesktopStatusGuidance.RemoteUriInvalid),
-        DefinitionRemoteResult.BlockedHost => Fail("remote-host-blocked", generation, DesktopStatusGuidance.RemoteHostBlocked),
-        DefinitionRemoteResult.PayloadTooLarge => Fail("remote-payload-limit", generation, DesktopStatusGuidance.RemotePayloadLimit),
-        DefinitionRemoteResult.NetworkError => Fail("remote-fetch-failed", generation, DesktopStatusGuidance.RemoteFetchFailed),
-        DefinitionRemoteResult.ParseError => Fail("remote-definition-invalid", generation, DesktopStatusGuidance.DefinitionInvalid),
-        _ => Fail("remote-fetch-failed", generation, DesktopStatusGuidance.RemoteFetchFailed)
-    };
-
-    private bool ApplyStoreFailure(DefinitionStoreResult result, long generation) => result switch
-    {
-        DefinitionStoreResult.ProjectNotFound => Fail("store-project-not-found", generation, DesktopStatusGuidance.StoreOpenFailed),
-        DefinitionStoreResult.RevisionNotFound => Fail("store-revision-not-found", generation, DesktopStatusGuidance.StoreOpenFailed),
-        DefinitionStoreResult.SnapshotMismatch => Fail("store-snapshot-mismatch", generation, DesktopStatusGuidance.StoreOpenFailed),
-        DefinitionStoreResult.CorruptAsset => Fail("store-asset-corrupt", generation, DesktopStatusGuidance.StoreOpenFailed),
-        _ => Fail("store-open-failed", generation, DesktopStatusGuidance.StoreOpenFailed)
-    };
-
-    private bool Fail(string status, long generation, DesktopStatusGuidance guidance)
-    {
-        _messenger.Send(new StatusChangedMessage(status, generation, guidance));
-        return false;
-    }
-
-    private async Task<bool> AdmitAsync(Definition definition, DesktopOperation operation, bool interactive = true)
-    {
-        DefinitionFormModel? candidate = null;
-        try
-        {
-            candidate = new DefinitionFormModel(definition.Preparation);
-            Task<bool>? result = null;
-            _messenger.Send(new WorkspaceReplacementRequestedMessage(operation, definition, Candidate: candidate, ExpectedForm: operation.ExpectedForm,
-                operation.ExpectedRevision, interactive, value => result = value));
-            if (result is null || !await result) return false;
-            candidate = null;
-            return true;
-        }
-        finally { candidate?.Dispose(); }
+        _applyingPickedPath = true;
+        try { DefinitionPath = path; }
+        finally { _applyingPickedPath = false; }
+        return LoadPathAsync(path, operation);
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _localAdmission.Dispose();
+        _picker.Dispose();
         Explorer.Close();
         SelectedStoreDetails = null;
         _definition = null;
         StoreCatalog.PropertyChanged -= OnStoreCatalogPropertyChanged;
         StoreCatalog.Dispose();
-        if (_ownsRemoteFetcher) _remoteFetcher.Dispose();
-        if (_ownsStoreProvider) (_storeProvider as IDisposable)?.Dispose();
+        _sources.Dispose();
         _messenger.UnregisterAll(this);
         LoadDefinitionCommand.NotifyCanExecuteChanged();
         SelectDefinitionCommand.NotifyCanExecuteChanged();

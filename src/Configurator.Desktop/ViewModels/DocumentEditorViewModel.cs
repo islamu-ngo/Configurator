@@ -11,17 +11,10 @@ using Configurator.Desktop.Messages;
 using Configurator.Desktop.Resources;
 using Configurator.Presentation;
 
-/// <summary>Projected change line item shown prior to confirming document application.</summary>
-public sealed record DocumentChangePreviewItem(
-    DefinitionPath Path,
-    string PathText,
-    DefinitionDocumentChangeKind Kind,
-    string KindText);
-
 /// <summary>
 /// Manages generation-fenced canonical JSON and dotenv document sessions with pre-apply diff preview.
 /// </summary>
-public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposable
+internal sealed partial class DocumentEditorViewModel : DocumentPreviewViewModel, IDisposable
 {
     public DesktopNavigationViewModel Navigation => _navigation;
     private bool _hasUncommittedText;
@@ -30,10 +23,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     private readonly IMessenger _messenger;
     private DefinitionFormModel? _form;
     private DefinitionDocumentSession? _session;
-    private DefinitionDocumentParseResult? _activeParse;
     private long _currentGeneration;
-    private long _previewGeneration;
-    private long _previewInputRevision;
     private bool _updatingText;
     private bool _disposed;
 
@@ -47,25 +37,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     private IReadOnlyList<string> _environmentArtifacts = [];
     [ObservableProperty]
     private string _documentText = string.Empty;
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApplyPreviewCommand))]
-    private bool _hasPreview;
-    [ObservableProperty]
-    private bool _isStale;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasErrorCode))]
-    private string _lastErrorCode = string.Empty;
-    [ObservableProperty]
-    private IReadOnlyList<DocumentChangePreviewItem> _pendingChanges = [];
-    [ObservableProperty]
-    private int _setCount;
-    [ObservableProperty]
-    private int _resetCount;
-    [ObservableProperty]
-    private int _omitCount;
-    [ObservableProperty]
-    private IReadOnlyList<DefinitionDocumentDiagnostic> _diagnostics = [];
-
     public DocumentEditorViewModel(
         FormWorkspaceViewModel workspace,
         DesktopNavigationViewModel navigation,
@@ -85,7 +56,7 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
         AttachForm(_workspace.Form);
     }
 
-    public DesktopStrings Strings => _workspace.Strings;
+    public override DesktopStrings Strings => _workspace.Strings;
 
     public int RepresentationIndex
     {
@@ -110,15 +81,11 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     public bool HasEnvironmentArtifacts => EnvironmentArtifacts.Count > 0;
     public bool IsEnvironmentRepresentation => Representation == DefinitionDocumentRepresentation.Environment && HasEnvironmentArtifacts;
-    public bool HasErrorCode => LastErrorCode.Length > 0 && !string.Equals(a: LastErrorCode, b: "document-applied", StringComparison.Ordinal);
-    public bool HasDiagnostics => Diagnostics.Count > 0;
-    public bool HasPendingChanges => PendingChanges.Count > 0;
-    public string ChangesCountSummary => Strings.Format("DocumentChangesCounts", SetCount, ResetCount, OmitCount);
     public bool CanReload => !_disposed && _form is not null;
     public bool CanPreview => !_disposed && _form is not null && _session is not null;
-    public bool CanApply => !_disposed && _activeParse?.Candidate is not null;
+    public bool CanApply => !_disposed && HasCandidate;
     public IRelayCommand PreviewChangesCommand { get; }
-    public IRelayCommand ApplyPreviewCommand { get; }
+    public override IRelayCommand ApplyPreviewCommand { get; }
 
     [RelayCommand]
     public void ReloadFromWorkspace()
@@ -136,49 +103,10 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
             return false;
         }
 
+        // Clearing the old preview can synchronously notify workspace and text bindings.
         ClearPreview();
         IsStale = false;
-        _previewGeneration = _currentGeneration;
-        _previewInputRevision = _form.InputRevision;
-
-        byte[] utf8 = Encoding.UTF8.GetBytes(DocumentText);
-        DefinitionDocumentParseResult parsed;
-        try
-        {
-            parsed = _session.Parse(utf8, ApplyMode);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(utf8);
-        }
-
-        Diagnostics = parsed.Diagnostics;
-        OnPropertyChanged(nameof(HasDiagnostics));
-
-        if (!parsed.Succeeded || parsed.Candidate is null)
-        {
-            LastErrorCode = parsed.Diagnostics.Count > 0 ? parsed.Diagnostics[0].Code : "document-parse-failed";
-            parsed.Dispose();
-            return false;
-        }
-
-        _activeParse = parsed;
-        DocumentChangePreviewItem[] items = parsed.Candidate.Changes
-            .Select(change => new DocumentChangePreviewItem(
-                change.Path,
-                change.Path.Segments.Count == 0 ? "/" : "/" + string.Join("/", change.Path.Segments),
-                change.Kind,
-                change.Kind.ToString()))
-            .ToArray();
-        PendingChanges = Array.AsReadOnly(items);
-        SetCount = items.Count(item => item.Kind == DefinitionDocumentChangeKind.Set);
-        ResetCount = items.Count(item => item.Kind == DefinitionDocumentChangeKind.Reset);
-        OmitCount = items.Count(item => item.Kind == DefinitionDocumentChangeKind.Omit);
-        HasPreview = true;
-        LastErrorCode = string.Empty;
-        OnPropertyChanged(nameof(HasPendingChanges));
-        OnPropertyChanged(nameof(ChangesCountSummary));
-        ApplyPreviewCommand.NotifyCanExecuteChanged();
+        if (!Preview(_session, _form, _currentGeneration, DocumentText, ApplyMode)) return false;
         if (_navigation.IsDocumentTabVisible)
             _navigation.SelectDiffTab();
         return true;
@@ -192,24 +120,8 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
 
     public bool ApplyPreview()
     {
-        if (_disposed || _form is null || _session is null || _activeParse?.Candidate is not { } candidate)
-        {
-            LastErrorCode = "document-stale";
-            IsStale = true;
-            ClearPreview();
-            return false;
-        }
-
-        if (IsStale || _previewGeneration != _currentGeneration || _form.InputRevision != _previewInputRevision)
-        {
-            IsStale = true;
-            LastErrorCode = "document-stale";
-            ClearPreview();
-            return false;
-        }
-
-        DefinitionDocumentApplyResult result = _session.Apply(candidate);
-        ClearPreview();
+        var result = Apply(_disposed ? null : _session, _form, _currentGeneration);
+        if (result is null) return false;
 
         if (!result.Succeeded)
         {
@@ -256,15 +168,13 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
     private void HandleGenerationInvalidated(long generation)
     {
         _currentGeneration = generation;
-        if (_activeParse is not null && _previewGeneration != generation)
-            IsStale = true;
+        CheckGeneration(generation);
     }
 
     private void HandleExternalWorkspaceChange()
     {
         if (_disposed || _form is null) return;
-        if (_activeParse is not null && _form.InputRevision != _previewInputRevision)
-            IsStale = true;
+        CheckRevision(_form);
     }
 
     private void AttachForm(DefinitionFormModel? next)
@@ -348,20 +258,6 @@ public sealed partial class DocumentEditorViewModel : ObservableObject, IDisposa
             finally { _updatingText = false; }
         }
         NotifyCommands();
-    }
-
-    private void ClearPreview()
-    {
-        _activeParse?.Dispose();
-        _activeParse = null;
-        PendingChanges = [];
-        SetCount = 0;
-        ResetCount = 0;
-        OmitCount = 0;
-        HasPreview = false;
-        OnPropertyChanged(nameof(HasPendingChanges));
-        OnPropertyChanged(nameof(ChangesCountSummary));
-        ApplyPreviewCommand.NotifyCanExecuteChanged();
     }
 
     private void ClearSession()

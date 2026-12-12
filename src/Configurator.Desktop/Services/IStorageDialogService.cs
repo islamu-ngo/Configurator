@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Services;
 using Configurator.Artifacts;
 using Configurator.Desktop.ViewModels;
 
-public interface IStorageDialogService
+internal interface IStorageDialogService
 {
     /// <summary>
     /// Returns an explicit local selection outcome. Cancellation discards late results.

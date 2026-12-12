@@ -7,7 +7,7 @@ using Configurator.Desktop.ViewModels;
 using SukiUI.Controls;
 
 /// <summary>Modal options dialog for bounded local secret generation preview and explicit apply.</summary>
-public sealed partial class SecretGeneratorDialog : SukiWindow
+internal sealed partial class SecretGeneratorDialog : SukiWindow
 {
     private SecretGeneratorDialogViewModel? _attached;
     private bool _closingFromRequest;

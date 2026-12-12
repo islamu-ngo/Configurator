@@ -3,18 +3,17 @@ namespace Configurator.Desktop.ViewModels.Fields;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class EnumFieldViewModel : FieldViewModel
+internal sealed class EnumFieldViewModel : FieldViewModel
 {
     private int _selectedIndex;
     private bool _loading;
 
-    internal EnumFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal EnumFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
         Choices = RequiresMasking ? [] : Array.AsReadOnly(
             new[] { new EnumChoice(0, Strings["NotSupplied"], select: SelectChoiceIndex) }
-                .Concat(schema.Keywords.GetProperty("enum").EnumerateArray()
+                .Concat(Schema.Keywords.GetProperty("enum").EnumerateArray()
                     .Select((choice, index) => new EnumChoice(
                         index + 1,
                         Display(choice) is { Length: > 0 } text ? text : Strings["EmptyString"],
@@ -85,26 +84,24 @@ public sealed class EnumFieldViewModel : FieldViewModel
                     Choices[index + 1].UpdateMetadata(label: label, explanation: item.Explanation, item.IsDeprecated, item.DeprecationGuidance);
                 }
             }
-            _selectedIndex = -1;
-            if (!RequiresMasking && value is { } supplied)
-            {
-                int index = 1;
-                foreach (JsonElement choice in Schema.Keywords.GetProperty("enum").EnumerateArray())
-                {
-                    if (JsonElement.DeepEquals(element1: choice, element2: supplied))
-                    {
-                        _selectedIndex = index;
-                        break;
-                    }
-                    index++;
-                }
-            }
+            _selectedIndex = !RequiresMasking && value is { } supplied ? FindChoice(supplied) : -1;
             base.Load(value);
             int current = SelectedIndex;
             foreach (EnumChoice choice in Choices)
                 choice.SyncSelected(choice.Index == current);
         }
         finally { _loading = false; }
+    }
+
+    private int FindChoice(JsonElement supplied)
+    {
+        int index = 1;
+        foreach (JsonElement choice in Schema.Keywords.GetProperty("enum").EnumerateArray())
+        {
+            if (JsonElement.DeepEquals(element1: choice, element2: supplied)) return index;
+            index++;
+        }
+        return -1;
     }
 
     protected override void NotifyValue()

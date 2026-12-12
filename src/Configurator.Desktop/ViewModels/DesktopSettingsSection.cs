@@ -2,7 +2,7 @@ namespace Configurator.Desktop.ViewModels;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
-public enum DesktopSettingsSectionId
+internal enum DesktopSettingsSectionId
 {
     Appearance,
     LanguageAndDirection,
@@ -10,7 +10,7 @@ public enum DesktopSettingsSectionId
     PrivacyAndHost
 }
 
-public sealed partial class DesktopSettingsSection : ObservableObject
+internal sealed partial class DesktopSettingsSection : ObservableObject
 {
     public DesktopSettingsSection(DesktopSettingsSectionId id, string title, string description)
     {

@@ -5,7 +5,7 @@ using Configurator.Desktop.Resources;
 using Configurator.Presentation;
 
 /// <summary>Opens the local modal secret-generator options dialog for one admitted secret field.</summary>
-public interface ISecretGeneratorDialogService
+internal interface ISecretGeneratorDialogService
 {
     Task<DefinitionSecretOperationResult?> OpenAsync(
         DefinitionFormModel form,

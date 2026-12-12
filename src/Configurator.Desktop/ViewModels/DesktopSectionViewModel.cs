@@ -8,7 +8,7 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
 /// <summary>Collapsible authored group inside one Desktop section; auto-expands when any member fails validation.</summary>
-public sealed class DesktopSectionGroupViewModel : ObservableObject
+internal sealed class DesktopSectionGroupViewModel : ObservableObject
 {
     private readonly Action<bool> _setExpanded;
     private string _title;
@@ -19,21 +19,16 @@ public sealed class DesktopSectionGroupViewModel : ObservableObject
     private readonly ObservableCollection<FieldViewModel> _fields = [];
 
     internal DesktopSectionGroupViewModel(
-        string id,
-        string title,
-        string? description,
-        bool isApplicable,
-        bool hasBlockingIssue,
-        bool isExpanded,
+        DefinitionFormSectionGroup group,
         IEnumerable<FieldViewModel> fields,
         Action<bool> setExpanded)
     {
-        Id = id;
-        _title = title;
-        _description = description;
-        _isApplicable = isApplicable;
-        _hasBlockingIssue = hasBlockingIssue;
-        _isExpanded = isExpanded;
+        Id = group.Id;
+        _title = group.Title;
+        _description = group.Description;
+        _isApplicable = group.IsApplicable;
+        _hasBlockingIssue = group.HasBlockingIssue;
+        _isExpanded = group.IsExpanded;
         _setExpanded = setExpanded;
         FieldProjectionCollection.Synchronize(_fields, fields.ToArray());
         Fields = new(_fields);
@@ -57,25 +52,19 @@ public sealed class DesktopSectionGroupViewModel : ObservableObject
         }
     }
 
-    internal void Refresh(
-        string title,
-        string? description,
-        bool isApplicable,
-        bool hasBlockingIssue,
-        bool isExpanded,
-        IEnumerable<FieldViewModel> fields)
+    internal void Refresh(DefinitionFormSectionGroup group, IEnumerable<FieldViewModel> fields)
     {
-        SetProperty(ref _title, newValue: title, propertyName: nameof(Title));
-        SetProperty(ref _description, newValue: description, propertyName: nameof(Description));
-        SetProperty(ref _isApplicable, isApplicable, nameof(IsApplicable));
-        SetProperty(ref _hasBlockingIssue, hasBlockingIssue, nameof(HasBlockingIssue));
-        SetProperty(ref _isExpanded, isExpanded, nameof(IsExpanded));
+        SetProperty(ref _title, newValue: group.Title, propertyName: nameof(Title));
+        SetProperty(ref _description, newValue: group.Description, propertyName: nameof(Description));
+        SetProperty(ref _isApplicable, group.IsApplicable, nameof(IsApplicable));
+        SetProperty(ref _hasBlockingIssue, group.HasBlockingIssue, nameof(HasBlockingIssue));
+        SetProperty(ref _isExpanded, group.IsExpanded, nameof(IsExpanded));
         FieldProjectionCollection.Synchronize(_fields, fields.ToArray());
     }
 }
 
 /// <summary>Public section metadata and references to the workspace's existing editors.</summary>
-public sealed class DesktopSectionViewModel : ObservableObject
+internal sealed class DesktopSectionViewModel : ObservableObject
 {
     private readonly Action<bool>? _setReviewed;
     private string _title;

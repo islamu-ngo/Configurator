@@ -9,7 +9,7 @@ using SukiUI;
 using SukiUI.Enums;
 
 /// <summary>Owns Desktop's session appearance without changing workspace state.</summary>
-public sealed class DesktopSukiThemeService : ObservableObject
+internal sealed class DesktopSukiThemeService : ObservableObject
 {
     private static readonly SukiColor[] Accents = [SukiColor.Blue, SukiColor.Green, SukiColor.Red, SukiColor.Orange];
     private readonly Application _application;

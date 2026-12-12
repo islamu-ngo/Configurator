@@ -280,10 +280,12 @@ operations:
 - `Loader.LoadDefinitionAsync(CancellationToken)`: read the explicit local path within
   the 4 MiB source ceiling, admit JSON or YAML, and clear obsolete state. The read
   accepts at most one extra byte to detect a file growing past the ceiling.
-- `Loader.LoadDefinitionBytesNonInteractiveAsync(ReadOnlyMemory<byte>, bool yaml,
-  CancellationToken)`: admit a supplied local document through `DefinitionCodec`
-  without a filesystem read or replacement prompt. Host integrations and tests
-  await admission and may cancel before the workspace changes.
+- `Loader.LoadDefinitionBytesAsync` and `Loader.LoadDefinitionBytesNonInteractiveAsync`
+  take `ReadOnlyMemory<byte>`, `DefinitionSourceFormat` (JSON by default or
+  explicit YAML) and a cancellation token. `DesktopDefinitionAdmission` rejects
+  unknown formats, parses through `DefinitionSourceCodec` and owns the candidate
+  form until the shell accepts it. Cancellation or refusal disposes the candidate.
+  Only interactive replacement may prompt to discard pending changes.
 - `Workspace.Form`, `Workspace.Fields`, `Workspace.SelectedExperience`,
   `Loader.DefinitionPin` and `Publisher` artifact properties: typed editing and
   byte-free metadata. `Form` is local

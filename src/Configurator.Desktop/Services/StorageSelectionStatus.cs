@@ -1,3 +1,3 @@
 namespace Configurator.Desktop.Services;
 
-public enum StorageSelectionStatus { Cancelled, Selected, Nonlocal, Unavailable }
+internal enum StorageSelectionStatus { Cancelled, Selected, Nonlocal, Unavailable }

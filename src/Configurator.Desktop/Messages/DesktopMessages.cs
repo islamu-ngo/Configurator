@@ -1,31 +1,54 @@
 namespace Configurator.Desktop.Messages;
 
 using CommunityToolkit.Mvvm.Messaging;
+using CommunityToolkit.Mvvm.Messaging.Messages;
+using Configurator.Core;
+using Configurator.Core.Definitions;
 using Configurator.Presentation;
 
-public sealed record FormWorkspaceChangedMessage(DefinitionFormModel? Form, LocalEnvWorkspace? LocalWorkspace = null);
-public sealed record FormInputsChangedMessage;
-public sealed record InputsInvalidatedMessage;
+internal sealed record FormWorkspaceChangedMessage(DefinitionFormModel? Form, LocalEnvWorkspace? LocalWorkspace = null);
+internal sealed record FormInputsChangedMessage;
+internal sealed record InputsInvalidatedMessage;
 internal sealed record DefinitionPathEditedMessage;
-public sealed record WorkspaceInvalidatedMessage(long Generation);
-public sealed record OperationStateMessage(bool IsBusy, string? Kind);
-public sealed record StatusChangedMessage(string Status, long? Generation = null,
+internal sealed record WorkspaceInvalidatedMessage(long Generation);
+internal sealed record OperationStateMessage(bool IsBusy, string? Kind);
+internal sealed record StatusChangedMessage(string Status, long? Generation = null,
     DesktopStatusGuidance Guidance = DesktopStatusGuidance.General);
-public sealed record FocusRequestedMessage(string Target);
-public sealed record FormFocusRequestedMessage;
-public sealed record FormValidationRequestedMessage(Action<bool> Reply);
-public sealed record OperationRequestedMessage(string Kind, Action<DesktopOperation?> Reply,
+internal sealed record FocusRequestedMessage(string Target);
+internal sealed record FormFocusRequestedMessage;
+internal sealed record FormValidationRequestedMessage(Action<bool> Reply);
+internal sealed record OperationRequestedMessage(string Kind, Action<DesktopOperation?> Reply,
     CancellationToken CancellationToken);
 
 internal sealed record AdmissionRequestedMessage(Action<DesktopOperation?> Reply, CancellationToken CancellationToken);
-internal sealed record WorkspaceReplacementRequestedMessage(
-    DesktopOperation Operation, Configurator.Core.Definitions.Definition Release, DefinitionFormModel Candidate, DefinitionFormModel? ExpectedForm,
-    long ExpectedRevision, bool Interactive, Action<Task<bool>> Reply, Func<bool>? IsSourceCurrent = null);
+
+internal enum WorkspaceReplacementMode { NonInteractive, Interactive }
+
+internal sealed class WorkspaceReplacementRequestedMessage : AsyncRequestMessage<bool>
+{
+    public required DesktopOperation Operation { get; init; }
+    public required Definition Release { get; init; }
+    public required DefinitionFormModel Candidate { get; init; }
+    public required DefinitionFormModel? ExpectedForm { get; init; }
+    public required long ExpectedRevision { get; init; }
+    public required WorkspaceReplacementMode Mode { get; init; }
+    public Func<bool>? IsSourceCurrent { get; init; }
+}
+
 internal sealed record LocalWorkspaceOpeningMessage(DesktopOperation Operation, Action<Task<bool>> Reply);
 internal sealed record LocalWorkspaceOpenedMessage(DesktopOperation Operation, LocalEnvWorkspace Workspace, Action<Task<bool>> Reply);
 
+/// <summary>The shell may cancel and observe work. Only the executing command can settle it.</summary>
+internal readonly struct DesktopOperationMonitor(DesktopOperation operation)
+{
+    internal bool IsCurrent => operation.IsCurrent;
+    internal Task Completion => operation.Completion;
+    internal bool Tracks(DesktopOperation? candidate) => ReferenceEquals(objA: operation, objB: candidate);
+    internal void Cancel(bool explicitlyRequested = false) => operation.Cancel(explicitlyRequested);
+}
+
 /// <summary>Owns physical settlement independently of owner-context adoption and UI release.</summary>
-public sealed class DesktopOperation : IDisposable
+internal sealed class DesktopOperation : IDisposable
 {
     private readonly object _gate = new();
     private readonly Func<bool> _isCurrent;
@@ -80,7 +103,7 @@ public sealed class DesktopOperation : IDisposable
         _owner.Post(_ =>
         {
             try { result.TrySetResult(IsCurrent && commit()); }
-            catch (Exception exception)
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
                 // Containment reason: Fault the awaiting commit task instead of letting a posted callback escape onto the UI thread.
                 result.TrySetException(exception);
@@ -126,7 +149,7 @@ public sealed class DesktopOperation : IDisposable
                     Configurator.Engineering.MeasureNativePreparation.Mark("adoption-end");
 #endif
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                 {
                     // Containment reason: Complete the adoption task with the callback failure so the awaiting operation cannot hang.
                     applied.TrySetException(exception);

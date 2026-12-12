@@ -6,7 +6,7 @@ using Configurator.Desktop.Resources;
 using Configurator.Presentation;
 
 /// <summary>One detached, value-free imported-file issue; it never holds a proposal or workspace location.</summary>
-public sealed class ImportFindingViewModel(DefinitionImportFinding finding, string locale, IRelayCommand explain)
+internal sealed class ImportFindingViewModel(DefinitionImportFinding finding, string locale, IRelayCommand explain)
 {
     private readonly DesktopStrings _strings = new(locale);
     public string Summary => _strings.Format("ImportFindingFormat",

@@ -6,7 +6,7 @@ using Avalonia.Interactivity;
 using Configurator.Desktop.ViewModels.Fields;
 
 /// <summary>Observes native blur while a field view is attached; semantic validity remains in Presentation.</summary>
-public sealed class FieldFeedbackBehavior : AvaloniaObject
+internal sealed class FieldFeedbackBehavior : AvaloniaObject
 {
     public static readonly AttachedProperty<bool> EnabledProperty =
         AvaloniaProperty.RegisterAttached<FieldFeedbackBehavior, Control, bool>("Enabled");

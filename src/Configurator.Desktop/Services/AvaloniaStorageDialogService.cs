@@ -3,10 +3,11 @@ namespace Configurator.Desktop.Services;
 using System.Runtime.ExceptionServices;
 using Avalonia.Platform.Storage;
 using Configurator.Artifacts;
+using Configurator.Core;
 using Configurator.Desktop.Resources;
 using Configurator.Desktop.ViewModels;
 
-public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider, Func<string?>? locale = null) : IStorageDialogService
+internal sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider, Func<string?>? locale = null) : IStorageDialogService
 {
     private DesktopStrings Strings => new(locale?.Invoke());
     public async Task<StorageSelection<BoundedFileInput>> ReadImportAsync(CancellationToken cancellationToken = default)
@@ -14,12 +15,8 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
         cancellationToken.ThrowIfCancellationRequested();
         IStorageProvider storageProvider = provider();
         if (!storageProvider.CanOpen) return new(StorageSelectionStatus.Unavailable);
-        IReadOnlyList<IStorageFile> items = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = Strings.Read("ChooseImport"),
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType(Strings.Read("AllFiles")) { Patterns = ["*"] }]
-        });
+        IReadOnlyList<IStorageFile> items = await storageProvider.OpenFilePickerAsync(FileOptionsFor(DesktopPathSelectionKind.Import))
+            .ConfigureAwait(continueOnCapturedContext: true);
         BoundedFileInput? input = null;
         try
         {
@@ -31,14 +28,14 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
                     // Provider paths are never used as native filesystem authority.
                     input = await BoundedFileInput.ReadAsync(
                         () => new ValueTask<Stream>(items[0].OpenReadAsync()),
-                        ProtectedArtifactWriter.MaximumBytes, cancellationToken);
+                        ProtectedArtifactWriter.MaximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             }
             finally
             {
                 ExceptionDispatchInfo? failure = null;
                 foreach (IStorageFile item in items)
                     try { item.Dispose(); }
-                    catch (Exception exception)
+                    catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                     {
                         // Containment reason: Try to dispose every selected file, then propagate the first disposal failure with its stack intact.
                         failure ??= ExceptionDispatchInfo.Capture(exception);
@@ -70,34 +67,22 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
                 {
                     Title = Strings.Read("ChooseFolder"),
                     AllowMultiple = false
-                });
+                }).ConfigureAwait(continueOnCapturedContext: true);
                 break;
             case DesktopPathSelectionKind.Definition:
             case DesktopPathSelectionKind.EnvSchema:
             case DesktopPathSelectionKind.Import:
                 if (!storageProvider.CanOpen) return new(StorageSelectionStatus.Unavailable);
-                items = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                {
-                    Title = Strings.Read(kind switch
-                    {
-                        DesktopPathSelectionKind.Definition => "ChooseDefinition",
-                        DesktopPathSelectionKind.EnvSchema => "ChooseEnvSchema",
-                        _ => "ChooseImport"
-                    }),
-                    AllowMultiple = false,
-                    FileTypeFilter = kind switch
-                    {
-                        DesktopPathSelectionKind.Definition =>
-                            [new FilePickerFileType(Strings.Read("DefinitionFiles")) { Patterns = ["*.json", "*.yaml", "*.yml"] }],
-                        DesktopPathSelectionKind.EnvSchema =>
-                            [new FilePickerFileType(Strings.Read("EnvSchemaFiles")) { Patterns = ["*.env.schema"] }],
-                        _ => [new FilePickerFileType(Strings.Read("AllFiles")) { Patterns = ["*"] }]
-                    }
-                });
+                items = await storageProvider.OpenFilePickerAsync(FileOptionsFor(kind)).ConfigureAwait(continueOnCapturedContext: true);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
+        return ConsumeSelection(items, cancellationToken);
+    }
+
+    private static StorageSelection<Uri> ConsumeSelection(IReadOnlyList<IStorageItem> items, CancellationToken cancellationToken)
+    {
         try
         {
             // Avalonia pickers have no cancellation token. Never accept their late result.
@@ -111,6 +96,27 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
         finally { foreach (IStorageItem item in items) item.Dispose(); }
     }
 
+    private FilePickerOpenOptions FileOptionsFor(DesktopPathSelectionKind kind)
+    {
+        (string title, string filter, string[] patterns) = kind switch
+        {
+            DesktopPathSelectionKind.Definition => ("ChooseDefinition", "DefinitionFiles", new[] { "*.json", "*.yaml", "*.yml" }),
+            DesktopPathSelectionKind.EnvSchema => ("ChooseEnvSchema", "EnvSchemaFiles", new[] { "*.env.schema" }),
+            DesktopPathSelectionKind.Import => ("ChooseImport", "AllFiles", new[] { "*" }),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        return new FilePickerOpenOptions
+        {
+            Title = Strings.Read(title),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(Strings.Read(filter)) { Patterns = patterns }]
+        };
+    }
+
+    private static bool IsLocalFile(Uri location) =>
+        location.IsAbsoluteUri && location.IsFile && !location.IsUnc && location.Host.Length == 0 &&
+        location.UserInfo.Length == 0 && location.Query.Length == 0 && location.Fragment.Length == 0;
+
     /// <summary>
     /// Converts only host-free, fully qualified local file locations. This lexical
     /// boundary does not establish filesystem access or protected-write capability.
@@ -118,9 +124,7 @@ public sealed class AvaloniaStorageDialogService(Func<IStorageProvider> provider
     public static bool TryGetLocalPath(Uri location, out string path)
     {
         path = string.Empty;
-        if (!location.IsAbsoluteUri || !location.IsFile || location.IsUnc ||
-            location.Host.Length > 0 || location.UserInfo.Length > 0 ||
-            location.Query.Length > 0 || location.Fragment.Length > 0) return false;
+        if (!IsLocalFile(location)) return false;
         string localPath = location.LocalPath;
         if (!Path.IsPathFullyQualified(localPath) ||
             localPath.StartsWith("//", StringComparison.Ordinal) ||

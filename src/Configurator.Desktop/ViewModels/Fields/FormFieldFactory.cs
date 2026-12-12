@@ -5,7 +5,7 @@ using Configurator.Desktop.Services;
 using Configurator.Presentation;
 
 /// <summary>Owns one workspace's binding projections and its single shared-form refresh subscription.</summary>
-public sealed class FormFieldFactory(
+internal sealed class FormFieldFactory(
     ISecretClipboardService? clipboard = null,
     ISecretGeneratorDialogService? secretGeneratorDialog = null) : IDisposable
 {
@@ -28,11 +28,10 @@ public sealed class FormFieldFactory(
         }
         else
         {
-            bool configurationProtected = DefinitionSensitivityPolicy.SensitivityOf(form.Definition.Configuration) != FieldSensitivity.Public;
+            FieldSensitivity configurationSensitivity = DefinitionSensitivityPolicy.SensitivityOf(form.Definition.Configuration);
             _fields = Array.AsReadOnly(form.Fields.Select(input =>
             {
-                var field = Project(input.Definition.Node, input.Definition.Name, input.Definition.Required,
-                    null, listItem: false, configurationProtected);
+                var field = Project(FieldProjection.TopLevel(input.Definition, configurationSensitivity));
                 field.Attach(form, input);
                 field.Clipboard = clipboard;
                 field.SecretGeneratorDialog = secretGeneratorDialog;
@@ -49,10 +48,9 @@ public sealed class FormFieldFactory(
     {
         if (_form is null) return;
         var validation = _form.Validate();
-        var roots = validation.Fields.ToDictionary(state => state.Id, StringComparer.Ordinal);
         foreach (var field in _fields)
             if (field is RootFieldViewModel) field.RefreshRoot();
-            else field.Refresh(roots[field.Id]);
+            else field.Refresh(validation);
     }
 
     private void FormChanged(object? sender, EventArgs args) => Refresh();
@@ -70,22 +68,21 @@ public sealed class FormFieldFactory(
         GC.SuppressFinalize(this);
     }
 
-    internal static FieldViewModel Project(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false) =>
-        schema.Secret is null && schema.Keywords.TryGetProperty("enum", out _)
-            ? new EnumFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking)
+    internal static FieldViewModel Project(FieldProjection projection)
+    {
+        DefinitionNode schema = projection.Schema;
+        return schema.Secret is null && schema.Keywords.TryGetProperty("enum", out _)
+            ? new EnumFieldViewModel(projection)
             : schema.Type switch
             {
-                DefinitionNodeType.Text => new StringFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.WholeNumber or DefinitionNodeType.Number =>
-                    new NumericFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.Boolean => new BooleanFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.Mapping when schema.Variants.Count > 0 =>
-                    new VariantFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.Mapping when schema.AdditionalProperties is not null =>
-                    new MapFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.Mapping => new ObjectFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
-                DefinitionNodeType.Sequence => new ListFieldViewModel(schema, name, required, parent, listItem: listItem, inheritedMasking: inheritedMasking),
+                DefinitionNodeType.Text => new StringFieldViewModel(projection),
+                DefinitionNodeType.WholeNumber or DefinitionNodeType.Number => new NumericFieldViewModel(projection),
+                DefinitionNodeType.Boolean => new BooleanFieldViewModel(projection),
+                DefinitionNodeType.Mapping when schema.Variants.Count > 0 => new VariantFieldViewModel(projection),
+                DefinitionNodeType.Mapping when schema.AdditionalProperties is not null => new MapFieldViewModel(projection),
+                DefinitionNodeType.Mapping => new ObjectFieldViewModel(projection),
+                DefinitionNodeType.Sequence => new ListFieldViewModel(projection),
                 _ => throw new InvalidOperationException("Unknown admitted field type.")
             };
+    }
 }

@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
 
-public sealed class StringFieldViewModel : FieldViewModel
+internal sealed class StringFieldViewModel : FieldViewModel
 {
     private bool _isRevealed;
     private bool _passwordRevealed;
@@ -13,9 +13,8 @@ public sealed class StringFieldViewModel : FieldViewModel
     private string _secretInput = string.Empty;
     private string _operationStatus = string.Empty;
 
-    internal StringFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal StringFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
         GenerateCommand = new AsyncRelayCommand(GenerateAsync, () => !IsDisposed && Form.CanGenerateSecret(FullPath()));
         OpenGeneratorCommand = new AsyncRelayCommand(OpenGeneratorAsync,
@@ -107,7 +106,7 @@ public sealed class StringFieldViewModel : FieldViewModel
         SecretInput = string.Empty;
         try
         {
-            var result = await Form.GenerateSecretAsync(FullPath(), input.AsMemory(), cancellationToken: cancellationToken);
+            var result = await Form.GenerateSecretAsync(FullPath(), input.AsMemory(), cancellationToken: cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             if (IsDisposed) return;
             _operationStatus = result.Code;
             RequestFocus();
@@ -117,9 +116,9 @@ public sealed class StringFieldViewModel : FieldViewModel
 
     private async Task CopyAsync(bool originalPassword)
     {
-        if (IsDisposed || originalPassword && !HasGeneratedPassword || !originalPassword && !RequiresMasking) return;
+        if (IsDisposed || !(originalPassword ? HasGeneratedPassword : RequiresMasking)) return;
         string? value = originalPassword ? Form.CopyGeneratedPassword() : Text;
-        bool copied = value is not null && SecretClipboard is { } clipboard && await clipboard.CopyAsync(value);
+        bool copied = value is not null && SecretClipboard is { } clipboard && await clipboard.CopyAsync(value).ConfigureAwait(continueOnCapturedContext: true);
         if (IsDisposed) return;
         _operationStatus = copied ? "secret-copied" : "clipboard-unavailable";
         OnPropertyChanged(nameof(OperationStatus));
@@ -210,7 +209,7 @@ public sealed class StringFieldViewModel : FieldViewModel
         _passwordRevealed = false;
         _operationStatus = string.Empty;
         Configurator.Presentation.DefinitionSecretOperationResult? result = await SecretGeneratorDialogService.OpenAsync(
-            Form, FullPath(), Strings, SecretClipboard, cancellationToken);
+            Form, FullPath(), Strings, SecretClipboard, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
         if (!IsDisposed && result is not null)
         {
             _operationStatus = result.Code;

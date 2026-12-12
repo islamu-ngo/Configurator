@@ -4,7 +4,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Configurator.Core.Definitions;
 
-public sealed class CheckboxChoice : ObservableObject
+internal sealed class CheckboxChoice : ObservableObject
 {
     private readonly Action<CheckboxChoice, bool> _update;
     private bool _selected;

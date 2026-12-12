@@ -1,0 +1,28 @@
+Change-Id: CHG-01M9P4PSAE7WXQ3J9NXEDQ2Q8V
+Title: "Make source format and workspace replacement explicit"
+Type: fix
+Scope: desktop
+Summary: "Use typed source formats and explicit noninteractive loading for Desktop integrations."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Use typed source formats and explicit noninteractive loading for Desktop integrations."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use LoadDefinitionBytesNonInteractiveAsync and select DefinitionSourceFormat.Yaml explicitly for YAML input."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Use LoadDefinitionBytesNonInteractiveAsync and select DefinitionSourceFormat.Yaml explicitly for YAML input."

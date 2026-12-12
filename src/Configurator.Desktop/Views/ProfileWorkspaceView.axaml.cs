@@ -6,10 +6,11 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
+using Configurator.Core;
 using Configurator.Desktop.ViewModels;
 using Configurator.Presentation;
 
-public sealed partial class ProfileWorkspaceView : UserControl
+internal sealed partial class ProfileWorkspaceView : UserControl
 {
     private ProfileManagerViewModel? _subscribedProfiles;
     private DesktopShellViewModel? _subscribedShell;
@@ -101,8 +102,8 @@ public sealed partial class ProfileWorkspaceView : UserControl
     private async Task RunProfileActionAsync(Func<DesktopShellViewModel?, Task> action)
     {
         var shell = DataContext as DesktopShellViewModel;
-        try { await action(shell); }
-        catch (Exception)
+        try { await action(shell).ConfigureAwait(continueOnCapturedContext: true); }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             // Containment reason: report an unexpected profile-event fault without exposing credentials or updating a detached workspace.
             if (shell is not null && ReferenceEquals(objA: _subscribedShell, objB: shell))
@@ -114,7 +115,7 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         Take("ProfileConfirmation");
         if (shell is not null)
-            await shell.Profiles.OpenAsync(Take("ProfilePassphrase"));
+            await shell.Profiles.OpenAsync(Take("ProfilePassphrase")).ConfigureAwait(continueOnCapturedContext: true);
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 
@@ -122,7 +123,7 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         string material = Take("ProfilePassphrase");
         string confirmation = Take("ProfileConfirmation");
-        if (shell is not null) await shell.Profiles.SaveAsync(passphrase: material, confirmation: confirmation);
+        if (shell is not null) await shell.Profiles.SaveAsync(passphrase: material, confirmation: confirmation).ConfigureAwait(continueOnCapturedContext: true);
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 
@@ -130,7 +131,7 @@ public sealed partial class ProfileWorkspaceView : UserControl
     {
         Take("ProfileConfirmation");
         if (shell is not null)
-            await shell.Profiles.CheckRecoveryAsync(Take("ProfilePassphrase"));
+            await shell.Profiles.CheckRecoveryAsync(Take("ProfilePassphrase")).ConfigureAwait(continueOnCapturedContext: true);
         this.FindControl<TextBox>("ProfilePassphrase")?.Focus();
     }
 

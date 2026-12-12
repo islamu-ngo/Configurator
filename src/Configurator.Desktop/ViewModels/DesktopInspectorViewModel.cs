@@ -13,7 +13,7 @@ using Configurator.Presentation;
 /// Metadata-only contextual inspector displaying schema rules, validation bounds, and output bindings.
 /// Never reads or displays answer snapshot values or draft inputs.
 /// </summary>
-public sealed partial class DesktopInspectorViewModel : ObservableObject, IDisposable
+internal sealed partial class DesktopInspectorViewModel : ObservableObject, IDisposable
 {
     private readonly FormWorkspaceViewModel _workspace;
     private readonly ISecretClipboardService? _clipboard;
@@ -84,7 +84,7 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
     private async Task CopyOutputBindingAsync(string binding)
     {
         if (!_disposed && _clipboard is not null && OutputBindings.Contains(binding, StringComparer.Ordinal))
-            await _clipboard.CopyAsync(binding);
+            await _clipboard.CopyAsync(binding).ConfigureAwait(continueOnCapturedContext: true);
     }
     public bool HasLinks => Links.Count > 0;
 
@@ -119,13 +119,24 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
         }
 
         HasSelection = true;
-        Title = presentation?.Title ?? metadata?.Title ?? string.Empty;
-        PathDisplay = _inspectedPath.Segments.Count == 0
-            ? "/"
-            : "/" + string.Join("/", _inspectedPath.Segments);
-        bool masked = validation.RequiresMasking;
-        WireToken = masked ? string.Empty : (presentation?.WireToken ?? string.Empty);
+        UpdateIdentity(_inspectedPath, presentation, metadata, validation.RequiresMasking);
+        UpdateHelp(presentation, metadata, validation.RequiresMasking);
+        ConstraintsSummary = Constraints(presentation, validation, _form.Locale);
+        UpdateRelationships(presentation, metadata);
+        NotifyDerivedProperties();
+    }
 
+    private void UpdateIdentity(DefinitionPath path, DefinitionEditorPresentation? presentation,
+        DefinitionDiscoveryEntry? metadata, bool masked)
+    {
+        Title = presentation?.Title ?? metadata?.Title ?? string.Empty;
+        PathDisplay = "/" + string.Join("/", path.Segments);
+        WireToken = masked ? string.Empty : (presentation?.WireToken ?? string.Empty);
+        UpdateType(presentation, metadata, masked);
+    }
+
+    private void UpdateType(DefinitionEditorPresentation? presentation, DefinitionDiscoveryEntry? metadata, bool masked)
+    {
         DefinitionNodeType? nodeType = presentation?.Schema.Type ?? metadata?.Type;
         TypeDisplay = nodeType?.ToString() ?? string.Empty;
 
@@ -133,15 +144,27 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
         SensitivityBadge = Strings[sensitivity == FieldSensitivity.Public
             ? "ExplorerSensitivityPublic"
             : "ExplorerSensitivityPrivate"];
+    }
 
+    private void UpdateHelp(DefinitionEditorPresentation? presentation, DefinitionDiscoveryEntry? metadata, bool masked)
+    {
         Description = presentation?.Description ?? metadata?.Help ?? string.Empty;
         Instructions = presentation?.Instructions ?? metadata?.Instructions ?? string.Empty;
+        UpdateDefaults(presentation, masked);
+    }
+
+    private void UpdateDefaults(DefinitionEditorPresentation? presentation, bool masked)
+    {
         Units = presentation?.Units ?? string.Empty;
         DefaultText = masked ? string.Empty : (presentation?.DefaultText ?? string.Empty);
         IfOmittedDisplay = presentation?.IfOmittedDisplay ?? string.Empty;
+    }
 
+    private static string Constraints(DefinitionEditorPresentation? presentation, DefinitionFieldValidation validation,
+        string locale)
+    {
         var bounds = validation.Bounds.Select(bound =>
-            PresentationStrings.Format(key: "Field" + bound.Kind, locale: _form.Locale, bound.Value));
+            PresentationStrings.Format(key: "Field" + bound.Kind, locale: locale, bound.Value));
         string? format = presentation is not null &&
                          presentation.Schema.Keywords.TryGetProperty("format", out var formatEl) &&
                          formatEl.ValueKind == System.Text.Json.JsonValueKind.String
@@ -150,8 +173,11 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
         string[] constraintParts = (format is not null ? new[] { format } : Array.Empty<string>())
             .Concat(bounds)
             .ToArray();
-        ConstraintsSummary = string.Join(" | ", constraintParts);
+        return string.Join(" | ", constraintParts);
+    }
 
+    private void UpdateRelationships(DefinitionEditorPresentation? presentation, DefinitionDiscoveryEntry? metadata)
+    {
         IsDeprecated = presentation?.IsDeprecated == true;
         DeprecationGuidance = presentation?.DeprecationGuidance ?? string.Empty;
         IsController = presentation?.IsController == true;
@@ -160,11 +186,14 @@ public sealed partial class DesktopInspectorViewModel : ObservableObject, IDispo
             ? string.Join(", ", metadata.ActiveControllerFields)
             : string.Empty;
 
+        UpdateBindings(metadata);
+        Links = presentation?.Links ?? [];
+    }
+
+    private void UpdateBindings(DefinitionDiscoveryEntry? metadata)
+    {
         OutputBindings = metadata is null ? [] : Array.AsReadOnly(metadata.OutputArtifactIds
             .Concat(metadata.BindingKeys).Distinct(StringComparer.Ordinal).ToArray());
-
-        Links = presentation?.Links ?? [];
-        NotifyDerivedProperties();
     }
 
     private void ClearSelection()

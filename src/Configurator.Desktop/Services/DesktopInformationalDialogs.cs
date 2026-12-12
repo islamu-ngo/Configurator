@@ -82,7 +82,7 @@ internal sealed class DesktopInformationalDialogs
             if (generation == _generation && _showing) Dismiss();
             completion.TrySetResult(result: false);
         }));
-        return await completion.Task;
+        return await completion.Task.ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private bool Show(Control content, Control? close, Control? invoker, Action dismissed, Func<Control?>? fallbackFocus = null)

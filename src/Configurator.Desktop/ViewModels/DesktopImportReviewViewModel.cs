@@ -13,19 +13,15 @@ using Configurator.Desktop.Services;
 using Configurator.Presentation;
 
 /// <summary>Owns Desktop import acquisition and review display; the shared form retains the only private proposal.</summary>
-public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDisposable
+internal sealed partial class DesktopImportReviewViewModel : ObservableObject, IDisposable
 {
     private const int ImportPageSize = 32;
     private readonly IMessenger _messenger;
-    private readonly IStorageDialogService _dialogs;
+    private readonly DesktopImportAcquisition _acquisition;
     private readonly ArtifactPublisherViewModel _publisher;
     private readonly Func<string, Stream> _openImport;
-    private readonly Func<CancellationToken, ValueTask> _cooperativeYield;
     private DefinitionFormModel? _form;
-    private long _generation;
-    private long _reviewGeneration;
     private bool _disposed;
-    private bool _comparingInput;
     private int _importPage;
     private ImportFindingViewModel[] _importFindings = [];
     private DesktopStrings Strings => new(_form?.Locale);
@@ -52,19 +48,19 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         Func<CancellationToken, ValueTask>? cooperativeYield = null)
     {
         _messenger = messenger;
-        _dialogs = dialogs;
         _publisher = publisher;
         _openImport = openImport;
-        _cooperativeYield = cooperativeYield ?? YieldDispatcherAsync;
+        _acquisition = new DesktopImportAcquisition(messenger, dialogs, cooperativeYield ?? YieldDispatcherAsync,
+            form => !_disposed && ReferenceEquals(objA: _form, objB: form));
         FillImportFieldsCommand = new AsyncRelayCommand(
-            async token => { await FillImportFieldsAsync(token); }, () => CanFillImportFields);
+            async token => { await FillImportFieldsAsync(token).ConfigureAwait(continueOnCapturedContext: true); }, () => CanFillImportFields);
         publisher.PropertyChanged += PublisherChanged;
         messenger.Register<DesktopImportReviewViewModel, FormWorkspaceChangedMessage>(this,
             static (review, message) => review.ReplaceForm(message.Form));
         messenger.Register<DesktopImportReviewViewModel, WorkspaceInvalidatedMessage>(this,
             static (review, message) =>
             {
-                review._generation = message.Generation;
+                review._acquisition.Generation = message.Generation;
                 review.ClearImportComparison();
                 review.NotifyCommands();
             });
@@ -110,7 +106,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
     partial void OnExistingFilePathChanged(string value)
     {
         ClearImportComparison();
-        if (IsBusy && !_comparingInput) _messenger.Send(new InputsInvalidatedMessage());
+        if (IsBusy && !_acquisition.ComparingInput) _messenger.Send(new InputsInvalidatedMessage());
     }
     partial void OnImportPurposeIndexChanged(int value) => ClearImportComparison();
 
@@ -160,7 +156,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         return RunImportAsync(async token =>
         {
             input = await BoundedFileInput.ReadAsync(() => new ValueTask<Stream>(_openImport(path)),
-                ProtectedArtifactWriter.MaximumBytes, token);
+                ProtectedArtifactWriter.MaximumBytes, token).ConfigureAwait(continueOnCapturedContext: true);
             return input.Bytes;
         }, ImportPurposeIndex != 1, cancellationToken, () => input?.Dispose());
     }
@@ -180,46 +176,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         string artifactId = _publisher.ArtifactId;
         using DesktopOperation? operation = DesktopOperation.Begin(_messenger, compare ? "compare" : "import", cancellationToken);
         if (operation is null) return false;
-        _comparingInput = compare;
-        try
-        {
-            return await ReviewInputAsync(form, artifactId, read, compare, operation);
-        }
-        finally
-        {
-            _comparingInput = false;
-            cleanup?.Invoke();
-        }
-    }
-
-    private async Task<bool> ReviewInputAsync(DefinitionFormModel form, string artifactId,
-        Func<CancellationToken, Task<ReadOnlyMemory<byte>>> read, bool compare, DesktopOperation operation)
-    {
-        try
-        {
-            DefinitionImportComparisonResult comparison = await form.CompareAsync(
-                artifactId, read, _cooperativeYield, operation.Token);
-            if (_disposed || !operation.IsCurrent || !ReferenceEquals(objA: _form, objB: form)) return false;
-            if (compare)
-            {
-                _messenger.Send(new StatusChangedMessage(comparison.Code == "import-read-failed"
-                    ? "import-unreadable" : comparison.Code, operation.Generation, ImportGuidance(comparison.Code)));
-                return comparison.Succeeded;
-            }
-            if (!comparison.Succeeded)
-            {
-                _messenger.Send(new StatusChangedMessage(comparison.Code == "import-read-failed"
-                    ? "import-unreadable" : comparison.Code, operation.Generation, ImportGuidance(comparison.Code)));
-                return false;
-            }
-            return await AdoptImportComparisonAsync(form, operation);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
-        {
-            // Containment reason: Return an unreadable-import status instead of exposing the selected file or input details.
-            _messenger.Send(new StatusChangedMessage("import-unreadable", operation.Generation, DesktopStatusGuidance.ImportUnreadable));
-            return false;
-        }
+        return await _acquisition.ReadAsync(form, artifactId, read, compare, operation, cleanup).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private void ImportComparisonChanged(object? sender, EventArgs args)
@@ -282,34 +239,8 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         DefinitionFormModel form = _form;
         using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "fill-import", cancellationToken);
         if (operation is null) return false;
-        return await AdoptImportComparisonAsync(form, operation);
+        return await _acquisition.AdoptImportComparisonAsync(form, operation).ConfigureAwait(continueOnCapturedContext: true);
     }
-
-    private async Task<bool> AdoptImportComparisonAsync(DefinitionFormModel form, DesktopOperation operation)
-    {
-        DefinitionImportResult result = await form.AdoptImportComparisonAsync(_cooperativeYield, operation.Token);
-        if (_disposed || !ReferenceEquals(objA: _form, objB: form)) return false;
-        // Adoption itself changes input once and cancels this lease; later edits must keep their own status and focus.
-        if (result.Succeeded && _generation == operation.Generation + 1)
-        {
-            long generation = _generation;
-            _messenger.Send(new StatusChangedMessage(result.Code, generation, ImportGuidance(result.Code)));
-            if (!_disposed && _generation == generation && ReferenceEquals(objA: _form, objB: form))
-                _messenger.Send(new FormFocusRequestedMessage());
-        }
-        else if (!result.Succeeded && operation.IsCurrent)
-            _messenger.Send(new StatusChangedMessage(result.Code, operation.Generation, ImportGuidance(result.Code)));
-        return result.Succeeded;
-    }
-
-    private static DesktopStatusGuidance ImportGuidance(string code) => code switch
-    {
-        "import-read-failed" => DesktopStatusGuidance.ImportUnreadable,
-        "import-unsupported" or "inverse-unsupported" or "inverse-ambiguous" => DesktopStatusGuidance.ImportUnsupported,
-        "answer-conflict" => DesktopStatusGuidance.AnswerConflict,
-        "input-invalid" or "input-ambiguous" or "import-field-invalid" => DesktopStatusGuidance.InputInvalid,
-        _ => DesktopStatusGuidance.General
-    };
 
     internal static async ValueTask YieldDispatcherAsync(CancellationToken cancellationToken)
     {
@@ -327,7 +258,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
     [RelayCommand]
     public void ClearImportComparison()
     {
-        _reviewGeneration = checked(_reviewGeneration + 1);
+        _acquisition.ReviewGeneration = checked(_acquisition.ReviewGeneration + 1);
         _form?.ClearImportComparison();
         RefreshImportComparison();
     }
@@ -350,43 +281,7 @@ public sealed partial class DesktopImportReviewViewModel : ObservableObject, IDi
         bool compare = ImportPurposeIndex != 1;
         using DesktopOperation? operation = DesktopOperation.Begin(_messenger, "selection", cancellationToken);
         if (operation is null) return false;
-        long generation = _reviewGeneration;
-        _comparingInput = compare;
-        BoundedFileInput? input = null;
-        try
-        {
-            StorageSelection<BoundedFileInput> selected = await _dialogs.ReadImportAsync(operation.Token);
-            input = selected.Value;
-            if (operation.IsCurrent && selected.Status is StorageSelectionStatus.Nonlocal or StorageSelectionStatus.Unavailable)
-            {
-                _messenger.Send(new StatusChangedMessage(selected.Status == StorageSelectionStatus.Nonlocal
-                    ? "selection-nonlocal" : "selection-unavailable", operation.Generation,
-                    selected.Status == StorageSelectionStatus.Nonlocal
-                        ? DesktopStatusGuidance.SelectionNonlocal : DesktopStatusGuidance.SelectionUnavailable));
-                return false;
-            }
-            if (!operation.IsCurrent || selected.Status != StorageSelectionStatus.Selected || input is null || generation != _reviewGeneration ||
-                !ReferenceEquals(objA: form, objB: _form)) return false;
-            return await ReviewInputAsync(form, artifact, _ => Task.FromResult(input.Bytes), compare, operation);
-        }
-        catch (OperationCanceledException) { return false; }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            // Containment reason: Reject an unreadable selected import without disclosing its path or contents.
-            _messenger.Send(new StatusChangedMessage("import-unreadable", operation.Generation, DesktopStatusGuidance.ImportUnreadable));
-            return false;
-        }
-        catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
-        {
-            // Containment reason: Report a picker that cannot complete as unavailable rather than opening an import review.
-            _messenger.Send(new StatusChangedMessage("selection-unavailable", operation.Generation, DesktopStatusGuidance.SelectionUnavailable));
-            return false;
-        }
-        finally
-        {
-            _comparingInput = false;
-            input?.Dispose();
-        }
+        return await _acquisition.SelectAsync(form, artifact, compare, operation).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     public void Dispose()

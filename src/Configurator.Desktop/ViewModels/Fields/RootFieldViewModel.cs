@@ -3,12 +3,12 @@ namespace Configurator.Desktop.ViewModels.Fields;
 using Configurator.Core.Definitions;
 
 /// <summary>Places the existing native editor at the literal workspace root without introducing an answer property.</summary>
-public sealed class RootFieldViewModel : FieldViewModel
+internal sealed class RootFieldViewModel : FieldViewModel
 {
     internal RootFieldViewModel(DefinitionNode schema, string title)
-        : base(schema, title, true, null, false)
+        : base(FieldProjection.Root(schema, title))
     {
-        Editor = FormFieldFactory.Project(schema, string.Empty, @required: true, this, listItem: false);
+        Editor = FormFieldFactory.Project(FieldProjection.RootEditor(this, schema));
     }
 
     public FieldViewModel Editor { get; }

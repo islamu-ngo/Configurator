@@ -2,7 +2,7 @@ namespace Configurator.Desktop.ViewModels.Fields;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
-public sealed class EnumChoice : ObservableObject
+internal sealed class EnumChoice : ObservableObject
 {
     private readonly Action<int>? _select;
     private string _label;

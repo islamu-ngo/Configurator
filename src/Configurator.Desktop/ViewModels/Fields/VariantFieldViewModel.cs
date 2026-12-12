@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class VariantFieldViewModel : FieldViewModel
+internal sealed class VariantFieldViewModel : FieldViewModel
 {
     private readonly ObservableCollection<FieldViewModel> _children = [];
     private DefinitionNode? _branch;
@@ -13,14 +13,13 @@ public sealed class VariantFieldViewModel : FieldViewModel
     private readonly ObservableCollection<FieldViewModel> _visibleChildren = [];
     private bool _isExpanded;
 
-    internal VariantFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal VariantFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
-        _isExpanded = parent is null or RootFieldViewModel;
+        _isExpanded = Parent is null or RootFieldViewModel;
         VisibleChildren = new(_visibleChildren);
         Children = new(_children);
-        Choices = Array.AsReadOnly(schema.Variants.Select((_, index) => new VariantChoice(index)).ToArray());
+        Choices = Array.AsReadOnly(Schema.Variants.Select((_, index) => new VariantChoice(index)).ToArray());
     }
 
     public ReadOnlyObservableCollection<FieldViewModel> Children { get; }
@@ -58,8 +57,8 @@ public sealed class VariantFieldViewModel : FieldViewModel
                 _children.Clear();
                 _branch = branch;
                 if (branch is not null)
-                    foreach ((string name, DefinitionNode childSchema) in branch.Properties)
-                        _children.Add(CreateChild(name, childSchema, branch.Required.Contains(name, StringComparer.Ordinal)));
+                    foreach (string name in branch.Properties.Keys)
+                        _children.Add(CreateChild(branch, name));
             }
             for (int index = 0; index < Choices.Count; index++)
                 Choices[index].UpdateTitle(Form.GetVariantTitle(FullPath(), index)!);
@@ -79,14 +78,13 @@ public sealed class VariantFieldViewModel : FieldViewModel
         if (Children.Any(child => child.IsVisible && child.HasError)) base.RequestFocus();
         else SignalFocus();
     }
-    private FieldViewModel CreateChild(string name, DefinitionNode schema, bool required)
+    private FieldViewModel CreateChild(DefinitionNode branch, string name)
     {
-        bool branchProtected = _branch is not null &&
-            DefinitionSensitivityPolicy.SensitivityOf(_branch) != FieldSensitivity.Public;
-        var child = FormFieldFactory.Project(schema, name, required, this, listItem: false, branchProtected);
+        var child = FormFieldFactory.Project(FieldProjection.Property(this, branch, name));
         child.AdoptRoot(Root);
         return child;
     }
+
     public override void Dispose()
     {
         if (IsDisposed) return;

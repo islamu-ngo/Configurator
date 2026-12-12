@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Resources;
 
 /// <summary>Provider-owned text bound to one workspace locale, without changing process culture.</summary>
-public sealed class DesktopStrings
+internal sealed class DesktopStrings
 {
     private static readonly ResourceManager Resources = new(typeof(DesktopStrings));
     public DesktopStrings(string? locale)

@@ -6,7 +6,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
 
-public sealed class ListFieldViewModel : FieldViewModel
+internal sealed class ListFieldViewModel : FieldViewModel
 {
     public const int PageSize = 25;
     private readonly ObservableCollection<FieldViewModel> _items = [];
@@ -16,11 +16,10 @@ public sealed class ListFieldViewModel : FieldViewModel
     private bool _hasDuplicateKeys;
     private string _duplicateKeysWarning = string.Empty;
 
-    internal ListFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal ListFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
-        _isExpanded = parent is null or RootFieldViewModel;
+        _isExpanded = Parent is null or RootFieldViewModel;
         Items = new ReadOnlyObservableCollection<FieldViewModel>(_items);
         VisibleItems = new(_visibleItems);
         AddItemCommand = new RelayCommand(AddItem, () => !IsDisposed && CanEdit && Items.Count < MaximumItems);
@@ -28,8 +27,8 @@ public sealed class ListFieldViewModel : FieldViewModel
             !IsDisposed && CanEdit && Items.Count > MinimumItems && item is not null && _items.Contains(item));
         PreviousPageCommand = new RelayCommand(PreviousPage, () => CanPreviousPage);
         NextPageCommand = new RelayCommand(NextPage, () => CanNextPage);
-        CheckboxChoices = !RequiresMasking && schema.PresentationMetadata.Widget == DefinitionFieldWidget.CheckboxGroup
-            ? Array.AsReadOnly(schema.Items!.OptionMetadata.Select(choice => new CheckboxChoice(choice, SetCheckbox)).ToArray())
+        CheckboxChoices = !RequiresMasking && Schema.PresentationMetadata.Widget == DefinitionFieldWidget.CheckboxGroup
+            ? Array.AsReadOnly(Schema.Items!.OptionMetadata.Select(choice => new CheckboxChoice(choice, SetCheckbox)).ToArray())
             : [];
     }
 
@@ -135,8 +134,7 @@ public sealed class ListFieldViewModel : FieldViewModel
 
     private void ApplyItemTitlesAndUniqueChecks(JsonElement? arrayValue)
     {
-        string? titlePointer = !RequiresMasking ? Schema.PresentationMetadata.ItemTitlePointer : null;
-        DefinitionPath? titlePath = TryParseRelativePath(titlePointer);
+        DefinitionPath? titlePath = RequiresMasking ? null : Schema.PresentationMetadata.ItemTitlePath;
         IReadOnlyList<DefinitionPath> uniquePaths = !RequiresMasking ? Schema.UniqueBy : [];
         var seenTuples = new HashSet<string>(StringComparer.Ordinal);
         bool duplicate = false;
@@ -151,26 +149,7 @@ public sealed class ListFieldViewModel : FieldViewModel
                     : null;
                 _items[index].SetItemDisplayTitle(resolvedTitle);
 
-                if (uniquePaths.Count > 0)
-                {
-                    var keyParts = new string[uniquePaths.Count];
-                    bool allPresent = true;
-                    for (int k = 0; k < uniquePaths.Count; k++)
-                    {
-                        string? part = ResolveScalarPointerText(element, uniquePaths[k]);
-                        if (string.IsNullOrEmpty(part))
-                        {
-                            allPresent = false;
-                            break;
-                        }
-                        keyParts[k] = part;
-                    }
-                    if (allPresent)
-                    {
-                        string tuple = string.Join('\x1f', keyParts);
-                        if (!seenTuples.Add(tuple)) duplicate = true;
-                    }
-                }
+                if (UniqueKey(element, uniquePaths) is { } tuple && !seenTuples.Add(tuple)) duplicate = true;
             }
         }
         else
@@ -178,6 +157,24 @@ public sealed class ListFieldViewModel : FieldViewModel
             foreach (FieldViewModel item in _items) item.SetItemDisplayTitle(null);
         }
 
+        UpdateDuplicateWarning(duplicate);
+    }
+
+    private static string? UniqueKey(JsonElement element, IReadOnlyList<DefinitionPath> paths)
+    {
+        if (paths.Count == 0) return null;
+        var parts = new string[paths.Count];
+        for (int index = 0; index < paths.Count; index++)
+        {
+            string? part = ResolveScalarPointerText(element, paths[index]);
+            if (string.IsNullOrEmpty(part)) return null;
+            parts[index] = part;
+        }
+        return string.Join('\x1f', parts);
+    }
+
+    private void UpdateDuplicateWarning(bool duplicate)
+    {
         if (_hasDuplicateKeys != duplicate)
         {
             _hasDuplicateKeys = duplicate;
@@ -189,13 +186,6 @@ public sealed class ListFieldViewModel : FieldViewModel
             _duplicateKeysWarning = warning;
             OnPropertyChanged(nameof(DuplicateKeysWarning));
         }
-    }
-
-    private static DefinitionPath? TryParseRelativePath(string? pointer)
-    {
-        if (string.IsNullOrWhiteSpace(pointer)) return null;
-        try { return DefinitionPath.Parse(pointer.StartsWith('/') ? pointer : "/" + pointer); }
-        catch (DefinitionException) { return null; }
     }
 
     private static string? ResolveScalarPointerText(JsonElement root, DefinitionPath path)
@@ -219,7 +209,7 @@ public sealed class ListFieldViewModel : FieldViewModel
     }
     private FieldViewModel CreateItem(string identity)
     {
-        var item = FormFieldFactory.Project(Schema.Items!, "item", @required: true, this, listItem: true);
+        var item = FormFieldFactory.Project(FieldProjection.ListItem(this, Schema.Items!));
         item.EditorIdentity = identity;
         item.AdoptRoot(Root);
         return item;

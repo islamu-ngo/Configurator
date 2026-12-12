@@ -3,7 +3,7 @@ namespace Configurator.Desktop.ViewModels;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 /// <summary>Keeps selection identity stable while a workspace refreshes translated labels.</summary>
-public sealed class ExperienceChoiceViewModel(string id, string title) : ObservableObject
+internal sealed class ExperienceChoiceViewModel(string id, string title) : ObservableObject
 {
     private string _title = title;
     public string Id { get; } = id;

@@ -5,14 +5,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
 
-public sealed class BooleanFieldViewModel : FieldViewModel
+internal sealed class BooleanFieldViewModel : FieldViewModel
 {
     private int _selectedIndex;
     private bool _loading;
 
-    internal BooleanFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal BooleanFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
         Choices = RequiresMasking ? [] : Array.AsReadOnly(
             new[] { new BooleanChoice(Strings["NotSupplied"]), new BooleanChoice(Strings["Yes"]), new BooleanChoice(Strings["No"]) });
@@ -97,7 +96,7 @@ public sealed class BooleanFieldViewModel : FieldViewModel
     }
 }
 
-public sealed class BooleanChoice : ObservableObject
+internal sealed class BooleanChoice : ObservableObject
 {
     private string _label;
     internal BooleanChoice(string label) => _label = label;

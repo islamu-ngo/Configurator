@@ -1,6 +1,5 @@
 namespace Configurator.Desktop.ViewModels;
 
-using System.ComponentModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,44 +11,25 @@ using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 
 /// <summary>Owns the editable Presentation form and projects its fields without storing duplicate answers.</summary>
-public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposable
+internal sealed partial class FormWorkspaceViewModel : DesktopOutputWorkflow, IDisposable
 {
-    private readonly IMessenger _messenger;
     private readonly FormFieldFactory _factory;
-    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
-    private DefinitionFormModel? _form;
     private IReadOnlyList<FieldViewModel> _fields = [];
     private IReadOnlyList<ExperienceChoiceViewModel> _experiences = [];
-    private IReadOnlyList<ConfigurationContextChoice> _configurationChoices = [];
     private WorkspaceNamingMode _defaultNamingMode = WorkspaceNamingMode.Humanized;
     private string? _experienceLocale;
-    private bool _disposed;
-    private ExperienceChoiceViewModel[] _outputTasks = [];
-    private DefinitionTransitionTransferPlan? _transferReview;
-    private DesktopTransferCandidateViewModel[] _transferCandidates = [];
-    private string _transferStatus = string.Empty;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ValidateCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ApplyTransferCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SwitchWithoutCopyCommand))]
-    [NotifyCanExecuteChangedFor(nameof(CancelTransferCommand))]
-    private bool _isBusy;
 
     public FormWorkspaceViewModel(
         IMessenger messenger,
         ISecretClipboardService? clipboard = null,
         ISecretGeneratorDialogService? secretGeneratorDialog = null)
+        : base(messenger)
     {
-        _messenger = messenger;
         _factory = new FormFieldFactory(clipboard, secretGeneratorDialog);
         ValidateCommand = new RelayCommand(() => Validate(), () => CanValidate);
         UndoCommand = new RelayCommand(() => Undo(), () => CanUndo);
         RedoCommand = new RelayCommand(() => Redo(), () => CanRedo);
         ToggleNamingModeCommand = new RelayCommand(() => ToggleNamingMode(), () => !_disposed && Form is not null);
-        ApplyTransferCommand = new RelayCommand(() => ApplyTransfer(null), static () => false);
-        SwitchWithoutCopyCommand = new RelayCommand(() => ApplyTransfer(null, withoutCopy: true), static () => false);
-        CancelTransferCommand = new RelayCommand(() => CancelTransfer(null), static () => false);
         messenger.Register<FormWorkspaceViewModel, WorkspaceInvalidatedMessage>(this,
             static (workspace, _) => workspace.RetireTransfer());
         messenger.Register<FormWorkspaceViewModel, OperationStateMessage>(this,
@@ -60,182 +40,9 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             static (workspace, _) => workspace.FirstVisible?.RequestFocus());
     }
 
-    public DefinitionFormModel? Form => _form;
-    public bool HasChanges => _form?.HasWorkspaceChanges == true;
-    internal event Action? TransferReviewRequested;
-    public IReadOnlyList<ExperienceChoiceViewModel> OutputTasks => _outputTasks;
-    public bool HasOutputTasks => OutputTasks.Count > 1;
-    public ExperienceChoiceViewModel? OutputTask
-    {
-        get
-        {
-            if (Form?.Definition.Presentation?.OutputSelector is not { } selector) return null;
-            Form.Validate().TryGetEffectiveValue(selector.Location, out var selected);
-            return selected.ValueKind == System.Text.Json.JsonValueKind.String
-                ? OutputTasks.FirstOrDefault(task => task.Id == selected.GetString()) : null;
-        }
-        set
-        {
-            if (!_disposed && !IsBusy && value is not null && OutputTasks.Contains(value) && value != OutputTask)
-                ReviewOutputTask(value.Id);
-        }
-    }
-    public IReadOnlyList<DesktopNextActionViewModel> ProposedNextActions
-    {
-        get
-        {
-            if (Form is not { } form) return [];
-            long revision = form.InputRevision;
-            return form.OutputWorkflow.ProposedNextActions.Select(action =>
-                new DesktopNextActionViewModel(Title: action.Title, Description: action.Description, new RelayCommand(() =>
-                {
-                    if (ReferenceEquals(objA: Form, objB: form) && form.InputRevision == revision &&
-                        form.OutputWorkflow.ProposedNextActions.Any(current => current.TargetOption == action.TargetOption))
-                        ReviewOutputTask(action.TargetOption);
-                }))).ToArray();
-        }
-    }
-    public bool HasNextActions => ProposedNextActions.Count > 0;
-    public string OutputStatus => string.Join("\n", Form?.OutputWorkflow.Tasks.Select(task =>
-        (OutputTasks.FirstOrDefault(choice => choice.Id == task.Option)?.Title ?? string.Empty) + ": " +
-        PresentationStrings.OutputStatus(task, Form.Locale)) ?? []);
-    public bool HasTransferReview => _transferReview is not null;
-    public IReadOnlyList<DesktopTransferCandidateViewModel> TransferCandidates => _transferCandidates;
-    public string TransferStatus => _transferStatus;
-    public string TransferApplyLabel => PresentationStrings.Get(
-        key: _transferReview?.TargetOption is null ? "TransferApply" : "TransferApplyAndSwitch", locale: Form?.Locale ?? "en");
-    public bool CanSwitchWithoutCopy => _transferReview?.TargetOption is not null;
-    public IRelayCommand ApplyTransferCommand { get; private set; }
-    public IRelayCommand SwitchWithoutCopyCommand { get; private set; }
-    public IRelayCommand CancelTransferCommand { get; private set; }
-
-    private void ReviewOutputTask(string? option)
-    {
-        if (_disposed || IsBusy || Form is null || option is null) return;
-        DefinitionTransitionTransferPlan review = Form.ReviewOutputTransition(option);
-        BeginTransfer(review);
-        if (TransferCandidates.Count == 0) ApplyTransfer(review, withoutCopy: true);
-        OnPropertyChanged(nameof(OutputTask));
-    }
-
-    private void ReviewSuggestion(DefinitionPath path)
-    {
-        if (_disposed || IsBusy || Form is null) return;
-        BeginTransfer(Form.ReviewSuggestion(path));
-    }
-
-    private void BeginTransfer(DefinitionTransitionTransferPlan review)
-    {
-        _transferReview = review;
-        _transferStatus = string.Empty;
-        ApplyTransferCommand = new RelayCommand(() => ApplyTransfer(review), () => !IsBusy && OwnsTransfer(review));
-        SwitchWithoutCopyCommand = new RelayCommand(() => ApplyTransfer(review, withoutCopy: true),
-            () => !IsBusy && review.TargetOption is not null && OwnsTransfer(review));
-        CancelTransferCommand = new RelayCommand(() => CancelTransfer(review), () => OwnsTransfer(review));
-        _transferCandidates = review.Candidates.Select(candidate =>
-            new DesktopTransferCandidateViewModel(candidate, preview: () =>
-                _transferReview == review && Form is { } form
-                    ? candidate.RequiresMasking ? PresentationStrings.Get(key: "TransferMasked", locale: form.Locale)
-                        : form.ReadTransferPreview(review, candidate.Id)?.ToString()
-                            ?? PresentationStrings.Get(key: "TransferUnavailable", locale: form.Locale)
-                    : string.Empty,
-                title: () => _transferReview == review && Form is { } form
-                    ? ((candidate.Source is { } source ? form.GetEditorPresentation(source)?.DisplayLabel : null) ?? candidate.SourceTitle) + " → " +
-                        (form.GetEditorPresentation(candidate.Target)?.DisplayLabel ?? candidate.TargetTitle) +
-                        (candidate.DestinationProvided ? " — " + PresentationStrings.Get(key: "TransferOverwrite", locale: form.Locale) : string.Empty)
-                    : string.Empty))
-            .ToArray();
-        NotifyTransfer();
-        if (_transferCandidates.Length > 0 && OwnsTransfer(review))
-        {
-            TransferReviewRequested?.Invoke();
-            _messenger.Send(new FocusRequestedMessage("TransferApply"));
-        }
-    }
-
-    private bool OwnsTransfer(DefinitionTransitionTransferPlan? review) =>
-        !_disposed && Form is not null && review is not null && ReferenceEquals(objA: review, objB: _transferReview);
-
-    private void ApplyTransfer(DefinitionTransitionTransferPlan? review, bool withoutCopy = false)
-    {
-        if (review is null || !OwnsTransfer(review) || IsBusy || Form is not { } owner) return;
-        int[] selected = withoutCopy ? [] : TransferCandidates.Where(candidate => candidate.IsSelected).Select(candidate => candidate.Id).ToArray();
-        _transferReview = null;
-        _transferCandidates = [];
-        DefinitionTransferResult result = owner.ApplyTransfer(review, selected);
-        if (_disposed || !ReferenceEquals(objA: owner, objB: Form) || _transferReview is not null) return;
-        _transferStatus = result.Succeeded ? string.Empty : PresentationStrings.Get(key: "TransferStale", locale: owner.Locale);
-        NotifyTransfer();
-        if (result.Succeeded && owner.InputRevision == result.InputRevision) FirstVisible?.RequestFocus();
-    }
-
-    private void CancelTransfer(DefinitionTransitionTransferPlan? review)
-    {
-        if (OwnsTransfer(review)) ClearTransfer();
-    }
-
-    private void ClearTransfer()
-    {
-        _transferReview = null;
-        _transferCandidates = [];
-        _transferStatus = string.Empty;
-        NotifyTransfer();
-        OnPropertyChanged(nameof(OutputTask));
-    }
-
-    private void RetireTransfer()
-    {
-        if (_transferReview is null) return;
-        _transferReview = null;
-        _transferCandidates = [];
-        _transferStatus = PresentationStrings.Get(key: "TransferStale", locale: Form?.Locale ?? "en");
-        NotifyTransfer();
-    }
-
-    private void NotifyTransfer()
-    {
-        OnPropertyChanged(nameof(ApplyTransferCommand));
-        OnPropertyChanged(nameof(SwitchWithoutCopyCommand));
-        OnPropertyChanged(nameof(CancelTransferCommand));
-        ApplyTransferCommand.NotifyCanExecuteChanged();
-        SwitchWithoutCopyCommand.NotifyCanExecuteChanged();
-        CancelTransferCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(HasTransferReview));
-        OnPropertyChanged(nameof(TransferCandidates));
-        OnPropertyChanged(nameof(TransferApplyLabel));
-        OnPropertyChanged(nameof(CanSwitchWithoutCopy));
-        OnPropertyChanged(nameof(TransferStatus));
-    }
-
-    private void WorkflowChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName == nameof(DefinitionFormModel.OutputWorkflow))
-            RunOnUiContext(NotifyOutputWorkflow);
-    }
-
-    private void NotifyOutputWorkflow()
-    {
-        OnPropertyChanged(nameof(OutputTask));
-        OnPropertyChanged(nameof(OutputStatus));
-        OnPropertyChanged(nameof(ProposedNextActions));
-        OnPropertyChanged(nameof(HasNextActions));
-    }
     internal event Action<FieldViewModel>? EditorFocusRequested;
     public event Action<bool>? ValidationCompleted;
     public IReadOnlyList<FieldViewModel> Fields => _fields;
-    public IReadOnlyList<ConfigurationContextChoice> ConfigurationChoices => _configurationChoices;
-    public bool HasConfigurationContext => Form?.ConfigurationContext is not null;
-    public ConfigurationContextChoice? SelectedConfigurationContext
-    {
-        get => ConfigurationChoices.FirstOrDefault(choice =>
-            choice.RecipeId == Form?.ConfigurationContext?.RecipeId && choice.ScopeId == Form?.ConfigurationContext?.ScopeId);
-        set
-        {
-            if (_disposed || value is null || value == SelectedConfigurationContext) return;
-            if (!ConfigurationChoices.Contains(value) || Form?.SelectConfigurationContext(recipeId: value.RecipeId, scopeId: value.ScopeId) != true)
-                OnPropertyChanged(nameof(SelectedConfigurationContext));
-        }
-    }
     public IReadOnlyList<ExperienceChoiceViewModel> Experiences => _experiences;
     public IReadOnlyList<string> Locales => Form?.Definition.Locales ?? [];
     public Configurator.Desktop.Resources.DesktopStrings Strings => new(Form?.Locale);
@@ -264,10 +71,10 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     public FlowDirection FlowDirection => (Form is null ? Strings.Culture.TextInfo.IsRightToLeft : Form.Direction == "rtl")
         ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     public FieldViewModel? FirstError => Fields.FirstOrDefault(item => item.IsVisible && item.HasError);
-    public FieldViewModel? FirstVisible => Fields.FirstOrDefault(item => item.IsVisible && item.IsRequired)
+    public override FieldViewModel? FirstVisible => Fields.FirstOrDefault(item => item.IsVisible && item.IsRequired)
         ?? Fields.FirstOrDefault(item => item.IsVisible);
     public bool CanValidate => !_disposed && !IsBusy && Form is not null;
-    public IRelayCommand ValidateCommand { get; }
+    public override IRelayCommand ValidateCommand { get; }
     public WorkspaceNamingMode DefaultNamingMode
     {
         get => _defaultNamingMode;
@@ -291,16 +98,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
     public IRelayCommand RedoCommand { get; }
     public IRelayCommand ToggleNamingModeCommand { get; }
 
-    internal void RunOnUiContext(Action action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        if (_disposed) return;
-        if (_uiContext is null || ReferenceEquals(objA: SynchronizationContext.Current, objB: _uiContext))
-            action();
-        else
-            _uiContext.Post(_ => { if (!_disposed) action(); }, null);
-    }
-
     public bool Undo() => CanUndo && Form!.Undo();
     public bool Redo() => CanRedo && Form!.Redo();
 
@@ -314,7 +111,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         NotifyPresentationState();
     }
 
-    internal DefinitionFormModel.ProfileActions? Profiles { get; private set; }
+    internal DefinitionProfileActions? Profiles { get; private set; }
     internal LocalEnvWorkspace? LocalWorkspace { get; private set; }
     public bool IsLocalWorkspace => LocalWorkspace is not null;
 
@@ -322,48 +119,19 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
 
     internal void Replace(Definition release, DefinitionFormModel form)
     {
-        ReplaceForm(form, profiles: new DefinitionFormModel.ProfileActions(release, form));
+        ReplaceForm(form, profiles: new DefinitionProfileActions(release, form));
     }
 
     internal void Clear() => ReplaceForm(null);
 
     private void ReplaceForm(DefinitionFormModel? form, LocalEnvWorkspace? local = null,
-        DefinitionFormModel.ProfileActions? profiles = null)
+        DefinitionProfileActions? profiles = null)
     {
-        if (_form is not null)
-        {
-            _form.InputChanged -= InputChanged;
-            _form.ViewChanged -= ViewChanged;
-            _form.PropertyChanged -= WorkflowChanged;
-        }
-        ClearTransfer();
-        _factory.Dispose();
-        if (LocalWorkspace is { } previous) previous.Dispose();
-        else _form?.Dispose();
+        RetireForm();
         Profiles = profiles;
         LocalWorkspace = local;
         _form = form;
-        if (form is not null)
-        {
-            form.SetWorkspaceNamingMode(_defaultNamingMode);
-        }
-        _experiences = form?.DisplayExperiences.Select(experience =>
-            new ExperienceChoiceViewModel(id: experience.Id, title: experience.Title)).ToArray() ?? [];
-        _experienceLocale = form?.Locale;
-        _outputTasks = form?.Definition.Presentation?.OutputSelector?.Options.Select(option =>
-            new ExperienceChoiceViewModel(id: option.Value, title: option.Title)).ToArray() ?? [];
-        OnPropertyChanged(nameof(OutputTasks));
-        OnPropertyChanged(nameof(HasOutputTasks));
-        if (form is not null)
-        {
-            _fields = _factory.Create(form);
-            foreach (FieldViewModel field in _fields)
-            {
-                field.FocusRequested += RevealEditor;
-                field.SuggestionReviewRequested = ReviewSuggestion;
-            }
-        }
-        else _fields = [];
+        InitializeFields(form);
         // Notify ItemsSource lists and defer ViewChanged subscription until after Form replacement
         // so re-entrant section-opened notifications never fire Selected* while selectors still hold empty lists.
         OnPropertyChanged(nameof(Locales));
@@ -386,6 +154,42 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         ValidateCommand.NotifyCanExecuteChanged();
         ToggleNamingModeCommand.NotifyCanExecuteChanged();
         _messenger.Send(new FormWorkspaceChangedMessage(form, local));
+    }
+
+    private void RetireForm()
+    {
+        if (_form is not null)
+        {
+            _form.InputChanged -= InputChanged;
+            _form.ViewChanged -= ViewChanged;
+            _form.PropertyChanged -= WorkflowChanged;
+        }
+        ClearTransfer();
+        _factory.Dispose();
+        if (LocalWorkspace is { } previous) previous.Dispose();
+        else _form?.Dispose();
+    }
+
+    private void InitializeFields(DefinitionFormModel? form)
+    {
+        if (form is not null)
+        {
+            form.SetWorkspaceNamingMode(_defaultNamingMode);
+        }
+        _experiences = form?.DisplayExperiences.Select(experience =>
+            new ExperienceChoiceViewModel(id: experience.Id, title: experience.Title)).ToArray() ?? [];
+        _experienceLocale = form?.Locale;
+        ReplaceOutputTasks(form);
+        if (form is not null)
+        {
+            _fields = _factory.Create(form);
+            foreach (FieldViewModel field in _fields)
+            {
+                field.FocusRequested += RevealEditor;
+                field.SuggestionReviewRequested = ReviewSuggestion;
+            }
+        }
+        else _fields = [];
     }
 
     private void InputChanged(object? sender, EventArgs args)
@@ -419,32 +223,6 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(FirstVisible));
     }
 
-    private void RefreshOutputTasks()
-    {
-        if (Form?.Definition.Presentation?.OutputSelector is { } selector)
-            for (int index = 0; index < selector.Options.Count; index++)
-                _outputTasks[index].RefreshTitle(Form.LocalizedText(
-                    DefinitionPath.Parse($"/presentation/outputSelector/options/{index}/title"), selector.Options[index].Title)
-                    ?? selector.Options[index].Title);
-        NotifyOutputWorkflow();
-    }
-
-    private void RefreshConfigurationChoices()
-    {
-        ConfigurationContextChoice[] choices = Form?.ConfigurationRecipes.SelectMany((recipe, recipeIndex) =>
-            recipe.Scopes.Select((scope, scopeIndex) => new ConfigurationContextChoice(RecipeId: recipe.Id, ScopeId: scope.Id,
-                Title: Form.LocalizedText(DefinitionPath.Parse($"/deployment/recipes/{recipeIndex}/title"), recipe.Title) + " · " +
-                Form.LocalizedText(DefinitionPath.Parse($"/deployment/recipes/{recipeIndex}/scopes/{scopeIndex}/title"), scope.Title))))
-            .ToArray() ?? [];
-        if (!_configurationChoices.SequenceEqual(choices))
-        {
-            _configurationChoices = Array.AsReadOnly(choices);
-            OnPropertyChanged(nameof(ConfigurationChoices));
-        }
-        OnPropertyChanged(nameof(HasConfigurationContext));
-        OnPropertyChanged(nameof(SelectedConfigurationContext));
-    }
-
     private void ViewChanged(object? sender, EventArgs args)
     {
         if (_experienceLocale != Form?.Locale)
@@ -452,7 +230,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             _experienceLocale = Form?.Locale;
             foreach (DefinitionFormExperience experience in Form?.DisplayExperiences ?? [])
                 _experiences.Single(choice => choice.Id == experience.Id).RefreshTitle(experience.Title);
-            foreach (DesktopTransferCandidateViewModel candidate in _transferCandidates)
+            foreach (DesktopTransferCandidateViewModel candidate in TransferCandidates)
                 candidate.RefreshLocalizedText();
             OnPropertyChanged(nameof(TransferApplyLabel));
         }
@@ -479,11 +257,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             bool ready = result.IsReady && !Form.HasInputErrors;
             NotifyFieldState();
             ValidationCompleted?.Invoke(ready);
-            _messenger.Send(new StatusChangedMessage(ready ? "validation-ready" : "validation-invalid:" +
-                string.Join(",", result.Diagnostics.Select(item => $"{item.FieldId}:{item.Code}")
-                    .Concat(Form.Fields.Where(item => item.InputDiagnosticCode is not null || !item.TryValue(out _))
-                        .Select(item => $"{item.Definition.Id}:input-invalid"))), Guidance:
-                ready ? DesktopStatusGuidance.General : DesktopStatusGuidance.ValidationInvalid));
+            _messenger.Send(ValidationStatus(ready, result));
             if (!ready) FocusFirstError();
             return ready;
         }
@@ -496,6 +270,13 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
             return false;
         }
     }
+
+    private StatusChangedMessage ValidationStatus(bool ready, DefinitionValidationResult result) =>
+        new(ready ? "validation-ready" : "validation-invalid:" +
+            string.Join(",", result.Diagnostics.Select(item => $"{item.FieldId}:{item.Code}")
+                .Concat(Form!.Fields.Where(item => item.InputDiagnosticCode is not null || !item.TryValue(out _))
+                    .Select(item => $"{item.Definition.Id}:input-invalid"))),
+            Guidance: ready ? DesktopStatusGuidance.General : DesktopStatusGuidance.ValidationInvalid);
 
     private void FocusFirstError()
     {
@@ -518,7 +299,7 @@ public sealed partial class FormWorkspaceViewModel : ObservableObject, IDisposab
 }
 
 /// <summary>Retains only a review choice; previews are read from the current shared form on demand.</summary>
-public sealed class DesktopTransferCandidateViewModel : ObservableObject
+internal sealed class DesktopTransferCandidateViewModel : ObservableObject
 {
     private bool _isSelected;
     private readonly Func<string> _preview;
@@ -547,4 +328,4 @@ public sealed class DesktopTransferCandidateViewModel : ObservableObject
     }
 }
 
-public sealed record DesktopNextActionViewModel(string Title, string? Description, IRelayCommand ReviewCommand);
+internal sealed record DesktopNextActionViewModel(string Title, string? Description, IRelayCommand ReviewCommand);

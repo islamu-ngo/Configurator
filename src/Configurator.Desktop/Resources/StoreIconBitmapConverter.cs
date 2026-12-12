@@ -8,7 +8,7 @@ using Avalonia.Media.Imaging;
 using Configurator.Presentation.Store;
 
 /// <summary>Converts strictly validated square PNG bytes from a curated Store project card into an Avalonia <see cref="Bitmap"/>.</summary>
-public sealed class StoreIconBitmapConverter : IValueConverter
+internal sealed class StoreIconBitmapConverter : IValueConverter
 {
     public static StoreIconBitmapConverter Instance { get; } = new();
 

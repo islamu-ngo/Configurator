@@ -1,6 +1,6 @@
 namespace Configurator.Desktop.Resources;
 
-public enum DesktopAppearance
+internal enum DesktopAppearance
 {
     System,
     Light,

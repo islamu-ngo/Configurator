@@ -8,28 +8,30 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
 
 /// <summary>Read-only preview of an admitted definition without creating an answer workspace.</summary>
-public sealed partial class DefinitionExplorerViewModel : ObservableObject
+internal sealed partial class DefinitionExplorerViewModel : ObservableObject
 {
-    public sealed record FieldItem(
-        string Id,
-        string Title,
-        string WireKey,
-        string TypeLabel,
-        bool IsRequired,
-        string SensitivityLabel,
-        string OutputReachLabel,
-        FlowDirection OutputReachFlowDirection,
-        string? Units,
-        string? IfOmittedDisplay,
-        string? DeprecationGuidance);
+    internal sealed record FieldItem
+    {
+        public required DefinitionFieldId Id { get; init; }
+        public required string Title { get; init; }
+        public required string WireKey { get; init; }
+        public required string TypeLabel { get; init; }
+        public required bool IsRequired { get; init; }
+        public required string SensitivityLabel { get; init; }
+        public required string OutputReachLabel { get; init; }
+        public required FlowDirection OutputReachFlowDirection { get; init; }
+        public required string? Units { get; init; }
+        public required string? IfOmittedDisplay { get; init; }
+        public required string? DeprecationGuidance { get; init; }
+    }
 
-    public sealed record SectionItem(
+    internal sealed record SectionItem(
         string Id,
         string Title,
         string? Description,
         IReadOnlyList<FieldItem> Fields);
 
-    public sealed record OutputItem(
+    internal sealed record OutputItem(
         string Id,
         string FileName,
         string Format);
@@ -88,10 +90,9 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
             foreach (DefinitionSection section in presentation.Sections)
             {
                 var items = section.Fields
-                    .Distinct(StringComparer.Ordinal)
-                    .Select(id => definition.Preparation.Fields.FirstOrDefault(field => string.Equals(a: field.Id, b: id, StringComparison.Ordinal)))
-                    .Where(field => field is not null)
-                    .Select(field => CreateFieldItem(field!, definition.Preparation.OutputReach, strings))
+                    .Select(id => definition.Preparation.Fields.FirstOrDefault(field => field.Id == id))
+                    .OfType<FieldDefinition>()
+                    .Select(field => CreateFieldItem(field, definition.Preparation.OutputReach, strings))
                     .ToArray();
                 sectionList.Add(new SectionItem(Id: section.Id, Title: section.Title, Description: section.Description, items));
             }
@@ -138,17 +139,19 @@ public sealed partial class DefinitionExplorerViewModel : ObservableObject
             DefinitionOutputReach.Always => strings["OutputReachAlways"],
             _ => throw new InvalidOperationException("Unknown output reach.")
         };
-        return new FieldItem(
-            Id: field.Id,
-            Title: title,
-            WireKey: field.Name,
-            TypeLabel: field.Node.Type.ToString(),
-            field.Required,
-            SensitivityLabel: strings[isPrivate ? "ExplorerSensitivityPrivate" : "ExplorerSensitivityPublic"],
-            OutputReachLabel: reachLabel,
-            strings.Culture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-            Units: meta.Units,
-            IfOmittedDisplay: string.IsNullOrEmpty(defaultText) ? null : defaultText,
-            DeprecationGuidance: meta.DeprecationGuidance);
+        return new FieldItem
+        {
+            Id = field.Id,
+            Title = title,
+            WireKey = field.Name,
+            TypeLabel = field.Node.Type.ToString(),
+            IsRequired = field.Required,
+            SensitivityLabel = strings[isPrivate ? "ExplorerSensitivityPrivate" : "ExplorerSensitivityPublic"],
+            OutputReachLabel = reachLabel,
+            OutputReachFlowDirection = strings.Culture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            Units = meta.Units,
+            IfOmittedDisplay = string.IsNullOrEmpty(defaultText) ? null : defaultText,
+            DeprecationGuidance = meta.DeprecationGuidance
+        };
     }
 }

@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
+using Configurator.Core;
 using Configurator.Desktop.Services;
 using Configurator.Desktop.ViewModels;
 using Configurator.Desktop.Views;
@@ -13,7 +14,7 @@ using Configurator.Presentation.Store;
 using Microsoft.Extensions.DependencyInjection;
 using SukiUI;
 
-public sealed partial class App : Application, IDisposable
+internal sealed partial class App : Application, IDisposable
 {
     private ServiceProvider? _services;
     public DesktopSukiThemeService Appearance { get; private set; } = null!;
@@ -77,11 +78,11 @@ public sealed partial class App : Application, IDisposable
     {
         try
         {
-            await shell.Loader.LoadStoreAsync();
+            await shell.Loader.LoadStoreAsync().ConfigureAwait(continueOnCapturedContext: true);
             if (loadDefinition && ReferenceEquals(objA: window.DataContext, objB: shell))
-                await shell.Loader.LoadDefinitionAsync();
+                await shell.Loader.LoadDefinitionAsync().ConfigureAwait(continueOnCapturedContext: true);
         }
-        catch (Exception)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             // Containment reason: report startup faults without exposing implementation details or changing a retired shell.
             if (ReferenceEquals(objA: window.DataContext, objB: shell))

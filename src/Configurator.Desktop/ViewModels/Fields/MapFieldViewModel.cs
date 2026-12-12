@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Composition;
 using Configurator.Core.Definitions;
 
-public sealed class MapFieldViewModel : FieldViewModel
+internal sealed class MapFieldViewModel : FieldViewModel
 {
     public const int PageSize = 25;
     private readonly ObservableCollection<FieldViewModel> _entries = [];
@@ -17,14 +17,12 @@ public sealed class MapFieldViewModel : FieldViewModel
     private bool _isExpanded;
     private string _newKey = "";
 
-    internal MapFieldViewModel(DefinitionNode schema, string name, bool required,
-        FieldViewModel? parent, bool listItem, bool inheritedMasking = false)
-        : base(schema, name, required, parent, listItem, inheritedMasking)
+    internal MapFieldViewModel(FieldProjection projection)
+        : base(projection)
     {
-        _isExpanded = parent is null or RootFieldViewModel;
-        Children = Array.AsReadOnly(schema.OrderedPropertyNames
-            .Select(name => FormFieldFactory.Project(schema.Properties[name], name,
-                schema.Required.Contains(name, StringComparer.Ordinal), this, listItem: false)).ToArray());
+        _isExpanded = Parent is null or RootFieldViewModel;
+        Children = Array.AsReadOnly(Schema.OrderedPropertyNames
+            .Select(name => FormFieldFactory.Project(FieldProjection.Property(this, Schema, name))).ToArray());
         Entries = new(_entries);
         VisibleChildren = new(_visibleChildren);
         VisibleEntries = new(_visibleEntries);
@@ -133,7 +131,7 @@ public sealed class MapFieldViewModel : FieldViewModel
 
     private FieldViewModel CreateEntry(string name)
     {
-        var entry = FormFieldFactory.Project(Schema.AdditionalProperties!, name, @required: false, this, listItem: false);
+        var entry = FormFieldFactory.Project(FieldProjection.MapEntry(this, Schema.AdditionalProperties!, name));
         entry.AdoptRoot(Root);
         entry.EditorIdentity = Form.GetEditorIdentity(DefinitionPath.FromSegments([.. FullPath().Segments, name]));
         return entry;

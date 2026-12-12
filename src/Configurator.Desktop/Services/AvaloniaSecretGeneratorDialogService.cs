@@ -9,7 +9,7 @@ using Configurator.Desktop.Views;
 using Configurator.Presentation;
 
 /// <summary>Hosts <see cref="SecretGeneratorDialog"/> over the Desktop window for bounded local secret configuration.</summary>
-public sealed class AvaloniaSecretGeneratorDialogService(
+internal sealed class AvaloniaSecretGeneratorDialogService(
     Func<Window?> ownerWindow,
     ISecretClipboardService? defaultClipboard = null) : ISecretGeneratorDialogService
 {
@@ -47,6 +47,6 @@ public sealed class AvaloniaSecretGeneratorDialogService(
                 if (!completion.IsCompleted && ReferenceEquals(objA: dialog.DataContext, objB: viewModel))
                     viewModel.CancelCommand.Execute(null);
             }));
-        return await completion ? viewModel.LastResult : null;
+        return await completion.ConfigureAwait(continueOnCapturedContext: true) ? viewModel.LastResult : null;
     }
 }
