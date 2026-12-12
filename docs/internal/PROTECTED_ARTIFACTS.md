@@ -19,10 +19,22 @@ The Linux writer uses anonymous-inode preparation and no-replace publication
 instead of exposing a partial private file. Boundary checks reject unsafe or
 changed destinations. Unsupported platforms return a value-safe refusal.
 
+`UnixProtectedArtifactWriter` writes the supplied memory slice at offset zero
+with `RandomAccess.WriteAsync` and flushes the anonymous file with
+`RandomAccess.FlushToDisk`. It checks cancellation before and after the
+flush, then verifies the private file and exact length. Preparation transfers
+the directory and file handles to the one-shot commit only after these checks.
+Earlier exits close both handles. No buffered stream or caller memory is
+needed for commit. Closing the handles is synchronous.
+
 Linux `open` flags follow the process architecture. Arm64 uses different
 `O_DIRECTORY` and `O_NOFOLLOW` values from x64; `O_TMPFILE` includes that
 architecture's directory bit. The native adapter selects the combined directory
 and anonymous-file flags once from `RuntimeInformation.ProcessArchitecture`.
+Only x64 and Arm64 processes can enter that adapter. Every other process
+or host returns `UnsupportedPlatform` before path resolution or staging.
+Windows support would require native create-only ACLs and reparse, race and
+cleanup evidence before enabling the writer.
 The descriptor-relative preparation, owner checks, architecture-independent
 `statx` layout and create-only `linkat` sequence remain the same.
 
@@ -174,9 +186,11 @@ Linux uses an independently owned libsecret service proxy and thread-default
 GLib context. Async search loads unlocked values without requesting unlock.
 Creation checks the default collection and omits replacement; it may still
 prompt through the OS API. A thirty-second deadline requests `GCancellable`
-cancellation, without guaranteeing physical return by then. Finish callbacks
-precede release of native values, references, attributes, cancellation state and
-context. Native error text is never copied into diagnostics.
+cancellation, without guaranteeing physical return by then. The thread that
+pushes the GLib context also releases it after the finish callback. The
+operation releases native values, references, attributes and cancellation
+state even when the callback fails. A terminal runtime fault propagates only
+after control has returned to managed code. Diagnostics omit native error text.
 
 Windows uses the current token's generic Credential Manager store and
 `CRED_PERSIST_LOCAL_MACHINE`, which persists for that user on that computer.
@@ -204,6 +218,12 @@ does not grant protected-save support on Windows or macOS.
 
 ## Declared project capture and recheck
 
+`LinuxDirectoryInterop` limits relative opens to four modes. Only the
+directory walk used to reach a selected project or profile root permits
+mount crossings. Directory traversal below that root and both file modes
+retain the mount restriction. Profile and authoring file reads also request
+nonblocking opens. Every mode keeps the same link and root-escape checks.
+
 `AuthoringProjectReader` opens the selected entry's parent as the project root.
 It follows only declared includes beneath that descriptor, never enumerating
 siblings. On supported Linux it checks regular, single-link file identity
@@ -216,6 +236,12 @@ manifest. It does not reinterpret new declarations or compile the recheck bytes.
 An observed mismatch or cancellation discards the candidate. These observations
 are not an atomic filesystem snapshot. Capture neither writes nor grants
 permission to overwrite a previously published output.
+
+The reader propagates cancellation with the original operation token.
+An ordinary project refusal surfaces as a Core `AuthoringProjectException`.
+Only the failure code and optional logical declaration span cross that
+boundary. Directory composition keeps its separate `CompositionResult`
+contract.
 
 CLI build stages canonical bytes from the verified capture. Revision edits stage a root-only draft validated with the retained fragments. Both paths recheck the original closure before the create-only commit. An observed mismatch leaves the destination untouched.
 

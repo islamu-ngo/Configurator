@@ -1,0 +1,29 @@
+Change-Id: CHG-01M9P4NV32KTHZYNYSYC4YDCST
+Title: "Refuse protected saves on unverified process architectures"
+Type: fix
+Scope: output
+Summary: "Require Linux x64 or Arm64 before resolving a protected destination."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Require Linux x64 or Arm64 before resolving a protected destination."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: documented
+    Detail: "Unknown process architectures cannot borrow the Linux x64 file flags."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use Linux x64 or Arm64 for protected saves and construct commit results through the named outcome factories."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Use Linux x64 or Arm64 for protected saves and construct commit results through the named outcome factories."

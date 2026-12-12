@@ -26,23 +26,21 @@ internal static partial class UnixProtectedArtifactWriter
         architecture switch
         {
             Architecture.Arm64 => (0x4000 | 0x8000 | 0x80000, 0x404000 | 0x80000 | 2),
-            _ => (0x10000 | 0x20000 | 0x80000, 0x410000 | 0x80000 | 2)
+            Architecture.X64 => (0x10000 | 0x20000 | 0x80000, 0x410000 | 0x80000 | 2),
+            _ => throw new PlatformNotSupportedException()
         };
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Staging stream ownership is transferred to the returned ProtectedArtifactPreparation which disposes it.")]
     internal static async Task<ProtectedArtifactPreparation> PrepareAsync(
-        string targetPath, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken, Action? beforeVerification = null)
+        string targetPath, ReadOnlyMemory<byte> bytes, Action? beforeVerification, CancellationToken cancellationToken)
     {
         SafeFileHandle? parent = null;
-        FileStream? staged = null;
+        SafeFileHandle? staged = null;
         try
         {
             string target = Path.GetFullPath(targetPath);
             string directory = Path.GetDirectoryName(target) ?? string.Empty;
             string name = Path.GetFileName(target);
-            if (name.Length == 0)
-                return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.UnsafeTarget);
-            parent = OpenDirectoryChain(directory);
+            parent = name.Length == 0 ? null : OpenDirectoryChain(directory);
             if (parent is null)
                 return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.UnsafeTarget);
             FileIdentity initialParent = Inspect(parent);
@@ -50,44 +48,14 @@ internal static partial class UnixProtectedArtifactWriter
             if (existing.HasValue)
                 return ProtectedArtifactPreparation.Rejected(existing.Value);
 
-            int descriptor = OpenAt(parent, ".", OpenFlags.AnonymousFile, OwnerOnly);
-            if (descriptor < 0)
+            staged = OpenAnonymousFile(parent);
+            if (staged is null)
                 return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.IoFailure);
-
-            SafeFileHandle? handle = new((IntPtr)descriptor, ownsHandle: true);
-            try
-            {
-                if (ChangeMode(handle, OwnerOnly) != 0 || !IsPrivateFile(Inspect(handle), 0))
-                    return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.PermissionDenied);
-
-                staged = new FileStream(handle, FileAccess.ReadWrite);
-                handle = null;
-            }
-            finally
-            {
-                handle?.Dispose();
-            }
-
-            await staged.WriteAsync(bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            await staged.FlushAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            staged.Flush(flushToDisk: true);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!IsPrivateFile(Inspect(staged.SafeFileHandle), bytes.Length))
+            if (!await WriteAndVerifyAsync(staged, bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: false))
                 return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.PermissionDenied);
 
-            SafeFileHandle ownedParent = parent;
-            FileStream ownedStaging = staged;
-            int length = bytes.Length;
-            var preparation = new ProtectedArtifactPreparation((token, establishInstallation) =>
-            {
-                token.ThrowIfCancellationRequested();
-                return Task.FromResult(Commit(directory: directory, name: name, ownedParent, initialParent, ownedStaging,
-                    length, establishInstallation: establishInstallation, beforeVerification: beforeVerification));
-            }, () =>
-            {
-                ownedStaging.Dispose();
-                ownedParent.Dispose();
-            });
+            ProtectedArtifactPreparation preparation = CreatePreparation(
+                directory: directory, name: name, parent, initialParent, staged, bytes.Length, beforeVerification);
             parent = null;
             staged = null;
             return preparation;
@@ -107,15 +75,49 @@ internal static partial class UnixProtectedArtifactWriter
         }
         finally
         {
-            if (staged is not null)
-                await staged.DisposeAsync().ConfigureAwait(continueOnCapturedContext: false);
+            staged?.Dispose();
             parent?.Dispose();
         }
     }
 
+    private static SafeFileHandle? OpenAnonymousFile(SafeFileHandle parent)
+    {
+        int descriptor = OpenAt(parent, ".", OpenFlags.AnonymousFile, OwnerOnly);
+        return descriptor < 0 ? null : new SafeFileHandle((IntPtr)descriptor, ownsHandle: true);
+    }
+
+    private static async Task<bool> WriteAndVerifyAsync(
+        SafeFileHandle staged, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+    {
+        if (ChangeMode(staged, OwnerOnly) != 0 || !IsPrivateFile(Inspect(staged), 0))
+            return false;
+
+        await RandomAccess.WriteAsync(staged, bytes, 0, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        cancellationToken.ThrowIfCancellationRequested();
+        RandomAccess.FlushToDisk(staged);
+        cancellationToken.ThrowIfCancellationRequested();
+        return IsPrivateFile(Inspect(staged), bytes.Length);
+    }
+
+    private static ProtectedArtifactPreparation CreatePreparation(
+        string directory, string name, SafeFileHandle ownedParent, FileIdentity initialParent,
+        SafeFileHandle ownedStaging, int length, Action? beforeVerification)
+    {
+        return new ProtectedArtifactPreparation((token, establishInstallation) =>
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(Commit(directory: directory, name: name, ownedParent, initialParent, ownedStaging,
+                length, establishInstallation: establishInstallation, beforeVerification: beforeVerification));
+        }, () =>
+        {
+            ownedStaging.Dispose();
+            ownedParent.Dispose();
+        });
+    }
+
     private static ProtectedArtifactCommitResult Commit(
         string directory, string name, SafeFileHandle parent, FileIdentity initialParent,
-        FileStream staged, int length, Action establishInstallation, Action? beforeVerification)
+        SafeFileHandle staged, int length, Action establishInstallation, Action? beforeVerification)
     {
         bool installationEstablished = false;
         try
@@ -127,49 +129,56 @@ internal static partial class UnixProtectedArtifactWriter
                 return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetChanged);
             if (!IsTrustedDirectory(Inspect(parent), final: true))
                 return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.UnsafeTarget);
-            FileIdentity prepared = Inspect(staged.SafeFileHandle);
+            FileIdentity prepared = Inspect(staged);
             if (!IsPrivateFile(prepared, length))
                 return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.PermissionDenied);
 
-            // linkat follows only our procfs descriptor, not an operator pathname.
-            // The kernel installs that inode iff the destination is still absent.
-            int linkResult;
-            int linkError = 0;
-            bool addedRef = false;
-            staged.SafeFileHandle.DangerousAddRef(ref addedRef);
-            try
-            {
-                string descriptorPath = "/proc/self/fd/" + staged.SafeFileHandle.DangerousGetHandle()
-                    .ToInt64().ToString(CultureInfo.InvariantCulture);
-                linkResult = LinkAt(CurrentDirectory, descriptorPath, parent, name, FollowDescriptorLink);
-                if (linkResult == 0)
-                {
-                    installationEstablished = true;
-                    establishInstallation();
-                }
-                else
-                    linkError = Marshal.GetLastPInvokeError();
-            }
-            finally
-            {
-                if (addedRef)
-                    staged.SafeFileHandle.DangerousRelease();
-            }
-
-            if (linkResult != 0)
-                return ProtectedArtifactCommitResult.NotInstalled(linkError == 17
-                    ? ProtectedArtifactStatus.TargetChanged : ProtectedArtifactStatus.IoFailure);
+            ProtectedArtifactStatus? failure = Install(staged: staged, parent: parent, name,
+                establishInstallation, ref installationEstablished);
+            if (failure.HasValue)
+                return ProtectedArtifactCommitResult.NotInstalled(failure.Value);
 
             beforeVerification?.Invoke();
-            if (StatAt(parent, name, NoFollow, BasicStats, out FileIdentity installed) != 0
-                || !installed.SameFile(prepared) || !IsPrivateFile(installed, length))
-                return ProtectedArtifactCommitResult.InstalledUnverified();
-            return ProtectedArtifactCommitResult.InstalledVerified();
+            return VerifyInstallation(parent, name, prepared, length);
         }
         catch (IOException)
         {
             return installationEstablished ? ProtectedArtifactCommitResult.InstalledUnverified()
                 : ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure);
+        }
+    }
+
+    private static ProtectedArtifactCommitResult VerifyInstallation(
+        SafeFileHandle parent, string name, FileIdentity prepared, int length)
+    {
+        if (StatAt(parent, name, NoFollow, BasicStats, out FileIdentity installed) != 0
+            || !installed.SameFile(prepared) || !IsPrivateFile(installed, length))
+            return ProtectedArtifactCommitResult.InstalledUnverified();
+        return ProtectedArtifactCommitResult.InstalledVerified();
+    }
+
+    private static ProtectedArtifactStatus? Install(
+        SafeFileHandle staged, SafeFileHandle parent, string name, Action establishInstallation, ref bool installationEstablished)
+    {
+        // linkat follows only our procfs descriptor, not an operator pathname.
+        // The kernel installs that inode iff the destination is still absent.
+        bool addedRef = false;
+        staged.DangerousAddRef(ref addedRef);
+        try
+        {
+            string descriptorPath = "/proc/self/fd/" + staged.DangerousGetHandle()
+                .ToInt64().ToString(CultureInfo.InvariantCulture);
+            if (LinkAt(CurrentDirectory, descriptorPath, parent, name, FollowDescriptorLink) != 0)
+                return Marshal.GetLastPInvokeError() == 17
+                    ? ProtectedArtifactStatus.TargetChanged : ProtectedArtifactStatus.IoFailure;
+            installationEstablished = true;
+            establishInstallation();
+            return null;
+        }
+        finally
+        {
+            if (addedRef)
+                staged.DangerousRelease();
         }
     }
 

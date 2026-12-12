@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Artifacts.Tests;
 
-public sealed class ProtectedArtifactBundleTests
+internal sealed partial class ProtectedArtifactBundleTests
 {
     [Test]
     public async Task PostPublicationInspectionFailureRetainsInstallationAndStopsTheNextOutput()
@@ -14,14 +14,14 @@ public sealed class ProtectedArtifactBundleTests
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("actual-linux-required");
         using var directory = new TestDirectory();
         DefinitionArtifact[] artifacts = Artifacts();
-        string first = Path.Combine(directory.Path, artifacts[0].FileName);
-        string retained = Path.Combine(directory.Path, "installed");
-        var writer = new ProtectedArtifactWriter(() => File.Move(first, retained));
+        string first = Path.Combine(path1: directory.Path, path2: artifacts[0].FileName);
+        string retained = Path.Combine(path1: directory.Path, path2: "installed");
+        var writer = new ProtectedArtifactWriter(() => File.Move(sourceFileName: first, destFileName: retained));
         try
         {
-            ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer, artifacts, directory.Path);
+            ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer, artifacts, directory.Path).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(File.Exists(retained)).IsTrue();
-            await Assert.That(File.Exists(Path.Combine(directory.Path, artifacts[1].FileName))).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(path1: directory.Path, path2: artifacts[1].FileName))).IsFalse();
             await Assert.That(result.Outcomes[0].Result!.InstallationEstablished).IsTrue();
             await Assert.That(result.Outcomes[0].Result!.VerificationSucceeded).IsFalse();
             await Assert.That(result.Outcomes[1].Result).IsNull();
@@ -53,9 +53,9 @@ public sealed class ProtectedArtifactBundleTests
         try
         {
             ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-                artifacts, directory.Path, observed.Add, cancellation.Token);
-            await Assert.That(File.Exists(Path.Combine(directory.Path, artifacts[0].FileName))).IsTrue();
-            await Assert.That(File.Exists(Path.Combine(directory.Path, artifacts[1].FileName))).IsFalse();
+                artifacts, directory.Path, observed.Add, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(File.Exists(Path.Combine(path1: directory.Path, path2: artifacts[0].FileName))).IsTrue();
+            await Assert.That(File.Exists(Path.Combine(path1: directory.Path, path2: artifacts[1].FileName))).IsFalse();
             await Assert.That(observed.Single().Result!.InstallationEstablished).IsTrue();
             await Assert.That(observed.Single().Result!.VerificationSucceeded).IsFalse();
             await Assert.That(result.Outcomes[0]).IsEqualTo(observed.Single());
@@ -75,13 +75,13 @@ public sealed class ProtectedArtifactBundleTests
         using var directory = new TestDirectory();
         DefinitionArtifact[] artifacts = Artifacts();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            new ProtectedArtifactWriter(), artifacts, directory.Path);
+            new ProtectedArtifactWriter(), artifacts, directory.Path).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(string.Join(',', result.Outcomes.Select(item => item.ArtifactId))).IsEqualTo("one,two");
         foreach (DefinitionArtifact artifact in artifacts)
         {
-            string target = Path.Combine(directory.Path, artifact.FileName);
-            await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(artifact.Bytes.ToArray());
+            string target = Path.Combine(path1: directory.Path, path2: artifact.FileName);
+            await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(artifact.Bytes.ToArray());
             await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         await Assert.That(Directory.GetFileSystemEntries(directory.Path).Length).IsEqualTo(2);
@@ -92,7 +92,7 @@ public sealed class ProtectedArtifactBundleTests
     {
         var writer = new ControlledWriter();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused");
+            Artifacts(), "/unused").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(writer.NonzeroAtCommit).IsEqualTo(2);
         await Assert.That(writer.Payloads.Count).IsEqualTo(2);
@@ -105,7 +105,7 @@ public sealed class ProtectedArtifactBundleTests
         var writer = new ControlledWriter { ThrowOnCleanupIndex = 0 };
         var observed = new List<ProtectedArtifactBundleOutcome>();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused", outcomeObserver: observed.Add);
+            Artifacts(), "/unused", observed.Add).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CleanupFailed).IsTrue();
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Outcomes[0].Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
@@ -130,7 +130,7 @@ public sealed class ProtectedArtifactBundleTests
             }
         };
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused", cancellationToken: cancellation.Token);
+            Artifacts(), "/unused", cancellationToken: cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.Cancelled);
         await Assert.That(result.CleanupFailed).IsTrue();
         await Assert.That(writer.Committed).IsEqualTo(0);
@@ -150,7 +150,7 @@ public sealed class ProtectedArtifactBundleTests
         }
         };
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            artifacts, "/unused");
+            artifacts, "/unused").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(writer.Committed).IsEqualTo(0);
         await Assert.That(result.Outcomes[0].Result).IsNull();
         await Assert.That(result.Outcomes[1].Result?.Status).IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
@@ -158,83 +158,11 @@ public sealed class ProtectedArtifactBundleTests
     }
 
     [Test]
-    public async Task ExistingLaterDestinationPreventsEveryCommit()
-    {
-        if (!OperatingSystem.IsLinux()) return;
-        using var directory = new TestDirectory();
-        DefinitionArtifact[] artifacts = Artifacts();
-        string existing = Path.Combine(directory.Path, artifacts[1].FileName);
-        await File.WriteAllTextAsync(existing, "original");
-
-        ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            new ProtectedArtifactWriter(), artifacts, directory.Path);
-
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Outcomes[0].Result).IsNull();
-        await Assert.That(result.Outcomes[1].Result?.Status).IsEqualTo(ProtectedArtifactStatus.TargetExists);
-        await Assert.That(File.Exists(Path.Combine(directory.Path, artifacts[0].FileName))).IsFalse();
-        await Assert.That(await File.ReadAllTextAsync(existing)).IsEqualTo("original");
-    }
-
-    [Test]
-    public async Task DuplicateDestinationIsRejectedBeforePreparingAnything()
-    {
-        DefinitionArtifact[] artifacts = Artifacts();
-        var writer = new ControlledWriter();
-        ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            [artifacts[0], artifacts[0]], "/unused");
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(writer.Prepared).IsEqualTo(0);
-        await Assert.That(result.Outcomes.All(item => item.Result?.Status == ProtectedArtifactStatus.InvalidRequest)).IsTrue();
-    }
-
-    [Test]
-    public async Task MixedInputRevisionsAreRejectedBeforePreparingAnything()
-    {
-        DefinitionArtifact[] artifacts = Artifacts();
-        DefinitionArtifact second = Artifacts(inputRevision: 2)[1];
-        var writer = new ControlledWriter();
-        ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            [artifacts[0], second], "/unused");
-        await Assert.That(writer.Prepared).IsEqualTo(0);
-        await Assert.That(result.Outcomes.All(item => item.Result?.Status == ProtectedArtifactStatus.InvalidRequest)).IsTrue();
-    }
-
-    [Test]
-    public async Task UnsafeLaterDestinationPreventsFirstPublication()
-    {
-        if (!OperatingSystem.IsLinux()) return;
-        using var directory = new TestDirectory();
-        DefinitionArtifact[] artifacts = Artifacts();
-        string unsafeTarget = Path.Combine(directory.Path, artifacts[1].FileName);
-        File.CreateSymbolicLink(unsafeTarget, Path.Combine(directory.Path, "outside"));
-        ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            new ProtectedArtifactWriter(), artifacts, directory.Path);
-        await Assert.That(result.Outcomes[1].Result?.Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
-        await Assert.That(File.Exists(Path.Combine(directory.Path, artifacts[0].FileName))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(directory.Path, "outside"))).IsFalse();
-    }
-
-    [Test]
-    public async Task PreflightRejectionCleansPriorPreparationsAndCommitsNothing()
-    {
-        var writer = new ControlledWriter { RejectIndex = 1 };
-        ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused");
-        await Assert.That(writer.Prepared).IsEqualTo(2);
-        await Assert.That(writer.Disposed).IsEqualTo(1);
-        await Assert.That(writer.Committed).IsEqualTo(0);
-        await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
-        await Assert.That(result.Outcomes[0].Result).IsNull();
-        await Assert.That(result.Outcomes[1].Result?.Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
-    }
-
-    [Test]
     public async Task LaterRaceReportsCommittedPrefixWithoutClaimingRollback()
     {
         var writer = new ControlledWriter { FailCommitIndex = 1 };
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused");
+            Artifacts(), "/unused").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(writer.Prepared).IsEqualTo(2);
         await Assert.That(writer.Committed).IsEqualTo(2);
         await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
@@ -249,7 +177,7 @@ public sealed class ProtectedArtifactBundleTests
         using var cancellation = new CancellationTokenSource();
         var writer = new ControlledWriter { CancelAfterFirstCommit = cancellation };
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused", cancellationToken: cancellation.Token);
+            Artifacts(), "/unused", cancellationToken: cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(writer.Committed).IsEqualTo(1);
         await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
         await Assert.That(result.Outcomes[0].Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
@@ -265,11 +193,11 @@ public sealed class ProtectedArtifactBundleTests
         var writer = new ControlledWriter { ThrowOnCleanupIndex = cleanupIndex };
         var observed = new List<ProtectedArtifactBundleOutcome>();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(writer,
-            Artifacts(), "/unused", outcomeObserver: outcome =>
+            Artifacts(), "/unused", outcome =>
             {
                 observed.Add(outcome);
                 throw new InvalidOperationException("synthetic-private-observer-detail");
-            });
+            }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.ObserverFailed);
         await Assert.That(result.CleanupFailed).IsEqualTo(cleanupIndex >= 0);
         await Assert.That(result.Succeeded).IsFalse();
@@ -293,22 +221,22 @@ public sealed class ProtectedArtifactBundleTests
         using var cancellation = new CancellationTokenSource();
         DefinitionArtifact[] artifacts = Artifacts();
         var observed = new List<ProtectedArtifactBundleOutcome>();
-        if (prefix == 0) cancellation.Cancel();
+        if (prefix == 0) await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
             new ProtectedArtifactWriter(), artifacts, directory.Path, outcome =>
             {
                 observed.Add(outcome);
                 if (observed.Count == prefix) cancellation.Cancel();
-            }, cancellation.Token);
+            }, cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed.Count).IsEqualTo(prefix);
         await Assert.That(result.Outcomes.Count(outcome => outcome.Result?.Status == ProtectedArtifactStatus.Written))
             .IsEqualTo(prefix);
         for (int index = 0; index < artifacts.Length; index++)
         {
-            string target = Path.Combine(directory.Path, artifacts[index].FileName);
+            string target = Path.Combine(path1: directory.Path, path2: artifacts[index].FileName);
             await Assert.That(File.Exists(target)).IsEqualTo(index < prefix);
             if (index >= prefix) continue;
-            await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(artifacts[index].Bytes.ToArray());
+            await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(artifacts[index].Bytes.ToArray());
             await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         await Assert.That(Directory.GetFileSystemEntries(directory.Path).Length).IsEqualTo(prefix);
@@ -322,14 +250,14 @@ public sealed class ProtectedArtifactBundleTests
         DefinitionArtifact[] artifacts = Artifacts();
         var observed = new List<ProtectedArtifactBundleOutcome>();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            new CleanupFailingWriter(), artifacts, directory.Path, observed.Add);
+            new CleanupFailingWriter(), artifacts, directory.Path, observed.Add).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CleanupFailed).IsTrue();
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(observed.Single().Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
         await Assert.That(result.Outcomes[0].Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
         await Assert.That(result.Outcomes[1].Result).IsNull();
-        string target = Path.Combine(directory.Path, artifacts[0].FileName);
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(artifacts[0].Bytes.ToArray());
+        string target = Path.Combine(path1: directory.Path, path2: artifacts[0].FileName);
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(artifacts[0].Bytes.ToArray());
         await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path).Length).IsEqualTo(1);
     }
@@ -340,7 +268,7 @@ public sealed class ProtectedArtifactBundleTests
         var writer = new ControlledWriter { ThrowOnCleanupIndex = 1 };
         var observed = new List<ProtectedArtifactBundleOutcome>();
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            writer, Artifacts(), "/unused", observed.Add);
+            writer, Artifacts(), "/unused", observed.Add).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CleanupFailed).IsTrue();
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Outcomes.All(outcome => outcome.Result?.Status == ProtectedArtifactStatus.Written)).IsTrue();
@@ -365,10 +293,10 @@ public sealed class ProtectedArtifactBundleTests
         Exception? actual = null;
         try
         {
-            await ProtectedArtifactBundlePublisher.PublishAsync(writer, Artifacts(), "/unused", observed.Add);
+            await ProtectedArtifactBundlePublisher.PublishAsync(writer, Artifacts(), "/unused", observed.Add).ConfigureAwait(continueOnCapturedContext: true);
         }
         catch (InvalidOperationException exception) { actual = exception; }
-        await Assert.That(ReferenceEquals(actual, expected)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: actual, objB: expected)).IsTrue();
         await Assert.That(observed.Single().Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
         await Assert.That(writer.Disposed).IsEqualTo(2);
         await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
@@ -380,8 +308,20 @@ public sealed class ProtectedArtifactBundleTests
         var writer = new ControlledWriter { ThrowOnCommitIndex = 1, CommitException = new OperationCanceledException() };
         var observed = new List<ProtectedArtifactBundleOutcome>();
         await Assert.That(async () => await ProtectedArtifactBundlePublisher.PublishAsync(
-            writer, Artifacts(), "/unused", observed.Add)).Throws<OperationCanceledException>();
+            writer, Artifacts(), "/unused", observed.Add).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         await Assert.That(observed.Single().Result?.Status).IsEqualTo(ProtectedArtifactStatus.Written);
+        await Assert.That(writer.Disposed).IsEqualTo(2);
+        await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
+    }
+
+    [Test]
+    public async Task FatalObserverFaultStopsPublicationAndStillClearsEveryPreparedPayload()
+    {
+        var writer = new ControlledWriter();
+        await Assert.That(async () => await ProtectedArtifactBundlePublisher.PublishAsync(
+            writer, Artifacts(), "/unused", _ => throw new InsufficientMemoryException()).ConfigureAwait(continueOnCapturedContext: true))
+            .Throws<InsufficientMemoryException>();
+        await Assert.That(writer.Committed).IsEqualTo(1);
         await Assert.That(writer.Disposed).IsEqualTo(2);
         await Assert.That(writer.Payloads.All(memory => memory.Span.ToArray().All(value => value == 0))).IsTrue();
     }
@@ -391,7 +331,7 @@ public sealed class ProtectedArtifactBundleTests
     {
         var writer = new ControlledWriter { RejectIndex = 1 };
         ProtectedArtifactBundleResult result = await ProtectedArtifactBundlePublisher.PublishAsync(
-            writer, Artifacts(), "/unused", _ => throw new IOException("synthetic-observer-io-fault"));
+            writer, Artifacts(), "/unused", _ => throw new IOException("synthetic-observer-io-fault")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.CompletionCode).IsEqualTo(ProtectedArtifactBundleCompletionCode.ObserverFailed);
         await Assert.That(result.Outcomes[0].Result).IsNull();
         await Assert.That(result.Outcomes[1].Result?.Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
@@ -459,15 +399,16 @@ public sealed class ProtectedArtifactBundleTests
             AfterPrepare?.Invoke(index);
             if (index == RejectIndex)
                 return Task.FromResult(ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.UnsafeTarget));
-            return Task.FromResult(new ProtectedArtifactPreparation((_, _) =>
+            return Task.FromResult(new ProtectedArtifactPreparation(async (_, _) =>
             {
                 Committed++;
                 if (index == ThrowOnCommitIndex) throw CommitException!;
                 if (bytes.Span.ContainsAnyExcept((byte)0)) NonzeroAtCommit++;
-                if (Committed == 1) CancelAfterFirstCommit?.Cancel();
-                return Task.FromResult(index == FailCommitIndex
+                if (Committed == 1 && CancelAfterFirstCommit is not null)
+                    await CancelAfterFirstCommit.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+                return index == FailCommitIndex
                     ? ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetChanged)
-                    : ProtectedArtifactCommitResult.InstalledVerified());
+                    : ProtectedArtifactCommitResult.InstalledVerified();
             }, () =>
             {
                 Disposed++;
@@ -484,8 +425,8 @@ public sealed class ProtectedArtifactBundleTests
         public async Task<ProtectedArtifactPreparation> PrepareAsync(ArtifactKind kind, string targetPath,
             ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
         {
-            ProtectedArtifactPreparation preparation = await _writer.PrepareAsync(kind, targetPath, bytes, cancellationToken);
-            return new ProtectedArtifactPreparation(async (token, _) => await preparation.CommitAsync(token), () =>
+            ProtectedArtifactPreparation preparation = await _writer.PrepareAsync(kind, targetPath, bytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
+            return new ProtectedArtifactPreparation(async (token, _) => await preparation.CommitAsync(token).ConfigureAwait(continueOnCapturedContext: true), () =>
             {
                 preparation.Dispose();
                 throw new IOException("synthetic-cleanup-failure");

@@ -34,6 +34,9 @@ writes a separate draft beside the entry, without editing the entry, fragments
 or published history. Adopt the draft and build again to publish a new revision.
 Project acquisition requires a supported Linux filesystem. This public workflow
 does not grant authority to save answers, secrets or target configuration.
+For managed callers, a cancelled project read throws
+`OperationCanceledException` with the original token. Handle a refused project
+through `AuthoringProjectException.Code` and its optional source span.
 
 ## Linux Protected Save Lifecycle
 
@@ -60,7 +63,10 @@ flowchart TD
    Secret-deferred preparation is a separate incomplete mode, not relaxed
    complete validation.
 2. **Directory & Destination Inspection:** Traverses the destination directory chain using directory file descriptors (`O_DIRECTORY | O_NOFOLLOW`) to ensure parent directories are trusted. If a file with the target name already exists, publication aborts immediately.
-3. **Anonymous Staging:** Allocates an unlinked, anonymous inode (`O_TMPFILE`) with strict owner-only permissions (`0600`). Data is written and flushed directly to disk (`fsync`).
+3. **Anonymous staging** writes the complete output to an unnamed file
+   (`O_TMPFILE`) with owner-only permissions (`0600`). The writer flushes
+   the file and checks its length before publication. Canceling during
+   staging leaves no destination file or temporary name behind.
 4. **Atomic Publication:** Links the anonymous inode into the target directory using `linkat()` via `/proc/self/fd/`. If another process created a file at the target name in the interim, the kernel returns `EEXIST` and publication fails safely.
 5. **Post-Verification:** Inspects the destination using descriptor-relative
    `statx`, checking identity, owner, mode and size against the prepared file.
@@ -109,9 +115,10 @@ it does not probe your chosen mount. See [status](../internal/STATUS.md) and
 
 Platform support for protected native file output differs by operating system:
 
-- **Linux:** The implementation selects architecture-specific flags for native
-  staging and procfs descriptor linking. Linux x64 evidence does not qualify
-  every architecture, libc, filesystem or container mount.
+- **Linux** supports protected writes from x64 and Arm64 processes. Other
+  process architectures refuse the write before opening the destination.
+  The filesystem and container mount must support anonymous staging and
+  descriptor linking.
 - **macOS & Windows:** Currently fail closed for protected writes (`doctor` reports exit code `4`).
 - **Browser WebAssembly:** The browser client operates under a separate user-directed custody model (deliberate file download or clipboard copy) and surfaces explicit download custody notes (`[data-download-custody-note]`) explaining that browser downloads do not promise native `0600` filesystem ACL protections or target-host apply authority.
 

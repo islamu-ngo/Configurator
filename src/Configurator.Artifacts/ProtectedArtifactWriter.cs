@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Configurator.Core;
 
 [assembly: InternalsVisibleTo("Configurator.Artifacts.Tests")]
@@ -18,7 +18,8 @@ public sealed class ProtectedArtifactWriter : IProtectedArtifactWriter
 
     public const int MaximumBytes = 4 * 1024 * 1024;
 
-    public bool IsAvailable => OperatingSystem.IsLinux();
+    private static bool SupportsProcess => RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64;
+    public bool IsAvailable => OperatingSystem.IsLinux() && SupportsProcess;
 
     public static void WritePublic(Stream destination, ArtifactKind kind, ReadOnlyMemory<byte> bytes)
     {
@@ -36,9 +37,7 @@ public sealed class ProtectedArtifactWriter : IProtectedArtifactWriter
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (OperatingSystem.IsWindows())
-            return WindowsProtectedArtifactWriter.Unavailable();
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() || !SupportsProcess)
             return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.UnsupportedPlatform);
         if (targetPath == "-")
             return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.UnsafeTarget);
@@ -46,6 +45,6 @@ public sealed class ProtectedArtifactWriter : IProtectedArtifactWriter
             return ProtectedArtifactPreparation.Rejected(ProtectedArtifactStatus.InvalidRequest);
 
         // Every file, including an unknown kind, uses the same owner-only boundary.
-        return await UnixProtectedArtifactWriter.PrepareAsync(targetPath, bytes, cancellationToken, _beforeVerification).ConfigureAwait(continueOnCapturedContext: false);
+        return await UnixProtectedArtifactWriter.PrepareAsync(targetPath, bytes, _beforeVerification, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
     }
 }

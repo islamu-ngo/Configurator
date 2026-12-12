@@ -2,16 +2,16 @@ namespace Configurator.Artifacts.Tests;
 
 using Configurator.Artifacts;
 
-public sealed class ProtectedArtifactPublicationReceiptTests
+internal sealed class ProtectedArtifactPublicationReceiptTests
 {
     [Test]
     public async Task SixtyFourOutcomesRetainInstalledAndUnattemptedFactsInOrder()
     {
-        ProtectedArtifactBundleOutcome[] outcomes = Enumerable.Range(0, 64)
+        ProtectedArtifactBundleOutcome[] outcomes = Enumerable.Range(start: 0, count: 64)
             .Select(index => new ProtectedArtifactBundleOutcome($"artifact-{index}", null)).ToArray();
         outcomes[0] = new("first", ProtectedArtifactCommitResult.InstalledVerified());
         outcomes[63] = new("last", ProtectedArtifactCommitResult.InstalledUnverified().WithCleanupFailure());
-        var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), outcomes, true,
+        var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), outcomes, isSettled: true,
             ProtectedArtifactBundleCompletionCode.Cancelled);
 
         await Assert.That(receipt.Outcomes).Count().IsEqualTo(64);
@@ -30,10 +30,10 @@ public sealed class ProtectedArtifactPublicationReceiptTests
     [Test]
     public async Task SixtyFiveOutcomesAreRejected()
     {
-        ProtectedArtifactBundleOutcome[] outcomes = Enumerable.Range(0, 65)
+        ProtectedArtifactBundleOutcome[] outcomes = Enumerable.Range(start: 0, count: 65)
             .Select(index => new ProtectedArtifactBundleOutcome($"artifact-{index}", null)).ToArray();
 
-        await Assert.That(() => new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), outcomes, true))
+        await Assert.That(() => new ProtectedArtifactPublicationReceipt(Guid.NewGuid(), outcomes, isSettled: true))
             .Throws<ArgumentOutOfRangeException>();
     }
 
@@ -49,7 +49,7 @@ public sealed class ProtectedArtifactPublicationReceiptTests
         ];
         IList<ProtectedArtifactBundleOutcome> callerOwned = useList ? outcomes.ToList() : outcomes;
         Guid attemptId = Guid.NewGuid();
-        var receipt = new ProtectedArtifactPublicationReceipt(attemptId, callerOwned, false,
+        var receipt = new ProtectedArtifactPublicationReceipt(attemptId, callerOwned, isSettled: false,
             isUnknown: true, failed: true);
         callerOwned[0] = new("replacement", ProtectedArtifactCommitResult.InstalledVerified());
         callerOwned[1] = new("changed", ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists));
@@ -84,7 +84,7 @@ public sealed class ProtectedArtifactPublicationReceiptTests
         if (outcomeCleanupFailed) installed = installed.WithCleanupFailure();
         var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
             [new("installed", installed)],
-            true, ProtectedArtifactBundleCompletionCode.ObserverFailed, attemptCleanupFailed);
+            isSettled: true, ProtectedArtifactBundleCompletionCode.ObserverFailed, attemptCleanupFailed);
 
         await Assert.That(receipt.CleanupFailed).IsEqualTo(expectedCleanupFailed);
         await Assert.That(receipt.Outcomes[0].Result!.CleanupFailed).IsEqualTo(outcomeCleanupFailed);

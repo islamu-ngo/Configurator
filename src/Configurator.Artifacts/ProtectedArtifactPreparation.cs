@@ -1,9 +1,7 @@
-using System.Runtime.CompilerServices;
+namespace Configurator.Artifacts;
+
 using System.Runtime.ExceptionServices;
 using Configurator.Core;
-
-
-namespace Configurator.Artifacts;
 
 public sealed class ProtectedArtifactPreparation : IDisposable
 {
@@ -36,31 +34,30 @@ public sealed class ProtectedArtifactPreparation : IDisposable
     {
         if (Interlocked.Exchange(ref _completed, 1) != 0)
             return ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.InvalidRequest);
-        ExceptionDispatchInfo? commitFailure = null;
+        ProtectedArtifactCommitResult result;
+        Exception? cleanupFailure = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ProtectedArtifactCommitResult result = await _commit(cancellationToken,
+            result = await _commit(cancellationToken,
                 () => EstablishedResult = ProtectedArtifactCommitResult.InstalledUnverified()).ConfigureAwait(continueOnCapturedContext: false);
             if (EstablishedResult is { InstallationEstablished: true } && !result.InstallationEstablished)
                 throw new InvalidOperationException("installation-fact-cannot-be-retracted");
             EstablishedResult = result;
         }
-        catch (Exception exception)
+        finally
         {
-            // Containment reason: Capture the commit failure so cleanup can run before the original exception is propagated.
-            commitFailure = ExceptionDispatchInfo.Capture(exception);
+            try { _cleanup(); }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                // Containment reason: Record cleanup failure without replacing an earlier commit failure.
+                CleanupFailed = true;
+                EstablishedResult = EstablishedResult?.WithCleanupFailure();
+                cleanupFailure = exception;
+            }
         }
-        try { _cleanup(); }
-        catch
-        {
-            // Containment reason: Record cleanup failure on the receipt without replacing an earlier commit failure.
-            CleanupFailed = true;
-            EstablishedResult = EstablishedResult?.WithCleanupFailure();
-            if (commitFailure is null) throw;
-        }
-        commitFailure?.Throw();
-        return EstablishedResult!;
+        if (cleanupFailure is not null) ExceptionDispatchInfo.Throw(cleanupFailure);
+        return result;
     }
 
     public void Dispose()

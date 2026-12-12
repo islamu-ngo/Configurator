@@ -8,7 +8,7 @@ using TUnit.Core;
 
 namespace Configurator.Artifacts.Tests;
 
-public sealed class ProtectedArtifactWriterTests
+internal sealed class ProtectedArtifactWriterTests
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const string OutputFileName = "output";
@@ -22,6 +22,19 @@ public sealed class ProtectedArtifactWriterTests
         var flags = UnixProtectedArtifactWriter.GetOpenFlags(architecture);
         await Assert.That(flags.Directory).IsEqualTo(directory);
         await Assert.That(flags.AnonymousFile).IsEqualTo(anonymousFile);
+    }
+
+    [Test]
+    [Arguments(Architecture.X86)]
+    [Arguments(Architecture.Arm)]
+    [Arguments((Architecture)int.MaxValue)]
+    public async Task UnverifiedLinuxArchitecturesCannotBorrowAnotherAbi(Architecture architecture)
+    {
+        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("actual-linux-required");
+        bool rejected = false;
+        try { _ = UnixProtectedArtifactWriter.GetOpenFlags(architecture); }
+        catch (PlatformNotSupportedException) { rejected = true; }
+        await Assert.That(rejected).IsTrue();
     }
 
     [Test]
@@ -47,13 +60,15 @@ public sealed class ProtectedArtifactWriterTests
     public async Task HostAvailabilityDoesNotInferWindowsOrMacProtection()
     {
         var writer = new ProtectedArtifactWriter();
-        await Assert.That(writer.IsAvailable).IsEqualTo(OperatingSystem.IsLinux());
+        bool supported = OperatingSystem.IsLinux()
+            && RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64;
+        await Assert.That(writer.IsAvailable).IsEqualTo(supported);
         if (writer.IsAvailable) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
-        using var preparation = await writer.PrepareAsync(ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
+        using var preparation = await writer.PrepareAsync(ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(preparation.RejectionStatus).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
-        ProtectedArtifactCommitResult refusal = await preparation.CommitAsync();
+        ProtectedArtifactCommitResult refusal = await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(refusal.Status).IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
         await Assert.That(refusal.InstallationEstablished).IsFalse();
         await Assert.That(refusal.VerificationSucceeded).IsFalse();
@@ -67,14 +82,33 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, fileName);
+        string target = Path.Combine(path1: directory.Path, path2: fileName);
         byte[] bytes = RandomNumberGenerator.GetBytes(64);
-        using var preparation = await new ProtectedArtifactWriter().PrepareAsync(ArtifactKind.Environment, target, bytes);
-        await Assert.That((await preparation.CommitAsync()).Succeeded).IsTrue();
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(bytes);
+        using var preparation = await new ProtectedArtifactWriter().PrepareAsync(ArtifactKind.Environment, target, bytes).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(bytes);
         await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(OwnerOnly);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target]);
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
+    }
+
+    [Test]
+    public async Task MaximumSizedSliceIsFullyStagedBeforeTheCallerClearsItsBuffer()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var directory = new TestDirectory();
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
+        const int length = 4 * 1024 * 1024;
+        byte[] buffer = RandomNumberGenerator.GetBytes(length + 2);
+        byte[] expected = SHA256.HashData(buffer.AsSpan(start: 1, length: length));
+
+        using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
+            ArtifactKind.Environment, target, buffer.AsMemory(start: 1, length: length)).ConfigureAwait(continueOnCapturedContext: true);
+        CryptographicOperations.ZeroMemory(buffer);
+        await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
+        await Assert.That(new FileInfo(target).Length).IsEqualTo((long)length);
+        await Assert.That(SHA256.HashData(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).AsSpan().SequenceEqual(expected)).IsTrue();
     }
 
     [Test]
@@ -84,17 +118,17 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("actual-linux-required");
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
-        string retained = Path.Combine(directory.Path, "installed");
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
+        string retained = Path.Combine(path1: directory.Path, path2: "installed");
         byte[] bytes = RandomNumberGenerator.GetBytes(64);
         var writer = new ProtectedArtifactWriter(() =>
         {
-            File.Move(target, retained);
+            File.Move(sourceFileName: target, destFileName: retained);
             if (replaceTarget) File.WriteAllBytes(target, [1, 2, 3]);
         });
-        using var preparation = await writer.PrepareAsync(ArtifactKind.Configuration, target, bytes);
-        ProtectedArtifactCommitResult result = await preparation.CommitAsync();
-        await Assert.That(await File.ReadAllBytesAsync(retained)).IsEquivalentTo(bytes);
+        using var preparation = await writer.PrepareAsync(ArtifactKind.Configuration, target, bytes).ConfigureAwait(continueOnCapturedContext: true);
+        ProtectedArtifactCommitResult result = await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await File.ReadAllBytesAsync(retained).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(bytes);
         await Assert.That(File.GetUnixFileMode(retained)).IsEqualTo(OwnerOnly);
         await Assert.That(result.InstallationEstablished).IsTrue();
         await Assert.That(result.VerificationSucceeded).IsFalse();
@@ -108,15 +142,15 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("actual-linux-required");
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
         byte[] bytes = RandomNumberGenerator.GetBytes(64);
         var writer = new ProtectedArtifactWriter(() => throw new InvalidOperationException("synthetic-inspection-fault"));
-        using var preparation = await writer.PrepareAsync(ArtifactKind.Configuration, target, bytes);
-        await Assert.That(async () => await preparation.CommitAsync()).Throws<InvalidOperationException>();
+        using var preparation = await writer.PrepareAsync(ArtifactKind.Configuration, target, bytes).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(async () => await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Throws<InvalidOperationException>();
         await Assert.That(preparation.EstablishedResult!.InstallationEstablished).IsTrue();
         await Assert.That(preparation.EstablishedResult!.VerificationSucceeded).IsFalse();
         await Assert.That(preparation.CleanupFailed).IsFalse();
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(bytes);
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(bytes);
     }
 
     [Test]
@@ -138,15 +172,15 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
         byte[] original = RandomNumberGenerator.GetBytes(64);
-        await File.WriteAllBytesAsync(target, original);
+        await File.WriteAllBytesAsync(target, original).ConfigureAwait(continueOnCapturedContext: true);
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
-        ProtectedArtifactCommitResult result = await preparation.CommitAsync();
+            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+        ProtectedArtifactCommitResult result = await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.Status).IsEqualTo(ProtectedArtifactStatus.TargetExists);
         await Assert.That(result.InstallationEstablished).IsFalse();
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(original);
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(original);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target]);
     }
 
@@ -155,29 +189,30 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
         byte[] first = RandomNumberGenerator.GetBytes(64);
         byte[] second = RandomNumberGenerator.GetBytes(64);
         var writer = new ProtectedArtifactWriter();
-        using var one = await writer.PrepareAsync(ArtifactKind.Environment, target, first);
-        using var two = await writer.PrepareAsync(ArtifactKind.Environment, target, second);
+        TimeSpan timeout = TimeSpan.FromSeconds(10);
+        int ready = 0;
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        async Task<ProtectedArtifactCommitResult> Commit(ProtectedArtifactPreparation prepared)
+        async Task<ProtectedArtifactCommitResult> Commit(byte[] payload)
         {
-            await start.Task;
-            return await prepared.CommitAsync();
+            using var prepared = await writer.PrepareAsync(ArtifactKind.Environment, target, payload)
+                .ConfigureAwait(continueOnCapturedContext: true);
+            if (Interlocked.Increment(ref ready) == 2) start.SetResult();
+            await start.Task.WaitAsync(timeout).ConfigureAwait(continueOnCapturedContext: false);
+            return await prepared.CommitAsync().ConfigureAwait(continueOnCapturedContext: true);
         }
-        Task<ProtectedArtifactCommitResult> firstCommit = Commit(one);
-        Task<ProtectedArtifactCommitResult> secondCommit = Commit(two);
-        start.SetResult();
-        ProtectedArtifactCommitResult[] results = await Task.WhenAll(firstCommit, secondCommit).WaitAsync(TimeSpan.FromSeconds(10));
+        ProtectedArtifactCommitResult[] results = await Task.WhenAll(Commit(first), Commit(second))
+            .WaitAsync(timeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(results.Count(result => result.Succeeded)).IsEqualTo(1);
         int winner = results[0].Succeeded ? 0 : 1;
         ProtectedArtifactCommitResult loser = results[1 - winner];
         await Assert.That(loser.Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
         await Assert.That(loser.InstallationEstablished).IsFalse();
         await Assert.That(loser.VerificationSucceeded).IsFalse();
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(winner == 0 ? first : second);
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(winner == 0 ? first : second);
         await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(OwnerOnly);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target]);
     }
@@ -187,13 +222,13 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
+            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
         byte[] competing = RandomNumberGenerator.GetBytes(64);
-        await File.WriteAllBytesAsync(target, competing);
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(competing);
+        await File.WriteAllBytesAsync(target, competing).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(competing);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target]);
     }
 
@@ -205,17 +240,17 @@ public sealed class ProtectedArtifactWriterTests
         var writer = new ProtectedArtifactWriter();
         using var cancellation = new CancellationTokenSource();
         using var preparation = await writer.PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, "cancelled"), RandomNumberGenerator.GetBytes(64));
-        await cancellation.CancelAsync();
-        await Assert.That(async () => await preparation.CommitAsync(cancellation.Token)).Throws<OperationCanceledException>();
+            ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: "cancelled"), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(async () => await preparation.CommitAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         {
             using var uncommitted = await writer.PrepareAsync(
-                ArtifactKind.Environment, Path.Combine(directory.Path, "disposed"), RandomNumberGenerator.GetBytes(64));
+                ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: "disposed"), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
             _ = uncommitted;
         }
         await Assert.That(async () => await writer.PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, "pre-cancelled"),
-            RandomNumberGenerator.GetBytes(64), cancellation.Token)).Throws<OperationCanceledException>();
+            ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: "pre-cancelled"),
+            RandomNumberGenerator.GetBytes(64), cancellation.Token).ConfigureAwait(continueOnCapturedContext: true)).Throws<OperationCanceledException>();
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
     }
 
@@ -224,20 +259,20 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string link = Path.Combine(directory.Path, "dangling");
-        File.CreateSymbolicLink(link, Path.Combine(directory.Path, "absent"));
-        string child = Path.Combine(directory.Path, "child");
+        string link = Path.Combine(path1: directory.Path, path2: "dangling");
+        File.CreateSymbolicLink(path: link, pathToTarget: Path.Combine(path1: directory.Path, path2: "absent"));
+        string child = Path.Combine(path1: directory.Path, path2: "child");
         Directory.CreateDirectory(child);
-        string parentLink = Path.Combine(directory.Path, "parent-link");
-        Directory.CreateSymbolicLink(parentLink, child);
-        foreach (string target in new[] { link, child, Path.Combine(parentLink, OutputFileName), "-", "/dev/null" })
+        string parentLink = Path.Combine(path1: directory.Path, path2: "parent-link");
+        Directory.CreateSymbolicLink(path: parentLink, pathToTarget: child);
+        foreach (string target in new[] { link, child, Path.Combine(path1: parentLink, path2: OutputFileName), "-", "/dev/null" })
         {
             using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-                ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
-            await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
+                ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
         }
         await Assert.That(Directory.GetFileSystemEntries(child)).IsEmpty();
-        await Assert.That(File.Exists(Path.Combine(directory.Path, "absent"))).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(path1: directory.Path, path2: "absent"))).IsFalse();
     }
 
     [Test]
@@ -247,8 +282,8 @@ public sealed class ProtectedArtifactWriterTests
         using var directory = new TestDirectory();
         File.SetUnixFileMode(directory.Path, OwnerOnly | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, OutputFileName), RandomNumberGenerator.GetBytes(64));
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
+            ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: OutputFileName), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
     }
 
@@ -258,9 +293,9 @@ public sealed class ProtectedArtifactWriterTests
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, OutputFileName), RandomNumberGenerator.GetBytes(64));
+            ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: OutputFileName), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
         File.SetUnixFileMode(directory.Path, OwnerOnly | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.UnsafeTarget);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
     }
 
@@ -269,14 +304,14 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string parent = Path.Combine(directory.Path, "parent");
-        string moved = Path.Combine(directory.Path, "moved");
+        string parent = Path.Combine(path1: directory.Path, path2: "parent");
+        string moved = Path.Combine(path1: directory.Path, path2: "moved");
         Directory.CreateDirectory(parent);
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(parent, OutputFileName), RandomNumberGenerator.GetBytes(64));
-        Directory.Move(parent, moved);
+            ArtifactKind.Environment, Path.Combine(path1: parent, path2: OutputFileName), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+        Directory.Move(sourceDirName: parent, destDirName: moved);
         Directory.CreateDirectory(parent);
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
         await Assert.That(Directory.GetFileSystemEntries(parent)).IsEmpty();
         await Assert.That(Directory.GetFileSystemEntries(moved)).IsEmpty();
     }
@@ -287,7 +322,7 @@ public sealed class ProtectedArtifactWriterTests
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, Path.Combine(directory.Path, OutputFileName), RandomNumberGenerator.GetBytes(64));
+            ArtifactKind.Environment, Path.Combine(path1: directory.Path, path2: OutputFileName), RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
     }
 
@@ -297,17 +332,17 @@ public sealed class ProtectedArtifactWriterTests
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
         var writer = new ProtectedArtifactWriter();
-        string target = Path.Combine(directory.Path, OutputFileName);
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
         foreach (byte[] bytes in new[] { Array.Empty<byte>(), RandomNumberGenerator.GetBytes(ProtectedArtifactWriter.MaximumBytes + 1) })
         {
-            using var rejected = await writer.PrepareAsync(ArtifactKind.Environment, target, bytes);
-            await Assert.That((await rejected.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
+            using var rejected = await writer.PrepareAsync(ArtifactKind.Environment, target, bytes).ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That((await rejected.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
             await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEmpty();
         }
         byte[] unknown = RandomNumberGenerator.GetBytes(32);
-        using var preparation = await writer.PrepareAsync((ArtifactKind)999, target, unknown);
-        await Assert.That((await preparation.CommitAsync()).Succeeded).IsTrue();
-        await Assert.That(await File.ReadAllBytesAsync(target)).IsEquivalentTo(unknown);
+        using var preparation = await writer.PrepareAsync((ArtifactKind)999, target, unknown).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsTrue();
+        await Assert.That(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(unknown);
         await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(OwnerOnly);
     }
 
@@ -316,15 +351,15 @@ public sealed class ProtectedArtifactWriterTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var directory = new TestDirectory();
-        string target = Path.Combine(directory.Path, OutputFileName);
-        string original = Path.Combine(directory.Path, "original");
+        string target = Path.Combine(path1: directory.Path, path2: OutputFileName);
+        string original = Path.Combine(path1: directory.Path, path2: "original");
         byte[] bytes = RandomNumberGenerator.GetBytes(32);
-        await File.WriteAllBytesAsync(original, bytes);
+        await File.WriteAllBytesAsync(original, bytes).ConfigureAwait(continueOnCapturedContext: true);
         using var preparation = await new ProtectedArtifactWriter().PrepareAsync(
-            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64));
-        File.CreateSymbolicLink(target, original);
-        await Assert.That((await preparation.CommitAsync()).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
-        await Assert.That(await File.ReadAllBytesAsync(original)).IsEquivalentTo(bytes);
+            ArtifactKind.Environment, target, RandomNumberGenerator.GetBytes(64)).ConfigureAwait(continueOnCapturedContext: true);
+        File.CreateSymbolicLink(path: target, pathToTarget: original);
+        await Assert.That((await preparation.CommitAsync().ConfigureAwait(continueOnCapturedContext: true)).Status).IsEqualTo(ProtectedArtifactStatus.TargetChanged);
+        await Assert.That(await File.ReadAllBytesAsync(original).ConfigureAwait(continueOnCapturedContext: true)).IsEquivalentTo(bytes);
         await Assert.That(new FileInfo(target).LinkTarget).IsEqualTo(original);
         await Assert.That(Directory.GetFileSystemEntries(directory.Path)).IsEquivalentTo([target, original]);
     }
@@ -334,7 +369,7 @@ internal sealed class TestDirectory : IDisposable
 {
     internal TestDirectory()
     {
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "event-artifacts-" + Guid.CreateVersion7().ToString("N"));
+        Path = System.IO.Path.Combine(path1: System.IO.Path.GetTempPath(), path2: "event-artifacts-" + Guid.CreateVersion7().ToString("N"));
         Directory.CreateDirectory(Path);
         if (OperatingSystem.IsLinux())
             File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
