@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Dotenv;
 
-public sealed class EnvSchemaLocalPreparationTests
+internal sealed class EnvSchemaLocalPreparationTests
 {
     [Test]
     public async Task AdmitsOnlySanitizedSemanticsAndCountsOriginalTransformations()

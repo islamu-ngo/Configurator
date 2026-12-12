@@ -8,7 +8,7 @@ using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Dotenv;
 
-public sealed partial class EnvSchemaImportTests
+internal sealed partial class EnvSchemaImportTests
 {
     private static readonly bool[] InferredRequiredness = [true, true, false, false, true];
 
@@ -51,12 +51,17 @@ public sealed partial class EnvSchemaImportTests
             fields["PUBLIC_LABEL"].PublicDefault == (reviewed ? "visible-label" : null),
             !candidate.Configuration.GetRawText().Contains("SYNTH_", StringComparison.Ordinal),
             !Encoding.UTF8.GetString(Admit(candidate).CanonicalBytes.Span).Contains("SYNTH_", StringComparison.Ordinal)
-        }).IsEquivalentTo(Enumerable.Repeat(true, 9));
+        }).IsEquivalentTo(Enumerable.Repeat(element: true, 9));
     }
 
-    private static readonly EnvSchemaScaffoldIdentity Identity = new(
-        Guid.Parse("1a960e36-89cf-493b-a3a6-6b1f26dce976"), 1,
-        "night.lantern", "Night Lantern", "1.0.0");
+    private static readonly EnvSchemaScaffoldIdentity Identity = new()
+    {
+        FamilyId = Guid.Parse("1a960e36-89cf-493b-a3a6-6b1f26dce976"),
+        Revision = 1,
+        ProjectId = "night.lantern",
+        Name = "Night Lantern",
+        ApplicationVersion = "1.0.0"
+    };
 
     [Test]
     [Arguments(EnvironmentDestinationDialect.DockerRun, "FLAGS=[true,false]\nLABELS=elm|ash\nMAP={\"lamp\":true}\n")]
@@ -84,9 +89,9 @@ public sealed partial class EnvSchemaImportTests
             Answers("""{"FLAGS":[true,false],"LABELS":["elm|ash"],"MAP":{"lamp":true}}"""));
         await Assert.That(collision.Succeeded).IsFalse();
         var inverse = DefinitionImport.CaptureEditableScope(admitted.Preparation, admitted.Preparation.Artifacts.Single().Id, Answers("{}"));
-        await Assert.That(inverse.TryConvertValue("LABELS", "elm|ash", out var labels)).IsTrue();
+        await Assert.That(inverse.TryConvertValue(key: "LABELS", text: "elm|ash", out var labels)).IsTrue();
         await Assert.That(labels[1].GetString()).IsEqualTo("ash");
-        await Assert.That(inverse.TryConvertValue("MAP", """{"a":true,"\u0061":false}""", out _)).IsFalse();
+        await Assert.That(inverse.TryConvertValue(key: "MAP", text: """{"a":true,"\u0061":false}""", out _)).IsFalse();
     }
 
     [Test]
@@ -178,7 +183,13 @@ public sealed partial class EnvSchemaImportTests
             new(dialect, Metadata: EnvSchemaMetadata.Reviewed));
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
         EnvSchemaCandidate candidate = result.Candidate!;
-        await Assert.That(candidate.Fields[0].Position).IsEqualTo(new EnvSchemaPosition(4, 1, 1, 7));
+        await Assert.That(candidate.Fields[0].Position).IsEqualTo(new EnvSchemaPosition
+        {
+            Line = 4,
+            Column = 1,
+            ItemOrdinal = 1,
+            EndColumn = 7
+        });
         await Assert.That(candidate.Fields[1].Literal).IsEqualTo(EnvSchemaLiteralState.Empty);
         Definition admitted = Admit(candidate);
         using DefinitionBundleResult bundle = DefinitionBundleComposer.ComposeActive(admitted.Preparation,
@@ -400,7 +411,7 @@ public sealed partial class EnvSchemaImportTests
     public async Task IndependentJsonWireRowsAreExecuted(EnvironmentDestinationDialect dialect, string wireName)
     {
         using Stream stream = typeof(EnvSchemaImportTests).Assembly.GetManifestResourceStream("EnvSchema.Vectors")!;
-        using var catalog = JsonDocument.Parse(stream);
+        using var catalog = await JsonDocument.ParseAsync(stream).ConfigureAwait(continueOnCapturedContext: false);
         foreach (var row in catalog.RootElement.GetProperty("wire").EnumerateArray())
         {
             byte[] bytes = Encoding.UTF8.GetBytes(row.GetProperty("source").GetString()!);
@@ -447,7 +458,7 @@ public sealed partial class EnvSchemaImportTests
                     await Assert.That(field.Required).IsEqualTo(xml.GetProperty("required").GetBoolean());
                     await Assert.That(field.Sensitive).IsEqualTo(xml.GetProperty("sensitive").GetBoolean());
                     if (xml.TryGetProperty("literal", out var literal))
-                        await Assert.That(field.Literal).IsEqualTo(Enum.Parse<EnvSchemaLiteralState>(literal.GetString()!, true));
+                        await Assert.That(field.Literal).IsEqualTo(Enum.Parse<EnvSchemaLiteralState>(literal.GetString()!, ignoreCase: true));
                     if (xml.TryGetProperty("publicDefault", out var value))
                         await Assert.That(field.PublicDefault).IsEqualTo(value.GetString());
                 }

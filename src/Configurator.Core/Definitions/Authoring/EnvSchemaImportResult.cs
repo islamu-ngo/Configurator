@@ -8,8 +8,16 @@ using Configurator.Core.Dotenv;
 public enum EnvSchemaUnsupportedPolicy { Fail, ManualSecret }
 public enum EnvSchemaMetadata { Direct, Reviewed }
 public enum EnvSchemaLiteralState { Absent, Empty, Present }
-public readonly record struct EnvSchemaPosition(int Line, int Column, int ItemOrdinal = 0,
-    int EndColumn = 0, int DocumentOrdinal = 0);
+
+public readonly record struct EnvSchemaPosition
+{
+    public required int Line { get; init; }
+    public required int Column { get; init; }
+    public int ItemOrdinal { get; init; }
+    public int EndColumn { get; init; }
+    public int DocumentOrdinal { get; init; }
+}
+
 /// <summary>A refusal code and a numeric path into the source, without source text or a file name.</summary>
 public sealed record EnvSchemaDiagnostic(string Code, EnvSchemaPosition Path);
 public sealed class EnvSchemaField
@@ -58,8 +66,17 @@ public sealed record EnvSchemaImportOptions
     public IReadOnlyList<string>? Bind { get; }
     public int DocumentOrdinal { get; init; }
 }
-public sealed record EnvSchemaScaffoldIdentity(Guid FamilyId, long Revision, string ProjectId,
-    string Name, string ApplicationVersion, string? Publisher = null);
+
+public sealed record EnvSchemaScaffoldIdentity
+{
+    public required Guid FamilyId { get; init; }
+    public required long Revision { get; init; }
+    public required string ProjectId { get; init; }
+    public required string Name { get; init; }
+    public required string ApplicationVersion { get; init; }
+    public string? Publisher { get; init; }
+}
+
 public sealed record EnvSchemaTransformation(DefinitionSchemaTransformation Entry, EnvSchemaPosition Position);
 
 public sealed class EnvSchemaImportResult

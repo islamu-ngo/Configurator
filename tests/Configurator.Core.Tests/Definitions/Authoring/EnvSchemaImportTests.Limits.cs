@@ -4,14 +4,14 @@ using System.Text;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Dotenv;
 
-public sealed partial class EnvSchemaImportTests
+internal sealed partial class EnvSchemaImportTests
 {
     [Test]
     [Arguments(100, 100, "env-schema-directive")]
     [Arguments(101, 1, "env-schema-limit")]
     public async Task DiagnosticCapNeverReturnsPartialLedger(int count, int visible, string code)
     {
-        string source = string.Concat(Enumerable.Range(1, count).Select(i => $"# @quartzUnknown\nTEST_{i}=\n"));
+        string source = string.Concat(Enumerable.Range(start: 1, count: count).Select(i => $"# @quartzUnknown\nTEST_{i}=\n"));
         var result = Read(source, new(EnvironmentDestinationDialect.Compose));
         await Assert.That(result.Candidate).IsNull();
         await Assert.That(result.Diagnostics.Count).IsEqualTo(visible);
@@ -25,7 +25,8 @@ public sealed partial class EnvSchemaImportTests
         byte[] source = [.. Encoding.UTF8.GetBytes("KEEP=\n# "), 0xc0, 0x80];
         var result = EnvSchemaReader.Import(source, new(EnvironmentDestinationDialect.Compose, Pick: ["KEEP"]));
         await Assert.That(result.Candidate).IsNull();
-        await Assert.That(result.Diagnostics.Single()).IsEqualTo(new EnvSchemaDiagnostic("env-schema-utf8", new(2, 3)));
+        await Assert.That(result.Diagnostics.Single()).IsEqualTo(
+            new EnvSchemaDiagnostic("env-schema-utf8", new() { Line = 2, Column = 3 }));
     }
 
     [Test]
@@ -33,7 +34,7 @@ public sealed partial class EnvSchemaImportTests
     [Arguments(4097, true)]
     public async Task LedgerCapRetainsAllRowsOrNone(int rows, bool exceeds)
     {
-        string source = "KEEP=\n" + string.Concat(Enumerable.Range(1, 2047).Select(i => $"# @internal\nD_{i}=\n"));
+        string source = "KEEP=\n" + string.Concat(Enumerable.Range(start: 1, count: 2047).Select(i => $"# @internal\nD_{i}=\n"));
         // 2047 internal items contribute field + discard rows. The last visible
         // field contributes one more row at either boundary.
         source = rows == 4096
