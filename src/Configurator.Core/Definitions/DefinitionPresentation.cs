@@ -5,16 +5,14 @@ using System.Text.Json;
 /// <summary>Admitted public layout metadata; it never supplies answers or changes validation.</summary>
 public sealed record DefinitionPresentation
 {
-    internal DefinitionPresentation(JsonElement data)
+    internal DefinitionPresentation(JsonElement data, IReadOnlyList<DefinitionSection> sections, DefinitionOutputSelector? outputSelector)
     {
         DefaultExperience = data.GetProperty("defaultJourney").GetString()!;
-        Sections = Array.AsReadOnly(data.GetProperty("sections").EnumerateArray()
-            .Select(section => new DefinitionSection(section)).ToArray());
+        Sections = sections;
         string navigation = Text(data, "navigation") ?? "sections";
         Experiences = Array.AsReadOnly(data.GetProperty("journeys").EnumerateArray()
             .Select(experience => new DefinitionExperience(experience, navigation)).ToArray());
-        OutputSelector = data.TryGetProperty("outputSelector", out var selector)
-            ? new DefinitionOutputSelector(selector) : null;
+        OutputSelector = outputSelector;
     }
 
     public string DefaultExperience { get; }

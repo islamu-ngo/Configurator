@@ -199,6 +199,16 @@ Use the compiled JSON for Browser, published revisions and CLI `--definition`
 inputs. These do not load fragments. A local single authoring document without
 project directives remains usable on other supported CLI hosts.
 
+### Testing preparation and import
+
+Use `definition test --source configurator.yaml --fixtures fixtures.json --machine`
+with synthetic inputs. In a `prepare` case, `expect.ready` checks whether
+preparation succeeded and `expect.artifacts` checks the resulting files.
+In an `import` case, use `expect.importReady` to check autofill eligibility
+and `expect.importCompatibility` to check the compatibility classification.
+The runner rejects expectations for the wrong case kind. A compatible import
+cannot satisfy an expected refusal.
+
 ## Identity and Integrity Pinning
 
 Preserve a family across revisions of the same definition. A family UUID or
@@ -237,6 +247,19 @@ References use `{scope, path}`:
 | `/service/host` | Nested `host` inside `service` |
 | `/a~1b` | Property `a/b` |
 | `/~0name` | Property `~name` |
+
+Use the same escaped pointer in a presentation section and in a reference.
+For example, the single property `endpoint/url` has the pointer
+`/endpoint~1url`. When the editor places this field in a fallback section,
+it keeps that pointer. Use the original key in answer files, even when a
+diagnostic displays a generated field ID.
+
+Browser Explore groups `/endpoint/url` under the object `endpoint` and
+`/endpoint~1url` under the literal key `endpoint/url`. The same distinction
+applies to output choices. To use `/delivery/target` as an output selector,
+make `delivery` a required object and `target` a string enum. Both must be
+public, editable, non-nullable and unconditional. A correction for this
+selector opens Output. A correction for `/delivery/region` stays in the editor.
 
 Only `~0` and `~1` are escapes. There is no dotted-path expansion, wildcard,
 URI-fragment decoding, percent decoding, or array append token. Escape once:
@@ -458,8 +481,14 @@ identity digest.
 and `deprecationMessage` explains a `deprecated: true` setting. `widget` requests
 an editor (`singleline`, `multiline`, `markdown`, `code`, `select`, `radio`,
 `switch` or `slider`); `rows`, `syntax` and `booleanLabels` refine it, and
-`itemTitlePointer` names the public field that titles each list row. None of
-these hints is ever written into a prepared file.
+`itemTitlePointer` names the public field that titles each list row.
+These hints stay out of prepared files.
+
+Row titles can appear while a row is collapsed. Use a public scalar such as
+`/group/name` only when the list, its enclosing objects, the item, `group`
+and `name` are all public and readable. A sensitive, secret or write-only
+node along the way makes the definition invalid. The pointer starts at the
+row, so `//label` selects `label` inside a property named `""`.
 
 ## Presence, Defaults, and Requiredness
 

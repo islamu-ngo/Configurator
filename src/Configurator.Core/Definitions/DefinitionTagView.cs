@@ -18,17 +18,29 @@ public static class DefinitionTagView
             .Select(property => property.Key).ToHashSet(StringComparer.Ordinal);
     }
 
-    internal static IReadOnlySet<string> CloseSchema(DefinitionNode root, IReadOnlySet<string> selected)
-    {
-        var included = new HashSet<string>(StringComparer.Ordinal);
-        if (selected.Count == 0) return included;
-        var pending = new Queue<string>();
-        foreach (string name in selected.Concat(root.Required)) Include(name);
-        IncludeRootReferences(root);
+    internal static IReadOnlySet<string> CloseSchema(DefinitionNode root, IReadOnlySet<string> selected) =>
+        new SchemaClosure(root).Resolve(selected);
 
-        JsonElement keywords = root.Keywords;
-        if (keywords.TryGetProperty("if", out JsonElement guard))
+    private sealed class SchemaClosure(DefinitionNode root)
+    {
+        private readonly HashSet<string> _included = new(StringComparer.Ordinal);
+        private readonly Queue<string> _pending = new();
+
+        internal HashSet<string> Resolve(IReadOnlySet<string> selected)
         {
+            if (selected.Count == 0) return _included;
+            foreach (string name in selected.Concat(root.Required)) Include(name);
+            IncludeRootReferences(root);
+            IncludeGuardInputs(root.Keywords);
+            IncludeDependencies(root.Keywords);
+            if (root.Keywords.TryGetProperty("minProperties", out JsonElement minimum) && _included.Count < minimum.GetInt32())
+                throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent);
+            return _included;
+        }
+
+        private void IncludeGuardInputs(JsonElement keywords)
+        {
+            if (!keywords.TryGetProperty("if", out JsonElement guard)) return;
             if (guard.TryGetProperty("properties", out JsonElement tests))
                 foreach (JsonProperty test in tests.EnumerateObject()) Include(test.Name);
             if (guard.TryGetProperty("required", out JsonElement presence)) IncludeNames(presence);
@@ -37,47 +49,46 @@ public static class DefinitionTagView
                 IncludeNames(alternative.GetProperty("required"));
         }
 
-        var descendants = new Stack<DefinitionNode>();
-        while (pending.TryDequeue(out string? name))
+        private void IncludeDependencies(JsonElement keywords)
         {
-            if (keywords.TryGetProperty("dependentRequired", out JsonElement dependencies)
-                && dependencies.TryGetProperty(name, out JsonElement required))
-                IncludeNames(required);
-            descendants.Push(root.Properties[name]);
-            while (descendants.TryPop(out DefinitionNode? node))
+            var descendants = new Stack<DefinitionNode>();
+            while (_pending.TryDequeue(out string? name))
             {
-                if (node.Variants.Count != 0)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent); // Variant identity requires discriminator literals.
-                IncludeRootReferences(node);
-                PushChildren(node, descendants);
+                if (keywords.TryGetProperty("dependentRequired", out JsonElement dependencies)
+                    && dependencies.TryGetProperty(name, out JsonElement required))
+                    IncludeNames(required);
+                descendants.Push(root.Properties[name]);
+                while (descendants.TryPop(out DefinitionNode? node))
+                {
+                    if (node.Variants.Count != 0)
+                        throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent); // Variant identity requires discriminator literals.
+                    IncludeRootReferences(node);
+                    PushChildren(node, descendants);
+                }
             }
         }
 
-        if (keywords.TryGetProperty("minProperties", out JsonElement minimum) && included.Count < minimum.GetInt32())
-            throw new DefinitionException(DefinitionDiagnosticCodes.TagViewIncoherent);
-        return included;
-
-        void Include(string name)
+        private void Include(string name)
         {
-            if (root.Properties.ContainsKey(name) && included.Add(name)) pending.Enqueue(name);
+            if (root.Properties.ContainsKey(name) && _included.Add(name)) _pending.Enqueue(name);
         }
 
-        void IncludeNames(JsonElement names)
+        private void IncludeNames(JsonElement names)
         {
             foreach (JsonElement member in names.EnumerateArray()) Include(member.GetString()!);
         }
 
-        void IncludePath(DefinitionPath path)
+        private void IncludePath(DefinitionPath path)
         {
             if (path.Segments.Count != 0) Include(path.Segments[0]);
         }
 
-        void IncludeCondition(JsonElement condition)
+        private void IncludeCondition(JsonElement condition)
         {
             foreach (DefinitionPath path in DefinitionValidator.ConditionReferencePaths(condition, "root")) IncludePath(path);
         }
 
-        void IncludeRootReferences(DefinitionNode node)
+        private void IncludeRootReferences(DefinitionNode node)
         {
             // Item references stay within the retained container. Root references can cross into another field.
             foreach (JsonElement condition in DefinitionValidator.NodeConditions(node)) IncludeCondition(condition);

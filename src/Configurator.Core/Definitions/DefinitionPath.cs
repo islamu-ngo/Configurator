@@ -54,13 +54,7 @@ public sealed record DefinitionPath
             for (int index = 0; index < list.Count; index++)
             {
                 string segment = list[index];
-                ArgumentNullException.ThrowIfNull(segment);
-                DefinitionProfile.ValidateScalar(segment);
-                totalCharacters += segment.Length + 1;
-                foreach (char character in segment)
-                    if (character is '~' or '/') totalCharacters++;
-                if (totalCharacters > CompositionLimits.DefaultScalarCharacters)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
+                totalCharacters = CountPointerCharacters(segment, totalCharacters);
                 copy[index] = segment;
             }
             return new(null, copy);
@@ -72,16 +66,22 @@ public sealed record DefinitionPath
         {
             if (snapshot.Count == CompositionLimits.DefaultNestingDepth)
                 throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
-            ArgumentNullException.ThrowIfNull(segment);
-            DefinitionProfile.ValidateScalar(segment);
-            characters += segment.Length + 1;
-            foreach (char character in segment)
-                if (character is '~' or '/') characters++;
-            if (characters > CompositionLimits.DefaultScalarCharacters)
-                throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
+            characters = CountPointerCharacters(segment, characters);
             snapshot.Add(segment);
         }
         return snapshot.Count == 0 ? s_empty : new(null, snapshot.ToArray());
+    }
+
+    private static int CountPointerCharacters(string segment, int characters)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        DefinitionProfile.ValidateScalar(segment);
+        characters += segment.Length + 1;
+        foreach (char character in segment)
+            if (character is '~' or '/') characters++;
+        if (characters > CompositionLimits.DefaultScalarCharacters)
+            throw new DefinitionException(DefinitionDiagnosticCodes.PathLimit);
+        return characters;
     }
 
     public IReadOnlyList<string> Segments { get; }
@@ -106,14 +106,29 @@ public sealed record DefinitionPath
             && int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out index);
     }
 
+    /// <summary>Includes the path itself and its descendants. The empty path includes the whole document.</summary>
+    public bool IsPrefixOf(DefinitionPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (Segments.Count > path.Segments.Count) return false;
+        for (int index = 0; index < Segments.Count; index++)
+            if (!string.Equals(a: Segments[index], b: path.Segments[index], StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    /// <summary>True when either path contains the other, including equality.</summary>
+    public bool Overlaps(DefinitionPath other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Segments.Count <= other.Segments.Count ? IsPrefixOf(other) : other.IsPrefixOf(this);
+    }
+
     public bool Equals(DefinitionPath? other)
     {
         if (ReferenceEquals(objA: this, objB: other)) return true;
         if (other is null || _hashCode != other._hashCode || Segments.Count != other.Segments.Count) return false;
-        for (int index = 0; index < Segments.Count; index++)
-            if (!string.Equals(a: Segments[index], b: other.Segments[index], StringComparison.Ordinal))
-                return false;
-        return true;
+        return IsPrefixOf(other);
     }
     public override int GetHashCode() => _hashCode;
     public override string ToString() => nameof(DefinitionPath);

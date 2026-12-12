@@ -41,31 +41,9 @@ public sealed class DefinitionStringExpression
         DefinitionStringExpression Visit(JsonElement node, int depth)
         {
             if (++nodes > 32 || depth > 8) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionLimit);
-            if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty("op", out var tag)
-                || tag.ValueKind != JsonValueKind.String) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
-            Kind kind = tag.GetString() switch
-            {
-                "literal" => Kind.Literal,
-                "ref" => Kind.Ref,
-                "concat" => Kind.Concat,
-                "lower" => Kind.Lower,
-                "upper" => Kind.Upper,
-                "slug" => Kind.Slug,
-                "url-host" => Kind.Host,
-                "url-origin" => Kind.Origin,
-                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionOperation)
-            };
-            string key = kind switch { Kind.Literal => "value", Kind.Ref => "reference", _ => "operands" };
-            if (node.EnumerateObject().Count() != 2 || !node.TryGetProperty(key, out var arg))
-                throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
-            if (kind == Kind.Ref)
-            {
-                if (arg.ValueKind != JsonValueKind.Object || arg.EnumerateObject().Count() != 2
-                    || !arg.TryGetProperty("scope", out var scope) || !scope.ValueEquals("root")
-                    || !arg.TryGetProperty("path", out var pointer) || pointer.ValueKind != JsonValueKind.String)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
-                return new(kind, [], DefinitionPath.Parse(pointer.GetString()!), default);
-            }
+            Kind kind = Operation(node);
+            JsonElement arg = Argument(node, kind);
+            if (kind == Kind.Ref) return new(kind, [], Reference(arg), default);
             if (kind == Kind.Literal)
             {
                 _ = Scalar(arg);
@@ -73,8 +51,44 @@ public sealed class DefinitionStringExpression
             }
             if (arg.ValueKind != JsonValueKind.Array || arg.GetArrayLength() is < 1 or > 16
                 || kind != Kind.Concat && arg.GetArrayLength() != 1) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionArity);
-            return new(kind, arg.EnumerateArray().Select(child => Visit(child, depth + 1)).ToArray(), null, default);
+            return new(kind, arg.EnumerateArray().Select(child => Visit(child, depth + 1)).ToArray(),
+                path: null, literal: default);
         }
+    }
+
+    private static Kind Operation(JsonElement node)
+    {
+        if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty("op", out var tag)
+            || tag.ValueKind != JsonValueKind.String) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
+        return tag.GetString() switch
+        {
+            "literal" => Kind.Literal,
+            "ref" => Kind.Ref,
+            "concat" => Kind.Concat,
+            "lower" => Kind.Lower,
+            "upper" => Kind.Upper,
+            "slug" => Kind.Slug,
+            "url-host" => Kind.Host,
+            "url-origin" => Kind.Origin,
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionOperation)
+        };
+    }
+
+    private static JsonElement Argument(JsonElement node, Kind kind)
+    {
+        string key = kind switch { Kind.Literal => "value", Kind.Ref => "reference", _ => "operands" };
+        if (node.EnumerateObject().Count() != 2 || !node.TryGetProperty(key, out var arg))
+            throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionShape);
+        return arg;
+    }
+
+    private static DefinitionPath Reference(JsonElement arg)
+    {
+        if (arg.ValueKind != JsonValueKind.Object || arg.EnumerateObject().Count() != 2
+            || !arg.TryGetProperty("scope", out var scope) || !scope.ValueEquals("root")
+            || !arg.TryGetProperty("path", out var pointer) || pointer.ValueKind != JsonValueKind.String)
+            throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
+        return DefinitionPath.Parse(pointer.GetString()!);
     }
 
     internal void Bind(DefinitionNode root)
@@ -82,15 +96,7 @@ public sealed class DefinitionStringExpression
         if (Type(this) != DefinitionNodeType.Text) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
         DefinitionNodeType Type(DefinitionStringExpression expression)
         {
-            if (expression._kind == Kind.Ref)
-            {
-                DefinitionNode node = root;
-                foreach (string segment in expression._path!.Segments)
-                    if (!node.Properties.TryGetValue(segment, out node!)) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
-                if (node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence || node.IsNullable)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
-                return node.Type;
-            }
+            if (expression._kind == Kind.Ref) return expression.ReferenceType(root);
             if (expression._kind == Kind.Literal)
                 return expression._literal.ValueKind switch
                 {
@@ -103,6 +109,15 @@ public sealed class DefinitionStringExpression
                     throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
             return DefinitionNodeType.Text;
         }
+    }
+
+    private DefinitionNodeType ReferenceType(DefinitionNode node)
+    {
+        foreach (string segment in _path!.Segments)
+            if (!node.Properties.TryGetValue(segment, out node!)) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
+        if (node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence || node.IsNullable)
+            throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionType);
+        return node.Type;
     }
 
     public string Evaluate(Func<DefinitionPath, JsonElement> readOperand, DefinitionExpressionBudget budget)
@@ -178,12 +193,17 @@ public sealed class DefinitionStringExpression
         int split = text.IndexOf("://", StringComparison.Ordinal);
         if (split <= 0 || text.Any(char.IsWhiteSpace) || text.Contains('\\', StringComparison.Ordinal)
             || !Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.IsFile || uri.Host.Length == 0
-            || !uri.IsWellFormedOriginalString() || uri.UserInfo.Length != 0)
+            || !uri.IsWellFormedOriginalString() || HasUserInfo(uri, text.AsSpan(split + 3)))
             throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionInvalid);
-        ReadOnlySpan<char> authority = text.AsSpan(split + 3);
-        int end = authority.IndexOfAny(value0: '/', value1: '?', value2: '#');
-        if ((end < 0 ? authority : authority[..end]).Contains('@')) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionInvalid);
         return host ? uri.Host : uri.GetLeftPart(UriPartial.Authority);
     }
+
+    private static bool HasUserInfo(Uri uri, ReadOnlySpan<char> authority)
+    {
+        if (uri.UserInfo.Length != 0) return true;
+        int end = authority.IndexOfAny(value0: '/', value1: '?', value2: '#');
+        return (end < 0 ? authority : authority[..end]).Contains('@');
+    }
+
     public override string ToString() => nameof(DefinitionStringExpression);
 }

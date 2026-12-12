@@ -1,0 +1,29 @@
+Change-Id: CHG-01M9P4NTVHBZTFTVKVYPK79SC0
+Title: "Keep protected fields out of public titles and preserve literal paths"
+Type: fix
+Scope: definitions
+Summary: "Use typed definition paths and reject title hints that cross a protected container."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: documented
+    Detail: "Use typed definition paths and reject title hints that cross a protected container."
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: documented
+    Detail: "Public titles cannot expose values through protected ancestors."
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: documented
+    Detail: "Use DefinitionPath and typed field identifiers. Replace pointer members with Paths and remove title hints that cross protected containers."
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: documented
+    Detail: "Use DefinitionPath and typed field identifiers. Replace pointer members with Paths and remove title hints that cross protected containers."

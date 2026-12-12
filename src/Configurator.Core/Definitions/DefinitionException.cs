@@ -5,7 +5,9 @@ using Configurator.Core.Definitions.Authoring;
 
 public sealed class DefinitionException : Exception
 {
-    internal DefinitionException(string code) : base(code) => Code = code;
+    public DefinitionException() : this(DefinitionDiagnosticCodes.DefinitionInvalid) { }
+    internal DefinitionException(string code) : this(code, null) { }
+    private DefinitionException(string code, Exception? innerException) : base(code, innerException) => Code = code;
     public string Code { get; }
     public string? SchemaPath { get; private init; }
     public DefinitionSourceSpan? SourceSpan { get; private init; }

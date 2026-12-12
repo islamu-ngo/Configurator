@@ -14,6 +14,10 @@ implemented vocabulary.
 
 ## Public API
 
+`SecretGenerationAssessment.IsValid` requires a successful schema, category
+and entropy check and an absent error code. It is calculated on read so a
+record copy that changes a check cannot keep a stale success flag.
+
 `DefinitionCodec.ParseJson/ParseYaml(ReadOnlyMemory<byte>)` admits closed,
 bounded runtime definitions or throws `DefinitionException` with a value-free
 `Code` and, when available, public `SchemaPath`/numeric `SourceSpan`.
@@ -58,6 +62,14 @@ obligation, missing and readiness facts for progress. Diagnostic root `FieldId`
 is metadata; relative segments identify declared properties/rows without echoing
 answer values. `TryGetEffectiveValue` is an explicit private-value read seam,
 not serialized validation telemetry. Presentation owns disclosure, not validity.
+
+`FieldDefinition.Id`, `FieldState.Id` and the members of `DefinitionSection.Fields`
+use `DefinitionFieldId`. Derive the ID once from the exact property name.
+`DefinitionValidationResult.FindField` checks the typed ID against the current
+validation snapshot. A syntactically valid ID can still be absent. Root-wide
+diagnostics retain the empty-string sentinel at their text boundary.
+JSON reports carry a field ID as a single canonical string. The converter
+validates incoming strings with the same parser used for direct lookups.
 
 `DefinitionValidationSession` owns one traversal's effective values, diagnostics,
 dependency resolution and composition budget. `DefinitionValidator` retains the
@@ -140,7 +152,11 @@ recovery facts.
 The codec decodes and canonicalizes source before `DefinitionAdmission` checks
 the complete document contract. `DefinitionNodeReader` recursively admits the
 configuration schema with the same depth, reference and composition budgets.
-These are internal owners; source format does not bypass admission.
+The reader shares one reference set and one budget throughout the traversal.
+`DefinitionNodeReference` resolves local references, `DefinitionNodeRules`
+validates schema restrictions and `DefinitionNodeMetadata` checks presentation,
+initial values and protected descendants. Both source formats go through
+these checks.
 
 Runtime is a closed object with `schemaVersion: "0.0.1"`, `profile: bounded-v0.0.1`,
 `familyId`, `revision`, `project`, `applicationVersions`, `entryPoints`, `locales`,
@@ -174,7 +190,11 @@ and 1–16 scopes per recipe. Each scope contains nonempty `componentIds` and
 references are admitted before collecting answers. Localized public titles
 and descriptions use the existing override coordinates.
 
-`Definition.Deployment` snapshots these declarations. A selected context is
+`PreparationDefinition.Deployment` retains the admitted `RecipePath` and
+`ScopePath` as `DefinitionPath` values. Each scope retains its ordered
+`PrerequisitePaths`. The wire format still uses JSON Pointers. Ancestry
+compares complete, case-sensitive segments, so `/a` is an ancestor of
+`/a/b` but not of `/a~1b` or `/ab`. A selected context is
 evaluation-local: no accepted answer, readiness or active-location result is
 cached on the shared definition. Eligible projection references and explicit
 prerequisites seed scope closure; activation controls and relevant presence
@@ -317,7 +337,11 @@ public subtrees; `defaultText` explains target behavior on omission and never
 becomes a value. Widget options must match the node: `switch` needs a boolean,
 `slider` a bounded number, `select`/`radio` an enum, `rows` a multi-line, Markdown
 or code widget and `syntax` the code widget. `itemTitlePointer` must reach a public
-scalar inside list items. Misuse rejects with `widget-invalid`, `item-title-invalid`,
+scalar through declared object properties inside each list item. Because the
+title can appear in a collapsed summary, the list and its enclosing context,
+the item, every traversed object and the scalar must all be public and
+readable. `DefinitionFieldPresentationMetadata.ItemTitlePath` retains that
+checked path, including empty segments. Misuse rejects with `widget-invalid`, `item-title-invalid`,
 `deprecation-invalid` or `public-value-protected`.
 
 `DefinitionFieldPresentationMetadata.Tags` contains public ordinal slugs.
@@ -400,7 +424,7 @@ its members are collected and their own `required` lists apply only while the
 object is present. Presence is the inclusion decision, so a synthetic boolean
 toggle is unnecessary. `x-configurator.initialValue` may open a public object
 that holds protected members when the value supplies none of them
-(`DefinitionNodeReader.SuppliesProtected`); an opened object may omit its required
+(`DefinitionNodeMetadata.SuppliesProtected`). An opened object may omit its required
 members, which become obligations (`DefinitionValidator.ValueValid(..., requireMembers: false)`).
 Explicit omission of the object suppresses the initial value.
 
@@ -427,6 +451,25 @@ undecided location (`draft-dependency-unresolved`) and evaluates `when` against
 deployment scope resolution use the same pair.
 
 ### Authoring lowering
+
+`EnvSchemaLowering` reads file defaults through `EnvSchemaPolicy` and
+computes protected keys before `EnvSchemaFieldLowering` classifies each
+field. Reference checks and binding proofs run before selection and
+projection. The passes share the import work budget. A rejected reference
+cannot become valid merely because projection would discard its field.
+
+`EnvSchemaPosition` requires line and column. The item, end-column and
+document coordinates default to zero. `EnvSchemaScaffoldIdentity` requires
+the family, revision, project ID, name and application version. Publisher
+remains optional. `DefinitionFixtureCaseResult` snapshots observed diagnostic
+codes and artifact IDs. A failure code always takes precedence over an
+expected refusal when computing the case outcome.
+
+`DefinitionFixtureDocument.ParseExpectation` restricts `ready` and
+`artifacts` to preparation cases and `importReady` and `importCompatibility`
+to import cases. The fixture schema mirrors that split. The import runner
+checks `AutofillEligible` for `importReady`. A compatible report fails a
+refusal assertion even if the asserted string matches its success code.
 
 The authoring compiler lowers conveniences before runtime admission, so runtime
 documents contain only canonical keywords:
@@ -773,6 +816,12 @@ initialization and distinguishes observed value, proved absence, unobserved and
 context-derived value. A whole copy proves its subtree; projected children do
 not prove an entire object's completeness or cardinality.
 
+Import schema locations, provided-field lists and replaceable-default sets carry
+the admitted field IDs. `DefinitionImport.Conflict` takes an exact answer path
+and resolves each declared property by name. A generated ID alone cannot
+identify a property in that path. The returned schema location stops before
+dynamic entries, and the diagnostic carries no private path or answer value.
+
 `InspectAsync` and `AssessAutofillAsync` accept a caller-owned cooperative yield
 callback. Charged traversal yields every 1,024 work units without changing
 semantic counters or limits. Validation additionally yields every 256 validated
@@ -888,19 +937,21 @@ Browser Developer editing or atomic Apply delivery.
 
 ## Presentation, guidance and credentials
 
-`Definition.Presentation` snapshots admitted sections/journeys and their
-ordered pointers/section IDs. Wire uses `defaultJourney`, sections, journeys and
+`PreparationDefinition.Presentation` snapshots admitted sections and journeys.
+Sections and groups expose ordered `Paths` as read-only collections of
+`DefinitionPath`. Wire uses `defaultJourney`, sections, journeys and
 optional wizard/sections navigation. Section/journey IDs are bounded lowercase
 kebab-case; titles 128, descriptions 2048; counts 64/16. No field-group selectors,
 old experience aliases or presets are inferred. Detail maps basic/standard/
 advanced to presentation disclosure without changing requiredness.
 
-Optional `presentation.outputSelector` binds one concrete root `pointer` to
+Optional `presentation.outputSelector` binds one concrete root-relative `pointer` to
 ordered `options`, each with an exact string enum `value`, public `title` (128)
 and nonempty distinct `artifactIds` (64 references per option). Admission limits
-options to 64 and requires exhaustive unique enum coverage. The selected field
-and its root must be public and editable; nullable, conditional, read-only,
-write-only, nested or non-enum bindings reject. Each referenced artifact must
+options to 64 and requires exhaustive unique enum coverage. The selected text
+field, its ancestors and the root must be public and editable. Every intermediate
+property must be a required object. Nullable or conditional properties along
+the path, array traversal and non-enum bindings reject. Each referenced artifact must
 exist with a root `when` that equals that option's value at the bound root
 pointer. This is descriptive metadata for the existing typed answer edit, not
 another activation evaluator. Initialization still belongs to Core; explicit

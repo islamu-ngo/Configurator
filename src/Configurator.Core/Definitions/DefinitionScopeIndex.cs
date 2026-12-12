@@ -27,7 +27,7 @@ internal sealed class DefinitionScopeIndex
 
         void Visit(JsonElement node, IReadOnlyList<DefinitionScopeSegment> item)
         {
-            if (node.TryGetProperty("when", out var condition)) Predicate(condition, item);
+            if (node.TryGetProperty("when", out var condition)) Predicate(condition, item, references);
             switch (node.GetProperty("op").GetString())
             {
                 case "derive":
@@ -50,22 +50,23 @@ internal sealed class DefinitionScopeIndex
                     break;
             }
         }
+    }
 
-        void Predicate(JsonElement condition, IReadOnlyList<DefinitionScopeSegment> item)
-        {
-            if (condition.TryGetProperty("operands", out var operands))
-                foreach (JsonElement operand in operands.EnumerateArray()) Predicate(operand, item);
-            else
-                foreach (var reference in DefinitionValidator.EnumerateConditionReferences(condition))
-                    references.Add(new(Reference(reference, item), Descendants: true));
-        }
+    private static void Predicate(JsonElement condition, IReadOnlyList<DefinitionScopeSegment> item,
+        List<DefinitionScopeReference> references)
+    {
+        if (condition.TryGetProperty("operands", out var operands))
+            foreach (JsonElement operand in operands.EnumerateArray()) Predicate(operand, item, references);
+        else
+            foreach (var reference in DefinitionValidator.EnumerateConditionReferences(condition))
+                references.Add(new(Reference(reference, item), Descendants: true));
+    }
 
-        static ReadOnlyCollection<DefinitionScopeSegment> Reference(JsonElement reference, IReadOnlyList<DefinitionScopeSegment> item)
-        {
-            IEnumerable<DefinitionScopeSegment> prefix = reference.GetProperty("scope").GetString() == "item" ? item : [];
-            return Array.AsReadOnly(prefix.Concat(DefinitionPath.Parse(reference.GetProperty("path").GetString()!)
-                .Segments.Select(segment => new DefinitionScopeSegment(segment))).ToArray());
-        }
+    private static ReadOnlyCollection<DefinitionScopeSegment> Reference(JsonElement reference, IReadOnlyList<DefinitionScopeSegment> item)
+    {
+        IEnumerable<DefinitionScopeSegment> prefix = reference.GetProperty("scope").GetString() == "item" ? item : [];
+        return Array.AsReadOnly(prefix.Concat(DefinitionPath.Parse(reference.GetProperty("path").GetString()!)
+            .Segments.Select(segment => new DefinitionScopeSegment(segment))).ToArray());
     }
 }
 

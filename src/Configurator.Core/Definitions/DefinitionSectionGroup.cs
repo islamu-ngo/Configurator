@@ -8,14 +8,14 @@ using System.Text.Json;
 /// </summary>
 public sealed record DefinitionSectionGroup
 {
-    internal DefinitionSectionGroup(JsonElement data)
+    internal DefinitionSectionGroup(JsonElement data, IReadOnlyList<DefinitionPath> paths)
     {
         Id = data.GetProperty("id").GetString()!;
         Title = data.GetProperty("title").GetString()!;
         Description = DefinitionPresentation.Text(data, "description");
         Disclosure = DefinitionPresentation.DisclosureValue(DefinitionPresentation.Text(data, "detail"));
         InitiallyCollapsed = data.TryGetProperty("collapsed", out JsonElement collapsed) && collapsed.ValueKind == JsonValueKind.True;
-        Pointers = DefinitionPresentation.Strings(data, "pointers");
+        Paths = paths;
         ApplicableWhen = DefinitionPresentation.Condition(data);
     }
 
@@ -24,7 +24,7 @@ public sealed record DefinitionSectionGroup
     public string? Description { get; }
     public FieldDisclosure Disclosure { get; }
     public bool InitiallyCollapsed { get; }
-    public IReadOnlyList<string> Pointers { get; }
+    public IReadOnlyList<DefinitionPath> Paths { get; }
     /// <summary>Data-only predicate deciding when the group is relevant; it never changes validation.</summary>
     public JsonElement? ApplicableWhen { get; }
 

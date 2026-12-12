@@ -3,8 +3,11 @@ namespace Configurator.Core.Definitions;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 /// <summary>Ordinal field metadata identity, not an exact schema key or a schema path.</summary>
+[JsonConverter(typeof(DefinitionFieldIdJsonConverter))]
 public sealed record DefinitionFieldId
 {
     private const int MaximumPlainLength = 128;
@@ -60,4 +63,15 @@ public sealed record DefinitionFieldId
 
         return true;
     }
+}
+
+internal sealed class DefinitionFieldIdJsonConverter : JsonConverter<DefinitionFieldId>
+{
+    public override DefinitionFieldId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && DefinitionFieldId.TryParse(reader.GetString(), out var id)
+            ? id
+            : throw new JsonException("Invalid definition field identifier.");
+
+    public override void Write(Utf8JsonWriter writer, DefinitionFieldId value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
 }

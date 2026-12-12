@@ -11,7 +11,7 @@ public sealed class ArtifactDefinition
         Data = data.Clone();
         Visit(Data.GetProperty("projection"));
         if (HasExpressions)
-            SecretDependencies = BindCustody(Data.GetProperty("projection"), configuration);
+            SecretDependencies = new CustodyAnalysis(this).Bind(Data.GetProperty("projection"), configuration);
         void Visit(JsonElement node)
         {
             switch (node.GetProperty("op").GetString())
@@ -29,50 +29,58 @@ public sealed class ArtifactDefinition
 
     // Analyze the read set without consulting answers. An enclosing guard affects the
     // existence of the output even if a nested expression is never entered.
-    private System.Collections.ObjectModel.ReadOnlyCollection<DefinitionPath> BindCustody(JsonElement projection, DefinitionNode root)
+    private sealed class CustodyAnalysis(ArtifactDefinition artifact)
     {
-        var budget = new Composition.CompositionBudget(Composition.CompositionLimits.Default);
-        var protectedReads = new HashSet<DefinitionPath>();
-        var visited = new HashSet<DefinitionPath>();
-        var pending = new Queue<DefinitionPath>();
-        Gather(projection, []);
-        while (pending.TryDequeue(out var path))
+        private readonly Composition.CompositionBudget _budget = new(Composition.CompositionLimits.Default);
+        private readonly Queue<DefinitionPath> _pending = new();
+
+        internal System.Collections.ObjectModel.ReadOnlyCollection<DefinitionPath> Bind(JsonElement projection, DefinitionNode root)
         {
-            budget.ParserEvent();
-            if (!visited.Add(path)) continue;
+            var protectedReads = new HashSet<DefinitionPath>();
+            var visited = new HashSet<DefinitionPath>();
+            Gather(projection, []);
+            while (_pending.TryDequeue(out var path))
+            {
+                _budget.ParserEvent();
+                if (visited.Add(path) && ReadSensitivity(root, path) == FieldSensitivity.Secret) protectedReads.Add(path);
+            }
+            return Array.AsReadOnly(protectedReads.ToArray());
+        }
+
+        private FieldSensitivity ReadSensitivity(DefinitionNode root, DefinitionPath path)
+        {
             FieldSensitivity floor = DefinitionSensitivityPolicy.SensitivityOf(root);
             DefinitionNode node = root;
             foreach (string key in path.Segments)
             {
-                budget.ParserEvent();
+                _budget.ParserEvent();
                 if (!node.Properties.TryGetValue(key, out node!)) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
                 floor = (FieldSensitivity)Math.Max(val1: (int)floor, val2: (int)DefinitionSensitivityPolicy.SensitivityOf(node));
                 foreach (JsonElement condition in DefinitionValidator.NodeConditions(node)) Guard(condition);
             }
             if (node.Type is DefinitionNodeType.Mapping or DefinitionNodeType.Sequence)
                 throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
-            if (floor == FieldSensitivity.Secret) protectedReads.Add(path);
+            return floor;
         }
-        return Array.AsReadOnly(protectedReads.ToArray());
 
-        void Guard(JsonElement guard)
+        private void Guard(JsonElement guard)
         {
             foreach (var reference in DefinitionValidator.EnumerateConditionReferences(guard))
             {
-                budget.ParserEvent();
+                _budget.ParserEvent();
                 if (!reference.GetProperty("scope").ValueEquals("root")) throw new DefinitionException(DefinitionDiagnosticCodes.ExpressionReference);
-                pending.Enqueue(DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
+                _pending.Enqueue(DefinitionPath.Parse(reference.GetProperty("path").GetString()!));
             }
         }
-        void Gather(JsonElement node, IReadOnlyList<JsonElement> parents)
+
+        private void Gather(JsonElement node, IReadOnlyList<JsonElement> parents)
         {
-            budget.ParserEvent();
+            _budget.ParserEvent();
             if (node.TryGetProperty("when", out var guard)) parents = [.. parents, guard];
             switch (node.GetProperty("op").GetString())
             {
                 case "derive":
-                    foreach (var condition in parents) Guard(condition);
-                    foreach (var path in ExpressionAt(node).References) pending.Enqueue(path);
+                    GatherDerivation(node, parents);
                     break;
                 case "repeat":
                     // The repeated collection controls cardinality; refuse derived descendants
@@ -83,7 +91,14 @@ public sealed class ArtifactDefinition
                 case "list": foreach (var child in node.GetProperty("items").EnumerateArray()) Gather(child, parents); break;
             }
         }
-        bool IncludesDerivation(JsonElement node) => node.GetProperty("op").GetString() switch
+
+        private void GatherDerivation(JsonElement node, IReadOnlyList<JsonElement> parents)
+        {
+            foreach (var condition in parents) Guard(condition);
+            foreach (var path in artifact.ExpressionAt(node).References) _pending.Enqueue(path);
+        }
+
+        private static bool IncludesDerivation(JsonElement node) => node.GetProperty("op").GetString() switch
         {
             "derive" => true,
             "repeat" => IncludesDerivation(node.GetProperty("item")),
@@ -92,6 +107,7 @@ public sealed class ArtifactDefinition
             _ => false
         };
     }
+
     internal JsonElement Data { get; }
     public string Id => Data.GetProperty("id").GetString()!;
     public DefinitionArtifactFormat Format => DefinitionArtifactVocabulary.ReadFormat(Data.GetProperty("format").GetString()!);

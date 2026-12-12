@@ -54,27 +54,22 @@ public sealed class DefinitionChoice
             && entries.ValueKind == JsonValueKind.Array ? entries : default;
         var choices = new List<DefinitionChoice>(values.GetArrayLength());
         foreach (JsonElement value in values.EnumerateArray())
-        {
-            int? index = null;
-            JsonElement? metadata = null;
-            if (declared.ValueKind == JsonValueKind.Array)
-            {
-                int position = 0;
-                foreach (JsonElement entry in declared.EnumerateArray())
-                {
-                    if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("value", out JsonElement token)
-                        && JsonElement.DeepEquals(element1: token, element2: value))
-                    {
-                        index = position;
-                        metadata = entry;
-                        break;
-                    }
-                    position++;
-                }
-            }
-            choices.Add(new DefinitionChoice(value, metadata, index));
-        }
+            choices.Add(WithMetadata(value: value, declared: declared));
         return choices.AsReadOnly();
+    }
+
+    private static DefinitionChoice WithMetadata(JsonElement value, JsonElement declared)
+    {
+        if (declared.ValueKind != JsonValueKind.Array) return new(value, metadata: null, metadataIndex: null);
+        int position = 0;
+        foreach (JsonElement entry in declared.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("value", out JsonElement token)
+                && JsonElement.DeepEquals(element1: token, element2: value))
+                return new(value, entry, position);
+            position++;
+        }
+        return new(value, metadata: null, metadataIndex: null);
     }
 
     private static string? Text(JsonElement? metadata, string name) =>

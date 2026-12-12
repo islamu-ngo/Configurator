@@ -25,18 +25,8 @@ internal static class DefinitionPropertyOrder
             || extension.ValueKind != JsonValueKind.Object
             || !extension.TryGetProperty("propertyOrder", out JsonElement declared))
             return Array.AsReadOnly(rest);
-        if (declared.ValueKind != JsonValueKind.Array || declared.GetArrayLength() == 0
-            || declared.GetArrayLength() > properties.Count + 1)
-            throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
-        var listed = new List<string>(declared.GetArrayLength());
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (JsonElement entry in declared.EnumerateArray())
-        {
-            string? name = entry.ValueKind == JsonValueKind.String ? entry.GetString() : null;
-            if (name is null || !seen.Add(name) || name != Rest && !properties.ContainsKey(name))
-                throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
-            listed.Add(name);
-        }
+        List<string> listed = ReadDeclared(declared, properties, seen);
         string[] remaining = rest.Where(name => !seen.Contains(name)).ToArray();
         var ordered = new List<string>(properties.Count);
         foreach (string name in listed)
@@ -44,6 +34,23 @@ internal static class DefinitionPropertyOrder
             else ordered.Add(name);
         if (!seen.Contains(Rest)) ordered.AddRange(remaining);
         return ordered.AsReadOnly();
+    }
+
+    private static List<string> ReadDeclared(JsonElement declared, IReadOnlyDictionary<string, DefinitionNode> properties,
+        HashSet<string> seen)
+    {
+        if (declared.ValueKind != JsonValueKind.Array || declared.GetArrayLength() == 0
+            || declared.GetArrayLength() > properties.Count + 1)
+            throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
+        var listed = new List<string>(declared.GetArrayLength());
+        foreach (JsonElement entry in declared.EnumerateArray())
+        {
+            string? name = entry.ValueKind == JsonValueKind.String ? entry.GetString() : null;
+            if (name is null || !seen.Add(name) || name != Rest && !properties.ContainsKey(name))
+                throw new DefinitionException(DefinitionDiagnosticCodes.PropertyOrderInvalid);
+            listed.Add(name);
+        }
+        return listed;
     }
 
     /// <summary>Reads the optional per-property rank; admission rejects non-integer ranks before this point.</summary>

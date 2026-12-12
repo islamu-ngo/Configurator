@@ -37,18 +37,7 @@ public static class DefinitionTags
     /// <summary>Canonicalize only schema declarations, never objects embedded in literal values.</summary>
     internal static bool Normalize(JsonObject schema)
     {
-        bool changed = false;
-        if (schema["x-configurator"] is JsonObject metadata && metadata["tags"] is JsonArray tags
-            && tags.Count <= MaximumCount && tags.All(item => item is JsonValue value && value.TryGetValue<string>(out _)))
-        {
-            string[] declared = tags.Select(item => item!.GetValue<string>()).ToArray();
-            string[] sorted = declared.Order(StringComparer.Ordinal).ToArray();
-            if (!declared.SequenceEqual(sorted, StringComparer.Ordinal))
-            {
-                metadata["tags"] = new JsonArray(sorted.Select(tag => (JsonNode?)JsonValue.Create(tag)).ToArray());
-                changed = true;
-            }
-        }
+        bool changed = SortTags(schema);
         foreach (string key in new[] { "properties", "$defs" })
             if (schema[key] is JsonObject members)
                 foreach (JsonNode? child in members.Select(member => member.Value))
@@ -59,5 +48,16 @@ public static class DefinitionTags
             foreach (JsonNode? variant in variants)
                 if (variant is JsonObject branch) changed |= Normalize(branch);
         return changed;
+    }
+
+    private static bool SortTags(JsonObject schema)
+    {
+        if (schema["x-configurator"] is not JsonObject metadata || metadata["tags"] is not JsonArray tags || tags.Count > MaximumCount
+            || !tags.All(item => item is JsonValue value && value.TryGetValue<string>(out _))) return false;
+        string[] declared = tags.Select(item => item!.GetValue<string>()).ToArray();
+        string[] sorted = declared.Order(StringComparer.Ordinal).ToArray();
+        if (declared.SequenceEqual(sorted, StringComparer.Ordinal)) return false;
+        metadata["tags"] = new JsonArray(sorted.Select(tag => (JsonNode?)JsonValue.Create(tag)).ToArray());
+        return true;
     }
 }

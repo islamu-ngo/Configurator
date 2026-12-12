@@ -7,7 +7,7 @@
 #:property RootNamespace=Configurator.Engineering
 #:project ../../src/Configurator.Core/Configurator.Core.csproj
 #:project ../../src/Configurator.Artifacts/Configurator.Artifacts.csproj
-#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
+#:project Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj
 
 using System.Text;
 using System.Text.Json;
@@ -108,7 +108,7 @@ internal static partial class DefinitionStoreBuilder
         foreach (string slug in slugs)
         {
             if (!IsProjectSlug(slug)) throw new StoreException("store-slug-invalid");
-            for (int i = slug.IndexOf('-'); i >= 0; i = slug.IndexOf('-', i + 1))
+            for (int i = slug.IndexOf('-', StringComparison.Ordinal); i >= 0; i = slug.IndexOf('-', i + 1))
                 if (slugs.Contains(slug[..i])) throw new StoreException("store-slug-invalid");
         }
         if (Directory.Exists(curationRoot))
@@ -283,7 +283,7 @@ internal static partial class DefinitionStoreBuilder
                 captured = AuthoringProjectCompiler.CaptureDeclaredAsync(entry, reserved, CancellationToken.None)
                     .AsTask().GetAwaiter().GetResult();
             }
-            catch (AuthoringProjectCaptureException exception)
+            catch (AuthoringProjectException exception)
             {
                 throw new StoreException(exception.Code switch
                 {
@@ -310,7 +310,8 @@ internal static partial class DefinitionStoreBuilder
         string repository = ProjectText("repository", 2048);
         if (!Uri.TryCreate(repository, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.Host.Length == 0
-            || repository.Contains('\\') || repository.Contains('%') || uri.IsLoopback || uri.HostNameType != UriHostNameType.Dns)
+            || repository.Contains('\\', StringComparison.Ordinal) || repository.Contains('%', StringComparison.Ordinal)
+            || uri.IsLoopback || uri.HostNameType != UriHostNameType.Dns)
             throw new StoreException("store-metadata-invalid");
         var metadata = new JsonObject
         {
@@ -1625,7 +1626,14 @@ internal static partial class DefinitionStoreBuilder
     }
 }
 
-internal sealed class StoreException(string code) : Exception(code)
+internal sealed class StoreException : Exception
 {
-    internal string Code { get; } = code;
+    public StoreException() : this("store-invalid") { }
+
+    public StoreException(string code) : this(code, null) { }
+
+    public StoreException(string code, Exception? innerException)
+        : base("Definition store generation failed.", innerException) => Code = code;
+
+    internal string Code { get; }
 }

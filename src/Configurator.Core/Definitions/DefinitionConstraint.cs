@@ -1,5 +1,6 @@
 namespace Configurator.Core.Definitions;
 
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Composition;
@@ -28,49 +29,55 @@ internal static class DefinitionConstraintReader
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<DefinitionConstraint>(declarations.GetArrayLength());
         foreach (JsonElement declaration in declarations.EnumerateArray())
-        {
-            DefinitionAdmission.Only(declaration, "id", "assert", "when", "targets", "severity", "title", "message");
-            string id = DefinitionAdmission.Text(declaration.GetProperty("id"), 64);
-            if (!char.IsAsciiLetter(id[0]) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
-                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintId);
-            if (!ids.Add(id)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintDuplicate);
-            JsonElement assertion = declaration.GetProperty("assert");
-            JsonElement? when = declaration.TryGetProperty("when", out var guard) ? guard : null;
-            if (assertion.ValueKind != JsonValueKind.Object || when is { ValueKind: not JsonValueKind.Object })
-                throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
-            if (declaration.TryGetProperty("title", out var title)) DefinitionAdmission.Text(title, 256);
-            if (declaration.TryGetProperty("message", out var message)) DefinitionAdmission.Text(message, 2048);
-            DefinitionDiagnosticSeverity severity = !declaration.TryGetProperty("severity", out var level)
-                ? DefinitionDiagnosticSeverity.Error : level.GetString() switch
-                {
-                    "error" => DefinitionDiagnosticSeverity.Error,
-                    "warning" => DefinitionDiagnosticSeverity.Warning,
-                    _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid)
-                };
-            IReadOnlyList<DefinitionPath> targets = [];
-            if (declaration.TryGetProperty("targets", out var pointers))
-            {
-                if (pointers.ValueKind != JsonValueKind.Array || pointers.GetArrayLength() is < 1 or > 16)
-                    throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
-                var paths = new List<DefinitionPath>();
-                foreach (JsonElement pointer in pointers.EnumerateArray())
-                {
-                    DefinitionPath path = DefinitionPath.Parse(pointer.GetString()!);
-                    if (path.Segments.Count == 0 || paths.Contains(path)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
-                    paths.Add(path);
-                }
-                targets = paths.AsReadOnly();
-            }
-            result.Add(new()
-            {
-                Id = id,
-                Assertion = assertion,
-                When = when,
-                Severity = severity,
-                Targets = targets
-            });
-        }
+            result.Add(ReadDeclaration(declaration, ids));
         return result.AsReadOnly();
+    }
+
+    private static DefinitionConstraint ReadDeclaration(JsonElement declaration, HashSet<string> ids)
+    {
+        DefinitionAdmission.Only(declaration, "id", "assert", "when", "targets", "severity", "title", "message");
+        string id = DefinitionAdmission.Text(declaration.GetProperty("id"), 64);
+        if (!char.IsAsciiLetter(id[0]) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintId);
+        if (!ids.Add(id)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintDuplicate);
+        JsonElement assertion = declaration.GetProperty("assert");
+        JsonElement? when = declaration.TryGetProperty("when", out var guard) ? guard : null;
+        if (assertion.ValueKind != JsonValueKind.Object || when is { ValueKind: not JsonValueKind.Object })
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid);
+        if (declaration.TryGetProperty("title", out var title)) DefinitionAdmission.Text(title, 256);
+        if (declaration.TryGetProperty("message", out var message)) DefinitionAdmission.Text(message, 2048);
+        return new()
+        {
+            Id = id,
+            Assertion = assertion,
+            When = when,
+            Severity = ReadSeverity(declaration),
+            Targets = ReadTargets(declaration)
+        };
+    }
+
+    private static DefinitionDiagnosticSeverity ReadSeverity(JsonElement declaration) =>
+        !declaration.TryGetProperty("severity", out var level)
+            ? DefinitionDiagnosticSeverity.Error : level.GetString() switch
+            {
+                "error" => DefinitionDiagnosticSeverity.Error,
+                "warning" => DefinitionDiagnosticSeverity.Warning,
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintInvalid)
+            };
+
+    private static ReadOnlyCollection<DefinitionPath> ReadTargets(JsonElement declaration)
+    {
+        if (!declaration.TryGetProperty("targets", out var pointers)) return [];
+        if (pointers.ValueKind != JsonValueKind.Array || pointers.GetArrayLength() is < 1 or > 16)
+            throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
+        var paths = new List<DefinitionPath>();
+        foreach (JsonElement pointer in pointers.EnumerateArray())
+        {
+            DefinitionPath path = DefinitionPath.Parse(pointer.GetString()!);
+            if (path.Segments.Count == 0 || paths.Contains(path)) throw new DefinitionException(DefinitionDiagnosticCodes.ConstraintTargets);
+            paths.Add(path);
+        }
+        return paths.AsReadOnly();
     }
 
     internal static JsonArray Merge(JsonNode? template, JsonNode? site)

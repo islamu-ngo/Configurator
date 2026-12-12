@@ -15,7 +15,7 @@ public sealed class FieldDefinition
     {
         Node = node;
         Name = name;
-        Id = DefinitionProfile.FieldId(name).ToString();
+        Id = DefinitionProfile.FieldId(name);
         Type = node.JsonType;
         string? explicitTitle = Text("title");
         HasExplicitTitle = explicitTitle is not null;
@@ -50,7 +50,7 @@ public sealed class FieldDefinition
     internal JsonElement? ActiveWhen { get; }
     /// <summary>Data-only condition under which this member must be supplied, in addition to <see cref="Required"/>.</summary>
     internal JsonElement? RequiredWhen { get; }
-    public string Id { get; }
+    public DefinitionFieldId Id { get; }
     /// <summary>The exact wire key.</summary>
     public string Name { get; }
     /// <summary>The exact wire key, named for display surfaces that show technical and humanized text side by side.</summary>

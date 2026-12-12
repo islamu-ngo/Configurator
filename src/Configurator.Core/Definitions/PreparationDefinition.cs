@@ -9,7 +9,7 @@ public sealed class PreparationDefinition
     public DefinitionOutputReachIndex OutputReach => _outputReach.Value;
 
     internal PreparationDefinition(DefinitionNode configuration, JsonElement artifacts, DefinitionSourceMap sourceMap,
-        JsonElement locales, IEnumerable<string> capabilities, JsonElement? presentation, JsonElement? deployment,
+        JsonElement locales, IEnumerable<string> capabilities, DefinitionPresentation? presentation, DefinitionDeployment? deployment,
         JsonElement? localization)
     {
         Configuration = configuration;
@@ -22,8 +22,8 @@ public sealed class PreparationDefinition
         _outputReach = new(() => new DefinitionOutputReachIndex(Artifacts));
         Locales = Array.AsReadOnly(locales.EnumerateArray().Select(item => item.GetString()!).ToArray());
         RequiredCapabilities = Array.AsReadOnly(capabilities.ToArray());
-        Presentation = presentation is { } p ? new DefinitionPresentation(p) : null;
-        Deployment = deployment is { } d ? new DefinitionDeployment(d) : null;
+        Presentation = presentation;
+        Deployment = deployment;
         Localization = new DefinitionLocalization(Locales, localization);
     }
 

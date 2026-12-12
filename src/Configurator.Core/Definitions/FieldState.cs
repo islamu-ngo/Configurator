@@ -12,7 +12,7 @@ public sealed class FieldState
     }
 
     public FieldDefinition Definition { get; }
-    public string Id => Definition.Id;
+    public DefinitionFieldId Id => Definition.Id;
     public bool IsActive { get; }
     public bool IsRequired { get; }
     public bool IsProvided { get; }

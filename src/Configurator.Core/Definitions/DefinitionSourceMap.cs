@@ -34,121 +34,149 @@ public sealed class DefinitionSourceMap
         _spans.TryGetValue(schemaPath, out span);
 
     /// <summary>Projects syntax positions, never data values or unrecognized member names.</summary>
-    internal static DefinitionSourceMap FromSyntax(CompositionMap root)
+    internal static DefinitionSourceMap FromSyntax(CompositionMap root) => new Builder().Build(root);
+
+    private sealed class Builder
     {
-        var spans = new Dictionary<string, DefinitionSourceSpan>(StringComparer.Ordinal);
-        int characters = 0;
-        Add("", root);
-        foreach (string name in new[]
+        private readonly Dictionary<string, DefinitionSourceSpan> _positions = new(StringComparer.Ordinal);
+        private int _characters;
+
+        internal DefinitionSourceMap Build(CompositionMap root)
         {
-            "$schema", "schemaVersion", "profile", "identity", "familyId", "revision", "project",
-            "applicationVersions", "entryPoints", "locales", "requiredCapabilities", "configuration",
-            "outputs", "artifacts", "presentation", "localization", "annotations"
-        })
-        {
-            if (!root.Entries.TryGetValue(name, out CompositionNode? node)) continue;
-            string path = "/" + name;
-            if (name == "configuration") Schema(path, node);
-            else Add(path, node);
+            Add("", root);
+            foreach (string name in new[]
+            {
+                "$schema", "schemaVersion", "profile", "identity", "familyId", "revision", "project",
+                "applicationVersions", "entryPoints", "locales", "requiredCapabilities", "configuration",
+                "outputs", "artifacts", "presentation", "localization", "annotations"
+            })
+            {
+                if (!root.Entries.TryGetValue(name, out CompositionNode? node)) continue;
+                string path = "/" + name;
+                if (name == "configuration") Schema(path, node);
+                else Add(path, node);
+            }
+            if (Map(root, "identity") is { } identityMap)
+                FixedMembers("/identity", identityMap, ["familyId", "revision"]);
+            if (Map(root, "project") is { } projectMap)
+                FixedMembers("/project", projectMap, ["id", "name", "publisher", "description", "repository", "definitionLicense"]);
+            if (Map(root, "presentation") is { } layout && Map(layout, "outputSelector") is { } selector)
+                OutputSelector(selector);
+            Artifacts(root);
+            return new DefinitionSourceMap(_positions);
         }
-        if (root.Entries.TryGetValue("identity", out CompositionNode? identity) && identity is CompositionMap identityMap)
-            FixedMembers("/identity", identityMap, ["familyId", "revision"]);
-        if (root.Entries.TryGetValue("project", out CompositionNode? project) && project is CompositionMap projectMap)
-            FixedMembers("/project", projectMap, ["id", "name", "publisher", "description", "repository", "definitionLicense"]);
-        if (root.Entries.TryGetValue("presentation", out CompositionNode? presentation) && presentation is CompositionMap layout
-            && layout.Entries.TryGetValue("outputSelector", out CompositionNode? selector) && selector is CompositionMap selectorMap)
+
+        private static CompositionMap? Map(CompositionMap parent, string name) =>
+            parent.Entries.TryGetValue(name, out CompositionNode? node) ? node as CompositionMap : null;
+
+        private void OutputSelector(CompositionMap selector)
         {
             const string selectorPath = "/presentation/outputSelector";
             Add(selectorPath, selector);
-            FixedMembers(selectorPath, selectorMap, ["pointer", "options"]);
-            if (selectorMap.Entries.TryGetValue("options", out CompositionNode? options) && options is CompositionSequence optionList)
-                for (int index = 0; index < optionList.Entries.Count; index++)
-                {
-                    string optionPath = selectorPath + "/options/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    CompositionNode option = optionList.Entries[index];
-                    if (!Add(optionPath, option) || option is not CompositionMap optionMap) continue;
-                    FixedMembers(optionPath, optionMap, ["value", "title", "description", "artifactIds", "nextActions"]);
-                    if (optionMap.Entries.TryGetValue("nextActions", out CompositionNode? actions) && actions is CompositionSequence actionList)
-                        for (int actionIndex = 0; actionIndex < actionList.Entries.Count; actionIndex++)
-                        {
-                            string actionPath = optionPath + "/nextActions/" + actionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                            CompositionNode action = actionList.Entries[actionIndex];
-                            if (Add(actionPath, action) && action is CompositionMap actionMap)
-                                FixedMembers(actionPath, actionMap, ["targetOption", "title", "description", "priority", "proposedWhen"]);
-                        }
-                }
+            FixedMembers(selectorPath, selector, ["pointer", "options"]);
+            foreach (var (optionPath, option) in IndexedMaps(selectorPath, selector, "options"))
+            {
+                FixedMembers(optionPath, option, ["value", "title", "description", "artifactIds", "nextActions"]);
+                foreach (var (actionPath, action) in IndexedMaps(optionPath, option, "nextActions"))
+                    FixedMembers(actionPath, action, ["targetOption", "title", "description", "priority", "proposedWhen"]);
+            }
         }
-        if (root.Entries.TryGetValue("artifacts", out CompositionNode? artifacts) && artifacts is CompositionSequence sequence)
-            for (int index = 0; index < sequence.Entries.Count; index++) Artifact(index, sequence.Entries[index]);
-        // Source output names lower to deterministic artifact ordinals, not native paths.
-        if (root.Entries.TryGetValue("outputs", out CompositionNode? outputs) && outputs is CompositionMap outputMap)
-        {
-            int index = 0;
-            foreach (CompositionNode output in outputMap.Entries.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value))
-                Artifact(index++, output);
-        }
-        return new DefinitionSourceMap(spans);
 
-        bool Add(string path, CompositionNode node)
+        private IEnumerable<(string Path, CompositionMap Map)> IndexedMaps(string path, CompositionMap parent, string name)
+        {
+            if (!parent.Entries.TryGetValue(name, out CompositionNode? node) || node is not CompositionSequence items) yield break;
+            for (int index = 0; index < items.Entries.Count; index++)
+            {
+                string itemPath = path + "/" + name + "/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                CompositionNode item = items.Entries[index];
+                if (Add(itemPath, item) && item is CompositionMap map) yield return (itemPath, map);
+            }
+        }
+
+        private void Artifacts(CompositionMap root)
+        {
+            if (root.Entries.TryGetValue("artifacts", out CompositionNode? artifacts) && artifacts is CompositionSequence sequence)
+                for (int index = 0; index < sequence.Entries.Count; index++) Artifact(index, sequence.Entries[index]);
+            // Source output names lower to deterministic artifact ordinals, not native paths.
+            if (Map(root, "outputs") is { } outputMap)
+            {
+                int index = 0;
+                foreach (CompositionNode output in outputMap.Entries.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value))
+                    Artifact(index++, output);
+            }
+        }
+
+        private bool Add(string path, CompositionNode node)
         {
             if (path.Length > CompositionLimits.DefaultScalarCharacters
-                || spans.Count >= CompositionLimits.DefaultNormalizedNodes
-                || path.Length > CompositionLimits.DefaultAggregateScalarCharacters - characters)
+                || _positions.Count >= CompositionLimits.DefaultNormalizedNodes
+                || path.Length > CompositionLimits.DefaultAggregateScalarCharacters - _characters)
                 return false;
-            if (node.SourceSpan is { } span && spans.TryAdd(path, span)) characters += path.Length;
+            if (node.SourceSpan is { } span && _positions.TryAdd(path, span)) _characters += path.Length;
             return true;
         }
 
-        void FixedMembers(string path, CompositionMap node, IEnumerable<string> names)
+        private void FixedMembers(string path, CompositionMap node, IEnumerable<string> names)
         {
             foreach (string name in names)
                 if (node.Entries.TryGetValue(name, out CompositionNode? child)) Add(path + "/" + name, child);
         }
 
-        void Artifact(int index, CompositionNode node)
+        private void Artifact(int index, CompositionNode node)
         {
             string path = "/artifacts/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!Add(path, node) || node is not CompositionMap map) return;
             FixedMembers(path, map, ["id", "fileName", "format", "targetUpdateMode", "restartRequirement", "projection", "bindings"]);
         }
 
-        void Schema(string path, CompositionNode node)
+        private void Schema(string path, CompositionNode node)
         {
             if (!Add(path, node) || node is not CompositionMap map) return;
             foreach ((string name, CompositionNode child) in map.Entries)
             {
                 if (!SchemaMembers.Contains(name)) continue;
                 string memberPath = path + "/" + name;
-                if (!Add(memberPath, child)) continue;
-                if (name is "properties" or "$defs" && child is CompositionMap children)
-                    foreach ((string declaredName, CompositionNode schema) in children.Entries)
-                        Schema(memberPath + "/" + declaredName.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal)
-                            .Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal), schema);
-                else if (name is "items" or "additionalProperties" or "if" or "then" or "else")
-                    Schema(memberPath, child);
-                else if (name == "oneOf" && child is CompositionSequence variants)
-                    for (int index = 0; index < variants.Entries.Count; index++)
-                        Schema(memberPath + "/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), variants.Entries[index]);
-                else if (name == "x-configurator" && child is CompositionMap metadata)
-                {
-                    FixedMembers(memberPath, metadata, MetadataMembers);
-                    if (metadata.Entries.TryGetValue("suggestedFrom", out CompositionNode? suggestedFrom)
-                        && suggestedFrom is CompositionMap suggestion)
-                        FixedMembers(memberPath + "/suggestedFrom", suggestion, ["pointer", "expression", "when"]);
-                    if (metadata.Entries.TryGetValue("urlOptions", out CompositionNode? urlOptions) && urlOptions is CompositionMap url)
-                        FixedMembers(memberPath + "/urlOptions", url, ["allowedSchemes", "noTrailingSlash", "allowNoHost"]);
-                    if (metadata.Entries.TryGetValue("secret", out CompositionNode? secret) && secret is CompositionMap policy)
-                    {
-                        FixedMembers(memberPath + "/secret", policy, ["kind", "acquisition", "algorithm", "encoding", "constraints", "generation"]);
-                        foreach (string section in new[] { "constraints", "generation" })
-                            if (policy.Entries.TryGetValue(section, out CompositionNode? content) && content is CompositionMap members)
-                                FixedMembers(memberPath + "/secret/" + section, members, ["characterSet", "allowWhitespace", "maxUtf8Bytes",
-                                    "minLowercase", "minUppercase", "minDigits", "minSymbols", "allowedSymbols", "forbiddenCharacters",
-                                    "minBytes", "maxBytes", "keySize", "curve", "memoryKiB", "iterations", "parallelism", "saltBytes",
-                                    "derivedBytes", "cost", "length", "bytes", "input", "inputEncoding", "password"]);
-                    }
-                }
+                if (Add(memberPath, child)) SchemaMember(path: memberPath, name: name, child);
             }
+        }
+
+        private void SchemaMember(string path, string name, CompositionNode child)
+        {
+            switch (name)
+            {
+                case "properties" or "$defs" when child is CompositionMap children:
+                    foreach ((string declaredName, CompositionNode schema) in children.Entries)
+                        Schema(path + "/" + declaredName.Replace(oldValue: "~", newValue: "~0", StringComparison.Ordinal)
+                            .Replace(oldValue: "/", newValue: "~1", StringComparison.Ordinal), schema);
+                    break;
+                case "items" or "additionalProperties" or "if" or "then" or "else":
+                    Schema(path, child);
+                    break;
+                case "oneOf" when child is CompositionSequence variants:
+                    for (int index = 0; index < variants.Entries.Count; index++)
+                        Schema(path + "/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), variants.Entries[index]);
+                    break;
+                case "x-configurator" when child is CompositionMap metadata:
+                    Metadata(path, metadata);
+                    break;
+            }
+        }
+
+        private void Metadata(string path, CompositionMap metadata)
+        {
+            FixedMembers(path, metadata, MetadataMembers);
+            if (Map(metadata, "suggestedFrom") is { } suggestion)
+                FixedMembers(path + "/suggestedFrom", suggestion, ["pointer", "expression", "when"]);
+            if (Map(metadata, "urlOptions") is { } url)
+                FixedMembers(path + "/urlOptions", url, ["allowedSchemes", "noTrailingSlash", "allowNoHost"]);
+            if (Map(metadata, "secret") is not { } policy) return;
+            FixedMembers(path + "/secret", policy, ["kind", "acquisition", "algorithm", "encoding", "constraints", "generation"]);
+            foreach (string section in new[] { "constraints", "generation" })
+                if (Map(policy, section) is { } members)
+                    FixedMembers(path + "/secret/" + section, members, ["characterSet", "allowWhitespace", "maxUtf8Bytes",
+                        "minLowercase", "minUppercase", "minDigits", "minSymbols", "allowedSymbols", "forbiddenCharacters",
+                        "minBytes", "maxBytes", "keySize", "curve", "memoryKiB", "iterations", "parallelism", "saltBytes",
+                        "derivedBytes", "cost", "length", "bytes", "input", "inputEncoding", "password"]);
         }
     }
 

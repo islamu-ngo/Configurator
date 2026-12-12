@@ -80,11 +80,11 @@ public sealed class DefinitionOutputReachIndex
         switch (projection.GetProperty("op").GetString())
         {
             case "copy":
-                AddRoute(Resolve(projection.GetProperty("reference"), itemPath));
+                root.AddRoute(Resolve(projection.GetProperty("reference"), itemPath), artifact, outputKeys, conditional);
                 break;
             case "derive":
                 foreach (var path in DefinitionStringExpression.Read(projection.GetProperty("expression")).References)
-                    AddRoute(path.Segments);
+                    root.AddRoute(path.Segments, artifact, outputKeys, conditional);
                 break;
             case "object":
                 foreach (JsonProperty member in projection.GetProperty("members").EnumerateObject())
@@ -101,22 +101,6 @@ public sealed class DefinitionOutputReachIndex
                 break;
             case "omit" or "literal" or "index":
                 break;
-        }
-
-        void AddRoute(IEnumerable<string?> segments)
-        {
-            Builder target = root;
-            foreach (string? segment in segments)
-            {
-                if (segment is null) target = target.AnyItem ??= new Builder();
-                else
-                {
-                    if (!target.Children.TryGetValue(segment, out Builder? child))
-                        target.Children.Add(segment, child = new Builder());
-                    target = child;
-                }
-            }
-            target.Routes.Add(new(artifact, outputKeys, conditional ? DefinitionOutputReach.Conditional : DefinitionOutputReach.Always));
         }
     }
 
@@ -135,6 +119,22 @@ public sealed class DefinitionOutputReachIndex
         internal readonly Dictionary<string, Builder> Children = new(StringComparer.Ordinal);
         internal readonly List<Route> Routes = [];
         internal Builder? AnyItem;
+
+        internal void AddRoute(IEnumerable<string?> segments, string artifact, string[] outputKeys, bool conditional)
+        {
+            Builder target = this;
+            foreach (string? segment in segments)
+            {
+                if (segment is null) target = target.AnyItem ??= new Builder();
+                else
+                {
+                    if (!target.Children.TryGetValue(segment, out Builder? child))
+                        target.Children.Add(segment, child = new Builder());
+                    target = child;
+                }
+            }
+            target.Routes.Add(new(artifact, outputKeys, conditional ? DefinitionOutputReach.Conditional : DefinitionOutputReach.Always));
+        }
     }
 
     private sealed class Node

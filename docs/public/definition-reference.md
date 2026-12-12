@@ -142,6 +142,9 @@ and property `applicableWhen` and `requiredWhen`. `assertFormat` is retired and 
 sensitive; missing detail projects as standard. `choices` annotates enum values
 with a label and optional explanation. `uniqueBy` is a concrete item-relative
 pointer through required object properties to a non-null string.
+`itemTitlePointer` is relative to each row. It must reach a readable public
+scalar through public objects. The list and its ancestors must also be public
+and readable.
 
 `secret` carries a closed kind/acquisition policy and optional kind-specific
 algorithm, encoding, constraints and generation recipe. Presence raises the

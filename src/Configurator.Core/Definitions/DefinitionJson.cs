@@ -253,19 +253,26 @@ internal static class DefinitionJson
         string text = value.GetRawText();
         string[] parts = text.Split(['e', 'E']);
         string digits = parts[0].Replace(oldValue: ".", newValue: "", StringComparison.Ordinal).TrimStart('-').TrimStart('0').TrimEnd('0');
-        if (digits.Length > 28 || parts.Length > 1 &&
-            (!int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int exponent)
-             || exponent is < -28 or > 28)
-            || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number))
+        if (digits.Length > 28) throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
+        int power = ReadExponent(parts);
+        if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number))
             throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
         // Refuse precision loss at the decimal scale boundary, including underflow.
         int decimalPoint = parts[0].IndexOf('.', StringComparison.Ordinal);
         int scale = decimalPoint < 0 ? 0 : parts[0].TrimEnd('0').Length - decimalPoint - 1;
-        int power = parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0;
         if (scale - power > 28 && digits.Length > 0)
             throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
         return number == 0 ? "0" : number.ToString(keyPolicy == CompositionKeyPolicy.Exact
             ? "0.############################" : "G29", CultureInfo.InvariantCulture);
+    }
+
+    private static int ReadExponent(string[] parts)
+    {
+        if (parts.Length == 1) return 0;
+        if (!int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int exponent)
+            || exponent is < -28 or > 28)
+            throw new DefinitionException(DefinitionDiagnosticCodes.NumberRange);
+        return exponent;
     }
 
     internal static void ValidateUtf8Scalar(string text)

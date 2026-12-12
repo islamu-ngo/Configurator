@@ -53,7 +53,7 @@ internal static class DefinitionDeliveryTool
             Console.Error.WriteLine(exception.Code);
             return 1;
         }
-        catch (AuthoringProjectCaptureException exception)
+        catch (AuthoringProjectException exception)
         {
             Console.Error.WriteLine(ProjectError(exception.Code));
             return 1;
@@ -626,7 +626,7 @@ internal static class DefinitionDeliveryTool
         {
             return;
         }
-        catch (AuthoringProjectCaptureException exception) when (ProjectError(exception.Code) == expectedCode)
+        catch (AuthoringProjectException exception) when (ProjectError(exception.Code) == expectedCode)
         {
             return;
         }

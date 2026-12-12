@@ -97,54 +97,82 @@ public static class DefinitionAnswerSchemaGenerator
         var sensitivity = (FieldSensitivity)Math.Max(val1: (int)inherited, val2: (int)FieldDefinition.SensitivityOf(node));
         bool secret = sensitivity == FieldSensitivity.Secret;
         bool exemplarsAllowed = FieldDefinition.EffectiveSensitivity(node, inherited) == FieldSensitivity.Public;
-        JsonElement keywords = node.Keywords;
         var schema = new JsonObject();
-        if (name is not null)
-            schema["title"] = Text(keywords, "title") ?? (node.PresentationMetadata.DisplayRawKey ? name : DefinitionDisplayText.Humanize(name));
-        if (!valueFree && Text(keywords, "description") is { } description) schema["description"] = description;
-        if (valueFree && name is not null) schema["title"] = DefinitionDisplayText.Humanize(name);
-        if (node.Variants.Count == 0 || included is { Count: 0 })
+        Describe(schema, node, name, valueFree);
+        bool emitType = node.Variants.Count == 0 || included is { Count: 0 };
+        if (emitType)
             schema["type"] = node.IsNullable ? new JsonArray(node.JsonType, "null") : node.JsonType;
-        foreach (string bound in Bounds)
-            if (!(included is { Count: 0 } && (bound is "minProperties" or "maxProperties"))
-                && keywords.TryGetProperty(bound, out JsonElement value)
-                && (!valueFree || bound != "format" || DefinitionFormatValidator.IsKnown(value.GetString()!)))
-                schema[bound] = JsonNode.Parse(value.GetRawText());
-        if (keywords.TryGetProperty("deprecated", out JsonElement deprecated) && deprecated.ValueKind == JsonValueKind.True)
-            schema["deprecated"] = true;
-        if (keywords.TryGetProperty("readOnly", out JsonElement readOnly) && readOnly.ValueKind == JsonValueKind.True)
-            schema["readOnly"] = true;
-        if (secret) schema["writeOnly"] = true;
-        else if (!valueFree)
-        {
-            if (keywords.TryGetProperty("enum", out JsonElement values)) schema["enum"] = JsonNode.Parse(values.GetRawText());
-            if (exemplarsAllowed)
-            {
-                if (keywords.TryGetProperty("const", out JsonElement constant)) schema["const"] = JsonNode.Parse(constant.GetRawText());
-                if (keywords.TryGetProperty("x-configurator", out JsonElement extension)
-                    && extension.TryGetProperty("initialValue", out JsonElement initial))
-                    schema["default"] = JsonNode.Parse(initial.GetRawText());
-                if (keywords.TryGetProperty("examples", out JsonElement examples)) schema["examples"] = JsonNode.Parse(examples.GetRawText());
-            }
-        }
-        if (!valueFree && Markdown(schema, node, secret) is { } markdown) schema["markdownDescription"] = markdown;
-        if (node.Type == DefinitionNodeType.Mapping && (node.Variants.Count == 0 || included is { Count: 0 }))
-        {
-            var properties = new JsonObject();
-            foreach (string property in node.OrderedPropertyNames)
-                if (included is null || included.Contains(property))
-                    properties[property] = Node(node.Properties[property], property, sensitivity, valueFree);
-            schema["properties"] = properties;
-            var requirements = node.Required.Where(item => included is null || included.Contains(item))
-                .Select(item => (JsonNode?)JsonValue.Create(item)).ToArray();
-            if (requirements.Length != 0) schema["required"] = new JsonArray(requirements);
-            schema["additionalProperties"] = included is null && node.AdditionalProperties is { } map
-                ? Node(map, null, sensitivity, valueFree) : false;
-        }
+        AddBounds(schema, node.Keywords, valueFree: valueFree, emptySelection: included is { Count: 0 });
+        AddAnnotations(schema, node, secret: secret, valueFree: valueFree, exemplarsAllowed: exemplarsAllowed);
+        if (node.Type == DefinitionNodeType.Mapping && emitType)
+            AddProperties(schema, node, sensitivity, valueFree, included);
         if (node.Variants.Count > 0 && !valueFree)
             schema["oneOf"] = new JsonArray(node.Variants.Select(variant => (JsonNode?)Node(variant, null, sensitivity, valueFree)).ToArray());
         if (node.Items is { } items) schema["items"] = Node(items, null, sensitivity, valueFree);
         return schema;
+    }
+
+    private static void Describe(JsonObject schema, DefinitionNode node, string? name, bool valueFree)
+    {
+        JsonElement keywords = node.Keywords;
+        if (name is not null)
+            schema["title"] = Text(keywords, "title") ?? (node.PresentationMetadata.DisplayRawKey ? name : DefinitionDisplayText.Humanize(name));
+        if (!valueFree && Text(keywords, "description") is { } description) schema["description"] = description;
+        if (valueFree && name is not null) schema["title"] = DefinitionDisplayText.Humanize(name);
+    }
+
+    private static void AddBounds(JsonObject schema, JsonElement keywords, bool valueFree, bool emptySelection)
+    {
+        foreach (string bound in Bounds)
+            if (!(emptySelection && (bound is "minProperties" or "maxProperties"))
+                && keywords.TryGetProperty(bound, out JsonElement value)
+                && (!valueFree || bound != "format" || DefinitionFormatValidator.IsKnown(value.GetString()!)))
+                schema[bound] = JsonNode.Parse(value.GetRawText());
+    }
+
+    private static void AddAnnotations(JsonObject schema, DefinitionNode node, bool secret, bool valueFree, bool exemplarsAllowed)
+    {
+        JsonElement keywords = node.Keywords;
+        CopyFlag(schema, keywords, "deprecated");
+        CopyFlag(schema, keywords, "readOnly");
+        if (secret) schema["writeOnly"] = true;
+        if (valueFree) return;
+        if (!secret)
+        {
+            if (keywords.TryGetProperty("enum", out JsonElement values)) schema["enum"] = JsonNode.Parse(values.GetRawText());
+            if (exemplarsAllowed) AddExemplars(schema, keywords);
+        }
+        if (Markdown(schema, node, secret) is { } markdown) schema["markdownDescription"] = markdown;
+    }
+
+    private static void CopyFlag(JsonObject schema, JsonElement keywords, string name)
+    {
+        if (keywords.TryGetProperty(name, out JsonElement flag) && flag.ValueKind == JsonValueKind.True)
+            schema[name] = true;
+    }
+
+    private static void AddExemplars(JsonObject schema, JsonElement keywords)
+    {
+        if (keywords.TryGetProperty("const", out JsonElement constant)) schema["const"] = JsonNode.Parse(constant.GetRawText());
+        if (keywords.TryGetProperty("x-configurator", out JsonElement extension)
+            && extension.TryGetProperty("initialValue", out JsonElement initial))
+            schema["default"] = JsonNode.Parse(initial.GetRawText());
+        if (keywords.TryGetProperty("examples", out JsonElement examples)) schema["examples"] = JsonNode.Parse(examples.GetRawText());
+    }
+
+    private static void AddProperties(JsonObject schema, DefinitionNode node, FieldSensitivity sensitivity,
+        bool valueFree, IReadOnlySet<string>? included)
+    {
+        var properties = new JsonObject();
+        foreach (string property in node.OrderedPropertyNames)
+            if (included is null || included.Contains(property))
+                properties[property] = Node(node.Properties[property], property, sensitivity, valueFree);
+        schema["properties"] = properties;
+        var requirements = node.Required.Where(item => included is null || included.Contains(item))
+            .Select(item => (JsonNode?)JsonValue.Create(item)).ToArray();
+        if (requirements.Length != 0) schema["required"] = new JsonArray(requirements);
+        schema["additionalProperties"] = included is null && node.AdditionalProperties is { } map
+            ? Node(map, null, sensitivity, valueFree) : false;
     }
 
     /// <summary>Synthesizes hover documentation: description, units, omission behavior, choices and deprecation.</summary>
@@ -154,28 +182,35 @@ public static class DefinitionAnswerSchemaGenerator
         var text = new StringBuilder();
         if (schema["title"] is JsonValue title) text.Append("**").Append(title.GetValue<string>()).Append("**\n\n");
         if (schema["description"] is JsonValue description) text.Append(description.GetValue<string>()).Append("\n\n");
+        AppendGuidance(text, metadata, secret);
+        if (!secret && node.OptionMetadata.Count > 0) AppendChoices(text, node.OptionMetadata);
+        if (metadata.DeprecationGuidance is { } deprecation) text.Append("Deprecated: ").Append(deprecation).Append("\n\n");
+        string result = text.ToString().TrimEnd('\n');
+        return result.Length == 0 ? null : result;
+    }
+
+    private static void AppendGuidance(StringBuilder text, DefinitionFieldPresentationMetadata metadata, bool secret)
+    {
         if (secret) text.Append("Secret value: keep this answer file private.\n\n");
         if (metadata.Units is { } units) text.Append("Units: ").Append(units).Append("\n\n");
         if (metadata.DefaultText is { } omitted) text.Append("When omitted: ").Append(omitted).Append("\n\n");
         if (!secret && metadata.Placeholder is { } placeholder) text.Append("Example: `").Append(placeholder).Append("`\n\n");
-        if (!secret && node.OptionMetadata.Count > 0)
+    }
+
+    private static void AppendChoices(StringBuilder text, IReadOnlyList<DefinitionChoice> choices)
+    {
+        text.Append("| Value | Label | Notes |\n| --- | --- | --- |\n");
+        foreach (DefinitionChoice choice in choices)
         {
-            text.Append("| Value | Label | Notes |\n| --- | --- | --- |\n");
-            foreach (DefinitionChoice choice in node.OptionMetadata)
+            string notes = string.Join(" ", new[]
             {
-                string notes = string.Join(" ", new[]
-                {
-                    choice.Explanation,
-                    choice.Deprecated ? "Deprecated." + (choice.DeprecationGuidance is { } guidance ? " " + guidance : "") : null
-                }.Where(note => note is not null));
-                text.Append("| `").Append(Cell(choice.WireToken)).Append("` | ").Append(Cell(choice.DisplayLabel))
-                    .Append(" | ").Append(Cell(notes)).Append(" |\n");
-            }
-            text.Append('\n');
+                choice.Explanation,
+                choice.Deprecated ? "Deprecated." + (choice.DeprecationGuidance is { } guidance ? " " + guidance : "") : null
+            }.Where(note => note is not null));
+            text.Append("| `").Append(Cell(choice.WireToken)).Append("` | ").Append(Cell(choice.DisplayLabel))
+                .Append(" | ").Append(Cell(notes)).Append(" |\n");
         }
-        if (metadata.DeprecationGuidance is { } deprecation) text.Append("Deprecated: ").Append(deprecation).Append("\n\n");
-        string result = text.ToString().TrimEnd('\n');
-        return result.Length == 0 ? null : result;
+        text.Append('\n');
     }
 
     private static string Cell(string text) => text.Replace(oldValue: "|", newValue: "\\|", StringComparison.Ordinal);

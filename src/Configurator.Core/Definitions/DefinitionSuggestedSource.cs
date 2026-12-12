@@ -30,25 +30,23 @@ public sealed record DefinitionSuggestedSource
         JsonObject values = JsonSerializer.SerializeToNode(retainedAnswers.Values)!.AsObject();
         var pending = new Stack<(JsonObject Target, JsonElement Effective)>();
         foreach ((string name, JsonElement effective) in validation.Values)
-        {
-            if (!values.TryGetPropertyValue(name, out JsonNode? supplied))
-                values[name] = JsonSerializer.SerializeToNode(effective);
-            else if (supplied is JsonObject mapping && effective.ValueKind == JsonValueKind.Object)
-                pending.Push((mapping, effective));
-        }
+            FillMissing(values, name, effective);
         while (pending.TryPop(out var current))
             foreach (JsonProperty property in current.Effective.EnumerateObject())
-            {
-                if (!current.Target.TryGetPropertyValue(property.Name, out JsonNode? supplied))
-                    current.Target[property.Name] = JsonSerializer.SerializeToNode(property.Value);
-                else if (supplied is JsonObject mapping && property.Value.ValueKind == JsonValueKind.Object)
-                    pending.Push((mapping, property.Value));
-            }
+                FillMissing(current.Target, property.Name, property.Value);
         var conditionValues = JsonSerializer.SerializeToElement(values).EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
         return DefinitionValidator.EvaluateCondition(
             condition, conditionValues, validation.UndecidedRoots,
             deferredLocations: validation.DeferredLocations,
             unresolvedLocations: validation.UndecidedLocations.Concat(retainedAnswers.Omitted).ToHashSet());
+
+        void FillMissing(JsonObject target, string name, JsonElement effective)
+        {
+            if (!target.TryGetPropertyValue(name, out JsonNode? supplied))
+                target[name] = JsonSerializer.SerializeToNode(effective);
+            else if (supplied is JsonObject mapping && effective.ValueKind == JsonValueKind.Object)
+                pending.Push((mapping, effective));
+        }
     }
 }

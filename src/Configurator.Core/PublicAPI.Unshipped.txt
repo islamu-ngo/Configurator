@@ -15,6 +15,7 @@ Configurator.Core.Artifacts.DefinitionPreparationResult
 Configurator.Core.Artifacts.DefinitionPreparationSession
 Configurator.Core.Composition.CompositionArtifactKind
 Configurator.Core.Composition.CompositionCompiler
+Configurator.Core.Composition.CompositionException
 Configurator.Core.Composition.CompositionFailure
 Configurator.Core.Composition.CompositionFailureCode
 Configurator.Core.Composition.CompositionJsonSource
@@ -27,6 +28,7 @@ Configurator.Core.ConfiguratorVersion
 Configurator.Core.Definitions.AnswerSnapshot
 Configurator.Core.Definitions.AnswerSnapshotCodec
 Configurator.Core.Definitions.ArtifactDefinition
+Configurator.Core.Definitions.Authoring.AuthoringProjectException
 Configurator.Core.Definitions.Authoring.DefinitionAuthoringCodec
 Configurator.Core.Definitions.Authoring.DefinitionAuthoringCompiler
 Configurator.Core.Definitions.Authoring.DefinitionAuthoringDiagnostic
@@ -187,6 +189,7 @@ Configurator.Core.Environment.EnvironmentVariableCategory
 Configurator.Core.Environment.EnvironmentVariableDefinition
 Configurator.Core.Environment.EnvironmentVariableRequirement
 Configurator.Core.Environment.EnvironmentVariableSensitivity
+Configurator.Core.ExceptionPolicy
 Configurator.Core.Profiles.CompareBaselineCodec
 Configurator.Core.Profiles.CompareBaselineSnapshot
 Configurator.Core.Profiles.DefinitionSchemaChange
