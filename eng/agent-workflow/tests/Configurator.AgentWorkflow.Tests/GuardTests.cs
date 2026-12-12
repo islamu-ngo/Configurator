@@ -10,16 +10,16 @@ internal sealed class GuardTests
     {
         using var fixture = new IntentFixture();
         string path = fixture.Path;
-        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml, new UTF8Encoding(false)).ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllTextAsync(path: path, contents: IntentFixture.ValidYaml, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(0);
 
-        await File.WriteAllTextAsync(path, "intents:\n  - id: [\n", new UTF8Encoding(false)).ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllTextAsync(path: path, contents: "intents:\n  - id: [\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
 
-        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml, Encoding.Unicode).ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllTextAsync(path: path, contents: IntentFixture.ValidYaml, Encoding.Unicode).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
 
-        await File.WriteAllTextAsync(path, IntentFixture.ValidYaml + "---\n" + IntentFixture.ValidYaml)
+        await File.WriteAllTextAsync(path: path, contents: IntentFixture.ValidYaml + "---\n" + IntentFixture.ValidYaml)
             .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", path])).IsEqualTo(2);
         await Assert.That(Invoke(["validate-intents", string.Empty])).IsEqualTo(2);
@@ -34,7 +34,7 @@ internal sealed class GuardTests
     public async Task InvalidIntentStructureRejectsWithSafeDiagnostic(string yaml)
     {
         using var fixture = new IntentFixture();
-        await File.WriteAllTextAsync(fixture.Path, yaml).ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllTextAsync(path: fixture.Path, contents: yaml).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
     }
 
@@ -56,7 +56,7 @@ internal sealed class GuardTests
     public async Task InvalidIntentSemanticsRejectAtCommandBoundary(string before, string after)
     {
         using var fixture = new IntentFixture();
-        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml.Replace(before, after, StringComparison.Ordinal))
+        await File.WriteAllTextAsync(path: fixture.Path, contents: IntentFixture.ValidYaml.Replace(oldValue: before, newValue: after, StringComparison.Ordinal))
             .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
     }
@@ -65,7 +65,7 @@ internal sealed class GuardTests
     public async Task DuplicateIntentIdentityRejects()
     {
         using var fixture = new IntentFixture();
-        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml +
+        await File.WriteAllTextAsync(path: fixture.Path, contents: IntentFixture.ValidYaml +
             IntentFixture.ValidYaml[IntentFixture.ValidYaml.IndexOf("  - id:", StringComparison.Ordinal)..])
             .ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(2);
@@ -75,7 +75,7 @@ internal sealed class GuardTests
     public async Task ValidIntentAllowsFutureEditGlobs()
     {
         using var fixture = new IntentFixture();
-        await File.WriteAllTextAsync(fixture.Path, IntentFixture.ValidYaml).ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllTextAsync(path: fixture.Path, contents: IntentFixture.ValidYaml).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(Invoke(["validate-intents", fixture.Path])).IsEqualTo(0);
     }
 
@@ -83,8 +83,8 @@ internal sealed class GuardTests
     public async Task RejectedReferenceProducesOnlyFixedCode()
     {
         using var fixture = new IntentFixture();
-        await File.WriteAllTextAsync(fixture.Path,
-            IntentFixture.ValidYaml.Replace("AGENTS.md", "docs/private-sentinel.md", StringComparison.Ordinal))
+        await File.WriteAllTextAsync(path: fixture.Path,
+            contents: IntentFixture.ValidYaml.Replace(oldValue: "AGENTS.md", newValue: "docs/private-sentinel.md", StringComparison.Ordinal))
             .ConfigureAwait(continueOnCapturedContext: false);
         TextWriter originalOutput = Console.Out;
         TextWriter originalError = Console.Error;
@@ -173,18 +173,18 @@ internal sealed class GuardTests
 
             """;
 
-        private readonly string _root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"intents-{Guid.NewGuid():N}");
-        internal string Path => System.IO.Path.Combine(_root, ".agents", "contract", "intents.yaml");
+        private readonly string _root = System.IO.Path.Combine(path1: System.IO.Path.GetTempPath(), path2: $"intents-{Guid.NewGuid():N}");
+        internal string Path => System.IO.Path.Combine(path1: _root, path2: ".agents", path3: "contract", path4: "intents.yaml");
 
         internal IntentFixture()
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             var repository = new DirectoryInfo(AppContext.BaseDirectory);
-            while (repository is not null && !File.Exists(System.IO.Path.Combine(repository.FullName, ".agents", "contract", "schema.json")))
+            while (repository is not null && !File.Exists(System.IO.Path.Combine(path1: repository.FullName, path2: ".agents", path3: "contract", path4: "schema.json")))
                 repository = repository.Parent;
-            File.Copy(System.IO.Path.Combine(repository!.FullName, ".agents", "contract", "schema.json"),
-                System.IO.Path.Combine(_root, ".agents", "contract", "schema.json"));
-            File.WriteAllText(System.IO.Path.Combine(_root, "AGENTS.md"), "Synthetic referenced document.");
+            File.Copy(sourceFileName: System.IO.Path.Combine(path1: repository!.FullName, path2: ".agents", path3: "contract", path4: "schema.json"),
+                destFileName: System.IO.Path.Combine(path1: _root, path2: ".agents", path3: "contract", path4: "schema.json"));
+            File.WriteAllText(path: System.IO.Path.Combine(path1: _root, path2: "AGENTS.md"), contents: "Synthetic referenced document.");
         }
 
         public void Dispose() => Directory.Delete(_root, recursive: true);

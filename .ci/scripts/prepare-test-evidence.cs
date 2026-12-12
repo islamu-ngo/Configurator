@@ -41,13 +41,13 @@ internal static class Evidence
                 string schema = Schema();
                 if (arguments[0] == "--schema-write") File.WriteAllText(path, schema);
                 else Require(File.ReadAllText(path) == schema);
-                Console.WriteLine("EVIDENCE_SCHEMA_VALID");
+                WriteEvidenceStatus("SCHEMA_VALID");
                 return 0;
             }
             if (arguments is ["--check-report", var reportPath])
             {
                 ReadReport(reportPath);
-                Console.WriteLine("EVIDENCE_REPORT_VALID");
+                WriteEvidenceStatus("REPORT_VALID");
                 return 0;
             }
             if (arguments is ["--check-coverage-floor", var coverageOwner, var coveragePath])
@@ -67,7 +67,7 @@ internal static class Evidence
             if (arguments is ["--archive-check", var archivePath])
             {
                 CheckArchive(archivePath);
-                Console.WriteLine("EVIDENCE_ARCHIVE_VALID");
+                WriteEvidenceStatus("ARCHIVE_VALID");
                 return 0;
             }
             // Recover the command status before parsing other inputs, including invalid ones.
@@ -118,7 +118,7 @@ internal static class Evidence
             // Never replace a previous selection, retry, owner or host report.
             using (var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 JsonSerializer.Serialize(stream, report, EvidenceJsonContext.Default.EvidenceReport);
-            Console.WriteLine(diagnostics.Count == 0 ? "EVIDENCE_VALIDATED" : "EVIDENCE_INVALID");
+            WriteEvidenceStatus(diagnostics.Count == 0 ? "VALIDATED" : "INVALID");
             return commandExit != 0 ? commandExit : diagnostics.Count == 0 ? 0 : 1;
         }
         catch (Exception error) when (IsInputError(error) || error is KeyNotFoundException or ArgumentException)
@@ -128,6 +128,8 @@ internal static class Evidence
             return originalExit != 0 ? originalExit : 1;
         }
     }
+
+    private static void WriteEvidenceStatus(string status) => Console.WriteLine($"EVIDENCE_{status}");
 
     private static bool IsInputError(Exception error) =>
         error is IOException or UnauthorizedAccessException or XmlException or JsonException or InvalidDataException or EvidenceInputException
@@ -681,9 +683,13 @@ internal static class Evidence
         double DurationMilliseconds, IReadOnlyList<CaseReport> Cases);
     internal sealed record CoverageReport(string Assembly, long CoveredLines, long TotalLines, long CoveredBranches, long TotalBranches);
     internal sealed record ArchiveIndex(int SchemaVersion, IReadOnlyList<string> Reports);
-    private sealed class EvidenceInputException(string code) : Exception
+    private sealed class EvidenceInputException : Exception
     {
-        internal string Code { get; } = code;
+        public EvidenceInputException() : this("REPORT_INVALID") { }
+        public EvidenceInputException(string code) : this(code, null) { }
+        public EvidenceInputException(string code, Exception? innerException) : base(code, innerException) => Code = code;
+
+        internal string Code { get; }
     }
 }
 

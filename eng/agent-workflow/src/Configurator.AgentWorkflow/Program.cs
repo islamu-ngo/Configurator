@@ -40,7 +40,7 @@ internal static class Program
             var bytes = new byte[(int)length];
             stream.ReadExactly(bytes);
             if (stream.ReadByte() != -1) return WriteFailure("invalid_intents_yaml", Invalid);
-            string text = new UTF8Encoding(false, true).GetString(bytes);
+            string text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
             var parser = new Parser(new StringReader(text));
             int events = 0, depth = 0;
             while (parser.MoveNext())
@@ -58,9 +58,9 @@ internal static class Program
                 return WriteFailure("invalid_intents_yaml", Invalid);
             string? root = ContractRoot(path);
             if (root is null) return WriteFailure("invalid_intents_reference", Invalid);
-            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, ".agents/contract/schema.json")));
+            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(path1: root, path2: ".agents/contract/schema.json")));
             YamlNode document = yaml.Documents[0].RootNode;
-            if (!MatchesSchema(document, schema.RootElement, schema.RootElement))
+            if (!MatchesSchema(document, schema: schema.RootElement, root: schema.RootElement))
                 return WriteFailure("invalid_intents_contract", Invalid);
             return ReferencesExist((YamlMappingNode)document, root)
                 ? WriteSuccess("intents_valid")
@@ -76,7 +76,7 @@ internal static class Program
     private static string? ContractRoot(string path)
     {
         for (DirectoryInfo? directory = Directory.GetParent(Path.GetFullPath(path)); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, ".agents/contract/schema.json")))
+            if (File.Exists(Path.Combine(path1: directory.FullName, path2: ".agents/contract/schema.json")))
                 return directory.FullName;
         return null;
     }
@@ -97,22 +97,22 @@ internal static class Program
                     return false;
                 foreach ((YamlNode key, YamlNode value) in mapping.Children)
                     if (key is not YamlScalarNode { Value: { } name } ||
-                        !properties.TryGetProperty(name, out JsonElement child) || !MatchesSchema(value, child, root))
+                        !properties.TryGetProperty(name, out JsonElement child) || !MatchesSchema(value, schema: child, root: root))
                         return false;
                 return true;
             case "array":
                 return node is YamlSequenceNode sequence &&
                     (!schema.TryGetProperty("minItems", out JsonElement minimumItems) || sequence.Children.Count >= minimumItems.GetInt32()) &&
-                    sequence.Children.All(child => MatchesSchema(child, schema.GetProperty("items"), root));
+                    sequence.Children.All(child => MatchesSchema(child, schema: schema.GetProperty("items"), root: root));
             case "integer":
                 return node is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } integer } &&
-                    Regex.IsMatch(integer, "^-?(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)) &&
+                    Regex.IsMatch(input: integer, pattern: "^-?(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)) &&
                     long.TryParse(integer, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long number) &&
                     (!schema.TryGetProperty("minimum", out JsonElement minimum) || number >= minimum.GetInt64());
             case "string":
                 if (node is not YamlScalarNode { Value: { } text } scalar ||
                     scalar.Style == ScalarStyle.Plain && (text is "true" or "false" or "null" or "~" ||
-                        Regex.IsMatch(text, "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$",
+                        Regex.IsMatch(input: text, pattern: "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$",
                             RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))) return false;
                 return (!schema.TryGetProperty("minLength", out JsonElement length) || text.EnumerateRunes().Count() >= length.GetInt32()) &&
                     (!schema.TryGetProperty("enum", out JsonElement choices) || choices.EnumerateArray().Any(choice => choice.GetString() == text)) &&
@@ -132,17 +132,17 @@ internal static class Program
         foreach (YamlMappingNode intent in intents.Children.Cast<YamlMappingNode>())
         {
             foreach (string field in new[] { "must_read_docs", "docs_to_update", "load_rules" })
-                if (Strings(intent, field).Any(path => !SafeRelativePath(path) || !File.Exists(Path.Combine(root, path)))) return false;
-            if (Strings(intent, "load_skills").Any(skill => !File.Exists(Path.Combine(root, ".agents/skills", skill, "SKILL.md")))) return false;
-            if (Strings(intent, "related_agents").Any(agent => !File.Exists(Path.Combine(root, ".agents/agents", agent + ".md")))) return false;
+                if (Strings(intent, field).Any(path => !SafeRelativePath(path) || !File.Exists(Path.Combine(path1: root, path2: path)))) return false;
+            if (Strings(intent, "load_skills").Any(skill => !File.Exists(Path.Combine(path1: root, path2: ".agents/skills", path3: skill, path4: "SKILL.md")))) return false;
+            if (Strings(intent, "related_agents").Any(agent => !File.Exists(Path.Combine(path1: root, path2: ".agents/agents", path3: agent + ".md")))) return false;
             if (Strings(intent, "related_intents").Any(id => !ids.Contains(id))) return false;
             foreach (string field in new[] { "paths_in_scope", "paths_forbidden" })
                 if (Strings(intent, field).Any(path => !SafeRelativePath(path))) return false;
             foreach (string project in Strings(intent, "minimum_tests"))
             {
                 var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-                if (!ProjectRoots.Any(directory => Directory.Exists(Path.Combine(root, directory)) &&
-                    Directory.EnumerateFiles(Path.Combine(root, directory), project + ".csproj", options).Any())) return false;
+                if (!ProjectRoots.Any(directory => Directory.Exists(Path.Combine(path1: root, path2: directory)) &&
+                    Directory.EnumerateFiles(path: Path.Combine(path1: root, path2: directory), searchPattern: project + ".csproj", options).Any())) return false;
             }
             if (intent.Children.TryGetValue(new YamlScalarNode("routing"), out YamlNode? routingNode))
             {
