@@ -10,7 +10,7 @@ namespace Configurator.Cli.Tests;
 /// Specifies the definition-bound IDE answer schema, schema-import label hygiene and authoring quality lint.
 /// The answer schema is derived from public definition metadata only and must never carry secret exemplars.
 /// </summary>
-public sealed class DefinitionAnswerSchemaAndLintTests
+internal sealed class DefinitionAnswerSchemaAndLintTests
 {
     private static readonly string[] AuthoredServerOrder = ["port", "host"];
 
@@ -41,10 +41,10 @@ public sealed class DefinitionAnswerSchemaAndLintTests
     {
         using var files = new DefinitionTestDirectory();
         string path = files.Path("configurator.json");
-        File.WriteAllBytes(path, OutputReachSource());
+        await File.WriteAllBytesAsync(path, OutputReachSource()).ConfigureAwait(continueOnCapturedContext: true);
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
 
-        await Assert.That(await io.RunAsync("definition", "describe", "--source", path, "--machine"))
+        await Assert.That(await io.RunAsync("definition", "describe", "--source", path, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument envelope = JsonDocument.Parse(io.StandardOutput);
         var fields = envelope.RootElement.GetProperty("definitionDescription").GetProperty("fields").EnumerateArray()
@@ -69,13 +69,13 @@ public sealed class DefinitionAnswerSchemaAndLintTests
     {
         using var files = new DefinitionTestDirectory();
         string path = files.Path("configurator.json");
-        File.WriteAllBytes(path, OutputReachSource());
+        await File.WriteAllBytesAsync(path, OutputReachSource()).ConfigureAwait(continueOnCapturedContext: true);
         var io = new CliFixture();
         var invocation = new CliInvocation(["definition", "describe", "--source", path], CliMode.Text,
-            new(io, io, io, new PublicDefinitionFiles(), 65_536, io.MaximumBytes),
+            new(io, output: io, error: io, new PublicDefinitionFiles(), maximumOutputBytes: 65_536, maximumBytes: io.MaximumBytes),
             CultureInfo.GetCultureInfo(locale));
 
-        await Assert.That(await new CliApplication().RunAsync(invocation)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await new CliApplication().RunAsync(invocation).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         string text = Encoding.UTF8.GetString(io.StandardOutput);
         await Assert.That(text).Contains(never);
         await Assert.That(text).Contains(conditional);
@@ -110,7 +110,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
         var io = new CliFixture();
         io.Files["source.json"] = Encoding.UTF8.GetBytes(Source);
         await Assert.That(await io.RunAsync("definition", "answer-schema", "--definition", "source.json",
-            "--output", "answers.schema.json", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--output", "answers.schema.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         JsonObject schema = JsonNode.Parse(io.Files["answers.schema.json"])!.AsObject();
 
@@ -143,7 +143,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
         var io = new CliFixture();
         io.Files["source.json"] = Encoding.UTF8.GetBytes(Source);
         await Assert.That(await io.RunAsync("definition", "answer-schema", "--definition", "source.json",
-            "--output", "-")).IsEqualTo(CliExitCode.Success);
+            "--output", "-").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         JsonObject token = JsonNode.Parse(io.StandardOutput)!["properties"]!["values"]!["properties"]!["API_TOKEN"]!.AsObject();
 
         await Assert.That(token["writeOnly"]!.GetValue<bool>()).IsTrue();
@@ -160,7 +160,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
         var io = new CliFixture();
         io.Files["source.json"] = Encoding.UTF8.GetBytes(Source);
         CliExitCode exit = await io.RunAsync("definition", "answer-schema", "--definition", "source.json",
-            option, "answers.json", "--output", "answers.schema.json", "--machine");
+            option, "answers.json", "--output", "answers.schema.json", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(io.Files.ContainsKey("answers.schema.json")).IsFalse();
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private-answer-marker");
@@ -171,16 +171,16 @@ public sealed class DefinitionAnswerSchemaAndLintTests
     {
         using var files = new DefinitionTestDirectory();
         string schema = files.Path("schema.json");
-        File.WriteAllText(schema, """
+        await File.WriteAllTextAsync(path: schema, contents: """
             {"type":"object","additionalProperties":false,"properties":{
               "PUBLIC_BASE_URL":{"type":"string","title":"PUBLIC_BASE_URL"},
               "region":{"type":"string","title":"Deployment region"}}}
-            """);
+            """).ConfigureAwait(continueOnCapturedContext: true);
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
         await Assert.That(await io.RunAsync("definition", "init", "--root", files.Root, "--project-id", "example.service",
             "--name", "Example Service", "--application-version", "1.0.0", "--format", "json", "--from-schema", schema,
-            "--machine")).IsEqualTo(CliExitCode.Success);
-        JsonNode properties = JsonNode.Parse(File.ReadAllText(files.Path("configurator.json")))!["configuration"]!["properties"]!;
+            "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
+        JsonNode properties = JsonNode.Parse(await File.ReadAllTextAsync(files.Path("configurator.json")).ConfigureAwait(continueOnCapturedContext: true))!["configuration"]!["properties"]!;
 
         await Assert.That(properties["PUBLIC_BASE_URL"]!.AsObject().ContainsKey("title")).IsFalse();
         await Assert.That(properties["region"]!["title"]!.GetValue<string>()).IsEqualTo("Deployment region");
@@ -191,7 +191,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
     {
         using var files = new DefinitionTestDirectory();
         string path = files.Path("configurator.json");
-        File.WriteAllText(path, """
+        await File.WriteAllTextAsync(path: path, contents: """
             {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
              "identity":{"familyId":"7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d","revision":1},
              "project":{"id":"lint.sample","name":"Lint Sample"},"applicationVersions":["1.0"],
@@ -209,9 +209,9 @@ public sealed class DefinitionAnswerSchemaAndLintTests
                {"id":"orphan","title":"Orphan","description":"Never shown.","pointers":[]}],
               "journeys":[{"id":"setup","title":"Setup","sections":["general"]}]},
              "outputs":{"settings.json":{"format":"json","targetUpdateMode":"replace","restartRequirement":"process"}}}
-            """);
+            """).ConfigureAwait(continueOnCapturedContext: true);
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--quality", "--machine"))
+        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--quality", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using JsonDocument output = JsonDocument.Parse(io.StandardOutput);
@@ -231,7 +231,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
         await Assert.That(output.RootElement.GetProperty("diagnostics").EnumerateArray()
             .Any(item => item.GetProperty("code").GetString() == "required-setting-missing-guidance"
                 && item.GetProperty("source").GetProperty("schemaPath").GetString() == "/configuration/properties/PUBLIC_BASE_URL")).IsTrue();
-        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--machine")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument plain = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(plain.RootElement.GetProperty("diagnostics").EnumerateArray()
             .Any(item => item.GetProperty("code").GetString() == "raw-identifier-title")).IsFalse();
@@ -242,7 +242,7 @@ public sealed class DefinitionAnswerSchemaAndLintTests
     {
         using var files = new DefinitionTestDirectory();
         string warnedPath = files.Path("warned.json");
-        File.WriteAllText(warnedPath, """
+        await File.WriteAllTextAsync(path: warnedPath, contents: """
             {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
              "identity":{"familyId":"8a1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4e","revision":1},
              "project":{"id":"lint.strict","name":"Lint Strict"},"applicationVersions":["1.0"],
@@ -253,17 +253,23 @@ public sealed class DefinitionAnswerSchemaAndLintTests
                {"id":"general","title":"General","description":"Primary settings.","pointers":["/PUBLIC_KEY"]}],
               "journeys":[{"id":"setup","title":"Setup","sections":["general"]}]},
              "outputs":{"settings.json":{"format":"json","targetUpdateMode":"replace","restartRequirement":"process"}}}
-            """);
+            """).ConfigureAwait(continueOnCapturedContext: true);
+
+        var standard = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
+        await Assert.That(await standard.RunAsync("definition", "lint", "--source", warnedPath, "--strict", "--machine").ConfigureAwait(continueOnCapturedContext: true))
+            .IsEqualTo(CliExitCode.Success);
+        using JsonDocument standardDoc = JsonDocument.Parse(standard.StandardOutput);
+        await Assert.That(standardDoc.RootElement.GetProperty("diagnosticsTotal").GetInt32()).IsEqualTo(0);
 
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        await Assert.That(await io.RunAsync("definition", "lint", "--source", warnedPath, "--quality", "--strict", "--machine"))
+        await Assert.That(await io.RunAsync("definition", "lint", "--source", warnedPath, "--quality", "--strict", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using JsonDocument strictDoc = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(strictDoc.RootElement.GetProperty("diagnosticsTotal").GetInt32()).IsGreaterThan(0);
 
         string cleanPath = files.Path("clean.json");
-        File.WriteAllText(cleanPath, """
+        await File.WriteAllTextAsync(path: cleanPath, contents: """
             {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
              "identity":{"familyId":"8a1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4e","revision":1},
              "project":{"id":"lint.strict","name":"Lint Strict"},"applicationVersions":["1.0"],
@@ -274,9 +280,9 @@ public sealed class DefinitionAnswerSchemaAndLintTests
                {"id":"general","title":"General","description":"Primary settings.","pointers":["/endpoint"]}],
               "journeys":[{"id":"setup","title":"Setup","sections":["general"]}]},
              "outputs":{"settings.json":{"format":"json","targetUpdateMode":"replace","restartRequirement":"process"}}}
-            """);
+            """).ConfigureAwait(continueOnCapturedContext: true);
         var cleanIo = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        await Assert.That(await cleanIo.RunAsync("definition", "lint", "--source", cleanPath, "--quality", "--strict", "--machine"))
+        await Assert.That(await cleanIo.RunAsync("definition", "lint", "--source", cleanPath, "--quality", "--strict", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(cleanIo.StandardOutput)).IsEmpty();
         using JsonDocument cleanDoc = JsonDocument.Parse(cleanIo.StandardOutput);

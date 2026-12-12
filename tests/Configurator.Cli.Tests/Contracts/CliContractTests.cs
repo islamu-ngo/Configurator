@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliContractTests
+internal sealed partial class CliContractTests
 {
     [Test]
     [Arguments("/a.b/~0/~1/0", "/a.b/~0/~1/0")]
@@ -13,7 +13,7 @@ public sealed class CliContractTests
     [Arguments("/bad~2escape", "")]
     public async Task DiagnosticPointersPreserveEscapedSegmentsAndRejectOtherSyntax(string path, string expected)
     {
-        CliMachineDiagnostic diagnostic = CliMachineOutput.Sanitize(new("invalid-input", path, "error"));
+        CliMachineDiagnostic diagnostic = CliMachineOutput.Sanitize(new(Code: "invalid-input", Path: path, Severity: "error"));
         await Assert.That(diagnostic.Path).IsEqualTo(expected);
     }
 
@@ -27,8 +27,8 @@ public sealed class CliContractTests
     {
         byte[] first = CliCommandSchemaMetadata.GenerateSchema();
         await Assert.That(CliCommandSchemaMetadata.GenerateSchema().AsSpan().SequenceEqual(first)).IsTrue();
-        JsonObject schema = CliMachineContractVerifier.ParseSchema(first);
-        await Assert.That(CliMachineContractVerifier.InspectSchema(schema)).IsEmpty();
+        JsonObject schema = CliMachineSchema.ParseSchema(first);
+        await Assert.That(CliMachineSchema.InspectSchema(schema)).IsEmpty();
         await Assert.That(schema["_metadata"]!["commands"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()))
             .IsEquivalentTo(["info", "schema", "catalogue", "artifact", "doctor", "definition", "secret", "profile"]);
         await Assert.That(schema["_metadata"]!["commandOptions"]!.AsArray().Select(node => node!.GetValue<string>()))
@@ -69,11 +69,11 @@ public sealed class CliContractTests
     {
         foreach (string version in new[] { "islamu-configurator-command/unsupported",
             "islamu-configurator-command/v0.0.1 ", "ISLAMU-CONFIGURATOR-COMMAND/v0.0.1", "0.0.1", "" })
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(
                 root => root["schemaVersion"] = version))).Contains("machine-version");
         foreach (string operation in new[] { "check", "build", "lint" })
         {
-            byte[] valid = CliMachineContractVerifier.Mutate(root =>
+            byte[] valid = CliMachineFixture.Mutate(root =>
             {
                 root["invocation"]!["commandFamily"] = "definition";
                 root["invocation"]!["operation"] = operation;
@@ -89,9 +89,40 @@ public sealed class CliContractTests
     }
 
     [Test]
+    public async Task MachineVerifierRejectsNonObjectLocalLosses()
+    {
+        byte[] receipt = CliMachineFixture.Mutate(root =>
+        {
+            root["artifacts"]![0]!.AsObject().Remove("digest");
+            root["localOrigin"] = JsonNode.Parse("""
+                {"profile":"env-spec","dialect":"compose","uninitializedManualInputs":0,
+                 "artifactIds":["config"],"draftRequested":false,"losses":["unexpected"]}
+                """);
+        });
+        await Assert.That(CliMachineContractVerifier.Validate(receipt)).Contains("machine-local-origin-invalid");
+    }
+
+    [Test]
+    public async Task MachineVerifierRejectsNonObjectWorkflowItems()
+    {
+        byte[] receipt = CliMachineFixture.Mutate(root =>
+        {
+            root["invocation"]!["commandFamily"] = "definition";
+            root["invocation"]!["operation"] = "inspect";
+            root["artifacts"] = new JsonArray();
+            root["workflow"] = JsonNode.Parse("""
+                {"offset":0,"limit":1,"total":1,"optionCount":1,"nextActionCount":0,"suggestionCount":0,
+                 "digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                 "items":[null],"retainedCount":1,"returnedCount":1,"terminal":true,"nextOffset":null}
+                """);
+        });
+        await Assert.That(CliMachineContractVerifier.Validate(receipt)).Contains("machine-workflow-items");
+    }
+
+    [Test]
     public async Task SecretReceiptsExcludeAnswerDigests()
     {
-        byte[] receipt = CliMachineContractVerifier.Mutate(root =>
+        byte[] receipt = CliMachineFixture.Mutate(root =>
         {
             root["invocation"]!["commandFamily"] = "secret";
             root["invocation"]!["operation"] = "generate";
@@ -107,9 +138,9 @@ public sealed class CliContractTests
     [Test]
     public async Task StructuredDiagnosticLocationsAreClosedBoundedAndMutuallyExclusive()
     {
-        await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+        await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             AddDiagnostic(root)["source"] = SourceLocation()))).IsEmpty();
-        await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+        await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             AddDiagnostic(root)["correction"] = CorrectionLocation()))).IsEmpty();
         Action<JsonObject>[] sourceMutations =
         [
@@ -128,7 +159,7 @@ public sealed class CliContractTests
         ];
         foreach (Action<JsonObject> mutation in sourceMutations.Concat(
             SourceFields.Select<string, Action<JsonObject>>(name => source => source.Remove(name))))
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             {
                 JsonObject source = SourceLocation();
                 mutation(source);
@@ -141,26 +172,26 @@ public sealed class CliContractTests
             correction => correction["fieldId"] = new string('a', 129),
             correction => correction["fieldId"] = "/private",
             correction => correction["segments"] = null,
-            correction => correction["segments"] = new JsonArray(Enumerable.Range(0, 33)
+            correction => correction["segments"] = new JsonArray(Enumerable.Range(start: 0, count: 33)
                 .Select(_ => (JsonNode?)new JsonObject { ["kind"] = "arrayRow", ["index"] = 0 }).ToArray()),
             correction => correction["key"] = "private-answer-marker"
         ];
         foreach (Action<JsonObject> mutation in correctionMutations.Concat(
             CorrectionFields.Select<string, Action<JsonObject>>(name => correction => correction.Remove(name))))
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             {
                 JsonObject correction = CorrectionLocation();
                 mutation(correction);
                 AddDiagnostic(root)["correction"] = correction;
             })).Count).IsGreaterThan(0);
-        await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+        await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
         {
             JsonObject diagnostic = AddDiagnostic(root);
             diagnostic["source"] = SourceLocation();
             diagnostic["correction"] = CorrectionLocation();
         }))).Contains("machine-diagnostic-location-kind");
         foreach (string name in new[] { "source", "correction" })
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
                 AddDiagnostic(root)[name] = null)).Count).IsGreaterThan(0);
     }
 
@@ -185,7 +216,7 @@ public sealed class CliContractTests
             new() { ["index"] = 0 }
         ];
         foreach (JsonObject segment in rejected)
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             {
                 JsonObject correction = CorrectionLocation();
                 correction["segments"] = new JsonArray(segment.DeepClone());
@@ -197,7 +228,7 @@ public sealed class CliContractTests
     public async Task SchemaDiscoveryRequiresItsOwnAxesKnownIdentityAndCanonicalDocumentDigest()
     {
         foreach (string kind in CliContractSpecification.SchemaIds.Keys)
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(
                 root => AddSchemaDiscovery(root, kind)))).IsEmpty();
         Action<JsonObject>[] mutations =
         [
@@ -225,7 +256,7 @@ public sealed class CliContractTests
         ];
         foreach (Action<JsonObject> mutation in mutations.Concat(
             SchemaFields.Select<string, Action<JsonObject>>(name => root => root["schema"]!.AsObject().Remove(name))))
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
+            await Assert.That(CliMachineContractVerifier.Validate(CliMachineFixture.Mutate(root =>
             {
                 AddSchemaDiscovery(root, "authoring");
                 mutation(root);
@@ -249,9 +280,9 @@ public sealed class CliContractTests
         ];
         foreach (Action<JsonObject> mutation in mutations)
         {
-            JsonObject schema = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
+            JsonObject schema = CliMachineSchema.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
             mutation(schema);
-            await Assert.That(CliMachineContractVerifier.InspectSchema(schema).Count).IsGreaterThan(0);
+            await Assert.That(CliMachineSchema.InspectSchema(schema).Count).IsGreaterThan(0);
         }
     }
 
@@ -307,586 +338,23 @@ public sealed class CliContractTests
     [Test]
     public async Task SchemaVerifierRejectsUndeclaredArtifactOperation()
     {
-        JsonObject schema = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
+        JsonObject schema = CliMachineSchema.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
         JsonNode artifact = schema["_metadata"]!["commands"]!.AsArray()
             .Single(command => command!["name"]!.GetValue<string>() == "artifact")!;
         artifact["operations"]![0]!["name"] = "apply";
-        await Assert.That(CliMachineContractVerifier.InspectSchema(schema))
+        await Assert.That(CliMachineSchema.InspectSchema(schema))
             .Contains("schema-operation-vocabulary");
     }
 
     [Test]
     public async Task SchemaVerifierRejectsLegacySummaryShapesAndUnboundedInlineDiagnostics()
     {
-        JsonObject legacy = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
+        JsonObject legacy = CliMachineSchema.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
         legacy["$defs"]!["artifact"]!["properties"]!["coverage"] = new JsonObject { ["$ref"] = "#/$defs/coverage" };
-        await Assert.That(CliMachineContractVerifier.InspectSchema(legacy)).Contains("schema-object-contract:$.artifacts[]");
-        JsonObject unbounded = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
+        await Assert.That(CliMachineSchema.InspectSchema(legacy)).Contains("schema-object-contract:$.artifacts[]");
+        JsonObject unbounded = CliMachineSchema.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
         unbounded["properties"]!["diagnostics"]!["maxItems"] = 128;
-        await Assert.That(CliMachineContractVerifier.InspectSchema(unbounded)).Contains("schema-response-bounds");
-    }
-
-    [Test]
-    public async Task MachineVerifierRejectsFramingControlsAndValueBearingObjects()
-    {
-        byte[] good = CliMachineContractVerifier.GoodFixture();
-        await Assert.That(CliMachineContractVerifier.Validate(good)).IsEmpty();
-        byte[][] vectors =
-        [
-            [.. good.AsSpan(0, good.Length - 1), .. "{}\n"u8],
-            [0xEF, 0xBB, 0xBF, .. good],
-            [0x1B, .. good],
-            CliMachineContractVerifier.Mutate(root => root["message"] = "localized"),
-            CliMachineContractVerifier.Mutate(root => root["diagnostics"] = new JsonArray(new JsonObject
-            {
-                ["code"] = "invalid-artifact", ["path"] = "/input", ["severity"] = "error", ["value"] = "present"
-            })),
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["body"] = "present"),
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["bytes"] = 1)
-        ];
-        foreach (byte[] vector in vectors)
-            await Assert.That(CliMachineContractVerifier.Validate(vector).Count).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task MachineContractRequiresIndependentNativeFactsAndRejectsStdoutInstallationClaims()
-    {
-        foreach (string name in new[] { "installation", "verification" })
-        {
-            byte[] missing = CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!.AsObject().Remove(name));
-            await Assert.That(CliMachineContractVerifier.Validate(missing)).Contains("machine-required:$.artifacts[]");
-        }
-        byte[] stdoutClaim = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["artifacts"]![0]!["pathIntent"] = "stdout";
-            root["artifacts"]![0]!["writeStatus"] = "written";
-            root["artifacts"]![0]!["installation"] = "established";
-            root["artifacts"]![0]!["verification"] = "succeeded";
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(stdoutClaim)).Contains("machine-publication-facts");
-        foreach ((string installation, string verification) in new[]
-        {
-            ("established", "not-attempted"), ("not-established", "succeeded"), ("not-attempted", "failed"), ("unknown", "succeeded")
-        })
-        {
-            byte[] inconsistent = CliMachineContractVerifier.Mutate(root =>
-            {
-                root["artifacts"]![0]!["pathIntent"] = "output";
-                root["artifacts"]![0]!["writeStatus"] = "written";
-                root["artifacts"]![0]!["installation"] = installation;
-                root["artifacts"]![0]!["verification"] = verification;
-            });
-            await Assert.That(CliMachineContractVerifier.Validate(inconsistent)).Contains("machine-publication-facts");
-        }
-        JsonObject schema = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
-        schema["$defs"]!["artifact"]!["properties"]!["verification"]!["enum"] = new JsonArray("succeeded", "unknown");
-        await Assert.That(CliMachineContractVerifier.InspectSchema(schema)).Contains("schema-publication-vocabulary");
-        schema["$defs"]!["artifact"]!["properties"]!.AsObject().Remove("installation");
-        await Assert.That(CliMachineContractVerifier.InspectSchema(schema)).Contains("schema-object-contract:$.artifacts[]");
-    }
-
-    [Test]
-    public async Task MachineVerifierRejectsDigestExitOrderingReadinessAndBoundsBreakers()
-    {
-        byte[][] vectors =
-        [
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["digest"] = "ABC"),
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["digest"] = new string('a', 64) + "\n"),
-            CliMachineContractVerifier.Mutate(root => root["status"] = "unknown"),
-            CliMachineContractVerifier.Mutate(root => root["exitCode"] = 4),
-            CliMachineContractVerifier.Mutate(root =>
-            {
-                root["coverage"]!["coveredCount"] = 2;
-                AddCoverageDetail(root)["coverage"] = new JsonArray(CoverageEntry("z"), CoverageEntry("a"));
-            }),
-            CliMachineContractVerifier.Mutate(root =>
-            {
-                root["coverage"]!["coveredCount"] = 2;
-                AddCoverageDetail(root)["coverage"] = new JsonArray(CoverageEntry("a"), CoverageEntry("a"));
-            }),
-            CliMachineContractVerifier.Mutate(root => root["readiness"] = new JsonObject
-            {
-                ["state"] = "ready", ["missingCount"] = 1, ["blockedCount"] = 0
-            }),
-            CliMachineContractVerifier.Mutate(root => root["diagnostics"] = new JsonArray(new JsonObject
-            {
-                ["code"] = new string('a', 97), ["path"] = "/input", ["severity"] = "error"
-            }))
-        ];
-        foreach (byte[] vector in vectors)
-            await Assert.That(CliMachineContractVerifier.Validate(vector).Count).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task MachineVerifierRequiresEveryCompactSummaryField()
-    {
-        foreach (string name in new[] { "completion", "preparation", "targetAcceptance", "cleanup", "delivery",
-            "diagnosticsTotal", "diagnosticsOmitted", "detailDigest" })
-        {
-            byte[] missing = CliMachineContractVerifier.Mutate(root => root.Remove(name));
-            await Assert.That(CliMachineContractVerifier.Validate(missing)).Contains("machine-required:$");
-        }
-        byte[][] invalid =
-        [
-            CliMachineContractVerifier.Mutate(root => root["diagnosticsTotal"] = 1),
-            CliMachineContractVerifier.Mutate(root => root["diagnosticsOmitted"] = -1),
-            CliMachineContractVerifier.Mutate(root => root["diagnosticsTotal"] = 4097),
-            CliMachineContractVerifier.Mutate(root => root["coverage"]!["coveredCount"] = -1),
-            CliMachineContractVerifier.Mutate(root => root["coverage"]!["missingCount"] = "1"),
-            CliMachineContractVerifier.Mutate(root => root["coverage"]!["detailDigest"] = new string('a', 64)),
-            CliMachineContractVerifier.Mutate(root => root["detailDigest"] = "missing"),
-            CliMachineContractVerifier.Mutate(root => root["coverage"]!["coveredKeys"] = new JsonArray("service.name")),
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["coverage"] = root["coverage"]!.DeepClone()),
-            CliMachineContractVerifier.Mutate(root => root["artifacts"]![0]!["readiness"] = root["readiness"]!.DeepClone())
-        ];
-        foreach (byte[] vector in invalid)
-            await Assert.That(CliMachineContractVerifier.Validate(vector).Count).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task MachineVerifierRejectsLifecycleAndReadinessContradictions()
-    {
-        byte[][] invalid =
-        [
-            CliMachineContractVerifier.Mutate(root => root["completion"] = "cancelled"),
-            CliMachineContractVerifier.Mutate(root => root["completion"] = "failed"),
-            CliMachineContractVerifier.Mutate(root => root["preparation"] = "accepted"),
-            CliMachineContractVerifier.Mutate(root => root["targetAcceptance"] = "accepted"),
-            CliMachineContractVerifier.Mutate(root => root["delivery"] = "delivered"),
-            CliMachineContractVerifier.Mutate(root => root["cleanup"] = "success"),
-            CliMachineContractVerifier.Mutate(root => root["readiness"]!["state"] = "incomplete"),
-            CliMachineContractVerifier.Mutate(root => root["readiness"]!["state"] = "blocked"),
-            CliMachineContractVerifier.Mutate(root => root["readiness"]!["blockedCount"] = 1),
-            CliMachineContractVerifier.Mutate(root => root["readiness"]!["missingCount"] = -1),
-            CliMachineContractVerifier.Mutate(root => { root["readiness"]!["state"] = "unassessed"; root["readiness"]!["missingCount"] = 1; })
-        ];
-        foreach (byte[] vector in invalid)
-            await Assert.That(CliMachineContractVerifier.Validate(vector).Count).IsGreaterThan(0);
-
-        byte[] cancelled = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["status"] = "cancelled"; root["exitCategory"] = "cancelled"; root["exitCode"] = 130;
-            root["completion"] = "cancelled"; root["preparation"] = null;
-            root["readiness"]!["state"] = "unassessed";
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(cancelled)).IsEmpty();
-        byte[] preparedButNotAccepted = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["preparation"] = "ready";
-            root["readiness"]!["state"] = "incomplete";
-            root["readiness"]!["missingCount"] = 1;
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(preparedButNotAccepted)).IsEmpty();
-    }
-
-    [Test]
-    public async Task MachineVerifierAcceptsRfc6901PointersAndLocatedDiagnosticsButRejectsMalformedOnes()
-    {
-        foreach (string path in new[] { "", "/", "/fields/0/name", "/a~1b/~0", "/unicode/é" })
-        {
-            byte[] located = CliMachineContractVerifier.Mutate(root =>
-            {
-                root["diagnosticsTotal"] = 1;
-                root["diagnostics"] = new JsonArray(new JsonObject
-                {
-                    ["code"] = "invalid-artifact",
-                    ["path"] = path,
-                    ["severity"] = "error",
-                    ["line"] = 1,
-                    ["column"] = 1,
-                    ["byteOffset"] = 0
-                });
-            });
-            await Assert.That(CliMachineContractVerifier.Validate(located)).IsEmpty();
-        }
-        foreach (string path in new[] { "$.input", "input", "/bad~2escape", "/bad~", "/" + new string('x', 256) })
-        {
-            byte[] malformed = CliMachineContractVerifier.Mutate(root =>
-            {
-                root["diagnosticsTotal"] = 1;
-                root["diagnostics"] = new JsonArray(new JsonObject { ["code"] = "invalid", ["path"] = path, ["severity"] = "error" });
-            });
-            await Assert.That(CliMachineContractVerifier.Validate(malformed)).Contains("machine-diagnostic-shape");
-        }
-        foreach (string name in new[] { "line", "column", "byteOffset" })
-        {
-            byte[] malformed = CliMachineContractVerifier.Mutate(root =>
-            {
-                root["diagnosticsTotal"] = 1;
-                root["diagnostics"] = new JsonArray(new JsonObject
-                { ["code"] = "invalid", ["path"] = "", ["severity"] = "error", [name] = -1 });
-            });
-            await Assert.That(CliMachineContractVerifier.Validate(malformed)).Contains("machine-diagnostic-location");
-        }
-        byte[] nullPath = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["diagnosticsTotal"] = 1;
-            root["diagnostics"] = new JsonArray(new JsonObject { ["code"] = "invalid", ["path"] = null, ["severity"] = "error" });
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(nullPath)).Contains("machine-diagnostic-shape");
-    }
-
-    [Test]
-    public async Task MachineVerifierRejectsDetailPageBoundsDigestAndPayloadBreakers()
-    {
-        await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root => AddCoverageDetail(root)))).IsEmpty();
-        Action<JsonObject>[] mutations =
-        [
-            detail => detail["offset"] = -1,
-            detail => detail["offset"] = 4097,
-            detail => detail["limit"] = 0,
-            detail => detail["limit"] = 33,
-            detail => detail["total"] = 4097,
-            detail => detail["digest"] = new string('a', 64),
-            detail => detail["kind"] = "answers",
-            detail => detail["coverage"]![0]!["state"] = "ready",
-            detail => detail["coverage"]![0]!["id"] = new string('x', 129),
-            detail => detail["coverage"]![0]!["id"] = "é",
-            detail => detail["coverage"]![0]!["value"] = "present",
-            detail => detail["offset"] = 1,
-            detail => detail["diagnostics"] = new JsonArray(new JsonObject
-                { ["code"] = "invalid", ["path"] = "", ["severity"] = "error" })
-        ];
-        foreach (Action<JsonObject> mutation in mutations)
-        {
-            byte[] vector = CliMachineContractVerifier.Mutate(root => mutation(AddCoverageDetail(root)));
-            await Assert.That(CliMachineContractVerifier.Validate(vector).Count).IsGreaterThan(0);
-        }
-    }
-
-    [Test]
-    public async Task MachineVerifierEnforcesSixteenInlineDiagnosticsAndSharedDetailByteBudget()
-    {
-        JsonObject Diagnostic(int pathLength = 0) => new()
-        {
-            ["code"] = "invalid-artifact",
-            ["path"] = pathLength == 0 ? "" : "/" + new string('é', pathLength - 1),
-            ["severity"] = "error"
-        };
-        byte[] bounded = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["diagnosticsTotal"] = 32;
-            root["diagnosticsOmitted"] = 16;
-            root["diagnostics"] = new JsonArray(Enumerable.Range(0, 16).Select(_ => (JsonNode)Diagnostic()).ToArray());
-            root["detail"] = new JsonObject
-            {
-                ["kind"] = "diagnostics",
-                ["offset"] = 0,
-                ["limit"] = 32,
-                ["total"] = 32,
-                ["retainedCount"] = 32,
-                ["returnedCount"] = 32,
-                ["nextOffset"] = null,
-                ["terminal"] = true,
-                ["digest"] = root["detailDigest"]!.DeepClone(),
-                ["findings"] = new JsonArray(),
-                ["coverage"] = new JsonArray(),
-                ["diagnostics"] = new JsonArray(Enumerable.Range(0, 32).Select(_ => (JsonNode)Diagnostic()).ToArray())
-            };
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(bounded)).IsEmpty();
-        byte[] inlineOverflow = CliMachineContractVerifier.Mutate(root =>
-        {
-            root["diagnosticsTotal"] = 17;
-            root["diagnostics"] = new JsonArray(Enumerable.Range(0, 17).Select(_ => (JsonNode)Diagnostic()).ToArray());
-        });
-        await Assert.That(CliMachineContractVerifier.Validate(inlineOverflow)).Contains("machine-diagnostic-count");
-        JsonObject oversized = JsonNode.Parse(bounded)!.AsObject();
-        oversized["detail"]!["diagnostics"] = new JsonArray(Enumerable.Range(0, 32).Select(_ => (JsonNode)Diagnostic(256)).ToArray());
-        byte[] detailOverflow = System.Text.Encoding.UTF8.GetBytes(oversized.ToJsonString() + "\n");
-        await Assert.That(CliMachineContractVerifier.Validate(detailOverflow)).Contains("machine-detail-bounds");
-        await Assert.That(CliMachineContractVerifier.Validate([.. bounded, .. new byte[65_536]])).Contains("machine-framing");
-    }
-
-    private static JsonObject AddCoverageDetail(JsonObject root)
-    {
-        var detail = new JsonObject
-        {
-            ["kind"] = "coverage",
-            ["offset"] = 0,
-            ["limit"] = 16,
-            ["total"] = root["coverage"]!["coveredCount"]!.GetValue<int>() + root["coverage"]!["missingCount"]!.GetValue<int>(),
-            ["retainedCount"] = 1,
-            ["returnedCount"] = 1,
-            ["nextOffset"] = null,
-            ["terminal"] = true,
-            ["digest"] = root["detailDigest"]!.DeepClone(),
-            ["findings"] = new JsonArray(),
-            ["diagnostics"] = new JsonArray(),
-            ["coverage"] = new JsonArray(CoverageEntry("service.name"))
-        };
-        root["detail"] = detail;
-        return detail;
-    }
-
-    private static JsonObject CoverageEntry(string id) => new() { ["id"] = id, ["state"] = "covered" };
-
-    [Test]
-    public async Task IndependentAssessmentVerifierRejectsAuthorityInventoryAndProgressContradictions()
-    {
-        JsonObject root = JsonNode.Parse(CliMachineContractVerifier.GoodFixture())!.AsObject();
-        root["invocation"]!["operation"] = "compare";
-        root["status"] = "validation";
-        root["exitCategory"] = "validation";
-        root["exitCode"] = 2;
-        root["preparation"] = "not-evaluated";
-        root["readiness"]!["state"] = "unassessed";
-        root["artifacts"] = new JsonArray();
-        root["assessment"] = new JsonObject
-        {
-            ["definitionDigest"] = new string('a', 64),
-            ["artifactId"] = "config",
-            ["compatibility"] = "changes-required",
-            ["coverage"] = "incomplete",
-            ["inventory"] = "stopped",
-            ["autofill"] = "ineligible",
-            ["retainedCount"] = 3000
-        };
-        root["detail"] = new JsonObject
-        {
-            ["kind"] = "findings",
-            ["offset"] = 2998,
-            ["limit"] = 32,
-            ["retainedCount"] = 3000,
-            ["returnedCount"] = 1,
-            ["nextOffset"] = 2999,
-            ["terminal"] = false,
-            ["digest"] = root["detailDigest"]!.DeepClone(),
-            ["diagnostics"] = new JsonArray(),
-            ["coverage"] = new JsonArray(),
-            ["findings"] = new JsonArray(new JsonObject
-            {
-                ["classification"] = "unrecognized-input",
-                ["code"] = "input-unrecognized",
-                ["source"] = new JsonObject { ["ordinals"] = new JsonArray(2998) }
-            })
-        };
-        byte[] Encode(JsonObject value) => System.Text.Encoding.UTF8.GetBytes(value.ToJsonString() + "\n");
-        await Assert.That(CliMachineContractVerifier.Validate(Encode(root))).IsEmpty();
-        foreach (Action<JsonObject> mutate in new Action<JsonObject>[]
-        {
-            value => value.Remove("assessment"),
-            value => value["assessment"]!["total"] = 3000,
-            value => value["assessment"]!["retainedCount"] = 4097,
-            value => value["assessment"]!["compatibility"] = "compatible",
-            value => value["completion"] = "failed",
-            value => value["preparation"] = "ready",
-            value => value["targetAcceptance"] = "accepted",
-            value => value["detail"]!["nextOffset"] = 3030,
-            value => value["detail"]!["returnedCount"] = 32,
-            value => value["detail"]!["terminal"] = true,
-            value => value["detail"]!["total"] = 3000,
-            value => value["detail"]!["findings"] = new JsonArray(),
-            value => value["detail"]!["findings"]![0]!["value"] = "private",
-            value => value["detail"]!["findings"]![0]!["source"]!["key"] = "private",
-            value => value["detail"]!["findings"]![0]!["correction"] = new JsonObject(),
-            value => value["detail"]!["findings"]![0]!["source"]!["ordinals"] = new JsonArray(4096)
-        })
-        {
-            JsonObject broken = root.DeepClone().AsObject();
-            mutate(broken);
-            await Assert.That(CliMachineContractVerifier.Validate(Encode(broken)).Count).IsGreaterThan(0);
-        }
-    }
-
-    [Test]
-    public async Task ActualCommandGrammarRejectsAliasesUnknownDuplicateMixedAndMissingOptions()
-    {
-        string[][] rejected =
-        [
-            ["manifest", "create", "--machine"],
-            ["tenant-package", "validate", "--machine"],
-            ["portability", "export-operator-identity", "--machine"],
-            ["legal", "preview", "--machine"],
-            ["catalog", "list", "--machine"],
-            ["tui", "--machine"],
-            ["artifact", "show", "--machine"],
-            ["doctor", "--machine", "--text"],
-            ["doctor", "--machine", "--machine"],
-            ["doctor", "--machine", "--unknown"],
-            ["doctor", "--machine", "tail"],
-            ["catalogue", "list", "--machine"],
-            ["catalogue", "show", "--definition", "definition.json", "--dry-run", "--machine"],
-            ["artifact", "diff", "--definition", "definition.json", "--artifact", "config", "--input", "answers.json", "--machine"],
-            ["artifact", "validate", "--definition", "-", "--artifact", "config", "--input", "answers.json", "--machine"],
-            ["artifact", "diff", "--definition", "definition.json", "--artifact", "config", "--input", "-", "--baseline", "-", "--machine"],
-            ["artifact", "bundle-check", "--definition", "definition.json", "--artifacts", "config,yaml", "--input", "answers.json", "--machine"]
-        ];
-        foreach (string[] arguments in rejected)
-        {
-            var io = new CliFixture();
-            await Assert.That(await io.RunAsync(arguments)).IsEqualTo(CliExitCode.Usage);
-            await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
-            await Assert.That(io.StandardError).IsEmpty();
-        }
-    }
-
-    [Test]
-    public async Task MachineHelpVerifierRejectsOpenUntypedOversizedAndMisidentifiedPayloads()
-    {
-        byte[] rootHelp = CliMachineContractVerifier.Mutate(AddRootHelp);
-        await Assert.That(CliMachineContractVerifier.Validate(rootHelp)).IsEmpty();
-        Action<JsonObject>[] mutations =
-        [
-            root => root.Remove("help"),
-            root => root["help"] = null,
-            root => root["help"]!["body"] = "human help",
-            root => root["help"]!["scope"] = "unknown",
-            root => root["help"]!["commandPath"] = new JsonArray("artifact"),
-            root => root["help"]!["commands"] = new JsonArray(),
-            root => root["help"]!["commands"]!.AsArray().Add("cli"),
-            root => root["help"]!["commands"]!.AsArray().Add("doctor"),
-            root => root["help"]!["commands"] = new JsonArray(Enumerable.Range(0, 33).Select(_ => (JsonNode?)JsonValue.Create("doctor")).ToArray()),
-            root => root["help"]!["options"] = new JsonArray(new JsonObject
-                { ["name"] = "--machine", ["requiresValue"] = false, ["repeatable"] = false }),
-            root => root["invocation"]!["commandFamily"] = "doctor"
-        ];
-        foreach (Action<JsonObject> mutation in mutations)
-            await Assert.That(CliMachineContractVerifier.Validate(CliMachineContractVerifier.Mutate(root =>
-            {
-                AddRootHelp(root);
-                mutation(root);
-            })).Count).IsGreaterThan(0);
-
-        Action<JsonObject>[] optionMutations =
-        [
-            option => option.Remove("requiresValue"),
-            option => option["requiresValue"] = "false",
-            option => option["repeatable"] = 0,
-            option => option["name"] = "--" + new string('x', 63),
-            option => option["name"] = "--help\n",
-            option => option["value"] = "private-answer-marker"
-        ];
-        foreach (Action<JsonObject> mutation in optionMutations)
-        {
-            byte[] malformed = CliMachineContractVerifier.Mutate(root =>
-            {
-                AddRootHelp(root);
-                root["invocation"]!["commandFamily"] = "doctor";
-                root["invocation"]!["operation"] = "doctor";
-                root["help"]!["scope"] = "leaf";
-                root["help"]!["commandPath"] = new JsonArray("doctor");
-                root["help"]!["commands"] = new JsonArray();
-                var option = new JsonObject { ["name"] = "--help", ["requiresValue"] = false, ["repeatable"] = false };
-                mutation(option);
-                root["help"]!["options"] = new JsonArray(option);
-            });
-            await Assert.That(CliMachineContractVerifier.Validate(malformed).Count).IsGreaterThan(0);
-        }
-    }
-
-    [Test]
-    public async Task SchemaHelpContractRejectsUntypedOptionsAndUnboundedPayloads()
-    {
-        JsonObject untyped = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
-        untyped["$defs"]!["helpOption"]!["properties"]!["requiresValue"]!["type"] = "string";
-        await Assert.That(CliMachineContractVerifier.InspectSchema(untyped)).Contains("schema-help-contract");
-        JsonObject unbounded = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
-        unbounded["$defs"]!["help"]!["properties"]!["options"]!["maxItems"] = 65;
-        await Assert.That(CliMachineContractVerifier.InspectSchema(unbounded)).Contains("schema-help-contract");
-        JsonObject open = CliMachineContractVerifier.ParseSchema(CliCommandSchemaMetadata.GenerateSchema());
-        open["$defs"]!["help"]!["additionalProperties"] = true;
-        await Assert.That(CliMachineContractVerifier.InspectSchema(open).Count).IsGreaterThan(0);
-    }
-
-    private static void AddRootHelp(JsonObject root)
-    {
-        root["invocation"] = new JsonObject { ["commandFamily"] = "cli", ["operation"] = "help", ["mode"] = "machine" };
-        root["preparation"] = null;
-        root["artifacts"] = new JsonArray();
-        root["coverage"]!["coveredCount"] = 0;
-        root["help"] = new JsonObject
-        {
-            ["scope"] = "root",
-            ["commandPath"] = new JsonArray(),
-            ["commands"] = new JsonArray("info", "schema", "catalogue", "artifact", "definition", "secret", "doctor", "profile"),
-            ["options"] = new JsonArray()
-        };
-    }
-
-    [Test]
-    public async Task MachineHelpDescribesRootBranchAndLeafWithoutReadingOrPublishingInputs()
-    {
-        (string[] Arguments, string Family, string Operation, string Scope, string[] Path, string[] Commands)[] cases =
-        [
-            (["--help", "--machine"], "cli", "help", "root", [], ["info", "schema", "catalogue", "artifact", "definition", "secret", "doctor", "profile"]),
-            (["artifact", "--help", "--machine"], "artifact", "help", "branch", ["artifact"],
-                ["create", "validate", "diff", "coverage", "import", "check-existing", "compare", "prefill", "bundle-check", "bundle-create"]),
-            (["artifact", "bundle-create", "--help", "--machine"], "artifact", "bundle-create", "leaf", ["artifact", "bundle-create"], [])
-        ];
-        foreach (var item in cases)
-        {
-            var io = new CliFixture();
-            string[] originalFiles = io.Files.Keys.ToArray();
-            await Assert.That(await io.RunAsync(item.Arguments)).IsEqualTo(CliExitCode.Success);
-            using JsonDocument response = JsonDocument.Parse(io.StandardOutput);
-            JsonElement root = response.RootElement;
-            await Assert.That(root.GetProperty("invocation").GetProperty("commandFamily").GetString()).IsEqualTo(item.Family);
-            await Assert.That(root.GetProperty("invocation").GetProperty("operation").GetString()).IsEqualTo(item.Operation);
-            JsonElement help = root.GetProperty("help");
-            await Assert.That(help.GetProperty("scope").GetString()).IsEqualTo(item.Scope);
-            await Assert.That(help.GetProperty("commandPath").EnumerateArray().Select(value => value.GetString()!))
-                .IsEquivalentTo(item.Path);
-            await Assert.That(help.GetProperty("commands").EnumerateArray().Select(value => value.GetString()!))
-                .IsEquivalentTo(item.Commands);
-            if (item.Scope == "leaf")
-            {
-                JsonElement artifact = help.GetProperty("options").EnumerateArray()
-                    .Single(option => option.GetProperty("name").GetString() == "--artifact");
-                await Assert.That(artifact.GetProperty("requiresValue").GetBoolean()).IsTrue();
-                await Assert.That(artifact.GetProperty("repeatable").GetBoolean()).IsTrue();
-                JsonElement machine = help.GetProperty("options").EnumerateArray()
-                    .Single(option => option.GetProperty("name").GetString() == "--machine");
-                await Assert.That(machine.GetProperty("requiresValue").GetBoolean()).IsFalse();
-                await Assert.That(machine.GetProperty("repeatable").GetBoolean()).IsFalse();
-            }
-            await Assert.That(root.GetProperty("artifacts").GetArrayLength()).IsEqualTo(0);
-            await Assert.That(io.MaximumRead).IsEqualTo(0);
-            await Assert.That(io.Files.Keys).IsEquivalentTo(originalFiles);
-            await Assert.That(io.StandardError).IsEmpty();
-            await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
-        }
-    }
-
-    [Test]
-    public async Task EveryPublicLeafHasBoundedTypedMachineHelpWithItsActualRoute()
-    {
-        foreach (var family in CliContractSpecification.Operations)
-            foreach (string operation in family.Value)
-            {
-                var io = new CliFixture();
-                string[] path = family.Key is "doctor" or "info" ? [family.Key] : [family.Key, operation];
-                await Assert.That(await io.RunAsync([.. path, "--help", "--machine"]))
-                    .IsEqualTo(CliExitCode.Success);
-                using JsonDocument response = JsonDocument.Parse(io.StandardOutput);
-                JsonElement root = response.RootElement;
-                await Assert.That(root.GetProperty("invocation").GetProperty("commandFamily").GetString()).IsEqualTo(family.Key);
-                await Assert.That(root.GetProperty("invocation").GetProperty("operation").GetString()).IsEqualTo(operation);
-                JsonElement help = root.GetProperty("help");
-                await Assert.That(help.GetProperty("scope").GetString()).IsEqualTo("leaf");
-                await Assert.That(help.GetProperty("commandPath").EnumerateArray().Select(value => value.GetString()!))
-                    .IsEquivalentTo(path);
-                await Assert.That(help.GetProperty("options").GetArrayLength()).IsGreaterThan(0);
-                await Assert.That(help.GetProperty("options").GetArrayLength()).IsLessThanOrEqualTo(64);
-                await Assert.That(help.GetProperty("commands").GetArrayLength()).IsEqualTo(0);
-                await Assert.That(io.StandardOutput.Length).IsLessThanOrEqualTo(65_536);
-                await Assert.That(io.MaximumRead).IsEqualTo(0);
-                await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
-            }
-    }
-
-    [Test]
-    public async Task HelpBypassesInputsButStillHasOneMachineEnvelope()
-    {
-        foreach (var family in CliCommandSchemaMetadata.Commands)
-            foreach (var operation in family.Operations)
-            {
-                var io = new CliFixture();
-                string[] args = family.Name is "doctor" or "info"
-                    ? [family.Name, "--help", "--machine"] : [family.Name, operation.Name, "--help", "--machine"];
-                await Assert.That(await io.RunAsync(args)).IsEqualTo(CliExitCode.Success);
-                await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
-            }
+        await Assert.That(CliMachineSchema.InspectSchema(unbounded)).Contains("schema-response-bounds");
     }
 
     [Test]
@@ -916,7 +384,7 @@ public sealed class CliContractTests
     public async Task MachineReadinessNeverClaimsHostAcceptance()
     {
         var io = new CliFixture();
-        await Assert.That(await io.ArtifactAsync("validate")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.ArtifactAsync("validate").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument result = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(result.RootElement.GetProperty("readiness").GetProperty("state").GetString()).IsEqualTo("incomplete");
         await Assert.That(result.RootElement.GetProperty("readiness").GetProperty("missingCount").GetInt32()).IsGreaterThan(0);

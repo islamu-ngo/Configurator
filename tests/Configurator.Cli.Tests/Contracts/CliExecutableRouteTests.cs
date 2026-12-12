@@ -4,36 +4,36 @@ using System.Text.Json.Nodes;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliExecutableRouteTests
+internal sealed class CliExecutableRouteTests
 {
     // Literal public-contract cases. Registry enumeration below detects omissions only.
     private static readonly Route[] Routes =
     [
-        new("info", "", "", null, null, null),
-        new("schema list", "", "", null, null, null),
-        new("schema export", "--kind command", "", null, null, null),
-        new("catalogue list", "--definition definition.json --output result.json", "definition output", "catalogue", "output", "written"),
-        new("catalogue describe", "--definition definition.json --key service.name --output result.json", "definition key output", "catalogue", "output", "written"),
-        new("artifact create", "--definition definition.json --artifact config --input answers.json --output result.json", "definition artifact input output", "definition-artifact", "output", "written"),
-        new("artifact validate", "--definition definition.json --artifact config --input answers.json", "definition artifact input", "definition-artifact", "input", "none"),
-        new("artifact diff", "--definition definition.json --artifact config --input answers.json --baseline baseline.json", "definition artifact input baseline", null, null, null),
-        new("artifact coverage", "--definition definition.json --artifact config --input answers.json", "definition artifact input", null, null, null),
-        new("artifact import", "--definition definition.json --artifact request --input answers.json --output result.json --expected-revision absent --revision-field expectedRevision", "definition artifact input output expected-revision revision-field", "definition-artifact", "output", "written"),
-        new("artifact check-existing", "--definition definition.json --artifact config --input existing.json", "definition artifact input", null, null, null),
-        new("artifact compare", "--definition definition.json --artifact config --input existing.json", "definition artifact input", null, null, null),
-        new("artifact prefill", "--definition definition.json --artifact config --input existing.json --output result.json", "definition artifact input output", "answer-snapshot", "output", "written"),
-        new("artifact bundle-check", "--definition definition.json --artifact config --artifact yaml --input answers.json", "definition artifact input", "definition-artifact", "none", "none", 2),
-        new("artifact bundle-create", "--definition definition.json --artifact config --artifact yaml --input answers.json --output bundle", "definition artifact input output", "definition-artifact", "output", "written", 2),
-        new("doctor", "", "", "doctor-report", "none", "none"),
-        new("definition init", "--root {root} --project-id example.route --name Route --application-version 1", "project-id name application-version", "authoring-source", "output", "written"),
-        new("definition check", "--source {source}", "", "compiled-definition", "input", "none"),
-        new("definition lint", "--source {source} --detail diagnostics", "", "compiled-definition", "input", "none"),
-        new("definition describe", "--source {source}", "", null, null, null),
-        new("definition build", "--source {source}", "", "compiled-definition", "output", "written"),
-        new("definition revise", "--source {source} --output {candidate}", "", "authoring-source", "output", "written"),
-        new("secret generate", "--definition definition.json --pointer /password --input answers.json --output result.json", "definition pointer input output", "answer-snapshot", "output", "written"),
-        new("secret derive", "--definition definition.json --pointer /password --input answers.json --output result.json --secret-input-file secret.txt", "definition pointer input output", "answer-snapshot", "output", "written"),
-        new("definition answer-schema", "--definition definition.json --output result.json", "definition output", "answer-schema", "output", "written")
+        new() { Path = "info" },
+        new() { Path = "schema list" },
+        new() { Path = "schema export", Options = "--kind command" },
+        new() { Path = "catalogue list", Options = "--definition definition.json --output result.json", Required = "definition output", Kind = "catalogue", Intent = "output", Status = "written" },
+        new() { Path = "catalogue describe", Options = "--definition definition.json --key service.name --output result.json", Required = "definition key output", Kind = "catalogue", Intent = "output", Status = "written" },
+        new() { Path = "artifact create", Options = "--definition definition.json --artifact config --input answers.json --output result.json", Required = "definition artifact input output", Kind = "definition-artifact", Intent = "output", Status = "written" },
+        new() { Path = "artifact validate", Options = "--definition definition.json --artifact config --input answers.json", Required = "definition artifact input", Kind = "definition-artifact", Intent = "input", Status = "none" },
+        new() { Path = "artifact diff", Options = "--definition definition.json --artifact config --input answers.json --baseline baseline.json", Required = "definition artifact input baseline" },
+        new() { Path = "artifact coverage", Options = "--definition definition.json --artifact config --input answers.json", Required = "definition artifact input" },
+        new() { Path = "artifact import", Options = "--definition definition.json --artifact request --input answers.json --output result.json --expected-revision absent --revision-field expectedRevision", Required = "definition artifact input output expected-revision revision-field", Kind = "definition-artifact", Intent = "output", Status = "written" },
+        new() { Path = "artifact check-existing", Options = "--definition definition.json --artifact config --input existing.json", Required = "definition artifact input" },
+        new() { Path = "artifact compare", Options = "--definition definition.json --artifact config --input existing.json", Required = "definition artifact input" },
+        new() { Path = "artifact prefill", Options = "--definition definition.json --artifact config --input existing.json --output result.json", Required = "definition artifact input output", Kind = "answer-snapshot", Intent = "output", Status = "written" },
+        new() { Path = "artifact bundle-check", Options = "--definition definition.json --artifact config --artifact yaml --input answers.json", Required = "definition artifact input", Kind = "definition-artifact", Intent = "none", Status = "none", Count = 2 },
+        new() { Path = "artifact bundle-create", Options = "--definition definition.json --artifact config --artifact yaml --input answers.json --output bundle", Required = "definition artifact input output", Kind = "definition-artifact", Intent = "output", Status = "written", Count = 2 },
+        new() { Path = "doctor", Kind = "doctor-report", Intent = "none", Status = "none" },
+        new() { Path = "definition init", Options = "--root {root} --project-id example.route --name Route --application-version 1", Required = "project-id name application-version", Kind = "authoring-source", Intent = "output", Status = "written" },
+        new() { Path = "definition check", Options = "--source {source}", Kind = "compiled-definition", Intent = "input", Status = "none" },
+        new() { Path = "definition lint", Options = "--source {source} --detail diagnostics", Kind = "compiled-definition", Intent = "input", Status = "none" },
+        new() { Path = "definition describe", Options = "--source {source}" },
+        new() { Path = "definition build", Options = "--source {source}", Kind = "compiled-definition", Intent = "output", Status = "written" },
+        new() { Path = "definition revise", Options = "--source {source} --output {candidate}", Kind = "authoring-source", Intent = "output", Status = "written" },
+        new() { Path = "secret generate", Options = "--definition definition.json --pointer /password --input answers.json --output result.json", Required = "definition pointer input output", Kind = "answer-snapshot", Intent = "output", Status = "written" },
+        new() { Path = "secret derive", Options = "--definition definition.json --pointer /password --input answers.json --output result.json --secret-input-file secret.txt", Required = "definition pointer input output", Kind = "answer-snapshot", Intent = "output", Status = "written" },
+        new() { Path = "definition answer-schema", Options = "--definition definition.json --output result.json", Required = "definition output", Kind = "answer-schema", Intent = "output", Status = "written" }
     ];
 
     // These operations have dedicated behavioral suites with their own input and custody fixtures.
@@ -85,13 +85,13 @@ public sealed class CliExecutableRouteTests
     public async Task ExecutableRouteHonorsIndependentInputEffectAndReceiptContract(int index)
     {
         Route route = Routes[index];
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-routes-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-routes-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string source = Path.Combine(directory, "source.json");
-            string candidate = Path.Combine(directory, "candidate.json");
-            File.WriteAllText(source, CliFixture.Definition);
+            string source = Path.Combine(path1: directory, path2: "source.json");
+            string candidate = Path.Combine(path1: directory, path2: "candidate.json");
+            await File.WriteAllTextAsync(path: source, contents: CliFixture.Definition).ConfigureAwait(continueOnCapturedContext: true);
             var fixture = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
             fixture.Files["existing.json"] = """{"enabled":true,"name":"private-answer-marker"}"""u8.ToArray();
             fixture.Files["secret.txt"] = "abc"u8.ToArray();
@@ -106,20 +106,20 @@ public sealed class CliExecutableRouteTests
             }
             if (route.Path == "definition revise")
             {
-                await Assert.That(await fixture.RunAsync("definition", "build", "--source", source, "--machine"))
+                await Assert.That(await fixture.RunAsync("definition", "build", "--source", source, "--machine").ConfigureAwait(continueOnCapturedContext: true))
                     .IsEqualTo(CliExitCode.Success);
-                File.WriteAllText(source, CliFixture.Definition.Replace("Example service", "Revised service", StringComparison.Ordinal));
+                await File.WriteAllTextAsync(path: source, contents: CliFixture.Definition.Replace(oldValue: "Example service", newValue: "Revised service", StringComparison.Ordinal)).ConfigureAwait(continueOnCapturedContext: true);
             }
-            byte[] originalSource = File.ReadAllBytes(source);
+            byte[] originalSource = await File.ReadAllBytesAsync(source).ConfigureAwait(continueOnCapturedContext: true);
             Dictionary<string, byte[]> before = fixture.Files.ToDictionary(item => item.Key, item => item.Value.ToArray());
             string[] options = route.Options.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(value => value.Replace("{root}", directory, StringComparison.Ordinal)
-                    .Replace("{source}", source, StringComparison.Ordinal)
-                    .Replace("{candidate}", candidate, StringComparison.Ordinal)).ToArray();
+                .Select(value => value.Replace(oldValue: "{root}", newValue: directory, StringComparison.Ordinal)
+                    .Replace(oldValue: "{source}", newValue: source, StringComparison.Ordinal)
+                    .Replace(oldValue: "{candidate}", newValue: candidate, StringComparison.Ordinal)).ToArray();
             string[] arguments = [.. route.Path.Split(' '), .. options, "--machine"];
 
-            await Assert.That(await fixture.RunAsync(arguments)).IsEqualTo(CliExitCode.Success);
-            await CheckEnvelope(fixture, 0);
+            await Assert.That(await fixture.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
+            await CheckEnvelope(fixture, 0).ConfigureAwait(continueOnCapturedContext: true);
             using (JsonDocument receipt = JsonDocument.Parse(fixture.StandardOutput))
             {
                 JsonElement root = receipt.RootElement;
@@ -153,10 +153,10 @@ public sealed class CliExecutableRouteTests
             }
             foreach ((string path, byte[] bytes) in before)
                 await Assert.That(fixture.Files[path].SequenceEqual(bytes)).IsTrue();
-            await Assert.That(File.ReadAllBytes(source).SequenceEqual(originalSource)).IsTrue();
+            await Assert.That((await File.ReadAllBytesAsync(source).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(originalSource)).IsTrue();
             string[] added = fixture.Files.Keys.Except(before.Keys).Order(StringComparer.Ordinal).ToArray();
             await Assert.That(added).IsEquivalentTo(route.Path == "artifact bundle-create"
-                ? new[] { Path.Combine("bundle", "service.json"), Path.Combine("bundle", "service.yaml") }
+                ? new[] { Path.Combine(path1: "bundle", path2: "service.json"), Path.Combine(path1: "bundle", path2: "service.yaml") }
                 : route.Status == "written" && (!route.Path.StartsWith("definition ", StringComparison.Ordinal)
                     || route.Path == "definition answer-schema") ? ["result.json"] : []);
             if (route.Path == "artifact create")
@@ -170,7 +170,7 @@ public sealed class CliExecutableRouteTests
                     .IsEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
             }
             if (route.Path == "definition init")
-                await Assert.That(File.Exists(Path.Combine(directory, "configurator.yaml"))).IsTrue();
+                await Assert.That(File.Exists(Path.Combine(path1: directory, path2: "configurator.yaml"))).IsTrue();
             if (route.Path == "definition build")
                 await Assert.That(File.Exists(Path.Combine(directory, "dist", "configurator", "revisions", "1.json"))).IsTrue();
             if (route.Path == "definition revise")
@@ -185,13 +185,13 @@ public sealed class CliExecutableRouteTests
                     if (options[position] == "--" + required) { position++; continue; }
                     missing.Add(options[position]);
                 }
-                await Assert.That(await fixture.RunAsync([.. route.Path.Split(' '), .. missing, "--machine"])).IsEqualTo(CliExitCode.Usage);
-                await CheckEnvelope(fixture, 64);
+                await Assert.That(await fixture.RunAsync([.. route.Path.Split(' '), .. missing, "--machine"]).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
+                await CheckEnvelope(fixture, 64).ConfigureAwait(continueOnCapturedContext: true);
             }
             foreach (string[] invalid in new[] { new[] { "--unknown-route-option", "synthetic-private-option" }, new[] { "--text" }, new[] { "--machine" } })
             {
-                await Assert.That(await fixture.RunAsync([.. arguments, .. invalid])).IsEqualTo(CliExitCode.Usage);
-                await CheckEnvelope(fixture, 64);
+                await Assert.That(await fixture.RunAsync([.. arguments, .. invalid]).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
+                await CheckEnvelope(fixture, 64).ConfigureAwait(continueOnCapturedContext: true);
             }
             await Assert.That(fixture.Files.Keys.Order(StringComparer.Ordinal).ToArray())
                 .IsEquivalentTo(before.Keys.Concat(added).Order(StringComparer.Ordinal).ToArray());
@@ -199,14 +199,14 @@ public sealed class CliExecutableRouteTests
             {
                 // Valid grammar with malformed data must reach the data boundary, without publishing.
                 fixture.Files["definition.json"] = "{"u8.ToArray();
-                await Assert.That(await fixture.RunAsync(arguments)).IsEqualTo(CliExitCode.Data);
-                await CheckEnvelope(fixture, 65);
+                await Assert.That(await fixture.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
+                await CheckEnvelope(fixture, 65).ConfigureAwait(continueOnCapturedContext: true);
             }
             if (options.Contains("--source", StringComparer.Ordinal))
             {
-                File.WriteAllText(source, "{");
-                await Assert.That(await fixture.RunAsync(arguments)).IsEqualTo(CliExitCode.Data);
-                await CheckEnvelope(fixture, 65);
+                await File.WriteAllTextAsync(path: source, contents: "{").ConfigureAwait(continueOnCapturedContext: true);
+                await Assert.That(await fixture.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
+                await CheckEnvelope(fixture, 65).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -227,5 +227,14 @@ public sealed class CliExecutableRouteTests
         await Assert.That(receipt.RootElement.GetProperty("delivery").GetString()).IsEqualTo("attempt");
     }
 
-    private sealed record Route(string Path, string Options, string Required, string? Kind, string? Intent, string? Status, int Count = 1);
+    private sealed record Route
+    {
+        internal required string Path { get; init; }
+        internal string Options { get; init; } = "";
+        internal string Required { get; init; } = "";
+        internal string? Kind { get; init; }
+        internal string? Intent { get; init; }
+        internal string? Status { get; init; }
+        internal int Count { get; init; } = 1;
+    }
 }

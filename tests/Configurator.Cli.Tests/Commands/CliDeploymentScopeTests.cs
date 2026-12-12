@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliDeploymentScopeTests
+internal sealed class CliDeploymentScopeTests
 {
     private const string Definition = """
         {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -40,7 +40,7 @@ public sealed class CliDeploymentScopeTests
     public async Task NarrowScopePreparesOnlyItsRecipientAndRejectsAnotherArtifact()
     {
         CliFixture io = Fixture("dashboard", worker: true, dashboard: true);
-        await Assert.That(await io.ArtifactAsync("create", "dashboard", "--output", "dashboard.env"))
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "dashboard.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.Files["dashboard.env"]))
             .IsEqualTo("DASHBOARD_SECRET=synthetic-dashboard-sentinel\n");
@@ -51,29 +51,29 @@ public sealed class CliDeploymentScopeTests
                 .IsEqualTo("incomplete");
             await Assert.That(receipt.RootElement.GetProperty("targetAcceptance").GetString()).IsEqualTo("unassessed");
         }
-        await Assert.That(await io.ArtifactAsync("create", "worker", "--output", "worker.env"))
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "worker", "--output", "worker.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
         await Assert.That(io.Files.ContainsKey("worker.env")).IsFalse();
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("synthetic-worker-sentinel");
         await Assert.That(await io.RunAsync("artifact", "bundle-create", "--definition", "definition.json",
-            "--artifact", "worker", "--artifact", "dashboard", "--input", "answers.json", "--output", "bundle", "--machine"))
+            "--artifact", "worker", "--artifact", "dashboard", "--input", "answers.json", "--output", "bundle", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
-        await Assert.That(io.Files.ContainsKey(Path.Combine("bundle", "worker.env"))).IsFalse();
-        await Assert.That(io.Files.ContainsKey(Path.Combine("bundle", "dashboard.env"))).IsFalse();
+        await Assert.That(io.Files.ContainsKey(Path.Combine(path1: "bundle", path2: "worker.env"))).IsFalse();
+        await Assert.That(io.Files.ContainsKey(Path.Combine(path1: "bundle", path2: "dashboard.env"))).IsFalse();
     }
 
     [Test]
     public async Task NarrowScopeDoesNotRequireUnrelatedSecretButDefaultAllDoes()
     {
         CliFixture scoped = Fixture("dashboard", worker: false, dashboard: true);
-        await Assert.That(await scoped.ArtifactAsync("create", "dashboard", "--output", "scoped.env"))
+        await Assert.That(await scoped.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "scoped.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         CliFixture defaults = Fixture(null, worker: false, dashboard: true);
-        await Assert.That(await defaults.ArtifactAsync("create", "dashboard", "--output", "default.env"))
+        await Assert.That(await defaults.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "default.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Incomplete);
         await Assert.That(defaults.Files.ContainsKey("default.env")).IsFalse();
         CliFixture complete = Fixture(null, worker: true, dashboard: true);
-        await Assert.That(await complete.ArtifactAsync("create", "dashboard", "--output", "all.env"))
+        await Assert.That(await complete.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "all.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
     }
 
@@ -81,13 +81,13 @@ public sealed class CliDeploymentScopeTests
     public async Task UnknownContextOrUnknownFieldCannotPublish()
     {
         CliFixture io = Fixture("unknown", worker: true, dashboard: true);
-        await Assert.That(await io.ArtifactAsync("create", "dashboard", "--output", "invalid.env"))
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "invalid.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
         await Assert.That(io.Files.ContainsKey("invalid.env")).IsFalse();
         io = Fixture("dashboard", worker: true, dashboard: true);
         io.Files["answers.json"] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(io.Files["answers.json"])
-            .Replace("\"scope\":", "\"unknown\":true,\"scope\":", StringComparison.Ordinal));
-        await Assert.That(await io.ArtifactAsync("create", "dashboard", "--output", "invalid.env"))
+            .Replace(oldValue: "\"scope\":", newValue: "\"unknown\":true,\"scope\":", StringComparison.Ordinal));
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "invalid.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
         await Assert.That(io.Files.ContainsKey("invalid.env")).IsFalse();
     }
@@ -95,8 +95,8 @@ public sealed class CliDeploymentScopeTests
     [Test]
     public async Task IncompatibleRecipeScopeCannotPublish()
     {
-        CliFixture io = Fixture("dashboard", worker: true, dashboard: true, recipe: "combined");
-        await Assert.That(await io.ArtifactAsync("create", "dashboard", "--output", "invalid.env"))
+        CliFixture io = Fixture("dashboard", worker: true, dashboard: true, "combined");
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "dashboard", "--output", "invalid.env").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Validation);
         await Assert.That(io.Files.ContainsKey("invalid.env")).IsFalse();
     }
@@ -107,14 +107,14 @@ public sealed class CliDeploymentScopeTests
         CliFixture io = Fixture("dashboard", worker: false, dashboard: true);
         io.Files["existing.env"] = "DASHBOARD_SECRET=synthetic-dashboard-sentinel\n"u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "compare", "--definition", "definition.json",
-            "--artifact", "dashboard", "--input", "existing.env", "--answers", "answers.json", "--machine"))
+            "--artifact", "dashboard", "--input", "existing.env", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(await io.RunAsync("artifact", "compare", "--definition", "definition.json",
-            "--artifact", "worker", "--input", "existing.env", "--answers", "answers.json", "--machine"))
+            "--artifact", "worker", "--input", "existing.env", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Blocked);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("synthetic-dashboard-sentinel");
         await Assert.That(await io.RunAsync("artifact", "compare", "--definition", "definition.json",
-            "--artifact", "dashboard", "--input", "existing.env", "--machine"))
+            "--artifact", "dashboard", "--input", "existing.env", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Blocked);
     }
 
@@ -125,8 +125,8 @@ public sealed class CliDeploymentScopeTests
     {
         CliFixture io = Fixture("dashboard", worker: false, dashboard: false);
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(Definition
-            .Replace("docker-run", dialect, StringComparison.Ordinal)
-            .Replace("process-environment", surface, StringComparison.Ordinal));
+            .Replace(oldValue: "docker-run", newValue: dialect, StringComparison.Ordinal)
+            .Replace(oldValue: "process-environment", newValue: surface, StringComparison.Ordinal));
         io.Files["answers.json"] = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
         {
             answerContractVersion = "0.0.1",
@@ -135,7 +135,7 @@ public sealed class CliDeploymentScopeTests
         });
         io.Files["existing.env"] = Encoding.UTF8.GetBytes(existing);
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json",
-            "--artifact", "dashboard", "--input", "existing.env", "--answers", "answers.json", "--machine"))
+            "--artifact", "dashboard", "--input", "existing.env", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("synthetic $value");
     }

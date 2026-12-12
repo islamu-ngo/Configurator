@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class DefinitionTagViewTests
+internal sealed class DefinitionTagViewTests
 {
     private const string Tag = "network";
     private const string InitialMarker = "synthetic-initial-tag-view";
@@ -38,13 +38,13 @@ public sealed class DefinitionTagViewTests
     {
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllTextAsync(sourcePath, Source);
+        await File.WriteAllTextAsync(path: sourcePath, contents: Source).ConfigureAwait(continueOnCapturedContext: true);
         var io = Fixture(Source);
         string[] invocation = operation == "describe"
             ? ["definition", "describe", "--source", sourcePath, "--machine"]
             : ["definition", "answer-schema", "--definition", "definition.json", "--output", SchemaPath, "--machine"];
 
-        await Assert.That(await io.RunAsync(invocation)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync(invocation).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         JsonNode full = View(io, operation);
         if (operation == "describe")
             await Assert.That(full["fields"]!.AsArray().Count).IsEqualTo(4);
@@ -53,7 +53,7 @@ public sealed class DefinitionTagViewTests
                 .IsEqualTo(InitialMarker);
         io.Files.Remove(SchemaPath);
 
-        CliExitCode filtered = await io.RunAsync([.. invocation, "--tag", Tag]);
+        CliExitCode filtered = await io.RunAsync([.. invocation, "--tag", Tag]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(filtered).IsEqualTo(CliExitCode.Success).Because(DiagnosticCodes(io));
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -82,10 +82,10 @@ public sealed class DefinitionTagViewTests
         string source = TaggedSource();
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllTextAsync(sourcePath, source);
+        await File.WriteAllTextAsync(path: sourcePath, contents: source).ConfigureAwait(continueOnCapturedContext: true);
         var io = Fixture(source);
 
-        CliExitCode result = await io.RunAsync("definition", "describe", "--source", sourcePath, "--tag", Tag, "--machine");
+        CliExitCode result = await io.RunAsync("definition", "describe", "--source", sourcePath, "--tag", Tag, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Success).Because(DiagnosticCodes(io));
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -94,7 +94,7 @@ public sealed class DefinitionTagViewTests
         await Assert.That(view["fields"]!.AsArray().Select(field => field!["id"]!.GetValue<string>()).ToArray())
             .IsEquivalentTo(TaggedFields);
         await Assert.That(view["total"]!.GetValue<int>()).IsEqualTo(2);
-        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput));
+        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput)).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -103,7 +103,7 @@ public sealed class DefinitionTagViewTests
         var io = Fixture(TaggedSource());
 
         CliExitCode result = await io.RunAsync("definition", "answer-schema", "--definition", "definition.json",
-            "--tag", Tag, "--output", SchemaPath, "--machine");
+            "--tag", Tag, "--output", SchemaPath, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Success).Because(DiagnosticCodes(io));
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -126,8 +126,8 @@ public sealed class DefinitionTagViewTests
         await Assert.That(endpoint["type"]!.GetValue<string>()).IsEqualTo("string");
         await Assert.That(endpoint["minLength"]!.GetValue<int>()).IsEqualTo(6);
         await Assert.That(properties["token"]!["writeOnly"]!.GetValue<bool>()).IsTrue();
-        await AssertValueFree(Encoding.UTF8.GetString(io.Files[SchemaPath]));
-        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput));
+        await AssertValueFree(Encoding.UTF8.GetString(io.Files[SchemaPath])).ConfigureAwait(continueOnCapturedContext: true);
+        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput)).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -137,7 +137,7 @@ public sealed class DefinitionTagViewTests
     {
         var io = Fixture(tagged ? TaggedSource() : Source);
 
-        CliExitCode result = await io.ArtifactAsync("validate");
+        CliExitCode result = await io.ArtifactAsync("validate").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Incomplete).Because(DiagnosticCodes(io));
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -145,7 +145,7 @@ public sealed class DefinitionTagViewTests
         await Assert.That(output["diagnostics"]!.AsArray().Any(item =>
             item!["code"]!.GetValue<string>() == "value-required"
             && item["correction"]?["fieldId"]?.GetValue<string>() == "account")).IsTrue();
-        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput));
+        await AssertValueFree(Encoding.UTF8.GetString(io.StandardOutput)).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private static CliFixture Fixture(string source)
@@ -164,12 +164,12 @@ public sealed class DefinitionTagViewTests
     {
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllTextAsync(sourcePath, Source);
+        await File.WriteAllTextAsync(path: sourcePath, contents: Source).ConfigureAwait(continueOnCapturedContext: true);
         var io = Fixture(Source);
         var invocation = new CliInvocation(["definition", "describe", "--source", sourcePath, "--tag", Tag], CliMode.Text,
-            new(io, io, io, io.AuthoringFiles, 65_536, 4 * 1024 * 1024), CultureInfo.GetCultureInfo(locale));
+            new(io, output: io, error: io, io.AuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024), CultureInfo.GetCultureInfo(locale));
 
-        await Assert.That(await new CliApplication().RunAsync(invocation)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await new CliApplication().RunAsync(invocation).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         string rendered = Encoding.UTF8.GetString(io.StandardOutput);
         await Assert.That(rendered).Contains(label);
         await Assert.That(rendered).Contains(Tag);
@@ -191,7 +191,7 @@ public sealed class DefinitionTagViewTests
         var io = Fixture(source.ToJsonString());
 
         CliExitCode result = await io.RunAsync("definition", "answer-schema", "--definition", "definition.json",
-            "--tag", Tag, "--output", SchemaPath, "--machine");
+            "--tag", Tag, "--output", SchemaPath, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Success).Because(DiagnosticCodes(io));
         JsonObject fields = View(io, "answer-schema")["properties"]!["values"]!["properties"]!.AsObject();
@@ -208,15 +208,15 @@ public sealed class DefinitionTagViewTests
         source["configuration"]!["properties"]!["unrelated"]!["x-configurator"]!["tags"] = new JsonArray("other");
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllTextAsync(sourcePath, source.ToJsonString());
+        await File.WriteAllTextAsync(path: sourcePath, contents: source.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
         var io = Fixture(source.ToJsonString());
 
         await Assert.That(await io.RunAsync("definition", "describe", "--source", sourcePath,
-            "--tag", Tag, "--limit", "1", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--tag", Tag, "--limit", "1", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         string digest = View(io, "describe")["digest"]!.GetValue<string>();
 
         CliExitCode result = await io.RunAsync("definition", "describe", "--source", sourcePath,
-            "--tag", "other", "--offset", "1", "--expected-detail-digest", digest, "--machine");
+            "--tag", "other", "--offset", "1", "--expected-detail-digest", digest, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Data);
         await Assert.That(DiagnosticCodes(io)).Contains("describe-digest-mismatch");
@@ -228,7 +228,7 @@ public sealed class DefinitionTagViewTests
         var io = Fixture(Source);
 
         CliExitCode result = await io.RunAsync("definition", "answer-schema", "--definition", "definition.json",
-            "--tag", "Network", "--output", SchemaPath, "--machine");
+            "--tag", "Network", "--output", SchemaPath, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result).IsEqualTo(CliExitCode.Usage);
         await Assert.That(DiagnosticCodes(io)).Contains("tag-invalid");

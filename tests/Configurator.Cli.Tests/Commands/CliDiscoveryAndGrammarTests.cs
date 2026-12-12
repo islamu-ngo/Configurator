@@ -7,7 +7,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliDiscoveryAndGrammarTests
+internal sealed class CliDiscoveryAndGrammarTests
 {
     [Test]
     [Arguments("env", "render")]
@@ -21,7 +21,7 @@ public sealed class CliDiscoveryAndGrammarTests
     public async Task RemovedLegacyRoutesFailClosedWithUsageAndZeroAliasDispatch(string family, string operation)
     {
         var io = new CliFixture();
-        CliExitCode exit = await io.RunAsync(family, operation, "--machine");
+        CliExitCode exit = await io.RunAsync(family, operation, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -34,14 +34,14 @@ public sealed class CliDiscoveryAndGrammarTests
     public async Task RootVersionAndInfoExposeActualBuildMetadataWithoutGitExecution()
     {
         var textVersionIo = new CliFixture();
-        CliExitCode textExit = await textVersionIo.RunAsync("--version");
+        CliExitCode textExit = await textVersionIo.RunAsync("--version").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(textExit).IsEqualTo(CliExitCode.Success);
         string versionLine = Encoding.UTF8.GetString(textVersionIo.StandardOutput);
         await Assert.That(versionLine).Contains("islamu-configurator");
         await Assert.That(versionLine).Contains(ConfiguratorVersion.Current);
 
         var machineVersionIo = new CliFixture();
-        CliExitCode machineVersionExit = await machineVersionIo.RunAsync("--version", "--machine");
+        CliExitCode machineVersionExit = await machineVersionIo.RunAsync("--version", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(machineVersionExit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(machineVersionIo.StandardOutput)).IsEmpty();
         JsonObject versionEnvelope = ParseMachine(machineVersionIo);
@@ -51,7 +51,7 @@ public sealed class CliDiscoveryAndGrammarTests
         await Assert.That(versionEnvelope["info"]!["fixtureContractVersion"]!.GetValue<string>()).IsEqualTo("0.0.1");
 
         var infoIo = new CliFixture();
-        CliExitCode infoExit = await infoIo.RunAsync("info", "--machine");
+        CliExitCode infoExit = await infoIo.RunAsync("info", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(infoExit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(infoIo.StandardOutput)).IsEmpty();
         JsonObject infoEnvelope = ParseMachine(infoIo);
@@ -64,7 +64,7 @@ public sealed class CliDiscoveryAndGrammarTests
     public async Task SchemaListAndExportReturnByteExactSchemasWithoutCompetingMachineEnvelopes()
     {
         var listIo = new CliFixture();
-        CliExitCode listExit = await listIo.RunAsync("schema", "list", "--machine");
+        CliExitCode listExit = await listIo.RunAsync("schema", "list", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(listExit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(listIo.StandardOutput)).IsEmpty();
         JsonArray schemas = ParseMachine(listIo)["schemaCatalog"]!["schemas"]!.AsArray();
@@ -74,7 +74,7 @@ public sealed class CliDiscoveryAndGrammarTests
         foreach (string kind in kinds)
         {
             var exportTextIo = new CliFixture();
-            CliExitCode textExit = await exportTextIo.RunAsync("schema", "export", "--kind", kind);
+            CliExitCode textExit = await exportTextIo.RunAsync("schema", "export", "--kind", kind).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(textExit).IsEqualTo(CliExitCode.Success);
             using JsonDocument rawDoc = JsonDocument.Parse(exportTextIo.StandardOutput);
             await Assert.That(rawDoc.RootElement.ValueKind).IsEqualTo(JsonValueKind.Object);
@@ -82,7 +82,7 @@ public sealed class CliDiscoveryAndGrammarTests
                 .IsEqualTo("https://json-schema.org/draft/2020-12/schema");
 
             var exportMachineIo = new CliFixture();
-            CliExitCode machineExit = await exportMachineIo.RunAsync("schema", "export", "--kind", kind, "--machine");
+            CliExitCode machineExit = await exportMachineIo.RunAsync("schema", "export", "--kind", kind, "--machine").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(machineExit).IsEqualTo(CliExitCode.Success);
             await Assert.That(CliMachineContractVerifier.Validate(exportMachineIo.StandardOutput)).IsEmpty();
             JsonObject machineSchema = ParseMachine(exportMachineIo)["schema"]!.AsObject();
@@ -95,7 +95,7 @@ public sealed class CliDiscoveryAndGrammarTests
 
         // Reject stdout raw output combined with --machine to prevent competing JSON documents
         var conflictIo = new CliFixture();
-        CliExitCode conflictExit = await conflictIo.RunAsync("schema", "export", "--kind", "authoring", "--output", "-", "--machine");
+        CliExitCode conflictExit = await conflictIo.RunAsync("schema", "export", "--kind", "authoring", "--output", "-", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(conflictExit).IsEqualTo(CliExitCode.Usage);
         await Assert.That(CliMachineContractVerifier.Validate(conflictIo.StandardOutput)).IsEmpty();
     }
@@ -106,20 +106,20 @@ public sealed class CliDiscoveryAndGrammarTests
         var unavailableApp = new CliApplication(isProtectedWriterAvailable: () => false);
 
         var plainIo = new CliFixture();
-        CliExitCode plainExit = await plainIo.RunAsync(unavailableApp, "doctor", "--machine");
+        CliExitCode plainExit = await plainIo.RunAsync(unavailableApp, "doctor", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(plainExit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(plainIo.StandardOutput)).IsEmpty();
         await Assert.That(ParseMachine(plainIo)["info"]!["protectedWriteAvailable"]!.GetValue<bool>()).IsFalse();
 
         var requiredIo = new CliFixture();
-        CliExitCode requiredExit = await requiredIo.RunAsync(unavailableApp, "doctor", "--require", "protected-write", "--machine");
+        CliExitCode requiredExit = await requiredIo.RunAsync(unavailableApp, "doctor", "--require", "protected-write", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(requiredExit).IsEqualTo(CliExitCode.Blocked);
         await Assert.That(CliMachineContractVerifier.Validate(requiredIo.StandardOutput)).IsEmpty();
         await Assert.That(ParseMachine(requiredIo)["diagnostics"]![0]!["code"]!.GetValue<string>()).IsEqualTo("protected-writer-unavailable");
 
         var availableApp = new CliApplication(isProtectedWriterAvailable: () => true);
         var okIo = new CliFixture();
-        CliExitCode okExit = await okIo.RunAsync(availableApp, "doctor", "--require", "protected-write", "--machine");
+        CliExitCode okExit = await okIo.RunAsync(availableApp, "doctor", "--require", "protected-write", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(okExit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(okIo.StandardOutput)).IsEmpty();
         await Assert.That(ParseMachine(okIo)["info"]!["protectedWriteAvailable"]!.GetValue<bool>()).IsTrue();
@@ -161,10 +161,10 @@ public sealed class CliDiscoveryAndGrammarTests
 
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllTextAsync(sourcePath, source);
+        await File.WriteAllTextAsync(path: sourcePath, contents: source).ConfigureAwait(continueOnCapturedContext: true);
 
         var page1Io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        CliExitCode page1Exit = await page1Io.RunAsync("definition", "describe", "--source", sourcePath, "--machine");
+        CliExitCode page1Exit = await page1Io.RunAsync("definition", "describe", "--source", sourcePath, "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page1Exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(page1Io.StandardOutput)).IsEmpty();
         string page1Raw = Encoding.UTF8.GetString(page1Io.StandardOutput);
@@ -182,13 +182,13 @@ public sealed class CliDiscoveryAndGrammarTests
         // Non-initial page without digest rejects
         var missingDigestIo = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
         CliExitCode missingDigestExit = await missingDigestIo.RunAsync(
-            "definition", "describe", "--source", sourcePath, "--offset", "16", "--machine");
+            "definition", "describe", "--source", sourcePath, "--offset", "16", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(missingDigestExit).IsEqualTo(CliExitCode.Data);
 
         // Non-initial page with matching digest returns remaining 4 fields
         var page2Io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
         CliExitCode page2Exit = await page2Io.RunAsync(
-            "definition", "describe", "--source", sourcePath, "--offset", "16", "--expected-detail-digest", digest, "--machine");
+            "definition", "describe", "--source", sourcePath, "--offset", "16", "--expected-detail-digest", digest, "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page2Exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(page2Io.StandardOutput)).IsEmpty();
         JsonObject desc2 = ParseMachine(page2Io)["definitionDescription"]!.AsObject();
@@ -199,7 +199,7 @@ public sealed class CliDiscoveryAndGrammarTests
         // Limit > 16 rejects with Usage
         var overLimitIo = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
         CliExitCode overLimitExit = await overLimitIo.RunAsync(
-            "definition", "describe", "--source", sourcePath, "--limit", "17", "--machine");
+            "definition", "describe", "--source", sourcePath, "--limit", "17", "--machine").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(overLimitExit).IsEqualTo(CliExitCode.Usage);
     }
 
@@ -214,10 +214,10 @@ public sealed class CliDiscoveryAndGrammarTests
 
         using var files = new DefinitionTestDirectory();
         string sourcePath = files.Path("configurator.json");
-        await File.WriteAllBytesAsync(sourcePath, raw);
+        await File.WriteAllBytesAsync(sourcePath, raw).ConfigureAwait(continueOnCapturedContext: true);
 
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        CliExitCode exit = await io.RunAsync("definition", "check", "--source", sourcePath, "--machine");
+        CliExitCode exit = await io.RunAsync("definition", "check", "--source", sourcePath, "--machine").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(CliExitCode.Data);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();

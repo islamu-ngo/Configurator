@@ -6,7 +6,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class DefinitionWorkflowInspectionTests
+internal sealed class DefinitionWorkflowInspectionTests
 {
     private static string Graph(int count = 2)
     {
@@ -79,7 +79,7 @@ public sealed class DefinitionWorkflowInspectionTests
         {
             string[] continuation = digest is null ? [] : ["--expected-detail-digest", digest];
             await Assert.That(await io.RunAsync(["definition", "inspect", "--machine", "--limit", "1",
-                "--offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture), .. continuation]))
+                "--offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture), .. continuation]).ConfigureAwait(continueOnCapturedContext: true))
                 .IsEqualTo(CliExitCode.Success);
             using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
             await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -110,7 +110,7 @@ public sealed class DefinitionWorkflowInspectionTests
         await Assert.That(ids.Contains("/presentation/outputSelector/options/0/nextActions/0")).IsTrue();
         await Assert.That(ids.Contains("/presentation/outputSelector/options/1")).IsTrue();
         await Assert.That(await io.RunAsync("definition", "inspect", "--machine", "--offset", "1",
-            "--expected-detail-digest", new string('0', 64))).IsEqualTo(CliExitCode.Data);
+            "--expected-detail-digest", new string('0', 64)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
     }
 
     [Test]
@@ -131,7 +131,7 @@ public sealed class DefinitionWorkflowInspectionTests
             CliExitCode exit = await new CliApplication().RunAsync(new(
                 ["definition", "inspect", "--machine", "--limit", "32", "--offset",
                     offset.ToString(System.Globalization.CultureInfo.InvariantCulture), .. continuation],
-                CliMode.Machine, new(io, io, io, files, 2048, 4 * 1024 * 1024)));
+                CliMode.Machine, new(io, output: io, error: io, files, maximumOutputBytes: 2048, maximumBytes: 4 * 1024 * 1024))).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exit).IsEqualTo(CliExitCode.Success);
             await Assert.That(io.StandardOutput.Length <= 2048).IsTrue();
             await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
@@ -160,7 +160,7 @@ public sealed class DefinitionWorkflowInspectionTests
         source["outputs"]!["settings.json"]!["projection"]!["when"]!["value"] = large;
         DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(source.ToJsonString()) };
-        await Assert.That(await io.RunAsync("definition", "inspect", "--machine")).IsEqualTo(CliExitCode.Data);
+        await Assert.That(await io.RunAsync("definition", "inspect", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(document.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString())
             .IsEqualTo("workflow-item-unencodable");
@@ -182,7 +182,7 @@ public sealed class DefinitionWorkflowInspectionTests
             DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString())));
         await Assert.That(definition.Preparation.Configuration.Properties["target"].PresentationMetadata.SuggestedSource is not null).IsTrue();
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(source.ToJsonString()) };
-        await Assert.That(await io.RunAsync("definition", "inspect", "--machine")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "inspect", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         JsonElement page = document.RootElement.GetProperty("workflow");
@@ -198,7 +198,7 @@ public sealed class DefinitionWorkflowInspectionTests
     public async Task HumanInspectionShowsTheSameBoundedStructuralInventory()
     {
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(CliFixture.Definition) };
-        await Assert.That(await io.RunAsync("definition", "inspect")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "inspect").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("workflow");
         await Assert.That(io.MaximumRead).IsEqualTo(0);
     }
@@ -215,11 +215,11 @@ public sealed class DefinitionWorkflowInspectionTests
                 """);
         using var directory = new DefinitionTestDirectory();
         string path = directory.Path("configurator.json");
-        File.WriteAllText(path, source.ToJsonString());
+        await File.WriteAllTextAsync(path: path, contents: source.ToJsonString()).ConfigureAwait(continueOnCapturedContext: true);
         var io = new CliFixture { AuthoringFiles = new PublicDefinitionFiles() };
-        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--quality", "--machine"))
+        await Assert.That(await io.RunAsync("definition", "lint", "--source", path, "--quality", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
-        await Assert.That(await io.RunAsync("definition", "inspect", "--source", path, "--machine"))
+        await Assert.That(await io.RunAsync("definition", "inspect", "--source", path, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(document.RootElement.GetProperty("workflow").GetProperty("suggestionCount").GetInt32())
@@ -230,7 +230,7 @@ public sealed class DefinitionWorkflowInspectionTests
     public async Task NoninitialWorkflowPageRequiresDigestAndActualInventoryRange()
     {
         var io = new CliFixture { AuthoringFiles = new InspectionFiles(CliFixture.Definition) };
-        await Assert.That(await io.RunAsync("definition", "inspect", "--machine", "--offset", "1"))
+        await Assert.That(await io.RunAsync("definition", "inspect", "--machine", "--offset", "1").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(document.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString())
@@ -243,7 +243,7 @@ public sealed class DefinitionWorkflowInspectionTests
         var files = new InspectionFiles(CliFixture.Definition);
         var io = new CliFixture { AuthoringFiles = files };
 
-        await Assert.That(await io.RunAsync("definition", "inspect", "--source", "source.json", "--machine"))
+        await Assert.That(await io.RunAsync("definition", "inspect", "--source", "source.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         JsonElement workflow = document.RootElement.GetProperty("workflow");
@@ -260,7 +260,7 @@ public sealed class DefinitionWorkflowInspectionTests
     public async Task InspectionIsDiscoverableThroughRegisteredHelp()
     {
         var io = new CliFixture();
-        await Assert.That(await io.RunAsync("definition", "--help", "--machine")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "--help", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         await Assert.That(document.RootElement.GetProperty("help").GetProperty("commands").EnumerateArray()
             .Select(item => item.GetString()).Contains("inspect")).IsTrue();
@@ -275,7 +275,7 @@ public sealed class DefinitionWorkflowInspectionTests
     {
         var files = new InspectionFiles(CliFixture.Definition);
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync("definition", "inspect", "--machine", option, value))
+        await Assert.That(await io.RunAsync("definition", "inspect", "--machine", option, value).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Usage);
         await Assert.That(files.Reads).IsEqualTo(0);
     }
@@ -286,10 +286,10 @@ public sealed class DefinitionWorkflowInspectionTests
         var files = new InspectionFiles(CliFixture.Definition);
         var io = new CliFixture();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         CliExitCode exit = await new CliApplication().RunAsync(new(
             ["definition", "inspect", "--machine"], CliMode.Machine,
-            new(io, io, io, files, 65_536, 4 * 1024 * 1024)), cancellation.Token);
+            new(io, output: io, error: io, files, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024)), cancellation.Token).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Cancelled);
         await Assert.That(files.Reads).IsEqualTo(0);
         await Assert.That(io.MaximumRead).IsEqualTo(0);
@@ -308,7 +308,7 @@ public sealed class DefinitionWorkflowInspectionTests
             cancellationToken.ThrowIfCancellationRequested();
             if (path != "source.json") throw new InvalidOperationException("unexpected-read");
             Reads++;
-            byte[] bytes = await ValueTask.FromResult(Encoding.UTF8.GetBytes(source));
+            byte[] bytes = await ValueTask.FromResult(Encoding.UTF8.GetBytes(source)).ConfigureAwait(continueOnCapturedContext: true);
             if (bytes.Length > maximumBytes) throw new IOException("input-bound");
             return new CliInputBuffer(bytes);
         }

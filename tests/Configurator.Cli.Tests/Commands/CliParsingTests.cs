@@ -2,14 +2,14 @@ using System.Text;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliParsingTests
+internal sealed class CliParsingTests
 {
     [Test]
     public async Task ModeBetweenFamilyAndOperationSelectsMachineOutput()
     {
         var io = new CliFixture();
         await Assert.That(await io.RunAsync("artifact", "--machine", "validate", "--definition", "definition.json",
-            "--artifact", "config", "--input", "answers.json")).IsEqualTo(CliExitCode.Success);
+            "--artifact", "config", "--input", "answers.json").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         await Assert.That(io.StandardError).IsEmpty();
     }
@@ -18,7 +18,7 @@ public sealed class CliParsingTests
     public async Task LeadingModeRemainsBeforeTheOptionTerminator()
     {
         var io = new CliFixture();
-        await Assert.That(await io.RunAsync("--machine", "doctor", "--")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("--machine", "doctor", "--").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         await Assert.That(io.StandardError).IsEmpty();
     }
@@ -28,10 +28,10 @@ public sealed class CliParsingTests
     {
         var io = new CliFixture();
         io.Files["token-fixture.yaml"] = Encoding.UTF8.GetBytes(CliFixture.Definition.Replace(
-            "service.name", "SERVICE_TOKEN", StringComparison.Ordinal));
+            oldValue: "service.name", newValue: "SERVICE_TOKEN", StringComparison.Ordinal));
 
         await Assert.That(await io.RunAsync("catalogue", "describe", "--definition", "token-fixture.yaml",
-            "--key", "SERVICE_TOKEN", "--dry-run", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--key", "SERVICE_TOKEN", "--dry-run", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(io.MaximumRead).IsGreaterThan(0);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         await Assert.That(io.StandardError).IsEmpty();
@@ -43,7 +43,7 @@ public sealed class CliParsingTests
         var io = new CliFixture();
 
         await Assert.That(await io.RunAsync("artifact", "bundle-check", "--definition=definition.json",
-            "--artifact=config", "--artifact=yaml", "--input=answers.json", "--machine"))
+            "--artifact=config", "--artifact=yaml", "--input=answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private-answer-marker");
@@ -59,7 +59,7 @@ public sealed class CliParsingTests
         io.Files[path] = Encoding.UTF8.GetBytes(CliFixture.Answers);
 
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json",
-            "--artifact", "config", "--input=" + path, "--machine")).IsEqualTo(CliExitCode.Success);
+            "--artifact", "config", "--input=" + path, "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(io.MaximumRead).IsGreaterThan(0);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private-answer-marker");
@@ -72,7 +72,7 @@ public sealed class CliParsingTests
         io.Files["-"] = Encoding.UTF8.GetBytes(CliFixture.Answers);
 
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json",
-            "--artifact", "config", "--input", "-", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--artifact", "config", "--input", "-", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(io.MaximumRead).IsGreaterThan(0);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
     }
@@ -84,7 +84,7 @@ public sealed class CliParsingTests
         io.Files["--machine"] = Encoding.UTF8.GetBytes(CliFixture.Answers);
 
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition=definition.json",
-            "--artifact=config", "--input=--machine", "--text")).IsEqualTo(CliExitCode.Success);
+            "--artifact=config", "--input=--machine", "--text").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(io.MaximumRead).IsGreaterThan(0);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput))
             .DoesNotContain("islamu-configurator-command/v0.0.1");
@@ -96,7 +96,7 @@ public sealed class CliParsingTests
     {
         var io = new CliFixture();
 
-        await Assert.That(await io.RunAsync("doctor", "--", "--machine")).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await io.RunAsync("doctor", "--", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(io.MaximumRead).IsEqualTo(0);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput))
             .DoesNotContain("islamu-configurator-command/v0.0.1");
@@ -110,7 +110,7 @@ public sealed class CliParsingTests
         var io = new CliFixture();
 
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json",
-            "--artifact", "config", "--input", "answers.json", "--machine", "--"))
+            "--artifact", "config", "--input", "answers.json", "--machine", "--").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
     }
@@ -131,7 +131,7 @@ public sealed class CliParsingTests
         ];
 
         foreach (string[] arguments in rejected)
-            await AssertRejectedBeforeInput(arguments);
+            await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -148,7 +148,7 @@ public sealed class CliParsingTests
         ];
 
         foreach (string[] arguments in rejected)
-            await AssertRejectedBeforeInput(arguments);
+            await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -185,7 +185,7 @@ public sealed class CliParsingTests
         ];
 
         foreach (string[] arguments in rejected)
-            await AssertRejectedBeforeInput(arguments);
+            await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -193,14 +193,14 @@ public sealed class CliParsingTests
     [Arguments(true)]
     public async Task IncompatibleForkFormatsRejectBeforeOpeningTheSource(bool explicitFormat)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-fork-format-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-fork-format-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string[] arguments = ["definition", "init", "--fork-from", Path.Combine(directory, "missing.yaml"),
-                "--output", Path.Combine(directory, "fork.json"), "--machine"];
+            string[] arguments = ["definition", "init", "--fork-from", Path.Combine(path1: directory, path2: "missing.yaml"),
+                "--output", Path.Combine(path1: directory, path2: "fork.json"), "--machine"];
             if (explicitFormat) arguments = [.. arguments, "--format", "json"];
-            await AssertRejectedBeforeInput(arguments);
+            await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(Directory.GetFileSystemEntries(directory)).IsEmpty();
         }
         finally { Directory.Delete(directory); }
@@ -209,11 +209,11 @@ public sealed class CliParsingTests
     [Test]
     public async Task HiddenFrameworkRoutesRemainRejectedWhenHelpIsRequested()
     {
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-grammar-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-grammar-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string destination = Path.Combine(directory, "synthetic-private-marker.xml");
+            string destination = Path.Combine(path1: directory, path2: "synthetic-private-marker.xml");
             string[][] rejected =
             [
                 ["cli", "xmldoc", "--output", destination, "--help", "--machine"],
@@ -223,7 +223,7 @@ public sealed class CliParsingTests
             ];
 
             foreach (string[] arguments in rejected)
-                await AssertRejectedBeforeInput(arguments);
+                await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(Directory.GetFileSystemEntries(directory)).IsEmpty();
         }
         finally { Directory.Delete(directory); }
@@ -237,7 +237,7 @@ public sealed class CliParsingTests
             var io = new CliFixture();
             string[] arguments = kind is null ? ["schema", "export", "--machine"]
                 : ["schema", "export", "--kind", kind, "--machine"];
-            await Assert.That(await io.RunAsync(arguments)).IsEqualTo(CliExitCode.Success);
+            await Assert.That(await io.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
             await Assert.That(io.MaximumRead).IsEqualTo(0);
             await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
             using System.Text.Json.JsonDocument result = System.Text.Json.JsonDocument.Parse(io.StandardOutput);
@@ -257,7 +257,7 @@ public sealed class CliParsingTests
             ["schema", "export", "--against", "synthetic-private-marker", "--machine"],
             ["definition", "lint", "--source", "synthetic-private-marker", "--kind", "authoring", "--machine"]
         ];
-        foreach (string[] arguments in rejected) await AssertRejectedBeforeInput(arguments);
+        foreach (string[] arguments in rejected) await AssertRejectedBeforeInput(arguments).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     private static async Task AssertRejectedBeforeInput(string[] arguments)
@@ -265,7 +265,7 @@ public sealed class CliParsingTests
         var io = new CliFixture();
         var original = io.Files.ToDictionary(item => item.Key, item => item.Value.ToArray(), StringComparer.Ordinal);
 
-        await Assert.That(await io.RunAsync(arguments)).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await io.RunAsync(arguments).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(io.MaximumRead).IsEqualTo(0);
         await Assert.That(io.Files.Keys).IsEquivalentTo(original.Keys);
         foreach ((string path, byte[] bytes) in original)

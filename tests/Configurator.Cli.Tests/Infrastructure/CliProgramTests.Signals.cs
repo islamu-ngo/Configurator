@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed partial class CliProgramTests
+internal sealed partial class CliProgramTests
 {
     [Test]
     [Arguments("TERM", false, false)]
@@ -19,7 +19,7 @@ public sealed partial class CliProgramTests
             return;
         }
         using var files = new NativeFixture();
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Configurator.Cli"))
+        var info = new ProcessStartInfo(Path.Combine(path1: AppContext.BaseDirectory, path2: "Configurator.Cli"))
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -34,12 +34,12 @@ public sealed partial class CliProgramTests
         process.Exited += (_, _) => exited.TrySetResult();
         if (!process.Start()) throw new InvalidOperationException("process-start-failed");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        Task<byte[]> output = ReadAllAsync(process.StandardOutput.BaseStream);
-        Task<byte[]> error = ReadAllAsync(process.StandardError.BaseStream);
+        Task<byte[]> output = CliProcessOutput.ReadAllAsync(process.StandardOutput.BaseStream);
+        Task<byte[]> error = CliProcessOutput.ReadAllAsync(process.StandardError.BaseStream);
         try
         {
             // This exceeds Linux's maximum pipe capacity: completion proves the child is consuming stdin.
-            await process.StandardInput.BaseStream.WriteAsync(new byte[2 * 1024 * 1024], timeout.Token);
+            await process.StandardInput.BaseStream.WriteAsync(new byte[2 * 1024 * 1024], timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
             if (brokenOutput) process.StandardOutput.Close();
             var signalInfo = new ProcessStartInfo("/bin/kill")
             {
@@ -49,20 +49,20 @@ public sealed partial class CliProgramTests
             signalInfo.ArgumentList.Add(process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (repeated) signalInfo.ArgumentList.Add(process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             using var signal = Process.Start(signalInfo) ?? throw new InvalidOperationException("signal-start-failed");
-            await signal.WaitForExitAsync(timeout.Token);
-            await exited.Task.WaitAsync(timeout.Token);
+            await signal.WaitForExitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+            await exited.Task.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(process.ExitCode).IsEqualTo(brokenOutput ? 74 : 130);
             if (brokenOutput)
             {
-                try { await output.WaitAsync(timeout.Token); }
+                try { await output.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true); }
                 catch (Exception exception) when (exception is IOException or ObjectDisposedException) { }
-                await Assert.That(Encoding.UTF8.GetString(await error.WaitAsync(timeout.Token)))
+                await Assert.That(Encoding.UTF8.GetString(await error.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true)))
                     .IsEqualTo("configurator: result delivery failed\n");
             }
             else
             {
-                byte[] receipt = await output.WaitAsync(timeout.Token);
-                await Assert.That(await error.WaitAsync(timeout.Token)).IsEmpty();
+                byte[] receipt = await output.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+                await Assert.That(await error.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true)).IsEmpty();
                 await Assert.That(CliMachineContractVerifier.Validate(receipt)).IsEmpty();
                 await Assert.That(receipt.Count(value => value == (byte)'\n')).IsEqualTo(1);
                 using JsonDocument result = JsonDocument.Parse(receipt);
@@ -74,7 +74,7 @@ public sealed partial class CliProgramTests
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
     }

@@ -64,7 +64,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
         StandardOutput = [];
         StandardError = [];
         return await app.RunAsync(new(arguments, CliMode.Text,
-            new(this, this, new ErrorWriter(this), AuthoringFiles, 65_536, MaximumBytes)));
+            new(this, output: this, error: new ErrorWriter(this), AuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: MaximumBytes))).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     internal Task<CliExitCode> ArtifactAsync(string operation, string artifact = "config", params string[] options) =>
@@ -75,7 +75,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
     {
         MaximumRead = maximumBytes;
         if (!Files.TryGetValue(path, out byte[]? bytes)) throw new IOException();
-        byte[] ownedBytes = await ValueTask.FromResult(bytes.ToArray());
+        byte[] ownedBytes = await ValueTask.FromResult(bytes.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
         return new(ownedBytes);
     }
 
@@ -95,7 +95,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
         if (path == "-")
         {
             if (!ArtifactPolicy.TryProjectPublic(kind, bytes, out _)) throw new IOException();
-            await WriteAsync(path, bytes, maximumBytes, cancellationToken);
+            await WriteAsync(path, bytes, maximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             return new([new(null, DeliveredToStandardOutput: true)]);
         }
         if (!Files.TryAdd(path, bytes.ToArray())) return new([new(ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists))]);
@@ -120,7 +120,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
         }
         for (int index = 0; index < artifacts.Count; index++)
         {
-            if (!Files.ContainsKey(Path.Combine(directory, artifacts[index].FileName))) continue;
+            if (!Files.ContainsKey(Path.Combine(path1: directory, path2: artifacts[index].FileName))) continue;
             Record(index, ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.TargetExists));
             return Result();
         }
@@ -131,7 +131,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
                 Record(index, ProtectedArtifactCommitResult.NotInstalled(ProtectedArtifactStatus.IoFailure));
                 break;
             }
-            string path = Path.Combine(directory, artifacts[index].FileName);
+            string path = Path.Combine(path1: directory, path2: artifacts[index].FileName);
             ReadOnlyMemory<byte> payload = artifacts[index].Bytes;
             if (!Files.TryAdd(path, payload.ToArray()))
             {

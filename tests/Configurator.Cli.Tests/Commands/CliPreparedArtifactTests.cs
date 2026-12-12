@@ -4,7 +4,7 @@ using Configurator.Core;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliPreparedArtifactTests
+internal sealed class CliPreparedArtifactTests
 {
     [Test]
     public async Task PublicStdoutDeliveryDoesNotClaimNativeInstallationOrVerification()
@@ -12,15 +12,15 @@ public sealed class CliPreparedArtifactTests
         using var output = new MemoryStream();
         var writer = new CliProgram.SystemWriter(output);
         CliPublicationResult publication = await writer.WriteArtifactAsync("-", ArtifactKind.PublicCatalogue,
-            "[]"u8.ToArray(), 65_536, CancellationToken.None);
+            "[]"u8.ToArray(), 65_536, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Encoding.UTF8.GetString(output.ToArray())).IsEqualTo("[]");
         await Assert.That(publication.Outcomes[0].Result).IsNull();
         await Assert.That(publication.Outcomes[0].DeliveredToStandardOutput).IsTrue();
         var invocation = new CliInvocation([], CliMode.Machine,
-            new(new CliFixture(), writer, writer, CliFixture.RejectingAuthoringFiles, 65_536, 4 * 1024 * 1024));
-        var command = new CliCommand("catalogue", "list", true, false, false, null, null, null, "-", null, null);
-        CliCommandResult planned = CliResults.Success([CliResults.Artifact("catalogue", "application/json",
-            "[]"u8.ToArray(), "public", "stdout", "not-attempted")]);
+            new(new CliFixture(), output: writer, error: writer, CliFixture.RejectingAuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024));
+        var command = new CliCommand { Family = "catalogue", Operation = "list", Machine = true, Output = "-" };
+        CliCommandResult planned = CliResults.Success([CliResults.Artifact(kind: "catalogue", mediaType: "application/json",
+            "[]"u8.ToArray(), sensitivity: "public", pathIntent: "stdout", writeStatus: "not-attempted")]);
         var ledger = new CliOutcomeLedger();
         ledger.Plan(invocation, command, planned);
         ledger.BeginPublication();
@@ -41,12 +41,12 @@ public sealed class CliPreparedArtifactTests
     public async Task PreparedArtifactReopensValidatesAndFormatsAgainstAnswerProof(string artifact, string format)
     {
         var io = new CliFixture();
-        await Assert.That(await io.ArtifactAsync("create", artifact, "--output", "prepared")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: artifact, "--output", "prepared").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         foreach (string operation in new[] { "validate", "create", "coverage" })
         {
             string[] options = operation == "create" ? ["--output", operation] : [];
             await Assert.That(await io.RunAsync(["artifact", operation, "--definition", "definition.json", "--artifact", artifact,
-                "--input", "prepared", "--answers", "answers.json", "--machine", .. options])).IsEqualTo(CliExitCode.Success);
+                "--input", "prepared", "--answers", "answers.json", "--machine", .. options]).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
             await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
             using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
             await Assert.That(receipt.RootElement.GetProperty("schemaVersion").GetString()).IsEqualTo("islamu-configurator-command/v0.0.1");
@@ -54,13 +54,13 @@ public sealed class CliPreparedArtifactTests
             await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("private-answer-marker");
         }
         await Assert.That(await io.RunAsync("artifact", "create", "--definition", "definition.json", "--artifact", artifact,
-            "--input", "prepared", "--answers", "answers.json", "--output", "canonical", "--format", format, "--machine"))
+            "--input", "prepared", "--answers", "answers.json", "--output", "canonical", "--format", format, "--machine").ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         await Assert.That(io.Files["canonical"]).IsEquivalentTo(io.Files["prepared"]);
         io.Files["prepared"] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(io.Files["prepared"])
-            .Replace("marker", "tampered", StringComparison.Ordinal));
+            .Replace(oldValue: "marker", newValue: "tampered", StringComparison.Ordinal));
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json", "--artifact", artifact,
-            "--input", "prepared", "--answers", "answers.json", "--machine")).IsEqualTo(CliExitCode.Data);
+            "--input", "prepared", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain("tampered");
     }
 
@@ -70,11 +70,11 @@ public sealed class CliPreparedArtifactTests
         var io = new CliFixture();
         io.Files["prepared"] = """{ "name": "private-answer-marker", "enabled": true }"""u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "create", "--definition", "definition.json", "--artifact", "config",
-            "--input", "prepared", "--answers", "answers.json", "--output", "canonical", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--input", "prepared", "--answers", "answers.json", "--output", "canonical", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.Files["canonical"])).IsEqualTo("""{"enabled":true,"name":"private-answer-marker"}""");
         io.Files["prepared"] = """{"name":"private-answer-marker","enabled":true,"extra":true}"""u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json", "--artifact", "config",
-            "--input", "prepared", "--answers", "answers.json", "--machine")).IsEqualTo(CliExitCode.Data);
+            "--input", "prepared", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
     }
 
     [Test]
@@ -82,16 +82,16 @@ public sealed class CliPreparedArtifactTests
     {
         var io = new CliFixture();
         io.Files["definition.json"] = Encoding.UTF8.GetBytes(CliFixture.Definition.Replace(
-            "\"id\":\"markdown\",\"format\":\"markdown\"", "\"id\":\"markdown\",\"format\":\"json\"", StringComparison.Ordinal));
-        await Assert.That(await io.ArtifactAsync("create", "markdown", "--output", "prepared")).IsEqualTo(CliExitCode.Success);
+            oldValue: "\"id\":\"markdown\",\"format\":\"markdown\"", newValue: "\"id\":\"markdown\",\"format\":\"json\"", StringComparison.Ordinal));
+        await Assert.That(await io.ArtifactAsync(operation: "create", artifact: "markdown", "--output", "prepared").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json", "--artifact", "markdown",
-            "--input", "prepared", "--answers", "answers.json", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--input", "prepared", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         io.Files["baseline"] = "{bad}"u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "diff", "--definition", "definition.json", "--artifact", "markdown",
-            "--input", "prepared", "--answers", "answers.json", "--baseline", "baseline", "--machine")).IsEqualTo(CliExitCode.Data);
+            "--input", "prepared", "--answers", "answers.json", "--baseline", "baseline", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         io.Files["prepared"] = """[{"a":1,"a":2}]"""u8.ToArray();
         await Assert.That(await io.RunAsync("artifact", "validate", "--definition", "definition.json", "--artifact", "markdown",
-            "--input", "prepared", "--answers", "answers.json", "--machine")).IsEqualTo(CliExitCode.Data);
+            "--input", "prepared", "--answers", "answers.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
     }
 
     [Test]
@@ -158,13 +158,13 @@ public sealed class CliPreparedArtifactTests
         // Strict bundle-create MUST refuse when a required secret is omitted and write zero files.
         await Assert.That(await io.RunAsync("artifact", "bundle-create", "--definition", "definition.json",
             "--artifact", "public-config", "--artifact", "secret-env",
-            "--input", "answers.json", "--output", "strict-out", "--machine")).IsEqualTo(CliExitCode.Validation);
+            "--input", "answers.json", "--output", "strict-out", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Validation);
         await Assert.That(io.Files.Keys.Any(path => path.StartsWith("strict-out", StringComparison.Ordinal))).IsFalse();
 
         // Explicit --draft emits both independently usable and deferred artifacts with honest incomplete receipt metadata.
         await Assert.That(await io.RunAsync("artifact", "bundle-create", "--definition", "definition.json",
             "--artifact", "public-config", "--artifact", "secret-env",
-            "--input", "answers.json", "--output", "draft-out", "--draft", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--input", "answers.json", "--output", "draft-out", "--draft", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
 
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
@@ -255,7 +255,7 @@ public sealed class CliPreparedArtifactTests
             ? ["artifact", "bundle-create", "--definition", "definition.json", "--artifact", "public-config", "--artifact", "secret-env", "--input", "answers.json", "--draft", "--dry-run", "--machine"]
             : ["artifact", "bundle-create", "--definition", "definition.json", "--artifact", "public-config", "--artifact", "secret-env", "--input", "answers.json", "--output", "complete-out", "--draft", "--machine"];
 
-        await Assert.That(await io.RunAsync(args)).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync(args).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
         using JsonDocument receipt = JsonDocument.Parse(io.StandardOutput);
         if (dryRun)

@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliSecretJwksTests
+internal sealed class CliSecretJwksTests
 {
     [Test]
     [Arguments("ES256", "P-256")]
@@ -27,7 +27,7 @@ public sealed class CliSecretJwksTests
         if (curve is not null) specification["constraints"] = new JsonObject { ["curve"] = curve };
         CliFixture io = Fixture("signingKeys", specification);
         await Assert.That(await io.RunAsync("secret", "generate", "--definition", "definition.json", "--pointer", "/signingKeys",
-            "--input", "answers.json", "--output", "new.json", "--machine")).IsEqualTo(CliExitCode.Success);
+            "--input", "answers.json", "--output", "new.json", "--machine").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
 
         using JsonDocument answers = JsonDocument.Parse(io.Files["new.json"]);
@@ -50,7 +50,7 @@ public sealed class CliSecretJwksTests
     public async Task TamperedJwksAnswerIsRefusedWithAValueFreeDiagnostic()
     {
         using ECDsa native = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        ECParameters parameters = native.ExportParameters(true);
+        ECParameters parameters = native.ExportParameters(includePrivateParameters: true);
         byte[] x = parameters.Q.X!;
         x[^1] ^= 1;
         string privateScalar = Base64Url.EncodeToString(parameters.D!);
@@ -77,7 +77,7 @@ public sealed class CliSecretJwksTests
             ["omitted"] = new JsonArray()
         }.ToJsonString());
 
-        await Assert.That(await io.ArtifactAsync("validate")).IsEqualTo(CliExitCode.Validation);
+        await Assert.That(await io.ArtifactAsync("validate").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Validation);
         string receipt = Encoding.UTF8.GetString(io.StandardOutput);
         await Assert.That(Codes(io.StandardOutput).Contains("secret-key-format-invalid")).IsTrue();
         await Assert.That(receipt.Contains(privateScalar, StringComparison.Ordinal)).IsFalse();
@@ -89,7 +89,7 @@ public sealed class CliSecretJwksTests
     public async Task BlockingConstraintEmitsSeverityConstraintIdAndTargets()
     {
         CliFixture io = ConstraintFixture("error");
-        await Assert.That(await io.ArtifactAsync("validate")).IsEqualTo(CliExitCode.Validation);
+        await Assert.That(await io.ArtifactAsync("validate").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Validation);
         JsonElement diagnostic = ConstraintDiagnostic(io.StandardOutput);
         await Assert.That(diagnostic.GetProperty("severity").GetString()).IsEqualTo("error");
         await Assert.That(diagnostic.GetProperty("constraintId").GetString()).IsEqualTo("name-must-change");
@@ -105,7 +105,7 @@ public sealed class CliSecretJwksTests
     public async Task AdvisoryConstraintRemainsVisibleAsAWarningWithoutBlocking()
     {
         CliFixture io = ConstraintFixture("warning");
-        await Assert.That(await io.ArtifactAsync("validate")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.ArtifactAsync("validate").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         JsonElement diagnostic = ConstraintDiagnostic(io.StandardOutput);
         await Assert.That(diagnostic.GetProperty("severity").GetString()).IsEqualTo("warning");
         await Assert.That(diagnostic.GetProperty("constraintId").GetString()).IsEqualTo("name-must-change");

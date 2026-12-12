@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed partial class CliProgramTests
+internal sealed partial class CliProgramTests
 {
     [Test]
     [Arguments("missing-value", "arguments-invalid")]
@@ -27,7 +27,7 @@ public sealed partial class CliProgramTests
             "registration-only" => ["artifact", "cli"],
             _ => throw new InvalidOperationException("unknown-scenario")
         };
-        ProcessResult result = await ExecuteAsync([.. arguments, "--machine"]);
+        ProcessResult result = await ExecuteAsync([.. arguments, "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(64);
         await Assert.That(result.StandardError).IsEmpty();
         await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
@@ -46,7 +46,7 @@ public sealed partial class CliProgramTests
     [Arguments(false)]
     public async Task MachineModeBeforeOrAfterCommandProducesOneEnvelope(bool before)
     {
-        ProcessResult result = await ExecuteAsync(before ? ["--machine", "doctor"] : ["doctor", "--machine"]);
+        ProcessResult result = await ExecuteAsync(before ? ["--machine", "doctor"] : ["doctor", "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(result.StandardError).IsEmpty();
         await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
@@ -58,20 +58,20 @@ public sealed partial class CliProgramTests
     {
         if (!OperatingSystem.IsLinux())
         {
-            Console.WriteLine("COHORT terminal-stdin unexecuted requires-linux-script; protected-create refusal is checked separately");
+            ReportCohort(scenario: "terminal-stdin", outcome: "unexecuted requires-linux-script; protected-create refusal is checked separately");
             return;
         }
         using var files = new NativeFixture();
-        string[] command = [Path.Combine(AppContext.BaseDirectory, "Configurator.Cli"),
+        string[] command = [Path.Combine(path1: AppContext.BaseDirectory, path2: "Configurator.Cli"),
             "artifact", "validate", "--definition", files.Definition,
             "--artifact", "config", "--input", "-", "--machine"];
         ProcessResult result = await ExecuteHostAsync("/usr/bin/script",
-            ["-q", "-e", "-c", "TERM=xterm-256color exec " + string.Join(' ', command.Select(ShellQuote)), "/dev/null"]);
+            ["-q", "-e", "-c", "TERM=xterm-256color exec " + string.Join(' ', command.Select(ShellQuote)), "/dev/null"]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.ExitCode).IsEqualTo(74);
         await Assert.That(result.StandardError).IsEmpty();
         byte[] receipt = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(result.StandardOutput)
-            .Replace("\r\n", "\n", StringComparison.Ordinal));
+            .Replace(oldValue: "\r\n", newValue: "\n", StringComparison.Ordinal));
         await Assert.That(CliMachineContractVerifier.Validate(receipt)).IsEmpty();
         await Assert.That(receipt.Count(value => value == (byte)'\n')).IsEqualTo(1);
     }
@@ -81,25 +81,25 @@ public sealed partial class CliProgramTests
     {
         if (!OperatingSystem.IsLinux())
         {
-            Console.WriteLine("COHORT shell-file-redirection unexecuted requires-linux-shell; protected-create refusal is checked separately");
+            ReportCohort(scenario: "shell-file-redirection", outcome: "unexecuted requires-linux-shell; protected-create refusal is checked separately");
             return;
         }
         using var files = new NativeFixture();
         string artifactPath = Path.Combine(Path.GetDirectoryName(files.Input)!, "service ' config.json");
         string receiptPath = Path.Combine(Path.GetDirectoryName(files.Input)!, "receipt ' result.json");
-        string[] command = [Path.Combine(AppContext.BaseDirectory, "Configurator.Cli"),
+        string[] command = [Path.Combine(path1: AppContext.BaseDirectory, path2: "Configurator.Cli"),
             "artifact", "create", "--definition", files.Definition,
             "--artifact", "config", "--input", "-", "--output", artifactPath, "--machine"];
         ProcessResult result = await ExecuteHostAsync("/bin/sh",
             ["-c", "exec " + string.Join(' ', command.Select(ShellQuote))
-                + " < " + ShellQuote(files.Input) + " > " + ShellQuote(receiptPath)]);
+                + " < " + ShellQuote(files.Input) + " > " + ShellQuote(receiptPath)]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(result.StandardOutput).IsEmpty();
         await Assert.That(result.StandardError).IsEmpty();
-        await Assert.That((await File.ReadAllBytesAsync(artifactPath))
+        await Assert.That((await File.ReadAllBytesAsync(artifactPath).ConfigureAwait(continueOnCapturedContext: true))
             .SequenceEqual("""{"enabled":true,"name":"private-answer-marker"}"""u8.ToArray())).IsTrue();
-        byte[] receipt = await File.ReadAllBytesAsync(receiptPath);
+        byte[] receipt = await File.ReadAllBytesAsync(receiptPath).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(CliMachineContractVerifier.Validate(receipt)).IsEmpty();
         await Assert.That(receipt.Count(value => value == (byte)'\n')).IsEqualTo(1);
         using JsonDocument document = JsonDocument.Parse(receipt);
@@ -119,7 +119,7 @@ public sealed partial class CliProgramTests
         string marker = Guid.CreateVersion7().ToString("N");
         ProcessResult result = await ExecuteAsync(
             ["artifact", "diff", "--definition", "definition.json", "--artifact", "config", "--input", $"/synthetic/{marker}.json",
-             "--baseline", "-x", machine ? "--machine" : "--text"]);
+             "--baseline", "-x", machine ? "--machine" : "--text"]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(Encoding.UTF8.GetString(result.StandardOutput)).DoesNotContain(marker);
         await Assert.That(Encoding.UTF8.GetString(result.StandardError)).DoesNotContain(marker);
@@ -132,7 +132,7 @@ public sealed partial class CliProgramTests
     public async Task RestrictedEnvironmentCannotReachExecutableStandardOutput()
     {
         using var files = new NativeFixture();
-        ProcessResult result = await ExecuteAsync(files.Arguments("artifact", "create", "environment", "--output", "-"));
+        ProcessResult result = await ExecuteAsync(files.Arguments(family: "artifact", operation: "create", artifact: "environment", "--output", "-")).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(Encoding.UTF8.GetString(result.StandardOutput)).DoesNotContain("private-answer-marker");
         await Assert.That(result.ExitCode).IsEqualTo(4);
@@ -143,7 +143,7 @@ public sealed partial class CliProgramTests
     {
         using var files = new NativeFixture();
         ProcessResult result = await ExecuteAsync(["catalogue", "describe", "--definition", files.Definition,
-            "--key", "service.name", "--output", "-"]);
+            "--key", "service.name", "--output", "-"]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(result.ExitCode).IsEqualTo(0);
         using JsonDocument catalogue = JsonDocument.Parse(result.StandardOutput);
         await Assert.That(catalogue.RootElement.GetProperty("id").GetString()).IsEqualTo("service.name");
@@ -152,19 +152,19 @@ public sealed partial class CliProgramTests
     [Test]
     public async Task MachineValidationNeverReturnsInputValuesOrPaths()
     {
-        string path = Path.Combine(Path.GetTempPath(), "islamu-configurator-input-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(path1: Path.GetTempPath(), path2: "islamu-configurator-input-" + Guid.NewGuid().ToString("N"));
         string value = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         using var files = new NativeFixture();
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new
+        await File.WriteAllTextAsync(path: path, contents: JsonSerializer.Serialize(new
         {
             answerContractVersion = "0.0.1",
             values = new Dictionary<string, string> { ["service.name"] = value },
             omitted = Array.Empty<string>()
-        }));
+        })).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             ProcessResult result = await ExecuteAsync(["artifact", "validate", "--definition", files.Definition,
-                "--artifact", "environment", "--format", "dotenv", "--input", path, "--machine"]);
+                "--artifact", "environment", "--format", "dotenv", "--input", path, "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(0);
             await Assert.That(result.StandardError).IsEmpty();
             await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
@@ -181,13 +181,13 @@ public sealed partial class CliProgramTests
     [Test]
     public async Task RestrictedExecutableFileOutputRequiresProvedHostProtection()
     {
-        string directory = Path.Combine(Path.GetTempPath(), "islamu-configurator-output-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "islamu-configurator-output-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        string target = Path.Combine(directory, "deployment.env");
+        string target = Path.Combine(path1: directory, path2: "deployment.env");
         using var files = new NativeFixture();
         try
         {
-            ProcessResult result = await ExecuteAsync(files.Arguments("artifact", "create", "environment", "--output", target, "--machine"));
+            ProcessResult result = await ExecuteAsync(files.Arguments(family: "artifact", operation: "create", artifact: "environment", "--output", target, "--machine")).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.StandardError).IsEmpty();
             await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
             await Assert.That(Encoding.UTF8.GetString(result.StandardOutput)).DoesNotContain("private-answer-marker");
@@ -195,14 +195,14 @@ public sealed partial class CliProgramTests
             if (OperatingSystem.IsLinux())
             {
                 await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                byte[] original = await File.ReadAllBytesAsync(target);
-                ProcessResult overwrite = await ExecuteAsync(files.Arguments("artifact", "create", "environment", "--output", target, "--machine"));
+                byte[] original = await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true);
+                ProcessResult overwrite = await ExecuteAsync(files.Arguments(family: "artifact", operation: "create", artifact: "environment", "--output", target, "--machine")).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(overwrite.ExitCode).IsEqualTo(74);
                 using JsonDocument refusal = JsonDocument.Parse(overwrite.StandardOutput);
                 await Assert.That(refusal.RootElement.GetProperty("artifacts")[0].GetProperty("writeStatus").GetString()).IsEqualTo("conflict");
                 await Assert.That(refusal.RootElement.GetProperty("artifacts")[0].GetProperty("installation").GetString()).IsEqualTo("not-established");
                 await Assert.That(refusal.RootElement.GetProperty("artifacts")[0].GetProperty("verification").GetString()).IsEqualTo("not-attempted");
-                await Assert.That((await File.ReadAllBytesAsync(target)).SequenceEqual(original)).IsTrue();
+                await Assert.That((await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(original)).IsTrue();
                 await Assert.That(Directory.GetFileSystemEntries(directory)).IsEquivalentTo([target]);
             }
             else
@@ -213,7 +213,7 @@ public sealed partial class CliProgramTests
                 await Assert.That(artifact.GetProperty("installation").GetString()).IsEqualTo("not-established");
                 await Assert.That(artifact.GetProperty("verification").GetString()).IsEqualTo("not-attempted");
                 await Assert.That(Directory.GetFileSystemEntries(directory)).IsEmpty();
-                Console.WriteLine("COHORT protected-create unsupported-refusal-verified");
+                ReportCohort(scenario: "protected-create", outcome: "unsupported-refusal-verified");
             }
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -222,8 +222,8 @@ public sealed partial class CliProgramTests
     [Test]
     public async Task EmptyInvocationAndHelpShowAvailableCommands()
     {
-        ProcessResult empty = await ExecuteAsync([]);
-        ProcessResult help = await ExecuteAsync(["--help"]);
+        ProcessResult empty = await ExecuteAsync([]).ConfigureAwait(continueOnCapturedContext: true);
+        ProcessResult help = await ExecuteAsync(["--help"]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(empty.ExitCode).IsEqualTo(0);
         await Assert.That(empty.StandardError).IsEmpty();
@@ -244,12 +244,12 @@ public sealed partial class CliProgramTests
         string[] arguments = operation.Length == 0
             ? [family, "--help"]
             : [family, operation, "--help"];
-        ProcessResult human = await ExecuteAsync(arguments);
+        ProcessResult human = await ExecuteAsync(arguments).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(human.ExitCode).IsEqualTo(0);
         await Assert.That(human.StandardOutput.Length).IsGreaterThan(0);
         await Assert.That(human.StandardError).IsEmpty();
 
-        ProcessResult machine = await ExecuteAsync([.. arguments, "--machine"]);
+        ProcessResult machine = await ExecuteAsync([.. arguments, "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(machine.ExitCode).IsEqualTo(0);
         await Assert.That(CliMachineContractVerifier.Validate(machine.StandardOutput)).IsEmpty();
     }
@@ -266,13 +266,13 @@ public sealed partial class CliProgramTests
 
         foreach ((string[] arguments, string code) in cases)
         {
-            ProcessResult text = await ExecuteAsync(arguments);
+            ProcessResult text = await ExecuteAsync(arguments).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(text.ExitCode).IsEqualTo(64);
             await Assert.That(text.StandardOutput).IsEmpty();
             string guidance = Encoding.UTF8.GetString(text.StandardError);
             await Assert.That(guidance).Contains(code);
 
-            ProcessResult machine = await ExecuteAsync([.. arguments, "--machine"]);
+            ProcessResult machine = await ExecuteAsync([.. arguments, "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(machine.ExitCode).IsEqualTo(64);
             await Assert.That(machine.StandardError).IsEmpty();
             await Assert.That(CliMachineContractVerifier.Validate(machine.StandardOutput)).IsEmpty();
@@ -281,7 +281,7 @@ public sealed partial class CliProgramTests
                 .IsEqualTo(code);
         }
 
-        ProcessResult rejected = await ExecuteAsync(["catalogue", "describe", "--key", "person@example.invalid"]);
+        ProcessResult rejected = await ExecuteAsync(["catalogue", "describe", "--key", "person@example.invalid"]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(Encoding.UTF8.GetString(rejected.StandardError))
             .DoesNotContain("person@example.invalid");
     }
@@ -289,7 +289,7 @@ public sealed partial class CliProgramTests
     [Test]
     public async Task OversizedMachineArgumentProducesOneUsageObjectWithoutStderr()
     {
-        ProcessResult result = await ExecuteAsync(["doctor", "--machine", new string('x', 5_000)]);
+        ProcessResult result = await ExecuteAsync(["doctor", "--machine", new string('x', 5_000)]).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.ExitCode).IsEqualTo(64);
         await Assert.That(result.StandardError).IsEmpty();
@@ -300,7 +300,7 @@ public sealed partial class CliProgramTests
     public async Task HostileArgumentsAreRejectedBeforeParserOutputCanRevealValues()
     {
         string value = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        string path = Path.Combine(Path.GetTempPath(), "credential-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(path1: Path.GetTempPath(), path2: "credential-" + Guid.NewGuid().ToString("N"));
         var vectors = new[]
         {
             new[] { "doctor", "--machine", "--password", value },
@@ -310,7 +310,7 @@ public sealed partial class CliProgramTests
 
         foreach (string[] arguments in vectors)
         {
-            ProcessResult result = await ExecuteAsync(arguments);
+            ProcessResult result = await ExecuteAsync(arguments).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(64);
             await Assert.That(result.StandardError).IsEmpty();
             await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
@@ -330,7 +330,7 @@ public sealed partial class CliProgramTests
         {
             [name] = value,
             ["GITHUB_TOKEN"] = "synthetic-unrelated-token"
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(result.StandardError).IsEmpty();
@@ -343,13 +343,13 @@ public sealed partial class CliProgramTests
     [Test]
     public async Task OversizedMachineArtifactProducesOneIoObjectWithoutStderr()
     {
-        string path = Path.Combine(Path.GetTempPath(), "islamu-configurator-bound-" + Guid.NewGuid().ToString("N"));
-        await File.WriteAllBytesAsync(path, new byte[(4 * 1024 * 1024) + 1]);
+        string path = Path.Combine(path1: Path.GetTempPath(), path2: "islamu-configurator-bound-" + Guid.NewGuid().ToString("N"));
+        await File.WriteAllBytesAsync(path, new byte[(4 * 1024 * 1024) + 1]).ConfigureAwait(continueOnCapturedContext: true);
         using var files = new NativeFixture();
         try
         {
             ProcessResult result = await ExecuteAsync(["artifact", "validate", "--definition", files.Definition,
-                "--artifact", "config", "--input", path, "--machine"]);
+                "--artifact", "config", "--input", path, "--machine"]).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(result.ExitCode).IsEqualTo(74);
             await Assert.That(result.StandardError).IsEmpty();
             await Assert.That(CliMachineContractVerifier.Validate(result.StandardOutput)).IsEmpty();
@@ -360,7 +360,7 @@ public sealed partial class CliProgramTests
         }
     }
 
-    private static string ShellQuote(string value) => "'" + value.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
+    private static string ShellQuote(string value) => "'" + value.Replace(oldValue: "'", newValue: "'\"'\"'", StringComparison.Ordinal) + "'";
 
     private static async Task<ProcessResult> ExecuteHostAsync(string executable, IReadOnlyList<string> arguments)
     {
@@ -376,21 +376,23 @@ public sealed partial class CliProgramTests
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         process.Exited += (_, _) => exited.TrySetResult();
         if (!process.Start()) throw new InvalidOperationException("process-start-failed");
-        Task<byte[]> output = ReadAllAsync(process.StandardOutput.BaseStream);
-        Task<byte[]> error = ReadAllAsync(process.StandardError.BaseStream);
+        Task<byte[]> output = CliProcessOutput.ReadAllAsync(process.StandardOutput.BaseStream);
+        Task<byte[]> error = CliProcessOutput.ReadAllAsync(process.StandardError.BaseStream);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
             // Keep the parent's stdin open: a terminal read must reject without EOF.
-            await exited.Task.WaitAsync(timeout.Token);
-            return new(process.ExitCode, await output.WaitAsync(timeout.Token), await error.WaitAsync(timeout.Token));
+            await exited.Task.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+            return new(process.ExitCode,
+                StandardOutput: await output.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true),
+                StandardError: await error.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true));
         }
         finally
         {
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
     }
@@ -399,8 +401,8 @@ public sealed partial class CliProgramTests
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null)
     {
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,
-            OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
+        var info = new ProcessStartInfo(Path.Combine(path1: AppContext.BaseDirectory,
+            path2: OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -416,43 +418,40 @@ public sealed partial class CliProgramTests
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         process.Exited += (_, _) => exited.TrySetResult();
         if (!process.Start()) throw new InvalidOperationException("process-start-failed");
-        Task<byte[]> output = ReadAllAsync(process.StandardOutput.BaseStream);
-        Task<byte[]> error = ReadAllAsync(process.StandardError.BaseStream);
+        Task<byte[]> output = CliProcessOutput.ReadAllAsync(process.StandardOutput.BaseStream);
+        Task<byte[]> error = CliProcessOutput.ReadAllAsync(process.StandardError.BaseStream);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
-            await exited.Task.WaitAsync(timeout.Token);
-            return new ProcessResult(process.ExitCode, await output.WaitAsync(timeout.Token), await error.WaitAsync(timeout.Token));
+            await exited.Task.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+            return new ProcessResult(process.ExitCode,
+                StandardOutput: await output.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true),
+                StandardError: await error.WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true));
         }
         finally
         {
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
     }
 
-    private static async Task<byte[]> ReadAllAsync(Stream stream)
-    {
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        return buffer.ToArray();
-    }
+    private static void ReportCohort(string scenario, string outcome) => Console.WriteLine($"COHORT {scenario} {outcome}");
 
     private sealed record ProcessResult(int ExitCode, byte[] StandardOutput, byte[] StandardError);
 
     private sealed class NativeFixture : IDisposable
     {
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "configurator-cli-" + Guid.NewGuid().ToString("N"));
+        private readonly string _directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-cli-" + Guid.NewGuid().ToString("N"));
         internal NativeFixture()
         {
             Directory.CreateDirectory(_directory);
-            Definition = Path.Combine(_directory, "definition.json");
-            Input = Path.Combine(_directory, "answers.json");
-            File.WriteAllText(Definition, CliFixture.Definition);
-            File.WriteAllText(Input, CliFixture.Answers);
+            Definition = Path.Combine(path1: _directory, path2: "definition.json");
+            Input = Path.Combine(path1: _directory, path2: "answers.json");
+            File.WriteAllText(path: Definition, contents: CliFixture.Definition);
+            File.WriteAllText(path: Input, contents: CliFixture.Answers);
         }
         internal string Definition { get; }
         internal string Input { get; }

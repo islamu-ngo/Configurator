@@ -3,7 +3,7 @@ namespace Configurator.Cli.Tests;
 using System.Text;
 using System.Text.Json;
 
-public sealed class CliFailurePrivacyTests
+internal sealed class CliFailurePrivacyTests
 {
     [Test]
     [Arguments("--machine", false)]
@@ -21,7 +21,7 @@ public sealed class CliFailurePrivacyTests
             throw ioFailure ? new IOException(message) : new InvalidOperationException(message);
         });
 
-        CliExitCode exit = await fixture.RunAsync(application, "info", mode);
+        CliExitCode exit = await fixture.RunAsync(application, "info", mode).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(exit).IsEqualTo(ioFailure ? CliExitCode.Io : CliExitCode.Internal);
         string stdout = Encoding.UTF8.GetString(fixture.StandardOutput);

@@ -5,7 +5,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class EnvSchemaInitTests
+internal sealed class EnvSchemaInitTests
 {
     private const string InputPath = "private-path-canary.env.schema";
     private const string Literal = "private-literal-canary";
@@ -21,7 +21,7 @@ public sealed class EnvSchemaInitTests
         var files = new MemoryAuthoringFiles(Source);
         var io = new CliFixture { AuthoringFiles = files };
         string destination = "new-source." + format;
-        await Assert.That(await io.RunAsync(Arguments(dialect, destination))).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync(Arguments(dialect: dialect, output: destination)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         await Assert.That(files.Reads).IsEqualTo(1);
         await Assert.That(files.Preparations).IsEqualTo(1);
         await Assert.That(files.AcceptIdentical).IsFalse();
@@ -55,7 +55,7 @@ public sealed class EnvSchemaInitTests
     {
         var files = new MemoryAuthoringFiles(Source);
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync([.. Arguments("compose", "new.json"), option])).IsEqualTo(CliExitCode.Usage);
+        await Assert.That(await io.RunAsync([.. Arguments(dialect: "compose", output: "new.json"), option]).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains(code);
         await Assert.That(files.Reads + files.Preparations + files.Commits).IsEqualTo(0);
     }
@@ -65,7 +65,7 @@ public sealed class EnvSchemaInitTests
     {
         var files = new MemoryAuthoringFiles(Source);
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync(["definition", "init", "--machine", .. Metadata, "--from-env-schema", InputPath]))
+        await Assert.That(await io.RunAsync(["definition", "init", "--machine", .. Metadata, "--from-env-schema", InputPath]).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("definition-env-schema-dialect");
         await Assert.That(files.Reads + files.Preparations + files.Commits).IsEqualTo(0);
@@ -77,7 +77,7 @@ public sealed class EnvSchemaInitTests
         var files = new MemoryAuthoringFiles(Source);
         var io = new CliFixture { AuthoringFiles = files };
         await Assert.That(await io.RunAsync("definition", "init", "--machine", "--from-env-schema", InputPath,
-            "--environment-dialect", "compose")).IsEqualTo(CliExitCode.Usage);
+            "--environment-dialect", "compose").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Usage);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("definition-project-metadata-required");
         await Assert.That(files.Reads + files.Preparations + files.Commits).IsEqualTo(0);
     }
@@ -87,7 +87,7 @@ public sealed class EnvSchemaInitTests
     {
         var files = new MemoryAuthoringFiles("# private-comment-canary\n# @public\nPUBLIC_VALUE=" + Literal + "\n");
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync(Arguments("compose", "new.json"))).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync(Arguments(dialect: "compose", output: "new.json")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         string scaffold = Encoding.UTF8.GetString(files.Files["new.json"]);
         await Assert.That(scaffold).DoesNotContain("private-comment-canary");
         await Assert.That(scaffold).DoesNotContain(Literal);
@@ -104,7 +104,7 @@ public sealed class EnvSchemaInitTests
         files.Files[input] = Encoding.UTF8.GetBytes(Source);
         files.Files["occupied.json"] = [42];
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync(Arguments("compose", output, input))).IsEqualTo(CliExitCode.Data);
+        await Assert.That(await io.RunAsync(Arguments(dialect: "compose", output: output, input: input)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains(code);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain(input);
         await Assert.That(files.Reads + files.Preparations + files.Commits).IsEqualTo(0);
@@ -116,7 +116,7 @@ public sealed class EnvSchemaInitTests
     {
         var files = new MemoryAuthoringFiles("# @import(" + Literal + ")\nKEY=\n");
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync(Arguments("compose", "new.json"))).IsEqualTo(CliExitCode.Data);
+        await Assert.That(await io.RunAsync(Arguments(dialect: "compose", output: "new.json")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         await Assert.That(files.Reads).IsEqualTo(1);
         await Assert.That(files.Preparations + files.Commits).IsEqualTo(0);
         string receipt = Encoding.UTF8.GetString(io.StandardOutput);
@@ -131,16 +131,16 @@ public sealed class EnvSchemaInitTests
     [Test]
     public async Task RequiredReportCapacityRefusesBeforePreparationRatherThanTruncatingToSuccess()
     {
-        string source = string.Concat(Enumerable.Range(0, 40).Select(i => $"# @sensitive\nKEY_{i}={Literal}\n"));
+        string source = string.Concat(Enumerable.Range(start: 0, count: 40).Select(i => $"# @sensitive\nKEY_{i}={Literal}\n"));
         var files = new MemoryAuthoringFiles(source);
         var io = new CliFixture { AuthoringFiles = files };
-        CliExitCode exit = await new CliApplication().RunAsync(new(Arguments("compose", "new.json"),
-            CliMode.Machine, new(io, io, io, files, 16_384, 65_536)));
+        CliExitCode exit = await new CliApplication().RunAsync(new(Arguments(dialect: "compose", output: "new.json"),
+            CliMode.Machine, new(io, output: io, error: io, files, maximumOutputBytes: 16_384, maximumBytes: 65_536))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Io);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("definition-env-schema-report-bound");
         await Assert.That(files.Reads).IsEqualTo(1);
         await Assert.That(files.Preparations + files.Commits).IsEqualTo(0);
-        await Assert.That(await io.RunAsync(Arguments("compose", "new.json"))).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync(Arguments(dialect: "compose", output: "new.json")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         JsonElement rows = document.RootElement.GetProperty("envSchemaReport").GetProperty("transformations");
         await Assert.That(rows.EnumerateArray().Count(row => row.GetProperty("classification").GetString() == "discarded"))
@@ -152,10 +152,10 @@ public sealed class EnvSchemaInitTests
     {
         var files = new MemoryAuthoringFiles("# @public\nAPPLICATION_TOKEN=op('" + Literal + "')\n");
         var io = new CliFixture { AuthoringFiles = files };
-        await Assert.That(await io.RunAsync(Arguments("compose", "new.json"))).IsEqualTo(CliExitCode.Data);
+        await Assert.That(await io.RunAsync(Arguments(dialect: "compose", output: "new.json")).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Data);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).DoesNotContain(Literal);
         await Assert.That(files.Preparations).IsEqualTo(0);
-        await Assert.That(await io.RunAsync([.. Arguments("compose", "new.json"), "--on-unsupported", "manual-secret"]))
+        await Assert.That(await io.RunAsync([.. Arguments(dialect: "compose", output: "new.json"), "--on-unsupported", "manual-secret"]).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Success);
         using JsonDocument source = JsonDocument.Parse(files.Files["new.json"]);
         JsonElement extension = source.RootElement.GetProperty("configuration").GetProperty("properties")
@@ -169,7 +169,7 @@ public sealed class EnvSchemaInitTests
     public async Task MachineHelpRegistersOnlyTheActualInitOptions()
     {
         var io = new CliFixture();
-        await Assert.That(await io.RunAsync("definition", "init", "--machine", "--help")).IsEqualTo(CliExitCode.Success);
+        await Assert.That(await io.RunAsync("definition", "init", "--machine", "--help").ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Success);
         using JsonDocument document = JsonDocument.Parse(io.StandardOutput);
         string[] names = document.RootElement.GetProperty("help").GetProperty("options").EnumerateArray()
             .Where(item => item.GetProperty("requiresValue").GetBoolean())
@@ -184,7 +184,7 @@ public sealed class EnvSchemaInitTests
         var files = new MemoryAuthoringFiles(Source);
         var io = new CliFixture { AuthoringFiles = files };
         CliExitCode exit = await new CliApplication().RunAsync(new(["definition", "init", "--help"],
-            CliMode.Text, new(io, io, io, files, 65_536, 65_536), CultureInfo.GetCultureInfo("ar")));
+            CliMode.Text, new(io, output: io, error: io, files, maximumOutputBytes: 65_536, maximumBytes: 65_536), CultureInfo.GetCultureInfo("ar"))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exit).IsEqualTo(CliExitCode.Success);
         await Assert.That(Encoding.UTF8.GetString(io.StandardOutput)).Contains("استخدم");
         await Assert.That(files.Reads + files.Preparations).IsEqualTo(0);
@@ -212,7 +212,7 @@ public sealed class EnvSchemaInitTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
-            byte[] bytes = await ValueTask.FromResult(Files[path]);
+            byte[] bytes = await ValueTask.FromResult(Files[path]).ConfigureAwait(continueOnCapturedContext: true);
             if (bytes.Length > maximumBytes) throw new IOException();
             return new CliInputBuffer(bytes.ToArray());
         }
@@ -242,7 +242,7 @@ public sealed class EnvSchemaInitTests
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!_staged || !owner.Files.TryAdd(path, bytes.ToArray())) throw new IOException();
                 owner.Commits++;
-                return ValueTask.FromResult(true);
+                return ValueTask.FromResult(result: true);
             }
             public void Dispose() { }
         }

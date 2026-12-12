@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliRecursiveConformanceTests
+internal sealed class CliRecursiveConformanceTests
 {
     [Test]
     [Arguments("literal-map-keys-and-null", 0)]
@@ -29,17 +29,17 @@ public sealed class CliRecursiveConformanceTests
     public async Task ExecutableValidatesAndPublishesOnlyCompleteCorpusOutput(string identity, int expectedExit)
     {
         using Stream casesStream = Resource("Conformance.Cases");
-        using JsonDocument cases = JsonDocument.Parse(casesStream);
+        using JsonDocument cases = await JsonDocument.ParseAsync(casesStream).ConfigureAwait(continueOnCapturedContext: true);
         JsonElement item = cases.RootElement.GetProperty("cases").EnumerateArray()
             .Single(candidate => candidate.GetProperty("id").GetString() == identity);
         string? expected = item.GetProperty("expectedJson").GetString();
         bool ready = item.GetProperty("ready").GetBoolean();
-        string directory = Path.Combine(Path.GetTempPath(), "configurator-recursive-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(path1: Path.GetTempPath(), path2: "configurator-recursive-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            string definitionPath = Path.Combine(directory, "definition.json");
-            string answersPath = Path.Combine(directory, "answers.json");
+            string definitionPath = Path.Combine(path1: directory, path2: "definition.json");
+            string answersPath = Path.Combine(path1: directory, path2: "answers.json");
             using Stream definitionStream = Resource(item.GetProperty("definition").GetString() switch
             {
                 "root-map" => "Conformance.RootMap",
@@ -48,23 +48,23 @@ public sealed class CliRecursiveConformanceTests
                 _ => throw new InvalidDataException("Unknown conformance definition.")
             });
             using var definitionBytes = new MemoryStream();
-            definitionStream.CopyTo(definitionBytes);
+            await definitionStream.CopyToAsync(definitionBytes).ConfigureAwait(continueOnCapturedContext: true);
             byte[] definition = definitionBytes.ToArray();
             byte[] answers = Encoding.UTF8.GetBytes(
                 "{\"answerContractVersion\":\"0.0.1\",\"values\":" + item.GetProperty("values").GetRawText() +
                 ",\"omitted\":" + item.GetProperty("omitted").GetRawText() + "}");
-            await File.WriteAllBytesAsync(definitionPath, definition);
-            await File.WriteAllBytesAsync(answersPath, answers);
+            await File.WriteAllBytesAsync(definitionPath, definition).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllBytesAsync(answersPath, answers).ConfigureAwait(continueOnCapturedContext: true);
             var expectedFiles = new List<string> { definitionPath, answersPath };
 
             foreach (string operation in new[] { "validate", "create" })
             {
-                string outputPath = Path.Combine(directory, operation + ".json");
+                string outputPath = Path.Combine(path1: directory, path2: operation + ".json");
                 bool write = operation != "validate";
                 string[] arguments = ["artifact", operation, "--definition", definitionPath,
                     "--artifact", "config", "--input", answersPath, "--machine",
                     .. write ? new[] { "--output", outputPath } : []];
-                ProcessResult result = await Execute(arguments);
+                ProcessResult result = await Execute(arguments).ConfigureAwait(continueOnCapturedContext: true);
                 int exit = ready && write && !OperatingSystem.IsLinux() ? 74 : expectedExit;
                 await Assert.That(result.ExitCode).IsEqualTo(exit).Because(identity + ":" + operation);
                 await Assert.That(result.Error).IsEmpty();
@@ -87,7 +87,7 @@ public sealed class CliRecursiveConformanceTests
                 {
                     expectedFiles.Add(outputPath);
                     // Compare bytes without putting even synthetic private values into assertion diagnostics.
-                    await Assert.That((await File.ReadAllBytesAsync(outputPath)).AsSpan()
+                    await Assert.That((await File.ReadAllBytesAsync(outputPath).ConfigureAwait(continueOnCapturedContext: true)).AsSpan()
                         .SequenceEqual(Encoding.UTF8.GetBytes(expected!))).IsTrue().Because(identity + ":" + operation);
                     if (OperatingSystem.IsLinux())
                         await Assert.That(File.GetUnixFileMode(outputPath))
@@ -103,8 +103,8 @@ public sealed class CliRecursiveConformanceTests
                     await Assert.That(artifact.GetProperty("installation").GetString())
                         .IsEqualTo(!write ? "not-applicable" : published ? "established" : "not-established");
                 }
-                await Assert.That((await File.ReadAllBytesAsync(definitionPath)).SequenceEqual(definition)).IsTrue();
-                await Assert.That((await File.ReadAllBytesAsync(answersPath)).SequenceEqual(answers)).IsTrue();
+                await Assert.That((await File.ReadAllBytesAsync(definitionPath).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(definition)).IsTrue();
+                await Assert.That((await File.ReadAllBytesAsync(answersPath).ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(answers)).IsTrue();
                 await Assert.That(Directory.GetFiles(directory)).IsEquivalentTo(expectedFiles.ToArray());
             }
         }
@@ -117,8 +117,8 @@ public sealed class CliRecursiveConformanceTests
 
     private static async Task<ProcessResult> Execute(string[] arguments)
     {
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,
-            OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
+        var info = new ProcessStartInfo(Path.Combine(path1: AppContext.BaseDirectory,
+            path2: OperatingSystem.IsWindows() ? "Configurator.Cli.exe" : "Configurator.Cli"))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -127,23 +127,21 @@ public sealed class CliRecursiveConformanceTests
         foreach (string argument in arguments) info.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = info };
         if (!process.Start()) throw new InvalidOperationException("process-start-failed");
-        using var output = new MemoryStream();
-        using var error = new MemoryStream();
-        Task readOutput = process.StandardOutput.BaseStream.CopyToAsync(output);
-        Task readError = process.StandardError.BaseStream.CopyToAsync(error);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task<byte[]> readOutput = CliProcessOutput.ReadAllAsync(process.StandardOutput.BaseStream, timeout.Token);
+        Task<byte[]> readError = CliProcessOutput.ReadAllAsync(process.StandardError.BaseStream, timeout.Token);
         try
         {
-            await process.WaitForExitAsync(timeout.Token);
-            await Task.WhenAll(readOutput, readError).WaitAsync(timeout.Token);
-            return new(process.ExitCode, output.ToArray(), error.ToArray());
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+            byte[][] streams = await Task.WhenAll(readOutput, readError).WaitAsync(timeout.Token).ConfigureAwait(continueOnCapturedContext: true);
+            return new(process.ExitCode, Output: streams[0], Error: streams[1]);
         }
         finally
         {
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
     }

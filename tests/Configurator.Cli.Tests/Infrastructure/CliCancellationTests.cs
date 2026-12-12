@@ -6,21 +6,21 @@ using Configurator.Core.Artifacts;
 
 namespace Configurator.Cli.Tests;
 
-public sealed class CliCancellationTests
+internal sealed class CliCancellationTests
 {
     [Test]
     public async Task AlreadyCancelledInvocationDoesNotReadOrPublishButDeliversReceipt()
     {
         using var work = new CancellationTokenSource();
-        work.Cancel();
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         var input = new RecordingInput();
         var output = new ControlledWriter("unused");
-        CliExitCode exit = await RunAsync(input, output, work.Token).WaitAsync(TimeSpan.FromSeconds(10));
+        CliExitCode exit = await RunAsync(input, output, work.Token).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That((int)exit).IsEqualTo(130);
         await Assert.That(input.Reads).IsEqualTo(0);
         await Assert.That(output.Publications).IsEqualTo(0);
-        await AssertCancellationReceiptAsync(output);
+        await AssertCancellationReceiptAsync(output).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -34,14 +34,14 @@ public sealed class CliCancellationTests
         var output = new ControlledWriter("unused");
         Task<CliExitCode> running = RunAsync(input, output, work.Token,
             inputPath: blockedPath == "-" ? "-" : "answers.json");
-        await input.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
+        await input.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(130);
+        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(130);
         await Assert.That(output.Publications).IsEqualTo(0);
         await Assert.That(input.Returned.All(bytes => bytes.All(value => value == 0))).IsTrue();
         if (blockedPath != "definition.json") await Assert.That(input.Returned.Count).IsEqualTo(1);
-        await AssertCancellationReceiptAsync(output);
+        await AssertCancellationReceiptAsync(output).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -58,9 +58,9 @@ public sealed class CliCancellationTests
         var input = new RecordingInput();
         var output = new ControlledWriter(boundary);
         Task<CliExitCode> running = RunAsync(input, output, work.Token);
-        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
-        CliExitCode exit = await running.WaitAsync(TimeSpan.FromSeconds(10));
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        CliExitCode exit = await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That((int)exit).IsEqualTo(expectedExit);
         await Assert.That(output.Publications).IsEqualTo(1);
@@ -86,11 +86,11 @@ public sealed class CliCancellationTests
         using var work = new CancellationTokenSource();
         var output = new ControlledWriter("prefix");
         Task<CliExitCode> running = RunAsync(new RecordingInput(), output, work.Token, bundle: true);
-        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(130);
-        await AssertCancellationReceiptAsync(output);
+        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(130);
+        await AssertCancellationReceiptAsync(output).ConfigureAwait(continueOnCapturedContext: true);
         using JsonDocument result = JsonDocument.Parse(output.Receipt);
         JsonElement artifacts = result.RootElement.GetProperty("artifacts");
         await Assert.That(artifacts.GetArrayLength()).IsEqualTo(2);
@@ -110,10 +110,10 @@ public sealed class CliCancellationTests
         using var work = new CancellationTokenSource();
         var output = new ControlledWriter(boundary);
         Task<CliExitCode> running = RunAsync(new RecordingInput(), output, work.Token, bundle: true);
-        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await running.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(CliExitCode.Io);
+        await Assert.That(await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Io);
         await Assert.That(output.Publications).IsEqualTo(1);
         await Assert.That(output.Deliveries).IsEqualTo(1);
         await Assert.That(CliMachineContractVerifier.Validate(output.Receipt)).IsEmpty();
@@ -140,17 +140,17 @@ public sealed class CliCancellationTests
         using var work = new CancellationTokenSource();
         var output = new ControlledWriter("established-commit") { BlockDelivery = true };
         Task<CliExitCode> running = RunAsync(new RecordingInput(), output, work.Token);
-        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
-        await output.DeliveryEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
+        await output.DeliveryEntered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(output.DeliveryToken.CanBeCanceled).IsTrue();
         await Assert.That(output.DeliveryToken.IsCancellationRequested).IsFalse();
         await Assert.That(running.IsCompleted).IsFalse();
         output.ReleaseDelivery.TrySetResult();
 
-        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(130);
+        await Assert.That((int)await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(130);
         await Assert.That(output.Deliveries).IsEqualTo(1);
-        await AssertCancellationReceiptAsync(output);
+        await AssertCancellationReceiptAsync(output).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -163,10 +163,10 @@ public sealed class CliCancellationTests
         var output = new ControlledWriter("established-commit") { FailedDeliveryPrefix = prefix };
         var error = new ErrorWriter(brokenError);
         Task<CliExitCode> running = RunAsync(new RecordingInput(), output, work.Token, error: error);
-        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await work.CancelAsync();
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+        await work.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(await running.WaitAsync(TimeSpan.FromSeconds(10))).IsEqualTo(CliExitCode.Io);
+        await Assert.That(await running.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(CliExitCode.Io);
         await Assert.That(output.Deliveries).IsEqualTo(1);
         await Assert.That(output.Receipt.Length).IsEqualTo(prefix);
         await Assert.That(error.Attempts).IsEqualTo(1);
@@ -193,7 +193,7 @@ public sealed class CliCancellationTests
     {
         var input = new RecordingInput { Answers = "not-json" };
         var output = new ControlledWriter("unused");
-        await Assert.That(await RunAsync(input, output, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)))
+        await Assert.That(await RunAsync(input, output, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true))
             .IsEqualTo(CliExitCode.Data);
         await Assert.That(input.Returned.Count).IsEqualTo(2);
         await Assert.That(input.Returned.All(bytes => bytes.All(value => value == 0))).IsTrue();
@@ -209,7 +209,7 @@ public sealed class CliCancellationTests
             : ["artifact", "create", "--definition", "definition.json", "--artifact", "config", "--input", inputPath,
                 "--output", "prepared.json", "--machine"];
         return new CliApplication().RunAsync(new(arguments, CliMode.Machine,
-            new(input, output, error ?? new ErrorWriter(false), CliFixture.RejectingAuthoringFiles, 65_536, 4 * 1024 * 1024)), cancellationToken);
+            new(input, output: output, error: error ?? new ErrorWriter(broken: false), CliFixture.RejectingAuthoringFiles, maximumOutputBytes: 65_536, maximumBytes: 4 * 1024 * 1024)), cancellationToken);
     }
 
     private static async Task AssertCancellationReceiptAsync(ControlledWriter output)
@@ -237,7 +237,7 @@ public sealed class CliCancellationTests
             {
                 Entered.TrySetResult();
                 var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                await never.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                await never.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             }
             byte[] bytes = Encoding.UTF8.GetBytes(path == "definition.json" ? CliFixture.Definition : Answers);
             if (bytes.Length > maximumBytes) throw new IOException("input-bound");
@@ -266,7 +266,7 @@ public sealed class CliCancellationTests
             Deliveries++;
             DeliveryToken = cancellationToken;
             DeliveryEntered.TrySetResult();
-            if (BlockDelivery) await ReleaseDelivery.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            if (BlockDelivery) await ReleaseDelivery.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (FailedDeliveryPrefix is { } prefix)
             {
@@ -280,7 +280,7 @@ public sealed class CliCancellationTests
             ReadOnlyMemory<byte> bytes, int maximumBytes, CancellationToken cancellationToken)
         {
             Payload = bytes;
-            await AwaitCancellationAsync(cancellationToken);
+            await AwaitCancellationAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             ProtectedArtifactCommitResult? result = boundary switch
             {
                 "prepare" or "before-commit" => null,
@@ -303,7 +303,7 @@ public sealed class CliCancellationTests
                 _ => ProtectedArtifactCommitResult.InstalledVerified()
             };
             outcomeObserver(artifacts[0].ArtifactId, new(observed));
-            await AwaitCancellationAsync(cancellationToken);
+            await AwaitCancellationAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             if (boundary is "observed-cleanup-failure" or "observed-verification-failure")
                 cancellationToken.ThrowIfCancellationRequested();
             return new([new(ProtectedArtifactCommitResult.InstalledVerified()), new(null)], Cancelled: true);
@@ -316,7 +316,7 @@ public sealed class CliCancellationTests
             using CancellationTokenRegistration registration = cancellationToken.Register(() => cancelled.TrySetResult());
             Entered.TrySetResult();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await cancelled.Task.WaitAsync(deadline.Token);
+            await cancelled.Task.WaitAsync(deadline.Token).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
