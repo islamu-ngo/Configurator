@@ -10,6 +10,13 @@ internal enum DesktopPublicationInterruption
     Failed
 }
 
+/// <summary>The UI can report uncertainty without releasing bytes still borrowed by the native writer.</summary>
+internal readonly struct DesktopPublicationMonitor(DesktopPublicationOperation publication)
+{
+    internal ProtectedArtifactPublicationReceipt Receipt => publication.Receipt;
+    internal void MarkUnsettled() => publication.MarkUnknown(DesktopPublicationInterruption.Unsettled);
+}
+
 /// <summary>Retains borrowed publication storage and copied facts until the native consumer and cleanup settle.</summary>
 internal sealed class DesktopPublicationOperation : IDisposable
 {

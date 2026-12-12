@@ -5,7 +5,7 @@ using Configurator.Core.Definitions;
 using Configurator.Desktop.Resources;
 
 /// <summary>Represents one eligible output choice; the publisher owns export membership.</summary>
-public sealed class ArtifactSelectionViewModel(ArtifactDefinition artifact, string locale, bool selected,
+internal sealed class ArtifactSelectionViewModel(ArtifactDefinition artifact, string locale, bool selected,
     Action<bool> select, Func<string> preparationStatus)
     : ObservableObject
 {

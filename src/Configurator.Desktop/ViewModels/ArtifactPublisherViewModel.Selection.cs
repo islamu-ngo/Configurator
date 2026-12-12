@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Desktop.Messages;
 using Configurator.Desktop.Services;
 
-public sealed partial class ArtifactPublisherViewModel
+internal sealed partial class ArtifactPublisherViewModel
 {
     [RelayCommand(CanExecute = nameof(CanSelectPath))]
     public Task<bool> SelectOutputDirectoryAsync(CancellationToken cancellationToken = default) =>
@@ -20,7 +20,7 @@ public sealed partial class ArtifactPublisherViewModel
         long focusGeneration = operation.Generation;
         try
         {
-            StorageSelection<Uri> selected = await _dialogs.SelectAsync(kind, operation.Token);
+            StorageSelection<Uri> selected = await _dialogs.SelectAsync(kind, operation.Token).ConfigureAwait(continueOnCapturedContext: true);
             if (!operation.IsCurrent || selected.Status == StorageSelectionStatus.Cancelled) return false;
             if (selected.Status == StorageSelectionStatus.Unavailable)
             {
@@ -54,9 +54,10 @@ public sealed partial class ArtifactPublisherViewModel
         finally
         {
             operation.Dispose();
-            if (!accepted && !_disposed && focusGeneration == _generation)
+            if (!accepted && CanRestoreFocus(focusGeneration))
                 _messenger.Send(new FocusRequestedMessage("SelectOutput"));
         }
     }
 
+    private bool CanRestoreFocus(long generation) => !_disposed && generation == _generation;
 }
