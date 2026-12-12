@@ -1,11 +1,19 @@
 using System.Diagnostics;
+using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 
 namespace Configurator.DependencyProbes.Cryptography;
 
 internal sealed record CryptoProbeProfile(string Name, DefinitionSecretSpecification Specification, string Input = "");
-internal sealed record CryptoProbeResult(string Profile, string Status, long ElapsedMilliseconds, long HeapBefore, long HeapAfter);
+internal sealed record CryptoProbeResult
+{
+    internal required string Profile { get; init; }
+    internal required string Status { get; init; }
+    internal required long ElapsedMilliseconds { get; init; }
+    internal required long HeapBefore { get; init; }
+    internal required long HeapAfter { get; init; }
+}
 
 internal static class CryptoProbe
 {
@@ -57,7 +65,7 @@ internal static class CryptoProbe
 
     public static CryptoProbeResult Run(CryptoProbeProfile profile)
     {
-        long before = GC.GetTotalMemory(false);
+        long before = GC.GetTotalMemory(forceFullCollection: false);
         var watch = Stopwatch.StartNew();
         string status;
         try
@@ -71,12 +79,20 @@ internal static class CryptoProbe
                 && result.Output!.CopyValue() != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
                 status = "known-vector-failed";
         }
-        catch (Exception)
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            // Exceptions may contain key material; the probe records only a fixed failure classification.
+            // Containment reason: Exceptions may contain key material, so record only a fixed classification.
             status = "operation-threw";
         }
         watch.Stop();
-        return new(profile.Name, status, watch.ElapsedMilliseconds, before, GC.GetTotalMemory(false));
+        long after = GC.GetTotalMemory(forceFullCollection: false);
+        return new()
+        {
+            Profile = profile.Name,
+            Status = status,
+            ElapsedMilliseconds = watch.ElapsedMilliseconds,
+            HeapBefore = before,
+            HeapAfter = after
+        };
     }
 }
