@@ -15,7 +15,7 @@ using TUnit.Core;
 namespace Configurator.Architecture.Tests;
 
 [Category("Host")]
-public sealed class BrowserHostPolicyTests
+internal sealed class BrowserHostPolicyTests
 {
     private static Uri HostUri => new(Environment.GetEnvironmentVariable("CONFIGURATOR_HOST_URL")
         ?? throw new InvalidOperationException("CONFIGURATOR_HOST_URL must identify the running qualification Host."));
@@ -26,14 +26,14 @@ public sealed class BrowserHostPolicyTests
     };
 
     private static string BuiltHostAssemblyPath => Path.Combine(
-        ReleaseTestPaths.Root,
-        "src/Configurator.Browser.Host/bin/Release/net10.0/Configurator.Browser.Host.dll");
+        path1: ReleaseTestPaths.Root,
+        path2: "src/Configurator.Browser.Host/bin/Release/net10.0/Configurator.Browser.Host.dll");
 
     [Test]
     public async Task ResponsesDenyFramingAndRetainPrivacyHeaders()
     {
         using HttpClient client = CreateClient();
-        using HttpResponseMessage response = await client.GetAsync("/");
+        using HttpResponseMessage response = await client.GetAsync(new Uri("/", UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(string.Join(";", response.Headers.GetValues("Content-Security-Policy")))
             .Contains("frame-ancestors 'none'");
@@ -54,7 +54,7 @@ public sealed class BrowserHostPolicyTests
     public async Task UnpublishedFilesAndUnknownRoutesAreNotServed(string path)
     {
         using HttpClient client = CreateClient();
-        using HttpResponseMessage response = await client.GetAsync(path);
+        using HttpResponseMessage response = await client.GetAsync(new Uri(path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
@@ -71,13 +71,13 @@ public sealed class BrowserHostPolicyTests
     public async Task KnownNavigationSupportsGetAndHead(string path)
     {
         using HttpClient client = CreateClient();
-        using HttpResponseMessage get = await client.GetAsync(path);
+        using HttpResponseMessage get = await client.GetAsync(new Uri(path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
         using HttpRequestMessage request = new(HttpMethod.Head, path);
-        using HttpResponseMessage head = await client.SendAsync(request);
+        using HttpResponseMessage head = await client.SendAsync(request).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(get.Content.Headers.ContentType?.MediaType).IsEqualTo("text/html");
-        await Assert.That(await head.Content.ReadAsByteArrayAsync()).IsEmpty();
+        await Assert.That(await head.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEmpty();
     }
 
     [Test]
@@ -85,7 +85,7 @@ public sealed class BrowserHostPolicyTests
     {
         using HttpClient client = CreateClient();
 
-        using HttpResponseMessage get = await client.GetAsync("/healthz");
+        using HttpResponseMessage get = await client.GetAsync(new Uri("/healthz", UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(get.Content.Headers.ContentType?.MediaType).IsEqualTo("application/json");
         await Assert.That(get.Headers.CacheControl?.NoStore).IsTrue();
@@ -93,17 +93,17 @@ public sealed class BrowserHostPolicyTests
             .Contains("frame-ancestors 'none'");
         await Assert.That(get.Headers.GetValues("X-Content-Type-Options").Single()).IsEqualTo("nosniff");
         await Assert.That(get.Headers.GetValues("Referrer-Policy").Single()).IsEqualTo("no-referrer");
-        using JsonDocument payload = JsonDocument.Parse(await get.Content.ReadAsStringAsync());
+        using JsonDocument payload = JsonDocument.Parse(await get.Content.ReadAsStringAsync().ConfigureAwait(continueOnCapturedContext: true));
         await Assert.That(payload.RootElement.GetProperty("status").GetString()).IsEqualTo("ok");
 
         using HttpRequestMessage headRequest = new(HttpMethod.Head, "/healthz");
-        using HttpResponseMessage head = await client.SendAsync(headRequest);
+        using HttpResponseMessage head = await client.SendAsync(headRequest).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(head.Headers.CacheControl?.NoStore).IsTrue();
-        await Assert.That(await head.Content.ReadAsByteArrayAsync()).IsEmpty();
+        await Assert.That(await head.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEmpty();
 
         using HttpRequestMessage postRequest = new(HttpMethod.Post, "/healthz");
-        using HttpResponseMessage post = await client.SendAsync(postRequest);
+        using HttpResponseMessage post = await client.SendAsync(postRequest).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(post.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
     }
 
@@ -116,7 +116,7 @@ public sealed class BrowserHostPolicyTests
     {
         using HttpClient client = CreateClient();
         using HttpRequestMessage request = new(new HttpMethod(method), "/");
-        using HttpResponseMessage response = await client.SendAsync(request);
+        using HttpResponseMessage response = await client.SendAsync(request).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
     }
 
@@ -130,7 +130,7 @@ public sealed class BrowserHostPolicyTests
     public async Task PublicAssetsHaveExplicitMimeAndRevalidate(string path, string mime)
     {
         using HttpClient client = CreateClient();
-        using HttpResponseMessage response = await client.GetAsync(path);
+        using HttpResponseMessage response = await client.GetAsync(new Uri(path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo(mime);
         await Assert.That(response.Headers.CacheControl?.NoCache).IsTrue();
@@ -140,9 +140,9 @@ public sealed class BrowserHostPolicyTests
     public async Task DiscoveryServesActualPackagedBytesAndDoesNotFallBack()
     {
         using HttpClient client = CreateClient();
-        string webRoot = Path.Combine(ReleaseTestPaths.PackageRoot, "browser/wwwroot");
-        string[] paths = ["llms.txt", .. Directory.EnumerateFiles(Path.Combine(webRoot, ".well-known/agent-skills"),
-            "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(webRoot, path).Replace('\\', '/'))
+        string webRoot = Path.Combine(path1: ReleaseTestPaths.PackageRoot, path2: "browser/wwwroot");
+        string[] paths = ["llms.txt", .. Directory.EnumerateFiles(path: Path.Combine(path1: webRoot, path2: ".well-known/agent-skills"),
+            searchPattern: "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(relativeTo: webRoot, path: path).Replace(oldChar: '\\', newChar: '/'))
             .Where(path => Path.GetExtension(path) is ".json" or ".md" or ".zip")];
         foreach (string path in paths)
         {
@@ -152,23 +152,23 @@ public sealed class BrowserHostPolicyTests
                 ".zip" => "application/zip",
                 _ => "text/plain"
             };
-            byte[] packaged = File.ReadAllBytes(Path.Combine(webRoot, path));
-            using HttpResponseMessage get = await client.GetAsync("/" + path);
+            byte[] packaged = await File.ReadAllBytesAsync(Path.Combine(path1: webRoot, path2: path)).ConfigureAwait(continueOnCapturedContext: true);
+            using HttpResponseMessage get = await client.GetAsync(new Uri("/" + path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
             using HttpRequestMessage request = new(HttpMethod.Head, "/" + path);
-            using HttpResponseMessage head = await client.SendAsync(request);
+            using HttpResponseMessage head = await client.SendAsync(request).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
             await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
             await Assert.That(get.Content.Headers.ContentType?.MediaType).IsEqualTo(mime).Because(path);
             await Assert.That(head.Content.Headers.ContentType?.MediaType).IsEqualTo(mime).Because(path);
-            await Assert.That((await get.Content.ReadAsByteArrayAsync()).SequenceEqual(packaged)).IsTrue().Because(path);
-            await Assert.That(await head.Content.ReadAsByteArrayAsync()).IsEmpty().Because(path);
+            await Assert.That((await get.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true)).SequenceEqual(packaged)).IsTrue().Because(path);
+            await Assert.That(await head.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true)).IsEmpty().Because(path);
         }
         foreach (string path in new[] { "/.well-known/agent-skills/missing", "/.well-known/agent-skills/missing.md",
             "/.agents/skills/configurator-cli/SKILL.md", "/docs/internal/PACKAGING.md" })
         {
-            using HttpResponseMessage get = await client.GetAsync(path);
+            using HttpResponseMessage get = await client.GetAsync(new Uri(path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
             using HttpRequestMessage request = new(HttpMethod.Head, path);
-            using HttpResponseMessage head = await client.SendAsync(request);
+            using HttpResponseMessage head = await client.SendAsync(request).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(path);
             await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(path);
         }
@@ -178,7 +178,7 @@ public sealed class BrowserHostPolicyTests
     public async Task PublishedApplicationInventorySupportsWasmAndOmitsStaticStore()
     {
         using HttpClient client = CreateClient();
-        string manifest = (await client.GetStringAsync("/service-worker-assets.js")).Trim();
+        string manifest = (await client.GetStringAsync(new Uri("/service-worker-assets.js", UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true)).Trim();
         using JsonDocument document = JsonDocument.Parse(manifest["self.assetsManifest = ".Length..^1]);
         bool foundWasm = false;
         foreach (JsonElement asset in document.RootElement.GetProperty("assets").EnumerateArray())
@@ -187,7 +187,7 @@ public sealed class BrowserHostPolicyTests
             await Assert.That(url.StartsWith("definition-store/", StringComparison.Ordinal)).IsFalse();
             await Assert.That(url).IsNotEqualTo("js/browser-store.js");
             string path = "/" + url;
-            using HttpResponseMessage response = await client.GetAsync(path);
+            using HttpResponseMessage response = await client.GetAsync(new Uri(path, UriKind.Relative)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
             if (path.EndsWith(".wasm", StringComparison.Ordinal))
             {
@@ -201,32 +201,32 @@ public sealed class BrowserHostPolicyTests
     [Test]
     public async Task HttpsRequestsCompressPublicStaticAssetsWithBrotliAndGzip()
     {
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"configurator-host-https-{Guid.NewGuid():N}");
+        string tempRoot = Path.Combine(path1: Path.GetTempPath(), path2: $"configurator-host-https-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         Process? hostProcess = null;
         try
         {
-            string webRoot = Path.Combine(tempRoot, "wwwroot");
-            Directory.CreateDirectory(Path.Combine(webRoot, "_framework"));
-            Directory.CreateDirectory(Path.Combine(webRoot, "schemas"));
+            string webRoot = Path.Combine(path1: tempRoot, path2: "wwwroot");
+            Directory.CreateDirectory(Path.Combine(path1: webRoot, path2: "_framework"));
+            Directory.CreateDirectory(Path.Combine(path1: webRoot, path2: "schemas"));
 
             byte[] wasmPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("wasm-public-static-asset-segment-", 256)));
             byte[] jsPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("export const segment = 'public-static-js';\n", 160)));
             byte[] manifestPayload = Encoding.UTF8.GetBytes("{\"name\":\"Configurator\",\"padding\":\"" + new string('a', 4096) + "\"}");
             byte[] schemaPayload = Encoding.UTF8.GetBytes("{\"title\":\"Schema\",\"description\":\"" + new string('b', 4096) + "\"}");
 
-            await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "<!doctype html><html><body>ok</body></html>");
-            await File.WriteAllBytesAsync(Path.Combine(webRoot, "_framework/sample.wasm"), wasmPayload);
-            await File.WriteAllBytesAsync(Path.Combine(webRoot, "sample.js"), jsPayload);
-            await File.WriteAllBytesAsync(Path.Combine(webRoot, "manifest.webmanifest"), manifestPayload);
-            await File.WriteAllBytesAsync(Path.Combine(webRoot, "schemas/setup-definition.schema.json"), schemaPayload);
+            await File.WriteAllTextAsync(path: Path.Combine(path1: webRoot, path2: "index.html"), contents: "<!doctype html><html><body>ok</body></html>").ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllBytesAsync(Path.Combine(path1: webRoot, path2: "_framework/sample.wasm"), wasmPayload).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllBytesAsync(Path.Combine(path1: webRoot, path2: "sample.js"), jsPayload).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllBytesAsync(Path.Combine(path1: webRoot, path2: "manifest.webmanifest"), manifestPayload).ConfigureAwait(continueOnCapturedContext: true);
+            await File.WriteAllBytesAsync(Path.Combine(path1: webRoot, path2: "schemas/setup-definition.schema.json"), schemaPayload).ConfigureAwait(continueOnCapturedContext: true);
             await File.WriteAllTextAsync(
-                Path.Combine(webRoot, "service-worker-assets.js"),
-                """self.assetsManifest = {"version":"test","assets":[{"url":"index.html","hash":"sha256-a"},{"url":"_framework/sample.wasm","hash":"sha256-b"},{"url":"sample.js","hash":"sha256-c"},{"url":"manifest.webmanifest","hash":"sha256-d"}]};""");
+                path: Path.Combine(path1: webRoot, path2: "service-worker-assets.js"),
+                contents: """self.assetsManifest = {"version":"test","assets":[{"url":"index.html","hash":"sha256-a"},{"url":"_framework/sample.wasm","hash":"sha256-b"},{"url":"sample.js","hash":"sha256-c"},{"url":"manifest.webmanifest","hash":"sha256-d"}]};""").ConfigureAwait(continueOnCapturedContext: true);
 
-            string pfxPath = Path.Combine(tempRoot, "ephemeral-loopback.pfx");
+            string pfxPath = Path.Combine(path1: tempRoot, path2: "ephemeral-loopback.pfx");
             string pfxPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-            string expectedThumbprint = WriteEphemeralLoopbackCertificate(pfxPath, pfxPassword);
+            string expectedThumbprint = WriteEphemeralLoopbackCertificate(pfxPath: pfxPath, password: pfxPassword);
 
             int port = ReserveUnusedLoopbackPort();
             Uri httpsBase = new($"https://127.0.0.1:{port}");
@@ -253,8 +253,8 @@ public sealed class BrowserHostPolicyTests
                 ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
                     certificate is not null
                     && string.Equals(
-                        certificate.GetCertHashString(HashAlgorithmName.SHA256),
-                        expectedThumbprint,
+                        a: certificate.GetCertHashString(HashAlgorithmName.SHA256),
+                        b: expectedThumbprint,
                         StringComparison.OrdinalIgnoreCase)
             };
             using HttpClient httpsClient = new(handler)
@@ -263,7 +263,7 @@ public sealed class BrowserHostPolicyTests
                 Timeout = TimeSpan.FromSeconds(10)
             };
 
-            await WaitForHostReady(hostProcess, httpsClient, "/index.html");
+            await WaitForHostReady(hostProcess, httpsClient, "/index.html").ConfigureAwait(continueOnCapturedContext: true);
 
             (string Path, string Mime, byte[] Expected)[] targets =
             [
@@ -279,46 +279,49 @@ public sealed class BrowserHostPolicyTests
                 {
                     using HttpRequestMessage request = new(HttpMethod.Get, assetPath);
                     request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue(encoding));
-                    using HttpResponseMessage response = await httpsClient.SendAsync(request);
+                    using HttpResponseMessage response = await httpsClient.SendAsync(request).ConfigureAwait(continueOnCapturedContext: true);
                     await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because($"{assetPath} ({encoding})");
                     await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo(expectedMime).Because($"{assetPath} ({encoding})");
                     await Assert.That(response.Content.Headers.ContentEncoding).Contains(encoding).Because($"HTTPS compression must encode {assetPath} with {encoding}");
                     await Assert.That(response.Headers.Vary).Contains("Accept-Encoding").Because($"{assetPath} ({encoding})");
 
-                    byte[] wireBytes = await response.Content.ReadAsByteArrayAsync();
+                    byte[] wireBytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true);
                     byte[] decoded = Decompress(wireBytes, encoding);
                     await Assert.That(decoded.SequenceEqual(expectedBytes)).IsTrue().Because($"{assetPath} ({encoding}) decoded payload mismatch");
                 }
 
                 using HttpRequestMessage plainRequest = new(HttpMethod.Get, assetPath);
                 plainRequest.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
-                using HttpResponseMessage plainResponse = await httpsClient.SendAsync(plainRequest);
+                using HttpResponseMessage plainResponse = await httpsClient.SendAsync(plainRequest).ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(plainResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
                 await Assert.That(plainResponse.Content.Headers.ContentEncoding).IsEmpty();
-                byte[] plainBytes = await plainResponse.Content.ReadAsByteArrayAsync();
+                byte[] plainBytes = await plainResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(continueOnCapturedContext: true);
                 await Assert.That(plainBytes.SequenceEqual(expectedBytes)).IsTrue();
             }
         }
         finally
         {
-            if (hostProcess is not null)
-            {
-                try
-                {
-                    if (!hostProcess.HasExited)
-                    {
-                        hostProcess.Kill(entireProcessTree: true);
-                        await hostProcess.WaitForExitAsync();
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                }
-                hostProcess.Dispose();
-            }
-
+            await StopHostAsync(hostProcess).ConfigureAwait(continueOnCapturedContext: true);
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static async Task StopHostAsync(Process? hostProcess)
+    {
+        if (hostProcess is null) return;
+        using (hostProcess)
+        {
+            try
+            {
+                if (hostProcess.HasExited) return;
+                hostProcess.Kill(entireProcessTree: true);
+                await hostProcess.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // The host can terminate between HasExited and Kill.
+            }
         }
     }
 
@@ -329,18 +332,18 @@ public sealed class BrowserHostPolicyTests
         string healthUrl = $"{hostUri.GetLeftPart(UriPartial.Authority)}/healthz";
         int exitFromUrl = await RunHealthCheckProcess(
             healthCheckUrl: healthUrl,
-            httpPorts: null);
+            httpPorts: null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exitFromUrl).IsEqualTo(0);
 
         int exitFromPorts = await RunHealthCheckProcess(
             healthCheckUrl: null,
-            httpPorts: hostUri.Port.ToString(CultureInfo.InvariantCulture));
+            httpPorts: hostUri.Port.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exitFromPorts).IsEqualTo(0);
 
         int stoppedPort = ReserveUnusedLoopbackPort();
         int exitStopped = await RunHealthCheckProcess(
             healthCheckUrl: $"http://127.0.0.1:{stoppedPort}/healthz",
-            httpPorts: null);
+            httpPorts: null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exitStopped).IsEqualTo(1);
     }
 
@@ -353,9 +356,9 @@ public sealed class BrowserHostPolicyTests
     [Arguments("http://127.0.0.1:8080/healthz?x=1")]
     [Arguments("http://127.0.0.1:8080/healthz#frag")]
     [Arguments("http://127.0.0.1:8080/open")]
-    public async Task HealthCheckProbeRejectsUnsafeUrlsFailClosed(string unsafeUrl)
+    public async Task HealthCheckProbeRejectsUnsafeUrlsFailClosed(string rawInput)
     {
-        int exitCode = await RunHealthCheckProcess(healthCheckUrl: unsafeUrl, httpPorts: null);
+        int exitCode = await RunHealthCheckProcess(healthCheckUrl: rawInput, httpPorts: null).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exitCode).IsEqualTo(1);
     }
 
@@ -376,7 +379,7 @@ public sealed class BrowserHostPolicyTests
 
         foreach (string rejectedUrl in rejectedUrls)
         {
-            int exitCode = await RunHealthCheckProcess(healthCheckUrl: rejectedUrl, httpPorts: null);
+            int exitCode = await RunHealthCheckProcess(healthCheckUrl: rejectedUrl, httpPorts: null).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exitCode).IsEqualTo(1).Because(rejectedUrl);
             await Assert.That(listener.Pending()).IsFalse().Because($"Rejected probe URL must not open a socket: {rejectedUrl}");
         }
@@ -406,16 +409,16 @@ public sealed class BrowserHostPolicyTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         try
         {
-            await process.WaitForExitAsync(deadline.Token);
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(continueOnCapturedContext: true);
         }
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-            throw new TimeoutException($"--healthcheck exceeded timeout. stdout={await stdout} stderr={await stderr}");
+            await process.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: true);
+            throw new TimeoutException($"--healthcheck exceeded timeout. stdout={await stdout.ConfigureAwait(continueOnCapturedContext: true)} stderr={await stderr.ConfigureAwait(continueOnCapturedContext: true)}");
         }
 
-        await Task.WhenAll(stdout, stderr);
+        await Task.WhenAll(stdout, stderr).ConfigureAwait(continueOnCapturedContext: true);
         return process.ExitCode;
     }
 
@@ -439,8 +442,8 @@ public sealed class BrowserHostPolicyTests
         san.AddDnsName("localhost");
         request.CertificateExtensions.Add(san.Build());
         using X509Certificate2 certificate = request.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddMinutes(-5),
-            DateTimeOffset.UtcNow.AddHours(1));
+            notBefore: DateTimeOffset.UtcNow.AddMinutes(-5),
+            notAfter: DateTimeOffset.UtcNow.AddHours(1));
         byte[] pfxBytes = certificate.Export(X509ContentType.Pkcs12, password);
         File.WriteAllBytes(pfxPath, pfxBytes);
         return certificate.GetCertHashString(HashAlgorithmName.SHA256);
@@ -453,14 +456,14 @@ public sealed class BrowserHostPolicyTests
         {
             if (process.HasExited)
             {
-                string stdout = await process.StandardOutput.ReadToEndAsync();
-                string stderr = await process.StandardError.ReadToEndAsync();
+                string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(continueOnCapturedContext: true);
+                string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(continueOnCapturedContext: true);
                 throw new InvalidOperationException($"HTTPS Host exited early ({process.ExitCode}). stdout={stdout} stderr={stderr}");
             }
 
             try
             {
-                using HttpResponseMessage response = await client.GetAsync(probePath, deadline.Token);
+                using HttpResponseMessage response = await client.GetAsync(new Uri(probePath, UriKind.Relative), deadline.Token).ConfigureAwait(continueOnCapturedContext: true);
                 if (response.StatusCode == HttpStatusCode.OK)
                     return;
             }
@@ -468,7 +471,7 @@ public sealed class BrowserHostPolicyTests
             {
             }
 
-            await Task.Delay(50, deadline.Token);
+            await Task.Delay(50, deadline.Token).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         throw new TimeoutException("Timed out waiting for ephemeral HTTPS Host to become ready.");

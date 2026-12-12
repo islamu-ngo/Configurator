@@ -92,19 +92,18 @@ internal static class HealthCheckProbe
         if (parsed.Port is < 1 or > 65535)
             return false;
 
-        if (!string.Equals(a: parsed.AbsolutePath, b: "/healthz", StringComparison.Ordinal))
+        if (!HasOnlyHealthPath(parsed))
             return false;
-
-        if (!string.IsNullOrEmpty(parsed.UserInfo)
-            || !string.IsNullOrEmpty(parsed.Query)
-            || !string.IsNullOrEmpty(parsed.Fragment))
-        {
-            return false;
-        }
 
         targetUri = parsed;
         return true;
     }
+
+    private static bool HasOnlyHealthPath(Uri parsed) =>
+        string.Equals(a: parsed.AbsolutePath, b: "/healthz", StringComparison.Ordinal)
+        && string.IsNullOrEmpty(parsed.UserInfo)
+        && string.IsNullOrEmpty(parsed.Query)
+        && string.IsNullOrEmpty(parsed.Fragment);
 
     private static bool TryResolveHttpPort(string? httpPorts, out int port)
     {

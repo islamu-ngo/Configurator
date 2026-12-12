@@ -34,20 +34,7 @@ internal static class BrowserHostApplication
         // URLs may contain user-supplied text; this host emits no request logs.
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
-        builder.Services.AddResponseCompression(options =>
-        {
-            // All served responses are identical public static assets with zero user secrets,
-            // cookies, or reflected input, so HTTPS compression avoids BREACH exposure.
-            options.EnableForHttps = true;
-            options.Providers.Add<BrotliCompressionProvider>();
-            options.Providers.Add<GzipCompressionProvider>();
-            options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
-                ["application/wasm", "application/manifest+json"]);
-        });
-        builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
-            options.Level = CompressionLevel.Fastest);
-        builder.Services.Configure<GzipCompressionProviderOptions>(options =>
-            options.Level = CompressionLevel.Fastest);
+        AddPublicAssetCompression(builder.Services);
 
         WebApplication app = builder.Build();
         PublicationContentTypes contentTypes = new(app.Environment.WebRootPath);
@@ -88,6 +75,23 @@ internal static class BrowserHostApplication
         return app;
     }
 
+    private static void AddPublicAssetCompression(IServiceCollection services)
+    {
+        services.AddResponseCompression(options =>
+        {
+            // HTTPS compression is limited to public assets without cookies, secrets or reflected input.
+            options.EnableForHttps = true;
+            options.Providers.Add<BrotliCompressionProvider>();
+            options.Providers.Add<GzipCompressionProvider>();
+            options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+                ["application/wasm", "application/manifest+json"]);
+        });
+        services.Configure<BrotliCompressionProviderOptions>(options =>
+            options.Level = CompressionLevel.Fastest);
+        services.Configure<GzipCompressionProviderOptions>(options =>
+            options.Level = CompressionLevel.Fastest);
+    }
+
     /// <summary>
     /// The SDK PWA manifest identifies application assets; the curated Definition Store is
     /// embedded inside Configurator.Presentation. Release.proj adds a fixed set of public contracts
@@ -109,7 +113,22 @@ internal static class BrowserHostApplication
             _types.Mappings[".md"] = "text/plain";
             _types.Mappings[".zip"] = "application/zip";
 
-            string manifestPath = Path.Combine(path1: webRoot, path2: "service-worker-assets.js");
+            ReadAssetPaths(Path.Combine(path1: webRoot, path2: "service-worker-assets.js"));
+
+            foreach (string path in new[]
+            {
+                "service-worker.js", "service-worker-assets.js", "LICENSE", "THIRD-PARTY-NOTICES.md",
+                "contracts/browser-release-capabilities.json", "contracts/frozen-contract-baseline.json",
+                "contracts/native-release-capabilities.json",
+                "schemas/setup-definition.schema.json", "schemas/configurator-authoring.schema.json",
+                "schemas/configurator-cli.schema.json", "schemas/configurator-answers.schema.json",
+                "schemas/definition-store-curation.schema.json"
+            })
+                _paths.Add("/" + path);
+        }
+
+        private void ReadAssetPaths(string manifestPath)
+        {
             const string prefix = "self.assetsManifest = ";
             if (new FileInfo(manifestPath).Length > 4 * 1024 * 1024)
                 throw new InvalidOperationException("Public asset inventory exceeds its limit.");
@@ -128,17 +147,6 @@ internal static class BrowserHostApplication
                     throw new InvalidOperationException("Invalid public asset inventory path.");
                 _paths.Add("/" + path);
             }
-
-            foreach (string path in new[]
-            {
-                "service-worker.js", "service-worker-assets.js", "LICENSE", "THIRD-PARTY-NOTICES.md",
-                "contracts/browser-release-capabilities.json", "contracts/frozen-contract-baseline.json",
-                "contracts/native-release-capabilities.json",
-                "schemas/setup-definition.schema.json", "schemas/configurator-authoring.schema.json",
-                "schemas/configurator-cli.schema.json", "schemas/configurator-answers.schema.json",
-                "schemas/definition-store-curation.schema.json"
-            })
-                _paths.Add("/" + path);
         }
 
         public bool TryGetContentType(string subpath, out string contentType)

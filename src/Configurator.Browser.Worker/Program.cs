@@ -15,7 +15,7 @@ internal static class Program
 }
 
 [SupportedOSPlatform("browser")]
-public static partial class ProfileWorkerEntry
+internal static partial class ProfileWorkerEntry
 {
     private static readonly ProfileWorkerSession Session = new(new BrowserProfileContainerCodec(new ProfileCryptoInterop()));
     private static readonly List<byte[]> Recipients = [];

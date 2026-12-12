@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using Configurator.Core.Profiles;
 
 /// <summary>The worker's maintained high-level cryptographic boundary, implemented by private JS imports.</summary>
-public interface IProfileCrypto
+internal interface IProfileCrypto
 {
     ValueTask<byte[]> DecryptAsync(byte[] container, int recipientIndex, byte[] passphrase);
     ValueTask<byte[]> EncryptAsync(byte[] payload, IReadOnlyList<byte[]> recipients);
@@ -12,7 +12,7 @@ public interface IProfileCrypto
 }
 
 /// <summary>Admits through Core before exactly one library call. There is no native device recipient.</summary>
-public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfileContainerCodec
+internal sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfileContainerCodec
 {
     private static int _active;
     public Guid? DeviceRecipientId => null;
@@ -75,14 +75,7 @@ public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfi
         try
         {
             for (int index = 0; index < count; index++)
-            {
-                ReadOnlyMemory<byte> material = recipientMaterials[index];
-                if (material.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
-                    throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
-                byte[] snapshot = material.ToArray();
-                recipients.Add(snapshot);
-                ProfileContainerPolicy.ValidatePassphrase(snapshot, creating: true);
-            }
+                CaptureRecipient(recipientMaterials[index], recipients);
             ProfilePayloadCodec.Validate(owned);
             Enter();
             entered = true;
@@ -111,6 +104,15 @@ public sealed class BrowserProfileContainerCodec(IProfileCrypto crypto) : IProfi
                 finally { Volatile.Write(ref _active, 0); }
             }
         }
+    }
+
+    private static void CaptureRecipient(ReadOnlyMemory<byte> material, List<byte[]> recipients)
+    {
+        if (material.Length is 0 or > ProfileContainerPolicy.MaximumPassphraseUtf8Bytes)
+            throw new ProfileException(ProfileFailureCode.InvalidPassphrase);
+        byte[] snapshot = material.ToArray();
+        recipients.Add(snapshot);
+        ProfileContainerPolicy.ValidatePassphrase(snapshot, creating: true);
     }
 
     private static void Enter()
