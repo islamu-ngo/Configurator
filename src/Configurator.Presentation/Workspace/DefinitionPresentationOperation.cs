@@ -25,13 +25,23 @@ public sealed class DefinitionPresentationOperation(
     {
         ArgumentNullException.ThrowIfNull(artifact);
         DefinitionDraftCompletion[] locations = completions?.Where(item => item.ArtifactId == artifact.ArtifactId).ToArray() ?? [];
-        var metadata = new DefinitionPreparationMetadata(Succeeded: true, ArtifactId: artifact.ArtifactId, FileName: artifact.FileName,
-            MediaType: artifact.MediaType, artifact.Digest, artifact.InputRevision, [])
+        var metadata = new DefinitionPreparationMetadata
         {
+            Succeeded = true,
+            ArtifactId = artifact.ArtifactId,
+            FileName = artifact.FileName,
+            MediaType = artifact.MediaType,
+            Digest = artifact.Digest,
+            InputRevision = artifact.InputRevision,
+            DiagnosticCodes = [],
             IsDraft = locations.Length > 0,
             Completions = Array.AsReadOnly(locations)
         };
-        ReadOnlyMemory<byte> source = artifact.Bytes;
+        return CopyOutcome(metadata, artifact.Bytes);
+    }
+
+    private static PresentationOutcome CopyOutcome(DefinitionPreparationMetadata metadata, ReadOnlyMemory<byte> source)
+    {
         try
         {
             return new(metadata, source);
@@ -46,33 +56,36 @@ public sealed class DefinitionPresentationOperation(
     public Task<PresentationOutcome> ExecuteAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using DefinitionDraftArtifactResult? draft = prepareDraft
-            ? DefinitionDraftArtifactComposer.Compose(definition, artifactId, answers, cancellationToken) : null;
-        DefinitionArtifactResult? complete = prepareDraft ? null
-            : DefinitionArtifactComposer.Compose(definition, artifactId, answers, cancellationToken);
-        using DefinitionArtifact? artifact = draft?.Artifact ?? complete?.Artifact;
-        cancellationToken.ThrowIfCancellationRequested();
-        var metadata = new DefinitionPreparationMetadata(
-            draft?.Succeeded ?? complete!.Succeeded,
-            ArtifactId: artifactId,
-            FileName: artifact?.FileName,
-            MediaType: artifact?.MediaType,
-            artifact?.Digest,
-            answers.InputRevision,
-            Array.AsReadOnly((draft?.Diagnostics ?? complete!.Diagnostics).Select(diagnostic => diagnostic.Code).ToArray()))
+        if (prepareDraft)
         {
-            IsDraft = draft?.IsDraft ?? false,
-            Completions = draft?.Completions ?? []
-        };
-        ReadOnlyMemory<byte> source = artifact is null
-            ? ReadOnlyMemory<byte>.Empty
-            : artifact.Bytes;
-        try { return Task.FromResult(new PresentationOutcome(metadata, source)); }
-        finally
-        {
-            if (MemoryMarshal.TryGetArray(source, out ArraySegment<byte> segment))
-                CryptographicOperations.ZeroMemory(segment.AsSpan());
+            using DefinitionDraftArtifactResult draft =
+                DefinitionDraftArtifactComposer.Compose(definition, artifactId, answers, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(PrepareOutcome(draft.Artifact, draft.Succeeded, draft.Diagnostics, draft.Completions));
         }
+
+        DefinitionArtifactResult complete = DefinitionArtifactComposer.Compose(definition, artifactId, answers, cancellationToken);
+        using DefinitionArtifact? artifact = complete.Artifact;
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(PrepareOutcome(artifact, complete.Succeeded, complete.Diagnostics, []));
+    }
+
+    private PresentationOutcome PrepareOutcome(DefinitionArtifact? artifact, bool succeeded,
+        IReadOnlyList<DefinitionDiagnostic> diagnostics, IReadOnlyList<DefinitionDraftCompletion> completions)
+    {
+        var metadata = new DefinitionPreparationMetadata
+        {
+            Succeeded = succeeded,
+            ArtifactId = artifactId,
+            FileName = artifact?.FileName,
+            MediaType = artifact?.MediaType,
+            Digest = artifact?.Digest,
+            InputRevision = answers.InputRevision,
+            DiagnosticCodes = Array.AsReadOnly(diagnostics.Select(diagnostic => diagnostic.Code).ToArray()),
+            IsDraft = completions.Count != 0,
+            Completions = completions
+        };
+        return CopyOutcome(metadata, artifact?.Bytes ?? ReadOnlyMemory<byte>.Empty);
     }
 }
 
@@ -102,15 +115,16 @@ public sealed class DefinitionPreparedAdoption : IPresentationOperation, IDispos
     }
 }
 
-public sealed record DefinitionPreparationMetadata(
-    bool Succeeded,
-    string ArtifactId,
-    string? FileName,
-    string? MediaType,
-    ArtifactDigest? Digest,
-    long InputRevision,
-    IReadOnlyList<string> DiagnosticCodes)
+public sealed record DefinitionPreparationMetadata
 {
+    public required bool Succeeded { get; init; }
+    public required string ArtifactId { get; init; }
+    public required string? FileName { get; init; }
+    public required string? MediaType { get; init; }
+    public required ArtifactDigest? Digest { get; init; }
+    public required long InputRevision { get; init; }
+    public required IReadOnlyList<string> DiagnosticCodes { get; init; }
+
     public bool IsDraft { get; init; }
     public IReadOnlyList<DefinitionDraftCompletion> Completions { get; init; } = [];
 }

@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core;
 using Configurator.Core.Definitions;
 
-public sealed partial class PresentationModelTests
+internal sealed partial class PresentationModelTests
 {
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(5);
 
@@ -41,7 +41,7 @@ public sealed partial class PresentationModelTests
         form.InputChanged += (_, _) => changed.TrySetResult(form.Snapshot().InputRevision);
 
         bool accepted = form.EditValue(["title"], "public-title");
-        long revision = await changed.Task.WaitAsync(SignalTimeout);
+        long revision = await changed.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(accepted).IsTrue();
         await Assert.That(revision).IsEqualTo(1);
@@ -61,17 +61,17 @@ public sealed partial class PresentationModelTests
         await Assert.That(workspace.CancelCommand.CanExecute(null)).IsFalse();
 
         workspace.ExecuteCommand.Execute(operationId);
-        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout);
+        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.IsBusy).IsTrue();
         await Assert.That(workspace.ExecuteCommand.CanExecute(operationId)).IsFalse();
         await Assert.That(workspace.CancelCommand.CanExecute(null)).IsTrue();
 
         workspace.CancelCommand.Execute(null);
-        await operation.Invocations[0].Cancelled.Task.WaitAsync(SignalTimeout);
+        await operation.Invocations[0].Cancelled.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         Task executionTask = execute.ExecutionTask!;
-        await executionTask.WaitAsync(SignalTimeout);
+        await executionTask.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         operation.Complete(0, CoreResult(), ReadOnlyMemory<byte>.Empty);
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.IsBusy).IsFalse();
         await Assert.That(workspace.ExecuteCommand.CanExecute(operationId)).IsTrue();
         await Assert.That(workspace.CancelCommand.CanExecute(null)).IsFalse();
@@ -85,15 +85,15 @@ public sealed partial class PresentationModelTests
         using var workspace = CreateWorkspace(session, "core-projection", operation);
         object coreResult = CoreResult();
         byte[] backing = [2, 3, 5, 7, 11];
-        ReadOnlyMemory<byte> bytes = new(backing, 1, 3);
+        ReadOnlyMemory<byte> bytes = new(backing, start: 1, length: 3);
 
         Task execution = workspace.ExecuteAsync(Guid.CreateVersion7());
-        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout);
+        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         operation.Complete(0, coreResult, bytes);
-        await execution.WaitAsync(SignalTimeout);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(ReferenceEquals(workspace.Result, coreResult)).IsTrue();
-        await AssertOwnedMemory(workspace.Output, bytes);
+        await Assert.That(ReferenceEquals(objA: workspace.Result, objB: coreResult)).IsTrue();
+        await AssertOwnedMemory(actual: workspace.Output, expected: bytes).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -156,11 +156,11 @@ public sealed partial class PresentationModelTests
         var operation = new ControlledPresentationOperation(2);
         using var workspace = CreateWorkspace(session, $"invalid-{invalid}", operation);
         Task first = workspace.ExecuteAsync(Guid.CreateVersion7());
-        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout);
+        await operation.Invocations[0].Started.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         operation.Complete(0, CoreResult(), ReadOnlyMemory<byte>.Empty);
-        await first.WaitAsync(SignalTimeout);
+        await first.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
-        await workspace.ExecuteAsync(Guid.CreateVersion7()).WaitAsync(SignalTimeout);
+        await workspace.ExecuteAsync(Guid.CreateVersion7()).WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(workspace.Generation.Value).IsEqualTo(41);
         await Assert.That(workspace.IsTerminated).IsTrue();
@@ -229,7 +229,7 @@ public sealed partial class PresentationModelTests
         bool expectedArray = MemoryMarshal.TryGetArray(expected, out ArraySegment<byte> expectedSegment);
         await Assert.That(actualArray).IsTrue();
         await Assert.That(expectedArray).IsTrue();
-        await Assert.That(ReferenceEquals(actualSegment.Array, expectedSegment.Array)).IsFalse();
+        await Assert.That(ReferenceEquals(objA: actualSegment.Array, objB: expectedSegment.Array)).IsFalse();
         await Assert.That(actual.Span.SequenceEqual(expected.Span)).IsTrue();
     }
 

@@ -3,7 +3,7 @@
 > **Status:** Accepted policy; source migration and enforcement tracked separately
 > **Decision date:** 2026-12-10
 > **Owner:** Core and Presentation
-> **Source anchors:** `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`, `src/Configurator.Artifacts/ProtectedArtifactPreparation.cs`, `docs/internal/PRESENTATION_STATE.md`
+> **Source anchors:** `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`, `src/Configurator.Artifacts/ProtectedArtifactPreparation.cs`, `tests/Configurator.Architecture.Tests/AsyncDisciplineTests.cs`, `docs/internal/PRESENTATION_STATE.md`
 
 ## Context
 
@@ -17,9 +17,25 @@ still settling. Treating cancellation as proof of non-publication is unsafe.
   library operations. Default it only where cancellation is optional; do
   not invent a separate overload for absence. Propagate it to owned calls
   and check it at admission and bounded loop checkpoints.
-- Library awaits must not depend on capturing a UI context. Adapters dispatch
-  adoption explicitly to the owning UI context. Do not synchronously wait
-  for unfinished asynchronous work.
+- `AsyncDisciplineTests.LibraryOperationsKeepCancellationLast` inspects
+  compiled task, value-task and async-stream methods in Core, Artifacts
+  and Presentation. It checks token position on internal methods too.
+  Internal validation and import steps can use the token already bound
+  to their work state. The workspace command `ExecuteAsync(Guid)`
+  allocates a generation and passes its own token to the operation.
+  `RequestCancellationAsync()` dispatches cancellation and
+  `WaitForPendingOperationsAsync()` observes physical settlement. Neither
+  action may be abandoned by canceling the operation it retires.
+  `IAsyncDisposable.DisposeAsync()` also has a fixed, tokenless signature.
+- Core, native I/O and CLI operations continue independently of a UI
+  synchronization context. Presentation operations that resume into form
+  edits or events and client callbacks that update controls explicitly
+  preserve their owner's context. Resource-only work can resume independently.
+  Do not synchronously wait for unfinished asynchronous work.
+- Await asynchronous stream disposal on the same continuation policy as its
+  operation. Synchronous handles, in-memory buffers and HTTP clients have
+  synchronous release. Finish native callbacks before releasing thread-bound
+  state. An operation that owns cleanup must retain it through cancellation.
 - Presentation owns operation generations and verifies authority just before
   result adoption. Edit, disposal, replacement, cancellation, and revoked
   custody retire current adoption rights; late results are discarded and

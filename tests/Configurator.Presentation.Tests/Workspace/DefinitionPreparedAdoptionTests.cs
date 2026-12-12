@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionPreparedAdoptionTests
+internal sealed class DefinitionPreparedAdoptionTests
 {
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
 
@@ -22,7 +22,7 @@ public sealed class DefinitionPreparedAdoptionTests
         operation.Dispose();
 
         await Assert.That(owned.ToArray().All(value => value == 0)).IsTrue();
-        await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None); }).Throws<ObjectDisposedException>();
+        await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true); }).Throws<ObjectDisposedException>();
         await Assert.That(artifact.Bytes.Span.SequenceEqual("""{"name":"sample"}"""u8)).IsTrue();
     }
 
@@ -32,9 +32,9 @@ public sealed class DefinitionPreparedAdoptionTests
         using DefinitionArtifact artifact = Prepare();
         using DefinitionPreparedAdoption operation = Stage(artifact, out ReadOnlyMemory<byte> owned);
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(async () => { await operation.ExecuteAsync(cancellation.Token); }).Throws<OperationCanceledException>();
+        await Assert.That(async () => { await operation.ExecuteAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true); }).Throws<OperationCanceledException>();
         await Assert.That(owned.ToArray().All(value => value == 0)).IsTrue();
     }
 
@@ -44,12 +44,12 @@ public sealed class DefinitionPreparedAdoptionTests
         using DefinitionArtifact artifact = Prepare();
         using DefinitionPreparedAdoption operation = DefinitionPresentationOperation.Adopt(artifact);
         artifact.Dispose();
-        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> transferred = outcome.Output;
         operation.Dispose();
 
         await Assert.That(transferred.Span.SequenceEqual("""{"name":"sample"}"""u8)).IsTrue();
-        await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None); }).Throws<ObjectDisposedException>();
+        await Assert.That(async () => { await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true); }).Throws<ObjectDisposedException>();
         outcome.Dispose();
         await Assert.That(transferred.ToArray().All(value => value == 0)).IsTrue();
     }
@@ -62,7 +62,7 @@ public sealed class DefinitionPreparedAdoptionTests
     {
         using DefinitionArtifact artifact = Prepare();
         using DefinitionPreparedAdoption adoption = DefinitionPresentationOperation.Adopt(artifact);
-        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> capturedBeforeRelease = outcome.Output;
         var release = new TaskCompletionSource<PresentationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var discarded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -76,10 +76,10 @@ public sealed class DefinitionPreparedAdoptionTests
         if (invalidation == "cancel") workspace.Cancel();
         else if (invalidation == "deactivate") workspace.Deactivate();
         else workspace.Dispose();
-        await execution.WaitAsync(SignalTimeout);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         release.SetResult(outcome);
-        await discarded.Task.WaitAsync(SignalTimeout);
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(workspace.Output.IsEmpty).IsTrue();
         await Assert.That(workspace.Result).IsNull();
@@ -92,8 +92,8 @@ public sealed class DefinitionPreparedAdoptionTests
         using DefinitionArtifact artifact = Prepare();
         using DefinitionPreparedAdoption first = DefinitionPresentationOperation.Adopt(artifact);
         using DefinitionPreparedAdoption second = DefinitionPresentationOperation.Adopt(artifact);
-        using PresentationOutcome old = await first.ExecuteAsync(CancellationToken.None);
-        using PresentationOutcome current = await second.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome old = await first.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
+        using PresentationOutcome current = await second.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> oldBytes = old.Output;
         ReadOnlyMemory<byte> currentBytes = current.Output;
         var release = new TaskCompletionSource<PresentationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -103,13 +103,13 @@ public sealed class DefinitionPreparedAdoptionTests
         using PresentationWorkspace workspace = session.CreateWorkspace(id, new ReplacingOperation(release.Task, current));
         workspace.CompletionDiscarded += (_, _) => discarded.TrySetResult();
         Task previousExecution = workspace.ExecuteAsync(Guid.NewGuid());
-        await workspace.ExecuteAsync(Guid.NewGuid()).WaitAsync(SignalTimeout);
+        await workspace.ExecuteAsync(Guid.NewGuid()).WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         release.SetResult(old);
-        await previousExecution.WaitAsync(SignalTimeout);
-        await discarded.Task.WaitAsync(SignalTimeout);
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout);
+        await previousExecution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
 
-        await Assert.That(ReferenceEquals(workspace.Result, current.CoreResult)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: workspace.Result, objB: current.CoreResult)).IsTrue();
         await Assert.That(workspace.Output.Span.SequenceEqual("""{"name":"sample"}"""u8)).IsTrue();
         await Assert.That(oldBytes.ToArray().All(value => value == 0)).IsTrue();
         workspace.Dispose();
@@ -125,7 +125,7 @@ public sealed class DefinitionPreparedAdoptionTests
         using DefinitionArtifact artifact = Prepare();
         using DefinitionPreparedAdoption adoption = DefinitionPresentationOperation.Adopt(artifact);
         artifact.Dispose();
-        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         var metadata = (DefinitionPreparationMetadata)outcome.CoreResult;
 
         await Assert.That(outcome.Output.Span.SequenceEqual("""{"name":"sample"}"""u8)).IsTrue();
@@ -169,18 +169,18 @@ public sealed class DefinitionPreparedAdoptionTests
             new AnswerSnapshot(9, new Dictionary<string, JsonElement>()));
         var completions = new List<DefinitionDraftCompletion>(result.Completions)
         {
-            new("another", "unrelated", "/unrelated")
+            new(ArtifactId: "another", FieldPath: "unrelated", OutputPath: "/unrelated")
         };
         using DefinitionPreparedAdoption adoption = DefinitionPresentationOperation.Adopt(result.Artifact!, completions);
         completions.Clear();
         result.Dispose();
-        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await adoption.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         var metadata = (DefinitionPreparationMetadata)outcome.CoreResult;
 
         await Assert.That(metadata.Succeeded).IsTrue();
         await Assert.That(metadata.IsDraft).IsTrue();
         await Assert.That(metadata.InputRevision).IsEqualTo(9L);
-        await Assert.That(metadata.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion("config", "/name", "/name"));
+        await Assert.That(metadata.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion(ArtifactId: "config", FieldPath: "/name", OutputPath: "/name"));
         await Assert.That(outcome.Output.Span.SequenceEqual("""{"name":""}"""u8)).IsTrue();
         await Assert.That(metadata.Digest!.Value.Value)
             .IsEqualTo("1390696a77e5d6f4375e9b36450c26bb67e99662fcd31b71cecd8ceda332040e");
@@ -188,7 +188,7 @@ public sealed class DefinitionPreparedAdoptionTests
 
     private static DefinitionPreparedAdoption Stage(DefinitionArtifact artifact, out ReadOnlyMemory<byte> bytes)
     {
-        PresentationOutcome prepared = DefinitionPresentationOperation.SnapshotPreparedOutput(artifact, completions: null);
+        PresentationOutcome prepared = DefinitionPresentationOperation.SnapshotPreparedOutput(artifact, null);
         bytes = prepared.Output;
         return new DefinitionPreparedAdoption(prepared);
     }
@@ -215,7 +215,7 @@ public sealed class DefinitionPreparedAdoptionTests
              "artifacts":[{"id":"config","format":"json","fileName":"config.json","targetUpdateMode":"create","restartRequirement":"none",
                "projection":{"op":"object","members":{"name":{"op":"copy","reference":{"scope":"root","path":"/name"}}}}}],
              "requiredCapabilities":["projection.copy","projection.object","schema.object","schema.string"]}
-            """.Replace("\"sensitivity\":\"secret\"", secret ? "\"sensitivity\":\"secret\"" : "\"sensitivity\":\"public\"",
+            """.Replace(oldValue: "\"sensitivity\":\"secret\"", newValue: secret ? "\"sensitivity\":\"secret\"" : "\"sensitivity\":\"public\"",
                 StringComparison.Ordinal)));
 
     private sealed class HeldOperation(Task<PresentationOutcome> pending) : IPresentationOperation
@@ -254,7 +254,7 @@ public sealed class DefinitionPreparedAdoptionTests
         public List<string> Events { get; } = [];
         private void OnStarted(Activity activity)
         {
-            if (ReferenceEquals(activity.Parent, _activity)) Events.Add(activity.OperationName);
+            if (ReferenceEquals(objA: activity.Parent, objB: _activity)) Events.Add(activity.OperationName);
         }
         public void Dispose() => _listener.Dispose();
     }

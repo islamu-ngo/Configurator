@@ -5,16 +5,17 @@ using System.Text.Json;
 using Configurator.Presentation;
 
 /// <summary>Bounded non-sensitive presentation preferences shared across Browser and Desktop adapters.</summary>
-public sealed record ThemePreference(
-    string ThemeMode = "system",
-    string ThemeKey = ThemePresetCatalog.DefaultThemeKey,
-    string CustomNaturalHex = ThemePreference.DefaultNaturalHex,
-    string CustomBrandHex = ThemePreference.DefaultBrandHex,
-    string Direction = "auto",
-    string Density = "comfortable",
-    string NamingMode = "humanized",
-    string ToolbarLabels = "show")
+public sealed record ThemePreference
 {
+    public string ThemeMode { get; init; } = "system";
+    public string ThemeKey { get; init; } = ThemePresetCatalog.DefaultThemeKey;
+    public string CustomNaturalHex { get; init; } = ThemePreference.DefaultNaturalHex;
+    public string CustomBrandHex { get; init; } = ThemePreference.DefaultBrandHex;
+    public string Direction { get; init; } = "auto";
+    public string Density { get; init; } = "comfortable";
+    public string NamingMode { get; init; } = "humanized";
+    public string ToolbarLabels { get; init; } = "show";
+
     public const int MaximumJsonBytes = 512;
     public const string DefaultNaturalHex = "#475569";
     public const string DefaultBrandHex = "#3B82F6";
@@ -34,91 +35,67 @@ public sealed record ThemePreference(
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return new();
 
-            string? mode = null;
-            string? themeKey = null;
-            string? customNaturalHex = null;
-            string? customBrandHex = null;
-            string? direction = null;
-            string? density = null;
-            string? namingMode = null;
-            string? toolbarLabels = null;
-
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
-                if (property.Value.ValueKind != JsonValueKind.String)
-                    return new();
-
+                if (property.Value.ValueKind != JsonValueKind.String) return new();
                 string value = property.Value.GetString()!;
-                switch (property.Name)
-                {
-                    case "themeMode" when mode is null:
-                        mode = value;
-                        break;
-                    case "themeKey" when themeKey is null:
-                        themeKey = value;
-                        break;
-                    case "customNaturalHex" when customNaturalHex is null:
-                        customNaturalHex = value;
-                        break;
-                    case "customBrandHex" when customBrandHex is null:
-                        customBrandHex = value;
-                        break;
-                    case "direction" when direction is null:
-                        direction = value;
-                        break;
-                    case "density" when density is null:
-                        density = value;
-                        break;
-                    case "namingMode" when namingMode is null:
-                        namingMode = value;
-                        break;
-                    case "toolbarLabels" when toolbarLabels is null:
-                        toolbarLabels = value;
-                        break;
-                    default:
-                        return new();
-                }
+                if (!IsPreferenceName(property.Name) || !values.TryAdd(key: property.Name, value: value))
+                    return new();
             }
-
-            if (!IsThemeMode(mode) || !IsDirection(direction))
-                return new();
-
-            themeKey ??= ThemePresetCatalog.DefaultThemeKey;
-            density ??= "comfortable";
-            namingMode ??= "humanized";
-            toolbarLabels ??= "show";
-
-            if (!IsThemeKey(themeKey) || !IsDensity(density) || !IsNamingMode(namingMode) || !IsToolbarLabels(toolbarLabels))
-                return new();
-
-            string normalizedNatural = DefaultNaturalHex;
-            if (customNaturalHex is not null && !HslColor.TryNormalizeHex(customNaturalHex, out normalizedNatural))
-                return new();
-
-            string normalizedBrand = DefaultBrandHex;
-            if (customBrandHex is not null && !HslColor.TryNormalizeHex(customBrandHex, out normalizedBrand))
-                return new();
-
-            if (themeKey == ThemePresetCatalog.CustomThemeKey
-                && (customNaturalHex is null || customBrandHex is null))
-            {
-                return new();
-            }
-
-            return new ThemePreference(
-                ThemeMode: mode!,
-                ThemeKey: themeKey,
-                CustomNaturalHex: normalizedNatural,
-                CustomBrandHex: normalizedBrand,
-                Direction: direction!,
-                Density: density,
-                NamingMode: namingMode,
-                ToolbarLabels: toolbarLabels);
+            return ParseValues(values);
         }
         catch (JsonException)
         {
             return new();
         }
+    }
+
+    private static bool IsPreferenceName(string name) =>
+        name is "themeMode" or "themeKey" or "customNaturalHex" or "customBrandHex"
+            or "direction" or "density" or "namingMode" or "toolbarLabels";
+
+    private static ThemePreference ParseValues(Dictionary<string, string> values)
+    {
+        string? mode = values.GetValueOrDefault("themeMode");
+        string? direction = values.GetValueOrDefault("direction");
+        string themeKey = values.GetValueOrDefault(key: "themeKey", defaultValue: ThemePresetCatalog.DefaultThemeKey);
+        string density = values.GetValueOrDefault(key: "density", defaultValue: "comfortable");
+        string namingMode = values.GetValueOrDefault(key: "namingMode", defaultValue: "humanized");
+        string toolbarLabels = values.GetValueOrDefault(key: "toolbarLabels", defaultValue: "show");
+
+        if (!IsThemeMode(mode) || !IsDirection(direction) || !IsThemeKey(themeKey)
+            || !IsDensity(density) || !IsNamingMode(namingMode) || !IsToolbarLabels(toolbarLabels))
+            return new();
+
+        string? natural = values.GetValueOrDefault("customNaturalHex");
+        string? brand = values.GetValueOrDefault("customBrandHex");
+        if (!TryResolveColors(themeKey: themeKey, natural: natural, brand: brand,
+            normalizedNatural: out string normalizedNatural, normalizedBrand: out string normalizedBrand))
+            return new();
+
+        return new ThemePreference
+        {
+            ThemeMode = mode!,
+            ThemeKey = themeKey,
+            CustomNaturalHex = normalizedNatural,
+            CustomBrandHex = normalizedBrand,
+            Direction = direction!,
+            Density = density,
+            NamingMode = namingMode,
+            ToolbarLabels = toolbarLabels
+        };
+    }
+
+    private static bool TryResolveColors(string themeKey, string? natural, string? brand,
+        out string normalizedNatural, out string normalizedBrand)
+    {
+        normalizedNatural = DefaultNaturalHex;
+        normalizedBrand = DefaultBrandHex;
+        if (themeKey == ThemePresetCatalog.CustomThemeKey && (natural is null || brand is null))
+            return false;
+        return (natural is null || HslColor.TryNormalizeHex(natural, out normalizedNatural))
+            && (brand is null || HslColor.TryNormalizeHex(brand, out normalizedBrand));
     }
 
     public string ToJson()

@@ -6,7 +6,7 @@ using System.Text.Json;
 using Configurator.Presentation;
 using Configurator.Presentation.Theming;
 
-public sealed class ThemeCatalogAndGeneratorTests
+internal sealed class ThemeCatalogAndGeneratorTests
 {
     [Test]
     public async Task PresetCatalogContainsExactEightEventPresetsWithEnterpriseBlueDefault()
@@ -49,22 +49,22 @@ public sealed class ThemeCatalogAndGeneratorTests
     {
         foreach (ThemePreset preset in ThemePresetCatalog.All)
         {
-            double lightText = HslColor.ContrastRatio(preset.LightPalette.TextPrimary, preset.LightPalette.Surface);
-            double lightBgText = HslColor.ContrastRatio(preset.LightPalette.TextPrimary, preset.LightPalette.Background);
-            double lightSecondary = HslColor.ContrastRatio(preset.LightPalette.TextSecondary, preset.LightPalette.Surface);
-            double lightBgSecondary = HslColor.ContrastRatio(preset.LightPalette.TextSecondary, preset.LightPalette.Background);
-            double lightPrimary = HslColor.ContrastRatio(preset.LightPalette.PrimaryContrastText, preset.LightPalette.Primary);
+            double lightText = HslColor.ContrastRatio(hexA: preset.LightPalette.TextPrimary, hexB: preset.LightPalette.Surface);
+            double lightBgText = HslColor.ContrastRatio(hexA: preset.LightPalette.TextPrimary, hexB: preset.LightPalette.Background);
+            double lightSecondary = HslColor.ContrastRatio(hexA: preset.LightPalette.TextSecondary, hexB: preset.LightPalette.Surface);
+            double lightBgSecondary = HslColor.ContrastRatio(hexA: preset.LightPalette.TextSecondary, hexB: preset.LightPalette.Background);
+            double lightPrimary = HslColor.ContrastRatio(hexA: preset.LightPalette.PrimaryContrastText, hexB: preset.LightPalette.Primary);
             await Assert.That(lightText).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} light surface");
             await Assert.That(lightBgText).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} light bg");
             await Assert.That(lightSecondary).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} light secondary on surface");
             await Assert.That(lightBgSecondary).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} light secondary on bg");
             await Assert.That(lightPrimary).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} light primary");
 
-            double darkText = HslColor.ContrastRatio(preset.DarkPalette.TextPrimary, preset.DarkPalette.Surface);
-            double darkBgText = HslColor.ContrastRatio(preset.DarkPalette.TextPrimary, preset.DarkPalette.Background);
-            double darkSecondary = HslColor.ContrastRatio(preset.DarkPalette.TextSecondary, preset.DarkPalette.Surface);
-            double darkBgSecondary = HslColor.ContrastRatio(preset.DarkPalette.TextSecondary, preset.DarkPalette.Background);
-            double darkPrimary = HslColor.ContrastRatio(preset.DarkPalette.PrimaryContrastText, preset.DarkPalette.Primary);
+            double darkText = HslColor.ContrastRatio(hexA: preset.DarkPalette.TextPrimary, hexB: preset.DarkPalette.Surface);
+            double darkBgText = HslColor.ContrastRatio(hexA: preset.DarkPalette.TextPrimary, hexB: preset.DarkPalette.Background);
+            double darkSecondary = HslColor.ContrastRatio(hexA: preset.DarkPalette.TextSecondary, hexB: preset.DarkPalette.Surface);
+            double darkBgSecondary = HslColor.ContrastRatio(hexA: preset.DarkPalette.TextSecondary, hexB: preset.DarkPalette.Background);
+            double darkPrimary = HslColor.ContrastRatio(hexA: preset.DarkPalette.PrimaryContrastText, hexB: preset.DarkPalette.Primary);
             await Assert.That(darkText).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} dark surface");
             await Assert.That(darkBgText).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} dark bg");
             await Assert.That(darkSecondary).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} dark secondary on surface");
@@ -72,17 +72,17 @@ public sealed class ThemeCatalogAndGeneratorTests
             await Assert.That(darkPrimary).IsGreaterThanOrEqualTo(4.5).Because($"{preset.ThemeKey} dark primary");
 
             double lightHcText = HslColor.ContrastRatio(
-                preset.LightHighContrastPalette.TextPrimary,
-                preset.LightHighContrastPalette.Surface);
+                hexA: preset.LightHighContrastPalette.TextPrimary,
+                hexB: preset.LightHighContrastPalette.Surface);
             double lightHcSecondary = HslColor.ContrastRatio(
-                preset.LightHighContrastPalette.TextSecondary,
-                preset.LightHighContrastPalette.Surface);
+                hexA: preset.LightHighContrastPalette.TextSecondary,
+                hexB: preset.LightHighContrastPalette.Surface);
             double darkHcText = HslColor.ContrastRatio(
-                preset.DarkHighContrastPalette.TextPrimary,
-                preset.DarkHighContrastPalette.Surface);
+                hexA: preset.DarkHighContrastPalette.TextPrimary,
+                hexB: preset.DarkHighContrastPalette.Surface);
             double darkHcSecondary = HslColor.ContrastRatio(
-                preset.DarkHighContrastPalette.TextSecondary,
-                preset.DarkHighContrastPalette.Surface);
+                hexA: preset.DarkHighContrastPalette.TextSecondary,
+                hexB: preset.DarkHighContrastPalette.Surface);
             await Assert.That(lightHcText).IsGreaterThanOrEqualTo(7.0).Because($"{preset.ThemeKey} light-hc");
             await Assert.That(lightHcSecondary).IsGreaterThanOrEqualTo(7.0).Because($"{preset.ThemeKey} light-hc secondary");
             await Assert.That(darkHcText).IsGreaterThanOrEqualTo(7.0).Because($"{preset.ThemeKey} dark-hc");
@@ -118,47 +118,47 @@ public sealed class ThemeCatalogAndGeneratorTests
     [Arguments("#475569", "#3B82F6")]
     public async Task CustomPalettesPreserveSurfaceSeparationAndSecondaryContrast(string naturalHex, string brandHex)
     {
-        ThemePalette light = ThemePaletteGenerator.GenerateLightPalette(naturalHex, brandHex);
+        ThemePalette light = ThemePaletteGenerator.GenerateLightPalette(naturalHex: naturalHex, brandHex: brandHex);
         double lightBgL = HslColor.FromHex(light.Background).L;
         double lightSurfaceL = HslColor.FromHex(light.Surface).L;
         await Assert.That(light.Surface).IsNotEqualTo(light.Background);
         await Assert.That(lightSurfaceL - lightBgL).IsGreaterThanOrEqualTo(1.5);
-        await Assert.That(HslColor.ContrastRatio(light.TextPrimary, light.Background)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(light.TextPrimary, light.Surface)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(light.TextSecondary, light.Background)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(light.TextSecondary, light.Surface)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: light.TextPrimary, hexB: light.Background)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: light.TextPrimary, hexB: light.Surface)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: light.TextSecondary, hexB: light.Background)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: light.TextSecondary, hexB: light.Surface)).IsGreaterThanOrEqualTo(4.5);
 
-        ThemePalette dark = ThemePaletteGenerator.GenerateDarkPalette(naturalHex, brandHex);
-        await Assert.That(HslColor.ContrastRatio(dark.TextPrimary, dark.Background)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(dark.TextPrimary, dark.Surface)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(dark.TextSecondary, dark.Background)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(dark.TextSecondary, dark.Surface)).IsGreaterThanOrEqualTo(4.5);
+        ThemePalette dark = ThemePaletteGenerator.GenerateDarkPalette(naturalHex: naturalHex, brandHex: brandHex);
+        await Assert.That(HslColor.ContrastRatio(hexA: dark.TextPrimary, hexB: dark.Background)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: dark.TextPrimary, hexB: dark.Surface)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: dark.TextSecondary, hexB: dark.Background)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: dark.TextSecondary, hexB: dark.Surface)).IsGreaterThanOrEqualTo(4.5);
     }
 
     [Test]
     public async Task PaletteGeneratorComputesDeterministicPalettesAndRejectsMalformedHex()
     {
-        ThemePalette light = ThemePaletteGenerator.GenerateLightPalette("#F5F5F7", "#16A34A");
-        ThemePalette lightRepeat = ThemePaletteGenerator.GenerateLightPalette("#f5f5f7", "#16a34a");
-        ThemePalette dark = ThemePaletteGenerator.GenerateDarkPalette("#475569", "#3B82F6");
-        ThemePalette lightHc = ThemePaletteGenerator.GenerateHighContrastLightPalette("#475569", "#3B82F6");
-        ThemePalette darkHc = ThemePaletteGenerator.GenerateHighContrastDarkPalette("#475569", "#3B82F6");
+        ThemePalette light = ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#F5F5F7", brandHex: "#16A34A");
+        ThemePalette lightRepeat = ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#f5f5f7", brandHex: "#16a34a");
+        ThemePalette dark = ThemePaletteGenerator.GenerateDarkPalette(naturalHex: "#475569", brandHex: "#3B82F6");
+        ThemePalette lightHc = ThemePaletteGenerator.GenerateHighContrastLightPalette(naturalHex: "#475569", brandHex: "#3B82F6");
+        ThemePalette darkHc = ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#475569", brandHex: "#3B82F6");
 
         await Assert.That(light).IsEqualTo(lightRepeat);
         await Assert.That(light.Background).IsEqualTo("#F5F5F7");
         await Assert.That(light.Primary).IsEqualTo("#16A34A");
-        await Assert.That(HslColor.ContrastRatio(light.TextPrimary, light.Surface)).IsGreaterThanOrEqualTo(4.5);
-        await Assert.That(HslColor.ContrastRatio(dark.TextPrimary, dark.Surface)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: light.TextPrimary, hexB: light.Surface)).IsGreaterThanOrEqualTo(4.5);
+        await Assert.That(HslColor.ContrastRatio(hexA: dark.TextPrimary, hexB: dark.Surface)).IsGreaterThanOrEqualTo(4.5);
         await Assert.That(lightHc.Background).IsEqualTo("#FFFFFF");
         await Assert.That(lightHc.TextPrimary).IsEqualTo("#000000");
-        await Assert.That(HslColor.ContrastRatio(lightHc.TextPrimary, lightHc.Surface)).IsGreaterThanOrEqualTo(7.0);
-        await Assert.That(HslColor.ContrastRatio(lightHc.PrimaryContrastText, lightHc.Primary)).IsGreaterThanOrEqualTo(7.0);
+        await Assert.That(HslColor.ContrastRatio(hexA: lightHc.TextPrimary, hexB: lightHc.Surface)).IsGreaterThanOrEqualTo(7.0);
+        await Assert.That(HslColor.ContrastRatio(hexA: lightHc.PrimaryContrastText, hexB: lightHc.Primary)).IsGreaterThanOrEqualTo(7.0);
         await Assert.That(darkHc.Background).IsEqualTo("#000000");
         await Assert.That(darkHc.TextPrimary).IsEqualTo("#FFFFFF");
-        await Assert.That(HslColor.ContrastRatio(darkHc.TextPrimary, darkHc.Surface)).IsGreaterThanOrEqualTo(7.0);
-        await Assert.That(HslColor.ContrastRatio(darkHc.PrimaryContrastText, darkHc.Primary)).IsGreaterThanOrEqualTo(7.0);
+        await Assert.That(HslColor.ContrastRatio(hexA: darkHc.TextPrimary, hexB: darkHc.Surface)).IsGreaterThanOrEqualTo(7.0);
+        await Assert.That(HslColor.ContrastRatio(hexA: darkHc.PrimaryContrastText, hexB: darkHc.Primary)).IsGreaterThanOrEqualTo(7.0);
 
-        ThemePalette shortHex = ThemePaletteGenerator.GenerateLightPalette("#fff", "#000");
+        ThemePalette shortHex = ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#fff", brandHex: "#000");
         await Assert.That(shortHex.Surface).IsEqualTo("#FFFFFF");
         await Assert.That(shortHex.Background).IsNotEqualTo(shortHex.Surface);
         await Assert.That(shortHex.Primary).IsEqualTo("#000000");
@@ -166,9 +166,9 @@ public sealed class ThemeCatalogAndGeneratorTests
         string[] malformed = ["", "   ", "#", "#12", "#12345", "#GGGGGG", "#1234567", "red", "javascript:alert(1)"];
         foreach (string bad in malformed)
         {
-            await Assert.That(() => ThemePaletteGenerator.GenerateLightPalette(bad, "#3B82F6"))
+            await Assert.That(() => ThemePaletteGenerator.GenerateLightPalette(naturalHex: bad, brandHex: "#3B82F6"))
                 .Throws<ArgumentException>();
-            await Assert.That(() => ThemePaletteGenerator.GenerateDarkPalette("#475569", bad))
+            await Assert.That(() => ThemePaletteGenerator.GenerateDarkPalette(naturalHex: "#475569", brandHex: bad))
                 .Throws<ArgumentException>();
             await Assert.That(HslColor.TryParseHex(bad, out _)).IsFalse();
         }
@@ -181,9 +181,9 @@ public sealed class ThemeCatalogAndGeneratorTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-SA");
-            ThemePalette arLight = ThemePaletteGenerator.GenerateLightPalette("#F5F5F7", "#16A34A");
+            ThemePalette arLight = ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#F5F5F7", brandHex: "#16A34A");
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-            ThemePalette deLight = ThemePaletteGenerator.GenerateLightPalette("#F5F5F7", "#16A34A");
+            ThemePalette deLight = ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#F5F5F7", brandHex: "#16A34A");
 
             await Assert.That(arLight.Divider).Contains("0.12");
             await Assert.That(arLight.Divider).DoesNotContain("0,12");
@@ -199,16 +199,18 @@ public sealed class ThemeCatalogAndGeneratorTests
     public async Task ThemePreferenceParsesLegacyAndEightFieldJsonWithinBounds()
     {
         ThemePreference legacyTwo = ThemePreference.Parse("""{"themeMode":"dark","direction":"rtl"}""");
-        await Assert.That(legacyTwo).IsEqualTo(new ThemePreference(ThemeMode: "dark", Direction: "rtl"));
+        await Assert.That(legacyTwo).IsEqualTo(new ThemePreference { ThemeMode = "dark", Direction = "rtl" });
         await Assert.That(legacyTwo.ThemeKey).IsEqualTo("enterprise-blue");
 
         ThemePreference legacyFour = ThemePreference.Parse(
             """{"themeMode":"light","direction":"ltr","density":"compact","namingMode":"technical"}""");
-        await Assert.That(legacyFour).IsEqualTo(new ThemePreference(
-            ThemeMode: "light",
-            Direction: "ltr",
-            Density: "compact",
-            NamingMode: "technical"));
+        await Assert.That(legacyFour).IsEqualTo(new ThemePreference
+        {
+            ThemeMode = "light",
+            Direction = "ltr",
+            Density = "compact",
+            NamingMode = "technical"
+        });
 
         ThemePreference legacySeven = ThemePreference.Parse(
             """{"themeMode":"dark","themeKey":"enterprise-blue","customNaturalHex":"#475569","customBrandHex":"#3B82F6","direction":"ltr","density":"comfortable","namingMode":"humanized"}""");
@@ -254,19 +256,21 @@ public sealed class ThemeCatalogAndGeneratorTests
     [Test]
     public async Task ResolvePaletteSelectsCorrectModeAndCustomPair()
     {
-        ThemePreference custom = new(
-            ThemeMode: "system",
-            ThemeKey: "custom",
-            CustomNaturalHex: "#475569",
-            CustomBrandHex: "#16A34A");
+        ThemePreference custom = new()
+        {
+            ThemeMode = "system",
+            ThemeKey = "custom",
+            CustomNaturalHex = "#475569",
+            CustomBrandHex = "#16A34A"
+        };
 
         ThemePalette systemLight = ThemePresetCatalog.ResolvePalette(custom, systemDark: false);
         ThemePalette systemDark = ThemePresetCatalog.ResolvePalette(custom, systemDark: true);
         ThemePalette systemDarkHc = ThemePresetCatalog.ResolvePalette(custom, systemDark: true, systemHighContrast: true);
 
-        await Assert.That(systemLight).IsEqualTo(ThemePaletteGenerator.GenerateLightPalette("#475569", "#16A34A"));
-        await Assert.That(systemDark).IsEqualTo(ThemePaletteGenerator.GenerateDarkPalette("#475569", "#16A34A"));
-        await Assert.That(systemDarkHc).IsEqualTo(ThemePaletteGenerator.GenerateHighContrastDarkPalette("#475569", "#16A34A"));
+        await Assert.That(systemLight).IsEqualTo(ThemePaletteGenerator.GenerateLightPalette(naturalHex: "#475569", brandHex: "#16A34A"));
+        await Assert.That(systemDark).IsEqualTo(ThemePaletteGenerator.GenerateDarkPalette(naturalHex: "#475569", brandHex: "#16A34A"));
+        await Assert.That(systemDarkHc).IsEqualTo(ThemePaletteGenerator.GenerateHighContrastDarkPalette(naturalHex: "#475569", brandHex: "#16A34A"));
 
         ThemePreference withPreset = custom with { ThemeKey = "emerald-green", ThemeMode = "lighthighcontrast" };
         ThemePalette resolvedHc = ThemePresetCatalog.ResolvePalette(withPreset, systemDark: true);

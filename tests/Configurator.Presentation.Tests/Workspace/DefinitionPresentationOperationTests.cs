@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionPresentationOperationTests
+internal sealed class DefinitionPresentationOperationTests
 {
     [Test]
     public async Task ImportCommitsOneRevisionOnlyWhileOriginalFormIsCurrent()
@@ -15,7 +15,7 @@ public sealed class DefinitionPresentationOperationTests
         form.Fields.Single().Text = "later-edit";
         pending.SetResult("""{"name":"private-import-marker"}"""u8.ToArray());
 
-        DefinitionImportResult discarded = await import;
+        DefinitionImportResult discarded = await import.ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(discarded.Succeeded).IsFalse();
         await Assert.That(form.Snapshot().Values["service.name"].GetString()).IsEqualTo("later-edit");
         await Assert.That(form.InputRevision).IsEqualTo(1);
@@ -23,7 +23,7 @@ public sealed class DefinitionPresentationOperationTests
 
         form.ResetValue(["service.name"]);
         DefinitionImportResult applied = await form.ImportAsync("config",
-            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"name":"private-import-marker"}"""u8.ToArray()));
+            _ => Task.FromResult<ReadOnlyMemory<byte>>("""{"name":"private-import-marker"}"""u8.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(applied.Succeeded).IsTrue();
         await Assert.That(form.InputRevision).IsEqualTo(3);
         await Assert.That(form.Fields.Single().Text).IsEqualTo("private-import-marker");
@@ -36,15 +36,15 @@ public sealed class DefinitionPresentationOperationTests
         using var cancellation = new CancellationTokenSource();
         var pending = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> import = form.ImportAsync("config", _ => pending.Task, cancellation.Token);
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         pending.SetResult("""{"name":"private-import-marker"}"""u8.ToArray());
-        await Assert.That((await import).Succeeded).IsFalse();
+        await Assert.That((await import.ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
 
         var replaced = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<DefinitionImportResult> oldImport = form.ImportAsync("config", _ => replaced.Task);
         form.Dispose();
         replaced.SetResult("""{"name":"private-import-marker"}"""u8.ToArray());
-        await Assert.That((await oldImport).Succeeded).IsFalse();
+        await Assert.That((await oldImport.ConfigureAwait(continueOnCapturedContext: true)).Succeeded).IsFalse();
     }
 
     [Test]
@@ -61,7 +61,7 @@ public sealed class DefinitionPresentationOperationTests
             definition.Preparation, "config", new AnswerSnapshot(7, values));
         values["service.name"] = changed.RootElement;
 
-        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         var metadata = (DefinitionPreparationMetadata)outcome.CoreResult;
 
         await Assert.That(metadata.Succeeded).IsTrue();
@@ -80,7 +80,7 @@ public sealed class DefinitionPresentationOperationTests
             Definition().Preparation, "config",
             new AnswerSnapshot(1, new Dictionary<string, JsonElement>()));
 
-        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None);
+        using PresentationOutcome outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         var metadata = (DefinitionPreparationMetadata)outcome.CoreResult;
 
         await Assert.That(metadata.Succeeded).IsFalse();
@@ -94,11 +94,11 @@ public sealed class DefinitionPresentationOperationTests
     public async Task CancelledSingleArtifactPreparationNeverReturnsOutput(bool draft)
     {
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: true);
         var operation = new DefinitionPresentationOperation(Definition().Preparation, "config",
-            new AnswerSnapshot(1, new Dictionary<string, JsonElement>()), prepareDraft: draft);
+            new AnswerSnapshot(1, new Dictionary<string, JsonElement>()), draft);
 
-        await Assert.That(async () => { await operation.ExecuteAsync(cancellation.Token); })
+        await Assert.That(async () => { await operation.ExecuteAsync(cancellation.Token).ConfigureAwait(continueOnCapturedContext: true); })
             .Throws<OperationCanceledException>();
     }
 

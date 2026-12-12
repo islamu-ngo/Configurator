@@ -8,11 +8,10 @@ using CommunityToolkit.Mvvm.Messaging;
 public sealed partial class PresentationWorkspace : ObservableRecipient, IDisposable
 {
     private readonly object _gate = new();
-    private readonly HashSet<OperationLifetime> _pending = [];
+    private readonly Dictionary<OperationGeneration, OperationLifetime> _pending = [];
     private readonly IPresentationOperation _operation;
     private readonly PresentationSession _session;
     private readonly IMessenger _sessionMessenger;
-    private OperationLifetime? _active;
     private PresentationOutcome? _ownedOutcome;
     private OperationLifetime? _ownedOperation;
     private OperationGeneration _generation;
@@ -40,6 +39,9 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
     public ReadOnlyMemory<byte> Output { get { lock (_gate) return _output; } }
     public object? Result { get { lock (_gate) return _result; } }
 
+    // The executing caller retires the lifetime only after its worker and cancellation callbacks settle.
+    private OperationLifetime? ActiveOperation => _isBusy ? _pending[_generation] : null;
+
     public void Activate()
     {
         lock (_gate)
@@ -47,10 +49,10 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             if (_disposed || _isTerminated || IsActive) return;
             IsActive = true;
         }
-        NotifyState(Notifications.IsActive);
+        NotifyState(WorkspaceNotifications.IsActive);
     }
 
-    public void Deactivate() => Invalidate(OperationInvalidationReason.Deactivated, preserveResult: false);
+    public void Deactivate() => Invalidate(OperationInvalidationReason.Deactivated);
 
     [RelayCommand(CanExecute = nameof(CanExecuteOperation))]
     public async Task ExecuteAsync(Guid operationId)
@@ -58,68 +60,58 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         if (operationId == Guid.Empty || !_session.TryAllocate(out OperationGeneration next)) return;
         OperationLifetime? previous;
         OperationLifetime current;
-        Notifications notifications;
+        WorkspaceNotifications notifications;
         lock (_gate)
         {
             if (_disposed || _isTerminated) return;
-            State before = CaptureState();
-            previous = _active;
+            WorkspaceState before = CaptureState();
+            previous = ActiveOperation;
             current = new OperationLifetime(operationId, next);
-            _pending.Add(current);
-            _active = current;
+            _pending.Add(next, current);
             _generation = next;
             _isBusy = true;
-            notifications = ChangesSince(before);
+            notifications = CaptureState().ChangesSince(before);
         }
+        await ExecuteOperationAsync(current: current, previous: previous, notifications)
+            .ConfigureAwait(continueOnCapturedContext: true);
+    }
+
+    private async Task ExecuteOperationAsync(OperationLifetime current, OperationLifetime? previous, WorkspaceNotifications notifications)
+    {
         Task<PresentationOutcome>? pending = null;
         bool observeLate = false;
         Exception? failure = null;
         try
         {
-            try
+            if (previous is not null)
             {
-                if (previous is not null)
-                    RaiseInvalidated(previous.Generation, OperationInvalidationReason.Replaced);
-            }
-            finally
-            {
-                if (previous is not null) Observe(previous.RequestCancellationAsync());
+                try { RaiseInvalidated(previous.Generation, OperationInvalidationReason.Replaced); }
+                finally { OperationLifetime.Observe(previous.RequestCancellationAsync()); }
             }
             OnPropertyChanged(nameof(Generation));
             NotifyState(notifications);
             current.Token.ThrowIfCancellationRequested();
             pending = _operation.ExecuteAsync(current.Token);
-            PresentationOutcome outcome = await pending.WaitAsync(current.Token);
+            PresentationOutcome outcome = await pending.WaitAsync(current.Token).ConfigureAwait(continueOnCapturedContext: true);
             Commit(current, outcome);
         }
         catch (OperationCanceledException) when (current.Token.IsCancellationRequested)
         {
             observeLate = pending is not null;
-            try { Invalidate(OperationInvalidationReason.Cancelled, preserveResult: true, current); }
-            catch (Exception notificationFailure)
-            {
-                // Containment reason: Keep invalidation observer failure for the caller while still arranging retirement of the cancelled operation.
-                failure = notificationFailure;
-            }
+            failure = InvalidateFailedOperation(current, OperationInvalidationReason.Cancelled);
         }
-        catch (Exception operationFailure)
+        catch (Exception operationFailure) when (Configurator.Core.ExceptionPolicy.IsRecoverable(operationFailure))
         {
             // Containment reason: Invalidate the faulted operation before rethrowing, rather than leaving its result or busy state current.
-            failure = operationFailure;
-            try { Invalidate(OperationInvalidationReason.Faulted, preserveResult: false, current); }
-            catch (Exception notificationFailure)
-            {
-                // Containment reason: Keep invalidation observer failure alongside the operation failure rather than replacing it.
-                failure = new AggregateException(operationFailure, notificationFailure);
-            }
+            failure = InvalidateFailedOperation(current, OperationInvalidationReason.Faulted, operationFailure);
         }
         finally
         {
-            if (observeLate) Observe(ObserveDiscardedAsync(pending!, current));
+            if (observeLate) OperationLifetime.Observe(ObserveDiscardedAsync(pending!, current));
             else
             {
-                try { await RetireAsync(current); }
-                catch (Exception retirementFailure)
+                try { await RetireAsync(current).ConfigureAwait(continueOnCapturedContext: true); }
+                catch (Exception retirementFailure) when (Configurator.Core.ExceptionPolicy.IsRecoverable(retirementFailure))
                 {
                     // Containment reason: Include retirement failure in the reported outcome without hiding an earlier operation or observer failure.
                     failure = failure is null ? retirementFailure : new AggregateException(failure, retirementFailure);
@@ -129,25 +121,36 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
     }
 
+    private Exception? InvalidateFailedOperation(OperationLifetime current, OperationInvalidationReason reason, Exception? failure = null)
+    {
+        try { Invalidate(reason, current); }
+        catch (Exception notificationFailure) when (Configurator.Core.ExceptionPolicy.IsRecoverable(notificationFailure))
+        {
+            // Containment reason: Preserve observer and operation failures while the caller retires the lifetime.
+            return failure is null ? notificationFailure : new AggregateException(failure, notificationFailure);
+        }
+        return failure;
+    }
+
     [RelayCommand(CanExecute = nameof(CanCancel))]
-    public void Cancel() => Invalidate(OperationInvalidationReason.Cancelled, preserveResult: true);
+    public void Cancel() => Invalidate(OperationInvalidationReason.Cancelled);
 
     /// <summary>Requests cancellation without publishing model changes or running callbacks on the caller.</summary>
     public Task RequestCancellationAsync()
     {
         OperationLifetime? operation;
-        lock (_gate) operation = _active;
+        lock (_gate) operation = ActiveOperation;
         return operation?.RequestCancellationAsync() ?? Task.CompletedTask;
     }
 
     /// <summary>Waits for currently owned workers and cancellation callbacks, including discarded operations.</summary>
     public Task WaitForPendingOperationsAsync()
     {
-        lock (_gate) return Task.WhenAll(_pending.Select(operation => operation.Completion));
+        lock (_gate) return Task.WhenAll(_pending.Values.Select(operation => operation.Completion));
     }
 
     internal void TerminateFromSession() =>
-        Invalidate(OperationInvalidationReason.SessionTerminated, preserveResult: false, terminate: true);
+        Invalidate(OperationInvalidationReason.SessionTerminated);
 
     public void Dispose()
     {
@@ -156,7 +159,7 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             if (_disposed) return;
             _disposed = true;
         }
-        try { Invalidate(OperationInvalidationReason.Disposed, preserveResult: false); }
+        try { Invalidate(OperationInvalidationReason.Disposed); }
         finally { _session.Release(this); }
     }
 
@@ -176,22 +179,21 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
     {
         bool accepted;
         PresentationOutcome? previous = null;
-        Notifications notifications;
+        WorkspaceNotifications notifications;
         lock (_gate)
         {
-            State before = CaptureState();
+            WorkspaceState before = CaptureState();
             accepted = !_disposed && !_isTerminated && Matches(operation) && !operation.Token.IsCancellationRequested;
             if (accepted)
             {
                 previous = _ownedOutcome;
                 _ownedOutcome = outcome;
                 _ownedOperation = operation;
-                _active = null;
                 _result = outcome.CoreResult;
                 _output = outcome.Output;
                 _isBusy = false;
             }
-            notifications = ChangesSince(before);
+            notifications = CaptureState().ChangesSince(before);
         }
         if (!accepted)
         {
@@ -205,75 +207,74 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
             operation.OperationId, operation.Generation, OperationStatus.Succeeded));
     }
 
-    private bool Matches(OperationLifetime operation) =>
-        _active?.OperationId == operation.OperationId && _active.Generation == operation.Generation;
+    private bool Matches(OperationLifetime operation) => ReferenceEquals(objA: ActiveOperation, objB: operation);
 
-    private void Invalidate(OperationInvalidationReason reason, bool preserveResult,
-        OperationLifetime? matching = null, bool terminate = false)
+    private void Invalidate(OperationInvalidationReason reason, OperationLifetime? matching = null)
     {
         OperationLifetime? operation;
         PresentationOutcome? outcome = null;
         OperationGeneration generation;
-        Notifications notifications;
+        WorkspaceNotifications notifications;
         lock (_gate)
         {
-            bool matchesActive = matching is null || Matches(matching);
-            if (!matchesActive && !ReferenceEquals(objA: _ownedOperation, objB: matching)) return;
-            if (terminate && _isTerminated) return;
-            State before = CaptureState();
-            if (terminate) _isTerminated = true;
-            if (reason is OperationInvalidationReason.Deactivated or OperationInvalidationReason.Disposed
-                or OperationInvalidationReason.SessionTerminated) IsActive = false;
-            operation = matchesActive ? _active : null;
-            generation = matching?.Generation ?? operation?.Generation ?? _generation;
-            if (matchesActive)
-            {
-                _active = null;
-                _isBusy = false;
-            }
-            if (!preserveResult)
-            {
-                outcome = _ownedOutcome;
-                _ownedOutcome = null;
-                _ownedOperation = null;
-                _result = null;
-                _output = ReadOnlyMemory<byte>.Empty;
-            }
-            notifications = ChangesSince(before);
+            if (!CanInvalidate(reason, matching, out bool matchesActive)) return;
+            WorkspaceState before = CaptureState();
+            ApplyInvalidation(reason);
+            operation = matchesActive ? ActiveOperation : null;
+            generation = (matching ?? operation)?.Generation ?? _generation;
+            if (matchesActive) _isBusy = false;
+            if (reason != OperationInvalidationReason.Cancelled) outcome = ReleaseOutcome();
+            notifications = CaptureState().ChangesSince(before);
         }
         outcome?.Dispose();
         try
         {
-            NotifyAll([() => RaiseInvalidated(generation, reason), () => NotifyState(notifications)]);
+            WorkspaceObservers.NotifyAll([() => RaiseInvalidated(generation, reason), () => NotifyState(notifications)]);
         }
         finally
         {
-            if (operation is not null) Observe(operation.RequestCancellationAsync());
+            if (operation is not null) OperationLifetime.Observe(operation.RequestCancellationAsync());
         }
+    }
+
+    private bool CanInvalidate(OperationInvalidationReason reason, OperationLifetime? matching, out bool matchesActive)
+    {
+        matchesActive = matching is null || Matches(matching);
+        if (!matchesActive && !ReferenceEquals(objA: _ownedOperation, objB: matching)) return false;
+        return reason != OperationInvalidationReason.SessionTerminated || !_isTerminated;
+    }
+
+    private void ApplyInvalidation(OperationInvalidationReason reason)
+    {
+        if (reason == OperationInvalidationReason.SessionTerminated) _isTerminated = true;
+        if (reason is OperationInvalidationReason.Deactivated or OperationInvalidationReason.Disposed
+            or OperationInvalidationReason.SessionTerminated) IsActive = false;
+    }
+
+    private PresentationOutcome? ReleaseOutcome()
+    {
+        PresentationOutcome? outcome = _ownedOutcome;
+        _ownedOutcome = null;
+        _ownedOperation = null;
+        _result = null;
+        _output = ReadOnlyMemory<byte>.Empty;
+        return outcome;
     }
 
     private async Task ObserveDiscardedAsync(Task<PresentationOutcome> pending, OperationLifetime operation)
     {
-        try
-        {
-            try { (await pending).Dispose(); }
-            catch (Exception) when (pending.IsFaulted || pending.IsCanceled)
-            {
-                // Containment reason: Consume the retired worker's cancellation or fault after its caller has stopped waiting, then retire its lifetime.
-                // The cancelled caller no longer owns a result; observing the worker still retires its resources.
-            }
-        }
-        finally { await RetireAsync(operation); }
+        try { await OperationLifetime.DisposeDiscardedOutcomeAsync(pending).ConfigureAwait(continueOnCapturedContext: true); }
+        finally { await RetireAsync(operation).ConfigureAwait(continueOnCapturedContext: true); }
         RaiseDiscarded(operation);
     }
 
     private async Task RetireAsync(OperationLifetime operation)
     {
-        try { await operation.DisposeAsync(); }
-        finally { lock (_gate) _pending.Remove(operation); }
+        try { await operation.DisposeAsync().ConfigureAwait(continueOnCapturedContext: false); }
+        finally { lock (_gate) _pending.Remove(operation.Generation); }
     }
 
-    private State CaptureState() => new()
+    private WorkspaceState CaptureState() => new()
     {
         Result = _result,
         Output = _output,
@@ -281,13 +282,6 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         IsTerminated = _isTerminated,
         IsActive = IsActive
     };
-
-    private Notifications ChangesSince(State previous) =>
-        (ReferenceEquals(objA: previous.Result, objB: _result) ? Notifications.None : Notifications.Result) |
-        (previous.Output.Equals(_output) ? Notifications.None : Notifications.Output) |
-        (previous.IsBusy == _isBusy ? Notifications.None : Notifications.IsBusy) |
-        (previous.IsTerminated == _isTerminated ? Notifications.None : Notifications.IsTerminated) |
-        (previous.IsActive == IsActive ? Notifications.None : Notifications.IsActive);
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -300,130 +294,14 @@ public sealed partial class PresentationWorkspace : ObservableRecipient, IDispos
         if (!Monitor.IsEntered(_gate)) base.OnPropertyChanging(e);
     }
 
-    private void NotifyState(Notifications notifications)
-    {
-        List<Action> callbacks = [];
-        if (notifications.HasFlag(Notifications.Result)) callbacks.Add(() => OnPropertyChanged(nameof(Result)));
-        if (notifications.HasFlag(Notifications.Output)) callbacks.Add(() => OnPropertyChanged(nameof(Output)));
-        if (notifications.HasFlag(Notifications.IsBusy)) callbacks.Add(() => OnPropertyChanged(nameof(IsBusy)));
-        if (notifications.HasFlag(Notifications.IsTerminated)) callbacks.Add(() => OnPropertyChanged(nameof(IsTerminated)));
-        if (notifications.HasFlag(Notifications.IsActive))
-        {
-            callbacks.Add(() => OnPropertyChanging(nameof(IsActive)));
-            callbacks.Add(() => OnPropertyChanged(nameof(IsActive)));
-        }
-        if ((notifications & (Notifications.IsBusy | Notifications.IsTerminated)) != 0)
-        {
-            callbacks.Add(ExecuteCommand.NotifyCanExecuteChanged);
-            callbacks.Add(CancelCommand.NotifyCanExecuteChanged);
-        }
-        NotifyAll(callbacks);
-    }
+    private void NotifyState(WorkspaceNotifications notifications) =>
+        WorkspaceObservers.NotifyState(this, notifications, changing: OnPropertyChanging, changed: OnPropertyChanged);
 
     private void RaiseInvalidated(OperationGeneration generation, OperationInvalidationReason reason) =>
-        NotifyAll((Invalidated?.GetInvocationList() ?? []).Cast<EventHandler<OperationInvalidatedEventArgs>>()
+        WorkspaceObservers.NotifyAll((Invalidated?.GetInvocationList() ?? []).Cast<EventHandler<OperationInvalidatedEventArgs>>()
             .Select<EventHandler<OperationInvalidatedEventArgs>, Action>(subscriber =>
                 () => subscriber(this, new OperationInvalidatedEventArgs(generation, reason))));
 
-    private static void NotifyAll(IEnumerable<Action> notifications)
-    {
-        List<Exception>? failures = null;
-        foreach (Action notification in notifications)
-        {
-            try { notification(); }
-            catch (Exception exception)
-            {
-                // Containment reason: Let all workspace callbacks run before rethrowing their failures to the owner.
-                (failures ??= []).Add(exception);
-            }
-        }
-        if (failures is { Count: 1 }) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failures[0]);
-        if (failures is not null) throw new AggregateException(failures);
-    }
-
     private void RaiseDiscarded(OperationLifetime operation) => CompletionDiscarded?.Invoke(this,
         new CompletionDiscardedEventArgs(operation.OperationId, operation.Generation));
-
-    private static void Observe(Task task) => _ = task.ContinueWith(completed => _ = completed.Exception,
-        CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default);
-
-    private sealed class OperationLifetime : IAsyncDisposable
-    {
-        private readonly object _gate = new();
-        private readonly CancellationTokenSource _source = new();
-        private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private Task _cancellation = Task.CompletedTask;
-        private bool _retired;
-
-        internal OperationLifetime(Guid operationId, OperationGeneration generation)
-        {
-            OperationId = operationId;
-            Generation = generation;
-            Token = _source.Token;
-            Observe(_completion.Task);
-        }
-
-        internal Guid OperationId { get; }
-        internal OperationGeneration Generation { get; }
-        internal CancellationToken Token { get; }
-        internal Task Completion => _completion.Task;
-
-        internal Task RequestCancellationAsync()
-        {
-            lock (_gate)
-            {
-                if (!_retired && !_source.IsCancellationRequested)
-                {
-                    _cancellation = _source.CancelAsync();
-                    Observe(_cancellation);
-                }
-                return _cancellation;
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Task cancellation;
-            lock (_gate)
-            {
-                if (_retired) return;
-                _retired = true;
-                cancellation = _cancellation;
-            }
-            try
-            {
-                await cancellation;
-                _source.Dispose();
-                _completion.TrySetResult();
-            }
-            catch (Exception exception)
-            {
-                // Containment reason: Dispose the cancellation source and fault the shared retirement task so other waiters observe the same failure.
-                _source.Dispose();
-                _completion.TrySetException(exception);
-                throw;
-            }
-        }
-    }
-
-    private readonly record struct State
-    {
-        public required object? Result { get; init; }
-        public required ReadOnlyMemory<byte> Output { get; init; }
-        public required bool IsBusy { get; init; }
-        public required bool IsTerminated { get; init; }
-        public required bool IsActive { get; init; }
-    }
-
-    [Flags]
-    private enum Notifications
-    {
-        None = 0,
-        Result = 1,
-        Output = 2,
-        IsBusy = 4,
-        IsTerminated = 8,
-        IsActive = 16
-    }
 }

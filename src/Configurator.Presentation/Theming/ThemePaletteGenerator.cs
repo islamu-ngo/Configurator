@@ -8,20 +8,7 @@ public static class ThemePaletteGenerator
         HslColor natural = HslColor.FromHex(naturalHex);
         HslColor brand = HslColor.FromHex(brandHex);
 
-        string background;
-        string surface;
-        if (natural.L > 94.0)
-        {
-            HslColor canvas = natural.L > 96.5 ? natural.AdjustLightness(96.5) : natural;
-            background = canvas.ToHex();
-            surface = "#FFFFFF";
-        }
-        else
-        {
-            background = natural.ToHex();
-            surface = natural.AdjustLightness(Math.Min(val1: natural.L + 4.0, val2: 100.0)).ToHex();
-        }
-
+        (string background, string surface) = LightSurfaces(natural);
         HslColor textPrimaryColor = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 65.0 : natural.L + 65.0);
         string textPrimary = EnsureContrast(candidateHex: textPrimaryColor.ToHex(), firstBackgroundHex: background, secondBackgroundHex: surface, 4.5);
         HslColor textSecondaryColor = natural.AdjustLightness(natural.L > 50.0 ? natural.L - 45.0 : natural.L + 45.0);
@@ -61,6 +48,16 @@ public static class ThemePaletteGenerator
             LinesDefault = linesDefault,
             Divider = divider
         };
+    }
+
+    private static (string Background, string Surface) LightSurfaces(HslColor natural)
+    {
+        if (natural.L > 94.0)
+        {
+            HslColor canvas = natural.L > 96.5 ? natural.AdjustLightness(96.5) : natural;
+            return (canvas.ToHex(), "#FFFFFF");
+        }
+        return (natural.ToHex(), natural.AdjustLightness(Math.Min(val1: natural.L + 4.0, val2: 100.0)).ToHex());
     }
 
     public static ThemePalette GenerateDarkPalette(string naturalHex, string brandHex)

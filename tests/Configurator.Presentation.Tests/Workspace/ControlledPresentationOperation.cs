@@ -6,8 +6,8 @@ internal sealed class ControlledPresentationOperation : IPresentationOperation
 
     internal ControlledPresentationOperation(int invocationCount = 1)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(invocationCount, 1);
-        Invocations = Enumerable.Range(0, invocationCount)
+        ArgumentOutOfRangeException.ThrowIfLessThan(value: invocationCount, other: 1);
+        Invocations = Enumerable.Range(start: 0, count: invocationCount)
             .Select(_ => new ControlledPresentationInvocation()).ToArray();
     }
 

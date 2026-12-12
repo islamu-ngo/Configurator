@@ -2,7 +2,7 @@ namespace Configurator.Presentation.Tests;
 
 using CommunityToolkit.Mvvm.Messaging;
 
-public sealed partial class PresentationModelTests
+internal sealed partial class PresentationModelTests
 {
     [Test]
     [Arguments(true, false)]
@@ -20,19 +20,20 @@ public sealed partial class PresentationModelTests
             2 => synchronous ? throw failure : pending.Task,
             _ => Task.FromResult(new PresentationOutcome(new object(), ReadOnlyMemory<byte>.Empty))
         });
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         ReadOnlyMemory<byte> oldOutput = workspace.Output;
         Task execution = workspace.ExecuteAsync(Guid.NewGuid());
         if (!synchronous) pending.SetException(failure);
         Exception? observed = null;
-        try { await execution.WaitAsync(SignalTimeout); }
-        catch (Exception exception) { observed = exception; }
-        await Assert.That(ReferenceEquals(observed, failure)).IsTrue();
+        try { await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true); }
+        catch (InvalidOperationException exception) { observed = exception; }
+        catch (OperationCanceledException exception) { observed = exception; }
+        await Assert.That(ReferenceEquals(objA: observed, objB: failure)).IsTrue();
         await Assert.That(workspace.IsBusy).IsFalse();
         await Assert.That(workspace.Result).IsNull();
         await Assert.That(workspace.Output.IsEmpty).IsTrue();
         await Assert.That(oldOutput.Span[0]).IsEqualTo((byte)0);
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(calls).IsEqualTo(3);
     }
 
@@ -49,16 +50,16 @@ public sealed partial class PresentationModelTests
         Task old = workspace.ExecuteAsync(Guid.NewGuid());
         workspace.Deactivate();
         Task current = workspace.ExecuteAsync(Guid.NewGuid());
-        await old.WaitAsync(SignalTimeout);
+        await old.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         first.SetException(new InvalidOperationException("synthetic-private-canary"));
-        await discarded.Task.WaitAsync(SignalTimeout);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.IsBusy).IsTrue();
         await Assert.That(workspace.Output.IsEmpty).IsTrue();
         var result = new object();
         using var outcome = new PresentationOutcome(result, ReadOnlyMemory<byte>.Empty);
         second.SetResult(outcome);
-        await current.WaitAsync(SignalTimeout);
-        await Assert.That(ReferenceEquals(workspace.Result, result)).IsTrue();
+        await current.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(ReferenceEquals(objA: workspace.Result, objB: result)).IsTrue();
     }
 
     [Test]
@@ -74,7 +75,7 @@ public sealed partial class PresentationModelTests
             Task.Run(() => workspace.Activate()).WaitAsync(SignalTimeout).GetAwaiter().GetResult();
             observed = true;
         };
-        await workspace.ExecuteAsync(Guid.NewGuid());
+        await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed).IsTrue();
         await Assert.That(workspace.IsActive).IsTrue();
     }
@@ -90,7 +91,7 @@ public sealed partial class PresentationModelTests
         workspace.CompletionDiscarded += (_, _) => discarded.TrySetResult();
         Task execution = workspace.ExecuteAsync(Guid.NewGuid());
         workspace.Cancel();
-        await execution.WaitAsync(SignalTimeout);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         Task retirement = workspace.WaitForPendingOperationsAsync();
         await Assert.That(retirement.IsCompleted).IsFalse();
         Exception? sourceFailure = null;
@@ -99,8 +100,8 @@ public sealed partial class PresentationModelTests
         using var late = new PresentationOutcome(new object(), new byte[] { 83 });
         ReadOnlyMemory<byte> output = late.Output;
         pending.SetResult(late);
-        await discarded.Task.WaitAsync(SignalTimeout);
-        await retirement.WaitAsync(SignalTimeout);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await retirement.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(sourceFailure).IsNull();
         await Assert.That(output.Span[0]).IsEqualTo((byte)0);
     }
@@ -137,17 +138,17 @@ public sealed partial class PresentationModelTests
         Task cancellation = workspace.RequestCancellationAsync();
         try
         {
-            await callbackStarted.Task.WaitAsync(SignalTimeout);
+            await callbackStarted.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(cancellation.IsCompleted).IsFalse();
             using var late = new PresentationOutcome(new object(), ReadOnlyMemory<byte>.Empty);
             pending.SetResult(late);
             _ = retained.WaitHandle;
         }
         finally { releaseCallback.Set(); }
-        await cancellation.WaitAsync(SignalTimeout);
-        await execution.WaitAsync(SignalTimeout);
-        await discarded.Task.WaitAsync(SignalTimeout);
-        registration.Dispose();
+        await cancellation.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await registration.DisposeAsync().ConfigureAwait(continueOnCapturedContext: true);
         Exception? retired = null;
         try { _ = retained.WaitHandle; }
         catch (ObjectDisposedException exception) { retired = exception; }
@@ -172,11 +173,11 @@ public sealed partial class PresentationModelTests
         finally { workspace.Invalidated -= subscriber; }
         await Assert.That(observed).IsNotNull();
         await Assert.That(retained.IsCancellationRequested).IsTrue();
-        await execution.WaitAsync(SignalTimeout);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         using var late = new PresentationOutcome(new object(), new byte[] { 91 });
         ReadOnlyMemory<byte> bytes = late.Output;
         pending.SetResult(late);
-        await discarded.Task.WaitAsync(SignalTimeout);
+        await discarded.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(bytes.Span[0]).IsEqualTo((byte)0);
     }
 
@@ -195,14 +196,14 @@ public sealed partial class PresentationModelTests
         EventHandler<OperationInvalidatedEventArgs> subscriber = (_, _) => throw subscriberFailure;
         workspace.Invalidated += subscriber;
         AggregateException? observed = null;
-        try { await workspace.ExecuteAsync(Guid.NewGuid()); }
+        try { await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true); }
         catch (AggregateException exception) { observed = exception; }
         finally { workspace.Invalidated -= subscriber; }
         await Assert.That(observed).IsNotNull();
         await Assert.That(observed!.Flatten().InnerExceptions.Contains(workerFailure)).IsTrue();
         await Assert.That(observed.Flatten().InnerExceptions.Contains(subscriberFailure)).IsTrue();
         await Assert.That(workspace.IsBusy).IsFalse();
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
     }
 
     [Test]
@@ -227,14 +228,14 @@ public sealed partial class PresentationModelTests
         finally { SynchronizationContext.SetSynchronizationContext(original); }
         int notifications = 0;
         workspace.PropertyChanged += (_, _) => notifications++;
-        await Task.Run(workspace.RequestCancellationAsync).WaitAsync(SignalTimeout);
-        await owner.Posted.Task.WaitAsync(SignalTimeout);
+        await Task.Run(workspace.RequestCancellationAsync).WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await owner.Posted.Task.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(notifications).IsEqualTo(0);
         await Assert.That(workspace.IsBusy).IsTrue();
         owner.Deliver();
-        await execution.WaitAsync(SignalTimeout);
-        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout);
-        registration.Dispose();
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await workspace.WaitForPendingOperationsAsync().WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await registration.DisposeAsync().ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.IsBusy).IsFalse();
         await Assert.That(notifications > 0).IsTrue();
     }
@@ -271,7 +272,7 @@ public sealed partial class PresentationModelTests
         workspace.Invalidated += subscriber;
         try { workspace.Deactivate(); }
         finally { workspace.Invalidated -= subscriber; }
-        await replacement!.WaitAsync(SignalTimeout);
+        await replacement!.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(workspace.IsActive).IsTrue();
         await Assert.That(workspace.Result).IsNotNull();
     }
@@ -294,23 +295,23 @@ public sealed partial class PresentationModelTests
         var notificationFailure = new InvalidOperationException("synthetic-notification");
         if (failMessenger)
             messenger.Register<OperationSettledMessage>(this, (_, _) => throw notificationFailure);
-        Task? replacement = null;
+        Task replacement = Task.CompletedTask;
         workspace.PropertyChanged += (_, args) =>
         {
-            if (failMessenger || args.PropertyName != nameof(workspace.Result) || !ReferenceEquals(workspace.Result, firstResult)) return;
+            if (failMessenger || args.PropertyName != nameof(workspace.Result) || !ReferenceEquals(objA: workspace.Result, objB: firstResult)) return;
             if (replaceDuringNotification) replacement = workspace.ExecuteAsync(Guid.NewGuid());
             throw notificationFailure;
         };
         Exception? observed = null;
-        try { await workspace.ExecuteAsync(Guid.NewGuid()); }
-        catch (Exception exception) { observed = exception; }
-        if (replacement is not null) await replacement;
-        await Assert.That(ReferenceEquals(observed, notificationFailure)).IsTrue();
+        try { await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true); }
+        catch (InvalidOperationException exception) { observed = exception; }
+        await replacement.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(ReferenceEquals(objA: observed, objB: notificationFailure)).IsTrue();
         await Assert.That(workspace.IsBusy).IsFalse();
         await Assert.That(firstBytes.Span[0]).IsEqualTo((byte)0);
         if (replaceDuringNotification)
         {
-            await Assert.That(ReferenceEquals(workspace.Result, replacementResult)).IsTrue();
+            await Assert.That(ReferenceEquals(objA: workspace.Result, objB: replacementResult)).IsTrue();
             await Assert.That(workspace.Output.Span[0]).IsEqualTo((byte)19);
         }
         else
@@ -340,13 +341,13 @@ public sealed partial class PresentationModelTests
         workspace.ExecuteCommand.CanExecuteChanged += (_, _) => eligibilityObserved = workspace.ExecuteCommand.CanExecute(Guid.NewGuid());
         Exception? observed = null;
         try { workspace.Cancel(); }
-        catch (Exception exception) { observed = exception; }
+        catch (InvalidOperationException exception) { observed = exception; }
         finally { workspace.Invalidated -= failing; }
-        await execution.WaitAsync(SignalTimeout);
+        await execution.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         Task retirement = workspace.WaitForPendingOperationsAsync();
         using var late = new PresentationOutcome(new object(), ReadOnlyMemory<byte>.Empty);
         pending.SetResult(late);
-        await retirement.WaitAsync(SignalTimeout);
+        await retirement.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(observed).IsNotNull();
         await Assert.That(invalidationObserved).IsTrue();
         await Assert.That(busyObserved).IsTrue();
@@ -361,16 +362,17 @@ public sealed partial class PresentationModelTests
         var pending = new TaskCompletionSource<PresentationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         int calls = 0;
         using var session = new PresentationSession(new WeakReferenceMessenger());
-        using var workspace = CreateWorkspace(session, _ => ++calls == 1 ? Task.FromResult(firstOutcome) : pending.Task);
+        using var workspace = CreateWorkspace(session, async _ => ++calls == 1
+            ? firstOutcome : await pending.Task.ConfigureAwait(continueOnCapturedContext: true));
         Task? replacement = null;
         workspace.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName != nameof(workspace.Result) || !ReferenceEquals(workspace.Result, firstOutcome.CoreResult)) return;
+            if (args.PropertyName != nameof(workspace.Result) || !ReferenceEquals(objA: workspace.Result, objB: firstOutcome.CoreResult)) return;
             replacement = workspace.ExecuteAsync(Guid.NewGuid());
             throw new InvalidOperationException("synthetic-notification");
         };
         Exception? observed = null;
-        try { await workspace.ExecuteAsync(Guid.NewGuid()); }
+        try { await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true); }
         catch (InvalidOperationException exception) { observed = exception; }
         await Assert.That(observed).IsNotNull();
         await Assert.That(workspace.IsBusy).IsTrue();
@@ -378,8 +380,8 @@ public sealed partial class PresentationModelTests
         await Assert.That(firstBytes.Span[0]).IsEqualTo((byte)0);
         using var replacementOutcome = new PresentationOutcome(new object(), new byte[] { 31 });
         pending.SetResult(replacementOutcome);
-        await replacement!.WaitAsync(SignalTimeout);
-        await Assert.That(ReferenceEquals(workspace.Result, replacementOutcome.CoreResult)).IsTrue();
+        await replacement!.WaitAsync(SignalTimeout).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(ReferenceEquals(objA: workspace.Result, objB: replacementOutcome.CoreResult)).IsTrue();
         await Assert.That(workspace.Output.Span[0]).IsEqualTo((byte)31);
     }
 }
