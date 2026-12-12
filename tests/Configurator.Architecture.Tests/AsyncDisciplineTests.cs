@@ -1,11 +1,58 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Configurator.Artifacts;
+using Configurator.Core;
+using Configurator.Presentation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class AsyncDisciplineTests
+internal sealed class AsyncDisciplineTests
 {
+    [Test]
+    public async Task LibraryOperationsKeepCancellationLast()
+    {
+        Assembly[] libraries = [typeof(ArtifactDigest).Assembly, typeof(ProtectedArtifactWriter).Assembly,
+            typeof(PresentationWorkspace).Assembly];
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var violations = new List<string>();
+        foreach (Type type in libraries.SelectMany(assembly => assembly.GetTypes()))
+        foreach (MethodInfo method in type.GetMethods(declared))
+        {
+            if (method.IsSpecialName || type.IsDefined(typeof(CompilerGeneratedAttribute))
+                || method.IsDefined(typeof(CompilerGeneratedAttribute))) continue;
+            Type result = method.ReturnType;
+            if (result.IsGenericType) result = result.GetGenericTypeDefinition();
+            if (result != typeof(Task) && result != typeof(Task<>) && result != typeof(ValueTask)
+                && result != typeof(ValueTask<>) && result != typeof(IAsyncEnumerable<>)) continue;
+
+            ParameterInfo[] parameters = method.GetParameters();
+            int token = Array.FindIndex(parameters, parameter => parameter.ParameterType == typeof(CancellationToken));
+            if (token >= 0)
+            {
+                if (token != parameters.Length - 1) violations.Add($"{type.FullName}.{method}");
+                continue;
+            }
+
+            // Internal work can carry its generation token through the operation state.
+            if (!type.IsVisible || !method.IsPublic) continue;
+            if (typeof(IAsyncDisposable).IsAssignableFrom(type) && method.Name == nameof(IAsyncDisposable.DisposeAsync)
+                && result == typeof(ValueTask) && parameters.Length == 0) continue;
+
+            // The workspace creates its own generation token. Cancellation and settlement must finish once requested.
+            if (type == typeof(PresentationWorkspace) && method.ReturnType == typeof(Task) &&
+                (method == type.GetMethod(nameof(PresentationWorkspace.ExecuteAsync), [typeof(Guid)]) ||
+                 method == type.GetMethod(nameof(PresentationWorkspace.RequestCancellationAsync), Type.EmptyTypes) ||
+                 method == type.GetMethod(nameof(PresentationWorkspace.WaitForPendingOperationsAsync), Type.EmptyTypes))) continue;
+            violations.Add($"{type.FullName}.{method}");
+        }
+
+        await Assert.That(violations).IsEmpty().Because($"\n{string.Join('\n', violations)}");
+    }
+
     [Test]
     public async Task MaintainedProductUsesVoidAsyncOnlyAtContainedEventBoundaries()
     {
@@ -103,7 +150,7 @@ public sealed class AsyncDisciplineTests
     private static bool IsSubscription(SemanticModel model, AssignmentExpressionSyntax assignment, IMethodSymbol method) =>
         model.GetSymbolInfo(assignment.Left).Symbol is IEventSymbol
         && model.GetSymbolInfo(assignment.Right).Symbol is IMethodSymbol handler
-        && SymbolEqualityComparer.Default.Equals(method, handler.OriginalDefinition);
+        && SymbolEqualityComparer.Default.Equals(x: method, y: handler.OriginalDefinition);
 
     private static string Report(SyntaxToken token, string callback) =>
         ProductConventionSources.At(token, $"async void {callback} requires an event subscription and top-level containment");

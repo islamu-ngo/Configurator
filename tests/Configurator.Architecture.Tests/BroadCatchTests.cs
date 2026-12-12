@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class BroadCatchTests
+internal sealed class BroadCatchTests
 {
     private const string ContainmentMarker = "// Containment reason:";
 

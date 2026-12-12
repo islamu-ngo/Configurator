@@ -166,8 +166,20 @@ dotnet run .ci/scripts/prepare-test-evidence.cs -- \
 ```
 
 Choose a new run token for every invocation. Inspect the safe report and record
-the source/build identity before interpreting it. No global percentage or
-mutation gate is imposed.
+the source/build identity before interpreting it. Evidence preparation and
+coverage enforcement run separately. Use the same coverage file to check
+the owner's line and branch floors.
+
+```bash
+dotnet run .ci/scripts/prepare-test-evidence.cs -- \
+  --check-coverage-floor Configurator.Presentation "$raw/coverage.cobertura.xml"
+```
+
+The [Core mutation job](../../.github/workflows/build-test.yml) runs the
+[configured Stryker cohort](../../stryker-config.json) against definition
+paths, registry identity and sensitivity policy. It fails below 80%. Review
+survivors, uncovered mutations, runner errors and compile exclusions in
+the JSON report. The score describes only this cohort.
 
 ### Payload-bound qualification versus owner tests
 
@@ -196,7 +208,12 @@ It serves three deterministic workflows:
    event-driven DOM/network waits (zero timing sleeps) and emits a
    `configurator-support-qualification-0.0.1` receipt validated by
    `eng/configurator/ValidateSupportQualification.cs`. Human screen-reader and
-   braille assistive-technology rows stay explicitly `unexecuted`.
+   braille assistive-technology rows stay explicitly `unexecuted`. The typed
+   editing check opens the field help dialog, verifies the field path and
+   collapsed technical details, closes the dialog and checks that the edits,
+   selected option and omission survived. Mobile reflow checks the published
+   workspace at 390 CSS pixels before testing keyboard focus, Arabic layout
+   and narrow section navigation.
 3. **Trusted-input Chromium CDP benchmarks (`--measure-interactive`):** Captures
    exact 46-sample (`1 first + 5 warmups + 40 measured`) cohorts across both
    directions and `1x`/`4x` CPU throttling (`Emulation.setCPUThrottlingRate`) for

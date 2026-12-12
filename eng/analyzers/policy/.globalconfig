@@ -3,6 +3,9 @@ global_level = 200
 
 # Product-only policy, explicitly passed to the compiler by Directory.Build.props.
 # These are explicit opt-ins. The SDK's AnalysisMode can ignore category-wide defaults.
+# CodeMetricsConfig.txt sets the method complexity limit.
+dotnet_diagnostic.CA1502.severity = error
+
 # SQL execution, native entry points, and corrupted-state exception handling
 dotnet_diagnostic.CA2100.severity = error
 dotnet_diagnostic.CA2101.severity = error

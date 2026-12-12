@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class MutableStaticTests
+internal sealed class MutableStaticTests
 {
     private static readonly Dictionary<string, string> ApprovedFields = new(StringComparer.Ordinal)
     {

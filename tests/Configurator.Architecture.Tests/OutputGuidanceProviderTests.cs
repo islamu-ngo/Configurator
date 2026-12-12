@@ -7,7 +7,7 @@ using Configurator.Presentation;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class OutputGuidanceProviderTests
+internal sealed class OutputGuidanceProviderTests
 {
     private const string EventStoreSource = "store/islamu-event/islamu-event-v0.1.json";
     private static readonly string[] Names =
@@ -21,7 +21,7 @@ public sealed class OutputGuidanceProviderTests
     [Arguments(EventStoreSource)]
     public async Task SevenSameEntityDraftLinksRetainCompatiblePublicSourceAndSensitiveDestination(string path)
     {
-        JsonNode source = JsonNode.Parse(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, path)))!;
+        JsonNode source = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: path)).ConfigureAwait(continueOnCapturedContext: true))!;
         JsonNode properties = source["configuration"]!["properties"]!;
         JsonNode bootstrap = properties["identity"]!["properties"]!["operatorIdentity"]!["properties"]!;
         JsonNode document = properties["operatorIdentity"]!["properties"]!["document"]!["properties"]!;
@@ -117,11 +117,11 @@ public sealed class OutputGuidanceProviderTests
     [Test]
     public async Task EventHasOneDevelopmentSourceWithStableFamilyAndNoQualityFindings()
     {
-        string entry = Path.Combine(ReleaseTestPaths.Root, EventStoreSource);
+        string entry = Path.Combine(path1: ReleaseTestPaths.Root, path2: EventStoreSource);
         string[] files = Directory.GetFiles(Path.GetDirectoryName(entry)!, "*", SearchOption.AllDirectories);
         await Assert.That(files).IsEquivalentTo([entry]);
-        byte[] example = File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, "examples/islamu-event/configurator.json"));
-        await Assert.That(File.ReadAllBytes(entry).AsSpan().SequenceEqual(example)).IsTrue();
+        byte[] example = await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: "examples/islamu-event/configurator.json")).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That((await File.ReadAllBytesAsync(entry).ConfigureAwait(continueOnCapturedContext: true)).AsSpan().SequenceEqual(example)).IsTrue();
         Definition current = Compile(EventStoreSource);
         await Assert.That(current.FamilyId).IsEqualTo(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
         await Assert.That(DefinitionQualityLinter.Lint(current.Preparation)).IsEmpty();
@@ -134,7 +134,7 @@ public sealed class OutputGuidanceProviderTests
     public async Task NonTaskExamplesRemainQuiet(string path)
     {
         Definition definition = DefinitionAuthoringCompiler.Compile(
-            DefinitionAuthoringCodec.ParseYaml(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, path))));
+            DefinitionAuthoringCodec.ParseYaml(await File.ReadAllBytesAsync(Path.Combine(path1: ReleaseTestPaths.Root, path2: path)).ConfigureAwait(continueOnCapturedContext: true)));
         using var form = new DefinitionFormModel(definition.Preparation);
         await Assert.That(form.OutputWorkflow.ProposedNextActions.Count).IsEqualTo(0);
     }
@@ -145,21 +145,21 @@ public sealed class OutputGuidanceProviderTests
         Definition current = Compile(EventStoreSource);
         using var form = new DefinitionFormModel(current.Preparation);
         form.SelectOutput("operator-identity");
-        string example = Path.Combine(ReleaseTestPaths.Root, "examples/islamu-event");
-        using JsonDocument input = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(example, "answers/operator-identity.json")));
+        string example = Path.Combine(path1: ReleaseTestPaths.Root, path2: "examples/islamu-event");
+        using JsonDocument input = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(path1: example, path2: "answers/operator-identity.json")).ConfigureAwait(continueOnCapturedContext: true));
         JsonElement values = input.RootElement.GetProperty("values");
         form.SetValue(["operation"], values.GetProperty("operation"));
         form.SetValue(["operatorIdentity"], values.GetProperty("operatorIdentity"));
         var artifact = DefinitionArtifactComposer.Compose(current.Preparation, "operator-identity", form.Snapshot());
         await Assert.That(artifact.Succeeded).IsTrue()
             .Because(string.Join(",", artifact.Diagnostics.Select(diagnostic => diagnostic.Code)));
-        byte[] expected = File.ReadAllBytes(Path.Combine(example, "expected/operator-identity.json"));
+        byte[] expected = await File.ReadAllBytesAsync(Path.Combine(path1: example, path2: "expected/operator-identity.json")).ConfigureAwait(continueOnCapturedContext: true);
         using var prepared = artifact.Artifact!;
         await Assert.That(prepared.Bytes.Span.SequenceEqual(expected)).IsTrue();
     }
 
     private static Definition Compile(string path) => DefinitionAuthoringCompiler.Compile(
-        DefinitionAuthoringCodec.ParseJson(File.ReadAllBytes(Path.Combine(ReleaseTestPaths.Root, path))));
+        DefinitionAuthoringCodec.ParseJson(File.ReadAllBytes(Path.Combine(path1: ReleaseTestPaths.Root, path2: path))));
 
     private static void SupplyBootstrap(DefinitionFormModel form) =>
         form.SetValue(["identity"], JsonSerializer.SerializeToElement(new

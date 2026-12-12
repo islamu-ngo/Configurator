@@ -81,18 +81,15 @@ dotnet_diagnostic.CA2201.severity = warning
 dotnet_diagnostic.IDE0005.severity = suggestion
 dotnet_diagnostic.IDE0060.severity = suggestion
 
-# Local readability diagnostics are reported during calibration and migration.
-dotnet_diagnostic.CG0001.severity = suggestion
-dotnet_diagnostic.CG0002.severity = suggestion
-dotnet_diagnostic.CG0003.severity = suggestion
-dotnet_diagnostic.CG0004.severity = suggestion
-dotnet_diagnostic.CG0005.severity = suggestion
-dotnet_diagnostic.CG0006.severity = suggestion
+# Enforce readability in every project that loads the repository analyzer.
+dotnet_diagnostic.CG0001.severity = error
+dotnet_diagnostic.CG0002.severity = error
+dotnet_diagnostic.CG0003.severity = error
+dotnet_diagnostic.CG0004.severity = error
+dotnet_diagnostic.CG0005.severity = error
+dotnet_diagnostic.CG0006.severity = error
 
 # Prefer explicitness where type is not obvious
 csharp_style_var_for_built_in_types = false:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_var_elsewhere = false:warning
-
-[src/**/*.cs]
-dotnet_diagnostic.CG0006.severity = error

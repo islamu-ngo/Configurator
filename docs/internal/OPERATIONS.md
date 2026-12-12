@@ -189,6 +189,21 @@ entry point is internal and available to the AgentWorkflow test assembly only.
 Do not use service-recovery or direct-database instructions from Event as
 Configurator operating procedures.
 
+## Run the MVVM and dependency injection probes
+
+After the locked Release builds, run the same checks as CI from the repository root.
+
+```bash
+dotnet run --project eng/configurator/probes/communitytoolkit --configuration Release --no-build
+dotnet run --project eng/configurator/probes/dependency-injection --configuration Release --no-build
+```
+
+Both commands must exit 0. The first checks that the generated command changes
+`IsReady` and raises exactly one notification for that property. The second
+checks that the provider returns distinct transient instances. These checks
+cover the [isolated probes](../../PROJECTS.md#schema-and-dependency-probe-contracts)
+only. Verify product composition through the affected client suite.
+
 ## Validate synthetic interaction records
 
 Use `dotnet run --file eng/configurator/MeasureInteractiveWork.cs -- --self-test`
@@ -415,12 +430,32 @@ bounded backlogs. None is a hidden incomplete branch of this selected profile.
 
 ## Verification Policy
 
-Shared builds pin SDK analyzer rules to .NET `10.0` in Recommended mode and
-enable build style analysis. The existing file-scoped namespace convention is
+Checked-in projects use the full .NET `10.0` SDK analyzer set
+(`AnalysisMode=All`). Standalone file-based engineering programs retain
+their separate `Recommended` baseline. Both enable build style analysis.
+The existing file-scoped namespace convention is
 enforced as a build warning and therefore fails under warnings-as-errors.
-Other style suggestions remain editor guidance unless explicitly promoted.
+The compiler enforces `CG0001` through `CG0006` as errors in the product,
+test and engineering projects selected in `Directory.Build.props`.
+The analyzer projects, analyzer tests, release tooling and standalone
+file-based programs are outside that attachment. Build each affected
+project to verify these [rules](GOVERNANCE.md#library-contracts-and-readability).
+A test build with `BuildProjectReferences=false` reuses compiled dependencies
+and cannot establish that their source passed.
 This policy adds no analyzer package or warning suppression; verification must
 compile the affected source to exercise the selected diagnostics.
+
+Every product compilation enables the [SDK's CA1502 rule](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1502)
+as an error. `Directory.Build.props` supplies the product analyzer policy and
+[threshold file](../../eng/analyzers/policy/CodeMetricsConfig.txt) to the
+compiler. A method with cyclomatic complexity above 10 fails the build.
+
+Run the standalone native package checks after a normal Release build.
+SDK 10 can discover a referenced assembly's adjacent debug symbols even
+when the publishing project requests no symbols. For single-file builds
+with `DebugType=none`, `Directory.Build.targets` excludes PDBs from related
+reference files. A clean publish directory must contain no loose DLL or PDB.
+Development builds keep their debug symbols.
 
 Use SDK 10.0.404 and Microsoft.Testing.Platform. Set the current workstation
 temporary root before native tool/test execution:
@@ -1435,7 +1470,7 @@ Executed commands used SDK 10.0.302 and
 dotnet test --project tests/Configurator.Browser.Tests/Configurator.Browser.Tests.csproj --configuration Release --verbosity quiet -- --treenode-filter "/*/*/BrowserShellTests/*" --minimum-expected-tests 5 --no-progress
 dotnet test --project tests/Configurator.Browser.Tests/Configurator.Browser.Tests.csproj --configuration Release --verbosity quiet -- --minimum-expected-tests 125 --no-progress
 dotnet build src/Configurator.Browser/Configurator.Browser.csproj --configuration Release --verbosity quiet
-dotnet format Configurator.slnx --verify-no-changes --no-restore --verbosity quiet --include src/Configurator.Browser/Services/AppearanceThemeService.cs tests/Configurator.Browser.Tests/BrowserSourceEntryTests.cs tests/Configurator.Browser.Tests/BrowserStoreIndependenceTests.cs
+dotnet format Configurator.slnx --verify-no-changes --no-restore --verbosity quiet --include src/Configurator.Browser/Workspace/Services/AppearanceThemeService.cs tests/Configurator.Browser.Tests/BrowserSourceEntryTests.cs tests/Configurator.Browser.Tests/BrowserStoreIndependenceTests.cs
 dotnet msbuild eng/configurator/Configurator.Release.proj -target:PublishConfiguratorBrowser -property:Configuration=Release -property:ConfiguratorOutputRoot="$PWD/.tmp/browser-ui-refinement" -property:DefinitionStoreSourceRoot="$PWD/store" -verbosity:quiet
 dotnet msbuild eng/configurator/Configurator.Release.proj -target:PublishConfiguratorBrowser -property:Configuration=Release -property:ConfiguratorOutputRoot="$PWD/.tmp/browser-ui-refinement-without-store" -verbosity:quiet
 ```

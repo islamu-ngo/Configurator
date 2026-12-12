@@ -4,7 +4,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>10.0</AnalysisLevel>
-    <AnalysisMode>Recommended</AnalysisMode>
+    <AnalysisMode Condition="'$(FileBasedProgram)' != 'true'">All</AnalysisMode>
+    <AnalysisMode Condition="'$(FileBasedProgram)' == 'true'">Recommended</AnalysisMode>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Deterministic>true</Deterministic>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -30,6 +31,7 @@
   </PropertyGroup>
   <ItemGroup Condition="$(_ConfiguratorProjectDirectory.StartsWith('src/'))">
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/.globalconfig" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/CodeMetricsConfig.txt" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="analyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/analyzers/policy/BannedSymbols.txt" />
     <!-- The CLI command registrar currently owns runtime construction, outside engine and UI execution paths. -->
@@ -37,7 +39,7 @@
                      Condition="'$(MSBuildProjectName)' != 'Configurator.Cli'" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'
-                     and '$(IsFileBasedProgram)' != 'true'
+                     and '$(FileBasedProgram)' != 'true'
                      and !$(_ConfiguratorProjectDirectory.Contains('.Migrations.'))
                      and !$(_ConfiguratorProjectDirectory.StartsWith('eng/analyzers/'))
                      and !$(_ConfiguratorProjectDirectory.StartsWith('eng/release/'))

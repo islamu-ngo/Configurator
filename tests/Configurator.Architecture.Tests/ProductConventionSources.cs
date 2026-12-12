@@ -20,8 +20,8 @@ internal static class ProductConventionSources
     private static CSharpCompilation[] ReadProduct()
     {
         string root = ReleaseTestPaths.Root;
-        string[] owners = Directory.GetDirectories(Path.Combine(root, "src"), "Configurator.*")
-            .Where(directory => File.Exists(Path.Combine(directory, $"{Path.GetFileName(directory)}.csproj")))
+        string[] owners = Directory.GetDirectories(path: Path.Combine(path1: root, path2: "src"), searchPattern: "Configurator.*")
+            .Where(directory => File.Exists(Path.Combine(path1: directory, path2: $"{Path.GetFileName(directory)}.csproj")))
             .Order(StringComparer.Ordinal)
             .ToArray();
         if (owners.Length == 0)
@@ -33,13 +33,13 @@ internal static class ProductConventionSources
             if (paths.Length == 0)
                 throw new InvalidOperationException($"No maintained C# sources found for {Path.GetFileName(owner)}.");
 
-            var trees = paths.Select(path => Parse(File.ReadAllText(path), Path.GetRelativePath(root, path).Replace('\\', '/')));
+            var trees = paths.Select(path => Parse(source: File.ReadAllText(path), path: Path.GetRelativePath(relativeTo: root, path: path).Replace(oldChar: '\\', newChar: '/')));
             return Compile($"{Path.GetFileName(owner)}.ConventionScan", trees);
         }).ToArray();
     }
 
     private static IEnumerable<string> EnumerateSources(string directory) =>
-        Directory.EnumerateFiles(directory, "*.cs").Concat(
+        Directory.EnumerateFiles(path: directory, searchPattern: "*.cs").Concat(
             Directory.EnumerateDirectories(directory)
                 .Where(child => Path.GetFileName(child) is not ("obj" or "bin"))
                 .SelectMany(EnumerateSources));
@@ -50,15 +50,15 @@ internal static class ProductConventionSources
     internal static string[] CoreTestFindings(Func<SyntaxNode, SemanticModel, IEnumerable<string>> inspect)
     {
         string root = ReleaseTestPaths.Root;
-        var trees = EnumerateSources(Path.Combine(root, "tests", "Configurator.Core.Tests"))
+        var trees = EnumerateSources(Path.Combine(path1: root, path2: "tests", path3: "Configurator.Core.Tests"))
             .Order(StringComparer.Ordinal)
-            .Select(path => Parse(File.ReadAllText(path), Path.GetRelativePath(root, path).Replace('\\', '/')));
+            .Select(path => Parse(source: File.ReadAllText(path), path: Path.GetRelativePath(relativeTo: root, path: path).Replace(oldChar: '\\', newChar: '/')));
         return Inspect(Compile("CoreTests.ConventionScan", trees), inspect).ToArray();
     }
 
     internal static string[] Canary(string source, Func<SyntaxNode, SemanticModel, IEnumerable<string>> inspect)
     {
-        CSharpCompilation compilation = Compile("ConventionCanary", [Parse(source, "Canary.cs")], OutputKind.DynamicallyLinkedLibrary);
+        CSharpCompilation compilation = Compile("ConventionCanary", [Parse(source: source, path: "Canary.cs")], OutputKind.DynamicallyLinkedLibrary);
         string[] errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Select(diagnostic => diagnostic.ToString()).ToArray();
         if (errors.Length != 0)
@@ -75,7 +75,7 @@ internal static class ProductConventionSources
     // projects or depending on generated sources. Product binding can be partial.
     private static CSharpCompilation Compile(string name, IEnumerable<SyntaxTree> trees,
         OutputKind outputKind = OutputKind.ConsoleApplication) =>
-        CSharpCompilation.Create(name, trees.Prepend(Parse("""
+        CSharpCompilation.Create(name, trees.Prepend(Parse(source: """
             global using System;
             global using System.Collections.Generic;
             global using System.IO;
@@ -83,7 +83,7 @@ internal static class ProductConventionSources
             global using System.Net.Http;
             global using System.Threading;
             global using System.Threading.Tasks;
-            """, string.Empty)), References.Value, new CSharpCompilationOptions(outputKind, allowUnsafe: true));
+            """, path: string.Empty)), References.Value, new CSharpCompilationOptions(outputKind, allowUnsafe: true));
 
     private static SyntaxTree Parse(string source, string path) =>
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), path);
@@ -96,6 +96,6 @@ internal static class ProductConventionSources
 
     internal static bool IsBroadCatch(CatchClauseSyntax clause, SemanticModel model) =>
         clause.Declaration is null ||
-        SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(clause.Declaration.Type).Type,
-            model.Compilation.GetTypeByMetadataName("System.Exception"));
+        SymbolEqualityComparer.Default.Equals(x: model.GetTypeInfo(clause.Declaration.Type).Type,
+            y: model.Compilation.GetTypeByMetadataName("System.Exception"));
 }

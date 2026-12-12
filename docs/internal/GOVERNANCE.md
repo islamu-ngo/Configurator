@@ -257,10 +257,15 @@ client manifests or migration baselines.
   and adjacent values that share a type. Remove names only when the target and
   parameter mapping are unchanged. Prefer an enum or parameter object over
   several flags and nominal properties over a complex positional record.
-- Keep methods under 50 lines, types under 300 lines, and cyclomatic complexity
-  at 10 or less as review targets. Break code up by responsibility; partial
-  files alone do not change who owns the state or decision. Explain an
-  exception where it is reviewed rather than adding a broad waiver.
+- Product builds enforce [cyclomatic complexity of at most 10](OPERATIONS.md#verification-policy).
+  The [source size tests](../../tests/Configurator.Architecture.Tests/ProductSourceSizeTests.cs)
+  limit handwritten C# files to 500 lines, types to 300 and methods to 50.
+  Split by responsibility. Partial declarations share a type budget and each
+  nested type has its own budget. Local functions may be one level deep.
+  The generated IANA zone data literal is excluded. The sole type exception
+  is the [observable form façade](PRESENTATION_STATE.md#form-ownership).
+  Its 569-line aggregate ceiling covers the shared API and event identity.
+  The same 300-line rule applies to each of its collaborators.
 - Follow the [async settlement ADR](adr/ADR-async-cancellation-and-settlement.md):
   pass `CancellationToken` last, do not depend on UI-context capture in library
   code, and make I/O cleanup and result-adoption ownership explicit. Follow the
@@ -270,7 +275,10 @@ client manifests or migration baselines.
 The compiler-only code-style analyzer is separate from the optional
 Workspaces-based code fixes. `CG0001`–`CG0004` have binding-preserving fixes;
 `CG0005` (positional record) and `CG0006` (suspected argument swap) require
-review and offer none. Severity and any exemptions are source-controlled.
+review and offer none. All six diagnostics are errors in the projects
+that load the analyzer, including product, test and engineering projects.
+`Directory.Build.props` defines analyzer attachment and `.editorconfig`
+controls severity.
 Product builds apply explicit security severities and a reviewed banned-API
 policy; a passing build does not demonstrate that every migration target is
 compiler-enforced. See `Directory.Build.props`, `.editorconfig`, and

@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class BlockingCallTests
+internal sealed class BlockingCallTests
 {
     [Test]
     public async Task MaintainedProductDoesNotSynchronouslyWait()
