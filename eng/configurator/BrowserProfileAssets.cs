@@ -36,31 +36,35 @@ internal static class ProfileWorkerBuilder
             }
             if (args is ["--review-closure", var directory, var output])
             {
-                ValidateLock(await ReadAsync(Path.Combine(directory, "package-lock.json")));
-                byte[] license = await ReadLicenseAsync();
+                ValidateLock(await ReadAsync(Path.Combine(directory, "package-lock.json"))
+                    .ConfigureAwait(continueOnCapturedContext: false));
+                byte[] license = await ReadLicenseAsync().ConfigureAwait(continueOnCapturedContext: false);
                 Directory.CreateDirectory(output);
-                await File.WriteAllBytesAsync(Path.Combine(output, "license-review.txt"), license);
+                await File.WriteAllBytesAsync(Path.Combine(output, "license-review.txt"), license)
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 await File.WriteAllBytesAsync(Path.Combine(output, "closure-review.json"), Describe(writer =>
                 {
                     writer.WriteString("status", "implementation-owner-reviewed");
                     WriteIdentity(writer);
-                }));
-                Console.WriteLine("PROFILE_WORKER_CLOSURE components=1 transitive=0 license=MIT");
+                })).ConfigureAwait(continueOnCapturedContext: false);
+                await Console.Out.WriteLineAsync("PROFILE_WORKER_CLOSURE components=1 transitive=0 license=MIT")
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 return 0;
             }
             if (args is [var operation, var root] && operation is "--write" or "--check")
             {
-                await BuildAsync(Path.GetFullPath(root), operation == "--check");
+                await BuildAsync(Path.GetFullPath(root), operation == "--check").ConfigureAwait(continueOnCapturedContext: false);
                 return 0;
             }
-            Console.Error.WriteLine("Usage: BuildBrowser.cs profile-worker --self-test | --review-closure directory output | (--write|--check) root");
+            await Console.Error.WriteLineAsync("Usage: BuildBrowser.cs profile-worker --self-test | --review-closure directory output | (--write|--check) root")
+                .ConfigureAwait(continueOnCapturedContext: false);
             return 64;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or HttpRequestException or InvalidDataException or InvalidOperationException or FormatException
             or KeyNotFoundException or ArgumentException or TaskCanceledException)
         {
-            Console.Error.WriteLine("profile-worker-asset-invalid");
+            await Console.Error.WriteLineAsync("profile-worker-asset-invalid").ConfigureAwait(continueOnCapturedContext: false);
             return 1;
         }
     }
@@ -69,9 +73,11 @@ internal static class ProfileWorkerBuilder
     {
         string input = Path.Combine(root, PackageDirectory);
         var inputs = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (string path in Inputs) inputs.Add(path, Hash(await ReadAsync(Path.Combine(root, path))));
-        ValidateLock(await ReadAsync(Path.Combine(input, "package-lock.json")));
-        using (JsonDocument package = JsonDocument.Parse(await ReadAsync(Path.Combine(input, "package.json"))))
+        foreach (string path in Inputs) inputs.Add(path, Hash(await ReadAsync(Path.Combine(root, path))
+            .ConfigureAwait(continueOnCapturedContext: false)));
+        ValidateLock(await ReadAsync(Path.Combine(input, "package-lock.json")).ConfigureAwait(continueOnCapturedContext: false));
+        using (JsonDocument package = JsonDocument.Parse(await ReadAsync(Path.Combine(input, "package.json"))
+            .ConfigureAwait(continueOnCapturedContext: false)))
         {
             JsonElement dependencies = package.RootElement.GetProperty("dependencies");
             Require(dependencies.EnumerateObject().Count() == 1 &&
@@ -81,7 +87,8 @@ internal static class ProfileWorkerBuilder
         string manifestPath = Path.Combine(vendor, "profile-crypto.manifest.json");
         if (check)
         {
-            using JsonDocument manifest = JsonDocument.Parse(await ReadAsync(manifestPath));
+            using JsonDocument manifest = JsonDocument.Parse(await ReadAsync(manifestPath)
+                .ConfigureAwait(continueOnCapturedContext: false));
             JsonElement metadata = manifest.RootElement;
             ValidateIdentity(metadata);
             Require(metadata.GetProperty("inputs").EnumerateObject().Count() == inputs.Count);
@@ -93,19 +100,22 @@ internal static class ProfileWorkerBuilder
             Require(outputs.EnumerateObject().Count() == 2);
             foreach (string name in new[] { "profile-crypto.js", "profile-crypto.LICENSE.txt" })
             {
-                byte[] bytes = await ReadAsync(Path.Combine(vendor, name));
+                byte[] bytes = await ReadAsync(Path.Combine(vendor, name)).ConfigureAwait(continueOnCapturedContext: false);
                 ValidateOutput(outputs.GetProperty(name), bytes);
                 if (name.EndsWith(".txt", StringComparison.Ordinal)) Require(Hash(bytes) == LicenseHash);
             }
-            Console.WriteLine("PROFILE_WORKER_ASSET_CHECK components=1 outputs=2");
+            await Console.Out.WriteLineAsync("PROFILE_WORKER_ASSET_CHECK components=1 outputs=2")
+                .ConfigureAwait(continueOnCapturedContext: false);
             return;
         }
 
         foreach ((string name, string version) in Tools)
-            Require((await RunProcessAsync(name, ["--version"], input)).Trim() == version);
-        byte[] license = await ReadLicenseAsync();
-        await RunProcessAsync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], input);
-        Require(Hash(await ReadAsync(Path.Combine(input, "node_modules/jose/LICENSE.md"))) == LicenseHash);
+            Require((await RunProcessAsync(name, ["--version"], input).ConfigureAwait(continueOnCapturedContext: false)).Trim() == version);
+        byte[] license = await ReadLicenseAsync().ConfigureAwait(continueOnCapturedContext: false);
+        await RunProcessAsync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], input)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        Require(Hash(await ReadAsync(Path.Combine(input, "node_modules/jose/LICENSE.md"))
+            .ConfigureAwait(continueOnCapturedContext: false)) == LicenseHash);
         string temporary = Path.Combine(Path.GetTempPath(), "configurator-profile-worker-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
         byte[] bundle;
@@ -113,9 +123,9 @@ internal static class ProfileWorkerBuilder
         {
             string target = Path.Combine(temporary, "profile-crypto.js");
             await RunProcessAsync("bun", ["build", "profile-crypto-entry.js", "--target", "browser",
-                "--format", "esm", "--minify", "--outfile", target], input);
+                "--format", "esm", "--minify", "--outfile", target], input).ConfigureAwait(continueOnCapturedContext: false);
             bundle = Encoding.UTF8.GetBytes("/*! Original component terms: profile-crypto.LICENSE.txt */\n")
-                .Concat(await File.ReadAllBytesAsync(target)).ToArray();
+                .Concat(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: false)).ToArray();
         }
         finally { Directory.Delete(temporary, true); }
         byte[] generated = Describe(writer =>
@@ -141,9 +151,11 @@ internal static class ProfileWorkerBuilder
             writer.WriteEndObject();
         });
         Directory.CreateDirectory(vendor);
-        await File.WriteAllBytesAsync(Path.Combine(vendor, "profile-crypto.js"), bundle);
-        await File.WriteAllBytesAsync(Path.Combine(vendor, "profile-crypto.LICENSE.txt"), license);
-        await File.WriteAllBytesAsync(manifestPath, generated);
+        await File.WriteAllBytesAsync(Path.Combine(vendor, "profile-crypto.js"), bundle)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllBytesAsync(Path.Combine(vendor, "profile-crypto.LICENSE.txt"), license)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllBytesAsync(manifestPath, generated).ConfigureAwait(continueOnCapturedContext: false);
         Console.WriteLine($"PROFILE_WORKER_ASSET_BUILT components=1 bytes={bundle.Length}");
     }
 
@@ -164,12 +176,15 @@ internal static class ProfileWorkerBuilder
 
     private static async Task<byte[]> ReadLicenseAsync()
     {
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
         using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
-        using HttpResponseMessage response = await http.GetAsync(Archive, HttpCompletionOption.ResponseHeadersRead);
+        var source = new Uri(Archive, UriKind.Absolute);
+        using HttpResponseMessage response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead)
+            .ConfigureAwait(continueOnCapturedContext: false);
         response.EnsureSuccessStatusCode();
-        await using Stream stream = await response.Content.ReadAsStreamAsync();
-        byte[] archive = await ReadBoundedAsync(stream, 8 * 1024 * 1024);
+        Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(continueOnCapturedContext: false);
+        await using var streamLifetime = stream.ConfigureAwait(continueOnCapturedContext: false);
+        byte[] archive = await ReadBoundedAsync(stream, 8 * 1024 * 1024).ConfigureAwait(continueOnCapturedContext: false);
         Require(CryptographicOperations.FixedTimeEquals(SHA512.HashData(archive),
             Convert.FromBase64String(Integrity["sha512-".Length..])));
         using var memory = new MemoryStream(archive, false);
@@ -177,12 +192,12 @@ internal static class ProfileWorkerBuilder
         using var tar = new TarReader(gzip);
         byte[]? license = null;
         int count = 0;
-        while (tar.GetNextEntry() is { } entry)
+        while (await tar.GetNextEntryAsync().ConfigureAwait(continueOnCapturedContext: false) is { } entry)
         {
             Require(++count <= 10_000);
             if (entry.Name != "package/LICENSE.md") continue;
             Require(license is null && entry.DataStream is not null && entry.Length <= 128 * 1024);
-            license = await ReadBoundedAsync(entry.DataStream!, 128 * 1024);
+            license = await ReadBoundedAsync(entry.DataStream!, 128 * 1024).ConfigureAwait(continueOnCapturedContext: false);
         }
         Require(license is not null && Hash(license) == LicenseHash);
         return license!;
@@ -269,10 +284,10 @@ internal static class ProfileWorkerBuilder
         using var output = new MemoryStream();
         byte[] buffer = new byte[16 * 1024];
         int count;
-        while ((count = await input.ReadAsync(buffer)) != 0)
+        while ((count = await input.ReadAsync(buffer).ConfigureAwait(continueOnCapturedContext: false)) != 0)
         {
             Require(output.Length + count <= maximum);
-            output.Write(buffer, 0, count);
+            await output.WriteAsync(buffer.AsMemory(0, count)).ConfigureAwait(continueOnCapturedContext: false);
         }
         return output.ToArray();
     }
@@ -294,10 +309,10 @@ internal static class ProfileWorkerBuilder
         using Process process = Process.Start(start) ?? throw new InvalidDataException();
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        await Task.WhenAll(output, error);
+        await process.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: false);
+        await Task.WhenAll(output, error).ConfigureAwait(continueOnCapturedContext: false);
         Require(process.ExitCode == 0);
-        return await output;
+        return await output.ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

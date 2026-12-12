@@ -21,33 +21,35 @@ internal static class BrowserEditorBuilder
         {
             if (arguments is ["--self-test"])
             {
-                await SelfTestAsync();
+                await SelfTestAsync().ConfigureAwait(continueOnCapturedContext: false);
                 return 0;
             }
             if (arguments is ["--review-closure", var directory, ..] && arguments.Length is 2 or 3)
             {
                 await ReviewClosureAsync(Path.GetFullPath(directory),
-                    Path.GetFullPath(arguments.Length == 3 ? arguments[2] : directory));
+                    Path.GetFullPath(arguments.Length == 3 ? arguments[2] : directory))
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 return 0;
             }
             if (arguments is [var operation, var root] && operation is "--write" or "--check")
             {
-                await BuildAsync(Path.GetFullPath(root), operation == "--check");
+                await BuildAsync(Path.GetFullPath(root), operation == "--check").ConfigureAwait(continueOnCapturedContext: false);
                 return 0;
             }
-            Console.Error.WriteLine("Usage: BuildBrowser.cs editor (--self-test|--review-closure directory [output]|--write root|--check root)");
+            await Console.Error.WriteLineAsync("Usage: BuildBrowser.cs editor (--self-test|--review-closure directory [output]|--write root|--check root)")
+                .ConfigureAwait(continueOnCapturedContext: false);
             return 64;
         }
         catch (EditorAssetException exception)
         {
-            Console.Error.WriteLine(exception.Code);
+            await Console.Error.WriteLineAsync(exception.Code).ConfigureAwait(continueOnCapturedContext: false);
             return 1;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or JsonException or HttpRequestException or InvalidDataException or FormatException
             or ArgumentException or InvalidOperationException or KeyNotFoundException or TaskCanceledException)
         {
-            Console.Error.WriteLine("editor-asset-input-invalid");
+            await Console.Error.WriteLineAsync("editor-asset-input-invalid").ConfigureAwait(continueOnCapturedContext: false);
             return 1;
         }
     }
@@ -130,22 +132,26 @@ internal static class BrowserEditorBuilder
             {
                 string target = Path.Combine(root, path);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                await File.WriteAllBytesAsync(target, bytes);
+                await File.WriteAllBytesAsync(target, bytes).ConfigureAwait(continueOnCapturedContext: false);
             }
-            if (await RunAsync(["--check", root]) != 0) throw new EditorAssetException("editor-self-test-baseline");
+            if (await RunAsync(["--check", root]).ConfigureAwait(continueOnCapturedContext: false) != 0) throw new EditorAssetException("editor-self-test-baseline");
             int rejected = 0;
-            await RejectAsync(packagePath, "{}"u8.ToArray());
-            await RejectAsync("docs/internal/legal/dependencies/codemirror.md", "changed authority"u8.ToArray());
-            await RejectAsync("eng/configurator/editor/package-lock.json", "{}"u8.ToArray());
-            await RejectAsync("eng/configurator/editor/editor-entry.js", "// changed entry"u8.ToArray());
+            await RejectAsync(packagePath, "{}"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: false);
+            await RejectAsync("docs/internal/legal/dependencies/codemirror.md", "changed authority"u8.ToArray())
+                .ConfigureAwait(continueOnCapturedContext: false);
+            await RejectAsync("eng/configurator/editor/package-lock.json", "{}"u8.ToArray())
+                .ConfigureAwait(continueOnCapturedContext: false);
+            await RejectAsync("eng/configurator/editor/editor-entry.js", "// changed entry"u8.ToArray())
+                .ConfigureAwait(continueOnCapturedContext: false);
             await RejectAsync(manifestPath, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[manifestPath])
-                .Replace(closure, new string('0', 64), StringComparison.Ordinal)));
+                .Replace(closure, new string('0', 64), StringComparison.Ordinal))).ConfigureAwait(continueOnCapturedContext: false);
             await RejectAsync(manifestPath, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[manifestPath])
-                .Replace("1.0.0", "2.0.0", StringComparison.Ordinal)));
-            await RejectAsync(bundlePath, "// changed output"u8.ToArray());
-            await RejectAsync(noticePath, null);
+                .Replace("1.0.0", "2.0.0", StringComparison.Ordinal))).ConfigureAwait(continueOnCapturedContext: false);
+            await RejectAsync(bundlePath, "// changed output"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: false);
+            await RejectAsync(noticePath, null).ConfigureAwait(continueOnCapturedContext: false);
             await RejectAsync(manifestPath, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[manifestPath])
-                .Replace("synthetic-npm", "changed-npm", StringComparison.Ordinal)));
+                .Replace("synthetic-npm", "changed-npm", StringComparison.Ordinal)))
+                .ConfigureAwait(continueOnCapturedContext: false);
             Console.WriteLine($"EDITOR_SELF_TEST passed={rejected + 1} rejected={rejected} network=none");
 
             async Task RejectAsync(string path, byte[]? replacement)
@@ -154,12 +160,12 @@ internal static class BrowserEditorBuilder
                 try
                 {
                     if (replacement is null) File.Delete(target);
-                    else await File.WriteAllBytesAsync(target, replacement);
-                    if (await RunAsync(["--check", root]) != 1)
+                    else await File.WriteAllBytesAsync(target, replacement).ConfigureAwait(continueOnCapturedContext: false);
+                    if (await RunAsync(["--check", root]).ConfigureAwait(continueOnCapturedContext: false) != 1)
                         throw new EditorAssetException("editor-self-test-accepted-tampering");
                     rejected++;
                 }
-                finally { await File.WriteAllBytesAsync(target, files[path]); }
+                finally { await File.WriteAllBytesAsync(target, files[path]).ConfigureAwait(continueOnCapturedContext: false); }
             }
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
@@ -177,15 +183,16 @@ internal static class BrowserEditorBuilder
         string input = Path.Combine(root, "eng/configurator/editor");
         string packagePath = Path.Combine(input, "package.json");
         if (!File.Exists(packagePath)) throw new EditorAssetException("editor-approval-required");
-        using JsonDocument package = JsonDocument.Parse(await ReadCapturedAsync(packagePath));
+        using JsonDocument package = JsonDocument.Parse(await ReadCapturedAsync(packagePath)
+            .ConfigureAwait(continueOnCapturedContext: false));
         if (!package.RootElement.TryGetProperty("configuratorEditor", out JsonElement recipe)
             || recipe.GetProperty("approval").GetString() != "approved")
             throw new EditorAssetException("editor-approval-required");
         string record = Path.Combine(root, "docs/internal/legal/dependencies/codemirror.md");
         string lockPath = Path.Combine(input, "package-lock.json");
         string closure = recipe.GetProperty("closureSha256").GetString()!;
-        if (Hash(await ReadCapturedAsync(record)) != recipe.GetProperty("recordSha256").GetString()
-            || Hash(await ReadCapturedAsync(lockPath)) != recipe.GetProperty("lockSha256").GetString())
+        if (Hash(await ReadCapturedAsync(record).ConfigureAwait(continueOnCapturedContext: false)) != recipe.GetProperty("recordSha256").GetString()
+            || Hash(await ReadCapturedAsync(lockPath).ConfigureAwait(continueOnCapturedContext: false)) != recipe.GetProperty("lockSha256").GetString())
             throw new EditorAssetException("editor-approval-binding");
         var inputs = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (string path in new[]
@@ -196,13 +203,14 @@ internal static class BrowserEditorBuilder
             "eng/configurator/BrowserEditorAssets.cs",
             "docs/internal/legal/dependencies/codemirror.md"
         })
-            inputs.Add(path, Hash(await ReadCapturedAsync(Path.Combine(root, path))));
+            inputs.Add(path, Hash(await ReadCapturedAsync(Path.Combine(root, path)).ConfigureAwait(continueOnCapturedContext: false)));
         string vendor = Path.Combine(root, "src/Configurator.Browser/wwwroot/vendor");
         string manifestPath = Path.Combine(vendor, "configuration-editor.manifest.json");
         if (check)
         {
             if (!File.Exists(manifestPath)) throw new EditorAssetException("editor-output-missing");
-            using JsonDocument generated = JsonDocument.Parse(await ReadCapturedAsync(manifestPath));
+            using JsonDocument generated = JsonDocument.Parse(await ReadCapturedAsync(manifestPath)
+                .ConfigureAwait(continueOnCapturedContext: false));
             JsonElement metadata = generated.RootElement;
             if (metadata.GetProperty("schemaVersion").GetInt32() != 1
                 || metadata.GetProperty("closureSha256").GetString() != closure)
@@ -236,7 +244,8 @@ internal static class BrowserEditorBuilder
                 if (output.Name is not ("configuration-editor.js" or "configuration-editor.LICENSE.txt")
                     || !outputNames.Add(output.Name))
                     throw new EditorAssetException("editor-output-invalid");
-                byte[] bytes = await ReadCapturedAsync(Path.Combine(vendor, output.Name));
+                byte[] bytes = await ReadCapturedAsync(Path.Combine(vendor, output.Name))
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 if (Hash(bytes) != output.Value.GetProperty("sha256").GetString()
                     || bytes.LongLength != output.Value.GetProperty("bytes").GetInt64())
                     throw new EditorAssetException("editor-output-stale");
@@ -256,10 +265,12 @@ internal static class BrowserEditorBuilder
             ("npm", recipe.GetProperty("npm").GetString()!),
             ("bun", recipe.GetProperty("bun").GetString()!)
         })
-            if ((await RunProcessAsync(command, ["--version"], input)).Trim() != expected)
+            if ((await RunProcessAsync(command, ["--version"], input).ConfigureAwait(continueOnCapturedContext: false)).Trim() != expected)
                 throw new EditorAssetException("editor-toolchain-mismatch");
-        await RunProcessAsync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], input);
-        using JsonDocument locked = JsonDocument.Parse(await File.ReadAllBytesAsync(lockPath));
+        await RunProcessAsync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], input)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        using JsonDocument locked = JsonDocument.Parse(await File.ReadAllBytesAsync(lockPath)
+            .ConfigureAwait(continueOnCapturedContext: false));
         if (locked.RootElement.GetProperty("lockfileVersion").GetInt32() != 3)
             throw new EditorAssetException("editor-lock-version");
         var components = new List<EditorComponent>();
@@ -285,7 +296,7 @@ internal static class BrowserEditorBuilder
             {
                 if (new FileInfo(path).Length > MaximumLicenseBytes)
                     throw new EditorAssetException("editor-license-invalid");
-                byte[] bytes = await File.ReadAllBytesAsync(path);
+                byte[] bytes = await File.ReadAllBytesAsync(path).ConfigureAwait(continueOnCapturedContext: false);
                 string licenseName = "package/" + Path.GetRelativePath(directory, path).Replace('\\', '/');
                 licenses.Add(new(licenseName, Hash(bytes)));
                 notices.Write(Encoding.UTF8.GetBytes($"\n--- {name} {version} / {licenseName} ---\n"));
@@ -313,9 +324,9 @@ internal static class BrowserEditorBuilder
         {
             string output = Path.Combine(temporary, "configuration-editor.js");
             await RunProcessAsync("bun", ["build", "editor-entry.js", "--target", "browser", "--format", "esm",
-                "--minify", "--outfile", output], input);
+                "--minify", "--outfile", output], input).ConfigureAwait(continueOnCapturedContext: false);
             bundle = Encoding.UTF8.GetBytes("/*! Component terms: configuration-editor.LICENSE.txt */\n")
-                .Concat(await File.ReadAllBytesAsync(output)).ToArray();
+                .Concat(await File.ReadAllBytesAsync(output).ConfigureAwait(continueOnCapturedContext: false)).ToArray();
         }
         finally { Directory.Delete(temporary, recursive: true); }
         byte[] terms = notices.ToArray();
@@ -350,9 +361,11 @@ internal static class BrowserEditorBuilder
             writer.WriteEndObject();
         }
         Directory.CreateDirectory(vendor);
-        await File.WriteAllBytesAsync(Path.Combine(vendor, "configuration-editor.js"), bundle);
-        await File.WriteAllBytesAsync(Path.Combine(vendor, "configuration-editor.LICENSE.txt"), terms);
-        await File.WriteAllBytesAsync(manifestPath, manifest.ToArray());
+        await File.WriteAllBytesAsync(Path.Combine(vendor, "configuration-editor.js"), bundle)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllBytesAsync(Path.Combine(vendor, "configuration-editor.LICENSE.txt"), terms)
+            .ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllBytesAsync(manifestPath, manifest.ToArray()).ConfigureAwait(continueOnCapturedContext: false);
         Console.WriteLine($"EDITOR_ASSET_BUILT closure={closure} components={components.Count} bytes={bundle.Length}");
     }
 
@@ -375,24 +388,25 @@ internal static class BrowserEditorBuilder
         using Process process = Process.Start(start) ?? throw new EditorAssetException("editor-tool-unavailable");
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        await Task.WhenAll(output, error);
+        await process.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: false);
+        await Task.WhenAll(output, error).ConfigureAwait(continueOnCapturedContext: false);
         if (process.ExitCode != 0) throw new EditorAssetException("editor-tool-failed");
-        return await output;
+        return await output.ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static async Task ReviewClosureAsync(string directory, string output)
     {
         using JsonDocument manifest = JsonDocument.Parse(
-            await File.ReadAllBytesAsync(Path.Combine(directory, "package.json")));
+            await File.ReadAllBytesAsync(Path.Combine(directory, "package.json")).ConfigureAwait(continueOnCapturedContext: false));
         using JsonDocument locked = JsonDocument.Parse(
-            await File.ReadAllBytesAsync(Path.Combine(directory, "package-lock.json")));
+            await File.ReadAllBytesAsync(Path.Combine(directory, "package-lock.json"))
+                .ConfigureAwait(continueOnCapturedContext: false));
         if (locked.RootElement.GetProperty("lockfileVersion").GetInt32() != 3)
             throw new EditorAssetException("editor-lock-version");
         JsonElement direct = manifest.RootElement.GetProperty("dependencies");
         var components = new List<EditorComponent>();
         using var notices = new MemoryStream();
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
         using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         foreach (JsonProperty package in locked.RootElement.GetProperty("packages").EnumerateObject()
             .Where(package => package.Name.Length != 0).OrderBy(package => package.Name, StringComparer.Ordinal))
@@ -416,12 +430,14 @@ internal static class BrowserEditorBuilder
                 || !source.IsDefaultPort || source.UserInfo.Length != 0 || source.Query.Length != 0
                 || source.Fragment.Length != 0)
                 throw new EditorAssetException("editor-package-source");
-            using HttpResponseMessage response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead);
+            using HttpResponseMessage response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead)
+                .ConfigureAwait(continueOnCapturedContext: false);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength > MaximumArchiveBytes)
                 throw new EditorAssetException("editor-package-limit");
-            await using Stream incoming = await response.Content.ReadAsStreamAsync();
-            byte[] archive = await ReadBoundedAsync(incoming, MaximumArchiveBytes);
+            Stream incoming = await response.Content.ReadAsStreamAsync().ConfigureAwait(continueOnCapturedContext: false);
+            await using var incomingLifetime = incoming.ConfigureAwait(continueOnCapturedContext: false);
+            byte[] archive = await ReadBoundedAsync(incoming, MaximumArchiveBytes).ConfigureAwait(continueOnCapturedContext: false);
             if (!CryptographicOperations.FixedTimeEquals(SHA512.HashData(archive),
                 Convert.FromBase64String(integrity["sha512-".Length..])))
                 throw new EditorAssetException("editor-package-integrity");
@@ -430,14 +446,15 @@ internal static class BrowserEditorBuilder
             using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
             using var reader = new TarReader(gzip);
             int entries = 0;
-            while (reader.GetNextEntry() is { } entry)
+            while (await reader.GetNextEntryAsync().ConfigureAwait(continueOnCapturedContext: false) is { } entry)
             {
                 if (++entries > 10_000) throw new EditorAssetException("editor-package-limit");
                 string filename = Path.GetFileName(entry.Name);
                 if (!LicenseNames.Contains(filename)) continue;
                 if (entry.DataStream is null || entry.Length > MaximumLicenseBytes)
                     throw new EditorAssetException("editor-license-invalid");
-                byte[] bytes = await ReadBoundedAsync(entry.DataStream, MaximumLicenseBytes);
+                byte[] bytes = await ReadBoundedAsync(entry.DataStream, MaximumLicenseBytes)
+                    .ConfigureAwait(continueOnCapturedContext: false);
                 licenses.Add(new(entry.Name, Hash(bytes)));
                 notices.Write(Encoding.UTF8.GetBytes($"\n--- {name} {version} / {entry.Name} ---\n"));
                 notices.Write(bytes);
@@ -467,15 +484,19 @@ internal static class BrowserEditorBuilder
             writer.WriteNumber("schemaVersion", 1);
             writer.WriteString("status", "proposed");
             writer.WriteString("closureSha256", closureSha256);
-            writer.WriteString("lockSha256", Hash(await File.ReadAllBytesAsync(Path.Combine(directory, "package-lock.json"))));
-            writer.WriteString("manifestSha256", Hash(await File.ReadAllBytesAsync(Path.Combine(directory, "package.json"))));
+            writer.WriteString("lockSha256", Hash(await File.ReadAllBytesAsync(Path.Combine(directory, "package-lock.json"))
+                .ConfigureAwait(continueOnCapturedContext: false)));
+            writer.WriteString("manifestSha256", Hash(await File.ReadAllBytesAsync(Path.Combine(directory, "package.json"))
+                .ConfigureAwait(continueOnCapturedContext: false)));
             writer.WriteString("noticesSha256", Hash(notices.ToArray()));
             WriteComponents(writer, components);
             writer.WriteEndObject();
         }
         Directory.CreateDirectory(output);
-        await File.WriteAllBytesAsync(Path.Combine(output, "closure-review.json"), review.ToArray());
-        await File.WriteAllBytesAsync(Path.Combine(output, "license-review.txt"), notices.ToArray());
+        await File.WriteAllBytesAsync(Path.Combine(output, "closure-review.json"), review.ToArray())
+            .ConfigureAwait(continueOnCapturedContext: false);
+        await File.WriteAllBytesAsync(Path.Combine(output, "license-review.txt"), notices.ToArray())
+            .ConfigureAwait(continueOnCapturedContext: false);
         Console.WriteLine($"EDITOR_CLOSURE_REVIEW components={components.Count} direct={direct.EnumerateObject().Count()} sha256={closureSha256} status=proposed");
     }
 
@@ -484,10 +505,10 @@ internal static class BrowserEditorBuilder
         using var output = new MemoryStream();
         byte[] buffer = new byte[16 * 1024];
         int count;
-        while ((count = await input.ReadAsync(buffer)) != 0)
+        while ((count = await input.ReadAsync(buffer).ConfigureAwait(continueOnCapturedContext: false)) != 0)
         {
             if (output.Length + count > maximum) throw new EditorAssetException("editor-package-limit");
-            output.Write(buffer, 0, count);
+            await output.WriteAsync(buffer.AsMemory(0, count)).ConfigureAwait(continueOnCapturedContext: false);
         }
         return output.ToArray();
     }
@@ -524,8 +545,12 @@ internal static class BrowserEditorBuilder
     private sealed record EditorLicense(string Name, string Sha256);
     private sealed record EditorComponent(string Name, string Version, string Role, string License,
         string Integrity, string Source, IReadOnlyList<EditorLicense> Licenses);
-    private sealed class EditorAssetException(string code) : Exception(code)
+    private sealed class EditorAssetException : Exception
     {
-        internal string Code { get; } = code;
+        private EditorAssetException() : this("editor-asset-input-invalid") { }
+        internal EditorAssetException(string code) : this(code, innerException: null) { }
+        private EditorAssetException(string code, Exception? innerException) : base(code, innerException) => Code = code;
+
+        internal string Code { get; }
     }
 }

@@ -2,7 +2,7 @@
 #:property RestorePackagesWithLockFile=false
 #:property NuGetLockFilePath=$(BaseIntermediateOutputPath)browser-builder.packages.lock.json
 #:property JsonSerializerIsReflectionEnabledByDefault=true
-#:project Configurator.BuildCapture/Configurator.BuildCapture.csproj
+#:project Configurator.BuildCapture/Tasks/Configurator.BuildCapture.Tasks.csproj
 #:include BrowserEditorAssets.cs
 #:include BrowserProfileAssets.cs
 using System.Diagnostics;
@@ -13,18 +13,19 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 if (args is ["editor", .. string[] editorArguments])
-    return await BrowserEditorBuilder.RunAsync(editorArguments);
+    return await BrowserEditorBuilder.RunAsync(editorArguments).ConfigureAwait(continueOnCapturedContext: false);
 if (args is ["profile-worker", .. string[] profileArguments])
-    return await ProfileWorkerBuilder.RunAsync(profileArguments);
+    return await ProfileWorkerBuilder.RunAsync(profileArguments).ConfigureAwait(continueOnCapturedContext: false);
 if (args is ["publish-worker", string workerRoot, string configuration, string artifacts, string stage])
-    return await PublishWorkerAsync(workerRoot, configuration, artifacts, stage);
+    return await PublishWorkerAsync(workerRoot, configuration, artifacts, stage).ConfigureAwait(continueOnCapturedContext: false);
 if (args is not ["discovery", string root, string output])
     throw new ArgumentException("Expected editor, profile-worker, discovery, or publish-worker operation.");
 
 const string discovery = ".well-known/agent-skills/";
 const string schema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
 const int maxTextBytes = 64 * 1024;
-using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "eng/configurator/browser-discovery.json")));
+string manifestPath = Path.Combine(root, "eng/configurator/browser-discovery.json");
+using var manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(manifestPath).ConfigureAwait(continueOnCapturedContext: false));
 var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 var links = new List<string>();
 var skills = new List<object>();
@@ -73,8 +74,9 @@ foreach (JsonElement skill in manifest.RootElement.GetProperty("skills").Enumera
                 ZipArchiveEntry entry = zip.CreateEntry(path, CompressionLevel.NoCompression);
                 entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
                 entry.ExternalAttributes = 0;
-                using Stream stream = entry.Open();
-                stream.Write(bytes);
+                Stream stream = await entry.OpenAsync().ConfigureAwait(continueOnCapturedContext: false);
+                await using var lifetime = stream.ConfigureAwait(continueOnCapturedContext: false);
+                await stream.WriteAsync(bytes).ConfigureAwait(continueOnCapturedContext: false);
             }
         }
         payload = buffer.ToArray();
