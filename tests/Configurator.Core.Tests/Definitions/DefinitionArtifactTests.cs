@@ -7,7 +7,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionArtifactTests
+internal sealed class DefinitionArtifactTests
 {
 
     [Test]
@@ -35,6 +35,45 @@ public sealed class DefinitionArtifactTests
     }
 
     [Test]
+    [Arguments("json-member")]
+    [Arguments("dotenv-root")]
+    [Arguments("nested-object")]
+    [Arguments("list-item")]
+    [Arguments("repeat-item")]
+    public async Task CompoundCopyEncodingIsRestrictedToDirectDotenvMembers(string placement)
+    {
+        Definition definition = placement == "json-member"
+            ? DefinitionFixture.Parse(CompoundSource().ToJsonString())
+            : CompoundDefinition("compose");
+        JsonNode runtime = JsonNode.Parse(definition.CanonicalBytes.Span)!;
+        JsonNode artifact = runtime["artifacts"]![0]!;
+        JsonNode copy = JsonNode.Parse("""
+            {"op":"copy","reference":{"scope":"root","path":"/ports"},"encoding":"delimiter","separator":"|"}
+            """)!;
+        if (placement == "dotenv-root")
+            artifact["projection"] = copy;
+        else
+            artifact["projection"]!["members"]!["PORTS"] = placement switch
+            {
+                "json-member" => copy,
+                "nested-object" => new JsonObject { ["op"] = "object", ["members"] = new JsonObject { ["INNER"] = copy } },
+                "list-item" => new JsonObject { ["op"] = "list", ["items"] = new JsonArray(copy) },
+                "repeat-item" => new JsonObject
+                {
+                    ["op"] = "repeat",
+                    ["reference"] = new JsonObject { ["scope"] = "root", ["path"] = "/ports" },
+                    ["item"] = copy
+                },
+                _ => throw new ArgumentOutOfRangeException(nameof(placement))
+            };
+
+        DefinitionException? error = null;
+        try { _ = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(runtime.ToJsonString())); }
+        catch (DefinitionException exception) { error = exception; }
+        await Assert.That(error?.Code).IsEqualTo("member-unsupported");
+    }
+
+    [Test]
     public async Task NativeCompoundBindingsAndProtectedDerivationShareOneArtifact()
     {
         JsonNode source = CompoundDotenvSource("docker-run");
@@ -55,9 +94,9 @@ public sealed class DefinitionArtifactTests
                 ? """{"list":[],"map":{},"plain":"plain","ports":[7],"gate":"sample"}"""
                 : """{"list":[],"map":{},"plain":"plain","ports":[7]}""");
             DefinitionEditableProjection scope = DefinitionImport.CaptureEditableScope(definition.Preparation, "config", answers);
-            await Assert.That(scope.TryConvertValue("PORTS", "7|8", out JsonElement ports)).IsTrue();
+            await Assert.That(scope.TryConvertValue(key: "PORTS", text: "7|8", out JsonElement ports)).IsTrue();
             await Assert.That(ports[1].GetInt32()).IsEqualTo(8);
-            await Assert.That(scope.TryConvertValue("CALCULATED", "sample", out _)).IsFalse();
+            await Assert.That(scope.TryConvertValue(key: "CALCULATED", text: "sample", out _)).IsFalse();
             await Assert.That(scope.Coverage.Single(item => item.Key == "CALCULATED").Kind)
                 .IsEqualTo(DefinitionEditableCoverageKind.ReadOnly);
             await Assert.That(scope.Coverage.Single(item => item.Key == "OPTIONAL").Kind)
@@ -304,14 +343,14 @@ public sealed class DefinitionArtifactTests
     public async Task CheckedNeutralSampleProducesIndependentNativeBytesAndReadiness()
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName,
-            "examples", "minimal-self-hosted", "setup-definition.json"))) root = root.Parent;
-        string sample = Path.Combine(root?.FullName ?? throw new InvalidOperationException("Neutral sample missing."),
-            "examples", "minimal-self-hosted");
-        Definition definition = DefinitionCodec.ParseJson(File.ReadAllBytes(
-            Path.Combine(sample, "setup-definition.json")));
-        AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(File.ReadAllBytes(
-            Path.Combine(sample, "answers", "complete.json")));
+        while (root is not null && !File.Exists(Path.Combine(path1: root.FullName,
+            path2: "examples", path3: "minimal-self-hosted", path4: "setup-definition.json"))) root = root.Parent;
+        string sample = Path.Combine(path1: root?.FullName ?? throw new InvalidOperationException("Neutral sample missing."),
+            path2: "examples", path3: "minimal-self-hosted");
+        Definition definition = DefinitionCodec.ParseJson(await File.ReadAllBytesAsync(
+            Path.Combine(path1: sample, path2: "setup-definition.json")).ConfigureAwait(continueOnCapturedContext: false));
+        AnswerSnapshot answers = AnswerSnapshotCodec.ParseJson(await File.ReadAllBytesAsync(
+            Path.Combine(path1: sample, path2: "answers", path3: "complete.json")).ConfigureAwait(continueOnCapturedContext: false));
 
         await Assert.That(DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":""}""")).IsReady).IsFalse();
@@ -320,8 +359,8 @@ public sealed class DefinitionArtifactTests
             """{"service.mode":"extended","metrics.enabled":true}""");
         DefinitionValidationResult partial = DefinitionValidator.Validate(definition.Preparation, publicOnly);
         await Assert.That(partial.IsReady).IsFalse();
-        await Assert.That(partial.Fields.Single(field => field.Id == "service.credential").IsRequired).IsTrue();
-        await Assert.That(partial.Fields.Single(field => field.Id == "service.credential").IsProvided).IsFalse();
+        await Assert.That(partial.Fields.Single(field => field.Id.ToString() == "service.credential").IsRequired).IsTrue();
+        await Assert.That(partial.Fields.Single(field => field.Id.ToString() == "service.credential").IsProvided).IsFalse();
         foreach ((string artifactId, string expectedFile) in new[]
         {
             ("environment", "environment.env"),
@@ -331,7 +370,7 @@ public sealed class DefinitionArtifactTests
         {
             DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, artifactId, answers);
             await Assert.That(result.Succeeded).IsTrue();
-            byte[] expected = File.ReadAllBytes(Path.Combine(sample, "expected", expectedFile));
+            byte[] expected = await File.ReadAllBytesAsync(Path.Combine(path1: sample, path2: "expected", path3: expectedFile)).ConfigureAwait(continueOnCapturedContext: false);
             await Assert.That(result.Artifact!.Bytes.Span.SequenceEqual(expected)).IsTrue();
             await Assert.That(result.Artifact.Digest).IsEqualTo(Configurator.Core.ArtifactDigest.Compute(result.Artifact.Bytes.Span));
             await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
@@ -372,8 +411,8 @@ public sealed class DefinitionArtifactTests
         })
         {
             Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json
-                .Replace("\"format\":\"json\"", $"\"format\":\"{format}\"", StringComparison.Ordinal)
-                .Replace("\"name\":{\"op\"", "\"NAME\":{\"op\"", StringComparison.Ordinal));
+                .Replace(oldValue: "\"format\":\"json\"", newValue: $"\"format\":\"{format}\"", StringComparison.Ordinal)
+                .Replace(oldValue: "\"name\":{\"op\"", newValue: "\"NAME\":{\"op\"", StringComparison.Ordinal));
             DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
                 DefinitionFixture.Answers("""{"service.name":"line # text"}"""));
             await Assert.That(result.Succeeded).IsTrue();

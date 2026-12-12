@@ -7,7 +7,7 @@ using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionExpressionTests
+internal sealed class DefinitionExpressionTests
 {
     private static JsonObject Source() => JsonNode.Parse("""
         {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -149,8 +149,8 @@ public sealed class DefinitionExpressionTests
             if (supplied) values.Add("gate", JsonSerializer.SerializeToElement("sample"));
             var scope = DefinitionImport.CaptureEditableScope(def.Preparation, "card", new AnswerSnapshot(0, values));
             await Assert.That(scope.Mappings.Single().Key).IsEqualTo("PLAIN");
-            await Assert.That(scope.TryConvertValue("PLAIN", "edit", out _)).IsTrue();
-            await Assert.That(scope.TryConvertValue("CALCULATED", "edit", out _)).IsFalse();
+            await Assert.That(scope.TryConvertValue(key: "PLAIN", text: "edit", out _)).IsTrue();
+            await Assert.That(scope.TryConvertValue(key: "CALCULATED", text: "edit", out _)).IsFalse();
             await Assert.That(scope.Coverage.Single(x => x.Key == "CALCULATED").Kind).IsEqualTo(DefinitionEditableCoverageKind.ReadOnly);
         }
     }

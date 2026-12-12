@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionConditionalBindingImportTests
+internal sealed class DefinitionConditionalBindingImportTests
 {
     [Test]
     public async Task StrictImportRefusesToGuessGuardContext()
@@ -24,7 +24,7 @@ public sealed class DefinitionConditionalBindingImportTests
         byte[] input = """{"name":"sample"}"""u8.ToArray();
 
         using DefinitionImportAssessment<DefinitionImportReport> incomplete = DefinitionImport.Inspect(definition, "config", input,
-            context: DefinitionFixture.Answers("""{"left":2}"""));
+            DefinitionFixture.Answers("""{"left":2}"""));
         DefinitionImportResult resolved = DefinitionImport.Assess(definition.Preparation, "config", input,
             DefinitionFixture.Answers("""{"left":2,"right":3}"""));
 

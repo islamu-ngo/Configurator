@@ -1,9 +1,58 @@
 namespace Configurator.Core.Tests.Definitions;
 
+using System.Text.Json;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionFieldIdTests
+internal sealed class DefinitionFieldIdTests
 {
+    [Test]
+    public async Task DiagnosticLookupUsesCanonicalIdentityAndStaysWithItsValidationSnapshot()
+    {
+        var source = DefinitionPresentationAdmissionTests.OutputSelectorSource("a~/b");
+        var definition = DefinitionAuthoringTests.Compile(source.ToJsonString()).Preparation;
+        const string id = "f-d4f546b199897b7ad61bfe305857ca98b2c75d4c2d1cd132de2ed67a6287f9df";
+        var invalid = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("""{"a~/b":"other"}"""));
+        var corrected = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("""{"a~/b":"identity"}"""));
+
+        await Assert.That(invalid.DiagnosticsForField(id).Single().Code).IsEqualTo("value-invalid");
+        await Assert.That(invalid.DiagnosticsForField("a~/b")).IsEmpty();
+        await Assert.That(invalid.DiagnosticsForField("/a~0~1b")).IsEmpty();
+        await Assert.That(corrected.DiagnosticsForField(id)).IsEmpty();
+        await Assert.That(invalid.DiagnosticsForField(id).Single().FieldId).IsEqualTo(id);
+    }
+
+    [Test]
+    public async Task ImportConflictOnlyResolvesExactSchemaKeys()
+    {
+        var source = DefinitionPresentationAdmissionTests.OutputSelectorSource("a~/b");
+        var definition = DefinitionAuthoringTests.Compile(source.ToJsonString()).Preparation;
+        const string generated = "f-d4f546b199897b7ad61bfe305857ca98b2c75d4c2d1cd132de2ed67a6287f9df";
+
+        var unknown = DefinitionImport.Conflict(definition, DefinitionPath.FromSegments([generated]));
+        await Assert.That(unknown.Schema).IsNull();
+        await Assert.That(unknown.Diagnostic).IsNull();
+        var declared = DefinitionImport.Conflict(definition, DefinitionPath.FromSegments(["a~/b"]));
+        await Assert.That(declared.Schema!.FieldId.ToString()).IsEqualTo(generated);
+        await Assert.That(declared.Diagnostic!.FieldId).IsEqualTo(generated);
+        await Assert.That(JsonSerializer.SerializeToElement(declared.Schema).GetProperty("FieldId").GetString())
+            .IsEqualTo(generated);
+    }
+
+    [Test]
+    public async Task EscapedRootKeepsOneIdentityAcrossAdmissionSectionsAndValidation()
+    {
+        var source = DefinitionPresentationAdmissionTests.OutputSelectorSource("a~/b");
+        var definition = DefinitionAuthoringTests.Compile(source.ToJsonString()).Preparation;
+        var validation = DefinitionValidator.Validate(definition, DefinitionFixture.Answers("{}"));
+        var expected = DefinitionFieldId.Parse("f-d4f546b199897b7ad61bfe305857ca98b2c75d4c2d1cd132de2ed67a6287f9df");
+
+        await Assert.That(definition.Fields.Single().Name).IsEqualTo("a~/b");
+        await Assert.That(definition.Fields.Single().Id).IsEqualTo(expected);
+        await Assert.That(definition.Presentation!.Sections.Single().Fields.Single()).IsEqualTo(expected);
+        await Assert.That(validation.Fields.Single().Id).IsEqualTo(expected);
+        await Assert.That(validation.FindField(expected)).IsSameReferenceAs(validation.Fields.Single());
+    }
+
     [Test]
     public async Task DerivedIdsRetainTheirCanonicalSpellingAndRoundTrip()
     {
@@ -23,6 +72,7 @@ public sealed class DefinitionFieldIdTests
             await Assert.That(DefinitionFieldId.Parse(expected)).IsEqualTo(id);
             await Assert.That(DefinitionFieldId.TryParse(expected, out DefinitionFieldId? parsed)).IsTrue();
             await Assert.That(parsed == id).IsTrue();
+            await Assert.That(JsonSerializer.Deserialize<DefinitionFieldId>(JsonSerializer.Serialize(id))).IsEqualTo(id);
         }
     }
 
@@ -53,6 +103,10 @@ public sealed class DefinitionFieldIdTests
             await Assert.That(DefinitionFieldId.TryParse(invalid, out DefinitionFieldId? parsed)).IsFalse();
             await Assert.That(parsed).IsNull();
             await Assert.That(() => DefinitionFieldId.Parse(invalid)).Throws<FormatException>();
+            if (invalid is not null)
+                await Assert.That(() => JsonSerializer.Deserialize<DefinitionFieldId>(JsonSerializer.Serialize(invalid)))
+                    .Throws<JsonException>();
         }
+        await Assert.That(() => JsonSerializer.Deserialize<DefinitionFieldId>("{}")).Throws<JsonException>();
     }
 }

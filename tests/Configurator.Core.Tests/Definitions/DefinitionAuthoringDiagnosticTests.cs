@@ -5,7 +5,7 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionAuthoringDiagnosticTests
+internal sealed class DefinitionAuthoringDiagnosticTests
 {
     private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
 
@@ -36,7 +36,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(failure.Line).IsEqualTo(expectedLine);
         await Assert.That(failure.Column).IsEqualTo(expectedColumn);
         await Assert.That(failure.ByteOffset).IsEqualTo(expectedByteOffset);
-        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_JSON_TOKEN", "العربية");
+        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_JSON_TOKEN", "العربية").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -61,7 +61,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(diagnostic.Line).IsEqualTo(expectedLine);
         await Assert.That(diagnostic.Column).IsEqualTo(expectedColumn);
         await Assert.That(diagnostic.ByteOffset).IsEqualTo(expectedByteOffset);
-        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_YAML_TAIL", "العربية");
+        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_YAML_TAIL", "العربية").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -86,7 +86,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(diagnostic.Line).IsEqualTo(expectedLine);
         await Assert.That(diagnostic.Column).IsEqualTo(expectedColumn);
         await Assert.That(diagnostic.ByteOffset).IsEqualTo(expectedByteOffset);
-        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_ANCHOR");
+        await AssertDoesNotLeak(failure, diagnostic, "SYNTH_CANARY_ANCHOR").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -110,7 +110,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(jsonDiagnostic.Line).IsEqualTo(3);
         await Assert.That(jsonDiagnostic.Column).IsEqualTo(3);
         await Assert.That(jsonDiagnostic.ByteOffset).IsEqualTo(expectedJsonOffset);
-        await AssertDoesNotLeak(jsonFailure, jsonDiagnostic, "SYNTH_DUP_KEY_CANARY", "العربية");
+        await AssertDoesNotLeak(jsonFailure, jsonDiagnostic, "SYNTH_DUP_KEY_CANARY", "العربية").ConfigureAwait(continueOnCapturedContext: false);
 
         const string yamlLine1 = "SYNTH_DUP_YAML_CANARY: \"العربية\U0001F600\"";
         const string yamlLine2 = "SYNTH_DUP_YAML_CANARY: 2";
@@ -128,7 +128,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(yamlDiagnostic.Line).IsEqualTo(2);
         await Assert.That(yamlDiagnostic.Column).IsEqualTo(1);
         await Assert.That(yamlDiagnostic.ByteOffset).IsEqualTo(expectedYamlOffset);
-        await AssertDoesNotLeak(yamlFailure, yamlDiagnostic, "SYNTH_DUP_YAML_CANARY", "العربية");
+        await AssertDoesNotLeak(yamlFailure, yamlDiagnostic, "SYNTH_DUP_YAML_CANARY", "العربية").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -136,15 +136,15 @@ public sealed class DefinitionAuthoringDiagnosticTests
     {
         // Unknown authoring root member containing secret canary
         string unknownMemberSource = DefinitionAuthoringTests.Source.Replace(
-            "\"applicationVersions\"",
-            "\"SYNTH_UNKNOWN_KEY_CANARY\":\"SYNTH_UNKNOWN_VAL_CANARY\",\"applicationVersions\"",
+            oldValue: "\"applicationVersions\"",
+            newValue: "\"SYNTH_UNKNOWN_KEY_CANARY\":\"SYNTH_UNKNOWN_VAL_CANARY\",\"applicationVersions\"",
             StringComparison.Ordinal);
         DefinitionException? unknownFailure = null;
         try { _ = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(unknownMemberSource))); }
         catch (DefinitionException exception) { unknownFailure = exception; }
         await Assert.That(unknownFailure).IsNotNull();
         await AssertDoesNotLeak(unknownFailure!, unknownFailure!.ToAuthoringDiagnostic(),
-            "SYNTH_UNKNOWN_KEY_CANARY", "SYNTH_UNKNOWN_VAL_CANARY");
+            "SYNTH_UNKNOWN_KEY_CANARY", "SYNTH_UNKNOWN_VAL_CANARY").ConfigureAwait(continueOnCapturedContext: false);
 
         // Invalid ambiguous YAML plain scalar adjacent to secret canary key
         byte[] invalidScalarYaml = CombineBomAndUtf8("SYNTH_SCALAR_KEY_CANARY: yes\r\n");
@@ -155,7 +155,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         DefinitionAuthoringDiagnostic scalarDiagnostic = scalarFailure!.ToAuthoringDiagnostic();
         await Assert.That(scalarDiagnostic.Line).IsEqualTo(1);
         await Assert.That(scalarDiagnostic.Column).IsEqualTo("SYNTH_SCALAR_KEY_CANARY: ".Length + 1);
-        await AssertDoesNotLeak(scalarFailure, scalarDiagnostic, "SYNTH_SCALAR_KEY_CANARY", "yes");
+        await AssertDoesNotLeak(scalarFailure, scalarDiagnostic, "SYNTH_SCALAR_KEY_CANARY", "yes").ConfigureAwait(continueOnCapturedContext: false);
 
         // Invalid UTF-8 sequence after BOM + ASCII prefix
         byte[] prefix = Encoding.UTF8.GetBytes("{\"SYNTH_UTF8_CANARY\":\"");
@@ -168,7 +168,7 @@ public sealed class DefinitionAuthoringDiagnosticTests
         await Assert.That(utf8Diagnostic.Line).IsEqualTo(1);
         await Assert.That(utf8Diagnostic.Column).IsEqualTo(prefix.Length + 1);
         await Assert.That(utf8Diagnostic.ByteOffset).IsEqualTo(Utf8Bom.Length + prefix.Length);
-        await AssertDoesNotLeak(utf8Failure, utf8Diagnostic, "SYNTH_UTF8_CANARY");
+        await AssertDoesNotLeak(utf8Failure, utf8Diagnostic, "SYNTH_UTF8_CANARY").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]

@@ -4,7 +4,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class GrafanaDefinitionConformanceTests
+internal sealed class GrafanaDefinitionConformanceTests
 {
     [Test]
     [Arguments("environment", "GrafanaExpected.Environment", "22f36118ea95ec3e98322c8d3700b725b37c54e792dc35ff1b7061a575093a0e")]
@@ -30,9 +30,9 @@ public sealed class GrafanaDefinitionConformanceTests
         await Assert.That(DefinitionQualityLinter.Lint(definition.Preparation)).IsEmpty();
 
         string repoRoot = FindRepositoryRoot();
-        string fixturesPath = Path.Combine(repoRoot, "examples", "grafana-13.2.2", "fixtures.json");
+        string fixturesPath = Path.Combine(path1: repoRoot, path2: "examples", path3: "grafana-13.2.2", path4: "fixtures.json");
         await Assert.That(File.Exists(fixturesPath)).IsTrue();
-        DefinitionFixtureDocument suite = DefinitionFixtureDocument.ParseJson(File.ReadAllBytes(fixturesPath));
+        DefinitionFixtureDocument suite = DefinitionFixtureDocument.ParseJson(await File.ReadAllBytesAsync(fixturesPath).ConfigureAwait(continueOnCapturedContext: false));
         DefinitionFixtureRunReport report = DefinitionFixtureRunner.Run(definition, suite);
         await Assert.That(report.Passed).IsTrue();
         await Assert.That(report.TotalCases).IsGreaterThanOrEqualTo(3);
@@ -41,7 +41,7 @@ public sealed class GrafanaDefinitionConformanceTests
     private static string FindRepositoryRoot()
     {
         DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null && !File.Exists(Path.Combine(current.FullName, "Configurator.slnx")))
+        while (current is not null && !File.Exists(Path.Combine(path1: current.FullName, path2: "Configurator.slnx")))
             current = current.Parent;
         return current?.FullName ?? throw new DirectoryNotFoundException("Configurator.slnx not found.");
     }

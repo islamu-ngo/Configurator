@@ -3,8 +3,44 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionPresentationAdmissionTests
+internal sealed partial class DefinitionPresentationAdmissionTests
 {
+    [Test]
+    [Arguments("list")]
+    [Arguments("row")]
+    [Arguments("unspecified-row")]
+    [Arguments("ancestor")]
+    [Arguments("leaf")]
+    [Arguments("write-only")]
+    public async Task ItemTitlesRequirePublicAncestry(string location)
+    {
+        JsonObject source = Authoring();
+        source["configuration"]!["properties"]!["rows"] = JsonNode.Parse("""
+            {"type":"array","x-configurator":{"sensitivity":"public","itemTitlePointer":"/group/name"},
+             "items":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+              "properties":{"group":{"type":"object","additionalProperties":false,"x-configurator":{"sensitivity":"public"},
+               "properties":{"name":{"type":"string","x-configurator":{"sensitivity":"public"}}}}}}}
+            """);
+        JsonObject runtime = JsonNode.Parse(Compile(source).CanonicalBytes.Span)!.AsObject();
+        JsonNode list = runtime["configuration"]!["properties"]!["rows"]!;
+        _ = Parse(runtime);
+        JsonNode row = list["items"]!;
+        JsonNode ancestor = row["properties"]!["group"]!;
+        JsonNode owner = location switch
+        {
+            "list" => list,
+            "row" => row,
+            "leaf" => ancestor["properties"]!["name"]!,
+            _ => ancestor
+        };
+        if (location == "unspecified-row") row.AsObject().Remove("x-configurator");
+        else if (location == "write-only") owner["writeOnly"] = true;
+        else owner["x-configurator"]!["sensitivity"] = "sensitive";
+
+        DefinitionException? error = await Assert.That(() => Parse(runtime)).Throws<DefinitionException>();
+        await Assert.That(error?.Code).IsEqualTo("item-title-invalid");
+    }
+
     [Test]
     public async Task GuidanceBoundsAndClosedLinksRejectActiveOrUnboundedMetadata()
     {
@@ -20,16 +56,16 @@ public sealed partial class DefinitionPresentationAdmissionTests
             field => field["guidance"]!["searchTerms"] = new JsonArray("duplicate", "duplicate"),
             field => field["guidance"]!["searchTerms"] = new JsonArray(new string('x', 65)),
             field => field["guidance"]!["searchTerms"] = new JsonArray(""),
-            field => field["guidance"]!["searchTerms"] = new JsonArray(Enumerable.Range(0, 17).Select(index => (JsonNode?)JsonValue.Create("term" + index)).ToArray()),
+            field => field["guidance"]!["searchTerms"] = new JsonArray(Enumerable.Range(start: 0, count: 17).Select(index => (JsonNode?)JsonValue.Create("term" + index)).ToArray()),
             field => field["guidance"]!["links"]![0]!["title"] = new string('x', 129),
             field => field["guidance"]!["links"]![0]!["url"] = "https://example.org/" + new string('x', 2048),
             field => field["guidance"]!["links"]![0]!["onclick"] = "synthetic-private-marker",
-            field => field["guidance"]!["links"] = new JsonArray(Enumerable.Range(0, 5).Select(_ => JsonNode.Parse("""{"title":"Docs","url":"https://example.org"}""")).ToArray())
+            field => field["guidance"]!["links"] = new JsonArray(Enumerable.Range(start: 0, count: 5).Select(_ => JsonNode.Parse("""{"title":"Docs","url":"https://example.org"}""")).ToArray())
         })
         {
             JsonObject runtime = Runtime();
             mutate(Metadata(runtime));
-            await Reject(() => Parse(runtime), $"guidance-case-{mutationIndex++}");
+            await Reject(() => Parse(runtime), $"guidance-case-{mutationIndex++}").ConfigureAwait(continueOnCapturedContext: false);
         }
         foreach (string url in new[] { "http://example.org", "/docs", "javascript:alert(1)", "https://user:pass@example.org",
             "https://example.org?q=value", "https://example.org/?",
@@ -37,18 +73,18 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject runtime = Runtime();
             Metadata(runtime)["guidance"]!["links"]![0]!["url"] = url;
-            await Reject(() => Parse(runtime), $"link-case-{mutationIndex++}");
+            await Reject(() => Parse(runtime), $"link-case-{mutationIndex++}").ConfigureAwait(continueOnCapturedContext: false);
         }
         foreach (string inert in new[] { "<script>synthetic-private-marker</script>", "line\nbreak",
             "[Run](https://example.org)", "`execute synthetic-command`" })
         {
             JsonObject source = Authoring();
             Metadata(source)["guidance"]!["instructions"] = inert;
-            await Assert.That(Compile(source).Preparation.Fields.Single(field => field.Id == "TOKEN").Guidance!.Instructions).IsEqualTo(inert);
+            await Assert.That(Compile(source).Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Guidance!.Instructions).IsEqualTo(inert);
         }
         JsonObject fragment = Authoring();
         Metadata(fragment)["guidance"]!["links"]![0]!["url"] = "https://example.org/docs#credential";
-        await Assert.That(Compile(fragment).Preparation.Fields.Single(field => field.Id == "TOKEN").Guidance!.Links[0].Url.OriginalString)
+        await Assert.That(Compile(fragment).Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Guidance!.Links[0].Url.OriginalString)
             .IsEqualTo("https://example.org/docs#credential");
     }
 
@@ -68,7 +104,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject source = Authoring();
             Metadata(source)["guidance"]!["links"]![0]!["url"] = address;
-            return Compile(source).Preparation.Fields.Single(field => field.Id == "TOKEN").Guidance!.Links[0];
+            return Compile(source).Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Guidance!.Links[0];
         }
     }
 
@@ -78,9 +114,9 @@ public sealed partial class DefinitionPresentationAdmissionTests
         JsonObject source = Authoring();
         JsonNode guidance = Metadata(source)["guidance"]!;
         guidance["instructions"] = new string('x', 4096);
-        guidance["searchTerms"] = new JsonArray(Enumerable.Range(0, 16)
+        guidance["searchTerms"] = new JsonArray(Enumerable.Range(start: 0, count: 16)
             .Select(index => (JsonNode?)JsonValue.Create(index.ToString("D2", System.Globalization.CultureInfo.InvariantCulture) + new string('x', 62))).ToArray());
-        guidance["links"] = new JsonArray(Enumerable.Range(0, 4)
+        guidance["links"] = new JsonArray(Enumerable.Range(start: 0, count: 4)
             .Select(_ => JsonNode.Parse("""{"title":"Docs","url":"https://example.org/docs"}""")).ToArray());
         _ = Compile(source);
         Metadata(source)["guidance"] = new JsonObject();
@@ -108,7 +144,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject runtime = Runtime();
             mutate(runtime);
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -123,7 +159,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
                 _ = Compile(source);
                 Metadata(source)["secret"]!["generation"] = new JsonObject();
                 if (acquisition == "local" && kind == "password") _ = Compile(source);
-                else await Reject(() => Compile(source));
+                else await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
             }
         foreach (string credential in new[] { """{"kind":"certificate","acquisition":"existing"}""",
             """{"kind":"password","acquisition":"generate"}""", """{"kind":"password"}""",
@@ -133,7 +169,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject source = Authoring();
             Metadata(source)["secret"] = JsonNode.Parse(credential);
-            await Reject(() => Compile(source));
+            await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -142,10 +178,10 @@ public sealed partial class DefinitionPresentationAdmissionTests
     {
         JsonObject contradictory = Authoring();
         Metadata(contradictory)["sensitivity"] = "public";
-        await Reject(() => Compile(contradictory));
+        await Reject(() => Compile(contradictory)).ConfigureAwait(continueOnCapturedContext: false);
         JsonObject sensitive = Authoring();
         Metadata(sensitive)["sensitivity"] = "sensitive";
-        await Assert.That(Compile(sensitive).Preparation.Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+        await Assert.That(Compile(sensitive).Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
         foreach (string type in new[] { "integer", "boolean", "object", "array" })
         {
             JsonObject source = Authoring();
@@ -157,7 +193,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
                 Token(source)["properties"] = new JsonObject { ["child"] = new JsonObject { ["type"] = "string" } };
             }
             if (type == "array") Token(source)["items"] = new JsonObject { ["type"] = "string" };
-            await Reject(() => Compile(source));
+            await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
         }
         foreach (bool array in new[] { false, true })
         {
@@ -176,14 +212,14 @@ public sealed partial class DefinitionPresentationAdmissionTests
                 }
                 : container;
             Definition definition = Compile(source);
-            await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
+            await Assert.That(definition.Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Sensitivity).IsEqualTo(FieldSensitivity.Secret);
             JsonNode child = array ? Token(source)["items"]!["properties"]!["child"]! : Token(source)["properties"]!["child"]!;
             child["x-configurator"]!["sensitivity"] = "public";
-            await Reject(() => Compile(source));
+            await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
         }
         JsonObject enumeration = Authoring();
         Token(enumeration)["enum"] = new JsonArray("c3ludGhldGlj");
-        await Assert.That(Compile(enumeration).Preparation.Fields.Single(field => field.Id == "TOKEN").Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
+        await Assert.That(Compile(enumeration).Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
     }
 
     [Test]
@@ -194,7 +230,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
             JsonObject source = Authoring();
             if (member == "default") Token(source)[member] = "synthetic-private-marker";
             else Metadata(source)[member] = "synthetic-private-marker";
-            await Reject(() => Compile(source));
+            await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
         }
         JsonObject inherited = Authoring();
         inherited["configuration"]!["properties"]!["TOKEN"] = JsonNode.Parse("""
@@ -202,6 +238,6 @@ public sealed partial class DefinitionPresentationAdmissionTests
              "properties":{"child":{"type":"string","default":"synthetic-private-marker","x-configurator":{"sensitivity":"public",
                "secret":{"kind":"password","acquisition":"existing"}}}}}
             """);
-        await Reject(() => Compile(inherited));
+        await Reject(() => Compile(inherited)).ConfigureAwait(continueOnCapturedContext: false);
     }
 }

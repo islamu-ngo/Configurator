@@ -1,0 +1,159 @@
+namespace Configurator.Core.Tests.EnvironmentTests;
+
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+internal static partial class EnvironmentMachineConfiguration
+{
+    internal static string RepositoryRoot()
+    {
+        DirectoryInfo? candidate = new(AppContext.BaseDirectory);
+        while (candidate is not null)
+        {
+            if (File.Exists(Path.Combine(path1: candidate.FullName, path2: ".env.example"))
+                && File.Exists(Path.Combine(path1: candidate.FullName, path2: "docker-compose.yml")))
+                return candidate.FullName;
+            candidate = candidate.Parent;
+        }
+
+        throw new InvalidOperationException("Repository machine-configuration root was not found.");
+    }
+
+    internal static MachineEnvironmentFile ParseEnvironmentTemplate(string text)
+    {
+        var entries = new List<MachineEnvironmentEntry>();
+        foreach (string line in text.Split('\n'))
+        {
+            string normalized = line.TrimEnd('\r');
+            if (string.IsNullOrWhiteSpace(normalized) || normalized.TrimStart().StartsWith('#'))
+                continue;
+            Match match = EnvironmentAssignment().Match(normalized);
+            if (!match.Success)
+                throw new InvalidDataException("Environment template contains an unparseable machine assignment.");
+            entries.Add(new(match.Groups[1].Value, match.Groups[2].Length == 0));
+        }
+
+        return new(entries.AsReadOnly());
+    }
+
+    internal static MachineComposeFile ParseCompose(string text)
+    {
+        var ordered = new List<string>();
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        for (int start = 0; start < text.Length - 2; start++)
+        {
+            if (text[start] != '$' || text[start + 1] != '{') continue;
+            int keyStart = start + 2;
+            int cursor = keyStart;
+            while (cursor < text.Length && (text[cursor] is >= 'A' and <= 'Z'
+                or >= 'a' and <= 'z' or >= '0' and <= '9' or '_')) cursor++;
+            if (cursor == keyStart) continue;
+            string key = text[keyStart..cursor];
+            if (!ordered.Contains(key, StringComparer.Ordinal)) ordered.Add(key);
+            if ((cursor < text.Length && text[cursor] == '?')
+                || (cursor + 1 < text.Length && text[cursor] == ':' && text[cursor + 1] == '?'))
+                required.Add(key);
+        }
+
+        return new(ordered.AsReadOnly(), required);
+    }
+
+    internal static MachineCatalogue ParseMachineCatalogue(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions
+        {
+            AllowTrailingCommas = false,
+            CommentHandling = JsonCommentHandling.Disallow,
+            MaxDepth = 32,
+        });
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || root.GetProperty("schemaVersion").GetInt32() != 1)
+            throw new InvalidDataException("Environment machine catalogue schema is unsupported.");
+
+        var definitions = new List<MachineCatalogueDefinition>();
+        foreach (JsonElement item in root.GetProperty("definitions").EnumerateArray())
+        {
+            definitions.Add(new()
+            {
+                Key = item.GetProperty("key").GetString()!,
+                Category = item.GetProperty("category").GetString()!,
+                Sensitivity = item.GetProperty("sensitivity").GetString()!,
+                Requirement = item.GetProperty("requirement").GetString()!,
+                Order = item.GetProperty("order").GetInt32(),
+                HasSafeDefault = item.TryGetProperty("hasSafeDefault", out JsonElement hasDefault)
+                    && hasDefault.GetBoolean(),
+                ValidatorId = item.GetProperty("validatorId").GetString()!,
+                RestartBehavior = item.GetProperty("restartBehavior").GetString()!,
+                DocumentationAnchor = item.GetProperty("documentation").GetProperty("anchor").GetString()!,
+                GenerationSurfaces = item.GetProperty("generation").GetProperty("surfaces").GetInt32(),
+                Activation = ParseActivation(item.GetProperty("activation"))
+            });
+        }
+
+        var secretBindings = root.GetProperty("secretBindingEnvironmentKeys")
+            .EnumerateArray().Select(item => item.GetString()!).ToHashSet(StringComparer.Ordinal);
+        string[] dotenvKeys = root.GetProperty("dotenvEnvironmentKeys")
+            .EnumerateArray().Select(item => item.GetString()!).ToArray();
+        string[] composeKeys = root.GetProperty("composeEnvironmentKeys")
+            .EnumerateArray().Select(item => item.GetString()!).ToArray();
+        var composeRequired = root.GetProperty("composeRequiredEnvironmentKeys")
+            .EnumerateArray().Select(item => item.GetString()!).ToHashSet(StringComparer.Ordinal);
+        string[] startupKeys = root.GetProperty("startupEnvironmentKeys")
+            .EnumerateArray().Select(item => item.GetString()!).ToArray();
+        return new MachineCatalogue
+        {
+            Definitions = definitions.AsReadOnly(),
+            SecretBindingEnvironmentKeys = secretBindings,
+            DotenvEnvironmentKeys = dotenvKeys,
+            ComposeEnvironmentKeys = composeKeys,
+            ComposeRequiredEnvironmentKeys = composeRequired,
+            StartupEnvironmentKeys = startupKeys
+        };
+    }
+
+    private static MachineActivationNode ParseActivation(JsonElement element) => new(
+        element.GetProperty("kind").GetString()!,
+        element.TryGetProperty("identifier", out JsonElement identifier)
+            ? identifier.GetString()
+            : null,
+        element.GetProperty("operands").EnumerateArray().Select(ParseActivation).ToArray());
+
+    [GeneratedRegex("^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex EnvironmentAssignment();
+
+}
+
+internal sealed record MachineEnvironmentEntry(string Key, bool IsEmptyPlaceholder);
+internal sealed record MachineEnvironmentFile(IReadOnlyList<MachineEnvironmentEntry> Entries);
+internal sealed record MachineComposeFile(IReadOnlyList<string> Keys, IReadOnlySet<string> RequiredKeys);
+
+internal sealed record MachineCatalogueDefinition
+{
+    public required string Key { get; init; }
+    public required string Category { get; init; }
+    public required string Sensitivity { get; init; }
+    public required string Requirement { get; init; }
+    public required int Order { get; init; }
+    public required bool HasSafeDefault { get; init; }
+    public required string ValidatorId { get; init; }
+    public required string RestartBehavior { get; init; }
+    public required string DocumentationAnchor { get; init; }
+    public required int GenerationSurfaces { get; init; }
+    public required MachineActivationNode Activation { get; init; }
+}
+
+internal sealed record MachineActivationNode(
+    string Kind,
+    string? Identifier,
+    IReadOnlyList<MachineActivationNode> Operands);
+
+internal sealed record MachineCatalogue
+{
+    public required IReadOnlyList<MachineCatalogueDefinition> Definitions { get; init; }
+    public required IReadOnlySet<string> SecretBindingEnvironmentKeys { get; init; }
+    public required IReadOnlyList<string> DotenvEnvironmentKeys { get; init; }
+    public required IReadOnlyList<string> ComposeEnvironmentKeys { get; init; }
+    public required IReadOnlySet<string> ComposeRequiredEnvironmentKeys { get; init; }
+    public required IReadOnlyList<string> StartupEnvironmentKeys { get; init; }
+}

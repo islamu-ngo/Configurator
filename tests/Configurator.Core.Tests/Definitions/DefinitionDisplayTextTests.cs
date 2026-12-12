@@ -6,7 +6,7 @@ using TUnit.Assertions.Enums;
 namespace Configurator.Core.Tests.Definitions;
 
 /// <summary>Specifies untitled identifier humanization independently of the implementation.</summary>
-public sealed class DefinitionDisplayTextTests
+internal sealed class DefinitionDisplayTextTests
 {
     private static readonly string[] ChoiceLabels = ["OpenAI Compatible", ">=1.2"];
     private static readonly string[] ChoiceTokens = ["OPENAI_COMPATIBLE", ">=1.2"];
@@ -58,8 +58,8 @@ public sealed class DefinitionDisplayTextTests
     [Test]
     public async Task ExplicitTextWinsOverHumanization()
     {
-        await Assert.That(DefinitionDisplayText.Resolve("Base address", "PUBLIC_BASE_URL")).IsEqualTo("Base address");
-        await Assert.That(DefinitionDisplayText.Resolve(null, "PUBLIC_BASE_URL")).IsEqualTo("Public Base URL");
+        await Assert.That(DefinitionDisplayText.Resolve(explicitText: "Base address", identifier: "PUBLIC_BASE_URL")).IsEqualTo("Base address");
+        await Assert.That(DefinitionDisplayText.Resolve(explicitText: null, identifier: "PUBLIC_BASE_URL")).IsEqualTo("Public Base URL");
     }
 
     [Test]

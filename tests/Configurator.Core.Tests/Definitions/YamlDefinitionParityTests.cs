@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class YamlDefinitionParityTests
+internal sealed class YamlDefinitionParityTests
 {
     [Test]
     public async Task ExactDecimalAndExponentScalarsShareJsonIdentity()
@@ -12,10 +12,10 @@ public sealed class YamlDefinitionParityTests
         foreach (string number in new[] { "0.5", "5e-1", "-0", "1e-28" })
         {
             // Literal projections let numeric identity be tested without an integer revision constraint.
-            string json = DefinitionFixture.Json.Replace("\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}",
-                "\"op\":\"literal\",\"value\":" + number, StringComparison.Ordinal);
+            string json = DefinitionFixture.Json.Replace(oldValue: "\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}",
+                newValue: "\"op\":\"literal\",\"value\":" + number, StringComparison.Ordinal);
             Definition expected = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(json));
-            string yaml = json.Replace("\"value\":" + number, "value: " + number, StringComparison.Ordinal);
+            string yaml = json.Replace(oldValue: "\"value\":" + number, newValue: "value: " + number, StringComparison.Ordinal);
             await Assert.That(DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(yaml)).Digest).IsEqualTo(expected.Digest);
         }
     }
@@ -25,11 +25,11 @@ public sealed class YamlDefinitionParityTests
     {
         foreach (string key in new[] { "true", "false", "null", "0", "0.5", "5e-1" })
         {
-            string yaml = DefinitionFixture.Json.Replace("\"name\":", key + ":", StringComparison.Ordinal);
+            string yaml = DefinitionFixture.Json.Replace(oldValue: "\"name\":", newValue: key + ":", StringComparison.Ordinal);
             await Assert.That(() => DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(yaml)))
                 .Throws<DefinitionException>();
         }
-        string empty = DefinitionFixture.Json.Replace("\"path\":\"/service.name\"", "\"path\":", StringComparison.Ordinal);
+        string empty = DefinitionFixture.Json.Replace(oldValue: "\"path\":\"/service.name\"", newValue: "\"path\":", StringComparison.Ordinal);
         await Assert.That(() => DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(empty)))
             .Throws<DefinitionException>();
     }
@@ -82,8 +82,8 @@ public sealed class YamlDefinitionParityTests
     {
         foreach (string scalar in new[] { "1e-29", "1e29", "12345678901234567890123456789", "01", "+1", ".nan", "0x12", "1_000", "" })
         {
-            string yaml = DefinitionFixture.Json.Replace("\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}",
-                "\"op\":\"literal\", value: " + scalar, StringComparison.Ordinal);
+            string yaml = DefinitionFixture.Json.Replace(oldValue: "\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}",
+                newValue: "\"op\":\"literal\", value: " + scalar, StringComparison.Ordinal);
             await Assert.That(() => DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(yaml)))
                 .Throws<DefinitionException>();
         }
@@ -98,7 +98,7 @@ public sealed class YamlDefinitionParityTests
             "A":{"type":"string"},"a":{"type":"string"},
             "\u00e9":{"type":"string"},"e\u0301":{"type":"string"},
             """;
-        string source = DefinitionFixture.Json.Replace("\"properties\":{", "\"properties\":{" + properties, StringComparison.Ordinal);
+        string source = DefinitionFixture.Json.Replace(oldValue: "\"properties\":{", newValue: "\"properties\":{" + properties, StringComparison.Ordinal);
         Definition json = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source));
         Definition yaml = DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(source));
         await Assert.That(json.Digest).IsEqualTo(yaml.Digest);
@@ -107,7 +107,7 @@ public sealed class YamlDefinitionParityTests
         await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("a")).IsTrue();
         await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("\u00e9")).IsTrue();
         await Assert.That(json.Preparation.Configuration.Properties.ContainsKey("e\u0301")).IsTrue();
-        string duplicate = source.Replace("\"a\":{\"type\":\"string\"}", "\"A\":{\"type\":\"string\"}", StringComparison.Ordinal);
+        string duplicate = source.Replace(oldValue: "\"a\":{\"type\":\"string\"}", newValue: "\"A\":{\"type\":\"string\"}", StringComparison.Ordinal);
         await Assert.That(() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(duplicate))).Throws<DefinitionException>();
         await Assert.That(() => DefinitionSourceCodec.ParseYaml(Encoding.UTF8.GetBytes(duplicate))).Throws<DefinitionException>();
     }

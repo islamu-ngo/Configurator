@@ -5,17 +5,17 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionWidgetAdmissionTests
+internal sealed class DefinitionWidgetAdmissionTests
 {
     [Test]
     [Arguments("""{"type":"string","enum":["standard","premium"]}""")]
     [Arguments("""{"type":"integer","enum":[1,2,3]}""")]
     public async Task ChoiceCardsIsAdmittedOnScalarEnumerations(string node)
     {
-        Definition definition = Admit("plan", node, "choice-cards");
-        await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "plan").PresentationMetadata.Widget.ToString())
+        Definition definition = Admit(name: "plan", node: node, widget: "choice-cards");
+        await Assert.That(definition.Preparation.Fields.Single(field => field.Id.ToString() == "plan").PresentationMetadata.Widget.ToString())
             .IsEqualTo("ChoiceCards");
-        await AssertCanonicalRoundTrip(definition, "plan", "choice-cards");
+        await AssertCanonicalRoundTrip(definition, name: "plan", widget: "choice-cards").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -24,10 +24,10 @@ public sealed class DefinitionWidgetAdmissionTests
     public async Task CheckboxGroupIsAdmittedOnUniqueScalarEnumerationArrays(string items)
     {
         string node = """{"type":"array","uniqueItems":true,"items":""" + items + "}";
-        Definition definition = Admit("channels", node, "checkbox-group");
-        await Assert.That(definition.Preparation.Fields.Single(field => field.Id == "channels").PresentationMetadata.Widget.ToString())
+        Definition definition = Admit(name: "channels", node: node, widget: "checkbox-group");
+        await Assert.That(definition.Preparation.Fields.Single(field => field.Id.ToString() == "channels").PresentationMetadata.Widget.ToString())
             .IsEqualTo("CheckboxGroup");
-        await AssertCanonicalRoundTrip(definition, "channels", "checkbox-group");
+        await AssertCanonicalRoundTrip(definition, name: "channels", widget: "checkbox-group").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -37,7 +37,7 @@ public sealed class DefinitionWidgetAdmissionTests
     [Arguments("""{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["a","b"]}}""")]
     [Arguments("""{"type":"object","additionalProperties":false,"properties":{"tier":{"type":"string","enum":["a","b"]}}}""")]
     public async Task ChoiceCardsRejectsNodesWithoutAScalarEnumeration(string node) =>
-        await AssertWidgetRejected("plan", node, "choice-cards");
+        await AssertWidgetRejected(name: "plan", node: node, widget: "choice-cards").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     [Arguments("""{"type":"array","items":{"type":"string","enum":["a","b"]}}""")]
@@ -47,7 +47,7 @@ public sealed class DefinitionWidgetAdmissionTests
     [Arguments("""{"type":"string","enum":["a","b"]}""")]
     [Arguments("""{"type":"boolean"}""")]
     public async Task CheckboxGroupRejectsNodesOtherThanUniqueScalarEnumerationArrays(string node) =>
-        await AssertWidgetRejected("channels", node, "checkbox-group");
+        await AssertWidgetRejected(name: "channels", node: node, widget: "checkbox-group").ConfigureAwait(continueOnCapturedContext: false);
 
     [Test]
     public async Task UnknownWidgetTokensRemainRejected()
@@ -55,7 +55,7 @@ public sealed class DefinitionWidgetAdmissionTests
         foreach (string token in new[] { "Choice-Cards", "choice_cards", "checkboxgroup", "cards" })
         {
             string? code = null;
-            try { _ = Admit("plan", """{"type":"string","enum":["a","b"]}""", token); }
+            try { _ = Admit(name: "plan", node: """{"type":"string","enum":["a","b"]}""", widget: token); }
             catch (DefinitionException exception) { code = exception.Code; }
             await Assert.That(code is { Length: > 0 and <= 64 }).IsTrue();
         }
@@ -64,8 +64,8 @@ public sealed class DefinitionWidgetAdmissionTests
     [Test]
     public async Task WidgetHintDoesNotRelaxUniqueItemsValidation()
     {
-        Definition definition = Admit("channels",
-            """{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["email","sms"]}}""", "checkbox-group");
+        Definition definition = Admit(name: "channels",
+            node: """{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["email","sms"]}}""", widget: "checkbox-group");
         DefinitionValidationResult duplicate = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"service.name":"sample","channels":["email","email"]}"""));
         DefinitionValidationResult unique = DefinitionValidator.Validate(definition.Preparation,
@@ -89,7 +89,7 @@ public sealed class DefinitionWidgetAdmissionTests
     }
 
     private static Definition Admit(string name, string node, string widget) =>
-        DefinitionFixture.Parse(Source(name, node, widget));
+        DefinitionFixture.Parse(Source(name: name, node: node, widget: widget));
 
     private static string Source(string name, string node, string widget)
     {
@@ -112,7 +112,7 @@ public sealed class DefinitionWidgetAdmissionTests
     private static async Task AssertWidgetRejected(string name, string node, string widget)
     {
         string? code = null;
-        try { _ = Admit(name, node, widget); }
+        try { _ = Admit(name: name, node: node, widget: widget); }
         catch (DefinitionException exception) { code = exception.Code; }
         await Assert.That(widget + ":" + code).IsEqualTo(widget + ":widget-invalid");
     }

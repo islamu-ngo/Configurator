@@ -5,7 +5,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionProfileConformanceTests
+internal sealed partial class DefinitionProfileConformanceTests
 {
     private const string Source = """
         {
@@ -68,7 +68,7 @@ public sealed partial class DefinitionProfileConformanceTests
         })
         {
             AnswerSnapshot snapshot = AnswerSnapshotCodec.ParseJson(Encoding.UTF8.GetBytes(
-                """{"answerContractVersion":"0.0.1","values":{},"omitted":""" + omissions + "}"), inputRevision: 7);
+                """{"answerContractVersion":"0.0.1","values":{},"omitted":""" + omissions + "}"), 7);
             DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation,
                 definition.Preparation.Artifacts[0].Id, snapshot);
             using DefinitionArtifact? artifact = result.Artifact;
@@ -107,9 +107,9 @@ public sealed partial class DefinitionProfileConformanceTests
         }
         foreach (string source in new[]
         {
-            Source.Replace("authoring:v0.0.1", "authoring:unsupported", StringComparison.Ordinal),
-            Source.Replace("\"type\":\"string\"", "\"type\":\"string\",\"executable\":\"synthetic\"", StringComparison.Ordinal),
-            Source.Replace("\"additionalProperties\":false", "\"additionalProperties\":true", StringComparison.Ordinal)
+            Source.Replace(oldValue: "authoring:v0.0.1", newValue: "authoring:unsupported", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"type\":\"string\"", newValue: "\"type\":\"string\",\"executable\":\"synthetic\"", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"additionalProperties\":false", newValue: "\"additionalProperties\":true", StringComparison.Ordinal)
         })
             await Assert.That(() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source)))
                 .Throws<DefinitionException>();
@@ -211,7 +211,7 @@ public sealed partial class DefinitionProfileConformanceTests
             "{\"" + new string('x', 65_537) + "\":0}",
             "{\"x\":" + new string('[', 32) + "0" + new string(']', 32) + "}",
             "{\"x\":[" + string.Join(",", Enumerable.Repeat("0", 4097)) + "]}",
-            "{" + string.Join(",", Enumerable.Range(0, 4097).Select(index => "\"" + index + "\":0")) + "}",
+            "{" + string.Join(",", Enumerable.Range(start: 0, count: 4097).Select(index => "\"" + index + "\":0")) + "}",
             "{\"x\":[" + string.Join(",", Enumerable.Repeat("\"" + new string('x', 65_536) + "\"", 17)) + "]}",
             "{\"x\":[" + string.Join(",", Enumerable.Repeat("[" + string.Join(",", Enumerable.Repeat("0", 4096)) + "]", 16)) + "]}"
         })
@@ -265,10 +265,10 @@ public sealed partial class DefinitionProfileConformanceTests
         DefinitionNode repeated = new(DefinitionNodeType.Text);
         for (int depth = 0; depth < 4; depth++)
             repeated = new DefinitionNode(DefinitionNodeType.Mapping,
-                properties: Enumerable.Range(0, 10).Select(index => KeyValuePair.Create(index.ToString(System.Globalization.CultureInfo.InvariantCulture), repeated)));
+                properties: Enumerable.Range(start: 0, count: 10).Select(index => KeyValuePair.Create(index.ToString(System.Globalization.CultureInfo.InvariantCulture), repeated)));
         DefinitionNode expanded = repeated;
         await Assert.That(() => new DefinitionNode(DefinitionNodeType.Mapping,
-            properties: Enumerable.Range(0, 10).Select(index => KeyValuePair.Create(index.ToString(System.Globalization.CultureInfo.InvariantCulture), expanded))))
+            properties: Enumerable.Range(start: 0, count: 10).Select(index => KeyValuePair.Create(index.ToString(System.Globalization.CultureInfo.InvariantCulture), expanded))))
             .Throws<DefinitionException>();
     }
 }

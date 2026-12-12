@@ -19,7 +19,7 @@ internal static class DefinitionPathLookup
     internal static DefinitionNodeState Node(this DefinitionValidationResult result, Definition definition, string location)
     {
         IReadOnlyList<string> segments = DefinitionPath.Parse(location).Segments;
-        string fieldId = definition.Preparation.Fields.Single(candidate => candidate.Name == segments[0]).Id;
+        string fieldId = definition.Preparation.Fields.Single(candidate => candidate.Name == segments[0]).Id.ToString();
         return result.Nodes.Single(node => node.FieldId == fieldId && node.RelativePath.SequenceEqual(segments.Skip(1), StringComparer.Ordinal));
     }
 

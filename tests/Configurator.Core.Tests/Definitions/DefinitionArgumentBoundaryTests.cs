@@ -2,12 +2,12 @@ namespace Configurator.Core.Tests.Definitions;
 
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionArgumentBoundaryTests
+internal sealed class DefinitionArgumentBoundaryTests
 {
     [Test]
     public async Task AnswerSnapshotRejectsMissingValuesBeforeCheckingRevision()
     {
-        await Assert.That(() => new AnswerSnapshot(inputRevision: -1, values: null!))
+        await Assert.That(() => new AnswerSnapshot(-1, values: null!))
             .Throws<ArgumentNullException>();
     }
 
@@ -21,7 +21,7 @@ public sealed class DefinitionArgumentBoundaryTests
     [Test]
     public async Task ValueValidationRejectsMissingSchemaBeforeReadingValue()
     {
-        await Assert.That(() => DefinitionValidator.ValueValid(schema: null!, value: default))
+        await Assert.That(() => DefinitionValidator.ValueValid(schema: null!, default))
             .Throws<ArgumentNullException>();
     }
 

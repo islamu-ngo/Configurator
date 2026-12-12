@@ -4,7 +4,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class EventProviderContractTests
+internal sealed class EventProviderContractTests
 {
     // Target: Event b6ad1594b7f92ac3399a5a8bf8d241e4f8d69c66; canonical wire choices.
     [Test]
@@ -165,7 +165,7 @@ public sealed class EventProviderContractTests
         Definition definition = Definition();
         DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionPathLookup.Answers(0, ("/authentication/credentialAuthority", "unsupported-provider")));
-        string authentication = definition.Preparation.Fields.Single(field => field.Name == "authentication").Id;
+        string authentication = definition.Preparation.Fields.Single(field => field.Name == "authentication").Id.ToString();
         await Assert.That(result.Diagnostics.Any(item => item.FieldId == authentication && item.Code == "value-invalid"
             && item.RelativePath.SequenceEqual(AuthenticationProviderPath))).IsTrue();
     }

@@ -6,7 +6,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class ExternalDefinitionConformanceTests
+internal sealed class ExternalDefinitionConformanceTests
 {
     [Test]
     [Arguments("/tenantPackage/spec/legalDocuments/TenantPrivacyNotice")]
@@ -80,7 +80,7 @@ public sealed class ExternalDefinitionConformanceTests
         if (!string.IsNullOrEmpty(directory))
         {
             Directory.CreateDirectory(directory);
-            await File.WriteAllBytesAsync(Path.Combine(directory, expectedName), result.Artifact.Bytes.ToArray());
+            await File.WriteAllBytesAsync(Path.Combine(path1: directory, path2: expectedName), result.Artifact.Bytes.ToArray()).ConfigureAwait(continueOnCapturedContext: false);
         }
         result.Artifact.Dispose();
     }

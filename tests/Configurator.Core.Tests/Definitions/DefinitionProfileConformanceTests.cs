@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionProfileConformanceTests
+internal sealed partial class DefinitionProfileConformanceTests
 {
     [Test]
     public async Task ItemApplicabilityUsesOnlyItsRowAndInvalidControllersRemainUnknown()
@@ -202,7 +202,7 @@ public sealed partial class DefinitionProfileConformanceTests
             await Assert.That(artifact is not null).IsTrue();
             using JsonDocument actual = JsonDocument.Parse(artifact!.Bytes);
             using JsonDocument expected = JsonDocument.Parse(answers);
-            await Assert.That(JsonElement.DeepEquals(actual.RootElement, expected.RootElement)).IsTrue();
+            await Assert.That(JsonElement.DeepEquals(element1: actual.RootElement, element2: expected.RootElement)).IsTrue();
         }
         foreach (string value in new[] { """{"kind":"missing"}""", """{"kind":"remote"}""",
             """{"kind":"local","path":"data","endpoint":"extra"}""" })

@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionDeploymentScopeTests
+internal sealed class DefinitionDeploymentScopeTests
 {
     [Test]
     public async Task DashboardScopeExcludesWorkerCredentialsAndRejectsForgedWorkerOutput()
@@ -29,7 +29,7 @@ public sealed class DefinitionDeploymentScopeTests
     public async Task SharedAdmittedDefinitionKeepsIndependentWorkspaceScopesAndBytes()
     {
         Definition definition = Create();
-        var all = Answers("all", "synthetic-worker-admin-sentinel");
+        var all = Answers(scope: "all", worker: "synthetic-worker-admin-sentinel");
         var dashboard = Answers("dashboard");
         using DefinitionBundleResult first = DefinitionBundleComposer.ComposeActive(definition.Preparation, all);
         using DefinitionBundleResult second = DefinitionBundleComposer.ComposeActive(definition.Preparation, dashboard);
@@ -184,7 +184,7 @@ public sealed class DefinitionDeploymentScopeTests
         await Assert.That(result.Artifacts.Count).IsEqualTo(0);
         await Assert.That(result.Diagnostics.Any(item => item.Code == "validation-limit")).IsTrue();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(() => DefinitionScopeResolver.Resolve(definition.Preparation, Answers("dashboard"), cancellation.Token))
             .Throws<OperationCanceledException>();
     }

@@ -5,7 +5,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed partial class DefinitionPresentationAdmissionTests
+internal sealed partial class DefinitionPresentationAdmissionTests
 {
     private const string Source = """
         {"$schema":"urn:islamu:configurator:authoring:v0.0.1",
@@ -237,7 +237,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         await Assert.That(runtime["presentation"]!["journeys"]![0]!["sections"]!.ToJsonString())
             .IsEqualTo("""["network","access"]""");
         await Assert.That(DefinitionCodec.ParseYaml(json.CanonicalBytes).Digest).IsEqualTo(json.Digest);
-        await Assert.That(json.Preparation.Fields.Single(field => field.Id == "TOKEN").Help).IsEqualTo("Credential for the service.");
+        await Assert.That(json.Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN").Help).IsEqualTo("Credential for the service.");
     }
 
     [Test]
@@ -262,14 +262,15 @@ public sealed partial class DefinitionPresentationAdmissionTests
         byte[] bytes = definition.CanonicalBytes.ToArray();
         bytes.AsSpan().Clear();
         await Assert.That(presentation.DefaultExperience).IsEqualTo("recommended");
-        await Assert.That(presentation.Sections[0].Pointers.SequenceEqual(["/TOKEN"])).IsTrue();
-        await Assert.That(presentation.Sections[1].Pointers.SequenceEqual(["/Service port"])).IsTrue();
+        await Assert.That(presentation.Sections[0].Paths.Single().ToPointer()).IsEqualTo("/TOKEN");
+        await Assert.That(presentation.Sections[1].Paths.Single().ToPointer()).IsEqualTo("/Service port");
+        await Assert.That(() => ((IList<DefinitionPath>)presentation.Sections[0].Paths).Clear()).Throws<NotSupportedException>();
         await Assert.That(presentation.Experiences[0].Navigation).IsEqualTo("wizard");
         await Assert.That(presentation.Experiences[1].Navigation).IsEqualTo("wizard");
-        await Assert.That(() => ((IList<string>)presentation.Sections[0].Fields).Clear()).Throws<NotSupportedException>();
+        await Assert.That(() => ((IList<DefinitionFieldId>)presentation.Sections[0].Fields).Clear()).Throws<NotSupportedException>();
         await Assert.That(() => ((IList<DefinitionSection>)presentation.Sections).Clear()).Throws<NotSupportedException>();
         await Assert.That(() => ((IList<DefinitionExperience>)presentation.Experiences).Clear()).Throws<NotSupportedException>();
-        FieldDefinition field = definition.Preparation.Fields.Single(field => field.Id == "TOKEN");
+        FieldDefinition field = definition.Preparation.Fields.Single(field => field.Id.ToString() == "TOKEN");
         await Assert.That(field.Disclosure).IsEqualTo(FieldDisclosure.Essential);
         await Assert.That(field.Node.Secret!.Kind).IsEqualTo(DefinitionSecretKind.OpaqueToken);
         await Assert.That(field.Node.Secret.Acquisition).IsEqualTo(DefinitionSecretAcquisition.Issuer);
@@ -281,7 +282,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         Metadata(source).Remove("detail");
         Definition defaults = Compile(source);
         await Assert.That(defaults.Preparation.Presentation!.Experiences[0].Navigation).IsEqualTo("sections");
-        await Assert.That(defaults.Preparation.Fields.Single(value => value.Id == "TOKEN").Disclosure).IsEqualTo(FieldDisclosure.Guided);
+        await Assert.That(defaults.Preparation.Fields.Single(value => value.Id.ToString() == "TOKEN").Disclosure).IsEqualTo(FieldDisclosure.Guided);
     }
 
     [Test]
@@ -307,7 +308,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject runtime = Runtime();
             mutate(runtime);
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -327,7 +328,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
         {
             JsonObject source = Authoring();
             mutate(source);
-            await Reject(() => Compile(source));
+            await Reject(() => Compile(source)).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -347,8 +348,8 @@ public sealed partial class DefinitionPresentationAdmissionTests
         source["presentation"]!["journeys"]![0]!["sections"] = new JsonArray("network");
         DefinitionValidationResult validation = DefinitionValidator.Validate(Compile(source).Preparation, DefinitionFixture.Answers("{}"));
         await Assert.That(validation.IsReady).IsFalse();
-        await Assert.That(validation.Fields.Single(field => field.Id == "TOKEN").IsRequired).IsTrue();
-        await Assert.That(validation.Fields.Single(field => field.Id == "TOKEN").HasError).IsTrue();
+        await Assert.That(validation.Fields.Single(field => field.Id.ToString() == "TOKEN").IsRequired).IsTrue();
+        await Assert.That(validation.Fields.Single(field => field.Id.ToString() == "TOKEN").HasError).IsTrue();
     }
 
     [Test]
@@ -360,22 +361,22 @@ public sealed partial class DefinitionPresentationAdmissionTests
             runtime["presentation"]!["journeys"]![1]![member] = new string('x', maximum);
             _ = Parse(runtime);
             runtime["presentation"]!["journeys"]![1]![member] = new string('x', maximum + 1);
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
             runtime = Runtime();
             runtime["presentation"]!["sections"]![0]![member] = new string('x', maximum + 1);
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
         }
         foreach (string collection in new[] { "journeys", "sections" })
         {
             JsonObject runtime = Runtime();
             runtime["presentation"]![collection] = new JsonArray();
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
             int maximum = collection == "journeys" ? 16 : 64;
             for (int index = 0; index <= maximum; index++)
                 runtime["presentation"]![collection]!.AsArray().Add(collection == "journeys"
                     ? JsonNode.Parse($$"""{"id":"entry-{{index}}","title":"Entry","sections":["access","network"]}""")
                     : JsonNode.Parse($$"""{"id":"entry-{{index}}","title":"Entry","pointers":["/TOKEN"]}"""));
-            await Reject(() => Parse(runtime));
+            await Reject(() => Parse(runtime)).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -423,10 +424,10 @@ public sealed partial class DefinitionPresentationAdmissionTests
             ["title"] = "Overflow",
             ["sections"] = sectionIds.DeepClone()
         });
-        await Reject(() => Compile(runtime));
+        await Reject(() => Compile(runtime)).ConfigureAwait(continueOnCapturedContext: false);
         journeys.RemoveAt(16);
         sections.Add(new JsonObject { ["id"] = "overflow", ["title"] = "Overflow", ["pointers"] = new JsonArray("/root-0") });
-        await Reject(() => Compile(runtime));
+        await Reject(() => Compile(runtime)).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -444,7 +445,7 @@ public sealed partial class DefinitionPresentationAdmissionTests
             mutate(source);
             Definition changed = Compile(source);
             await Assert.That(changed.Digest == original.Digest).IsFalse();
-            await Reject(() => _ = new DefinitionRegistry([original, changed]));
+            await Reject(() => _ = new DefinitionRegistry([original, changed])).ConfigureAwait(continueOnCapturedContext: false);
             source["identity"]!["revision"] = 2;
             Definition next = Compile(source);
             var registry = new DefinitionRegistry([original, next]);

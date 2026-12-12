@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionObjectListTests
+internal sealed class DefinitionObjectListTests
 {
     internal const string Field = """
         {"type":"array","title":"Rows","minItems":1,"maxItems":2,
@@ -66,11 +66,11 @@ public sealed class DefinitionObjectListTests
         };
         foreach (string field in new[]
         {
-            Field.Replace("\"uniqueBy\":\"/metadata/name\"", "\"uniqueBy\":\"\"", StringComparison.Ordinal),
-            Field.Replace("\"uniqueBy\":\"/metadata/name\"", "\"uniqueBy\":\"/unknown\"", StringComparison.Ordinal),
-            Field.Replace("\"required\":[\"name\"]", "\"required\":[]", StringComparison.Ordinal),
-            Field.Replace("\"name\":{\"type\":\"string\"", "\"name\":{\"type\":\"boolean\"", StringComparison.Ordinal)
-                .Replace(",\"notBlank\":true", "", StringComparison.Ordinal).Replace(",\"minLength\":1", "", StringComparison.Ordinal),
+            Field.Replace(oldValue: "\"uniqueBy\":\"/metadata/name\"", newValue: "\"uniqueBy\":\"\"", StringComparison.Ordinal),
+            Field.Replace(oldValue: "\"uniqueBy\":\"/metadata/name\"", newValue: "\"uniqueBy\":\"/unknown\"", StringComparison.Ordinal),
+            Field.Replace(oldValue: "\"required\":[\"name\"]", newValue: "\"required\":[]", StringComparison.Ordinal),
+            Field.Replace(oldValue: "\"name\":{\"type\":\"string\"", newValue: "\"name\":{\"type\":\"boolean\"", StringComparison.Ordinal)
+                .Replace(oldValue: ",\"notBlank\":true", newValue: "", StringComparison.Ordinal).Replace(oldValue: ",\"minLength\":1", newValue: "", StringComparison.Ordinal),
             sequenceIntermediate.ToJsonString(),
             """{"type":"array","items":{"type":"string"},"x-configurator":{"sensitivity":"public","detail":"basic","uniqueBy":"/name"},"title":"Rows"}"""
         }) await Assert.That(() => Definition(field)).Throws<DefinitionException>();
@@ -85,7 +85,7 @@ public sealed class DefinitionObjectListTests
         await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo(
             """{"name":[{"credential":"","metadata":{"name":"one"}}]}""");
         await Assert.That(result.Completions.Single()).IsEqualTo(
-            new DefinitionDraftCompletion("config", "/service.name/0/credential", "/name/0/credential"));
+            new DefinitionDraftCompletion(ArtifactId: "config", FieldPath: "/service.name/0/credential", OutputPath: "/name/0/credential"));
         using DefinitionDraftArtifactResult duplicate = DefinitionDraftArtifactComposer.Compose(Definition().Preparation, "config",
             DefinitionFixture.Answers("""{"service.name":[{"metadata":{"name":"one"}},{"metadata":{"name":"one"}}]}"""));
         await Assert.That(duplicate.Artifact).IsNull();
@@ -113,11 +113,11 @@ public sealed class DefinitionObjectListTests
     [Test]
     public async Task AnswerSnapshotsEnforceAggregateNodeAndScalarBudgetsAcrossFields()
     {
-        JsonElement nodes = JsonSerializer.SerializeToElement(Enumerable.Range(0, 4000).ToArray());
-        var nodeAnswers = Enumerable.Range(0, 17).ToDictionary(index => "field" + index, _ => nodes, StringComparer.Ordinal);
+        JsonElement nodes = JsonSerializer.SerializeToElement(Enumerable.Range(start: 0, count: 4000).ToArray());
+        var nodeAnswers = Enumerable.Range(start: 0, count: 17).ToDictionary(index => "field" + index, _ => nodes, StringComparer.Ordinal);
         await Assert.That(() => new AnswerSnapshot(1, nodeAnswers)).Throws<DefinitionException>();
         JsonElement scalar = JsonSerializer.SerializeToElement(new string('x', 65_536));
-        var scalarAnswers = Enumerable.Range(0, 17).ToDictionary(index => "field" + index, _ => scalar, StringComparer.Ordinal);
+        var scalarAnswers = Enumerable.Range(start: 0, count: 17).ToDictionary(index => "field" + index, _ => scalar, StringComparer.Ordinal);
         await Assert.That(() => new AnswerSnapshot(1, scalarAnswers)).Throws<DefinitionException>();
     }
 }

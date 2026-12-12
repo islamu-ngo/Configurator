@@ -1,0 +1,271 @@
+namespace Configurator.Core.Tests.EnvironmentTests;
+
+using System.Text;
+
+internal static class EnvironmentContractExpectedVectors
+{
+    internal const string ProductNamespace = "Configurator.Core.Environment";
+    internal const string DotenvNamespace = "Configurator.Core.Dotenv";
+    internal const string MachineCatalogueRelativePath =
+        "tests/Configurator.Core.Tests/EventHandoff/environment-catalogue.json";
+
+    internal static readonly string[] RequiredCatalogueProductTypes =
+    [
+        "EnvironmentVariableDefinition",
+        "EnvironmentVariableCategory",
+        "EnvironmentVariableSensitivity",
+        "EnvironmentVariableRequirement",
+        "EnvironmentActivationExpression",
+        "EnvironmentActivationContext",
+        "EnvironmentCatalogue",
+        "EnvironmentCatalogueResult",
+        "EnvironmentDiagnostic",
+        "EnvironmentGenerationPolicy",
+        "EnvironmentGenerationSurface",
+        "EnvironmentRestartBehavior",
+        "EnvironmentDocumentationMetadata",
+        "PlatformEnvironmentCatalogue",
+    ];
+
+    internal static readonly string[] RequiredDotenvProductTypes =
+    [
+        "DotenvDocument",
+        "DotenvEntry",
+        "DotenvEntryKind",
+        "DotenvProvenance",
+        "DotenvCodec",
+        "DotenvParseResult",
+        "DotenvRenderResult",
+        "DotenvReadiness",
+        "DotenvReadinessResult",
+    ];
+
+    internal static readonly string[] DefinitionProperties =
+    [
+        "Activation", "Category", "Documentation", "Generation", "HelpKey", "Key",
+        "LocalizationKey", "Order", "Requirement", "RestartBehavior", "SafeDefault",
+        "Sensitivity", "ValidatorId",
+    ];
+
+    internal static readonly string[] EntryProperties =
+    [
+        "IsSecret", "Key", "Kind", "Provenance", "Value",
+    ];
+
+    internal static readonly string[] DiagnosticProperties =
+    [
+        "Category", "Code", "Key", "Path",
+    ];
+
+    internal static readonly string[] RequiredExpressionFactories =
+    [
+        "All", "Any", "Capability", "Feature", "Not", "Provider", "Topology",
+    ];
+
+    internal static readonly string[] RequiredCatalogueMethods =
+    [
+        "Create", "Lookup", "Relevant",
+    ];
+
+    internal static readonly string[] RequiredDotenvCodecMethods =
+    [
+        "Parse", "Render",
+    ];
+
+    internal static readonly string[] SentinelKeys =
+    [
+        "API_HTTP_PORT", "DATABASE_PROVIDER", "SECRET_PROVIDER",
+        "STRIPE_PLATFORM_SECRET_KEY", "ERASURE_DATABASE_MIGRATOR_PASSWORD",
+    ];
+
+    internal static readonly ActivationGraphFixture ValidActivationGraph = new(
+        Topologies: new HashSet<string>(["combined", "split"], StringComparer.Ordinal),
+        Capabilities: new HashSet<string>(["database", "mail"], StringComparer.Ordinal),
+        Providers: new HashSet<string>(["postgresql", "smtp"], StringComparer.Ordinal),
+        Features: new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+        {
+            ["mail-delivery"] = ActivationNode.All(
+                ActivationNode.Capability("mail"), ActivationNode.Provider("smtp")),
+            ["split-database"] = ActivationNode.All(
+                ActivationNode.Topology("split"), ActivationNode.Capability("database")),
+        });
+
+    internal static readonly IReadOnlyList<InvalidActivationFixture> InvalidActivationGraphs =
+    [
+        new("cycle", ValidActivationGraph with
+        {
+            Features = new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+            {
+                ["first"] = ActivationNode.Feature("second"),
+                ["second"] = ActivationNode.Feature("first"),
+            },
+        }, "activation-cycle"),
+        new("self-reference", ValidActivationGraph with
+        {
+            Features = new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+            {
+                ["self"] = ActivationNode.Feature("self"),
+            },
+        }, "activation-self-reference"),
+        new("unknown-capability", ValidActivationGraph with
+        {
+            Features = new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+            {
+                ["bad"] = ActivationNode.Capability("absent"),
+            },
+        }, "activation-unknown-capability"),
+        new("unknown-provider", ValidActivationGraph with
+        {
+            Features = new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+            {
+                ["bad"] = ActivationNode.Provider("absent"),
+            },
+        }, "activation-unknown-provider"),
+        new("unknown-topology", ValidActivationGraph with
+        {
+            Features = new Dictionary<string, ActivationNode>(StringComparer.Ordinal)
+            {
+                ["bad"] = ActivationNode.Topology("absent"),
+            },
+        }, "activation-unknown-topology"),
+    ];
+
+    internal static readonly IReadOnlyList<CatalogueDefinitionFixture> ValidDefinitions =
+    [
+        new()
+        {
+            Key = "DATABASE_PASSWORD",
+            Category = "database",
+            Sensitivity = "secret",
+            Requirement = "required",
+            SafeDefault = null,
+            Order = 10,
+            Activation = ActivationNode.Capability("database")
+        },
+        new()
+        {
+            Key = "MAIL_FROM_NAME",
+            Category = "mail",
+            Sensitivity = "public",
+            Requirement = "optional",
+            SafeDefault = null,
+            Order = 20,
+            Activation = ActivationNode.Feature("mail-delivery")
+        },
+        new()
+        {
+            Key = "MAIL_PORT",
+            Category = "mail",
+            Sensitivity = "public",
+            Requirement = "defaulted",
+            SafeDefault = "587",
+            Order = 30,
+            Activation = ActivationNode.Feature("mail-delivery")
+        },
+    ];
+
+    internal static readonly IReadOnlyList<InvalidCatalogueFixture> InvalidCatalogues =
+    [
+        new("duplicate", [ValidDefinitions[0], ValidDefinitions[0]], "catalogue-duplicate-key"),
+        new("case-collision",
+            [ValidDefinitions[0], ValidDefinitions[0] with { Key = "database_password", Order = 11 }],
+            "catalogue-key-case-collision"),
+        new("invalid-format",
+            [ValidDefinitions[0] with { Key = "Database_Password" }],
+            "catalogue-key-invalid"),
+        new("duplicate-order",
+            [ValidDefinitions[0], ValidDefinitions[1] with { Order = 10 }],
+            "catalogue-order-duplicate"),
+        new("secret-default",
+            [ValidDefinitions[0] with { SafeDefault = "not-allowed", Requirement = "defaulted" }],
+            "catalogue-secret-default"),
+        new("sensitive-default",
+            [ValidDefinitions[0] with { Sensitivity = "sensitive", SafeDefault = "not-allowed", Requirement = "defaulted" }],
+            "catalogue-sensitive-default"),
+    ];
+
+    internal static readonly byte[] ExpectedDotenv = Encoding.UTF8.GetBytes(
+        "DATABASE_PASSWORD=\nMAIL_FROM_NAME=\nMAIL_PORT=587\n");
+
+    internal static readonly IReadOnlyList<DotenvRejectionFixture> DotenvRejections =
+    [
+        new(Name: "duplicate", Text: "SAFE_KEY=\nSAFE_KEY=\n", ExpectedCode: "dotenv-duplicate-key"),
+        new(Name: "case-collision", Text: "SAFE_KEY=\nsafe_key=\n", ExpectedCode: "dotenv-key-case-collision"),
+        new(Name: "missing-equals", Text: "SAFE_KEY\n", ExpectedCode: "dotenv-equals-missing"),
+        new(Name: "inline-comment", Text: "SAFE_KEY=value # comment\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "unmatched-quote", Text: "SAFE_KEY=\"value\n", ExpectedCode: "dotenv-quote-invalid"),
+        new(Name: "single-quote", Text: "SAFE_KEY='value'\n", ExpectedCode: "dotenv-quote-invalid"),
+        new(Name: "unknown-escape", Text: "SAFE_KEY=\"value\\n\"\n", ExpectedCode: "dotenv-escape-invalid"),
+        new(Name: "export", Text: "export SAFE_KEY=\n", ExpectedCode: "dotenv-export-forbidden"),
+        new(Name: "command-substitution", Text: "SAFE_KEY=$(unsafe)\n", ExpectedCode: "dotenv-expansion-forbidden"),
+        new(Name: "backticks", Text: "SAFE_KEY=`unsafe`\n", ExpectedCode: "dotenv-expansion-forbidden"),
+        new(Name: "braced-expansion", Text: "SAFE_KEY=${UNSAFE}\n", ExpectedCode: "dotenv-expansion-forbidden"),
+        new(Name: "dollar-expansion", Text: "SAFE_KEY=$UNSAFE\n", ExpectedCode: "dotenv-expansion-forbidden"),
+        new(Name: "multiline-quote", Text: "SAFE_KEY=\"first\nsecond\"\n", ExpectedCode: "dotenv-multiline-forbidden"),
+        new(Name: "injection-semicolon", Text: "SAFE_KEY=value;command\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "injection-pipe", Text: "SAFE_KEY=value|command\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "injection-ampersand", Text: "SAFE_KEY=value&command\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "injection-redirect", Text: "SAFE_KEY=value>file\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "malformed-name", Text: "bad-key=\n", ExpectedCode: "dotenv-key-invalid"),
+        new(Name: "leading-space", Text: " SAFE_KEY=\n", ExpectedCode: "dotenv-whitespace-forbidden"),
+        new(Name: "space-before-equals", Text: "SAFE_KEY =\n", ExpectedCode: "dotenv-whitespace-forbidden"),
+        new(Name: "trailing-garbage", Text: "SAFE_KEY=\"safe\"garbage\n", ExpectedCode: "dotenv-trailing-syntax"),
+        new(Name: "bom", Text: "\uFEFFSAFE_KEY=\n", ExpectedCode: "dotenv-bom-forbidden"),
+        new(Name: "carriage-return", Text: "SAFE_KEY=\r\n", ExpectedCode: "dotenv-carriage-return-forbidden"),
+        new(Name: "nul", Text: "SAFE_KEY=\0\n", ExpectedCode: "dotenv-control-character"),
+        new(Name: "control", Text: "SAFE_KEY=\u0001\n", ExpectedCode: "dotenv-control-character"),
+    ];
+
+    internal const int MaximumDotenvFileUtf8Bytes = 1_048_576;
+    internal const int MaximumDotenvLineUtf8Bytes = 16_384;
+    internal const int MaximumDotenvKeyCharacters = 128;
+    internal const int MaximumDotenvValueUtf8Bytes = 8_192;
+    internal const int MaximumDotenvEntryCount = 2_048;
+}
+
+internal sealed record ActivationGraphFixture(
+    IReadOnlySet<string> Topologies,
+    IReadOnlySet<string> Capabilities,
+    IReadOnlySet<string> Providers,
+    IReadOnlyDictionary<string, ActivationNode> Features);
+
+internal sealed record InvalidActivationFixture(string Name, ActivationGraphFixture Graph, string ExpectedCode);
+
+internal sealed record ActivationNode(string Kind, string? Identifier, IReadOnlyList<ActivationNode> Operands)
+{
+    internal static ActivationNode Topology(string value) => new(Kind: "topology", Identifier: value, []);
+    internal static ActivationNode Capability(string value) => new(Kind: "capability", Identifier: value, []);
+    internal static ActivationNode Provider(string value) => new(Kind: "provider", Identifier: value, []);
+    internal static ActivationNode Feature(string value) => new(Kind: "feature", Identifier: value, []);
+    internal static ActivationNode All(params ActivationNode[] values) => new(Kind: "all", Identifier: null, values);
+    internal static ActivationNode Any(params ActivationNode[] values) => new(Kind: "any", Identifier: null, values);
+    internal static ActivationNode Not(ActivationNode value) => new(Kind: "not", Identifier: null, [value]);
+}
+
+internal sealed record CatalogueDefinitionFixture
+{
+    public required string Key { get; init; }
+    public required string Category { get; init; }
+    public required string Sensitivity { get; init; }
+    public required string Requirement { get; init; }
+    public required string? SafeDefault { get; init; }
+    public required int Order { get; init; }
+    public required ActivationNode Activation { get; init; }
+}
+
+internal sealed record InvalidCatalogueFixture(
+    string Name,
+    IReadOnlyList<CatalogueDefinitionFixture> Definitions,
+    string ExpectedCode);
+
+internal sealed record DotenvRejectionFixture(string Name, string Text, string ExpectedCode);
+
+internal sealed record EnvironmentDiagnosticFixture
+{
+    public required string Code { get; init; }
+    public required string Path { get; init; }
+    public required string? Key { get; init; }
+    public required string Category { get; init; }
+    public string? SuppliedValue { get; init; }
+    public string? Message { get; init; }
+}

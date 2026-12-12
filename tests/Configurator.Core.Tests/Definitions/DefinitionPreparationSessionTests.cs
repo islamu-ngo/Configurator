@@ -8,22 +8,22 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionPreparationSessionTests
+internal sealed partial class DefinitionPreparationSessionTests
 {
     [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task MultiArtifactPreparationValidatesExactlyOnce(bool draft)
     {
-        (Definition definition, AnswerSnapshot answers) = BuildMultiArtifactFixture(includeSecret: !draft);
+        (Definition definition, AnswerSnapshot answers) = BuildMultiArtifactFixture(!draft);
         using var root = new Activity("test-preparation-session");
         root.Start();
         using var measurement = new DefinitionBundleTests.PreparationMeasurement(root);
 
         int yields = 0;
         using DefinitionPreparationResult result = draft
-            ? await DefinitionPreparationSession.PrepareActiveDraftAsync(definition.Preparation, answers, Yield)
-            : await DefinitionPreparationSession.PrepareActiveAsync(definition.Preparation, answers, Yield);
+            ? await DefinitionPreparationSession.PrepareActiveDraftAsync(definition.Preparation, answers, Yield).ConfigureAwait(continueOnCapturedContext: false)
+            : await DefinitionPreparationSession.PrepareActiveAsync(definition.Preparation, answers, Yield).ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Validation).IsNotNull();
@@ -47,7 +47,7 @@ public sealed partial class DefinitionPreparationSessionTests
         (string Name, Definition Definition, AnswerSnapshot Answers)[] fixtures =
         [
             ("wide-nested", BuildWideNestedFixture(512).Definition, BuildWideNestedFixture(512).Answers),
-            ("large-map-list", BuildLargeMapListFixture(128, 256).Definition, BuildLargeMapListFixture(128, 256).Answers),
+            ("large-map-list", BuildLargeMapListFixture(listCount: 128, mapCount: 256).Definition, BuildLargeMapListFixture(listCount: 128, mapCount: 256).Answers),
             ("deep-tree", BuildDeepTreeFixture(7).Definition, BuildDeepTreeFixture(7).Answers),
             ("multi-artifact", BuildMultiArtifactFixture(includeSecret: true).Definition, BuildMultiArtifactFixture(includeSecret: true).Answers)
         ];
@@ -57,7 +57,7 @@ public sealed partial class DefinitionPreparationSessionTests
             using DefinitionBundleResult synchronous = DefinitionBundleComposer.ComposeActive(definition.Preparation, answers);
             int yields = 0;
             using DefinitionPreparationResult cooperative = await DefinitionPreparationSession.PrepareActiveAsync(
-                definition.Preparation, answers, Yield);
+                definition.Preparation, answers, Yield).ConfigureAwait(continueOnCapturedContext: false);
 
             await Assert.That(synchronous.Succeeded).IsTrue();
             await Assert.That(cooperative.Succeeded).IsTrue();
@@ -94,7 +94,7 @@ public sealed partial class DefinitionPreparationSessionTests
             {
                 token.ThrowIfCancellationRequested();
                 return ValueTask.CompletedTask;
-            });
+            }).ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(cooperative.IsDraftMode).IsTrue();
         await Assert.That(cooperative.IsDraft).IsEqualTo(synchronous.IsDraft);

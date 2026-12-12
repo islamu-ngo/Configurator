@@ -8,7 +8,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionBundleTests
+internal sealed class DefinitionBundleTests
 {
     [Test]
     [Arguments(ActivityIdFormat.W3C)]
@@ -22,7 +22,7 @@ public sealed class DefinitionBundleTests
         using DefinitionBundleResult bundle = DefinitionBundleComposer.Compose(Definition(3).Preparation,
             ["yaml2", "config", "dotenv1"], DefinitionFixture.Answers());
 
-        await Assert.That(ReferenceEquals(Activity.Current, activity)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: Activity.Current, objB: activity)).IsTrue();
         await Assert.That(bundle.Succeeded).IsTrue();
         await Assert.That(string.Join(',', measurement.Composed)).IsEqualTo("config,dotenv1,yaml2");
         await Assert.That(measurement.Validations).IsEqualTo(1);
@@ -133,7 +133,7 @@ public sealed class DefinitionBundleTests
         await Assert.That(string.Join(',', measurement.Composed)).IsEqualTo("config");
         await Assert.That(measurement.Validations).IsEqualTo(1);
         await Assert.That(measurement.DraftModes.SequenceEqual([draft])).IsTrue();
-        await Assert.That(ReferenceEquals(Activity.Current, activity)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: Activity.Current, objB: activity)).IsTrue();
     }
 
     [Test]
@@ -275,7 +275,7 @@ public sealed class DefinitionBundleTests
         public List<string> Composed { get; } = [];
         private void OnStarted(Activity activity)
         {
-            if (!ReferenceEquals(activity.Parent, _activity)) return;
+            if (!ReferenceEquals(objA: activity.Parent, objB: _activity)) return;
             if (activity.OperationName == "ValidationCompleted")
             {
                 Validations++;

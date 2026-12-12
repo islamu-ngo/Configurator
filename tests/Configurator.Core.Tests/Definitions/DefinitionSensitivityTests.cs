@@ -3,7 +3,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionSensitivityTests
+internal sealed class DefinitionSensitivityTests
 {
     [Test]
     public async Task PublicLabelsNeverDemoteAnswerDerivedArtifacts()
@@ -21,7 +21,7 @@ public sealed class DefinitionSensitivityTests
     {
         const string marker = "private-answer-marker";
         Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
-            "\"maxLength\":80", "\"maxLength\":2", StringComparison.Ordinal));
+            oldValue: "\"maxLength\":80", newValue: "\"maxLength\":2", StringComparison.Ordinal));
         var answers = DefinitionFixture.Answers($$"""{"service.name":"{{marker}}"}""");
         DefinitionArtifactResult result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
         await Assert.That(result.Succeeded).IsFalse();

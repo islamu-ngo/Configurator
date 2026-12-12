@@ -8,7 +8,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionDraftArtifactTests
+internal sealed class DefinitionDraftArtifactTests
 {
     [Test]
     public async Task DraftCopiesExcludeInactiveRowSecretsAndDeferOnlyActiveRowObligations()
@@ -105,7 +105,7 @@ public sealed class DefinitionDraftArtifactTests
         await Assert.That(result.Artifacts[1].Bytes.Span.SequenceEqual("""{"enabled":true}"""u8)).IsTrue();
         await Assert.That(result.Artifacts[0].Digest.Value)
             .IsEqualTo("1390696a77e5d6f4375e9b36450c26bb67e99662fcd31b71cecd8ceda332040e");
-        await Assert.That(result.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion("config", "/service.name", "/name"));
+        await Assert.That(result.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion(ArtifactId: "config", FieldPath: "/service.name", OutputPath: "/name"));
         await Assert.That(string.Join(',', result.Diagnostics.Select(item => item.Code)))
             .IsEqualTo("draft-dependency-unresolved,artifact-omitted");
         await Assert.That(result.Diagnostics[0].FieldId).IsEqualTo("service.name");
@@ -129,7 +129,7 @@ public sealed class DefinitionDraftArtifactTests
             await Assert.That(result.Succeeded).IsTrue();
             await Assert.That(result.IsDraft).IsTrue();
             await Assert.That(Encoding.UTF8.GetString(result.Artifact!.Bytes.Span)).IsEqualTo(expected);
-            await Assert.That(result.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion("config", "/service.name", format == "dotenv" ? "/NAME" : "/name"));
+            await Assert.That(result.Completions.Single()).IsEqualTo(new DefinitionDraftCompletion(ArtifactId: "config", FieldPath: "/service.name", OutputPath: format == "dotenv" ? "/NAME" : "/name"));
             await Assert.That(result.Artifact.Sensitivity).IsEqualTo(ArtifactSensitivity.Restricted);
         }
     }
@@ -371,10 +371,10 @@ public sealed class DefinitionDraftArtifactTests
     private static string SecretSource(string format = "json")
     {
         string json = DefinitionFixture.Json
-            .Replace("\"sensitivity\":\"public\"", "\"sensitivity\":\"secret\"", StringComparison.Ordinal)
-            .Replace("\"detail\":\"advanced\"", "\"detail\":\"advanced\",\"notBlank\":true", StringComparison.Ordinal)
-            .Replace("\"format\":\"json\"", $"\"format\":\"{format}\"", StringComparison.Ordinal);
-        if (format == "dotenv") json = json.Replace("\"name\":{\"op\"", "\"NAME\":{\"op\"", StringComparison.Ordinal);
+            .Replace(oldValue: "\"sensitivity\":\"public\"", newValue: "\"sensitivity\":\"secret\"", StringComparison.Ordinal)
+            .Replace(oldValue: "\"detail\":\"advanced\"", newValue: "\"detail\":\"advanced\",\"notBlank\":true", StringComparison.Ordinal)
+            .Replace(oldValue: "\"format\":\"json\"", newValue: $"\"format\":\"{format}\"", StringComparison.Ordinal);
+        if (format == "dotenv") json = json.Replace(oldValue: "\"name\":{\"op\"", newValue: "\"NAME\":{\"op\"", StringComparison.Ordinal);
         return json;
     }
 }

@@ -6,7 +6,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionAuthoringTests
+internal sealed class DefinitionAuthoringTests
 {
     private static readonly string[] ExpectedFieldIds = ["SERVICE_PORT", "SERVICE_TOKEN"];
     internal const string Source = """
@@ -30,7 +30,7 @@ public sealed class DefinitionAuthoringTests
     {
         Definition definition = Compile();
         await Assert.That(definition.ApplicationId).IsEqualTo("example.service");
-        await Assert.That(definition.Preparation.Fields.Select(field => field.Id).ToArray()).IsEquivalentTo(ExpectedFieldIds);
+        await Assert.That(definition.Preparation.Fields.Select(field => field.Id.ToString()).ToArray()).IsEquivalentTo(ExpectedFieldIds);
         await Assert.That(definition.Preparation.Artifacts.Single().FileName).IsEqualTo(".env");
         await Assert.That(definition.Preparation.Artifacts.Single().Restart).IsEqualTo(DefinitionRestartRequirement.Unspecified);
         await Assert.That(definition.Preparation.Artifacts.Single().ApplySemantics).IsEqualTo(DefinitionTargetUpdateMode.Unspecified);
@@ -84,12 +84,12 @@ public sealed class DefinitionAuthoringTests
     {
         foreach (string source in new[]
         {
-            Source.Replace("\"sensitivity\":\"public\"", "\"sensitivity\":\"sensitive\"", StringComparison.Ordinal),
-            Source.Replace("\"sensitivity\":\"public\",", "", StringComparison.Ordinal)
-                .Replace("\"sensitivity\":\"public\"", "\"sensitivity\":\"sensitive\"", StringComparison.Ordinal),
-            Source.Replace("\"type\":\"integer\"", "\"type\":\"integer\",\"exec\":\"synthetic-private-marker\"", StringComparison.Ordinal),
-            Source.Replace("\"path\":\"/SERVICE_PORT\"", "\"path\":\"/missing\"", StringComparison.Ordinal),
-            Source.Replace("\"format\":\"dotenv\"", "\"format\":\"dotenv\",\"projection\":{\"op\":\"literal\",\"value\":1}", StringComparison.Ordinal)
+            Source.Replace(oldValue: "\"sensitivity\":\"public\"", newValue: "\"sensitivity\":\"sensitive\"", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"sensitivity\":\"public\",", newValue: "", StringComparison.Ordinal)
+                .Replace(oldValue: "\"sensitivity\":\"public\"", newValue: "\"sensitivity\":\"sensitive\"", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"type\":\"integer\"", newValue: "\"type\":\"integer\",\"exec\":\"synthetic-private-marker\"", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"path\":\"/SERVICE_PORT\"", newValue: "\"path\":\"/missing\"", StringComparison.Ordinal),
+            Source.Replace(oldValue: "\"format\":\"dotenv\"", newValue: "\"format\":\"dotenv\",\"projection\":{\"op\":\"literal\",\"value\":1}", StringComparison.Ordinal)
         })
             await Assert.That(() => Compile(source)).Throws<DefinitionException>();
     }
@@ -97,18 +97,18 @@ public sealed class DefinitionAuthoringTests
     [Test]
     public async Task NestedPrivateDefaultsAndActivationCyclesReject()
     {
-        string nested = Source.Replace("\"type\":\"integer\",\"x-configurator\":{\"sensitivity\":\"public\",\"initialValue\":8080}",
-            "\"type\":\"object\",\"additionalProperties\":false,\"x-configurator\":{\"sensitivity\":\"public\"},\"default\":{\"token\":\"synthetic-private-marker\"},\"properties\":{\"token\":{\"type\":\"string\",\"x-configurator\":{\"sensitivity\":\"secret\"}}}", StringComparison.Ordinal);
+        string nested = Source.Replace(oldValue: "\"type\":\"integer\",\"x-configurator\":{\"sensitivity\":\"public\",\"initialValue\":8080}",
+            newValue: "\"type\":\"object\",\"additionalProperties\":false,\"x-configurator\":{\"sensitivity\":\"public\"},\"default\":{\"token\":\"synthetic-private-marker\"},\"properties\":{\"token\":{\"type\":\"string\",\"x-configurator\":{\"sensitivity\":\"secret\"}}}", StringComparison.Ordinal);
         JsonObject nestedSource = JsonNode.Parse(nested)!.AsObject();
         nestedSource["outputs"] = JsonNode.Parse("""{"service.json":{"format":"json"}}""");
         await Assert.That(() => Compile(nestedSource.ToJsonString())).Throws<DefinitionException>();
-        string protectedParent = Source.Replace("\"type\":\"integer\",\"x-configurator\":{\"sensitivity\":\"public\",\"initialValue\":8080}",
-            "\"type\":\"object\",\"additionalProperties\":false,\"x-configurator\":{\"sensitivity\":\"secret\"},\"properties\":{\"token\":{\"type\":\"string\",\"default\":\"synthetic-private-marker\",\"x-configurator\":{\"sensitivity\":\"public\"}}}", StringComparison.Ordinal)
-            .Replace("\"format\":\"dotenv\"", "\"format\":\"json\"", StringComparison.Ordinal);
+        string protectedParent = Source.Replace(oldValue: "\"type\":\"integer\",\"x-configurator\":{\"sensitivity\":\"public\",\"initialValue\":8080}",
+            newValue: "\"type\":\"object\",\"additionalProperties\":false,\"x-configurator\":{\"sensitivity\":\"secret\"},\"properties\":{\"token\":{\"type\":\"string\",\"default\":\"synthetic-private-marker\",\"x-configurator\":{\"sensitivity\":\"public\"}}}", StringComparison.Ordinal)
+            .Replace(oldValue: "\"format\":\"dotenv\"", newValue: "\"format\":\"json\"", StringComparison.Ordinal);
         JsonObject protectedSource = JsonNode.Parse(protectedParent)!.AsObject();
         protectedSource["outputs"] = JsonNode.Parse("""{"service.json":{"format":"json"}}""");
         await Assert.That(() => Compile(protectedSource.ToJsonString())).Throws<DefinitionException>();
-        string cycle = Source.Replace("\"initialValue\":8080", "\"initialValue\":8080,\"applicableWhen\":{\"op\":\"exists\",\"reference\":{\"scope\":\"root\",\"path\":\"/SERVICE_PORT\"}}", StringComparison.Ordinal);
+        string cycle = Source.Replace(oldValue: "\"initialValue\":8080", newValue: "\"initialValue\":8080,\"applicableWhen\":{\"op\":\"exists\",\"reference\":{\"scope\":\"root\",\"path\":\"/SERVICE_PORT\"}}", StringComparison.Ordinal);
         await Assert.That(() => Compile(cycle)).Throws<DefinitionException>();
     }
 

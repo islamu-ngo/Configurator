@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionDeploymentBoundaryTests
+internal sealed class DefinitionDeploymentBoundaryTests
 {
     [Test]
     [Arguments("endpoint", "/shared/endpoint")]

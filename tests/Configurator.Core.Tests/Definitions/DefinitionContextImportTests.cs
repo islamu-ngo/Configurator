@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionContextImportTests
+internal sealed class DefinitionContextImportTests
 {
     [Test]
     public async Task AnAssessmentCapturedForAnEarlierRevisionCannotAdoptIntoNewAnswers()
@@ -13,7 +13,7 @@ public sealed class DefinitionContextImportTests
         Definition definition = DefinitionFixture.Parse();
         var captured = new AnswerSnapshot(9, new Dictionary<string, JsonElement>());
         using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(definition, "config",
-            """{"name":"hello"}"""u8.ToArray(), context: captured);
+            """{"name":"hello"}"""u8.ToArray(), captured);
         DefinitionImportResult result = assessment.AssessAutofill(new(10, new Dictionary<string, JsonElement>()));
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Code).IsEqualTo("context-stale");
@@ -130,7 +130,7 @@ public sealed class DefinitionContextImportTests
             """{"name":"hello"}"""u8.ToArray(), context);
         await Assert.That(manifestConflict.Code).IsEqualTo("answer-conflict");
         DefinitionImportResult manifest = DefinitionImport.Assess(definition.Preparation, "manifest",
-            """{"name":"hello"}"""u8.ToArray(), context, new HashSet<string>(StringComparer.Ordinal) { "task" });
+            """{"name":"hello"}"""u8.ToArray(), context, new HashSet<DefinitionFieldId> { DefinitionFieldId.Parse("task") });
         await Assert.That(manifest.Succeeded).IsTrue();
         await Assert.That(manifest.Answers!.Values["task"].GetString()).IsEqualTo("manifest");
         await Assert.That(manifest.Answers.Values["scope"].GetString()).IsEqualTo("worker");
@@ -139,7 +139,7 @@ public sealed class DefinitionContextImportTests
     private static AnswerSnapshot Answers(string mode) => new(9, new Dictionary<string, JsonElement>
     {
         ["mode"] = JsonSerializer.SerializeToElement(mode),
-        ["enabled"] = JsonSerializer.SerializeToElement(true)
+        ["enabled"] = JsonSerializer.SerializeToElement(value: true)
     });
 
     private const string Source = """

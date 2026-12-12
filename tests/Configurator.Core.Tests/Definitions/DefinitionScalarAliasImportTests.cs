@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionScalarAliasImportTests
+internal sealed class DefinitionScalarAliasImportTests
 {
     [Test]
     public async Task EqualScalarConsumersRecoverOneAnswerAndBothAbsentRetainAbsence()
@@ -78,10 +78,10 @@ public sealed class DefinitionScalarAliasImportTests
             """)!;
         members["first"]!["when"] = condition.DeepClone();
         members["second"]!["when"] = condition.DeepClone();
-        var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(true) });
+        var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(value: true) });
         Definition matching = DefinitionFixture.Parse(source.ToJsonString());
         using DefinitionImportAssessment<DefinitionImportReport> assessment = DefinitionImport.Inspect(matching, "aliases",
-            """{"first":"hello","second":"hello"}"""u8.ToArray(), context: context);
+            """{"first":"hello","second":"hello"}"""u8.ToArray(), context);
         await Assert.That(assessment.AssessAutofill(context).Succeeded).IsTrue();
         members["second"]!["when"] = new JsonObject { ["op"] = "all", ["operands"] = new JsonArray(condition.DeepClone()) };
         Definition different = DefinitionFixture.Parse(source.ToJsonString());
@@ -103,7 +103,7 @@ public sealed class DefinitionScalarAliasImportTests
             """);
         members["nested"]!["members"]!["second"] = second;
         Definition definition = DefinitionFixture.Parse(source.ToJsonString());
-        var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(true) });
+        var context = new AnswerSnapshot(0, new Dictionary<string, JsonElement> { ["enabled"] = JsonSerializer.SerializeToElement(value: true) });
         await Assert.That(DefinitionImport.GetCapability(definition.Preparation, "aliases", context).StrictAutofillSupported).IsFalse();
     }
 

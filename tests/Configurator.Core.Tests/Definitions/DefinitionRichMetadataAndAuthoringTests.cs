@@ -12,7 +12,7 @@ namespace Configurator.Core.Tests.Definitions;
 /// Specifies de-flattened authoring: nested presentation pointers, collapsible section groups, reusable
 /// acyclic predicates, value-keyed choice localization and concise output bindings.
 /// </summary>
-public sealed class DefinitionRichMetadataAndAuthoringTests
+internal sealed class DefinitionRichMetadataAndAuthoringTests
 {
     private static readonly string[] ServerPointers = ["/server/domain", "/server/port"];
     private static readonly string[] ProviderPointers = ["/ai/provider"];
@@ -35,7 +35,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
     [Test]
     public async Task NestedSectionPointersGroupsAndDisclosureAdmit()
     {
-        Definition definition = Compile(Document(presentation: """
+        Definition definition = Compile(Document("""
             {"defaultJourney":"setup","sections":[
               {"id":"server","title":"Server","detail":"basic","pointers":["/server/domain","/server/port"]},
               {"id":"ai","title":"Assistant","pointers":["/ai"],"groups":[
@@ -45,10 +45,10 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
             """));
 
         DefinitionPresentation presentation = definition.Preparation.Presentation!;
-        await Assert.That(presentation.Sections[0].Pointers.ToArray()).IsEquivalentTo(ServerPointers, CollectionOrdering.Matching);
+        await Assert.That(presentation.Sections[0].Paths.Select(path => path.ToPointer()).ToArray()).IsEquivalentTo(ServerPointers, CollectionOrdering.Matching);
         await Assert.That(presentation.Sections[0].Disclosure).IsEqualTo(FieldDisclosure.Essential);
         DefinitionSectionGroup group = presentation.Sections[1].Groups.Single();
-        await Assert.That(group.Pointers.ToArray()).IsEquivalentTo(ProviderPointers, CollectionOrdering.Matching);
+        await Assert.That(group.Paths.Select(path => path.ToPointer()).ToArray()).IsEquivalentTo(ProviderPointers, CollectionOrdering.Matching);
         await Assert.That(group.Disclosure).IsEqualTo(FieldDisclosure.Advanced);
         await Assert.That(group.InitiallyCollapsed).IsTrue();
         await Assert.That(group.ApplicableWhen.HasValue).IsTrue();
@@ -58,7 +58,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
     [Test]
     public async Task GroupPointersOutsideTheirSectionReject()
     {
-        await Assert.That(Failure(() => Compile(Document(presentation: """
+        await Assert.That(Failure(() => Compile(Document("""
             {"defaultJourney":"setup","sections":[
               {"id":"server","title":"Server","pointers":["/server"],"groups":[
                 {"id":"leak","title":"Leak","pointers":["/ai/provider"]}]}],
@@ -74,7 +74,7 @@ public sealed class DefinitionRichMetadataAndAuthoringTests
         JsonElement condition = runtime.RootElement.GetProperty("configuration").GetProperty("properties").GetProperty("ai")
             .GetProperty("properties").GetProperty("provider").GetProperty("x-configurator").GetProperty("applicableWhen");
 
-        await Assert.That(JsonNode.DeepEquals(JsonNode.Parse(condition.GetRawText()), JsonNode.Parse("""
+        await Assert.That(JsonNode.DeepEquals(node1: JsonNode.Parse(condition.GetRawText()), node2: JsonNode.Parse("""
             {"op":"equals","reference":{"scope":"root","path":"/ai/enabled"},"value":true}
             """))).IsTrue();
         await Assert.That(runtime.RootElement.TryGetProperty("predicates", out _)).IsFalse();

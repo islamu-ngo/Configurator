@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionOutputNextActionTests
+internal sealed class DefinitionOutputNextActionTests
 {
     private static JsonObject Source()
     {
@@ -29,7 +29,7 @@ public sealed class DefinitionOutputNextActionTests
         await Assert.That(admitted.Preparation.Presentation!.OutputSelector!.Options[0].NextActions.Single().TargetOption).IsEqualTo("identity");
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         Options(runtime)[0]!["nextActions"]![0]!["targetOption"] = "missing";
-        await Reject(() => Parse(runtime), "next-action-target");
+        await Reject(() => Parse(runtime), "next-action-target").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -81,8 +81,8 @@ public sealed class DefinitionOutputNextActionTests
         JsonObject runtime = JsonNode.Parse(Compile(source).CanonicalBytes.Span)!.AsObject();
         foreach (JsonObject document in new[] { source, runtime })
             Options(document)[0]!["nextActions"]![0]!["targetOption"] = target;
-        await Reject(() => Compile(source), code);
-        await Reject(() => Parse(runtime), code);
+        await Reject(() => Compile(source), code).ConfigureAwait(continueOnCapturedContext: false);
+        await Reject(() => Parse(runtime), code).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -91,7 +91,7 @@ public sealed class DefinitionOutputNextActionTests
         JsonObject source = Source();
         JsonArray actions = Options(source)[0]!["nextActions"]!.AsArray();
         actions.Add(actions[0]!.DeepClone());
-        await Reject(() => Compile(source), "next-action-duplicate");
+        await Reject(() => Compile(source), "next-action-duplicate").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -160,11 +160,11 @@ public sealed class DefinitionOutputNextActionTests
         {
             JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
             mutate(runtime["requiredCapabilities"]!.AsArray());
-            await Reject(() => Parse(runtime), "capabilities-invalid");
+            await Reject(() => Parse(runtime), "capabilities-invalid").ConfigureAwait(continueOnCapturedContext: false);
         }
         JsonObject absent = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         Options(absent)[0]!.AsObject().Remove("nextActions");
-        await Reject(() => Parse(absent), "capabilities-invalid");
+        await Reject(() => Parse(absent), "capabilities-invalid").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -180,15 +180,15 @@ public sealed class DefinitionOutputNextActionTests
         await Assert.That(definition.Digest).IsEqualTo(Compile(inline).Digest);
         DefinitionOutputNextAction action = definition.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0];
         await Assert.That(action.ProposedWhen!.Value.GetProperty("op").GetString()).IsEqualTo("equals");
-        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"settings"}""")))).IsEqualTo(true);
-        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"identity"}""")))).IsEqualTo(false);
+        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"settings"}""")))).IsEqualTo(expected: true);
+        await Assert.That(action.EvaluateProposal(DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("""{"task":"identity"}""")))).IsEqualTo(expected: false);
         named["configuration"]!["properties"]!["task"]!["x-configurator"]!.AsObject().Remove("initialValue");
         Definition undecided = Compile(named);
         await Assert.That(undecided.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0]
             .EvaluateProposal(DefinitionValidator.Validate(undecided.Preparation, DefinitionFixture.Answers("{}")))).IsEqualTo((bool?)null);
         Definition unconditional = Compile(Source());
         await Assert.That(unconditional.Preparation.Presentation!.OutputSelector!.Options[0].NextActions[0]
-            .EvaluateProposal(DefinitionValidator.Validate(unconditional.Preparation, DefinitionFixture.Answers("{}")))).IsEqualTo(true);
+            .EvaluateProposal(DefinitionValidator.Validate(unconditional.Preparation, DefinitionFixture.Answers("{}")))).IsEqualTo(expected: true);
     }
 
     [Test]
@@ -196,10 +196,10 @@ public sealed class DefinitionOutputNextActionTests
     {
         JsonObject source = Source();
         Options(source)[0]!["nextActions"]![0]!["proposedWhen"] = JsonNode.Parse("""{"op":"predicate","name":"missing"}""");
-        await Reject(() => Compile(source), "predicate-unknown");
+        await Reject(() => Compile(source), "predicate-unknown").ConfigureAwait(continueOnCapturedContext: false);
         JsonObject runtime = JsonNode.Parse(Compile(Source()).CanonicalBytes.Span)!.AsObject();
         Options(runtime)[0]!["nextActions"]![0]!["proposedWhen"] = JsonNode.Parse("""{"op":"predicate","name":"missing"}""");
-        await Reject(() => Parse(runtime), "condition-operation");
+        await Reject(() => Parse(runtime), "condition-operation").ConfigureAwait(continueOnCapturedContext: false);
         Options(source)[0]!["nextActions"]![0]!["proposedWhen"] = JsonNode.Parse("""{"op":"exists","reference":{"scope":"root","path":"/missing"}}""");
         await Assert.That(() => Compile(source)).Throws<DefinitionException>();
     }
@@ -229,11 +229,11 @@ public sealed class DefinitionOutputNextActionTests
             }
         };
         Definition definition = Compile(source);
-        await Assert.That(definition.Preparation.Localization.Text("ar", actionPath + "/title", "Base")).IsEqualTo("Translated action");
+        await Assert.That(definition.Preparation.Localization.Text(locale: "ar", schemaPath: actionPath + "/title", baseText: "Base")).IsEqualTo("Translated action");
         await Assert.That(definition.Preparation.SourceMap.TryGetSpan(actionPath + "/title", out DefinitionSourceSpan span)).IsTrue();
         await Assert.That(span.StartLine).IsEqualTo(1);
-        source["localization"]!["translations"]!["ar"]!["overrides"]![actionPath.Replace("/0/nextActions", "/settings/nextActions", StringComparison.Ordinal) + "/title"] = "Invalid";
-        await Reject(() => Compile(source), "localization-target");
+        source["localization"]!["translations"]!["ar"]!["overrides"]![actionPath.Replace(oldValue: "/0/nextActions", newValue: "/settings/nextActions", StringComparison.Ordinal) + "/title"] = "Invalid";
+        await Reject(() => Compile(source), "localization-target").ConfigureAwait(continueOnCapturedContext: false);
         source.Remove("localization");
         Options(source)[0]!["nextActions"]![0]!["targetOption"] = "missing";
         try { _ = Compile(source); }
@@ -286,10 +286,10 @@ public sealed class DefinitionOutputNextActionTests
         await Assert.That(admitted.Preparation.Presentation!.OutputSelector!.Options.Count).IsEqualTo(64);
         await Assert.That(admitted.Preparation.Presentation.OutputSelector.Options.Sum(option => option.NextActions.Count)).IsEqualTo(4032);
         Options(source)[0]!["nextActions"]!.AsArray().Add(new JsonObject { ["targetOption"] = "option1", ["title"] = "Overflow" });
-        await Reject(() => Compile(source), "next-action-limit");
+        await Reject(() => Compile(source), "next-action-limit").ConfigureAwait(continueOnCapturedContext: false);
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         Options(runtime).Add(Options(runtime)[0]!.DeepClone());
-        await Reject(() => Parse(runtime), "output-selector-limit");
+        await Reject(() => Parse(runtime), "output-selector-limit").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static async Task Reject(Action action, string code)

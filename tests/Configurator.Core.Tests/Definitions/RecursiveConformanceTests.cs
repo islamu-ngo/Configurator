@@ -5,7 +5,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class RecursiveConformanceTests
+internal sealed class RecursiveConformanceTests
 {
     [Test]
     [Arguments(false)]
@@ -14,7 +14,7 @@ public sealed class RecursiveConformanceTests
     {
         using Stream source = Resource("Conformance.RootVariant");
         using var bytes = new MemoryStream();
-        source.CopyTo(bytes);
+        await source.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: false);
         PreparationDefinition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray()).Preparation;
         var answers = new AnswerSnapshot(1, new Dictionary<string, JsonElement>(StringComparer.Ordinal));
         using var cancellation = new CancellationTokenSource();
@@ -42,7 +42,7 @@ public sealed class RecursiveConformanceTests
     public async Task LiteralRecursiveCorpusSpecifiesCompleteAndDraftOutput()
     {
         using Stream casesStream = Resource("Conformance.Cases");
-        using JsonDocument cases = JsonDocument.Parse(casesStream);
+        using JsonDocument cases = await JsonDocument.ParseAsync(casesStream).ConfigureAwait(continueOnCapturedContext: false);
         foreach (JsonElement item in cases.RootElement.GetProperty("cases").EnumerateArray())
         {
             string identity = item.GetProperty("id").GetString()!;
@@ -54,7 +54,7 @@ public sealed class RecursiveConformanceTests
                 _ => throw new InvalidDataException("Unknown conformance definition.")
             });
             using var bytes = new MemoryStream();
-            definitionStream.CopyTo(bytes);
+            await definitionStream.CopyToAsync(bytes).ConfigureAwait(continueOnCapturedContext: false);
             Definition definition = DefinitionSourceCodec.ParseJson(bytes.ToArray());
             var answers = new AnswerSnapshot(1,
                 item.GetProperty("values").EnumerateObject().ToDictionary(

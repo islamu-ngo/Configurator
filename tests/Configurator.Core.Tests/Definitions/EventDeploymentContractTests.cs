@@ -7,7 +7,7 @@ using Configurator.Core.Secrets;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class EventDeploymentContractTests
+internal sealed class EventDeploymentContractTests
 {
     [Test]
     public async Task FreshEnvironmentStartsWithStandaloneAndAllComponents()
@@ -143,7 +143,7 @@ public sealed class EventDeploymentContractTests
         ];
         foreach (string pointer in checkedPointers)
         {
-            string? arabic = localization.Text("ar", pointer, null);
+            string? arabic = localization.Text(locale: "ar", schemaPath: pointer, baseText: null);
             await Assert.That(arabic).IsNotNull().Because(pointer);
             await Assert.That(string.IsNullOrWhiteSpace(arabic)).IsFalse().Because(pointer);
         }

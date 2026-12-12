@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionSuggestionAdmissionTests
+internal sealed class DefinitionSuggestionAdmissionTests
 {
     private static JsonObject Source()
     {
@@ -36,7 +36,7 @@ public sealed class DefinitionSuggestionAdmissionTests
         JsonObject source = Source();
         Metadata(source, "source")["sensitivity"] = sourceSensitivity;
         Metadata(source, "target")["sensitivity"] = targetSensitivity;
-        await CheckBoth(source, accepted, "suggestion-sensitivity");
+        await CheckBoth(source, accepted, "suggestion-sensitivity").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -57,9 +57,9 @@ public sealed class DefinitionSuggestionAdmissionTests
             ["properties"] = new JsonObject { ["leaf"] = leaf }
         };
         Metadata(source, "target")["suggestedFrom"]!["pointer"] = "/group/leaf";
-        await CheckBoth(source, false, "suggestion-sensitivity");
+        await CheckBoth(source, accepted: false, "suggestion-sensitivity").ConfigureAwait(continueOnCapturedContext: false);
         Metadata(source, "target")["sensitivity"] = "secret";
-        await CheckBoth(source, true);
+        await CheckBoth(source, accepted: true).ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -71,7 +71,7 @@ public sealed class DefinitionSuggestionAdmissionTests
     {
         JsonObject source = Source();
         Metadata(source, "target")["suggestedFrom"]!["pointer"] = location;
-        await CheckBoth(source, false, "suggestion-endpoint");
+        await CheckBoth(source, accepted: false, "suggestion-endpoint").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -84,9 +84,9 @@ public sealed class DefinitionSuggestionAdmissionTests
             field["x-configurator"]!["suggestedFrom"]!["pointer"] = index == 79 ? "/source" : "/chain" + (index + 1);
             Properties(source)["chain" + index] = field;
         }
-        await CheckBoth(source, true);
+        await CheckBoth(source, accepted: true).ConfigureAwait(continueOnCapturedContext: false);
         Properties(source)["chain79"]!["x-configurator"]!["suggestedFrom"]!["pointer"] = "/chain0";
-        await CheckBoth(source, false, "suggestion-cycle");
+        await CheckBoth(source, accepted: false, "suggestion-cycle").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -103,7 +103,7 @@ public sealed class DefinitionSuggestionAdmissionTests
             JsonObject source = Source();
             Properties(source)["source"] = JsonNode.Parse(fieldJson);
             Metadata(source, "target")["suggestedFrom"]!["pointer"] = location;
-            await CheckBoth(source, false, "suggestion-endpoint");
+            await CheckBoth(source, accepted: false, "suggestion-endpoint").ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -118,11 +118,11 @@ public sealed class DefinitionSuggestionAdmissionTests
             ["items"] = target,
             ["x-configurator"] = new JsonObject { ["sensitivity"] = "public" }
         };
-        await Reject(() => Compile(source), "suggestion-endpoint");
+        await Reject(() => Compile(source), "suggestion-endpoint").ConfigureAwait(continueOnCapturedContext: false);
         source = Source();
         Properties(source)["target"]!["type"] = "object";
         Properties(source)["target"]!["additionalProperties"] = false;
-        await CheckBoth(source, false, "suggestion-endpoint");
+        await CheckBoth(source, accepted: false, "suggestion-endpoint").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -130,7 +130,7 @@ public sealed class DefinitionSuggestionAdmissionTests
     {
         JsonObject source = Source();
         Metadata(source, "target")["suggestedValue"] = "synthetic";
-        await CheckBoth(source, false, "suggestion-conflict");
+        await CheckBoth(source, accepted: false, "suggestion-conflict").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -144,10 +144,10 @@ public sealed class DefinitionSuggestionAdmissionTests
             Metadata(source, field)["sensitivity"] = "secret";
             Metadata(source, field)["secret"] = JsonNode.Parse("""{"kind":"opaque-token","acquisition":"existing","encoding":"base64url"}""");
         }
-        await CheckBoth(source, true);
+        await CheckBoth(source, accepted: true).ConfigureAwait(continueOnCapturedContext: false);
         Metadata(source, endpoint)["secret"]!["acquisition"] = "local";
         Metadata(source, endpoint)["secret"]!["generation"] = new JsonObject { ["bytes"] = 32 };
-        await CheckBoth(source, false, "suggestion-generated");
+        await CheckBoth(source, accepted: false, "suggestion-generated").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -210,7 +210,7 @@ public sealed class DefinitionSuggestionAdmissionTests
             await Assert.That(suggestion.EvaluateEligibility(DefinitionValidator.Validate(named.Preparation, answers), answers)).IsEqualTo(expected);
         }
         Metadata(source, "target")["suggestedFrom"]!["when"]!["name"] = "missing";
-        await Reject(() => Compile(source), "predicate-unknown");
+        await Reject(() => Compile(source), "predicate-unknown").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -237,8 +237,8 @@ public sealed class DefinitionSuggestionAdmissionTests
         using Stream example = assembly.GetManifestResourceStream("EventDefinition")!;
         using var authored = new MemoryStream();
         using var packed = new MemoryStream();
-        await source.CopyToAsync(authored);
-        await example.CopyToAsync(packed);
+        await source.CopyToAsync(authored).ConfigureAwait(continueOnCapturedContext: false);
+        await example.CopyToAsync(packed).ConfigureAwait(continueOnCapturedContext: false);
         Definition compiled = DefinitionSourceCodec.ParseJson(authored.ToArray());
         Definition admitted = DefinitionCodec.ParseJson(packed.ToArray());
         await Assert.That(compiled.Revision).IsEqualTo(1);
@@ -254,10 +254,10 @@ public sealed class DefinitionSuggestionAdmissionTests
         JsonArray capabilities = runtime["requiredCapabilities"]!.AsArray();
         int index = capabilities.Select(value => value!.GetValue<string>()).ToList().IndexOf("values.suggested-from");
         capabilities.RemoveAt(index);
-        await Reject(() => Parse(runtime), "capabilities-invalid");
+        await Reject(() => Parse(runtime), "capabilities-invalid").ConfigureAwait(continueOnCapturedContext: false);
         runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         Metadata(runtime, "target").Remove("suggestedFrom");
-        await Reject(() => Parse(runtime), "capabilities-invalid");
+        await Reject(() => Parse(runtime), "capabilities-invalid").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]
@@ -293,7 +293,7 @@ public sealed class DefinitionSuggestionAdmissionTests
         targetMetadata["sensitivity"] = "public";
         targetMetadata["suggestedFrom"] = new JsonObject { ["pointer"] = "/source" };
         Properties(source)["target"]!["x-configurator"] = targetMetadata.Parent is null ? targetMetadata : targetMetadata.DeepClone();
-        await CheckBoth(source, accepted, "suggestion-incompatible");
+        await CheckBoth(source, accepted, "suggestion-incompatible").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     private static async Task CheckBoth(JsonObject source, bool accepted, string code = "")
@@ -318,8 +318,8 @@ public sealed class DefinitionSuggestionAdmissionTests
             await Assert.That(Parse(runtime).Digest).IsEqualTo(Compile(source).Digest);
         else
         {
-            await Reject(() => Compile(source), code);
-            await Reject(() => Parse(runtime), code);
+            await Reject(() => Compile(source), code).ConfigureAwait(continueOnCapturedContext: false);
+            await Reject(() => Parse(runtime), code).ConfigureAwait(continueOnCapturedContext: false);
         }
     }
 
@@ -331,7 +331,7 @@ public sealed class DefinitionSuggestionAdmissionTests
         await Assert.That(admitted.Preparation.RequiredCapabilities.Contains("values.suggested-from")).IsTrue();
         JsonObject runtime = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
         runtime["configuration"]!["properties"]!["source"]!["x-configurator"]!["sensitivity"] = "secret";
-        await Reject(() => Parse(runtime), "suggestion-sensitivity");
+        await Reject(() => Parse(runtime), "suggestion-sensitivity").ConfigureAwait(continueOnCapturedContext: false);
     }
 
     [Test]

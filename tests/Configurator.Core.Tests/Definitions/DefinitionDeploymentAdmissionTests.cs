@@ -1,10 +1,11 @@
 namespace Configurator.Core.Tests.Definitions;
 
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
 
-public sealed class DefinitionDeploymentAdmissionTests
+internal sealed class DefinitionDeploymentAdmissionTests
 {
     [Test]
     public async Task ScopedEnvironmentDestinationRequiresExplicitSurfaceAndDialect()
@@ -26,15 +27,15 @@ public sealed class DefinitionDeploymentAdmissionTests
             root => root["deployment"]!["recipes"]![0]!["launch"] = "synthetic-command",
             root => root["deployment"]!["recipes"]![0]!["scopes"]![0]!["trustedMask"] = true,
             root => root["deployment"]!["recipes"]!.AsArray().Clear(),
-            root => root["deployment"]!["components"] = new JsonArray(Enumerable.Range(0, 65).Select(index =>
+            root => root["deployment"]!["components"] = new JsonArray(Enumerable.Range(start: 0, count: 65).Select(index =>
                 (JsonNode)new JsonObject { ["id"] = "component" + index, ["title"] = "Component" }).ToArray()),
-            root => root["deployment"]!["recipes"] = new JsonArray(Enumerable.Range(0, 17).Select(index =>
+            root => root["deployment"]!["recipes"] = new JsonArray(Enumerable.Range(start: 0, count: 17).Select(index =>
             {
                 JsonNode recipe = root["deployment"]!["recipes"]![0]!.DeepClone();
                 recipe["id"] = "recipe" + index;
                 return recipe;
             }).ToArray()),
-            root => root["deployment"]!["recipes"]![0]!["scopes"] = new JsonArray(Enumerable.Range(0, 17).Select(index =>
+            root => root["deployment"]!["recipes"]![0]!["scopes"] = new JsonArray(Enumerable.Range(start: 0, count: 17).Select(index =>
             {
                 JsonNode scope = root["deployment"]!["recipes"]![0]!["scopes"]![0]!.DeepClone();
                 scope["id"] = "scope" + index;
@@ -155,6 +156,37 @@ public sealed class DefinitionDeploymentAdmissionTests
     }
 
     [Test]
+    public async Task EscapedSelectorKeysResolveAfterCanonicalRoundTrip()
+    {
+        Definition original = DefinitionDeploymentScopeTests.Create(root =>
+        {
+            JsonObject config = root["configuration"]!.AsObject();
+            JsonObject fields = config["properties"]!.AsObject();
+            fields["recipe/name"] = fields["recipe"]!.DeepClone();
+            fields["scope~1name"] = fields["scope"]!.DeepClone();
+            fields.Remove("recipe");
+            fields.Remove("scope");
+            config["required"] = new JsonArray("recipe/name", "scope~1name", "workerSecret", "endpoint");
+            root["deployment"]!["recipePointer"] = "/recipe~1name";
+            root["deployment"]!["scopePointer"] = "/scope~01name";
+        });
+
+        Definition definition = DefinitionCodec.ParseJson(original.CanonicalBytes);
+        DefinitionDeployment deployment = definition.Preparation.Deployment!;
+        await Assert.That(deployment.RecipePath.Segments.Single()).IsEqualTo("recipe/name");
+        await Assert.That(deployment.ScopePath.Segments.Single()).IsEqualTo("scope~1name");
+        await Assert.That(definition.Digest).IsEqualTo(original.Digest);
+        var answers = new AnswerSnapshot(1, new Dictionary<string, JsonElement>
+        {
+            ["scope~1name"] = JsonSerializer.SerializeToElement("dashboard")
+        });
+        var context = DefinitionScopeResolver.Resolve(definition.Preparation, answers);
+        await Assert.That(context!.RecipeId).IsEqualTo("separate");
+        await Assert.That(context.ScopeId).IsEqualTo("dashboard");
+        await Assert.That(context.EligibleArtifactIds.Single()).IsEqualTo("dashboard");
+    }
+
+    [Test]
     public async Task PrerequisitePointersRetainLiteralEscapedPropertyIdentity()
     {
         Definition definition = DefinitionDeploymentScopeTests.Create(root =>
@@ -162,8 +194,10 @@ public sealed class DefinitionDeploymentAdmissionTests
             root["configuration"]!["properties"]!["a/b~c<>"] = new JsonObject { ["type"] = "boolean" };
             root["deployment"]!["recipes"]![0]!["scopes"]![0]!["prerequisitePointers"] = new JsonArray("/a~1b~0c<>");
         });
-        await Assert.That(definition.Preparation.Deployment!.Recipes[0].Scopes[0].PrerequisitePointers.Single())
-            .IsEqualTo("/a~1b~0c<>");
+        var paths = definition.Preparation.Deployment!.Recipes[0].Scopes[0].PrerequisitePaths;
+        await Assert.That(paths.Single().Segments.Single()).IsEqualTo("a/b~c<>");
+        await Assert.That(paths.Single().ToPointer()).IsEqualTo("/a~1b~0c<>");
+        await Assert.That(() => ((IList<DefinitionPath>)paths).Clear()).Throws<NotSupportedException>();
     }
 
     private static void RenameOutput(JsonObject root, string fileName)

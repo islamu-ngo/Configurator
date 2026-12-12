@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionAdmissionTests
+internal sealed class DefinitionAdmissionTests
 {
     [Test]
     public async Task TagsAreOrdinalAndNormalizeCanonicalIdentityWithoutChangingAnswers()
@@ -107,9 +107,9 @@ public sealed class DefinitionAdmissionTests
     {
         Definition first = DefinitionFixture.Parse();
         Definition reordered = DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(
-            DefinitionFixture.Json.Replace("\"revision\":1", "\"revision\":1.0", StringComparison.Ordinal)));
+            DefinitionFixture.Json.Replace(oldValue: "\"revision\":1", newValue: "\"revision\":1.0", StringComparison.Ordinal)));
         Definition revised = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
-            "\"revision\":1", "\"revision\":2", StringComparison.Ordinal));
+            oldValue: "\"revision\":1", newValue: "\"revision\":2", StringComparison.Ordinal));
         await Assert.That(first.FamilyId).IsEqualTo(revised.FamilyId);
         await Assert.That(first.Digest).IsEqualTo(reordered.Digest);
         await Assert.That(first.Digest == revised.Digest).IsFalse();
@@ -122,15 +122,15 @@ public sealed class DefinitionAdmissionTests
     {
         foreach (string invalid in new[]
         {
-            DefinitionFixture.Json.Replace("\"revision\":1", "\"revision\":1,\"revision\":2", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"revision\":1", "\"revision\":1,\"Revision\":2", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("authoring:v0.0.1", "authoring:unsupported", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"$schema\":", "\"exec\":\"shell\",\"$schema\":", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"op\":\"copy\"", "\"op\":\"fetch\"", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"service.json\":", "\"../service.json\":", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"type\":\"string\"", "\"type\":\"string\",\"validator\":\"custom-code\"", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}", "\"op\":\"index\"", StringComparison.Ordinal),
-            DefinitionFixture.Json.Replace("\"detail\":\"advanced\"", "\"detail\":\"advanced\",\"applicableWhen\":{\"op\":\"exists\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}}", StringComparison.Ordinal)
+            DefinitionFixture.Json.Replace(oldValue: "\"revision\":1", newValue: "\"revision\":1,\"revision\":2", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"revision\":1", newValue: "\"revision\":1,\"Revision\":2", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "authoring:v0.0.1", newValue: "authoring:unsupported", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"$schema\":", newValue: "\"exec\":\"shell\",\"$schema\":", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"op\":\"copy\"", newValue: "\"op\":\"fetch\"", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"service.json\":", newValue: "\"../service.json\":", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"type\":\"string\"", newValue: "\"type\":\"string\",\"validator\":\"custom-code\"", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"op\":\"copy\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}", newValue: "\"op\":\"index\"", StringComparison.Ordinal),
+            DefinitionFixture.Json.Replace(oldValue: "\"detail\":\"advanced\"", newValue: "\"detail\":\"advanced\",\"applicableWhen\":{\"op\":\"exists\",\"reference\":{\"scope\":\"root\",\"path\":\"/service.name\"}}", StringComparison.Ordinal)
         })
             await Assert.That(() => DefinitionFixture.Parse(invalid)).Throws<DefinitionException>();
     }
@@ -140,22 +140,37 @@ public sealed class DefinitionAdmissionTests
     {
         Definition first = DefinitionFixture.Parse();
         Definition second = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
-            "\"revision\":1", "\"revision\":2", StringComparison.Ordinal));
+            oldValue: "\"revision\":1", newValue: "\"revision\":2", StringComparison.Ordinal));
         var registry = new DefinitionRegistry([first, second]);
         await Assert.That(() => registry.Resolve(first.FamilyId)).Throws<DefinitionException>();
         await Assert.That(registry.Resolve(first.FamilyId, "1.0").Digest).IsEqualTo(second.Digest);
         await Assert.That(registry.Resolve(first.FamilyId, "1.0", first.Digest).Digest).IsEqualTo(first.Digest);
         await Assert.That(() => registry.Resolve(first.FamilyId, "9.0")).Throws<DefinitionException>();
         Definition conflict = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
-            "\"publisher\":\"example\"", "\"publisher\":\"other\"", StringComparison.Ordinal));
+            oldValue: "\"publisher\":\"example\"", newValue: "\"publisher\":\"other\"", StringComparison.Ordinal));
         await Assert.That(() => new DefinitionRegistry([first, conflict])).Throws<DefinitionException>();
+    }
+
+    [Test]
+    public async Task RegistryBoundsApplyBeforeDeduplicationAndSelection()
+    {
+        Definition first = DefinitionFixture.Parse();
+        var registry = new DefinitionRegistry(Enumerable.Repeat(first, 4096));
+        await Assert.That(registry.Definitions).HasSingleItem();
+        await Assert.That(() => new DefinitionRegistry(Enumerable.Repeat(first, 4097))).Throws<DefinitionException>();
+        await Assert.That(() => new DefinitionRegistry([first, null!])).Throws<DefinitionException>();
+
+        Definition other = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
+            oldValue: "\"revision\":1", newValue: "\"revision\":2", StringComparison.Ordinal));
+        await Assert.That(() => registry.Resolve(first.FamilyId, digest: other.Digest)).Throws<DefinitionException>();
+        await Assert.That(() => registry.Resolve(Guid.Empty)).Throws<DefinitionException>();
     }
 
     [Test]
     public async Task DefinitionsRejectSensitiveDefaultsAndClosedYamlViolations()
     {
-        string secretDefault = DefinitionFixture.Json.Replace("\"minLength\":1", "\"default\":\"marker\",\"minLength\":1", StringComparison.Ordinal)
-            .Replace("\"sensitivity\":\"public\"", "\"sensitivity\":\"secret\"", StringComparison.Ordinal);
+        string secretDefault = DefinitionFixture.Json.Replace(oldValue: "\"minLength\":1", newValue: "\"default\":\"marker\",\"minLength\":1", StringComparison.Ordinal)
+            .Replace(oldValue: "\"sensitivity\":\"public\"", newValue: "\"sensitivity\":\"secret\"", StringComparison.Ordinal);
         await Assert.That(() => DefinitionFixture.Parse(secretDefault)).Throws<DefinitionException>();
         foreach (string yaml in new[] { "a: &anchor value\nb: *anchor", "---\na: 1\n---\nb: 2", "a: !custom value" })
             await Assert.That(() => DefinitionCodec.ParseYaml(Encoding.UTF8.GetBytes(yaml)))

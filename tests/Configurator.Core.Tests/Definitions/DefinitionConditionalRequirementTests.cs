@@ -10,7 +10,7 @@ namespace Configurator.Core.Tests.Definitions;
 /// Specifies optional areas modelled as objects: an object opened by its initial value, and members that become
 /// required while a condition elsewhere in the answers holds (<c>requiredWhen</c>).
 /// </summary>
-public sealed class DefinitionConditionalRequirementTests
+internal sealed class DefinitionConditionalRequirementTests
 {
     private static readonly string[] SetupSecretPath = ["setupSecret"];
     private static readonly string[] LegalNamePath = ["legalName"];
@@ -69,7 +69,7 @@ public sealed class DefinitionConditionalRequirementTests
         // identity/legalName is missing; that must not make identity/mode undecided for the administrator group.
         DefinitionValidationResult result = Validate(definition, """{"identity":{"mode":"configured"}}""");
 
-        await Assert.That(result.Fields.Single(field => field.Id == administrator).IsActive).IsTrue();
+        await Assert.That(result.Fields.Single(field => field.Id.ToString() == administrator).IsActive).IsTrue();
         await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required"
             && diagnostic.FieldId == identity && diagnostic.RelativePath.SequenceEqual(LegalNamePath))).IsTrue();
         await Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Code == "value-required"
@@ -177,7 +177,7 @@ public sealed class DefinitionConditionalRequirementTests
             """{"answerContractVersion":"0.0.1","omitted":[],"values":""" + values + "}")));
 
     private static string FieldId(Definition definition, string name) =>
-        definition.Preparation.Fields.Single(field => field.Name == name).Id;
+        definition.Preparation.Fields.Single(field => field.Name == name).Id.ToString();
 
     private static string? Failure(Func<Definition> action)
     {

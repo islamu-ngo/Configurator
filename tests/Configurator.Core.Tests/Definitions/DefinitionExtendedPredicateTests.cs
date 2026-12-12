@@ -3,7 +3,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionExtendedPredicateTests
+internal sealed class DefinitionExtendedPredicateTests
 {
     [Test]
     [Arguments("\"remote\"", true, false)]
@@ -24,7 +24,7 @@ public sealed class DefinitionExtendedPredicateTests
         DefinitionValidationResult result = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers($$"""{"service.name":"example","mode":{{controller}}}"""));
 
-        await Assert.That(result.Fields.Single(field => field.Id == "endpoint").IsActive).IsEqualTo(active);
+        await Assert.That(result.Fields.Single(field => field.Id.ToString() == "endpoint").IsActive).IsEqualTo(active);
         await Assert.That(result.HasUndecidedDependencies).IsEqualTo(undecided);
     }
 

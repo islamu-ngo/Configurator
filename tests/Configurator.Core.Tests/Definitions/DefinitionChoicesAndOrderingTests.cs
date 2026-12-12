@@ -7,7 +7,7 @@ using TUnit.Assertions.Enums;
 namespace Configurator.Core.Tests.Definitions;
 
 /// <summary>Specifies single-source choices, partial choice overrides and digest-neutral property ordering.</summary>
-public sealed class DefinitionChoicesAndOrderingTests
+internal sealed class DefinitionChoicesAndOrderingTests
 {
     private static readonly string[] SingleSourceTokens = ["zeta", "alpha", "MID_POINT"];
     private static readonly string[] SingleSourceLabels = ["Last letter", "Alpha", "Mid Point"];

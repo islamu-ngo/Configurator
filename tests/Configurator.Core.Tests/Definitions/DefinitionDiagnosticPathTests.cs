@@ -5,14 +5,14 @@ using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 
-public sealed class DefinitionDiagnosticPathTests
+internal sealed class DefinitionDiagnosticPathTests
 {
     [Test]
     public async Task AuthoringCompilePreservesOriginalJsonSchemaSpansWithoutChangingDigest()
     {
         Definition definition = DefinitionFixture.Parse(SourceMapSource);
         await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
-        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(0, 7, 13, 7, 21));
+        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(documentIndex: 0, startLine: 7, startColumn: 13, endLine: 7, endColumn: 21));
         using JsonDocument parsed = JsonDocument.Parse(SourceMapSource);
         Definition compact = DefinitionFixture.Parse(JsonSerializer.Serialize(parsed.RootElement));
         await Assert.That(compact.Digest).IsEqualTo(definition.Digest);
@@ -39,15 +39,15 @@ public sealed class DefinitionDiagnosticPathTests
               service.json: {format: json}
             """)));
         await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/type", out DefinitionSourceSpan span)).IsTrue();
-        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(0, 6, 9, 6, 15));
+        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(documentIndex: 0, startLine: 6, startColumn: 9, endLine: 6, endColumn: 15));
         await Assert.That(definition.Preparation.SourceMap.TryGetSpan("/configuration/properties/0/type", out _)).IsTrue();
     }
 
     [Test]
     public async Task UnsupportedSourceMemberReportsEnclosingSchemaWithoutUnknownCanaries()
     {
-        string source = SourceMapSource.Replace("\"type\": \"integer\"",
-            "\"type\": \"integer\", \"synthetic-private-key\": \"synthetic-private-value\"", StringComparison.Ordinal);
+        string source = SourceMapSource.Replace(oldValue: "\"type\": \"integer\"",
+            newValue: "\"type\": \"integer\", \"synthetic-private-key\": \"synthetic-private-value\"", StringComparison.Ordinal);
         DefinitionException? failure = null;
         try { _ = DefinitionFixture.Parse(source); }
         catch (DefinitionException exception) { failure = exception; }
@@ -62,8 +62,8 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task BadReferenceReportsKnownSchemaPositionWithoutReferenceValue()
     {
-        string source = SourceMapSource.Replace("\"type\": \"integer\"",
-            "\"$ref\": \"#/synthetic-private-reference\"", StringComparison.Ordinal);
+        string source = SourceMapSource.Replace(oldValue: "\"type\": \"integer\"",
+            newValue: "\"$ref\": \"#/synthetic-private-reference\"", StringComparison.Ordinal);
         DefinitionException? failure = null;
         try { _ = DefinitionFixture.Parse(source); }
         catch (DefinitionException exception) { failure = exception; }
@@ -76,10 +76,10 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task SourceMapDoesNotIndexLiteralValuesOrTheirPrivateKeys()
     {
-        string source = SourceMapSource.Replace("\"type\": \"object\"",
-            "\"type\": \"object\", \"x-configurator\":{\"sensitivity\":\"public\"}", StringComparison.Ordinal)
-            .Replace("\"type\": \"integer\"",
-            "\"type\": \"object\", \"additionalProperties\":{\"type\":\"string\",\"x-configurator\":{\"sensitivity\":\"public\"}}, \"x-configurator\":{\"sensitivity\":\"public\"}, \"default\": {\"synthetic-private-key\":\"synthetic-private-value\"}",
+        string source = SourceMapSource.Replace(oldValue: "\"type\": \"object\"",
+            newValue: "\"type\": \"object\", \"x-configurator\":{\"sensitivity\":\"public\"}", StringComparison.Ordinal)
+            .Replace(oldValue: "\"type\": \"integer\"",
+            newValue: "\"type\": \"object\", \"additionalProperties\":{\"type\":\"string\",\"x-configurator\":{\"sensitivity\":\"public\"}}, \"x-configurator\":{\"sensitivity\":\"public\"}, \"default\": {\"synthetic-private-key\":\"synthetic-private-value\"}",
             StringComparison.Ordinal);
         DefinitionAuthoringDocument document = DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source));
         DefinitionException? failure = null;
@@ -96,8 +96,8 @@ public sealed class DefinitionDiagnosticPathTests
     public async Task UnmappedOversizedDeclarationFallsBackWithoutLeakingItsName()
     {
         string privateName = "synthetic-private-key" + new string('x', 65_515);
-        string source = SourceMapSource.Replace("\"0\"", JsonSerializer.Serialize(privateName), StringComparison.Ordinal)
-            .Replace("\"integer\"", "\"unsupported\"", StringComparison.Ordinal);
+        string source = SourceMapSource.Replace(oldValue: "\"0\"", newValue: JsonSerializer.Serialize(privateName), StringComparison.Ordinal)
+            .Replace(oldValue: "\"integer\"", newValue: "\"unsupported\"", StringComparison.Ordinal);
         DefinitionException? failure = null;
         try { _ = DefinitionFixture.Parse(source); }
         catch (DefinitionException exception) { failure = exception; }
@@ -112,10 +112,10 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task PublicSchemaPointersEscapeDeclaredNamesWithoutFollowingLiteralTrees()
     {
-        string source = SourceMapSource.Replace("\"0\"", "\"a/~.0\"", StringComparison.Ordinal);
+        string source = SourceMapSource.Replace(oldValue: "\"0\"", newValue: "\"a/~.0\"", StringComparison.Ordinal);
         DefinitionAuthoringDocument document = DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(source));
         await Assert.That(document.SourceMap.TryGetSpan("/configuration/properties/a~1~0.0/type", out DefinitionSourceSpan span)).IsTrue();
-        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(0, 10, 26, 10, 35));
+        await Assert.That(span).IsEqualTo(new DefinitionSourceSpan(documentIndex: 0, startLine: 10, startColumn: 26, endLine: 10, endColumn: 35));
         await Assert.That(document.SourceMap.TryGetSpan("/configuration/properties/a/~.0/type", out _)).IsFalse();
     }
 
@@ -129,14 +129,14 @@ public sealed class DefinitionDiagnosticPathTests
             DefinitionLocationSegment.MapEntry(1)
         ];
         var location = new DefinitionCorrectionLocation(7, segments);
-        var diagnostic = new DefinitionDiagnostic("value-invalid", "options", location);
+        var diagnostic = new DefinitionDiagnostic(code: "value-invalid", fieldId: "options", location);
         segments[0] = DefinitionLocationSegment.Property("changed");
         await Assert.That(diagnostic.Location!.Segments[0].Kind).IsEqualTo(DefinitionLocationSegmentKind.Property);
         await Assert.That(diagnostic.Location.Segments[0].PropertyName).IsEqualTo("0");
         await Assert.That(diagnostic.Location.Segments[1].Kind).IsEqualTo(DefinitionLocationSegmentKind.ArrayRow);
         await Assert.That(diagnostic.Location.Segments[2].Kind).IsEqualTo(DefinitionLocationSegmentKind.MapEntry);
         await Assert.That(diagnostic.Location.InputRevision).IsEqualTo(7);
-        await Assert.That(diagnostic).IsNotEqualTo(new DefinitionDiagnostic("value-invalid", "options",
+        await Assert.That(diagnostic).IsNotEqualTo(new DefinitionDiagnostic(code: "value-invalid", fieldId: "options",
             new DefinitionCorrectionLocation(8, location.Segments)));
         await Assert.That(diagnostic.RelativePath.SequenceEqual(["0", "0", "@entry", "1"])).IsTrue();
     }
@@ -156,9 +156,9 @@ public sealed class DefinitionDiagnosticPathTests
     [Test]
     public async Task DiagnosticEqualityUsesLiteralSegmentValues()
     {
-        var first = new DefinitionDiagnostic("value-invalid", "rows", ["1", "name"]);
-        var equal = new DefinitionDiagnostic("value-invalid", "rows", ["1", "name"]);
-        var distinct = new DefinitionDiagnostic("value-invalid", "rows", ["1.name"]);
+        var first = new DefinitionDiagnostic(code: "value-invalid", fieldId: "rows", ["1", "name"]);
+        var equal = new DefinitionDiagnostic(code: "value-invalid", fieldId: "rows", ["1", "name"]);
+        var distinct = new DefinitionDiagnostic(code: "value-invalid", fieldId: "rows", ["1.name"]);
         await Assert.That(first).IsEqualTo(equal);
         await Assert.That(first.GetHashCode()).IsEqualTo(equal.GetHashCode());
         await Assert.That(first).IsNotEqualTo(distinct);
@@ -226,7 +226,7 @@ public sealed class DefinitionDiagnosticPathTests
     public async Task DiagnosticSnapshotsCallerOwnedPathSegments()
     {
         string[] source = ["1", "name"];
-        var diagnostic = new DefinitionDiagnostic("value-invalid", "rows", source);
+        var diagnostic = new DefinitionDiagnostic(code: "value-invalid", fieldId: "rows", source);
         source[0] = "changed";
 
         await Assert.That(diagnostic.RelativePath.SequenceEqual(["1", "name"])).IsTrue();

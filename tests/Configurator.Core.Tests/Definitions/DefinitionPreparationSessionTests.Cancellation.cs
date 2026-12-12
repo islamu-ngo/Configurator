@@ -3,7 +3,7 @@ namespace Configurator.Core.Tests.Definitions;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
 
-public sealed partial class DefinitionPreparationSessionTests
+internal sealed partial class DefinitionPreparationSessionTests
 {
     [Test]
     [Arguments(1)]
@@ -20,15 +20,15 @@ public sealed partial class DefinitionPreparationSessionTests
         Task<DefinitionPreparationResult> pending = DefinitionPreparationSession.PrepareActiveAsync(
             definition.Preparation, answers, Yield, cancellation.Token).AsTask();
 
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: false);
         await Assert.That(pending.IsCompleted).IsFalse();
 
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         release.SetResult();
 
         await Assert.That(async () =>
         {
-            using DefinitionPreparationResult result = await pending;
+            using DefinitionPreparationResult result = await pending.ConfigureAwait(continueOnCapturedContext: false);
         }).Throws<OperationCanceledException>();
 
         ValueTask Yield(CancellationToken _)
@@ -44,13 +44,13 @@ public sealed partial class DefinitionPreparationSessionTests
     {
         (Definition definition, AnswerSnapshot answers) = BuildWideNestedFixture(32);
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
         int yields = 0;
 
         await Assert.That(async () =>
         {
             using DefinitionPreparationResult result = await DefinitionPreparationSession.PrepareActiveAsync(
-                definition.Preparation, answers, Yield, cancellation.Token);
+                definition.Preparation, answers, Yield, cancellation.Token).ConfigureAwait(continueOnCapturedContext: false);
         }).Throws<OperationCanceledException>();
 
         await Assert.That(yields).IsEqualTo(0);

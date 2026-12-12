@@ -6,7 +6,7 @@ using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionAuthoringIdentityTests
+internal sealed class DefinitionAuthoringIdentityTests
 {
     internal const string Yaml = """
         # Keep this maintainer comment.
@@ -56,9 +56,9 @@ public sealed class DefinitionAuthoringIdentityTests
     public async Task UnrelatedInsertionsDoNotChangeFieldOrOutputIdentity()
     {
         Definition original = DefinitionAuthoringTests.Compile();
-        string inserted = DefinitionAuthoringTests.Source.Replace("\"properties\":{", "\"properties\":{\"ANOTHER\":{\"type\":\"boolean\"},", StringComparison.Ordinal);
+        string inserted = DefinitionAuthoringTests.Source.Replace(oldValue: "\"properties\":{", newValue: "\"properties\":{\"ANOTHER\":{\"type\":\"boolean\"},", StringComparison.Ordinal);
         Definition changed = DefinitionAuthoringTests.Compile(inserted);
-        await Assert.That(changed.Preparation.Fields.Single(field => field.Id == "SERVICE_PORT").Id).IsEqualTo(original.Preparation.Fields[0].Id);
+        await Assert.That(changed.Preparation.Fields.Single(field => field.Id.ToString() == "SERVICE_PORT").Id).IsEqualTo(original.Preparation.Fields[0].Id);
         await Assert.That(changed.Preparation.Artifacts.Single().Id).IsEqualTo("out-.env");
     }
 
@@ -67,11 +67,11 @@ public sealed class DefinitionAuthoringIdentityTests
     {
         foreach (bool yaml in new[] { true, false })
         {
-            string text = yaml ? "\uFEFF" + Yaml.Replace("Example Service", "Service café", StringComparison.Ordinal)
-                : "\uFEFF" + DefinitionAuthoringTests.Source.Replace("Example Service", "Service café", StringComparison.Ordinal);
+            string text = yaml ? "\uFEFF" + Yaml.Replace(oldValue: "Example Service", newValue: "Service café", StringComparison.Ordinal)
+                : "\uFEFF" + DefinitionAuthoringTests.Source.Replace(oldValue: "Example Service", newValue: "Service café", StringComparison.Ordinal);
             byte[] revised = DefinitionAuthoringIdentityEditor.UpdateRevision(Encoding.UTF8.GetBytes(text), yaml, 2);
-            string expected = yaml ? text.Replace("revision: 1 #", "revision: 2 #", StringComparison.Ordinal)
-                : text.Replace("\"revision\":1", "\"revision\":2", StringComparison.Ordinal);
+            string expected = yaml ? text.Replace(oldValue: "revision: 1 #", newValue: "revision: 2 #", StringComparison.Ordinal)
+                : text.Replace(oldValue: "\"revision\":1", newValue: "\"revision\":2", StringComparison.Ordinal);
             await Assert.That(Encoding.UTF8.GetString(revised)).IsEqualTo(expected);
         }
     }
@@ -80,7 +80,7 @@ public sealed class DefinitionAuthoringIdentityTests
     public async Task ForkQuotesNewFamilyTokensBeforeYamlResolution()
     {
         var family = Guid.Parse("12345678-1234-4123-8123-123456789012");
-        byte[] fork = DefinitionAuthoringIdentityEditor.Fork(Encoding.UTF8.GetBytes(Yaml), true, family);
+        byte[] fork = DefinitionAuthoringIdentityEditor.Fork(Encoding.UTF8.GetBytes(Yaml), yaml: true, family);
         await Assert.That(DefinitionSourceCodec.ParseYaml(fork).FamilyId).IsEqualTo(family);
         await Assert.That(Encoding.UTF8.GetString(fork).Contains("# Keep this maintainer comment.", StringComparison.Ordinal)).IsTrue();
     }
@@ -90,9 +90,9 @@ public sealed class DefinitionAuthoringIdentityTests
     {
         foreach (string source in new[]
         {
-            DefinitionAuthoringTests.Source.Replace("authoring:v0.0.1", "authoring:unsupported", StringComparison.Ordinal),
-            DefinitionAuthoringTests.Source.Replace("\"identity\":", "\"schemaVersion\":1,\"identity\":", StringComparison.Ordinal),
-            DefinitionAuthoringTests.Source.Replace("\"properties\":{", "\"properties\":{\"SERVICE_PORT\":{\"type\":\"boolean\"},", StringComparison.Ordinal)
+            DefinitionAuthoringTests.Source.Replace(oldValue: "authoring:v0.0.1", newValue: "authoring:unsupported", StringComparison.Ordinal),
+            DefinitionAuthoringTests.Source.Replace(oldValue: "\"identity\":", newValue: "\"schemaVersion\":1,\"identity\":", StringComparison.Ordinal),
+            DefinitionAuthoringTests.Source.Replace(oldValue: "\"properties\":{", newValue: "\"properties\":{\"SERVICE_PORT\":{\"type\":\"boolean\"},", StringComparison.Ordinal)
         })
             await Assert.That(() => DefinitionSourceCodec.ParseJson(Encoding.UTF8.GetBytes(source))).Throws<DefinitionException>();
     }
@@ -155,7 +155,7 @@ public sealed class DefinitionAuthoringIdentityTests
                 string pointer = reference.GetString()!;
                 foreach (string escaped in pointer[2..].Split('/'))
                 {
-                    string key = escaped.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+                    string key = escaped.Replace(oldValue: "~1", newValue: "/", StringComparison.Ordinal).Replace(oldValue: "~0", newValue: "~", StringComparison.Ordinal);
                     if (!target.TryGetProperty(key, out target))
                     {
                         unresolved.Add(pointer);

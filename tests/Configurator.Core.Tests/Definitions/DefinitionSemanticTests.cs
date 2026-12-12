@@ -6,7 +6,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionSemanticTests
+internal sealed class DefinitionSemanticTests
 {
     [Test]
     [Arguments("deployment/target")]
@@ -89,16 +89,16 @@ public sealed class DefinitionSemanticTests
         DefinitionValidationResult inactive = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":false,"service.name":"ignored"}"""));
         await Assert.That(inactive.IsReady).IsTrue();
-        await Assert.That(inactive.Fields.Single(field => field.Id == "service.name").IsActive).IsFalse();
-        await Assert.That(inactive.Fields.Single(field => field.Id == "service.name").IsRequired).IsFalse();
+        await Assert.That(inactive.Fields.Single(field => field.Id.ToString() == "service.name").IsActive).IsFalse();
+        await Assert.That(inactive.Fields.Single(field => field.Id.ToString() == "service.name").IsRequired).IsFalse();
         DefinitionArtifactResult omitted = DefinitionArtifactComposer.Compose(definition.Preparation, "config",
             DefinitionFixture.Answers("""{"enabled":false,"service.name":"ignored"}"""));
         await Assert.That(Encoding.UTF8.GetString(omitted.Artifact!.Bytes.Span)).IsEqualTo("{}");
         DefinitionValidationResult required = DefinitionValidator.Validate(definition.Preparation,
             DefinitionFixture.Answers("""{"enabled":true}"""));
         await Assert.That(required.IsReady).IsFalse();
-        await Assert.That(required.Fields.Single(field => field.Id == "service.name").IsRequired).IsTrue();
-        await Assert.That(required.Fields.Single(field => field.Id == "service.name").HasError).IsTrue();
+        await Assert.That(required.Fields.Single(field => field.Id.ToString() == "service.name").IsRequired).IsTrue();
+        await Assert.That(required.Fields.Single(field => field.Id.ToString() == "service.name").HasError).IsTrue();
     }
 
     [Test]
@@ -107,8 +107,8 @@ public sealed class DefinitionSemanticTests
         foreach (string sensitivity in new[] { "secret", "public" })
         {
             Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json
-                .Replace("\"required\":[\"service.name\"]", "\"required\":[]", StringComparison.Ordinal)
-                .Replace("\"sensitivity\":\"public\"", $"\"sensitivity\":\"{sensitivity}\"", StringComparison.Ordinal));
+                .Replace(oldValue: "\"required\":[\"service.name\"]", newValue: "\"required\":[]", StringComparison.Ordinal)
+                .Replace(oldValue: "\"sensitivity\":\"public\"", newValue: $"\"sensitivity\":\"{sensitivity}\"", StringComparison.Ordinal));
             var validation = DefinitionValidator.Validate(definition.Preparation, DefinitionFixture.Answers("{}"));
             await Assert.That(validation.Fields[0].IsActive).IsTrue();
             await Assert.That(validation.Fields[0].IsRequired).IsFalse();
@@ -155,7 +155,7 @@ public sealed class DefinitionSemanticTests
     public async Task StructuredLegalMarkdownIsDataAndNativeMarkdownEscapesActiveSyntax()
     {
         Definition definition = DefinitionFixture.Parse(DefinitionFixture.Json.Replace(
-            "\"maxLength\":80", "\"maxLength\":1000", StringComparison.Ordinal));
+            oldValue: "\"maxLength\":80", newValue: "\"maxLength\":1000", StringComparison.Ordinal));
         var answers = DefinitionFixture.Answers("""{"service.name":"# Terms\n<script>x</script> [link](javascript:x)"}""");
         var result = DefinitionArtifactComposer.Compose(definition.Preparation, "config", answers);
         using JsonDocument output = JsonDocument.Parse(result.Artifact!.Bytes);

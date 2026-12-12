@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionArtifactVocabularyTests
+internal sealed class DefinitionArtifactVocabularyTests
 {
     [Test]
     [Arguments("dotenv", DefinitionArtifactFormat.Dotenv)]

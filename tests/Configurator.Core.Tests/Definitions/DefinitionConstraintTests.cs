@@ -4,7 +4,7 @@ using Configurator.Core.Definitions;
 
 namespace Configurator.Core.Tests.Definitions;
 
-public sealed class DefinitionConstraintTests
+internal sealed class DefinitionConstraintTests
 {
     private static readonly string[] OidcCorrectionTargets = ["clientId", "audience"];
 

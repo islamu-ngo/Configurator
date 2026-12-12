@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Configurator.Architecture.Tests;
 
-public sealed class DefinitionDiagnosticCatalogueTests
+internal sealed class DefinitionDiagnosticCatalogueTests
 {
     private const string Definitions = "Configurator.Core.Definitions.";
     private const string Catalogue = Definitions + "DefinitionDiagnosticCodes";
