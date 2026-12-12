@@ -7,7 +7,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class GitCliffRendererTests
+internal sealed class GitCliffRendererTests
 {
     [Test]
     public async Task RendererUsesOnlyExplicitTrustedInputsFromAnIsolatedNonGitDirectory()
@@ -54,7 +54,7 @@ public sealed class GitCliffRendererTests
             """);
 
         VerifiedTrustedBundle verified = fixture.VerifiedBundle();
-        File.AppendAllText(fixture.ConfigPath, "# drift\n");
+        await File.AppendAllTextAsync(fixture.ConfigPath, "# drift\n").ConfigureAwait(false);
         GitCliffRenderResult wrongConfig = fixture.Render(verified);
         fixture.RestoreConfig();
         GitCliffRenderResult unsafeOutput = fixture.Render();
@@ -156,7 +156,7 @@ public sealed class GitCliffRendererTests
 
         using var fixture = new RendererFixture();
         fixture.WriteExecutable("if [ \"$1\" = \"--version\" ]; then printf '%s\\n' 'git-cliff 2.13.1'; exit 0; fi\nprintf '# Release 1.1.0\\n'");
-        string original = File.ReadAllText(Path.Combine(RepositoryRoot.Find(), "eng", "release", "cliff.toml"));
+        string original = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot.Find(), "eng", "release", "cliff.toml")).ConfigureAwait(false);
         string begin = "{% for commit in commits %}";
         string end = "{% endfor %}";
         string[] invalid =
@@ -198,7 +198,7 @@ public sealed class GitCliffRendererTests
             context with { Changes = [context.Changes[0] with { Title = title }] }, options) + "\n");
 
         GitCliffRenderResult result = fixture.Render(context: input);
-        using JsonDocument rendered = JsonDocument.Parse(File.ReadAllBytes(captured));
+        using JsonDocument rendered = JsonDocument.Parse(await File.ReadAllBytesAsync(captured).ConfigureAwait(false));
         JsonElement commit = rendered.RootElement[0].GetProperty("commits")[0];
         string escaped = ReleaseArtifactPolicy.EscapeUntrustedMarkdown(title).Text!;
 
@@ -261,7 +261,7 @@ public sealed class GitCliffRendererTests
         using var fixture = new RendererFixture();
         string marker = Path.Combine(fixture.Root, "processor-ran");
         string candidateConfig = Path.Combine(fixture.Root, "cliff.toml");
-        File.WriteAllText(candidateConfig, $"[changelog]\npostprocessors = [{{ pattern = '.*', replace_command = 'touch {marker}' }}]\n");
+        await File.WriteAllTextAsync(candidateConfig, $"[changelog]\npostprocessors = [{{ pattern = '.*', replace_command = 'touch {marker}' }}]\n").ConfigureAwait(false);
         fixture.WriteExecutable(
             """
             if [ "$1" = "--version" ]; then printf '%s\n' 'git-cliff 2.13.1'; exit 0; fi
@@ -296,7 +296,7 @@ public sealed class GitCliffRendererTests
         string bundlePath = Environment.GetEnvironmentVariable("CONFIGURATOR_RELEASE_TOOL_BUNDLE")
             ?? throw new InvalidOperationException("CONFIGURATOR_RELEASE_TOOL_BUNDLE is required for the real renderer fixture.");
         string root = RepositoryRoot.Find();
-        byte[] context = File.ReadAllBytes(Path.Combine(root, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "stable-release-context.v1.json"));
+        byte[] context = await File.ReadAllBytesAsync(Path.Combine(root, "eng", "release", "tests", "Configurator.ReleaseEngineering.Tests", "Fixtures", "stable-release-context.v1.json")).ConfigureAwait(false);
         string isolationRoot = Path.Combine(Path.GetTempPath(), $"islamu-renderer-real-{Guid.NewGuid():N}");
         string trustedBundle = Path.Combine(isolationRoot, "trusted-bundle");
         string trustedConfig = Path.Combine(trustedBundle, "config", "cliff.toml");
@@ -312,7 +312,7 @@ public sealed class GitCliffRendererTests
         File.Copy(Path.Combine(root, "eng", "release", "toolchain.lock.json"), trustedLock);
         string marker = Path.Combine(isolationRoot, "candidate-processor-ran");
         string candidateConfig = Path.Combine(isolationRoot, "candidate-cliff.toml");
-        File.WriteAllText(candidateConfig, $"[changelog]\npostprocessors = [{{ pattern = '.*', replace_command = 'touch {marker}' }}]\n");
+        await File.WriteAllTextAsync(candidateConfig, $"[changelog]\npostprocessors = [{{ pattern = '.*', replace_command = 'touch {marker}' }}]\n").ConfigureAwait(false);
         string? oldConfig = Environment.GetEnvironmentVariable("GIT_CLIFF_CONFIG");
         string? oldContext = Environment.GetEnvironmentVariable("GIT_CLIFF_CONTEXT");
         string? oldToken = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
@@ -341,8 +341,8 @@ public sealed class GitCliffRendererTests
             await Assert.That(second.IsValid).IsTrue();
             await Assert.That(second.Markdown).IsEquivalentTo(first.Markdown!);
             await Assert.That(System.Text.Encoding.UTF8.GetString(first.Markdown!)).IsEqualTo(
-                "# Release 1.1.0\n\n### \U0001f680 Features\n\n- self-hosting: let attendees correct self-hosting details (cccccccccccc)\n");
-            await VerifyCategorizedCases(request, context);
+                "# Release 1.1.0\n\n### \U0001f680 Features\n\n- self-hosting: let attendees correct self\\-hosting details (cccccccccccc)\n");
+            await VerifyCategorizedCases(request, context).ConfigureAwait(false);
             await Assert.That(File.Exists(marker)).IsFalse();
         }
         finally

@@ -6,7 +6,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleaseTagVerificationTests
+internal sealed class ReleaseTagVerificationTests
 {
     [Test]
     public async Task VerifyTagAcceptsSignedAnnotatedTagAndWritesDeterministicFinalEvidenceTwice()
@@ -20,10 +20,10 @@ public sealed class ReleaseTagVerificationTests
 
         (int firstCode, string firstOutput) = fixture.VerifyTag(tagObject);
         await Assert.That(firstCode).IsEqualTo(Program.Success);
-        byte[] firstBytes = File.ReadAllBytes(fixture.FinalManifestPath);
+        byte[] firstBytes = await File.ReadAllBytesAsync(fixture.FinalManifestPath).ConfigureAwait(false);
         string firstDigest = Sha256(firstBytes);
         (int secondCode, string secondOutput) = fixture.VerifyTag(tagObject);
-        byte[] secondBytes = File.ReadAllBytes(fixture.FinalManifestPath);
+        byte[] secondBytes = await File.ReadAllBytesAsync(fixture.FinalManifestPath).ConfigureAwait(false);
 
         using JsonDocument document = JsonDocument.Parse(firstBytes);
         JsonElement root = document.RootElement;
@@ -32,16 +32,16 @@ public sealed class ReleaseTagVerificationTests
         await Assert.That(secondOutput).IsEqualTo(firstOutput);
         await Assert.That(secondBytes).IsEquivalentTo(firstBytes);
         await Assert.That(firstDigest).IsEqualTo(Sha256(secondBytes));
-        await Assert.That(message).Contains($"Candidate-SHA256: {Sha256(File.ReadAllBytes(fixture.CandidateManifestPath))}");
+        await Assert.That(message).Contains($"Candidate-SHA256: {Sha256(await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false))}");
         await Assert.That(root.GetProperty("schemaVersion").GetString()).IsEqualTo("release-evidence.v1");
         await Assert.That(root.GetProperty("version").GetString()).IsEqualTo("1.1.0");
         await Assert.That(root.GetProperty("line").GetString()).IsEqualTo("v1.1");
         await Assert.That(root.GetProperty("tagName").GetString()).IsEqualTo("v1.1.0");
         await Assert.That(root.GetProperty("tagObjectId").GetString()).IsEqualTo(tagObject);
         await Assert.That(root.GetProperty("targetOid").GetString()).IsEqualTo(fixture.B);
-        await Assert.That(root.GetProperty("candidateManifestSha256").GetString()).IsEqualTo(Sha256(File.ReadAllBytes(fixture.CandidateManifestPath)));
-        await Assert.That(root.GetProperty("releaseContextSha256").GetString()).IsEqualTo(Sha256(File.ReadAllBytes(fixture.ContextPath)));
-        await Assert.That(root.GetProperty("releaseNotesSha256").GetString()).IsEqualTo(Sha256(File.ReadAllBytes(fixture.NotesPath)));
+        await Assert.That(root.GetProperty("candidateManifestSha256").GetString()).IsEqualTo(Sha256(await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false)));
+        await Assert.That(root.GetProperty("releaseContextSha256").GetString()).IsEqualTo(Sha256(await File.ReadAllBytesAsync(fixture.ContextPath).ConfigureAwait(false)));
+        await Assert.That(root.GetProperty("releaseNotesSha256").GetString()).IsEqualTo(Sha256(await File.ReadAllBytesAsync(fixture.NotesPath).ConfigureAwait(false)));
         await Assert.That(root.GetProperty("signerPrincipal").GetString()).IsEqualTo("fixture-release-operator");
         await Assert.That(root.GetProperty("signerRole").GetString()).IsEqualTo("release");
         await Assert.That(root.GetProperty("signerAlgorithm").GetString()).IsEqualTo("ssh-ed25519");
@@ -58,7 +58,6 @@ public sealed class ReleaseTagVerificationTests
         using var recreated = TagFixture.CreateVerifiedWithSignedTag();
         (int okCode, _) = recreated.VerifyTag(recreated.TagObject);
         recreated.DeleteTag();
-        Thread.Sleep(TimeSpan.FromMilliseconds(1100));
         string recreatedObject = recreated.CreateSignedTag(recreated.GenerateTagMessage());
         (int recreatedCode, string recreatedOutput) = recreated.VerifyTag(recreatedObject);
 
@@ -121,11 +120,11 @@ public sealed class ReleaseTagVerificationTests
         (int revokedCode, string revokedOutput) = revoked.VerifyTag(revoked.TagObject);
 
         using var candidateDrift = TagFixture.CreateVerifiedWithSignedTag();
-        File.WriteAllText(candidateDrift.CandidateManifestPath, "{}\n");
+        await File.WriteAllTextAsync(candidateDrift.CandidateManifestPath, "{}\n").ConfigureAwait(false);
         (int candidateCode, string candidateOutput) = candidateDrift.VerifyTag(candidateDrift.TagObject);
 
         using var noteDrift = TagFixture.CreateVerifiedWithSignedTag();
-        File.AppendAllText(noteDrift.NotesPath, "drift\n");
+        await File.AppendAllTextAsync(noteDrift.NotesPath, "drift\n").ConfigureAwait(false);
         (int noteCode, string noteOutput) = noteDrift.VerifyTag(noteDrift.TagObject);
 
         await Assert.That(unauthorizedCode).IsEqualTo(Program.ToolchainRejected);
@@ -158,13 +157,12 @@ public sealed class ReleaseTagVerificationTests
         (int wrongMessageCode, string wrongMessageOutput) = wrongMessage.VerifyTag(wrongMessageObject);
 
         using var staleOutput = TagFixture.CreateVerifiedWithSignedTag();
-        File.WriteAllText(staleOutput.FinalManifestPath, "{}\n");
+        await File.WriteAllTextAsync(staleOutput.FinalManifestPath, "{}\n").ConfigureAwait(false);
         (int staleCode, string staleText) = staleOutput.VerifyTag(staleOutput.TagObject);
 
         using var priorDrift = TagFixture.CreateVerified();
         string previousTag = priorDrift.ResolveTagObject("v1.0.0");
         priorDrift.DeleteTag("v1.0.0");
-        Thread.Sleep(TimeSpan.FromMilliseconds(1100));
         priorDrift.CreateUnsignedAnnotatedTag("v1.0.0\n", tagName: "v1.0.0", target: priorDrift.Initial);
         string priorObject = priorDrift.CreateSignedTag(priorDrift.GenerateTagMessage());
         (int priorCode, string priorOutput) = priorDrift.VerifyTag(priorObject, previousTagObjectId: previousTag);
@@ -194,6 +192,8 @@ public sealed class ReleaseTagVerificationTests
         private readonly string allowedReleaseSignersPath;
         private readonly string configPath;
         private readonly string executablePath;
+        private readonly PackageEvidenceFixture packageEvidence;
+        private DateTimeOffset nextGitTime = new(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
 
         private TagFixture()
         {
@@ -218,6 +218,8 @@ public sealed class ReleaseTagVerificationTests
             Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
             Directory.CreateDirectory(authorityRoot);
             Git("init", "--object-format=sha1", "--initial-branch=main");
+            PackageEvidenceFixture.WriteSources(RepositoryPath);
+            PackageEvidenceFixture.CopyTools(bundleRoot);
             CreatePromotionAuthority();
             CreateReleaseAuthority();
             Initial = Commit("fix(definitions): preserve published event notes");
@@ -229,6 +231,7 @@ public sealed class ReleaseTagVerificationTests
             Git("add", "docs/internal/releases/1.1.0");
             B = Commit("docs(release): prepare 1.1.0\n\nChangelog: skip\nChangelog-Reason: release metadata commit");
             Git("branch", "-f", "v1.1", B);
+            packageEvidence = new PackageEvidenceFixture(Path.Combine(Root, "package-evidence"), RepositoryPath);
         }
 
         public string Root { get; }
@@ -260,7 +263,9 @@ public sealed class ReleaseTagVerificationTests
 
         public void VerifyCandidate()
         {
-            (int exitCode, string output) = RunWithEnvironment(writer => CandidateCommand.Run(["verify-candidate", "docs/internal/releases/1.1.0", B], writer, RepositoryPath, "linux-x64", TimeSpan.FromSeconds(2)));
+            (int exitCode, string output) = RunWithEnvironment(writer => CandidateCommand.Run(
+                ["verify-candidate", "docs/internal/releases/1.1.0", B, .. packageEvidence.Arguments],
+                writer, RepositoryPath, "linux-x64", TimeSpan.FromSeconds(2)));
             if (exitCode != Program.Success) throw new InvalidOperationException(output);
         }
 
@@ -273,7 +278,6 @@ public sealed class ReleaseTagVerificationTests
         public void ResignReleaseTag()
         {
             DeleteTag();
-            Thread.Sleep(TimeSpan.FromMilliseconds(1100));
             TagObject = CreateSignedTag(GenerateTagMessage());
         }
 
@@ -337,7 +341,11 @@ public sealed class ReleaseTagVerificationTests
             RewriteManifestAndReceipt();
         }
 
-        public void Dispose() => Directory.Delete(Root, recursive: true);
+        public void Dispose()
+        {
+            packageEvidence.Dispose();
+            Directory.Delete(Root, recursive: true);
+        }
 
         private (int ExitCode, string Output) RunWithEnvironment(Func<TextWriter, int> action)
         {
@@ -498,7 +506,7 @@ public sealed class ReleaseTagVerificationTests
         }
 
         private string Git(params string[] args) => RunProcess("git", RepositoryPath, args);
-        private static string RunProcess(string executable, string? workingDirectory, params string[] args)
+        private string RunProcess(string executable, string? workingDirectory, params string[] args)
         {
             using var process = new Process { StartInfo = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory } };
             string nullDevice = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
@@ -506,6 +514,11 @@ public sealed class ReleaseTagVerificationTests
             process.StartInfo.Environment["GIT_CONFIG_GLOBAL"] = nullDevice;
             if (executable == "git")
             {
+                // Recreating an identical annotated tag needs a distinct whole-second timestamp.
+                string timestamp = nextGitTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+                nextGitTime = nextGitTime.AddSeconds(1);
+                process.StartInfo.Environment["GIT_COMMITTER_DATE"] = timestamp;
+                process.StartInfo.Environment["GIT_AUTHOR_DATE"] = timestamp;
                 process.StartInfo.ArgumentList.Add("-c");
                 process.StartInfo.ArgumentList.Add($"core.hooksPath={nullDevice}");
             }

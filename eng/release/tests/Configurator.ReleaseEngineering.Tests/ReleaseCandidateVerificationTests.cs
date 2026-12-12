@@ -9,7 +9,7 @@ using Configurator.ReleaseEngineering;
 namespace Configurator.ReleaseEngineering.Tests;
 
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class ReleaseCandidateVerificationTests
+internal sealed class ReleaseCandidateVerificationTests
 {
     [Test]
     public async Task VerifyCandidateRejectsMissingDetachedPackageEvidence()
@@ -38,18 +38,18 @@ public sealed class ReleaseCandidateVerificationTests
         string[] arguments = evidence.Arguments;
         switch (attack)
         {
-            case "payload": File.WriteAllText(Path.Combine(evidence.Package, "app.txt"), "altered"); break;
+            case "payload": await File.WriteAllTextAsync(Path.Combine(evidence.Package, "app.txt"), "altered").ConfigureAwait(false); break;
             case "private-session": Directory.Delete(Path.Combine(evidence.Session, "private"), true); break;
             case "expected-digest": arguments[^1] = new string('0', 64); break;
             case "claimed-profile":
-                var manifest = JsonNode.Parse(File.ReadAllBytes(evidence.Manifest))!;
+                var manifest = JsonNode.Parse(await File.ReadAllBytesAsync(evidence.Manifest).ConfigureAwait(false))!;
                 manifest["requiredChecks"] = new JsonArray();
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
-                File.WriteAllBytes(evidence.Manifest, bytes);
+                await File.WriteAllBytesAsync(evidence.Manifest, bytes).ConfigureAwait(false);
                 arguments[^1] = Sha256(bytes);
                 break;
             case "caller-profile": arguments = [.. arguments, "--required-checks", "none"]; break;
-            case "evidence": File.AppendAllText(Path.Combine(evidence.Evidence, "Configurator.Core.report.json"), "changed"); break;
+            case "evidence": await File.AppendAllTextAsync(Path.Combine(evidence.Evidence, "Configurator.Core.report.json"), "changed").ConfigureAwait(false); break;
         }
 
         (int code, _) = fixture.Verify(fixture.B, packageArguments: arguments);
@@ -63,14 +63,14 @@ public sealed class ReleaseCandidateVerificationTests
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = CandidateFixture.Create();
-        byte[] original = File.ReadAllBytes(fixture.PackageEvidence.Checks);
+        byte[] original = await File.ReadAllBytesAsync(fixture.PackageEvidence.Checks).ConfigureAwait(false);
         var checks = JsonNode.Parse(original)!.AsArray();
         foreach (JsonNode? omitted in checks)
         {
             string owner = omitted!["owner"]!.GetValue<string>();
             var remaining = new JsonArray(checks.Where(check => check!["owner"]!.GetValue<string>() != owner)
                 .Select(check => check!.DeepClone()).ToArray());
-            File.WriteAllBytes(fixture.PackageEvidence.Checks, JsonSerializer.SerializeToUtf8Bytes(remaining));
+            await File.WriteAllBytesAsync(fixture.PackageEvidence.Checks, JsonSerializer.SerializeToUtf8Bytes(remaining)).ConfigureAwait(false);
 
             (int code, _) = fixture.Verify(fixture.B);
 
@@ -102,7 +102,7 @@ public sealed class ReleaseCandidateVerificationTests
         Directory.CreateDirectory(poison);
         string executable = Path.Combine(poison, "git");
         string marker = Path.Combine(poison, "executed");
-        File.WriteAllText(executable, "#!/bin/sh\n: > \"" + marker + "\"\nexit 1\n");
+        await File.WriteAllTextAsync(executable, "#!/bin/sh\n: > \"" + marker + "\"\nexit 1\n").ConfigureAwait(false);
         File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         string? original = Environment.GetEnvironmentVariable("PATH");
         try
@@ -129,7 +129,7 @@ public sealed class ReleaseCandidateVerificationTests
         if (OperatingSystem.IsWindows()) return;
         using var fixture = CandidateFixture.Create();
         string source = Path.Combine(fixture.RepositoryPath, "src/Configurator.Core/fixture.txt");
-        if (state is "dirty" or "other-commit") File.WriteAllText(source, "different relevant bytes\n");
+        if (state is "dirty" or "other-commit") await File.WriteAllTextAsync(source, "different relevant bytes\n").ConfigureAwait(false);
         if (state == "missing") File.Delete(source);
         if (state == "moved") File.Move(source, source + ".moved");
         if (state == "symlink")
@@ -160,8 +160,8 @@ public sealed class ReleaseCandidateVerificationTests
         string publicationSource = fixture.PackageEvidence.Source;
         string publicationBuild = fixture.PackageEvidence.Build;
         string payload = fixture.PackageEvidence.Payload;
-        using (JsonDocument check = JsonDocument.Parse(File.ReadAllBytes(
-            Path.Combine(fixture.PackageEvidence.CheckSession("Configurator.Core"), "capture.json"))))
+        using (JsonDocument check = JsonDocument.Parse(await File.ReadAllBytesAsync(
+            Path.Combine(fixture.PackageEvidence.CheckSession("Configurator.Core"), "capture.json")).ConfigureAwait(false)))
         {
             string logical = "repo/" + PackageEvidenceFixture.TestSource;
             await Assert.That(check.RootElement.GetProperty("inputs").EnumerateArray()
@@ -171,7 +171,7 @@ public sealed class ReleaseCandidateVerificationTests
             await Assert.That(check.RootElement.GetProperty("productSourceInputsDigest").GetString())
                 .IsNotEqualTo(publicationSource);
         }
-        if (state is "dirty" or "staged" or "other-commit") File.AppendAllText(source, "// Different test bytes.\n");
+        if (state is "dirty" or "staged" or "other-commit") await File.AppendAllTextAsync(source, "// Different test bytes.\n").ConfigureAwait(false);
         if (state == "staged") fixture.StageTestSource();
         if (state == "missing") File.Delete(source);
         if (state == "other-commit") fixture.CommitDifferentSourceAndRecapture();
@@ -284,7 +284,7 @@ public sealed class ReleaseCandidateVerificationTests
         (int code, string output) = fixture.Verify(fixture.B);
 
         await Assert.That(code).IsEqualTo(Program.Success).Because(output);
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(fixture.CandidateManifestPath));
+        using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false));
         await Assert.That(manifest.RootElement.GetProperty("packageProvenanceSha256").GetString()).IsEqualTo(fixture.PackageEvidence.ExpectedDigest);
         await Assert.That(manifest.RootElement.GetProperty("payloadDigest").GetString()).IsEqualTo(fixture.PackageEvidence.Payload);
         await Assert.That(manifest.RootElement.GetProperty("candidateOid").GetString()).IsEqualTo(fixture.B);
@@ -299,13 +299,13 @@ public sealed class ReleaseCandidateVerificationTests
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = CandidateFixture.CreateWithGroupCorrection();
-        if (state == "modified") File.AppendAllText(fixture.CorrectionPath, "# changed\n");
+        if (state == "modified") await File.AppendAllTextAsync(fixture.CorrectionPath, "# changed\n").ConfigureAwait(false);
         if (state == "deleted") File.Delete(fixture.CorrectionPath);
         if (state is "untracked" or "staged")
         {
             using var plain = CandidateFixture.Create();
             Directory.CreateDirectory(Path.GetDirectoryName(plain.CorrectionPath)!);
-            File.WriteAllText(plain.CorrectionPath, "Schema-Version: fragment-group-correction.v1\n");
+            await File.WriteAllTextAsync(plain.CorrectionPath, "Schema-Version: fragment-group-correction.v1\n").ConfigureAwait(false);
             if (state == "staged") plain.StageCorrection();
             (int plainCode, _) = plain.Verify(plain.B);
             await Assert.That(plainCode).IsEqualTo(Program.ToolchainRejected);
@@ -322,11 +322,11 @@ public sealed class ReleaseCandidateVerificationTests
         using var fixture = CandidateFixture.CreateWithGroupCorrection();
         (int code, string output) = fixture.Verify(fixture.B);
         await Assert.That(code).IsEqualTo(Program.Success).Because(output);
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(fixture.CandidateManifestPath));
-        string expected = fixture.NormalizedFragment + "\n---\n" + File.ReadAllText(fixture.CorrectionPath);
+        using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false));
+        string expected = fixture.NormalizedFragment + "\n---\n" + await File.ReadAllTextAsync(fixture.CorrectionPath).ConfigureAwait(false);
         await Assert.That(manifest.RootElement.GetProperty("releaseFragmentsSha256").GetString())
             .IsEqualTo(Sha256(System.Text.Encoding.UTF8.GetBytes(expected)));
-        using JsonDocument context = JsonDocument.Parse(File.ReadAllBytes(fixture.ContextPath));
+        using JsonDocument context = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.ContextPath).ConfigureAwait(false));
         JsonElement change = context.RootElement.GetProperty("changes").EnumerateArray()
             .Single(value => value.TryGetProperty("changeId", out JsonElement id) && id.GetString() == "CHG-2026-0001");
         await Assert.That(change.GetProperty("scope").GetString()).IsEqualTo("self-hosting");
@@ -354,7 +354,7 @@ public sealed class ReleaseCandidateVerificationTests
         using var fixture = CandidateFixture.Create();
         string path = Path.Join(fixture.RepositoryPath, "docs/internal/releases/group-corrections/CHG-2026-9999.yaml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "not a correction\n");
+        await File.WriteAllTextAsync(path, "not a correction\n").ConfigureAwait(false);
 
         (int code, string output) = fixture.Verify(fixture.B);
 
@@ -369,10 +369,10 @@ public sealed class ReleaseCandidateVerificationTests
         using var fixture = CandidateFixture.Create();
 
         (int firstCode, string firstOutput) = fixture.Verify(fixture.B);
-        byte[] firstBytes = File.ReadAllBytes(fixture.CandidateManifestPath);
+        byte[] firstBytes = await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false);
         string firstDigest = Sha256(firstBytes);
         (int secondCode, string secondOutput) = fixture.Verify(fixture.B);
-        byte[] secondBytes = File.ReadAllBytes(fixture.CandidateManifestPath);
+        byte[] secondBytes = await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false);
 
         using JsonDocument document = JsonDocument.Parse(firstBytes);
         JsonElement root = document.RootElement;
@@ -393,8 +393,8 @@ public sealed class ReleaseCandidateVerificationTests
         await Assert.That(root.GetProperty("previousPublishedRef").GetString()).IsEqualTo("refs/tags/v1.0.0");
         await Assert.That(root.GetProperty("trustedBundleTrustSha256").GetString()?.Length).IsEqualTo(64);
         await Assert.That(root.GetProperty("rangeOids").EnumerateArray().Select(item => item.GetString()!).ToArray()).IsEquivalentTo(new[] { fixture.A, fixture.B });
-        await Assert.That(root.GetProperty("releaseContextSha256").GetString()).IsEqualTo(Sha256(File.ReadAllBytes(fixture.ContextPath)));
-        await Assert.That(root.GetProperty("releaseNotesSha256").GetString()).IsEqualTo(Sha256(File.ReadAllBytes(fixture.NotesPath)));
+        await Assert.That(root.GetProperty("releaseContextSha256").GetString()).IsEqualTo(Sha256(await File.ReadAllBytesAsync(fixture.ContextPath).ConfigureAwait(false)));
+        await Assert.That(root.GetProperty("releaseNotesSha256").GetString()).IsEqualTo(Sha256(await File.ReadAllBytesAsync(fixture.NotesPath).ConfigureAwait(false)));
         await Assert.That(root.TryGetProperty("tagObjectId", out _)).IsFalse();
         await Assert.That(root.ToString()).DoesNotContain("provider");
         await Assert.That(root.ToString()).DoesNotContain("@example");
@@ -410,11 +410,11 @@ public sealed class ReleaseCandidateVerificationTests
         (int parentCode, string parentOutput) = parent.Verify(parent.A);
 
         using var drift = CandidateFixture.Create();
-        File.AppendAllText(drift.NotesPath, "manual drift\n");
+        await File.AppendAllTextAsync(drift.NotesPath, "manual drift\n").ConfigureAwait(false);
         (int driftCode, string driftOutput) = drift.Verify(drift.B);
 
         using var stale = CandidateFixture.Create();
-        File.WriteAllText(stale.CandidateManifestPath, "{}\n");
+        await File.WriteAllTextAsync(stale.CandidateManifestPath, "{}\n").ConfigureAwait(false);
         (int staleCode, string staleOutput) = stale.Verify(stale.B);
 
         await Assert.That(parentCode).IsEqualTo(Program.ToolchainRejected);
@@ -439,12 +439,12 @@ public sealed class ReleaseCandidateVerificationTests
         string version = GovernedReleaseFixture.FirstGovernedReleaseVersion;
         string directory = Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version);
         string notesPath = Path.Combine(directory, "release-notes.md");
-        byte[] contextBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json"));
+        byte[] contextBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json")).ConfigureAwait(false);
         using JsonDocument context = JsonDocument.Parse(contextBytes);
         JsonElement breaking = context.RootElement.GetProperty("changes").EnumerateArray()
             .Single(change => change.GetProperty("breaking").GetBoolean());
         await Assert.That(breaking.GetProperty("type").GetString()).IsEqualTo("fix");
-        string notes = await File.ReadAllTextAsync(notesPath);
+        string notes = await File.ReadAllTextAsync(notesPath).ConfigureAwait(false);
         string primaryEntry = notes.Split('\n').Single(line => line.StartsWith("- ", StringComparison.Ordinal) &&
             line.EndsWith($"({breaking.GetProperty("displayId").GetString()})", StringComparison.Ordinal));
 
@@ -461,8 +461,8 @@ public sealed class ReleaseCandidateVerificationTests
         await Assert.That(fixture.WorkingTreeStatus()).IsEqualTo(string.Empty);
         await Assert.That(fixture.AllRefs()).IsEqualTo(refsBefore);
         await Assert.That(fixture.ResolveTagObject($"v{version}")).IsEqualTo(fixture.FirstTagObject);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json"))).IsEquivalentTo(contextBytes);
-        await Assert.That(await File.ReadAllTextAsync(notesPath)).IsEqualTo(tampered);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json")).ConfigureAwait(false)).IsEquivalentTo(contextBytes);
+        await Assert.That(await File.ReadAllTextAsync(notesPath).ConfigureAwait(false)).IsEqualTo(tampered);
         await Assert.That(File.Exists(Path.Combine(directory, "release-candidate.v1.json"))).IsFalse();
         (int exitCode, string output) = fixture.VerifyCandidate(version, alternativeB);
         await Assert.That(exitCode).IsEqualTo(Program.ToolchainRejected).Because(output);
@@ -479,7 +479,7 @@ public sealed class ReleaseCandidateVerificationTests
         if (fixture is null) return;
 
         (int exitCode, _) = fixture.Verify(fixture.B);
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(fixture.CandidateManifestPath));
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture.CandidateManifestPath).ConfigureAwait(false));
 
         await Assert.That(exitCode).IsEqualTo(Program.Success);
         await Assert.That(document.RootElement.GetProperty("objectFormat").GetString()).IsEqualTo("sha256");

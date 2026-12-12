@@ -18,7 +18,7 @@ namespace Configurator.ReleaseEngineering.Tests;
 /// first governed release that nobody actually authorised.
 /// </summary>
 [NotInParallel("RuntimePromotionTrustRoot")]
-public sealed class FirstGovernedReleaseTests
+internal sealed class FirstGovernedReleaseTests
 {
     [Test]
     public async Task BaselineTagIsVerifiedAndRecordedInBaselineEvidence()
@@ -28,7 +28,7 @@ public sealed class FirstGovernedReleaseTests
         using var fixture = GovernedReleaseFixture.CreateFirstGovernedRelease();
         string evidencePath = Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", "baselines", $"{GovernedReleaseFixture.BaselineRef}.v1.json");
 
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(evidencePath));
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(evidencePath).ConfigureAwait(false));
         JsonElement root = document.RootElement;
         bool readBack = BaselineEvidencePolicy.TryRead(fixture.RepositoryPath, GovernedReleaseFixture.BaselineRef, out VerifiedBaseline baseline);
 
@@ -47,7 +47,7 @@ public sealed class FirstGovernedReleaseTests
 
         using var fixture = GovernedReleaseFixture.CreateFirstGovernedRelease();
         string version = GovernedReleaseFixture.FirstGovernedReleaseVersion;
-        string notes = File.ReadAllText(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-notes.md"));
+        string notes = await File.ReadAllTextAsync(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-notes.md")).ConfigureAwait(false);
 
         await Assert.That(notes).StartsWith($"# Release {version}\n");
         await Assert.That(notes).Contains("## Maintainer Summary");
@@ -68,9 +68,9 @@ public sealed class FirstGovernedReleaseTests
         using var fixture = GovernedReleaseFixture.CreateCategorizedFirstGovernedRelease();
         string version = GovernedReleaseFixture.FirstGovernedReleaseVersion;
         string directory = Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version);
-        byte[] notesBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-notes.md"));
+        byte[] notesBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-notes.md")).ConfigureAwait(false);
         string notes = System.Text.Encoding.UTF8.GetString(notesBytes);
-        using JsonDocument context = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json")));
+        using JsonDocument context = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "release-context.v1.json")).ConfigureAwait(false));
         JsonElement[] changes = context.RootElement.GetProperty("changes").EnumerateArray().ToArray();
 
         await Assert.That(changes.Length).IsEqualTo(5);
@@ -94,15 +94,17 @@ public sealed class FirstGovernedReleaseTests
             JsonElement change = changes.Single(value =>
                 value.GetProperty("type").GetString() == category.Type &&
                 value.GetProperty("breaking").GetBoolean() == category.Breaking);
-            return new[] { category.Heading, $"- {change.GetProperty("scope").GetString()}: {change.GetProperty("title").GetString()} ({change.GetProperty("displayId").GetString()})" };
+            // These fixture titles contain only one Markdown metacharacter. Scopes are literal.
+            string title = change.GetProperty("title").GetString()!.Replace("-", "\\-", StringComparison.Ordinal);
+            return new[] { category.Heading, $"- {change.GetProperty("scope").GetString()}: {title} ({change.GetProperty("displayId").GetString()})" };
         }).ToArray();
         await Assert.That(string.Join('\n', primary.Split('\n', StringSplitOptions.RemoveEmptyEntries)))
             .IsEqualTo(string.Join('\n', expectedPrimary));
 
         ReleaseInputValidationResult input = ReleaseInputPolicy.Validate(
-            await File.ReadAllTextAsync(Path.Combine(directory, "release.yaml")),
+            await File.ReadAllTextAsync(Path.Combine(directory, "release.yaml")).ConfigureAwait(false),
             await Task.WhenAll(Directory.EnumerateFiles(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", "changes"), "*.yaml")
-                .Order(StringComparer.Ordinal).Select(path => File.ReadAllTextAsync(path))),
+                .Order(StringComparer.Ordinal).Select(path => File.ReadAllTextAsync(path))).ConfigureAwait(false),
             []);
         await Assert.That(input.IsValid).IsTrue();
         PublicChangeFragment upgrade = input.Fragments.Single(fragment => fragment.ChangeId == "CHG-2026-0002");
@@ -131,8 +133,8 @@ public sealed class FirstGovernedReleaseTests
         (int tagCode, string tagOutput) = fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject);
         await Assert.That(candidateCode).IsEqualTo(Program.Success).Because(candidateOutput);
         await Assert.That(tagCode).IsEqualTo(Program.Success).Because(tagOutput);
-        byte[] candidateBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-candidate.v1.json"));
-        byte[] evidenceBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-evidence.v1.json"));
+        byte[] candidateBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-candidate.v1.json")).ConfigureAwait(false);
+        byte[] evidenceBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "release-evidence.v1.json")).ConfigureAwait(false);
         using JsonDocument candidate = JsonDocument.Parse(candidateBytes);
         using JsonDocument finalEvidence = JsonDocument.Parse(evidenceBytes);
         await Assert.That(fixture.BranchRefs()).IsEqualTo(string.Empty);
@@ -149,8 +151,8 @@ public sealed class FirstGovernedReleaseTests
         (int repeatedTagCode, string repeatedTagOutput) = fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject);
         await Assert.That(repeatedCandidateCode).IsEqualTo(Program.Success).Because(repeatedCandidateOutput);
         await Assert.That(repeatedTagCode).IsEqualTo(Program.Success).Because(repeatedTagOutput);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-candidate.v1.json"))).IsEquivalentTo(candidateBytes);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-evidence.v1.json"))).IsEquivalentTo(evidenceBytes);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-candidate.v1.json")).ConfigureAwait(false)).IsEquivalentTo(candidateBytes);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(directory, "release-evidence.v1.json")).ConfigureAwait(false)).IsEquivalentTo(evidenceBytes);
 
         string clone = fixture.CreateTagOnlyClone($"v{version}");
         (int cloneCandidateCode, string cloneCandidateOutput) = fixture.VerifyCandidate(version, fixture.B, clone);
@@ -159,9 +161,9 @@ public sealed class FirstGovernedReleaseTests
         await Assert.That(cloneTagCode).IsEqualTo(Program.Success).Because(cloneTagOutput);
         await Assert.That(fixture.BranchRefs(clone)).IsEqualTo(string.Empty);
         string cloneDirectory = Path.Combine(clone, "docs", "internal", "releases", version);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-notes.md"))).IsEquivalentTo(notesBytes);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-candidate.v1.json"))).IsEquivalentTo(candidateBytes);
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-evidence.v1.json"))).IsEquivalentTo(evidenceBytes);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-notes.md")).ConfigureAwait(false)).IsEquivalentTo(notesBytes);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-candidate.v1.json")).ConfigureAwait(false)).IsEquivalentTo(candidateBytes);
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(cloneDirectory, "release-evidence.v1.json")).ConfigureAwait(false)).IsEquivalentTo(evidenceBytes);
     }
 
     [Test]
@@ -177,8 +179,8 @@ public sealed class FirstGovernedReleaseTests
         (int candidateCode, string candidateOutput) = fixture.VerifyCandidate(version, fixture.B);
         (int tagCode, string tagOutput) = fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject);
 
-        string candidate = File.ReadAllText(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-candidate.v1.json"));
-        using JsonDocument evidence = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-evidence.v1.json")));
+        string candidate = await File.ReadAllTextAsync(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-candidate.v1.json")).ConfigureAwait(false);
+        using JsonDocument evidence = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-evidence.v1.json")).ConfigureAwait(false));
 
         await Assert.That(fixture.BranchRefs()).IsEqualTo(string.Empty);
         await Assert.That(candidateCode).IsEqualTo(Program.Success).Because(candidateOutput);
@@ -199,12 +201,12 @@ public sealed class FirstGovernedReleaseTests
         string version = GovernedReleaseFixture.FirstGovernedReleaseVersion;
         fixture.VerifyCandidate(version, fixture.B);
         fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject);
-        byte[] originalEvidence = File.ReadAllBytes(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-evidence.v1.json"));
+        byte[] originalEvidence = await File.ReadAllBytesAsync(Path.Combine(fixture.RepositoryPath, "docs", "internal", "releases", version, "release-evidence.v1.json")).ConfigureAwait(false);
 
         string clone = fixture.CreateTagOnlyClone($"v{version}");
         (int candidateCode, string candidateOutput) = fixture.VerifyCandidate(version, fixture.B, clone);
         (int tagCode, string tagOutput) = fixture.VerifyTag(version, fixture.B, fixture.FirstTagObject, clone);
-        byte[] cloneEvidence = File.ReadAllBytes(Path.Combine(clone, "docs", "internal", "releases", version, "release-evidence.v1.json"));
+        byte[] cloneEvidence = await File.ReadAllBytesAsync(Path.Combine(clone, "docs", "internal", "releases", version, "release-evidence.v1.json")).ConfigureAwait(false);
 
         await Assert.That(fixture.BranchRefs(clone)).IsEqualTo(string.Empty);
         await Assert.That(candidateCode).IsEqualTo(Program.Success).Because(candidateOutput);
