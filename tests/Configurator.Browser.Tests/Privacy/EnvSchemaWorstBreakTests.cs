@@ -6,7 +6,7 @@ using Configurator.Browser.Pages;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class EnvSchemaWorstBreakTests
+internal sealed class EnvSchemaWorstBreakTests
 {
     private const string Source = """
         # @public
@@ -21,7 +21,8 @@ public sealed class EnvSchemaWorstBreakTests
     [Arguments(true)]
     public async Task HeldPreparationCannotPublishAfterRevocationOrSameContentReopen(bool replace)
     {
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var rendering = context.JSInterop.SetupModule("./js/configuration-rendering.js");
         var yield = rendering.SetupVoid("nextTask", _ => true).SetVoidResult();
         var bridge = context.JSInterop.SetupModule("./js/browser-artifacts.js");
@@ -31,18 +32,18 @@ public sealed class EnvSchemaWorstBreakTests
             output = Encoding.UTF8.GetString((byte[])call.Arguments[2]!);
             return true;
         }).SetVoidResult();
-        var download = bridge.Setup<bool>("download", _ => true).SetResult(true);
+        var download = bridge.Setup<bool>("download", _ => true).SetResult(result: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("open");
         var page = context.Render<Open>();
-        await page.Find("#choose-env-schema").ClickAsync(new());
+        await page.Find("#choose-env-schema").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
 
-        await EnvSchemaWorkspaceTests.SelectAsync(page, "docker-run", Source);
-        await EnterAnswersAsync(page);
+        await EnvSchemaWorkspaceTests.SelectAsync(page, dialect: "docker-run", contents: Source).ConfigureAwait(continueOnCapturedContext: true);
+        await EnterAnswersAsync(page).ConfigureAwait(continueOnCapturedContext: true);
         int beforePreparation = yield.Invocations.Count;
-        await page.Find("[data-env-prepare]").ClickAsync(new());
+        await page.Find("[data-env-prepare]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         int yieldsInPreparation = yield.Invocations.Count - beforePreparation;
         await Assert.That(yieldsInPreparation).IsGreaterThan(0);
-        await page.Find("[data-env-download]").ClickAsync(new());
+        await page.Find("[data-env-download]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         var bytes = (byte[])opened.Invocations.Single().Arguments[2]!;
         await Assert.That(output).Contains("RESULT=0123456789ABCDEF0123456789ABCDEF\n");
         await Assert.That(download.Invocations).Count().IsEqualTo(1);
@@ -59,21 +60,21 @@ public sealed class EnvSchemaWorstBreakTests
         Task preparing = page.Find("[data-env-prepare]").ClickAsync(new());
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             if (replace)
             {
-                await page.Find("[data-env-replace]").ClickAsync(new());
-                await EnvSchemaWorkspaceTests.SelectAsync(page, "docker-run", Source);
+                await page.Find("[data-env-replace]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+                await EnvSchemaWorkspaceTests.SelectAsync(page, dialect: "docker-run", contents: Source).ConfigureAwait(continueOnCapturedContext: true);
             }
             else
             {
-                await page.Find("#env-schema-consent").ChangeAsync(new ChangeEventArgs { Value = false });
+                await page.Find("#env-schema-consent").ChangeAsync(new ChangeEventArgs { Value = false }).ConfigureAwait(continueOnCapturedContext: true);
             }
         }
         finally
         {
             pending.SetVoidResult();
-            await preparing.WaitAsync(TimeSpan.FromSeconds(5));
+            await preparing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         await Assert.That(page.FindAll("[data-env-download]")).IsEmpty();
@@ -90,8 +91,8 @@ public sealed class EnvSchemaWorstBreakTests
 
     private static async Task EnterAnswersAsync(IRenderedComponent<Open> page)
     {
-        await page.Find("#env-schema-consent").ChangeAsync(new ChangeEventArgs { Value = true });
-        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-label" });
-        await page.Find("[data-field='TOKEN'] input").InputAsync(new ChangeEventArgs { Value = Canary });
+        await page.Find("#env-schema-consent").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-label" }).ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-field='TOKEN'] input").InputAsync(new ChangeEventArgs { Value = Canary }).ConfigureAwait(continueOnCapturedContext: true);
     }
 }

@@ -12,18 +12,19 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserCredentialEntryTests
+internal sealed class BrowserCredentialEntryTests
 {
     [Test]
     [Arguments("oninput")]
     [Arguments("onchange")]
     public async Task ConsentedFillNotificationsUpdateTheActualAnswer(string notification)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         await component.Find("[data-field='created'] .configuration-field__input")
-            .TriggerEventAsync(notification, new ChangeEventArgs { Value = "synthetic-manager-fill" });
+            .TriggerEventAsync(notification, new ChangeEventArgs { Value = "synthetic-manager-fill" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["created"].GetString()).IsEqualTo("synthetic-manager-fill");
         await Assert.That(component.Find("[data-field='created'] input").GetAttribute("type")).IsEqualTo("password");
@@ -36,19 +37,20 @@ public sealed class BrowserCredentialEntryTests
     [Arguments("disposal")]
     public async Task HeldFillCannotCrossWorkspaceInvalidation(string transition)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         using var form = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         using var replacement = new DefinitionFormModel(Definition().Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
         context.ComponentFactories.Add<ConfigurationField, EmittedInputField>();
         var component = context.Render<ConfigurationSectionFields>(parameters => parameters
             .Add(item => item.Form, form)
-            .Add(item => item.Fields, form.Validate().Fields.Where(field => field.Id == "created").ToArray()));
+            .Add(item => item.Fields, form.Validate().Fields.Where(field => field.Id == DefinitionFieldId.Parse("created")).ToArray()));
         var input = component.FindComponent<EmittedInputField>().Instance;
         object callback = input.CaptureInput();
         if (transition == "reconsent")
         {
-            form.SetSecretEntryEnabled(false);
-            form.SetSecretEntryEnabled(true);
+            form.SetSecretEntryEnabled(enabled: false);
+            form.SetSecretEntryEnabled(enabled: true);
             component.Render();
         }
         else if (transition == "edit")
@@ -68,7 +70,7 @@ public sealed class BrowserCredentialEntryTests
             EventCallback untyped => untyped.InvokeAsync(args),
             MulticastDelegate handler => new EventCallbackWorkItem(handler).InvokeAsync(args),
             _ => throw new InvalidOperationException("input-handler-missing")
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(current.Snapshot().Values.ContainsKey("created")).IsFalse();
         await Assert.That(form.Snapshot().Values.ContainsKey("created")).IsFalse();
         await Assert.That(current.InputRevision).IsEqualTo(revision);
@@ -78,7 +80,7 @@ public sealed class BrowserCredentialEntryTests
             await Assert.That(component.Markup).DoesNotContain("synthetic-late-fill");
     }
 
-    public sealed class EmittedInputField : ConfigurationField
+    internal sealed class EmittedInputField : ConfigurationField
     {
         public object CaptureInput()
         {
@@ -93,17 +95,18 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task SiblingFillRefreshesCurrentInputAndRejectsItsPreviouslyEmittedHandler()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.ComponentFactories.Add<ConfigurationField, EmittedInputField>();
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         object held = component.FindComponents<EmittedInputField>()
             .Single(item => item.Instance.Path.SequenceEqual(["created"])).Instance.CaptureInput();
 
         await component.Find("[data-field='existing'] .configuration-field__input")
-            .TriggerEventAsync("oninput", new ChangeEventArgs { Value = "synthetic-sibling-fill" });
+            .TriggerEventAsync("oninput", new ChangeEventArgs { Value = "synthetic-sibling-fill" }).ConfigureAwait(continueOnCapturedContext: true);
         await component.Find("[data-field='created'] .configuration-field__input")
-            .TriggerEventAsync("oninput", new ChangeEventArgs { Value = "synthetic-current-fill" });
+            .TriggerEventAsync("oninput", new ChangeEventArgs { Value = "synthetic-current-fill" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<EmittedInputField>()[0].Instance.Form;
         long revision = form.InputRevision;
         var late = new ChangeEventArgs { Value = "synthetic-held-fill" };
@@ -113,7 +116,7 @@ public sealed class BrowserCredentialEntryTests
             EventCallback untyped => untyped.InvokeAsync(late),
             MulticastDelegate handler => new EventCallbackWorkItem(handler).InvokeAsync(late),
             _ => throw new InvalidOperationException("input-handler-missing")
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.Snapshot().Values["existing"].GetString()).IsEqualTo("synthetic-sibling-fill");
         await Assert.That(form.Snapshot().Values["created"].GetString()).IsEqualTo("synthetic-current-fill");
@@ -124,11 +127,12 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task DeniedCredentialsHaveNoAnswerBearingInputsAndDisclosureCannotGrantConsent()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         await Assert.That(component.FindAll("[data-field='created'] input")).IsEmpty();
         await Assert.That(component.FindAll("[data-field='existing'] input")).IsEmpty();
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" });
+        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='issuer'] input")).IsEmpty();
         await Assert.That(component.Find("[data-workspace-consent-chip]").GetAttribute("data-consent-active")).IsEqualTo("false");
     }
@@ -136,10 +140,11 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task ConsentedPasswordsHaveStableFamilyIdentityAndHonestPurposeHints()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("#configuration-detail").ChangeAsync(new ChangeEventArgs { Value = "advanced" }).ConfigureAwait(continueOnCapturedContext: true);
         var created = component.Find("[data-field='created'] input");
         var existing = component.Find("[data-field='existing'] input");
         var issuer = component.Find("[data-field='issuer'] input");
@@ -157,15 +162,16 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task RevocationRemovesControlsAndReconsentCannotRecoverPreviousPrivateValues()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='created'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-manager-value" });
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='created'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-manager-value" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='created'] input")).IsEmpty();
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values.ContainsKey("created")).IsFalse();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='created'] input").GetAttribute("value")).IsEqualTo("");
         await Assert.That(component.Markup).DoesNotContain("synthetic-manager-value");
     }
@@ -173,20 +179,21 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task SingleConsentDestinationConsolidatesCustodyHelpAndLockedFieldActionOpensWithoutEnablingConsent()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        string custodyHelp = Configurator.Browser.Resources.BrowserStrings.Get("CredentialCustodyHelp", "en");
+        string custodyHelp = Configurator.Browser.Resources.BrowserStrings.Get(key: "CredentialCustodyHelp", locale: "en");
 
         await Assert.That(component.FindAll("[data-trust-privacy-panel]")).IsEmpty();
 
-        await component.Find("[data-field='created'] [data-action='field-secret-consent']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-field='created'] [data-action='field-secret-consent']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-trust-privacy-panel]")).Count().IsEqualTo(1);
         await Assert.That(component.Find("#secret-consent-help").TextContent).Contains(custodyHelp);
         await Assert.That(form.SessionPrivacy).IsEqualTo(DefinitionSessionPrivacy.BrowserNoSecrets);
         await Assert.That(component.Find("#secret-consent").HasAttribute("checked")).IsFalse();
 
-        await component.Find("#secret-consent").ChangeAsync(new ChangeEventArgs { Value = true });
+        await component.Find("#secret-consent").ChangeAsync(new ChangeEventArgs { Value = true }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='created'] .configuration-field__help").TextContent).DoesNotContain(custodyHelp);
         await Assert.That(component.Find("[data-field='existing'] .configuration-field__help").TextContent).DoesNotContain(custodyHelp);
     }
@@ -194,15 +201,17 @@ public sealed class BrowserCredentialEntryTests
     [Test]
     public async Task SynchronousConsentRevocationAndVariantReplacementRejectInFlightSecretOperations()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new BrowserExportLifecycleTests.GatedJavascript(context.JSInterop.JSRuntime);
-        await using var module = new BrowserExportLifecycleTests.RecordingModule { HoldOpening = true };
+        var module = new BrowserExportLifecycleTests.RecordingModule { HoldOpening = true };
+        await using var moduleLifetime = module.ConfigureAwait(continueOnCapturedContext: true);
         javascript.Release.TrySetResult(module);
         context.Services.AddSingleton<IJSRuntime>(javascript);
 
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, Definition()));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='created'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-race-secret-value" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='created'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-race-secret-value" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Observe(object? sender, EventArgs args)
@@ -213,18 +222,21 @@ public sealed class BrowserCredentialEntryTests
 
         Task copyInFlight = component.Find("[data-field='created'] [data-secret-action='copy']").ClickAsync(new MouseEventArgs());
         Task revoking = Task.CompletedTask;
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            await module.OpeningStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            revoking = BrowserFixture.SetSecretConsentAsync(component, false);
-            await revoked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await module.OpeningStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            revoking = actions.Start(async () =>
+                await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true));
+            await revoked.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(form.Snapshot().Values.ContainsKey("created")).IsFalse();
         }
         finally
         {
             form.InputChanged -= Observe;
             module.OpeningRelease.TrySetResult();
-            await Task.WhenAll(copyInFlight, revoking).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(copyInFlight, revoking).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
 
         await Assert.That(form.SessionPrivacy).IsEqualTo(DefinitionSessionPrivacy.BrowserNoSecrets);

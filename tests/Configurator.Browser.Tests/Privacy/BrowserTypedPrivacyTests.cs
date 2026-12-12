@@ -10,55 +10,57 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-public sealed class BrowserTypedPrivacyTests
+internal sealed class BrowserTypedPrivacyTests
 {
     [Test]
     public async Task VisibleChoicesPreserveEmptyStringFalseAndAbsence()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("emptyChoice", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "emptyChoice", schema: """
             {"type":"string","title":"Empty choice","enum":["","other"],"x-configurator":{"sensitivity":"public","detail":"standard"}}
             """)));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await component.InvokeAsync(() => form.SetDisclosureOverride(FieldDisclosure.Guided));
-        Task ClearAsync(string field) => component.InvokeAsync(() =>
+        await component.InvokeAsync(() => form.SetDisclosureOverride(FieldDisclosure.Guided)).ConfigureAwait(continueOnCapturedContext: true);
+        async Task ClearAsync(string field) => await component.InvokeAsync(() =>
         {
             var editor = component.FindComponents<ConfigurationField>().Single(item => string.Join('.', item.Instance.Path) == field);
             return field == "replicas"
                 ? editor.FindComponent<MudBlazor.MudRadioGroup<string>>().Instance.ValueChanged.InvokeAsync(string.Empty)
                 : editor.FindComponent<MudBlazor.MudSelect<string>>().Instance.ValueChanged.InvokeAsync(string.Empty);
-        });
-        await BrowserFixture.NotifyChoiceAsync(component, "emptyChoice", string.Empty);
+        }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "emptyChoice", value: string.Empty).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["emptyChoice"].GetString()).IsEqualTo("");
-        await ClearAsync("emptyChoice");
+        await ClearAsync("emptyChoice").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("emptyChoice")).IsFalse();
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "cluster");
-        await BrowserFixture.NotifyChoiceAsync(component, "replicas", "false");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "cluster").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "replicas", value: "false").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["replicas"].GetBoolean()).IsFalse();
         var control = component.Find("[data-field='replicas'] [role=radiogroup]");
         string labelId = control.GetAttribute("aria-labelledby")!;
         await Assert.That(component.Find("#" + labelId).TextContent).IsNotEmpty();
-        await ClearAsync("replicas");
+        await ClearAsync("replicas").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("replicas")).IsFalse();
     }
 
     [Test]
     public async Task EmptyEnumSelectionAndAccessibleOmissionHaveDistinctIdentities()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("emptyChoice", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "emptyChoice", schema: """
             {"type":"string","title":"Empty choice","enum":["","other"],"x-configurator":{"sensitivity":"public","detail":"standard"}}
             """)));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         var editor = component.FindComponents<ConfigurationField>().Single(item => item.Instance.Path.SequenceEqual(["emptyChoice"]));
         var options = editor.FindComponents<MudBlazor.MudSelectItem<string>>();
         await Assert.That(options[0].Instance.Value).IsNotEqualTo(options[1].Instance.Value);
-        await component.InvokeAsync(() => editor.FindComponent<MudBlazor.MudSelect<string>>().Instance.ValueChanged.InvokeAsync(options[1].Instance.Value));
+        await component.InvokeAsync(() => editor.FindComponent<MudBlazor.MudSelect<string>>().Instance.ValueChanged.InvokeAsync(options[1].Instance.Value)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["emptyChoice"].GetRawText()).IsEqualTo("\"\"");
-        var omit = await BrowserFixture.OpenOmissionAsync(context, component, "emptyChoice");
+        var omit = await BrowserFixture.OpenOmissionAsync(context, component, "emptyChoice").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(omit.GetAttribute("aria-label")).IsEqualTo("Omit Empty choice");
         await Assert.That(omit.GetAttribute("role")).IsEqualTo("menuitem");
-        await omit.ClickAsync(new MouseEventArgs());
+        await omit.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("emptyChoice")).IsFalse();
         await Assert.That(editor.FindComponent<MudBlazor.MudSelect<string>>().Instance.Value).IsEqualTo("");
     }
@@ -66,33 +68,35 @@ public sealed class BrowserTypedPrivacyTests
     [Test]
     public async Task NestedSecretOmissionStaysAbsentAndOrdinaryEmptyStringStaysSupplied()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("settings", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "settings", schema: """
             {"type":"object","title":"Settings","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "ordinary":{"type":"string","title":"Ordinary setting","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "secret":{"type":"string","title":"Secret setting","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
             """)));
-        await component.Find("[data-field='settings.ordinary'] input").InputAsync(new ChangeEventArgs { Value = "erase" });
-        await component.Find("[data-field='settings.ordinary'] input").InputAsync(new ChangeEventArgs { Value = "" });
+        await component.Find("[data-field='settings.ordinary'] input").InputAsync(new ChangeEventArgs { Value = "erase" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.ordinary'] input").InputAsync(new ChangeEventArgs { Value = "" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("ordinary").GetRawText()).IsEqualTo("\"\"");
-        var (secretMenu, secretIdentity) = await BrowserFixture.OpenFieldActionsAsync(context, component, "settings.secret");
+        var (secretMenu, secretIdentity) = await BrowserFixture.OpenFieldActionsAsync(context, component, "settings.secret").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(secretMenu.FindAll("[data-action='copy-wire-key']")).Count().IsEqualTo(1);
         await Assert.That(secretMenu.FindAll($"[data-omit-owner='{secretIdentity}']")).IsEmpty();
         await Assert.That(secretMenu.Find("[data-action='reset']").ClassList).Contains("mud-disabled");
-        await BrowserFixture.OmitAsync(context, component, "settings.ordinary");
+        await BrowserFixture.OmitAsync(context, component, "settings.ordinary").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["settings"].GetRawText()).IsEqualTo("{}");
     }
 
     [Test]
     public async Task RejectedNestedEditFencesImportBeforeAnyTypedValueExists()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("settings", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "settings", schema: """
             {"type":"object","title":"Settings","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "enabled":{"type":"boolean","title":"Enabled","x-configurator":{"sensitivity":"sensitive","detail":"standard"}}}}
             """)));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         long before = form.InputRevision;
         var read = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -102,36 +106,39 @@ public sealed class BrowserTypedPrivacyTests
             entered.SetResult();
             return read.Task;
         });
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await component.Find("[data-field='settings.enabled'] input").InputAsync(new ChangeEventArgs { Value = "invalid" });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.enabled'] input").InputAsync(new ChangeEventArgs { Value = "invalid" }).ConfigureAwait(continueOnCapturedContext: true);
         read.SetResult("""{"mode":"single","hostname":"late.example","credential":"synthetic"}"""u8.ToArray());
         await Assert.That(form.InputRevision).IsEqualTo(before + 1);
         await Assert.That(form.HasInputErrors).IsTrue();
-        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5))).Code).IsEqualTo("import-stale");
+        await Assert.That((await import.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).Code).IsEqualTo("import-stale");
     }
 
     [Test]
     public async Task LocallyCompiledNestedSecretsRequireConsentAndRevocationClearsOutput()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        await using var policy = new BrowserOfflinePolicy(javascript);
-        await using var source = new BrowserDefinitionSource(new BrowserDefinitionRegistry([]), javascript, policy);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
+        var source = new BrowserDefinitionSource(new BrowserDefinitionRegistry([]), javascript, policy);
+        await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(BrowserDefinitionSourceTests.AuthoringJson));
-        Definition definition = await source.ReadLocalAsync(input);
+        Definition definition = await source.ReadLocalAsync(input).ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        component.Find("[data-field='HOST'] input").Input("example.test");
+        await component.Find("[data-field='HOST'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='settings.secret'] input")).IsEmpty();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='settings.secret'] input").Input("synthetic-local-nested-secret");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.secret'] input").InputAsync(new() { Value = "synthetic-local-nested-secret" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).Count().IsEqualTo(1);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["settings"].TryGetProperty("secret", out _)).IsFalse();
         await Assert.That(component.Markup).DoesNotContain("synthetic-local-nested-secret");
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
         await Assert.That(context.JSInterop.Invocations.Any(invocation => invocation.Identifier is "fetchDefinition" or "retainDefinition")).IsFalse();
     }
@@ -139,8 +146,9 @@ public sealed class BrowserTypedPrivacyTests
     [Test]
     public async Task SensitiveChildrenAreMaskedButEditableWithoutSecretConsent()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("settings", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "settings", schema: """
             {"type":"object","title":"Settings","additionalProperties":false,"x-configurator":{"sensitivity":"sensitive","detail":"standard"},"properties":{
               "ordinary":{"type":"string","title":"Private setting","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "secret":{"type":"string","title":"Secret setting","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
@@ -148,11 +156,11 @@ public sealed class BrowserTypedPrivacyTests
         var ordinary = component.Find("[data-field='settings.ordinary'] input");
         await Assert.That(ordinary.GetAttribute("type")).IsEqualTo("password");
         await Assert.That(ordinary.HasAttribute("disabled")).IsFalse();
-        ordinary.Input("synthetic-private-value");
+        await ordinary.InputAsync(new() { Value = "synthetic-private-value" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='settings.secret'] input")).IsEmpty();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='settings.secret'] input").Input("synthetic-nested-secret");
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.secret'] input").InputAsync(new() { Value = "synthetic-nested-secret" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("ordinary").GetString()).IsEqualTo("synthetic-private-value");
         await Assert.That(form.Snapshot().Values["settings"].TryGetProperty("secret", out _)).IsFalse();
@@ -162,8 +170,9 @@ public sealed class BrowserTypedPrivacyTests
     [Test]
     public async Task TypedFalseAndExplicitEmptyCollectionsRemainDistinctFromAbsence()
     {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField("settings", """
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, WithField(name: "settings", schema: """
             {"type":"object","title":"Settings","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "enabled":{"type":"boolean","title":"Enabled","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "names":{"type":"array","title":"Names","x-configurator":{"sensitivity":"public","detail":"standard"},
@@ -171,11 +180,11 @@ public sealed class BrowserTypedPrivacyTests
             """, "schema.array", "schema.bounds")));
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values.ContainsKey("settings")).IsFalse();
-        await BrowserFixture.NotifyChoiceAsync(component, "settings.enabled", "false");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "settings.enabled", value: "false").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["settings"].GetProperty("enabled").GetBoolean()).IsFalse();
-        await BrowserFixture.NotifyChoiceAsync(component, "settings.enabled", "");
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "settings.enabled", value: "").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["settings"].EnumerateObject().Count()).IsEqualTo(0);
-        component.Find("[data-field='settings.names'] [data-action='supply-list']").Click();
+        await component.Find("[data-field='settings.names'] [data-action='supply-list']").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         JsonElement settings = form.Snapshot().Values["settings"];
         await Assert.That(settings.GetProperty("names").ValueKind).IsEqualTo(JsonValueKind.Array);
         await Assert.That(settings.GetProperty("names").GetArrayLength()).IsEqualTo(0);
@@ -184,7 +193,7 @@ public sealed class BrowserTypedPrivacyTests
     [Test]
     public async Task SuppliedOptionalCompoundWithRequiredSecretOffersDraftOrConsentRecovery()
     {
-        JsonNode document = JsonNode.Parse(WithField("settings", """
+        JsonNode document = JsonNode.Parse(WithField(name: "settings", schema: """
             {"type":"object","title":"Settings","additionalProperties":false,"required":["secret"],
              "x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "ordinary":{"type":"string","title":"Ordinary setting","x-configurator":{"sensitivity":"public","detail":"standard"}},
@@ -196,23 +205,24 @@ public sealed class BrowserTypedPrivacyTests
         members.Remove("credential");
         members["settings"] = JsonNode.Parse("""{"op":"copy","reference":{"scope":"root","path":"/settings"}}""");
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(document.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("example.test");
-        component.Find("[data-field='settings.ordinary'] input").Input("synthetic-ordinary-setting");
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.ordinary'] input").InputAsync(new() { Value = "synthetic-ordinary-setting" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-action='enable-secret-entry']")).Count().IsEqualTo(1);
-        await component.Find("[data-action='enable-secret-entry']").ClickAsync(new MouseEventArgs());
-        component.Find("[data-field='settings.secret'] input").Input("synthetic-compound-secret");
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await component.Find("[data-action='enable-secret-entry']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='settings.secret'] input").InputAsync(new() { Value = "synthetic-compound-secret" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).Count().IsEqualTo(1);
         await Assert.That(component.Find(".configuration-editor__artifact [data-prepared-file]").GetAttribute("data-readiness")).IsEqualTo("complete");
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await BrowserFixture.SetSecretConsentAsync(component, false);
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
         await Assert.That(component.Markup).DoesNotContain("synthetic-compound-secret");
     }
@@ -220,7 +230,7 @@ public sealed class BrowserTypedPrivacyTests
     private static Definition WithField(string name, string schema, params string[] capabilities)
     {
         JsonNode document = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(document, name, schema, capabilities);
+        BrowserFixture.WithField(document, name: name, schema: schema, capabilities);
         return DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(document.ToJsonString()));
     }
 }

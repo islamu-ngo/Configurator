@@ -181,6 +181,8 @@ for (const basePath of ["/", "/configurator/"]) {
     test(`published profile runtime is prepared and cache-only during custody at ${basePath}`, async () => {
         const scope = new URL(basePath, "https://configurator.invalid");
         const runtimePaths = [
+            "Configurator.Browser.styles.css",
+            "_content/Configurator.Browser.Workspace/Configurator.Browser.Workspace.a12bc34def.bundle.scp.css",
             "js/profile-worker-host.js", "profile-worker/profile-worker.js",
             "profile-worker/_framework/dotnet.js", "profile-worker/_framework/dotnet.native.wasm",
             "profile-worker/_framework/Configurator.Browser.Worker.wasm",
@@ -188,7 +190,12 @@ for (const basePath of ["/", "/configurator/"]) {
             "profile-worker/vendor/profile-crypto.manifest.json",
             "profile-worker/vendor/profile-crypto.LICENSE.txt"
         ];
-        const excludedPaths = ["profiles/private.cfgvault", "artifacts/target.json", "profile-worker-private.js"];
+        const excludedPaths = [
+            "profiles/private.cfgvault", "artifacts/target.json", "profile-worker-private.js",
+            "_content/Configurator.Browser.Workspace/private.css",
+            "_content/Configurator.Browser.Workspace/Configurator.Browser.Workspace.a12bc34def.bundle.scp.css.js",
+            "_content/Configurator.Browser.Workspace/Configurator.Browser.Workspace.a12bc34def.bundle.scp.css?answer=synthetic"
+        ];
         const manifestPaths = ["index.html", "_framework/dotnet.js", ...runtimePaths, ...excludedPaths];
         const entries = new Map();
         const listeners = new Map();

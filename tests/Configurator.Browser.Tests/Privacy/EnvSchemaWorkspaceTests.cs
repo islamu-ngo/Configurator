@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class EnvSchemaWorkspaceTests
+internal sealed class EnvSchemaWorkspaceTests
 {
     [Test]
     [Arguments("en", "ltr", "docker-run")]
@@ -16,14 +16,15 @@ public sealed class EnvSchemaWorkspaceTests
     {
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
         var before = registry.Current;
-        await using var context = BrowserFixture.Context(registry);
+        var context = BrowserFixture.Context(registry);
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var page = context.Render<Open>(parameters => parameters
             .AddCascadingValue((locale, direction)));
         var navigation = context.Services.GetRequiredService<NavigationManager>();
-        await page.InvokeAsync(() => navigation.NavigateTo("open"));
+        await page.InvokeAsync(() => navigation.NavigateTo("open")).ConfigureAwait(continueOnCapturedContext: true);
         string uri = navigation.Uri;
-        await page.Find("#choose-env-schema").ClickAsync(new());
-        await SelectAsync(page, dialect, "# synthetic-source-comment\n# @public\nLABEL=\n");
+        await page.Find("#choose-env-schema").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await SelectAsync(page, dialect: dialect, contents: "# synthetic-source-comment\n# @public\nLABEL=\n").ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(page.Find("[data-env-workspace]").GetAttribute("dir")).IsEqualTo(direction);
         await Assert.That(page.Find("[data-env-dialect]").TextContent.Trim()).IsEqualTo(dialect);
@@ -31,7 +32,7 @@ public sealed class EnvSchemaWorkspaceTests
         await Assert.That(page.FindAll("#load-public-source, [data-action='retain-definition'], [data-task-card='profile'], [data-digest-disclosure], #definition-share-link, [data-artifact-copy], [data-artifact-reveal]")).IsEmpty();
         await Assert.That(page.Markup).DoesNotContain("synthetic-source-comment");
         await Assert.That(navigation.Uri).IsEqualTo(uri);
-        await Assert.That(ReferenceEquals(before, registry.Current)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: before, objB: registry.Current)).IsTrue();
         await Assert.That(context.JSInterop.Invocations.Any(call => call.Identifier is
             "fetchDefinition" or "retainDefinition" or "copyDefinitionLink" or "set"
             || call.Arguments.Any(arg => arg is string path &&
@@ -41,18 +42,19 @@ public sealed class EnvSchemaWorkspaceTests
     [Test]
     public async Task WrongFormatAndPackedPickerDoNotOpenAsStandalone()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("open");
         var page = context.Render<Open>();
-        await page.Find("#choose-env-schema").ClickAsync(new());
-        await SelectAsync(page, "docker-run", "# synthetic-refusal-comment\nLABEL=\n", "wrong.json");
+        await page.Find("#choose-env-schema").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await SelectAsync(page, dialect: "docker-run", contents: "# synthetic-refusal-comment\nLABEL=\n", name: "wrong.json").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.Find("[data-env-open-status]").GetAttribute("data-code")).IsEqualTo("env-file-format");
         await Assert.That(page.FindAll("[data-env-workspace]")).IsEmpty();
         await Assert.That(page.Markup).DoesNotContain("synthetic-refusal-comment");
 
-        await page.Find("[data-env-back]").ClickAsync(new());
-        var packed = page.FindComponents<InputFile>().Single(item => Equals(item.Instance.AdditionalAttributes?["id"], "definition-file"));
-        await page.InvokeAsync(() => packed.UploadFiles(InputFileContent.CreateFromText("LABEL=", "selected.env.schema")));
+        await page.Find("[data-env-back]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        var packed = page.FindComponents<InputFile>().Single(item => Equals(objA: item.Instance.AdditionalAttributes?["id"], objB: "definition-file"));
+        await page.InvokeAsync(() => packed.UploadFiles(InputFileContent.CreateFromText(fileContent: "LABEL=", fileName: "selected.env.schema"))).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.FindAll("[data-env-workspace]")).IsEmpty();
         await Assert.That(page.FindAll("[data-code='source-format-invalid']").Count).IsEqualTo(1);
     }
@@ -60,23 +62,24 @@ public sealed class EnvSchemaWorkspaceTests
     [Test]
     public async Task CheckingASecretDeferredDraftKeepsPublicAnswersEditableWithoutDownload()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("open");
         var page = context.Render<Open>();
-        await page.Find("#choose-env-schema").ClickAsync(new());
-        await SelectAsync(page, "docker-run", "# @public\nLABEL=\nTOKEN=randomHex(32)\n");
-        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "draft-before" });
+        await page.Find("#choose-env-schema").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await SelectAsync(page, dialect: "docker-run", contents: "# @public\nLABEL=\nTOKEN=randomHex(32)\n").ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "draft-before" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.Find("[data-env-prepare]").HasAttribute("disabled")).IsTrue();
-        await page.Find("[data-env-draft]").ClickAsync(new());
+        await page.Find("[data-env-draft]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.FindAll("[data-env-download]")).IsEmpty();
-        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "draft-after" });
+        await page.Find("[data-field='LABEL'] input").InputAsync(new ChangeEventArgs { Value = "draft-after" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(page.Find("[data-field='LABEL'] input").GetAttribute("value")).IsEqualTo("draft-after");
     }
 
     internal static async Task SelectAsync(IRenderedComponent<Open> page, string dialect, string contents, string name = "selected.env.schema")
     {
-        await page.Find("#env-schema-dialect").ChangeAsync(new ChangeEventArgs { Value = dialect });
-        var picker = page.FindComponents<InputFile>().Single(item => Equals(item.Instance.AdditionalAttributes?["id"], "env-schema-file"));
-        await page.InvokeAsync(() => picker.UploadFiles(InputFileContent.CreateFromBinary(Encoding.UTF8.GetBytes(contents), name)));
+        await page.Find("#env-schema-dialect").ChangeAsync(new ChangeEventArgs { Value = dialect }).ConfigureAwait(continueOnCapturedContext: true);
+        var picker = page.FindComponents<InputFile>().Single(item => Equals(objA: item.Instance.AdditionalAttributes?["id"], objB: "env-schema-file"));
+        await page.InvokeAsync(() => picker.UploadFiles(InputFileContent.CreateFromBinary(Encoding.UTF8.GetBytes(contents), name))).ConfigureAwait(continueOnCapturedContext: true);
     }
 }

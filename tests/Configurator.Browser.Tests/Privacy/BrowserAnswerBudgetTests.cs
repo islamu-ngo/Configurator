@@ -7,7 +7,7 @@ using Bunit;
 using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 
-public sealed class BrowserAnswerBudgetTests
+internal sealed class BrowserAnswerBudgetTests
 {
     [Test]
     [Arguments(false)]
@@ -28,12 +28,13 @@ public sealed class BrowserAnswerBudgetTests
         BrowserFixture.SetCapabilities(definition, "projection.copy", "projection.literal", "projection.object",
             "schema.object", "schema.string", "values.initial");
         Definition admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, admitted));
         using var activity = new Activity(nameof(PreparingAdoptsEachAdmittedOutputWithoutRecomposingIt));
         activity.Start();
         using var measurement = new ComposedOutputs(activity);
-        await BrowserFixture.PrepareAsync(component, draft);
+        await BrowserFixture.PrepareAsync(component, draft).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(2);
         await Assert.That(measurement.Artifacts.Count).IsEqualTo(2);
         await Assert.That(measurement.Artifacts.SequenceEqual(["first", "second"], StringComparer.Ordinal)).IsTrue();
@@ -56,19 +57,20 @@ public sealed class BrowserAnswerBudgetTests
         definition["artifacts"]![0]!["projection"] = JsonNode.Parse("""{"op":"copy","reference":{"scope":"root","path":"/text0"}}""");
         BrowserFixture.SetCapabilities(definition, "projection.copy", "schema.object", "schema.string");
         Definition admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, admitted));
         string oversizedPart = "synthetic-budget-canary" + new string('x', 65536 - "synthetic-budget-canary".Length);
         for (int index = 0; index < 17; index++)
-            await component.Find($"[data-field='text{index}'] input").InputAsync(new ChangeEventArgs { Value = oversizedPart });
-        await BrowserFixture.PrepareAsync(component, draft: true);
+            await component.Find($"[data-field='text{index}'] input").InputAsync(new ChangeEventArgs { Value = oversizedPart }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("answer-budget-exceeded");
         await Assert.That(component.Find("[role=status]").TextContent).DoesNotContain("synthetic-budget-canary");
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        await component.Find("[data-field='text16'] input").InputAsync(new ChangeEventArgs { Value = "" });
-        await component.Find("[data-field='text15'] input").InputAsync(new ChangeEventArgs { Value = "" });
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='text16'] input").InputAsync(new ChangeEventArgs { Value = "" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='text15'] input").InputAsync(new ChangeEventArgs { Value = "" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("preparation-ready");
     }
 
@@ -94,13 +96,14 @@ public sealed class BrowserAnswerBudgetTests
         definition["artifacts"] = artifacts;
         BrowserFixture.SetCapabilities(definition, "projection.copy", "schema.object", "schema.string");
         Definition admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, admitted));
-        await component.Find("[data-field='payload'] input").InputAsync(new ChangeEventArgs { Value = new string('x', 65536) });
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        await component.Find("[data-field='payload'] input").InputAsync(new ChangeEventArgs { Value = new string('x', 65536) }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("preparation-rejected");
-        await BrowserFixture.SelectPanelAsync(component, "review");
+        await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=alert]").TextContent).Contains("bundle-limit");
     }
 
@@ -123,7 +126,7 @@ public sealed class BrowserAnswerBudgetTests
         public List<string> Artifacts { get; } = [];
         private void OnStarted(Activity activity)
         {
-            if (ReferenceEquals(activity.Parent, _activity) && activity.OperationName == "ArtifactComposed")
+            if (ReferenceEquals(objA: activity.Parent, objB: _activity) && activity.OperationName == "ArtifactComposed")
                 Artifacts.Add((string)activity.GetTagItem("artifact.id")!);
         }
         public void Dispose() => _listener.Dispose();

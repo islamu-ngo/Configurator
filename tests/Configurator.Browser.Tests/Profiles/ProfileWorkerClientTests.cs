@@ -13,28 +13,28 @@ using Configurator.Core.Profiles;
 using Microsoft.JSInterop;
 
 [NotInParallel]
-public sealed class ProfileWorkerClientTests
+internal sealed partial class ProfileWorkerClientTests
 {
     private const string Hidden = "synthetic-worker-retained-secret";
 
     [Test]
     public async Task UnlockCodecPolicyAndCryptoUseTheSameCredentialSnapshot()
     {
-        using var memory = new ChangingMemory("synthetic-first-passphrase", "synthetic-other-passphrase", 1);
+        using var memory = new ChangingMemory(first: "synthetic-first-passphrase", second: "synthetic-other-passphrase", 1);
         var crypto = new RecordingCrypto();
         var codec = new BrowserProfileContainerCodec(crypto);
-        await Assert.That(async () => await codec.OpenAsync(Shape(), 0, memory.Value)).Throws<ProfileException>();
+        await Assert.That(async () => await codec.OpenAsync(Shape(), 0, memory.Value).ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(crypto.DecryptedCredential).IsEqualTo("synthetic-first-passphrase");
     }
 
     [Test]
     public async Task UnlockClientPolicyAndTransferUseTheSameCredentialSnapshot()
     {
-        using var memory = new ChangingMemory("synthetic-first-passphrase", "synthetic-other-passphrase", 1);
+        using var memory = new ChangingMemory(first: "synthetic-first-passphrase", second: "synthetic-other-passphrase", 1);
         using var module = new RecordingModule();
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
-        await client.OpenAsync(Shape(), 0, memory.Value, _ => true);
+        await client.OpenAsync(Shape(), 0, memory.Value, _ => true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(module.Credential).IsEqualTo("synthetic-first-passphrase");
     }
 
@@ -42,12 +42,12 @@ public sealed class ProfileWorkerClientTests
     public async Task NativeVaultPortableRecipientCanReachTheBrowserRecoveryBoundary()
     {
         byte[] container = GeneralShape();
-        var trusted = new ProfileRecoveryReference(Guid.NewGuid(), Guid.NewGuid(),
+        var trusted = new ProfileRecoveryReference(profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(),
             ArtifactDigest.Compute(container), Guid.NewGuid(), portableRecoveryConfigured: true);
         using var module = new RecordingModule();
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
-        await client.VerifyRecoveryAsync(trusted, container, 1, "synthetic-first-passphrase"u8.ToArray());
+        await client.VerifyRecoveryAsync(trusted, container, 1, "synthetic-first-passphrase"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(module.Started).IsTrue();
     }
 
@@ -57,13 +57,13 @@ public sealed class ProfileWorkerClientTests
     public async Task NativeVaultDeviceRecipientNeverReachesTheBrowserRecoveryBoundary(int index)
     {
         byte[] container = GeneralShape();
-        var trusted = new ProfileRecoveryReference(Guid.NewGuid(), Guid.NewGuid(),
+        var trusted = new ProfileRecoveryReference(profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(),
             ArtifactDigest.Compute(container), Guid.NewGuid(), portableRecoveryConfigured: true);
         using var module = new RecordingModule();
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
         await Assert.That(async () => await client.VerifyRecoveryAsync(trusted, container, index,
-            "synthetic-first-passphrase"u8.ToArray())).Throws<ProfileException>();
+            "synthetic-first-passphrase"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(module.Started).IsFalse();
     }
 
@@ -76,10 +76,10 @@ public sealed class ProfileWorkerClientTests
         using var client = new ProfileWorkerClient(runtime, () => authority);
         Task<ProfileWorkerReply> pending = client.OpenAsync(Shape(), 0,
             "synthetic-first-passphrase"u8.ToArray(), _ => true);
-        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         authority = authority with { Generation = 2 };
         module.Release.TrySetResult();
-        await Assert.That(async () => await pending).Throws<ProfileException>();
+        await Assert.That(async () => await pending.ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(module.Retired).IsTrue();
         await Assert.That(module.Adopted).IsFalse();
     }
@@ -94,10 +94,10 @@ public sealed class ProfileWorkerClientTests
         using var client = new ProfileWorkerClient(runtime, () => authority);
         Task<ProfileWorkerReply> pending = client.DownloadArtifactAsync(Guid.NewGuid(), definition,
             Answers(), definition.Preparation.Artifacts[0].Id);
-        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         authority = authority with { AnswerRevision = 1, Generation = 2 };
         module.Release.TrySetResult();
-        await Assert.That(async () => await pending).Throws<ProfileException>();
+        await Assert.That(async () => await pending.ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(module.Downloaded).IsFalse();
     }
 
@@ -108,16 +108,16 @@ public sealed class ProfileWorkerClientTests
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
         Task<ProfileWorkerReply> pending = client.PlanAsync(Guid.NewGuid(), Definition());
-        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         client.Retire();
         await Assert.That(module.Retired).IsTrue();
         using var competingModule = new RecordingModule();
         using var competingRuntime = new RecordingRuntime(competingModule);
         using var competitor = new ProfileWorkerClient(competingRuntime, Authority);
-        await Assert.That(async () => await competitor.PlanAsync(Guid.NewGuid(), Definition()))
+        await Assert.That(async () => await competitor.PlanAsync(Guid.NewGuid(), Definition()).ConfigureAwait(continueOnCapturedContext: true))
             .Throws<ProfileException>();
         module.Release.TrySetResult();
-        await Assert.That(async () => await pending).Throws<ProfileException>();
+        await Assert.That(async () => await pending.ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
     }
 
     [Test]
@@ -127,7 +127,7 @@ public sealed class ProfileWorkerClientTests
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
         await Assert.That(async () => await client.OpenAsync(Shape(), 0,
-            "synthetic-first-passphrase"u8.ToArray(), _ => false)).Throws<ProfileException>();
+            "synthetic-first-passphrase"u8.ToArray(), _ => false).ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(module.Retired).IsTrue();
         await Assert.That(module.Adopted).IsFalse();
     }
@@ -144,7 +144,7 @@ public sealed class ProfileWorkerClientTests
             {
                 authority = authority with { ConsentEpoch = 2, ConsentGranted = false };
                 return true;
-            })).Throws<ProfileException>();
+            }).ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
         await Assert.That(module.Retired).IsTrue();
         await Assert.That(module.Adopted).IsFalse();
     }
@@ -154,7 +154,7 @@ public sealed class ProfileWorkerClientTests
     {
         var crypto = new RecordingCrypto();
         var codec = new BrowserProfileContainerCodec(crypto);
-        await Assert.That(async () => await codec.OpenAsync(Shape(), 0, "synthetic-passphrase"u8.ToArray()))
+        await Assert.That(async () => await codec.OpenAsync(Shape(), 0, "synthetic-passphrase"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: true))
             .Throws<ProfileException>();
         await Assert.That(crypto.Decryptions).IsEqualTo(1);
         await Assert.That(crypto.Container!.All(value => value == 0)).IsTrue();
@@ -166,7 +166,7 @@ public sealed class ProfileWorkerClientTests
     {
         var crypto = new RecordingCrypto();
         var codec = new BrowserProfileContainerCodec(crypto);
-        await Assert.That(async () => await codec.OpenAsync(Shape(), 1, "synthetic-passphrase"u8.ToArray()))
+        await Assert.That(async () => await codec.OpenAsync(Shape(), 1, "synthetic-passphrase"u8.ToArray()).ConfigureAwait(continueOnCapturedContext: true))
             .Throws<ProfileException>();
         await Assert.That(crypto.Decryptions).IsEqualTo(0);
     }
@@ -181,7 +181,7 @@ public sealed class ProfileWorkerClientTests
         byte[] credential = "synthetic-first-passphrase"u8.ToArray();
         try
         {
-            await Assert.That(async () => await codec.SealAsync(payload, new ChangingRecipients(credential)))
+            await Assert.That(async () => await codec.SealAsync(payload, new ChangingRecipients(credential)).ConfigureAwait(continueOnCapturedContext: true))
                 .Throws<OperationCanceledException>();
             await Assert.That(crypto.Recipients.Length).IsEqualTo(1);
             await Assert.That(crypto.Recipients[0]).IsEqualTo("synthetic-first-passphrase");
@@ -193,222 +193,45 @@ public sealed class ProfileWorkerClientTests
     public async Task ConfirmationAndTransferredCredentialUseTheSameEntrySnapshot()
     {
         Definition definition = Definition();
-        using var changing = new ChangingMemory("synthetic-first-passphrase", "synthetic-other-passphrase", 2);
+        using var changing = new ChangingMemory(first: "synthetic-first-passphrase", second: "synthetic-other-passphrase", 2);
         using var module = new RecordingModule();
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime, Authority);
         await client.CreateAsync(definition, Answers(), ProfileProtectionMode.ImportUpgradeOnly,
-            Guid.NewGuid(), Guid.NewGuid(), "synthetic-source", "synthetic-context",
-            [changing.Value], ["synthetic-first-passphrase"u8.ToArray()]);
+            profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), definitionSource: "synthetic-source", environmentContext: "synthetic-context",
+            passphrases: [changing.Value], confirmations: ["synthetic-first-passphrase"u8.ToArray()]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(module.Credential).IsEqualTo("synthetic-first-passphrase");
     }
 
     [Test]
     public async Task ClientConsentRefusalDoesNotReadSensitiveBackingMemory()
     {
-        using var memory = new ChangingMemory("synthetic-first-passphrase", "synthetic-other-passphrase", 0);
+        using var memory = new ChangingMemory(first: "synthetic-first-passphrase", second: "synthetic-other-passphrase", 0);
         using var module = new RecordingModule();
         using var runtime = new RecordingRuntime(module);
         using var client = new ProfileWorkerClient(runtime,
             () => Authority() with { ConsentGranted = false });
-        await Assert.That(async () => await client.OpenAsync(memory.Value, 0, memory.Value, _ => true))
+        await Assert.That(async () => await client.OpenAsync(memory.Value, 0, memory.Value, _ => true).ConfigureAwait(continueOnCapturedContext: true))
             .Throws<ProfileException>();
         await Assert.That(memory.Reads).IsEqualTo(0);
         await Assert.That(module.Started).IsFalse();
     }
 
-    [Test]
-    public async Task UnadoptedCandidateCannotDisclosePublicValuesOrCompose()
+    private static ProfileWorkerAuthority Authority() => new()
     {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        codec.Release.SetResult(Profile(definition));
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput();
-        ProfileWorkerRequest request = Request("unlock");
-        using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
-        await Assert.That(opened.Reply.PublicValues).IsNull();
-        await Assert.That(async () => await worker.ExecuteAsync(request with
-        {
-            RequestId = 2,
-            Operation = "plan",
-            ProfileReference = opened.Reply.ProfileReference
-        }, input)).Throws<ProfileException>();
-    }
+        WorkspaceId = Guid.Parse("cc19d015-c482-4f3d-93da-8d5534eddede"),
+        Generation = 1,
+        AnswerRevision = 0,
+        ConsentEpoch = 1,
+        ConsentGranted = true
+    };
 
-    [Test]
-    public async Task MissingConsentRejectsBeforeTheCryptoBoundary()
-    {
-        var codec = new HeldCodec();
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput();
-        ProfileWorkerRequest request = Request("unlock") with
-        {
-            Authority = Authority() with { ConsentGranted = false }
-        };
-        await Assert.That(async () => await worker.ExecuteAsync(request, input))
-            .Throws<ProfileException>();
-        await Assert.That(codec.Entered.Task.IsCompleted).IsFalse();
-    }
-
-    [Test]
-    public async Task RetiringAWorkerDisposesALateUnlockedOwner()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput(definition: definition.CanonicalBytes);
-        Task<ProfileWorkerResult> opening = worker.ExecuteAsync(Request("unlock"), input).AsTask();
-        await codec.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        worker.Dispose();
-        using UnlockedProfile profile = Profile(definition);
-        codec.Release.SetResult(profile);
-        await Assert.That(async () => await opening).Throws<ObjectDisposedException>();
-        await Assert.That(() => CompareBaselineCodec.Create(profile)).Throws<ObjectDisposedException>();
-    }
-
-    [Test]
-    public async Task CompetingWorkerRequestIsRejectedRatherThanQueued()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput(definition: definition.CanonicalBytes);
-        ProfileWorkerRequest first = Request("unlock");
-        Task<ProfileWorkerResult> opening = worker.ExecuteAsync(first, input).AsTask();
-        await codec.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        try
-        {
-            await Assert.That(async () => await worker.ExecuteAsync(first with { RequestId = 2 }, input))
-                .Throws<ProfileException>();
-        }
-        finally { codec.Release.TrySetResult(Profile(definition)); }
-        using ProfileWorkerResult result = await opening;
-        await Assert.That(result.Reply.Status).IsEqualTo("ok");
-    }
-
-    [Test]
-    public async Task BlindValuesAppearOnlyInTheDeliberateDownload()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        codec.Release.SetResult(Profile(definition));
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput(definition: definition.CanonicalBytes);
-        ProfileWorkerRequest request = Request("unlock");
-        using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
-        await Assert.That(JsonSerializer.Serialize(opened.Reply, ProfileWorkerJsonContext.Default.ProfileWorkerReply))
-            .DoesNotContain(Hidden);
-        await Assert.That(opened.Output.Length).IsEqualTo(0);
-        using ProfileWorkerResult adopted = await worker.ExecuteAsync(request with
-        {
-            RequestId = 2,
-            Operation = "adopt",
-            ProfileReference = opened.Reply.ProfileReference
-        }, input);
-        using var compose = new ProfileWorkerInput(definition: definition.CanonicalBytes,
-            answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"new"},"omitted":[]}"""u8.ToArray());
-        using ProfileWorkerResult download = await worker.ExecuteAsync(request with
-        {
-            RequestId = 3,
-            Operation = "download",
-            ProfileReference = opened.Reply.ProfileReference,
-            ArtifactId = definition.Preparation.Artifacts[0].Id
-        }, compose);
-        await Assert.That(Encoding.UTF8.GetString(download.Output.Span))
-            .IsEqualTo($$"""{"endpoint":"new","token":"{{Hidden}}"}""");
-        ReadOnlyMemory<byte> borrowed = download.Output;
-        download.Dispose();
-        await Assert.That(borrowed.Span.IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
-    }
-
-    [Test]
-    public async Task BlindProfileCannotUseTheInspectableDisclosureChannel()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        codec.Release.SetResult(Profile(definition));
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput(definition: definition.CanonicalBytes);
-        ProfileWorkerRequest request = Request("unlock");
-        using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
-        using ProfileWorkerResult adopted = await worker.ExecuteAsync(request with
-        {
-            RequestId = 2,
-            Operation = "adopt",
-            ProfileReference = opened.Reply.ProfileReference
-        }, input);
-        await Assert.That(async () => await worker.ExecuteAsync(request with
-        {
-            RequestId = 3,
-            Operation = "inspect",
-            ProfileReference = opened.Reply.ProfileReference
-        }, input)).Throws<ProfileException>();
-    }
-
-    [Test]
-    public async Task ConfirmedWorkerRetirementConsumesTheOldOwnerBeforeReplacementOrPreparation()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        using UnlockedProfile predecessor = Profile(definition);
-        codec.Release.SetResult(predecessor);
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput();
-        ProfileWorkerRequest request = Request("unlock");
-        using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
-        request = request with { RequestId = 2, Operation = "adopt", ProfileReference = opened.Reply.ProfileReference };
-        using ProfileWorkerResult adopted = await worker.ExecuteAsync(request, input);
-        await Assert.That(adopted.Reply.RetainedPaths).IsEquivalentTo(["/token"]);
-        using ProfileWorkerResult retired = await worker.ExecuteAsync(request with
-        {
-            RequestId = 3,
-            Operation = "retire-field",
-            ExcludedPaths = ["/token"]
-        }, input);
-        await Assert.That(retired.Reply.Status).IsEqualTo("ok");
-        await Assert.That(retired.Reply.RetainedPaths).IsEmpty();
-        await Assert.That(retired.Output.Length).IsEqualTo(0);
-        await Assert.That(() => CompareBaselineCodec.Create(predecessor)).Throws<ObjectDisposedException>();
-        using var compose = new ProfileWorkerInput(definition: definition.CanonicalBytes,
-            answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"new"},"omitted":[]}"""u8.ToArray());
-        using ProfileWorkerResult refused = await worker.ExecuteAsync(request with
-        {
-            RequestId = 4,
-            Operation = "download",
-            ArtifactId = definition.Preparation.Artifacts[0].Id
-        }, compose);
-        await Assert.That(refused.Reply.Status).IsEqualTo("not-ready");
-        await Assert.That(refused.Output.Length).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task ChangedConsentEpochCannotReuseAnOpaqueProfileReference()
-    {
-        Definition definition = Definition();
-        var codec = new HeldCodec();
-        codec.Release.SetResult(Profile(definition));
-        using var worker = new ProfileWorkerSession(codec);
-        using var input = new ProfileWorkerInput(definition: definition.CanonicalBytes);
-        ProfileWorkerRequest request = Request("unlock");
-        using ProfileWorkerResult opened = await worker.ExecuteAsync(request, input);
-        await Assert.That(async () => await worker.ExecuteAsync(request with
-        {
-            RequestId = 2,
-            Operation = "plan",
-            ProfileReference = opened.Reply.ProfileReference,
-            Authority = request.Authority with { ConsentEpoch = 2 }
-        }, input)).Throws<ProfileException>();
-    }
-
-    private static ProfileWorkerAuthority Authority() => new(
-        Guid.Parse("cc19d015-c482-4f3d-93da-8d5534eddede"), 1, 0, 1, true);
     private static ProfileWorkerRequest Request(string operation) => new(Authority(), 1, operation);
 
     // An independently specified shape-only fixture. It makes no claim of valid authentication.
     private static byte[] Shape() => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
     {
-        @protected = Convert.ToBase64String("""{"enc":"A256GCM","typ":"cfgvault"}"""u8).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
+        @protected = Convert.ToBase64String("""{"enc":"A256GCM","typ":"cfgvault"}"""u8).TrimEnd('=').Replace(oldChar: '+', newChar: '-').Replace(oldChar: '/', newChar: '_'),
         iv = "AAAAAAAAAAAAAAAA",
         ciphertext = "AA",
         tag = "AAAAAAAAAAAAAAAAAAAAAA",
@@ -463,7 +286,7 @@ public sealed class ProfileWorkerClientTests
             {"answerContractVersion":"0.0.1","values":{"token":"{{Hidden}}","endpoint":"old"},"omitted":[]}
             """);
         byte[] payload = ProfilePayloadCodec.Serialize(definition, AnswerSnapshotCodec.ParseJson(answers),
-            ProfileProtectionMode.ImportUpgradeOnly, Guid.NewGuid(), Guid.NewGuid(), "synthetic-source", "synthetic-context");
+            ProfileProtectionMode.ImportUpgradeOnly, profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), definitionSource: "synthetic-source", environmentContext: "synthetic-context");
         CryptographicOperations.ZeroMemory(answers);
         return payload;
     }
@@ -574,7 +397,7 @@ public sealed class ProfileWorkerClientTests
             byte[][] recipients = (byte[][])args[6]!;
             Credential = Encoding.UTF8.GetString(recipients.Length == 0 ? (byte[])args[3]! : recipients[0]);
             Entered.TrySetResult();
-            if (HoldExecution) await Release.Task;
+            if (HoldExecution) await Release.Task.ConfigureAwait(continueOnCapturedContext: true);
             Adopted |= request.Operation == "adopt";
             string reply = JsonSerializer.Serialize(new ProfileWorkerReply(request.Authority, request.RequestId,
                 Succeed || OutputKind is not null ? "ok" : "invalid")
@@ -600,7 +423,7 @@ public sealed class ProfileWorkerClientTests
             ReadOnlyMemory<byte> passphraseUtf8, CancellationToken cancellationToken = default)
         {
             Entered.TrySetResult();
-            return await Release.Task;
+            return await Release.Task.ConfigureAwait(continueOnCapturedContext: true);
         }
         public ValueTask<byte[]> SealAsync(ReadOnlyMemory<byte> payload,
             IReadOnlyList<ReadOnlyMemory<byte>> recipientMaterials, CancellationToken cancellationToken = default) =>

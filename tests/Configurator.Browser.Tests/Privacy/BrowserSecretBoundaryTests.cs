@@ -10,31 +10,32 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 
-public sealed class BrowserSecretBoundaryTests
+internal sealed class BrowserSecretBoundaryTests
 {
     [Test]
     public async Task RevokePreservesOrdinarySiblingAndRejectsRetiredCallback()
     {
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(source, "profile", """
+        BrowserFixture.WithField(source, name: "profile", schema: """
             {"type":"object","title":"Profile","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "name":{"type":"string","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "token":{"type":"string","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
             """);
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.ComponentFactories.Add<ConfigurationField, BrowserCredentialEntryTests.EmittedInputField>();
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await component.Find("[data-field='profile.name'] input").InputAsync(new ChangeEventArgs { Value = "ordinary-sibling" });
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='profile.token'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-retired-secret" });
+        await component.Find("[data-field='profile.name'] input").InputAsync(new ChangeEventArgs { Value = "ordinary-sibling" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='profile.token'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-retired-secret" }).ConfigureAwait(continueOnCapturedContext: true);
         var token = component.FindComponents<BrowserCredentialEntryTests.EmittedInputField>()
             .Single(item => item.Instance.Path.SequenceEqual(["profile", "token"]));
         object callback = token.Instance.CaptureInput();
         var form = token.Instance.Form;
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["profile"].GetRawText()).IsEqualTo("{\"name\":\"ordinary-sibling\"}");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
         await component.InvokeAsync(() => callback switch
         {
@@ -42,7 +43,7 @@ public sealed class BrowserSecretBoundaryTests
             EventCallback untyped => untyped.InvokeAsync(new ChangeEventArgs { Value = "synthetic-late-secret" }),
             MulticastDelegate handler => new EventCallbackWorkItem(handler).InvokeAsync(new ChangeEventArgs { Value = "synthetic-late-secret" }),
             _ => throw new InvalidOperationException("input-handler-missing")
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values["profile"].GetRawText()).IsEqualTo("{\"name\":\"ordinary-sibling\"}");
         await Assert.That(component.Find("[data-field='profile.token'] input").GetAttribute("value")).IsEqualTo("");
@@ -52,19 +53,20 @@ public sealed class BrowserSecretBoundaryTests
     public async Task NestedSecretDenialKeepsOrdinarySiblingAndStartsReplacementWithoutConsent()
     {
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(source, "profile", """
+        BrowserFixture.WithField(source, name: "profile", schema: """
             {"type":"object","title":"Profile","additionalProperties":false,"x-configurator":{"sensitivity":"public","detail":"standard"},"properties":{
               "name":{"type":"string","title":"Name","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "token":{"type":"string","title":"Token","x-configurator":{"sensitivity":"secret","detail":"standard"}}}}
             """);
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        component.Find("[data-field='profile.name'] input").Input("ordinary-sibling");
+        await component.Find("[data-field='profile.name'] input").InputAsync(new() { Value = "ordinary-sibling" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='profile.token'] input")).IsEmpty();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='profile.token'] input").Input("nested-revoked-canary");
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='profile.token'] input").InputAsync(new() { Value = "nested-revoked-canary" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
         await Assert.That(form.Snapshot().Values["profile"].GetRawText()).IsEqualTo("{\"name\":\"ordinary-sibling\"}");
         await Assert.That(component.FindAll("[data-field='profile.token'] input")).IsEmpty();
@@ -77,14 +79,15 @@ public sealed class BrowserSecretBoundaryTests
     [Test]
     public async Task SecretEntryDefaultsOffAndConsentRevocationRetainsOrdinarySettings()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         await Assert.That(component.FindAll("[data-field='credential'] input")).IsEmpty();
-        component.Find("[data-field='hostname'] input").Input("example.test");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='credential'] input").Input("synthetic-private-canary");
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "example.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='credential'] input").InputAsync(new() { Value = "synthetic-private-canary" }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='credential'] input").GetAttribute("type")).IsEqualTo("password");
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='credential'] input")).IsEmpty();
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsEqualTo("example.test");
         await Assert.That(component.Markup).DoesNotContain("synthetic-private-canary");
@@ -94,10 +97,11 @@ public sealed class BrowserSecretBoundaryTests
     [Test]
     public async Task SecretBearingImportRejectsBeforeConsentWithoutEchoingValues()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""{"mode":"single","hostname":"example.test","credential":"synthetic-private-canary"}"""));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(stream.Position).IsEqualTo(0);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("import-secret-consent-required");
         await Assert.That(component.Markup).DoesNotContain("synthetic-private-canary");
@@ -119,12 +123,13 @@ public sealed class BrowserSecretBoundaryTests
              "localization":{"defaultLocale":"en","translations":{"ar":{"direction":"rtl","overrides":{}}}},
              "outputs":{"config.json":{"id":"config","format":"json"}}}
             """u8.ToArray());
-        await using var context = BrowserFixture.Context(new BrowserDefinitionRegistry([bilingual]));
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([bilingual]));
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var editor = context.Render<ConfigurationEditor>(parameters => parameters
             .Add(item => item.Definition, bilingual)
             .Add(item => item.InitialLocale, locale));
 
-        await BrowserFixture.OpenWorkspaceUtilityAsync(editor, "trust-privacy");
+        await BrowserFixture.OpenWorkspaceUtilityAsync(editor, "trust-privacy").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(editor.Find("#secret-consent").HasAttribute("checked")).IsFalse();
         var consentDisclosure = editor.Find("[data-secret-consent] [data-hosted-code-custody]");
         await Assert.That(string.IsNullOrWhiteSpace(consentDisclosure.TextContent)).IsFalse();
@@ -158,11 +163,12 @@ public sealed class BrowserSecretBoundaryTests
     [Arguments("""{"mode":"cluster","replicas":null}""")]
     public async Task UnknownDuplicateInactiveAndWrongTypedImportedValuesNeverPublishAnswersOrOutput(string text)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsNotEqualTo("imported");
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
         await Assert.That(component.Markup).DoesNotContain("private-canary");
@@ -173,24 +179,25 @@ public sealed class BrowserSecretBoundaryTests
     [Test]
     public async Task RevocationRetiresRetainedComparisonAndReconsentCannotRestoreOrAdoptIt()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         using var stream = new MemoryStream("""{"mode":"single","hostname":"compared.test","credential":"synthetic-retained-secret"}"""u8.ToArray());
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
-        await component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
+        await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true);
         var review = component.FindComponent<ConfigurationImportReview>().Instance;
         var form = review.Form;
         var report = form.ImportComparison!;
         var adoption = review.FillFields;
         await Assert.That(report).IsNotNull();
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.ImportComparison).IsNull();
         await Assert.That(component.FindAll("[data-import-comparison]")).IsEmpty();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         long revision = form.InputRevision;
-        await component.InvokeAsync(() => adoption.InvokeAsync(report));
+        await component.InvokeAsync(() => adoption.InvokeAsync(report)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revision);
         await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
         await Assert.That(form.ImportComparison).IsNull();
@@ -202,23 +209,24 @@ public sealed class BrowserSecretBoundaryTests
     public async Task SecretContainerMasksEveryDescendantScalarAfterConsent()
     {
         JsonNode definition = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        BrowserFixture.WithField(definition, "private", """
+        BrowserFixture.WithField(definition, name: "private", schema: """
             {"type":"object","title":"Private settings","additionalProperties":false,"x-configurator":{"sensitivity":"secret","detail":"standard"},"properties":{
               "enabled":{"type":"boolean","title":"Enabled","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "count":{"type":"integer","title":"Count","x-configurator":{"sensitivity":"public","detail":"standard"}},
               "mode":{"type":"string","title":"Mode","enum":["single","cluster"],"x-configurator":{"sensitivity":"public","detail":"standard"}}}}
             """, "schema.integer");
         Definition admitted = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(definition.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, admitted));
         await Assert.That(component.FindAll("[data-field='private'] input")).IsEmpty();
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='private'] input")).Count().IsEqualTo(3);
         await Assert.That(component.Find("[data-field='private.enabled'] input").GetAttribute("type")).IsEqualTo("password");
         await Assert.That(component.Find("[data-field='private.count'] input").GetAttribute("type")).IsEqualTo("password");
         var choice = component.FindComponents<ConfigurationField>().Single(field => field.Instance.Path.SequenceEqual(["private", "mode"]));
         var form = choice.Instance.Form;
-        await component.InvokeAsync(() => choice.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("1"));
+        await component.InvokeAsync(() => choice.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("1")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values["private"].GetProperty("mode").GetString()).IsEqualTo("cluster");
         await Assert.That(component.FindComponents<ConfigurationField>().Single(field => field.Instance.Path.SequenceEqual(["private", "mode"]))
             .FindComponent<MudSelect<string>>().Instance.Value).IsEqualTo("");
@@ -290,33 +298,34 @@ public sealed class BrowserSecretBoundaryTests
             ["requiredCapabilities"] = new JsonArray("projection.literal", "schema.integer", "schema.object", "schema.secret", "schema.string")
         };
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(doc.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         context.ComponentFactories.Add<ConfigurationSettingRow, EmittedSettingRow>();
         var component = BrowserFixture.RenderWorkspace(context, definition);
         var panel = component.FindComponent<ConfigurationConfigurePanel>();
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
 
-        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-layout-mode='all-sections']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
 
         // Enter an unparsed invalid numeric draft in section 0, then scroll window to section 11.
-        await component.Find("[data-field='unparsedPort'] input").InputAsync(new ChangeEventArgs { Value = "99999-draft" });
-        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec11"));
+        await component.Find("[data-field='unparsedPort'] input").InputAsync(new ChangeEventArgs { Value = "99999-draft" }).ConfigureAwait(continueOnCapturedContext: true);
+        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec11")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-section-panel='sec0'] input")).IsEmpty();
 
         // Enable consent and enter a secret in section 11 while sec0 is unmounted, capturing its @oninput callback.
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='deepSecret'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-unmounted-secret-s04" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='deepSecret'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-unmounted-secret-s04" }).ConfigureAwait(continueOnCapturedContext: true);
         object staleDeepCallback = component.FindComponents<EmittedSettingRow>()
             .Single(row => row.Instance.Path.SequenceEqual(["deepSecret"]))
             .Instance.CaptureInput();
 
         // Scroll back to sec0 so sec11 unmounts, verifying sec0 still holds the exact unparsed draft.
-        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec0"));
+        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec0")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-section-panel='sec11'] input")).IsEmpty();
         await Assert.That(component.Find("[data-field='unparsedPort'] input").GetAttribute("value")).IsEqualTo("99999-draft");
 
         // Revoke consent while sec11 is unmounted, fire stale input callback against retired control, then verify zero resurrection.
-        await BrowserFixture.SetSecretConsentAsync(component, false);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
         long revisionAfterRevoke = form.InputRevision;
         await component.InvokeAsync(() => staleDeepCallback switch
         {
@@ -324,46 +333,47 @@ public sealed class BrowserSecretBoundaryTests
             EventCallback untyped => untyped.InvokeAsync(new ChangeEventArgs { Value = "synthetic-late-stale-secret" }),
             MulticastDelegate handler => new EventCallbackWorkItem(handler).InvokeAsync(new ChangeEventArgs { Value = "synthetic-late-stale-secret" }),
             _ => throw new InvalidOperationException("input-handler-missing")
-        });
+        }).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.InputRevision).IsEqualTo(revisionAfterRevoke);
         await Assert.That(component.Markup).DoesNotContain("synthetic-unmounted-secret-s04");
         await Assert.That(component.Markup).DoesNotContain("synthetic-late-stale-secret");
 
-        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec11"));
+        await panel.InvokeAsync(() => panel.Instance.OnScrollspySectionChangedAsync("sec11")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-field='deepSecret'] [data-secret-denied]").Count).IsEqualTo(1);
         await Assert.That(component.FindAll("[data-field='deepSecret'] input")).IsEmpty();
 
         // Search must never expose secret value or leak matches across revoked state.
-        await component.InvokeAsync(() => form.SetDiscovery("synthetic-unmounted-secret-s04"));
+        await component.InvokeAsync(() => form.SetDiscovery("synthetic-unmounted-secret-s04")).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Projection.Matches).IsEmpty();
     }
 
     [Test]
     public async Task InPlaceSettingsPreservesActiveSecretConsentAndEnteredSecretsWhileReturnRestoresFocusToEditor()
     {
-        await using BunitContext context = BrowserFixture.Context();
+        BunitContext context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var exports = context.JSInterop.SetupModule("./js/browser-artifacts.js");
         exports.SetupVoid("open", _ => true).SetVoidResult();
-        exports.Setup<bool>("copy", _ => true).SetResult(true);
+        exports.Setup<bool>("copy", _ => true).SetResult(result: true);
         exports.SetupVoid("invalidate", _ => true).SetVoidResult();
         context.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"launch/{BrowserFixture.Family}?digest={BrowserFixture.Definition.Digest.Value}");
         IRenderedComponent<App> component = context.Render<App>();
 
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='credential'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-in-place-secret" });
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='credential'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-in-place-secret" }).ConfigureAwait(continueOnCapturedContext: true);
 
-        await component.Find("header [data-action='open-settings']").ClickAsync(new MouseEventArgs());
+        await component.Find("header [data-action='open-settings']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-action='return-to-configuration']")).Count().IsEqualTo(1);
         await Assert.That(component.Find("[data-settings-workspace]").TextContent).DoesNotContain("synthetic-in-place-secret");
         await Assert.That(exports.Invocations.Any(call => call.Identifier == "invalidate")).IsFalse();
 
-        await component.Find("[data-action='return-to-configuration']").ClickAsync(new MouseEventArgs());
+        await component.Find("[data-action='return-to-configuration']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#secret-consent").HasAttribute("checked")).IsTrue();
         await Assert.That(component.Find("[data-field='credential'] input").GetAttribute("value")).IsEqualTo("synthetic-in-place-secret");
     }
 
-    public sealed class EmittedSettingRow : ConfigurationSettingRow
+    internal sealed class EmittedSettingRow : ConfigurationSettingRow
     {
         public object CaptureInput()
         {

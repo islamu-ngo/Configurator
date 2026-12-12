@@ -9,93 +9,15 @@ using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.JSInterop;
 
-public sealed class BrowserWorkspaceLifecycleTests
+internal sealed partial class BrowserWorkspaceLifecycleTests
 {
-    [Test]
-    public async Task MissingCustodyPolicyCannotCreateAnAnswerWorkspace()
-    {
-        await using var context = BrowserFixture.Context();
-        context.Services.RemoveAll<BrowserOfflinePolicy>();
-        await Assert.That(() => context.Render<ConfigurationEditor>(
-            parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition)))
-            .Throws<InvalidOperationException>();
-    }
-
-    [Test]
-    public async Task PendingPublicPreparationCannotReadAnswerImports()
-    {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule { GateNextInitialize = true };
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
-        context.Services.AddSingleton<IJSRuntime>(javascript);
-        context.Services.AddSingleton(policy);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        try
-        {
-            await policyModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-            await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("preparing");
-            await Assert.That(component.FindAll("input, select, textarea, .configuration-editor__controls, [data-workflow-step='prepare'], #prepare-draft")).IsEmpty();
-            using var input = new MemoryStream("""{"mode":"single","hostname":"pending-custody.test"}"""u8.ToArray());
-            await component.InvokeAsync(() => component.Instance.LoadAsync(input));
-            await Assert.That(input.Position).IsEqualTo(0);
-            await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-        }
-        finally { policyModule.Release.TrySetResult(); }
-    }
-
-    [Test]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    public async Task RejectedPreparationOrCustodyCannotReadAnswerImports(bool appPrepared, bool accepted)
-    {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule { AppPrepared = appPrepared, AcceptWorkspace = accepted };
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
-        context.Services.AddSingleton<IJSRuntime>(javascript);
-        context.Services.AddSingleton(policy);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("failed");
-        await Assert.That(component.FindAll("input, select, textarea, .configuration-editor__controls, [data-workflow-step='prepare'], #prepare-draft")).IsEmpty();
-        using var input = new MemoryStream("""{"mode":"single","hostname":"rejected-custody.test"}"""u8.ToArray());
-        await component.InvokeAsync(() => component.Instance.LoadAsync(input));
-        await Assert.That(input.Position).IsEqualTo(0);
-        await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-    }
-
-    [Test]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    public async Task QueuedPreparationCannotBypassRejectedCustody(bool appPrepared, bool accepted)
-    {
-        JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        source["configuration"]!["properties"]!["mode"]!["x-configurator"]!["initialValue"] = "single";
-        source["configuration"]!["properties"]!["hostname"]!["x-configurator"]!["initialValue"] = "blocked-preparation.test";
-        source["requiredCapabilities"]!.AsArray().Add("values.initial");
-        Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule { AppPrepared = appPrepared, AcceptWorkspace = accepted };
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
-        context.Services.AddSingleton<IJSRuntime>(javascript);
-        context.Services.AddSingleton(policy);
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await Assert.That(component.Find("[data-startup-state]").GetAttribute("data-startup-state")).IsEqualTo("failed");
-        await Assert.That(component.FindAll("input, select, textarea, .configuration-editor__controls, [data-workflow-step='prepare'], #prepare-draft")).IsEmpty();
-        await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-    }
-
     [Test]
     public async Task WarmedDiscoveryAndReviewCannotRestoreRevokedOutputOrHeldImport()
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         Definition definition = BrowserFixture.Definition;
         var layout = context.Render<MainLayout>(parameters => parameters.Add(item => item.Body, builder =>
         {
@@ -104,36 +26,39 @@ public sealed class BrowserWorkspaceLifecycleTests
             builder.CloseComponent();
         }));
         var component = layout.FindComponent<ConfigurationEditor>();
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "retained.test" });
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        await component.Find("[data-field='credential'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-warmed-secret" });
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "retained.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='credential'] input").InputAsync(new ChangeEventArgs { Value = "synthetic-warmed-secret" }).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        await layout.Find("#configuration-search").ClickAsync(new MouseEventArgs());
-        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs());
+        await layout.Find("#configuration-search").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-workflow-step='review']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll("[data-review-path]").Count).IsGreaterThan(0);
-        await BrowserFixture.PrepareAsync(component, draft: false);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact").Count).IsEqualTo(1);
-        await BrowserFixture.SelectPanelAsync(component, "configure");
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
         using var stream = new HeldReadStream("{\"mode\":\"single\",\"hostname\":\"retained.test\",\"credential\":\"synthetic-held-secret\"}"u8.ToArray());
-        Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
-        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task reading = actions.Start(async () =>
+            await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true));
+        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            await BrowserFixture.SetSecretConsentAsync(component, false);
-            await BrowserFixture.SelectPanelAsync(component, "prepare");
+            await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
+            await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
-            await BrowserFixture.SelectPanelAsync(component, "configure");
-            await BrowserFixture.SetSecretConsentAsync(component, true);
-            await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "current.test" });
+            await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+            await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+            await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "current.test" }).ConfigureAwait(continueOnCapturedContext: true);
         }
         finally { stream.Release.TrySetResult(); }
-        await reading.WaitAsync(TimeSpan.FromSeconds(5));
+        await reading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(form.Snapshot().Values.ContainsKey("credential")).IsFalse();
         await Assert.That(form.Snapshot().Values["hostname"].GetString()).IsEqualTo("current.test");
         await Assert.That(component.Markup).DoesNotContain("synthetic-held-secret");
         await Assert.That(component.Markup).DoesNotContain("synthetic-warmed-secret");
-        await BrowserFixture.SelectPanelAsync(component, "prepare");
+        await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
     }
 
@@ -143,17 +68,21 @@ public sealed class BrowserWorkspaceLifecycleTests
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
         source["configuration"]!["properties"]!["mode"]!["enum"]!.AsArray().Insert(0, JsonValue.Create(""));
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "");
-        component.Find("[data-field='hostname'] input").Input("retained.test");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "retained.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         using var stream = new HeldReadStream("{\"mode\":\"\",\"hostname\":\"retained.test\",\"credential\":\"repeated-selection-canary\"}"u8.ToArray());
-        Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
-        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        try { await BrowserFixture.NotifyChoiceAsync(component, "mode", ""); }
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task reading = actions.Start(async () =>
+            await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true));
+        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        try { await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "").ConfigureAwait(continueOnCapturedContext: true); }
         finally { stream.Release.TrySetResult(); }
-        await reading.WaitAsync(TimeSpan.FromSeconds(5));
+        await reading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("[data-field='credential'] input").GetAttribute("value")).IsEqualTo("");
         await Assert.That(component.Markup).DoesNotContain("repeated-selection-canary");
     }
@@ -165,20 +94,24 @@ public sealed class BrowserWorkspaceLifecycleTests
     [Arguments("denial", true)]
     public async Task EditOrDenialFencesSecretBearingReadCompletion(string transition, bool hasInFlightPrefix)
     {
-        await using var context = BrowserFixture.Context();
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        component.Find("[data-field='hostname'] input").Input("retained.test");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "retained.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         byte[] input = """{"mode":"single","hostname":"retained.test","credential":"late-import-canary"}"""u8.ToArray();
-        using var stream = new HeldReadStream(input, firstReadLength: hasInFlightPrefix ? input.Length - 2 : 0);
-        Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
+        using var stream = new HeldReadStream(input, hasInFlightPrefix ? input.Length - 2 : 0);
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task reading = actions.Start(async () =>
+            await component.InvokeAsync(() => component.Instance.LoadAsync(stream)).ConfigureAwait(continueOnCapturedContext: true));
         try
         {
-            await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             if (hasInFlightPrefix)
                 await Assert.That(stream.Captured.Span.IndexOf("late-import-canary"u8)).IsGreaterThanOrEqualTo(0);
-            if (transition == "denial") await BrowserFixture.SetSecretConsentAsync(component, false);
-            else component.Find("[data-field='hostname'] input").Input(transition == "invalid" ? "invalid host" : "retained.test");
+            if (transition == "denial") await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
+            else await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = transition == "invalid" ? "invalid host" : "retained.test" }).ConfigureAwait(continueOnCapturedContext: true);
             if (hasInFlightPrefix)
             {
                 // The held read has not reached its final cleanup.
@@ -186,7 +119,7 @@ public sealed class BrowserWorkspaceLifecycleTests
             }
         }
         finally { stream.Release.TrySetResult(); }
-        await reading.WaitAsync(TimeSpan.FromSeconds(5));
+        await reading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         if (transition == "denial") await Assert.That(component.FindAll("[data-field='credential'] input")).IsEmpty();
         else await Assert.That(component.Find("[data-field='credential'] input").GetAttribute("value")).IsEqualTo("");
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsEqualTo(transition == "invalid" ? "invalid host" : "retained.test");
@@ -203,83 +136,96 @@ public sealed class BrowserWorkspaceLifecycleTests
         second["fileName"] = "second.json";
         source["artifacts"]!.AsArray().Add(second);
         Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule();
-        await using var exportModule = new LifecycleModule();
-        context.Services.AddSingleton<IJSRuntime>(new LifecycleJavascript(policyModule, exportModule));
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new LifecycleModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
+        var exportModule = new LifecycleModule();
+        await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
+        context.Services.AddSingleton<IJSRuntime>(new LifecycleJavascript(policy: policyModule, export: exportModule));
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("old.test");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='credential'] input").Input("second-artifact-canary");
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        await component.FindAll(".configuration-editor__artifact")[0].QuerySelector("button")!.ClickAsync(new MouseEventArgs());
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "old.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='credential'] input").InputAsync(new() { Value = "second-artifact-canary" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.FindAll(".configuration-editor__artifact")[0].QuerySelector("button")!.ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         Task opening = Task.CompletedTask;
         Task denied = Task.CompletedTask;
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
         try
         {
             exportModule.GateNextOpen = true;
-            opening = component.InvokeAsync(() => component.FindAll(".configuration-editor__artifact")[1].QuerySelector("button")!.ClickAsync(new MouseEventArgs()));
-            await exportModule.OpenStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            opening = actions.Start(async () =>
+                await component.InvokeAsync(() => component.FindAll(".configuration-editor__artifact")[1].QuerySelector("button")!.ClickAsync(new MouseEventArgs())).ConfigureAwait(continueOnCapturedContext: true));
+            await exportModule.OpenStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             exportModule.GateNextInvalidate = true;
             // Files exit starts cleanup; revocation must retire the bundle before that cleanup settles.
-            await BrowserFixture.SelectPanelAsync(component, "configure");
-            denied = component.InvokeAsync(() => BrowserFixture.SetSecretConsentAsync(component, false));
-            await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+            denied = actions.Start(async () =>
+                await component.InvokeAsync(() => BrowserFixture.SetSecretConsentAsync(component, enabled: false)).ConfigureAwait(continueOnCapturedContext: true));
+            await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             exportModule.OpenRelease.TrySetResult();
-            await opening.WaitAsync(TimeSpan.FromSeconds(5));
+            await opening.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(exportModule.Exposures.Count).IsEqualTo(1);
-            await BrowserFixture.SelectPanelAsync(component, "prepare");
+            await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
         }
         finally
         {
             exportModule.OpenRelease.TrySetResult();
             exportModule.Release.TrySetResult();
-            await Task.WhenAll(opening, denied).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(opening, denied).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
     [Test]
     public async Task DenialClearsSecretsBeforeHeldCleanupAndPreservesCompetingPublicEdit()
     {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule();
-        await using var exportModule = new LifecycleModule();
-        context.Services.AddSingleton<IJSRuntime>(new LifecycleJavascript(policyModule, exportModule));
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new LifecycleModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
+        var exportModule = new LifecycleModule();
+        await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
+        context.Services.AddSingleton<IJSRuntime>(new LifecycleJavascript(policy: policyModule, export: exportModule));
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("old.test");
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        component.Find("[data-field='credential'] input").Input("revoked-lifecycle-canary");
-        await BrowserFixture.PrepareAsync(component, draft: false);
-        component.Find(".configuration-editor__artifact button").Click();
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "old.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='credential'] input").InputAsync(new() { Value = "revoked-lifecycle-canary" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: false).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(".configuration-editor__artifact button").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exportModule.Exposures.Single()).Contains("revoked-lifecycle-canary");
         exportModule.GateNextInvalidate = true;
         // Keep the required Files-exit cleanup held while Configure revokes consent and accepts an edit.
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        Task denied = component.InvokeAsync(() => BrowserFixture.SetSecretConsentAsync(component, false));
-        await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task denied = actions.Start(async () =>
+            await component.InvokeAsync(() => BrowserFixture.SetSecretConsentAsync(component, enabled: false)).ConfigureAwait(continueOnCapturedContext: true));
+        await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            component.Find("[data-field='hostname'] input").Input("current.test");
+            await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "current.test" }).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll("[data-field='credential'] input")).IsEmpty();
             var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
             await Assert.That(form.Snapshot().Values.ContainsKey("credential")).IsFalse();
-            await BrowserFixture.SelectPanelAsync(component, "prepare");
+            await BrowserFixture.SelectPanelAsync(component, "prepare").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.FindAll(".configuration-editor__artifact")).IsEmpty();
             await Assert.That(exportModule.HasOpenOutput).IsFalse();
         }
         finally
         {
             exportModule.Release.TrySetResult();
-            await denied.WaitAsync(TimeSpan.FromSeconds(5));
+            await denied.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         }
-        await BrowserFixture.PrepareAsync(component, draft: true);
-        component.Find(".configuration-editor__artifact button").Click();
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(".configuration-editor__artifact button").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exportModule.Exposures.Last()).Contains("current.test");
         await Assert.That(exportModule.Exposures.Last()).DoesNotContain("revoked-lifecycle-canary");
-        await BrowserFixture.SelectPanelAsync(component, "configure");
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.Find("#secret-consent").HasAttribute("checked")).IsFalse();
     }
 
@@ -288,22 +234,29 @@ public sealed class BrowserWorkspaceLifecycleTests
     [Arguments(true)]
     public async Task OlderWorkspaceStartCannotUnlockOrDisableCurrentWorkspace(bool replaceDefinition)
     {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule();
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new LifecycleModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
+        var exportModule = new LifecycleModule();
+        await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
+        var javascript = new LifecycleJavascript(policy: policyModule, export: exportModule);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
         policyModule.GateNextBegin = true;
-        Task older = component.InvokeAsync(component.Instance.BeginAsync);
-        await policyModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task older = actions.Start(async () =>
+            await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true));
+        await policyModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         if (replaceDefinition) component.Render(parameters => parameters.Add(item => item.Definition, BrowserFixture.Revision(2)));
-        else await component.InvokeAsync(component.Instance.BeginAsync);
+        else await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.IsWorkspaceActive).IsTrue();
         policyModule.Release.TrySetResult();
-        await older.WaitAsync(TimeSpan.FromSeconds(5));
+        await older.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(policy.IsWorkspaceActive).IsTrue();
         await Assert.That(policy.CanFetchDefinition).IsFalse();
         await Assert.That(component.Find(".configuration-editor__controls").HasAttribute("disabled")).IsFalse();
@@ -314,34 +267,40 @@ public sealed class BrowserWorkspaceLifecycleTests
     [Arguments(true)]
     public async Task DelayedOldExportCleanupCannotEraseNewOutputOrResumeStalePreparation(bool failCleanup)
     {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule();
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new LifecycleModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
+        var exportModule = new LifecycleModule();
+        await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
+        var javascript = new LifecycleJavascript(policy: policyModule, export: exportModule);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        component.Find("[data-field='hostname'] input").Input("old.test");
-        await BrowserFixture.PrepareAsync(component, draft: true);
-        component.Find(".configuration-editor__artifact button").Click();
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "old.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(".configuration-editor__artifact button").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         exportModule.GateNextInvalidate = true;
         exportModule.FailNextInvalidate = failCleanup;
-        Task older = component.InvokeAsync(() => component.Find("#prepare-draft").ClickAsync(new MouseEventArgs()));
-        await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await BrowserFixture.SelectPanelAsync(component, "configure");
-        component.Find("[data-field='hostname'] input").Input("current.test");
-        await BrowserFixture.PrepareAsync(component, draft: true);
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task older = actions.Start(async () =>
+            await component.InvokeAsync(() => component.Find("#prepare-draft").ClickAsync(new MouseEventArgs())).ConfigureAwait(continueOnCapturedContext: true));
+        await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new() { Value = "current.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).Count().IsEqualTo(1);
         exportModule.Release.TrySetResult();
-        await older.WaitAsync(TimeSpan.FromSeconds(5));
+        await older.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(component.FindAll(".configuration-editor__artifact")).Count().IsEqualTo(1);
         await Assert.That(component.Find("[role=status]").GetAttribute("data-code")).IsEqualTo("preparation-ready");
-        component.Find(".configuration-editor__artifact button").Click();
+        await component.Find(".configuration-editor__artifact button").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(exportModule.Exposures.Last()).Contains("current.test");
         await Assert.That(exportModule.Exposures.Last()).DoesNotContain("old.test");
         if (failCleanup)
         {
-            await BrowserFixture.SelectPanelAsync(component, "review");
+            await BrowserFixture.SelectPanelAsync(component, "review").ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(component.Markup).Contains("output-cleanup-failed");
         }
         await Assert.That(component.Markup).DoesNotContain("cleanup-fault-canary");
@@ -352,43 +311,50 @@ public sealed class BrowserWorkspaceLifecycleTests
     [Arguments(true)]
     public async Task OlderNavigationCleanupCannotReleaseSameEditorReplacement(bool replaceDefinition)
     {
-        await using var context = BrowserFixture.Context();
-        await using var policyModule = new LifecycleModule();
-        await using var exportModule = new LifecycleModule();
-        var javascript = new LifecycleJavascript(policyModule, exportModule);
-        await using var policy = new BrowserOfflinePolicy(javascript);
+        var context = BrowserFixture.Context();
+        await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var policyModule = new LifecycleModule();
+        await using var policyModuleLifetime = policyModule.ConfigureAwait(continueOnCapturedContext: true);
+        var exportModule = new LifecycleModule();
+        await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
+        var javascript = new LifecycleJavascript(policy: policyModule, export: exportModule);
+        var policy = new BrowserOfflinePolicy(javascript);
+        await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = new BrowserNavigationState();
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
         context.Services.AddSingleton(navigation);
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "older-navigation.test" });
-        await BrowserFixture.PrepareAsync(component, draft: true);
-        await component.Find(".configuration-editor__artifact button").ClickAsync(new MouseEventArgs());
+        await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "older-navigation.test" }).ConfigureAwait(continueOnCapturedContext: true);
+        await BrowserFixture.PrepareAsync(component, draft: true).ConfigureAwait(continueOnCapturedContext: true);
+        await component.Find(".configuration-editor__artifact button").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
         exportModule.GateNextInvalidate = true;
         bool? left = null;
-        Task leaving = component.InvokeAsync(async () =>
-        {
-            left = await navigation.TryLeaveAsync(() => Task.FromResult(true));
-        });
+        var actions = new PendingBrowserActions();
+        await using var actionsLifetime = actions.ConfigureAwait(continueOnCapturedContext: true);
+        Task leaving = actions.Start(async () =>
+            await component.InvokeAsync(async () =>
+            {
+                left = await navigation.TryLeaveAsync(() => Task.FromResult(result: true)).ConfigureAwait(continueOnCapturedContext: true);
+            }).ConfigureAwait(continueOnCapturedContext: true));
         try
         {
-            await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await exportModule.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             if (replaceDefinition)
                 component.Render(parameters => parameters.Add(item => item.Definition, BrowserFixture.Revision(2)));
             else
-                await component.InvokeAsync(component.Instance.BeginAsync);
-            await BrowserFixture.SelectPanelAsync(component, "configure");
-            await BrowserFixture.NotifyChoiceAsync(component, "mode", "single");
-            await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "current-navigation.test" });
+                await component.InvokeAsync(component.Instance.BeginAsync).ConfigureAwait(continueOnCapturedContext: true);
+            await BrowserFixture.SelectPanelAsync(component, "configure").ConfigureAwait(continueOnCapturedContext: true);
+            await BrowserFixture.NotifyChoiceAsync(component, @field: "mode", value: "single").ConfigureAwait(continueOnCapturedContext: true);
+            await component.Find("[data-field='hostname'] input").InputAsync(new ChangeEventArgs { Value = "current-navigation.test" }).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That(navigation.IsActive).IsTrue();
             await Assert.That(policy.IsWorkspaceActive).IsTrue();
         }
         finally
         {
             exportModule.Release.TrySetResult();
-            await leaving.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await leaving.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         }
         await Assert.That(left).IsFalse();
         await Assert.That(navigation.IsActive).IsTrue();
@@ -397,144 +363,6 @@ public sealed class BrowserWorkspaceLifecycleTests
         await Assert.That(component.Find(".configuration-editor__controls").HasAttribute("disabled")).IsFalse();
         await Assert.That(component.Find("[data-field='hostname'] input").GetAttribute("value")).IsEqualTo("current-navigation.test");
         await Assert.That(component.Markup).DoesNotContain("older-navigation.test");
-    }
-
-    [Test]
-    public async Task ComparisonWithoutAnswersKeepsCustodyUntilConfirmedNavigation()
-    {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        using var input = new MemoryStream("""{"mode":"single","hostname":"compared.test","credential":"synthetic-navigation-secret"}"""u8.ToArray());
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
-        await component.InvokeAsync(() => component.Instance.LoadAsync(input));
-        var comparison = form.ImportComparison;
-        var navigation = context.Services.GetRequiredService<BrowserNavigationState>();
-        await Assert.That(comparison).IsNotNull();
-        await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
-        await Assert.That(navigation.IsActive).IsTrue();
-
-        bool left = true;
-        await component.InvokeAsync(async () => left = await navigation.TryLeaveAsync(() => Task.FromResult(false)));
-        await Assert.That(left).IsFalse();
-        await Assert.That(ReferenceEquals(form.ImportComparison, comparison)).IsTrue();
-        await component.InvokeAsync(async () => left = await navigation.TryLeaveAsync(() => Task.FromResult(true)));
-
-        await Assert.That(left).IsTrue();
-        await Assert.That(form.ImportComparison).IsNull();
-        await Assert.That(navigation.IsActive).IsFalse();
-        await Assert.That(context.Services.GetRequiredService<BrowserOfflinePolicy>().IsWorkspaceActive).IsFalse();
-        await Assert.That(component.Markup).DoesNotContain("synthetic-navigation-secret");
-    }
-
-    [Test]
-    [Arguments("purpose")]
-    [Arguments("artifact")]
-    [Arguments("cancel")]
-    [Arguments("clear")]
-    [Arguments("replace")]
-    [Arguments("navigate")]
-    [Arguments("dispose")]
-    public async Task WorkspaceTransitionsRetireHeldComparisonBeforeLateRead(string transition)
-    {
-        JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
-        JsonNode second = source["artifacts"]![0]!.DeepClone();
-        second["id"] = "second";
-        second["fileName"] = "second.json";
-        source["artifacts"]!.AsArray().Add(second);
-        Definition definition = DefinitionCodec.ParseJson(Encoding.UTF8.GetBytes(source.ToJsonString()));
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        using var stream = new HeldReadStream("""{"mode":"single","hostname":"late.test","credential":"synthetic-retired-comparison"}"""u8.ToArray());
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
-        await component.Find("#import-artifact").ChangeAsync(new ChangeEventArgs { Value = definition.Preparation.Artifacts[0].Id });
-        Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(stream));
-        await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        try
-        {
-            switch (transition)
-            {
-                case "purpose":
-                    await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "fill" });
-                    break;
-                case "artifact":
-                    await component.Find("#import-artifact").ChangeAsync(new ChangeEventArgs { Value = "second" });
-                    break;
-                case "cancel":
-                    await component.Find("[data-action='cancel-import-comparison']").ClickAsync(new MouseEventArgs());
-                    break;
-                case "clear":
-                    await BrowserFixture.SelectPanelAsync(component, "prepare");
-                    await component.Find("#clear-workspace").ClickAsync(new MouseEventArgs());
-                    break;
-                case "replace":
-                    component.Render(parameters => parameters.Add(item => item.Definition, BrowserFixture.Revision(2)));
-                    break;
-                case "navigate":
-                    await component.InvokeAsync(() => context.Services.GetRequiredService<BrowserNavigationState>()
-                        .TryLeaveAsync(() => Task.FromResult(true)));
-                    break;
-                case "dispose":
-                    await component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask());
-                    break;
-            }
-            await Assert.That(form.ImportComparison).IsNull();
-        }
-        finally { stream.Release.TrySetResult(); }
-        await reading.WaitAsync(TimeSpan.FromSeconds(5));
-
-        await Assert.That(form.ImportComparison).IsNull();
-        await Assert.That(stream.Captured.ToArray().All(value => value == 0)).IsTrue();
-        if (transition != "dispose")
-        {
-            await Assert.That(component.FindAll("[data-import-comparison]")).IsEmpty();
-            await Assert.That(component.Markup).DoesNotContain("synthetic-retired-comparison");
-        }
-    }
-
-    [Test]
-    public async Task ReplacedReadAndOldReportCallbacksCannotChangeTheNewestComparison()
-    {
-        await using var context = BrowserFixture.Context();
-        var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, BrowserFixture.Definition));
-        await BrowserFixture.SetSecretConsentAsync(component, true);
-        using var first = new MemoryStream("""{"mode":"single","hostname":"first.test","credential":"synthetic-first-secret"}"""u8.ToArray());
-        await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import");
-        await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" });
-        await component.InvokeAsync(() => component.Instance.LoadAsync(first));
-        var review = component.FindComponent<ConfigurationImportReview>().Instance;
-        var form = review.Form;
-        var oldReport = form.ImportComparison!;
-        var staleAdoption = review.FillFields;
-        var staleClear = review.Clear;
-        using var older = new HeldReadStream("""{"mode":"single","hostname":"older.test","credential":"synthetic-older-secret"}"""u8.ToArray());
-        Task reading = component.InvokeAsync(() => component.Instance.LoadAsync(older));
-        await older.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        DefinitionImportFacts? newest = null;
-        try
-        {
-            using var current = new MemoryStream("""{"mode":"single","hostname":"newest.test","credential":"synthetic-newest-secret"}"""u8.ToArray());
-            await component.InvokeAsync(() => component.Instance.LoadAsync(current));
-            newest = form.ImportComparison;
-            await Assert.That(newest).IsNotNull();
-            await component.InvokeAsync(() => staleAdoption.InvokeAsync(oldReport));
-            await component.InvokeAsync(() => staleClear.InvokeAsync(oldReport));
-            await Assert.That(ReferenceEquals(form.ImportComparison, newest)).IsTrue();
-            await Assert.That(form.Snapshot().Values.Count).IsEqualTo(0);
-        }
-        finally { older.Release.TrySetResult(); }
-        await reading.WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.That(ReferenceEquals(form.ImportComparison, newest)).IsTrue();
-        await Assert.That(older.Captured.ToArray().All(value => value == 0)).IsTrue();
-        await component.Find("[data-action='adopt-import-comparison']").ClickAsync(new MouseEventArgs());
-        await Assert.That(form.Snapshot().Values["hostname"].GetString()).IsEqualTo("newest.test");
-        await Assert.That(component.Markup).DoesNotContain("synthetic-older-secret");
-        await Assert.That(component.Markup).DoesNotContain("synthetic-first-secret");
     }
 
     private sealed class HeldReadStream(byte[] bytes, int firstReadLength = 0) : MemoryStream(bytes)
@@ -547,11 +375,11 @@ public sealed class BrowserWorkspaceLifecycleTests
             if (Captured.IsEmpty)
             {
                 Captured = buffer;
-                if (firstReadLength > 0) return await base.ReadAsync(buffer[..firstReadLength], CancellationToken.None);
+                if (firstReadLength > 0) return await base.ReadAsync(buffer[..firstReadLength], CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
             }
             Started.TrySetResult();
-            await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-            return await base.ReadAsync(buffer, CancellationToken.None);
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
+            return await base.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -590,7 +418,7 @@ public sealed class BrowserWorkspaceLifecycleTests
                 args = args!.ToArray();
                 args[2] = ((byte[])args[2]!).ToArray();
                 OpenStarted.TrySetResult();
-                await OpenRelease.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await OpenRelease.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
             }
             if (identifier is "open" or "invalidate")
             {
@@ -611,7 +439,7 @@ public sealed class BrowserWorkspaceLifecycleTests
                 GateNextBegin = false;
                 GateNextInvalidate = false;
                 Started.TrySetResult();
-                await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
                 if (identifier == "invalidate" && FailNextInvalidate)
                 {
                     FailNextInvalidate = false;
@@ -628,7 +456,7 @@ public sealed class BrowserWorkspaceLifecycleTests
                     exposed = true;
                 }
             }
-            object? result = identifier == "initialize" ? new BrowserOfflineState(AppPrepared, AppPrepared, true)
+            object? result = identifier == "initialize" ? new BrowserOfflineState { AppPrepared = AppPrepared, OfflineReady = AppPrepared, Online = true }
                 : identifier == "beginWorkspace" ? AcceptWorkspace
                 : identifier is "copy" or "download" or "reveal" ? exposed : null;
             return result is null ? default! : (TValue)result;
