@@ -31,18 +31,43 @@ All inputs are synthetic. These scenarios do not create keyring entries.
 They do not establish actual-host recovery, assistive-technology conformance,
 published Desktop execution or Browser custody/performance qualification.
 
-Run from the repository root on Linux x64 with an X11 session and `xdotool`
-available on `PATH`. The held-write close check uses X11 pointer input to press
-the SukiUI title-bar close button before the write is released. The Core analyzer
-blocker recorded during source authorship has been resolved; subsequent staged
-Desktop builds passed without compiler or analyzer warnings.
+## Run the full Linux X11 checks
+
+Run from the repository root on Linux x64 with `xvfb-run`, `Xvfb`, `xauth`
+and `xdotool` on `PATH`. Each culture gets a private X11 display. Clear the
+Wayland variables inside the subshell so Avalonia connects to that display.
 
 ```bash
-export TMPDIR="$HOME/.cache/agent-tmp"
-dotnet build tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --configuration Release --verbosity quiet
-CONFIGURATOR_NATIVE_UI_CULTURE=en dotnet run --project tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --configuration Release --no-build -- --expected-rid linux-x64 --minimum-expected-checks 33 --capture-directory "$PWD/.tmp/profile-native/en"
-CONFIGURATOR_NATIVE_UI_CULTURE=ar dotnet run --project tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj --configuration Release --no-build -- --expected-rid linux-x64 --minimum-expected-checks 33 --capture-directory "$PWD/.tmp/profile-native/ar"
+(
+  set -eu
+  export TMPDIR="$HOME/.cache/agent-tmp"
+  mkdir -p "$TMPDIR"
+  unset WAYLAND_DISPLAY WAYLAND_SOCKET
+  export XDG_SESSION_TYPE=x11
+  host=tests/Configurator.Desktop.NativeHost
+  dotnet build "$host/Configurator.Desktop.NativeHost.csproj" \
+    --configuration Release -p:RestoreLockedMode=true --verbosity quiet
+  for locale in en ar; do
+    CONFIGURATOR_NATIVE_UI_CULTURE="$locale" \
+      xvfb-run -a -s '-screen 0 1920x1080x24 -dpi 96 -nolisten tcp' \
+      dotnet "$host/bin/Release/net10.0/Configurator.Desktop.NativeHost.dll" \
+      --expected-rid linux-x64 --minimum-expected-checks 33
+  done
+)
 ```
+
+Check for `native-qualification:passed:33:linux-x64:X11` in each run. D15
+uses real X11 pointer input to press the SukiUI title-bar close button while
+a write is held. An English run with the default Xvfb screen timed out waiting
+for the closing event. The explicit geometry and DPI above make the input
+environment reproducible, but timing can still vary. Record failures with
+the culture and screen settings. These checks cover the synthetic X11 session
+only. Real desktop sessions and published builds require separate checks.
+
+## Capture the rendered views
+
+For profile captures, append `--capture-directory "$PWD/.tmp/profile-native/$locale"`
+to the host arguments inside the loop.
 
 The profile capture state prefixes are `profile-open-masked`,
 `profile-open-held`, `profile-review-held`, `profile-settings-held` and

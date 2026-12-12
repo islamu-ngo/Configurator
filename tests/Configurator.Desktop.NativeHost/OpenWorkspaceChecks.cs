@@ -20,9 +20,9 @@ internal static partial class Program
         string directory = Directory.CreateTempSubdirectory("configurator-native-schema-").FullName;
         try
         {
-            string path = Path.Combine(directory, "fixture.env.schema");
-            string output = Path.Combine(directory, ".env");
-            await File.WriteAllTextAsync(path, "# @public\nLABEL=\n");
+            string path = Path.Combine(path1: directory, path2: "fixture.env.schema");
+            string output = Path.Combine(path1: directory, path2: ".env");
+            await File.WriteAllTextAsync(path: path, contents: "# @public\nLABEL=\n").ConfigureAwait(continueOnCapturedContext: true);
             var messenger = new StrongReferenceMessenger();
             var dialogs = new SchemaDialogs(path);
             using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
@@ -38,29 +38,29 @@ internal static partial class Program
             try
             {
                 _currentStep = "open-schema";
-                await FrameAsync(window);
+                await FrameAsync(window).ConfigureAwait(continueOnCapturedContext: true);
                 var button = window.GetNamedControl<Button>("SelectEnvSchema");
                 Require(button.Focus(NavigationMethod.Tab) && button.IsFocused, "schema-picker-focus");
-                await ActionAsync(window, shell, "SelectEnvSchema", () => workspace.IsLocalWorkspace);
+                await ActionAsync(window, shell, "SelectEnvSchema", () => workspace.IsLocalWorkspace).ConfigureAwait(continueOnCapturedContext: true);
                 Require(workspace.Form!.SelectLocale(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
                     "schema-locale");
-                await FrameAsync(window);
+                await FrameAsync(window).ConfigureAwait(continueOnCapturedContext: true);
                 Require(window.GetNamedControl<TextBlock>("LocalWorkspaceDisclosure").IsEffectivelyVisible &&
                     !shell.OpenSavedProfileTaskCommand.CanExecute(null) && !shell.CopyWorkspaceDigestCommand.CanExecute(null),
                     "schema-disclosure-and-durable-actions");
                 _currentStep = "answer-schema";
                 Input<TextBox>(window, "Label").Text = "native-synthetic";
-                await FlushAsync();
+                await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
                 shell.Navigation.Stage = DesktopWorkspaceStage.Review;
-                await FrameAsync(window);
+                await FrameAsync(window).ConfigureAwait(continueOnCapturedContext: true);
                 Require(window.GetNamedControl<TextBlock>("LocalWorkspaceDisclosure").IsEffectivelyVisible,
                     "schema-review-disclosure");
                 _currentStep = "prepare-schema";
-                Require(await publisher.PrepareSelectionAsync() == DesktopPreparationOutcome.Prepared, "schema-prepare");
+                Require(await publisher.PrepareSelectionAsync().ConfigureAwait(continueOnCapturedContext: true) == DesktopPreparationOutcome.Prepared, "schema-prepare");
                 _currentStep = "save-schema";
-                var saved = await publisher.SaveSelectionAsync();
+                var saved = await publisher.SaveSelectionAsync().ConfigureAwait(continueOnCapturedContext: true);
                 Require(saved?.Outcomes.Single().Result?.VerificationSucceeded == true &&
-                    await File.ReadAllTextAsync(output) == "LABEL=native-synthetic\n" &&
+                    await File.ReadAllTextAsync(output).ConfigureAwait(continueOnCapturedContext: true) == "LABEL=native-synthetic\n" &&
                     OperatingSystem.IsLinux() && File.GetUnixFileMode(output) == (UnixFileMode.UserRead | UnixFileMode.UserWrite),
                     "schema-protected-output");
                 Pass();
@@ -86,31 +86,31 @@ internal static partial class Program
         _currentStep = "open-active-workspace-card";
         var admitted = shell.Workspace.Form ?? throw new QualificationException("open-card-workspace-missing");
         shell.Navigation.OpenCommand.Execute(null);
-        await FrameAsync(window);
+        await FrameAsync(window).ConfigureAwait(continueOnCapturedContext: true);
 
         var open = window.GetVisualDescendants().OfType<DefinitionLoaderView>().Single(view => view.IsEffectivelyVisible);
         var scroll = window.GetNamedControl<ScrollViewer>("WorkspaceScroll");
         scroll.Offset = default;
-        await FrameAsync(window);
+        await FrameAsync(window).ConfigureAwait(continueOnCapturedContext: true);
         var viewport = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
-            .Single(presenter => ReferenceEquals(presenter.TemplatedParent, scroll));
+            .Single(presenter => ReferenceEquals(objA: presenter.TemplatedParent, objB: scroll));
         var card = open.GetVisualDescendants().OfType<Border>()
             .Single(border => border.IsEffectivelyVisible && border.Classes.Contains("workspace-card"));
         var copy = card.GetVisualDescendants().OfType<Button>()
-            .Single(button => ReferenceEquals(button.Command, shell.CopyWorkspaceDigestCommand));
+            .Single(button => ReferenceEquals(objA: button.Command, objB: shell.CopyWorkspaceDigestCommand));
         var resume = card.GetVisualDescendants().OfType<Button>()
-            .Single(button => ReferenceEquals(button.Command, shell.Navigation.ConfigureCommand));
+            .Single(button => ReferenceEquals(objA: button.Command, objB: shell.Navigation.ConfigureCommand));
         var digest = card.GetVisualDescendants().OfType<TextBlock>()
             .Single(text => text.Text == shell.Workspace.Profiles!.Target.Digest.Value[..12]);
         Require(Fits(card) && Fits(copy) && Fits(resume) && Fits(digest), "open-card-content-clipped");
         Require(copy.IsEffectivelyEnabled && !string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(copy)),
             "open-card-digest-action-unavailable");
         if (_framebufferDirectory is { } evidenceDirectory)
-            await CaptureX11WindowAsync(window, Path.Combine(evidenceDirectory, "open-active-workspace.png"));
+            await CaptureX11WindowAsync(window, Path.Combine(path1: evidenceDirectory, path2: "open-active-workspace.png")).ConfigureAwait(continueOnCapturedContext: true);
         Require(resume.Focus(NavigationMethod.Tab) && resume.IsFocused, "open-card-continue-focus");
         Click(resume);
-        await FlushAsync();
-        Require(shell.Navigation.IsConfigure && ReferenceEquals(shell.Workspace.Form, admitted),
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
+        Require(shell.Navigation.IsConfigure && ReferenceEquals(objA: shell.Workspace.Form, objB: admitted),
             "open-card-continue-replaced-workspace");
 
         bool Fits(Control control) =>

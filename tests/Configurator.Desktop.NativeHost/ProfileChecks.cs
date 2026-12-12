@@ -34,25 +34,25 @@ internal static partial class Program
              "outputs":{"profile.json":{"id":"config","format":"json","bindings":{"/token":{"scope":"root","path":"/token"}}}}}
             """);
         _currentCheck = "D31-profile-library-custody";
-        Require(await AdmitNextFixtureAsync(shell, definition), "profile-definition-load");
+        Require(await AdmitNextFixtureAsync(shell, definition).ConfigureAwait(continueOnCapturedContext: true), "profile-definition-load");
         Require(shell.Workspace.Form!.SelectLocale(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
             "profile-locale");
         TextBox secretInput = Input<TextBox>(window, "Profile token");
         Require(secretInput.PasswordChar != '\0', "profile-secret-editor-unmasked");
         secretInput.Text = secret;
-        await FlushAsync();
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         byte[] payload = ProfilePayloadCodec.Serialize(shell.Workspace.Profiles!.Target,
             shell.Workspace.Form!.Snapshot(), ProfileProtectionMode.ImportUpgradeOnly,
-            Guid.Parse("55555555-5555-4555-8555-555555555555"),
-            Guid.Parse("66666666-6666-4666-8666-666666666666"), "local", "synthetic");
+            profileId: Guid.Parse("55555555-5555-4555-8555-555555555555"),
+            snapshotId: Guid.Parse("66666666-6666-4666-8666-666666666666"), definitionSource: "local", environmentContext: "synthetic");
         byte[] material = Encoding.UTF8.GetBytes(passphrase);
         byte[] container;
         using (var codec = new NativeProfileContainerCodec())
         {
             try
             {
-                container = await codec.SealAsync(payload, [material]);
-                using UnlockedProfile opened = await codec.OpenAsync(container, 0, material);
+                container = await codec.SealAsync(payload, [material]).ConfigureAwait(continueOnCapturedContext: true);
+                using UnlockedProfile opened = await codec.OpenAsync(container, 0, material).ConfigureAwait(continueOnCapturedContext: true);
                 Require(opened.Mode == ProfileProtectionMode.ImportUpgradeOnly, "profile-mode");
                 bool refused = false;
                 try { _ = ProfilePayloadCodec.InspectAnswers(opened); }
@@ -69,14 +69,14 @@ internal static partial class Program
                 CryptographicOperations.ZeroMemory(material);
             }
         }
-        string storeDirectory = Path.Combine(directory, "profiles");
+        string storeDirectory = Path.Combine(path1: directory, path2: "profiles");
         Directory.CreateDirectory(storeDirectory);
         File.SetUnixFileMode(storeDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var store = new LocalProfileVaultStore(storeDirectory);
         try
         {
-            var saved = await store.SaveAsync(Guid.Parse("55555555-5555-4555-8555-555555555555"),
-                Guid.Parse("66666666-6666-4666-8666-666666666666"), ProfileFileKind.Encrypted, container);
+            var saved = await store.SaveAsync(profileId: Guid.Parse("55555555-5555-4555-8555-555555555555"),
+                snapshotId: Guid.Parse("66666666-6666-4666-8666-666666666666"), ProfileFileKind.Encrypted, container).ConfigureAwait(continueOnCapturedContext: true);
             Require(saved.Outcomes.Count == 1 && saved.Outcomes[0].Result?.InstallationEstablished == true,
                 "profile-store-not-installed");
         }
@@ -85,24 +85,24 @@ internal static partial class Program
 
         _currentCheck = "D32-profile-controls-focus";
         shell.Profiles.Directory = storeDirectory;
-        await shell.Profiles.RefreshCommand.ExecuteAsync(null);
+        await shell.Profiles.RefreshCommand.ExecuteAsync(null).ConfigureAwait(continueOnCapturedContext: true);
         Require(shell.Profiles.Revisions.Count == 1, "profile-discovery-empty");
         shell.Profiles.SelectedRevision = shell.Profiles.Revisions.Single();
-        await shell.Profiles.RecipientRosterCompletion;
+        await shell.Profiles.RecipientRosterCompletion.ConfigureAwait(continueOnCapturedContext: true);
         Require(shell.Profiles.RecipientOptions.Count == 1, "profile-recipient-list");
         shell.Profiles.SelectedRecipient = shell.Profiles.RecipientOptions[0];
         shell.Navigation.OpenCommand.Execute(null);
         shell.OpenSavedProfileTaskCommand.Execute(null);
-        ProfileWorkspaceView view = await ProfileViewAsync(window);
+        ProfileWorkspaceView view = await ProfileViewAsync(window).ConfigureAwait(continueOnCapturedContext: true);
         TextBox password = view.GetNamedControl<TextBox>("ProfilePassphrase");
         TextBox confirmation = view.GetNamedControl<TextBox>("ProfileConfirmation");
         Require(password.PasswordChar != '\0' && confirmation.PasswordChar != '\0', "profile-password-unmasked");
         password.Text = passphrase;
         confirmation.Text = passphrase;
         Require(password.Focus(), "profile-focus-refused");
-        await FlushAsync();
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         Require(password.IsFocused, "profile-focus-missing");
-        await CaptureAsync(window, "profile-open-masked");
+        await CaptureAsync(window, "profile-open-masked").ConfigureAwait(continueOnCapturedContext: true);
         var discardRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var confirm = shell.ConfirmWorkspaceDiscard ??
             throw new InvalidOperationException("profile-confirmation-unavailable");
@@ -115,12 +115,12 @@ internal static partial class Program
         try
         {
             Task opening = ProfileActionAsync(view, shell, "ProfileOpen", () => shell.Profiles.Status == "profile-opened");
-            await discardRequested.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            await FlushAsync();
+            await discardRequested.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(continueOnCapturedContext: true);
+            await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
             var discard = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                button.IsEffectivelyVisible && Equals(button.Content, shell.Workspace.Strings["DiscardWorkspace"]));
+                button.IsEffectivelyVisible && Equals(objA: button.Content, objB: shell.Workspace.Strings["DiscardWorkspace"]));
             discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await opening;
+            await opening.ConfigureAwait(continueOnCapturedContext: true);
         }
         finally { shell.ConfirmWorkspaceDiscard = confirm; }
         Require(string.IsNullOrEmpty(password.Text) && string.IsNullOrEmpty(confirmation.Text),
@@ -141,10 +141,10 @@ internal static partial class Program
             if (stage == "open") shell.Navigation.OpenCommand.Execute(null);
             if (stage != "review")
             {
-                view = await ProfileViewAsync(window);
+                view = await ProfileViewAsync(window).ConfigureAwait(continueOnCapturedContext: true);
                 password = view.GetNamedControl<TextBox>("ProfilePassphrase");
                 Require(password.PasswordChar != '\0' && password.Focus(), "profile-stage-masking-focus");
-                await FlushAsync();
+                await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
                 Require(password.IsFocused, "profile-stage-focus");
                 var mode = view.GetVisualDescendants().OfType<TextBlock>()
                     .Where(label => label.IsEffectivelyVisible).Select(label => label.Text).ToArray();
@@ -163,7 +163,7 @@ internal static partial class Program
             }
             else
             {
-                await FlushAsync();
+                await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
                 Require(!window.GetVisualDescendants().OfType<ProfileWorkspaceView>()
                     .Any(profileView => profileView.IsEffectivelyVisible), "profile-settings-leaked-to-review");
             }
@@ -177,57 +177,57 @@ internal static partial class Program
                 if (control is TextBox input)
                     Require(!(input.Text ?? "").Contains(secret, StringComparison.Ordinal), "profile-editor-disclosed");
             }
-            await CaptureAsync(window, "profile-" + stage + "-held");
+            await CaptureAsync(window, "profile-" + stage + "-held").ConfigureAwait(continueOnCapturedContext: true);
         }
         confirmation = view.GetNamedControl<TextBox>("ProfileConfirmation");
         Require(confirmation.IsEffectivelyVisible && password.IsEffectivelyVisible, "profile-settings-entry-unavailable");
         password.Text = passphrase;
         confirmation.Text = passphrase;
         shell.Navigation.ConfigureCommand.Execute(null);
-        await FlushAsync();
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         Require(string.IsNullOrEmpty(password.Text) && string.IsNullOrEmpty(confirmation.Text),
             "profile-settings-hide-retained-credentials");
 
         shell.Navigation.SettingsCommand.Execute(null);
         shell.Navigation.SelectedSettingsSection = shell.Navigation.SettingsSections.Single(
             section => section.Id == DesktopSettingsSectionId.PrivacyAndHost);
-        view = await ProfileViewAsync(window);
-        string recoveryDirectory = Path.Combine(storeDirectory, "recovery");
+        view = await ProfileViewAsync(window).ConfigureAwait(continueOnCapturedContext: true);
+        string recoveryDirectory = Path.Combine(path1: storeDirectory, path2: "recovery");
         Directory.CreateDirectory(recoveryDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        await VerifySavedProfileRecoveryAsync(view, shell, recoveryDirectory, passphrase);
+        await VerifySavedProfileRecoveryAsync(view, shell, directory: recoveryDirectory, passphrase: passphrase).ConfigureAwait(continueOnCapturedContext: true);
         Pass();
 
         _currentCheck = "D33-profile-protected-target";
-        string target = Path.Combine(directory, "profile-target.json");
+        string target = Path.Combine(path1: directory, path2: "profile-target.json");
         Review(window, shell);
         shell.Publisher.OutputDirectory = directory;
         shell.Publisher.FileName = "profile-target.json";
         Require(!window.GetNamedControl<Button>("SaveSelection").IsEffectivelyEnabled,
             "profile-target-save-before-prepare");
-        await PrepareBundleAsync(window, shell);
+        await PrepareBundleAsync(window, shell).ConfigureAwait(continueOnCapturedContext: true);
         Require(shell.Publisher.CanSaveSelection && !File.Exists(target) && shell.Publisher.Preparation is null,
             "profile-target-prepare-wrote-or-exposed-output");
-        await SaveProfileReviewOutputAsync();
+        await SaveProfileReviewOutputAsync().ConfigureAwait(continueOnCapturedContext: true);
         Require(shell.Publisher.LatestPublication is { IsSettled: true } installed &&
             installed.Outcomes.Single().Result is { Succeeded: true }, "profile-target-installation-unreported");
         Require(File.Exists(target), "profile-target-missing");
-        using (JsonDocument result = JsonDocument.Parse(await File.ReadAllBytesAsync(target)))
+        using (JsonDocument result = JsonDocument.Parse(await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)))
             Require(result.RootElement.GetProperty("token").GetString() == secret, "profile-target-value");
         Require(File.GetUnixFileMode(target) == (UnixFileMode.UserRead | UnixFileMode.UserWrite),
             "profile-target-permissions");
-        byte[] original = await File.ReadAllBytesAsync(target);
+        byte[] original = await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true);
         try
         {
-            await PrepareBundleAsync(window, shell);
+            await PrepareBundleAsync(window, shell).ConfigureAwait(continueOnCapturedContext: true);
             Require(shell.Publisher.CanSaveSelection, "profile-target-reprepare");
-            await SaveProfileReviewOutputAsync();
-            Require((await File.ReadAllBytesAsync(target)).AsSpan().SequenceEqual(original), "profile-target-overwritten");
+            await SaveProfileReviewOutputAsync().ConfigureAwait(continueOnCapturedContext: true);
+            Require((await File.ReadAllBytesAsync(target).ConfigureAwait(continueOnCapturedContext: true)).AsSpan().SequenceEqual(original), "profile-target-overwritten");
             Require(shell.Publisher.LatestPublication is { IsSettled: true } conflict &&
                 conflict.Outcomes.Single().Result is { Status: ProtectedArtifactStatus.TargetExists },
                 "profile-target-conflict-unreported");
         }
         finally { CryptographicOperations.ZeroMemory(original); }
-        await CaptureAsync(window, "profile-protected-target");
+        await CaptureAsync(window, "profile-protected-target").ConfigureAwait(continueOnCapturedContext: true);
         Pass();
 
         async Task SaveProfileReviewOutputAsync()
@@ -235,8 +235,8 @@ internal static partial class Program
             // Readiness is consumed before the writer starts; only command
             // settlement proves the physical receipt is available.
             Click(window.GetNamedControl<Button>("SaveSelection"));
-            await shell.Publisher.SaveSelectionCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
-            await FlushAsync();
+            await shell.Publisher.SaveSelectionCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(continueOnCapturedContext: true);
+            await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 
@@ -245,15 +245,15 @@ internal static partial class Program
     private static async Task<bool> AdmitNextFixtureAsync(DesktopShellViewModel shell, ReadOnlyMemory<byte> fixture)
     {
         var confirm = shell.ConfirmWorkspaceDiscard;
-        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(true);
-        try { return await shell.Loader.LoadDefinitionBytesAsync(fixture); }
+        shell.ConfirmWorkspaceDiscard = _ => Task.FromResult(result: true);
+        try { return await shell.Loader.LoadDefinitionBytesAsync(fixture).ConfigureAwait(continueOnCapturedContext: true); }
         finally { shell.ConfirmWorkspaceDiscard = confirm; }
     }
 
     private static async Task<ProfileWorkspaceView> ProfileViewAsync(MainWindow window)
     {
         window.UpdateLayout();
-        await FlushAsync();
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         var shell = (DesktopShellViewModel)window.DataContext!;
         Control[] owners = window.GetLogicalDescendants().OfType<Control>().Where(control =>
             shell.Navigation.Stage switch
@@ -272,7 +272,7 @@ internal static partial class Program
         Require(view.IsEffectivelyVisible, "profile-view-hidden");
         view.GetNamedControl<Expander>("ProfileDisclosure").IsExpanded = true;
         window.UpdateLayout();
-        await FlushAsync();
+        await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         return view;
     }
 
@@ -288,13 +288,13 @@ internal static partial class Program
         try
         {
             Button button = view.GetLogicalDescendants().OfType<Button>().Single(button =>
-                Equals(button.Content, shell.Workspace.Strings[label]));
+                Equals(objA: button.Content, objB: shell.Workspace.Strings[label]));
             Require(button.IsEffectivelyEnabled, "profile-action-unavailable");
             button.Focus();
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (finished()) completion.TrySetResult();
-            await completion.Task.WaitAsync(TimeSpan.FromSeconds(20));
-            await FlushAsync();
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(continueOnCapturedContext: true);
+            await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
         }
         finally { shell.Profiles.PropertyChanged -= Changed; }
     }
