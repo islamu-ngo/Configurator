@@ -3,9 +3,9 @@
 > **Audience:** Contributors | Maintainers | AI agents
 > **Status:** Mixed; accepted designs and explicitly proposed records
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-11-23
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `docs/internal/adr/`, `docs/internal/OPERATIONS.md`, `docs/internal/IMPORT_COMPARISON.md`
-> **Review basis:** Decision-index source review on 2026-11-23 (added Desktop SukiUI UI-library decision and Static Browser Coolify container image decision); historical execution and qualification dates are unchanged.
+> **Review basis:** Added the layered client decision on 2026-12-13. Historical verification dates remain unchanged.
 
 An ADR records a design disposition, not an implementation or release receipt.
 The status below follows each record's explicit wording. Use
@@ -17,6 +17,7 @@ for procedures and dated observations. No record is promoted by this index.
 
 | Decision record | Accepted scope and historical qualifications | Delivery / evidence owner |
 | --- | --- | --- |
+| [Layered client boundaries](ADR-layered-client-boundaries.md) | Explicit project references, client roles, catalogue delivery and operation lifetime | [Architecture](../ARCHITECTURE.md) |
 | [Captured export evidence and reviewed value transfer](ADR-output-guidance-and-value-transfer.md) | Accepted captured export identity, conservative freshness and one accepted-state transfer; client/package qualification remains separate | [Presentation contract](../PRESENTATION_STATE.md) |
 | [Encrypted local profiles, upgrade modes, and target delta apply](ADR-encrypted-local-profiles-and-target-apply.md) | Accepted and implemented local profiles using bounded library-owned JSON JWE; original Argon2id/custom-envelope proposal is historical. Remote target apply remains proposed and unimplemented | [Current decision](ADR-encrypted-local-profiles-and-target-apply.md#current-decision), [qualification status](../STATUS.md#implemented-scope) |
 | [Desktop workspace composition](ADR-desktop-workspace-composition.md) | Accepted three-stage projection, bounded visible scopes and existing semantic/publication owners; appearance/high-contrast coupling amended for planned SukiUI direction | [Desktop contract](../DESKTOP_CLIENT.md), [SukiUI UI-library ADR](ADR-desktop-ui-library-and-sukiui.md) |

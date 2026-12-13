@@ -4,7 +4,7 @@
 > **Status:** Implemented bounded-v0.0.1 source reference; physical and target qualification remain separate
 > **Owner:** Core
 > **Last Verified:** 2026-10-28
-> **Source Anchors:** `src/Configurator.Core/Definitions/DefinitionProfile.cs`, `src/Configurator.Core/Definitions/DefinitionNode.cs`, `src/Configurator.Core/Definitions/DefinitionCodec.cs`, `src/Configurator.Core/Definitions/DefinitionValidator.cs`, `src/Configurator.Core/Definitions/DefinitionVocabulary.cs`, `src/Configurator.Core/Definitions/DefinitionSchema.cs`, `tests/Configurator.Core.Tests/Definitions/DefinitionProfileConformanceTests.cs`
+> **Source Anchors:** `src/Configurator.Core/Definitions/Serialization/DefinitionProfile.cs`, `src/Configurator.Core/Definitions/Model/DefinitionNode.cs`, `src/Configurator.Core/Definitions/Serialization/DefinitionCodec.cs`, `src/Configurator.Core/Definitions/Validation/DefinitionValidator.cs`, `src/Configurator.Core/Definitions/Model/DefinitionVocabulary.cs`, `src/Configurator.Core/Definitions/Serialization/DefinitionSchema.cs`, `tests/Configurator.Core.Tests/Definitions/DefinitionProfileConformanceTests.cs`
 
 ## Purpose and evidence boundary
 
@@ -52,8 +52,9 @@ See the [root ownership ADR](adr/ADR-recursive-workspace-root.md) and
 3. The source compiler lowers source-only envelope/output conveniences, then
    calls `DefinitionCodec.AdmitCompiled`. That method computes profile and
    capabilities, then re-enters public runtime `ParseJson`.
-4. `DefinitionCodec.Admit` checks the closed envelope and recursively
-   constructs `DefinitionNode` through `ReadNode`. It validates references,
+4. `DefinitionAdmission.ValidateEnvelope` checks the closed envelope.
+   `DefinitionAdmission.AdmitSemantics` constructs `DefinitionNode` through
+   `DefinitionNodeReader.Read`. It validates references,
    constraints, privacy, applicability, output projection, presentation, and
    localization before returning `Definition`.
 5. `DefinitionValidator` resolves one immutable `AnswerSnapshot` into
@@ -148,14 +149,13 @@ Numeric bounds and `multipleOf` use exact decimal comparisons/remainder.
 
 The integer answer domain is exactly [-9,223,372,036,854,775,808,
 9,223,372,036,854,775,807]. `DefinitionValidator.ValueValid` delegates to
-`LocalValueValid`, whose WholeNumber arm uses `TryGetInt64`
-(`src/Configurator.Core/Definitions/DefinitionValidator.cs:514`,
-`src/Configurator.Core/Definitions/DefinitionValidator.cs:557`).
+`LocalValueValid`, whose WholeNumber arm uses `TryGetInt64` in
+[`DefinitionLocalValueRules`](../../src/Configurator.Core/Definitions/Validation/DefinitionLocalValueRules.cs).
 Predicate expected-value compatibility uses the same signed range at
-`src/Configurator.Core/Definitions/DefinitionCodec.cs:625`.
+[`DefinitionPredicateAdmission`](../../src/Configurator.Core/Definitions/Admission/DefinitionPredicateAdmission.cs).
 The shared scalar editor uses `long.TryParse` with invariant
 `NumberStyles.Integer`, not Int32
-(`src/Configurator.Presentation/Form/DefinitionScalarEditing.cs:23`).
+(`src/Configurator.Presentation/Policies/DefinitionScalarEditing.cs:32`).
 Empty numeric editor text is a draft/absence state, not a zero or null integer.
 
 Strict UTF-8 decoding and scalar re-encoding reject invalid byte sequences and
@@ -226,13 +226,12 @@ distinct declared properties, not arbitrary dynamic entries. Arrays require one
 recursive `items` schema and do not admit tuple schemas.
 
 Fixed properties, fixed-member requiredness, and a typed additional-property
-schema may coexist. `ReadNodeCore` admits them independently
-(`src/Configurator.Core/Definitions/DefinitionCodec.cs:264`,
-`src/Configurator.Core/Definitions/DefinitionCodec.cs:270`,
-`src/Configurator.Core/Definitions/DefinitionCodec.cs:277`);
-`ValueValid` validates fixed properties separately and applies the map schema
-only to undeclared names
-(`src/Configurator.Core/Definitions/DefinitionValidator.cs:522`).
+schema may coexist.
+[`DefinitionNodeReader.ReadNodeCore`](../../src/Configurator.Core/Definitions/Admission/DefinitionNodeReader.cs)
+admits them independently.
+[`DefinitionValidator.ValueValid`](../../src/Configurator.Core/Definitions/Validation/DefinitionValidator.cs)
+validates fixed properties separately and applies the map schema only to
+undeclared names.
 `DefinitionNode` does not prohibit that combination. Do not infer a pure-map-only
 contract from an adapter's editor choice.
 
@@ -548,24 +547,23 @@ separate [client capability evidence](../public/definition-reference.md#client-c
 
 These are not silently corrected by documentation:
 
-1. **Root initialization:** ReadNode admits root initialValue, but
-   ValidateCore starts with answers and resolves root fields, never root
+1. **Root initialization.** ReadNode admits root initialValue, but
+   [root resolution](../../src/Configurator.Core/Definitions/Validation/DefinitionValidationRootValues.cs)
+   starts with answers and resolves root fields, never root
    initialValue. Root variant selection likewise reads the supplied discriminator
    before member initialization. Do not promise root seeding or branch selection
-   from wrapper/child initialization
-   (`src/Configurator.Core/Definitions/DefinitionValidator.cs:115`).
+   from wrapper/child initialization.
 2. **Public-value relationship validation:** ValueValid does not evaluate local
    if/then/else, dependentRequired, or activation. It validates recursive ordinary
    assertions/unconditional requiredness. An admitted initial/suggested aggregate
    can still fail snapshot relationship validation. Authoring references must not
-   equate public-value admission with all effective-value semantics
-   (`src/Configurator.Core/Definitions/DefinitionValidator.cs:514`).
-3. **Static reference domain:** DefinitionCodec.Reference does not traverse
+   equate public-value admission with all effective-value semantics.
+3. **Static reference domain.** [`DefinitionAdmission.Reference`](../../src/Configurator.Core/Definitions/Admission/DefinitionAdmission.cs)
+   does not traverse
    additional-property schemas or variants. Whole-container validation/copy has a
    broader supported shape domain than per-child presentation/predicate/copy
    references. Do not infer dynamic-key or branch-member references from support
-   for typed maps/variants
-   (`src/Configurator.Core/Definitions/DefinitionCodec.cs:678`).
+   for typed maps/variants.
 4. **Editor schema is not identical semantic admission:** DefinitionSchema's
    structural schema checks wrapper alternatives and helper forms, but the codec
    owns actual cross-keyword/context/privacy/budget behavior. Passing a generic

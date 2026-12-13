@@ -3,7 +3,7 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Status:** Implemented shared state; surface and package qualification remain scoped to dated evidence
 > **Owner:** Presentation
-> **Last Verified:** 2026-10-31
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `src/Configurator.Presentation/`, `src/Configurator.Core/Definitions/`
 
 ## Recursive editing and localized display
@@ -350,6 +350,24 @@ observers. Authored experiences,
 section expansion and discovery publish `ViewChanged`, not `InputChanged`;
 they preserve answer revision, consent and current preparation. Definitions
 without presentation metadata expose one neutral Configure experience.
+
+The [form facade](../../src/Configurator.Presentation/Forms/DefinitionFormModel.cs)
+and its partial declarations share one lifetime. The
+[mutation gate](../../src/Configurator.Presentation/Commands/DefinitionFormMutationGate.cs)
+captures undo for the outer edit, settles it once, detaches queued notifications
+and releases the monitor before delivering them. Subscribers can read the
+accepted state from another thread during delivery. An asynchronous operation
+must request adoption from the same lifetime. A replacement, edit or consent
+change invalidates pending work even if consent is later granted again.
+
+The [projection queries](../../src/Configurator.Presentation/Queries/DefinitionProjectionQueries.cs)
+read the current revision, display options and review coverage under that
+monitor. Editor queries keep lifetime checks and row identity allocation there
+too. [Editor calculations](../../src/Configurator.Presentation/Queries/DefinitionEditorQueries.cs)
+use the resolved paths, origin and validation result. The calculations have
+no access to mutable field inputs. The accepted payload in
+[`DefinitionEditingState`](../../src/Configurator.Presentation/State/DefinitionEditingState.cs)
+remains the only editable answer tree.
 
 `DefinitionPresentationOperation.Adopt` copies an already admitted Core artifact
 into a `PresentationOutcome`, including only that artifact's draft completion
@@ -1012,6 +1030,14 @@ literal pointer prefix through `SectionsByPointer` before falling back to root
 field ID or the first workspace section, letting multi-segment authored
 pointers split nested containers across sections without double-counting
 obligations in `SectionProgress`.
+
+The [section calculation](../../src/Configurator.Presentation/Projections/DefinitionSectionProjection.cs)
+uses captured progress and section statuses for both a full projection and a
+navigation update. Marking a section reviewed increments the opened and
+reviewed counts if it was previously unvisited. Removing the review leaves
+the section opened. Sections outside the selected scope contribute to neither
+count. Earlier projections preserve their original totals, and changing review
+coverage preserves the input revision and prepared output.
 
 Each `DefinitionFormProjection` pairs that progress with a two-dimensional
 `SectionStatusProjection` (`ConfigurationStatus`: `Invalid`,

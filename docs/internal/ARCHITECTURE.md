@@ -3,7 +3,7 @@
 > **Audience:** Contributors | AI agents
 > **Status:** Implemented
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-10-27
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `PROJECTS.md`, `src/`, `docs/internal/CORE_DEFINITION_CONTRACT.md`, `docs/internal/PRESENTATION_STATE.md`
 
 ISLAMU Configurator is a layered, offline-first configuration preparation utility.
@@ -18,10 +18,11 @@ implemented mechanisms from actual-host qualification.
 
 ## Component Architecture
 
-The eight product projects under `src/` have the following dependency boundaries.
-This is an assembly-owner map, not a sequence of calls. Native clients can consume
-Core through transitive project references; the compiled-edge verifier described
-in Governance is authoritative.
+The eleven projects under `src/` declare eighteen direct product references.
+Each arrow identifies a compilation dependency. The separate Worker publication
+and the build-time catalogue generator run outside the browser application.
+See the [layer decision](adr/ADR-layered-client-boundaries.md) for ownership,
+alternatives and verification.
 
 ```mermaid
 graph TD
@@ -30,12 +31,15 @@ graph TD
         TERM["Configurator.Terminal<br/>(Terminal.Gui v2 TUI)"]
         DESK["Configurator.Desktop<br/>(Avalonia GUI)"]
         BROWSER["Configurator.Browser<br/>(Static Blazor WASM)"]
+        WORKSPACE["Configurator.Browser.Workspace<br/>(Razor UI)"]
+        WORKER["Configurator.Browser.Worker<br/>(Local profile operations)"]
         HOST["Configurator.Browser.Host<br/>(Static File Container)"]
     end
 
     subgraph Shared ["Shared Coordination & Protected I/O"]
         PRES["Configurator.Presentation<br/>(Workspaces, Forms & Generations)"]
         ART["Configurator.Artifacts<br/>(Protected Native Writes)"]
+        CATALOG["Configurator.Catalog.Embedded<br/>(Public definitions)"]
     end
 
     subgraph Engine ["Domain Core"]
@@ -51,9 +55,16 @@ graph TD
 
     DESK --> PRES
     DESK --> ART
+    DESK --> CORE
+    DESK --> CATALOG
 
-    BROWSER --> PRES
-    BROWSER --> CORE
+    BROWSER --> WORKSPACE
+    WORKSPACE --> CORE
+    WORKSPACE --> PRES
+    WORKSPACE --> CATALOG
+    WORKER --> CORE
+    CATALOG --> PRES
+    CATALOG --> CORE
 
     PRES --> CORE
     ART --> CORE
@@ -127,7 +138,8 @@ Contributors and automated agents must adhere to strict architectural dependency
   [directory acquisition decision](adr/ADR-native-directory-acquisition.md).
 - **`Configurator.Presentation` is Browser-Safe:** It depends only on `Core`. It coordinates in-memory UI state, form indexes, and workspace generations. It must **never** reference `Artifacts` or perform filesystem I/O.
 - **`Configurator.Artifacts` Owns Native File Access:** It depends only on `Core`. It contains native file operations and enforces Linux create-only permissions.
-- **`Configurator.Browser` Never Touches `Artifacts`:** It references `Presentation` and `Core`. File export occurs via deliberate browser downloads and Blob URLs; it has no access to native file protection.
+- **Browser custody.** The bootstrap references Workspace. Workspace consumes only browser-safe libraries. Explicit export uses browser capabilities and carries no native file protection. Dedicated Worker requests carry workspace, revision, generation and consent authority. Service workers receive only public assets.
+- **Catalogue delivery.** Desktop and Workspace compose `EmbeddedDefinitionStoreProvider` through the Presentation port. Local open and batch preparation work without discovery.
 - **Native Clients Coordinate Shared Layers:** `Configurator.Terminal` and `Configurator.Desktop` reference `Presentation`, `Artifacts`, and `Core` to provide native experiences. `Configurator.Cli` references `Artifacts` and `Core`.
 - **`Configurator.Browser.Host` is Standalone:** It has zero project references to any `Configurator.*` library, serving purely as a static asset container.
 

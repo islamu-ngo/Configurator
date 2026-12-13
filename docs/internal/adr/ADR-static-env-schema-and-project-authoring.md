@@ -4,7 +4,7 @@
 > **Status:** Accepted design for implementation; not a support claim
 > **Owner:** Core
 > **Last Verified:** 2026-12-03
-> **Source Anchors:** `src/Configurator.Core/Definitions/DefinitionAdmission.cs`, `src/Configurator.Core/Dotenv/DotenvCodec.cs`, `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`
+> **Source Anchors:** `src/Configurator.Core/Definitions/Admission/DefinitionAdmission.cs`, `src/Configurator.Core/Dotenv/DotenvCodec.cs`, `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`
 
 An application author can declare a required credential. That declaration
 does not authorize Configurator to retrieve the credential, use a value

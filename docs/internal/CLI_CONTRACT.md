@@ -3,13 +3,18 @@
 > **Audience:** Contributors | Maintainers
 > **Status:** Machine 0.0.1 implemented; package qualification pending
 > **Owner:** CLI
-> **Last Verified:** 2026-11-24
-> **Source Anchors:** `src/Configurator.Cli/CliApplication.cs`, `src/Configurator.Cli/Commands/Discovery/CliDiscoveryHandlers.cs`, `src/Configurator.Cli/Rendering/CliMachineOutput.cs`, `schemas/configurator-cli.schema.json`
+> **Last Verified:** 2026-12-13
+> **Source Anchors:** `src/Configurator.Cli/Hosting/CliApplication.cs`, `src/Configurator.Cli/Parsing/Registration/CliCommandRegistry.cs`, `src/Configurator.Cli/Execution/Handlers/Discovery/CliDiscoveryHandlers.cs`, `src/Configurator.Cli/Rendering/Machine/CliMachineOutput.cs`, `schemas/configurator-cli.schema.json`
 
-The CLI references Configurator.Core, Configurator.Artifacts and Configurator.Presentation
-(shared local admission and workspace-scoped delivery), plus the admitted Spectre packages.
-Local `env-spec` uses a fixed direct-metadata profile, explicit dialect, separate
-private answers and fresh native workspace per invocation. Its `localOrigin` contains
+The CLI references Configurator.Core and Configurator.Artifacts plus the admitted Spectre packages.
+Local `env-spec` uses a fixed direct-metadata profile, an explicit dialect and separate
+private answers. Each invocation calls `EnvSchemaLocalPreparation.Admit` with its supported capabilities.
+Check and answer-schema need only the admitted public source. Artifact operations use
+`DefinitionAnswerAdmission.AcceptsLocal` and prepare the selected IDs once through
+`DefinitionPreparationSession`. The caller owns the prepared bytes until the last
+awaited write completes. For a requested draft, `DefinitionValidator.Validate`
+measures strict coverage independently of the actual deferral reported by
+`DefinitionPreparationResult.IsDraft`. The `localOrigin` object contains
 counted transformation classes/codes, uninitialized manual count and output IDs;
 it contains neither input bytes, filesystem paths, release fields nor a digest.
 Use ordinary protected create-only publication; `localOrigin.draftRequested` is independent
@@ -21,6 +26,22 @@ semantic specification. Regenerate the schema before the reference and check
 both using the [native reference commands](../../eng/knowledge/README.md#generated-command-reference).
 
 ## Execution
+
+`CliArgumentPreflight` bounds arguments and identifies the registered route for
+help and failures. Each root or branch declaration in `Parsing/Registration`
+connects its typed Spectre settings to one executor. The same declarations supply
+help and command schema metadata. `CliCommandRuntime` validates the settings,
+checks whether the selected operation supports paging and binds the receipt
+before the executor can read operational inputs. Handlers receive typed requests
+and invocation-scoped capabilities. They return results to the host for settlement
+and delivery.
+
+`CliReceiptContext` snapshots the public family and operation, dry-run flag,
+selected artifact IDs and bounded detail continuation. It carries no paths,
+answers or publication capability. `CliOutcomeLedger` uses that context with the
+output byte limit for capacity checks. The host reuses it with the same encoder
+after reconciling physical outcomes. A malformed selector maps to safe route
+metadata without copying the unknown token.
 
 ### Independent executable route assurance
 
@@ -55,8 +76,8 @@ Artifacts directly without a Presentation dependency.
 
 `ProfileCommands` registers the closed `profile save|list|inspect|unlock|diff|upgrade-plan|adopt|slots|recovery-check`
 family. Typed settings validate policy identifiers, explicit destinations and
-credential-channel conflicts before I/O, then bind immutable `CliCommand`
-fields. `CliApplication` dispatches to `CliProfileHandlers`. `CliProfileInput`
+credential-channel conflicts before I/O, then bind the selected operation's
+request. Registered executors invoke `CliProfileHandlers` or `CliProfilePersistence`. `CliProfileInput`
 reads bounded inputs, `CliProfilePersistence` owns save and publication, and
 `CliProfileResults` projects receipts. Internal store and keyring factories
 let focused tests replace native boundaries without
@@ -321,6 +342,13 @@ therefore cannot erase a known written prefix. Entries with no established outco
 remain `unknown` after publication starts; exceptional cleanup remains `unknown`
 unless its result is established. A normal aggregate result still distinguishes
 untouched `not-attempted` destinations from uncertain publication.
+
+If cancellation interrupts a commit before an installation result is available,
+the scalar writer checks `ProtectedArtifactPreparation.CommitStarted`. The bundle
+writer carries `ProtectedArtifactBundleOutcome.IsUnknown` through the observer
+and the aggregate result. A lost commit response produces an I/O failure with
+`unknown` installation and verification. Later destinations that the publisher
+confirms it never reached retain `not-attempted`.
 
 Import preparation requires declared import semantics, an explicit expected
 revision and a declared string revision field. The selected projection must copy

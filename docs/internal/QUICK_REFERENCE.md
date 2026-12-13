@@ -3,7 +3,7 @@
 > **Audience:** Contributors | AI agents
 > **Status:** Implemented invariant router
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-11-27
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `AGENTS.md`, `PROJECTS.md`, `Directory.Build.props`, `docs/internal/extraction/FOUNDATION.md`, `docs/internal/adr/ADR-desktop-ui-library-and-sukiui.md`, `docs/internal/TRUST_BOUNDARY_AND_ANTI_CONDITIONING.md`
 
 Selected reusable rules from Event revision
@@ -91,8 +91,8 @@ choose safe diagnostics and preserve custody and publication boundaries.
 ## UI Quick Rules
 
 CLI consumes Core and Artifacts directly, without Presentation. Terminal.Gui
-and Avalonia adapt Presentation/Artifacts/Core; Browser is static Blazor WASM
-over browser-safe Presentation/Core.
+and Avalonia adapt Presentation, Artifacts and Core. Browser boots the Workspace
+Razor library. Only Workspace and Desktop reference Catalog.Embedded.
 Secret-deferred drafts remain incomplete; browser downloads cannot establish
 native file protection. Test actual
 keyboard/focus/rendering semantics and accessibility, not CSS/source text.
@@ -103,13 +103,11 @@ Use the existing surface contracts and [test-layer guide](TESTING.md#choosing-th
 ISLAMU's flagship product; Configurator is a supporting, optional quality-of-life
 utility. Safety, secret custody, data-only definition admission, generation
 fencing and protected native output are **non-negotiable**. On Desktop, the
-accepted planned direction ([Desktop SukiUI ADR](adr/ADR-desktop-ui-library-and-sukiui.md))
-adopts 100% MIT `SukiUI` (mirroring `MudBlazor` on Browser) and delegates UI,
-controls and theming heavily to SukiUI to minimize maintenance. Desktop does not
+implemented [Desktop SukiUI decision](adr/ADR-desktop-ui-library-and-sukiui.md)
+delegates controls and theming to SukiUI. Desktop does not
 require 1:1 Browser visual/density/theme-engine parity; Desktop RTL and automated
 WCAG/high-contrast clamping are optional bonuses when cleanly supported, not
-blocking gates. Current Desktop builds remain on `Avalonia.Themes.Fluent 12.1.6`
-until the planned migration executes.
+blocking gates. Use the reviewed pin in `Directory.Packages.props`.
 
 ## Protected Paths & Sensitive Boundaries
 

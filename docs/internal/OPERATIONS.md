@@ -3,7 +3,7 @@
 > **Audience:** Contributors | AI agents
 > **Status:** Implemented local engineering procedures; publication not activated
 > **Owner:** Packaging/Release
-> **Last Verified:** 2026-11-24
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `AGENTS.md`, `PROJECTS.md`, `global.json`, `eng/agent-workflow/`, `eng/release/`
 
 This selective transfer uses the AI-agent operational section from Event
@@ -38,6 +38,134 @@ records the pre-reset payload; [current baseline execution](#fixed-development-b
 is recorded separately.
 Earlier machine delivery evidence below remains evidence for its recorded
 candidate and does not qualify the current payload.
+
+## Layered client verification (2026-12-13)
+
+On Linux x64 with SDK 10.0.404, the [release owner](PACKAGING.md)
+assembled the three native packages and the browser. Run the native and browser
+publish targets sequentially in one checkout. Concurrent publication with
+different debug settings removed a PDB required by another build. Changes to
+Core during browser publication also changed the fingerprint of a Worker
+asset between discovery and copy. A sequential run with stable inputs passed.
+Use independent artifact roots for concurrent build experiments.
+
+- The CLI package validator passed all cohorts. Native bundle inspection found
+  the catalogue only in Desktop. The CLI contained neither Presentation nor
+  CommunityToolkit.Mvvm. CLI and Terminal built with no available catalogue.
+- A second Desktop publication redirected SDK artifacts. Before the
+  correction, the package inventory omitted `Microsoft.NET.ILLink.Tasks`
+  from the single-file restore. Only the Desktop case failed in the
+  three-package control. With the evaluated assets path, all 39 restored
+  packages and the runtime pack had notices. The isolated and default
+  notice trees matched byte for byte and all three checks passed. The two
+  output roots produced different executable hashes, recorded separately
+  in the [Desktop guide](DESKTOP_CLIENT.md).
+  Repeating CLI and browser publication with fresh package directories
+  retained nine and 37 dependency entries respectively. Comparing each
+  complete directory to its earlier package found no differences.
+- The packaged Desktop app retained selection across resize and language
+  changes in X11. The folder picker and keyboard flow produced the expected
+  private file. A subsequent create refused replacement and left the inode,
+  contents, time and mode unchanged. The initial dark theme exposed overlapping
+  shortcut text and unreadable folder names. After the [Desktop repair](DESKTOP_CLIENT.md),
+  the refreshed Linux executable had SHA-256
+  `e47be833d56cdc361506ba4f7e5f1891632aa07f1bf98e1e854b5df9a6d1044a`.
+  The dark shortcut sheet and folder rows were readable in English and Arabic.
+  Escape and Space closed and reopened the sheet. Cancelling preserved the
+  previous path and choosing another folder returned the exact selection.
+  The updated native harness passed all 33 checks in each locale, including
+  the synthetic folder row. See [Terminal evidence](TERMINAL_CLIENT.md)
+  for its separate PTY runs.
+- The local AOT package's service-worker manifest had SHA-256
+  `b4aeb5512514cc115efa3b8b1c26335069debda732e42355f5fc65003f654aeb`.
+  With the host stopped and Chromium offline, root and configured
+  `/configurator/` deployments saved and reopened an encrypted profile in a
+  new tab, then generated the expected restricted artifact. Revocation closed
+  both Workers. Re-consent did not restore retired capabilities. Offline
+  catalogue launches for minimal-self-hosted 1.0 and Grafana 13.2.2 matched
+  independently generated canonical revision digests. Each deployment
+  had 134 cached entries matching its own manifest, including 32 Worker assets,
+  and an empty public definition cache. No synthetic markers appeared in
+  observed requests, storage or console output. The subpath used a temporary
+  path base, matching HTML base and a regenerated integrity manifest.
+- A separate Docker build from the repository root produced image
+  `sha256:0d8c2e00e2de5d7fab3c795593b689d1c2cfa0c13356989b67602a3ea05921d2`.
+  The container passed its health probe, served the eight route patterns,
+  rejected missing assets and unknown paths with 404, and refused POST with
+  405. Its discovery endpoint served the public `secrets.md` guide byte for
+  byte while rejecting a similarly named JSON path. Its asset manifest
+  differs from the local AOT build. The Chromium
+  observations above apply to the local build.
+
+The local browser payload digest was
+`eaf1e152d2b55b7ec61cafea64bcb5f509360ab13c061ffde9617b4cf38d578d`.
+All 16 functional checks passed on each of Chromium 159.0.8154.6, Firefox
+159.0 and Playwright WebKit 27.2. The three standalone checks also passed.
+WebKit used isolated local libraries. The support receipt records nine
+passes and thirteen unexecuted claims. No physical accessibility or Apple
+device qualification follows from the automation.
+
+**Performance remains unqualified.** The [measurement procedure](TESTING.md#published-browser-playwright-and-cdp-qualification-harness)
+retained 46 samples for each of 56 interaction cohorts. Both the collector
+and independent validator returned 2. Fifty interaction cohorts and six
+of eight near-limit preparation checks met their budgets on the first run
+of this package. The table shows
+the missed p95 values in milliseconds. Interaction columns give forward
+and reverse directions. Each preparation row represents ten samples.
+
+| Journey | CPU | Limit | Observed p95 |
+|---|---|---:|---:|
+| Deferred draft | 1× | 100 | 275.0 / 466.7 |
+| Malformed bulk-edit recovery | 1× | 100 | 319.6 / 337.9 |
+| Wide nested object | 4× | 400 | 509.2 / 1,035.9 |
+| Multi-artifact preparation | 1× | 100 | 510.9 |
+| Multi-artifact preparation | 4× | 200 | 777.8 |
+
+Repeating that same payload, host and fixture set produced 41/56 passing
+interaction cohorts and 3/8 passing preparation checks. Both tools returned
+2 again. The independently recomputed summary matched byte for byte. Of
+the 2,576 retained samples, 166 were flagged as outliers. The one-minute
+system load started at 3.60 and reached 37.82 during concurrent compilation.
+The only interaction miss common to both runs was the wide nested object
+return from Review to Configure at 4×. Its content p95 was 1,035.9 ms and
+434.7 ms against a 400 ms limit. No preparation case failed in both runs.
+A third complete run of the identical payload passed 44/56 interaction
+cohorts and 7/8 preparation checks. Both tools returned 2. It retained
+2,576 samples with 146 outliers. The wide nested object return now met
+its 400 ms limit at 245.3 ms. Large map/list preparation at 4× took
+234.3 ms at p95 against 200 ms. Load rose from 5.19 to a peak of 28.72.
+No interaction or preparation case failed in all three attempts.
+Preserve all distributions. Reproduce on a quiet reference machine before
+assigning a cause or claiming an improvement.
+
+These are local observations. [Independent Worker capture](PACKAGING.md#independent-profile-worker-publication)
+refused the same 17 task starts before and after the move, beginning with
+`MarshalingPInvokeScanner`. Neither session produced a seal. The comparison
+preceded final fixture edits. No publisher trust or support claim follows.
+
+A subsequent SDK 10.0.404 capture used the two pinned reader profiles and
+the fixed linker diagnostic described in [Packaging](PACKAGING.md#independent-profile-worker-publication).
+The schema check passed. The run completed `ReadWasmProps` but refused
+`MarshalingPInvokeScanner`, `Exec` and `ManagedToNativeGenerator`. The
+invalidated session then withheld the acknowledgement for
+`MonoRuntimeComponentManifestReadTask`. Capture exited 1 with no seal.
+The default Release tool reproduced all four blocked starts in another
+fresh session after the notice repair.
+All 143 isolated `BuildInputCaptureTests` passed in five groups. The
+standalone package, native bundle membership and notice checks passed
+11/11. All eight verifier packaging tests passed.
+The early stop leaves downstream tasks unverified. A separate controlled
+capture verified the exact linker message and rejected a different target,
+a different message and extra formatting arguments.
+
+Headed Chromium under X11 exercised browser zoom using native keyboard
+input. The catalogue, Open, Settings, Grafana Explore and an active
+`compact-101` workspace each fit their measured page widths at 200% and
+400%. The 1,920- and 1,280-pixel windows yielded CSS viewport widths of
+955, 477, 635 and 317 pixels. Chromium reported the requested zoom and
+equal content and viewport widths in all 20 observations. These observations
+cover English horizontal reflow. Keyboard navigation, sticky elements,
+Arabic layout and physical assistive technology still need human review.
 
 ## Desktop redesign execution (2026-11-07)
 
@@ -437,6 +565,12 @@ The existing file-scoped namespace convention is
 enforced as a build warning and therefore fails under warnings-as-errors.
 The compiler enforces `CG0001` through `CG0006` as errors in the product,
 test and engineering projects selected in `Directory.Build.props`.
+The additional `CG0007` rule rejects forbidden role dependencies in the
+selected product assemblies. Inspect the resolved target and move the work
+to its owner or inject the consumer's capability at startup. Verify with
+`RoleDependencyTests` and a build of the actual consumer. Release automation
+uses the active CI jobs directly. The obsolete `select-security-changes`
+selector has been removed.
 The analyzer projects, analyzer tests, release tooling and standalone
 file-based programs are outside that attachment. Build each affected
 project to verify these [rules](GOVERNANCE.md#library-contracts-and-readability).

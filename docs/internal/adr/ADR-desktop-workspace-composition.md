@@ -3,7 +3,7 @@
 > **Status:** Accepted design; implementation verification in progress
 > **Owner:** Desktop
 > **Date:** 2026-11-06
-> **Source Anchors:** `src/Configurator.Desktop/ViewModels/DesktopNavigationViewModel.cs`, `src/Configurator.Desktop/ViewModels/FormWorkspaceViewModel.cs`
+> **Source Anchors:** `src/Configurator.Desktop/ViewModels/Shell/DesktopNavigationViewModel.cs`, `src/Configurator.Desktop/ViewModels/Editors/FormWorkspaceViewModel.cs`
 
 The flat Desktop stack presents intake, recursive editing and publication at
 once. Large definitions need bounded visual mounting without losing drafts,

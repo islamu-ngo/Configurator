@@ -428,6 +428,9 @@ manually. Immediate verification does not guarantee a file's current integrity.
 Select only failed or unattempted outputs, resolve the conflict and prepare again
 using fresh destinations.
 
+If a file's status is **unknown**, check its destination before trying again.
+A later file marked **not attempted** was never sent for installation.
+
 Use **Save history** to cycle through the 16 most recent save attempts to inspect artifact outcomes and error codes.
 The history and outcome actions stay in place and are disabled until the
 corresponding receipt facts are available.
@@ -445,6 +448,11 @@ To protect sensitive configuration data:
   buffer and retires private references. Physical operations retain their
   buffers until settlement; managed strings cannot be universally erased.
 - **Graceful Shutdown:** Configurator waits up to two seconds for active disk operations to finish before exiting. If an operation cannot be verified before exit, status indicates an unknown outcome so you can inspect destination files manually.
+
+When you close immediately after a successful save, the terminal returns exit
+code `0` even if the screen had not yet refreshed. Closing without a successful
+save, or after a failed, partial or unresolved save, returns `4`. Reviewing an
+older successful attempt in save history does not change the exit code.
 
 Deterministic adapter/control tests and actual interactive process qualification
 are separate evidence. A prepared configuration does not prove target acceptance,

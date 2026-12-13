@@ -5,7 +5,7 @@
 > **Status:** Current source-grounded recipes with separately identified maintenance execution evidence
 > **Owner:** Contributor Experience
 > **Last Verified:** 2026-11-05
-> **Source Anchors:** `PROJECTS.md`, `docs/internal/TESTING.md`, `eng/configurator/ValidateDefinitionDocumentation.cs`, `tests/Configurator.Core.Tests/Definitions/DefinitionSemanticTests.cs`, `tests/Configurator.Cli.Tests/Contracts/CliContractTests.cs`, `tests/Configurator.Browser.Tests/Configuration/BrowserEditingTests.cs`, `tests/Configurator.Artifacts.Tests/ProtectedArtifactBundleTests.cs`, `tests/Configurator.Desktop.Tests/DesktopPublicationLifetimeTests.cs`
+> **Source Anchors:** `PROJECTS.md`, `docs/internal/TESTING.md`, `eng/configurator/ValidateDefinitionDocumentation.cs`, `tests/Configurator.Core.Tests/Definitions/DefinitionSemanticTests.cs`, `tests/Configurator.Cli.Tests/Contracts/CliContractTests.cs`, `tests/Configurator.Browser.Tests/Interaction/BrowserEditingTests.cs`, `tests/Configurator.Artifacts.Tests/Publication/ProtectedArtifactBundleTests.cs`, `tests/Configurator.Desktop.Tests/Lifetime/DesktopPublicationLifetimeTests.cs`
 > **Review basis:** Original proposed recipes inspected on 2026-10-30 and remain unexecuted; the maintenance section records only the separately executed 2026-11-05 checks and their limits
 
 Choose the behavior you want to change, then follow its owner, example edit and
@@ -79,13 +79,13 @@ underlying contracts. Start with
 and [protected artifacts](PROTECTED_ARTIFACTS.md), not a historical success count.
 
 **Inspected source/test owners.**
-[`ArtifactPublisherViewModel.SaveAsync`](../../src/Configurator.Desktop/ViewModels/ArtifactPublisherViewModel.cs)
+[`ArtifactPublisherViewModel.SaveAsync`](../../src/Configurator.Desktop/ViewModels/Panels/ArtifactPublisherViewModel.cs)
 captures bytes and clears preparation before awaiting native save. Its current
 generation gates status publication.
-[`DesktopPublicationOperation`](../../src/Configurator.Desktop/ViewModels/DesktopPublicationOperation.cs)
+[`DesktopPublicationOperation`](../../src/Configurator.Desktop/Operations/DesktopPublicationOperation.cs)
 owns borrowed storage and settles the copied receipt before releasing its
 operation. The existing
-[`DesktopPublicationLifetimeTests.BorrowedSaveBytesSurviveInvalidationUntilConsumerSettles`](../../tests/Configurator.Desktop.Tests/DesktopPublicationLifetimeTests.cs)
+[`DesktopPublicationLifetimeTests.BorrowedSaveBytesSurviveInvalidationUntilConsumerSettles`](../../tests/Configurator.Desktop.Tests/Lifetime/DesktopPublicationLifetimeTests.cs)
 covers cancel/edit/dispose orderings. Its test body retains bytes while held,
 then asserts clearing and a settled receipt. Reading it is not a test pass.
 
@@ -135,7 +135,7 @@ Browser or Desktop control. Start with the
 [bounded conformance profile](DEFINITION_CONFORMANCE_PROFILE.md).
 
 **Inspected source/test owners.**
-[`DefinitionValidator.LocalValueValidAsync`](../../src/Configurator.Core/Definitions/DefinitionValidator.cs)
+[`DefinitionValidator.LocalValueValidAsync`](../../src/Configurator.Core/Definitions/Validation/DefinitionValidator.cs)
 uses `EnumerateRunes().Count()` for `minLength`/`maxLength`.
 [`DefinitionSemanticTests`](../../tests/Configurator.Core.Tests/Definitions/DefinitionSemanticTests.cs)
 exercises validation/composition with real Core objects.
@@ -201,9 +201,9 @@ machine contract. Start with [CLI contract](CLI_CONTRACT.md), not human-help
 formatting or a private answer file.
 
 **Inspected source/test owners.**
-[`CliMachineOutput.Serialize`](../../src/Configurator.Cli/Rendering/CliMachineOutput.cs)
+[`CliMachineOutput.Serialize`](../../src/Configurator.Cli/Rendering/Machine/CliMachineOutput.cs)
 constructs a 0.0.1 envelope and newline-framed bytes.
-[`CliCommandSchemaMetadata`](../../src/Configurator.Cli/Commands/CliCommandSchemaMetadata.cs)
+[`CliCommandSchemaMetadata`](../../src/Configurator.Cli/Contracts/Schema/CliCommandSchemaMetadata.cs)
 generates the schema.
 [`CliContractTests.MachineContractRejectsUnsupportedEnvelopesAndCompilerHandshake`](../../tests/Configurator.Cli.Tests/Contracts/CliContractTests.cs)
 changes a [synthetic envelope](../../tests/Configurator.Cli.Tests/Contracts/CliMachineFixture.cs)
@@ -297,13 +297,13 @@ mutation and Core owns validity. Start with
 [Browser ownership](BROWSER_UI.md) and [Presentation state](PRESENTATION_STATE.md).
 
 **Inspected source/test owners.**
-[`ConfigurationField.razor`](../../src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationField.razor)
+[`ConfigurationField.razor`](../../src/Configurator.Browser.Workspace/Components/Fields/ConfigurationField.razor)
 captures form, path, input revision and action generation for callbacks.
-[`ConfigurationField.razor.cs`](../../src/Configurator.Browser/Workspace/Components/Configuration/ConfigurationField.razor.cs)
+[`ConfigurationField.razor.cs`](../../src/Configurator.Browser.Workspace/Components/Fields/ConfigurationField.razor.cs)
 checks those facts in `IsCurrentAction` before `ChooseVariant` mutates state.
-[`DefinitionFormModel`](../../src/Configurator.Presentation/Form/DefinitionFormModel.cs)
+[`DefinitionFormModel`](../../src/Configurator.Presentation/Forms/DefinitionFormModel.cs)
 owns the shared form.
-[`BrowserEditingTests.RetiredVariantCallbackCannotEditAfterViewOnlyUnmountAndRemount`](../../tests/Configurator.Browser.Tests/Configuration/BrowserEditingTests.cs)
+[`BrowserEditingTests.RetiredVariantCallbackCannotEditAfterViewOnlyUnmountAndRemount`](../../tests/Configurator.Browser.Tests/Interaction/BrowserEditingTests.cs)
 already holds a stale callback across collapse/expand. Its local `Form()` fixture
 declares synthetic `first` and `second` variants.
 
@@ -364,17 +364,17 @@ prepared output. Read [protected artifacts](PROTECTED_ARTIFACTS.md) and
 [Presentation's stale-save explanation](PRESENTATION_STATE.md#why-a-stale-save-can-still-have-an-installation-receipt).
 
 **Inspected source/test owners.**
-[`ProtectedArtifactBundlePublisher.PublishAsync`](../../src/Configurator.Artifacts/ProtectedArtifactBundlePublisher.cs)
+[`ProtectedArtifactBundlePublisher.PublishAsync`](../../src/Configurator.Artifacts/Publication/ProtectedArtifactBundlePublisher.cs)
 prepares every output before committing in order. It retains an established
 result after exceptions, observes each outcome and clears cloned payloads in
 `finally`.
-[`ProtectedArtifactBundleTests.PostPublicationExceptionOrCancellationPreservesTheObservedPrefix`](../../tests/Configurator.Artifacts.Tests/ProtectedArtifactBundleTests.cs)
+[`ProtectedArtifactBundleTests.PostPublicationExceptionOrCancellationPreservesTheObservedPrefix`](../../tests/Configurator.Artifacts.Tests/Publication/ProtectedArtifactBundleTests.cs)
 uses a real Linux writer with a deterministic post-installation fault seam.
 Its `cancel` arguments cover exception and cancellation without a timing race.
-[`ArtifactPublisherViewModel`](../../src/Configurator.Desktop/ViewModels/ArtifactPublisherViewModel.cs)
-and [`DesktopPublicationOperation`](../../src/Configurator.Desktop/ViewModels/DesktopPublicationOperation.cs)
+[`ArtifactPublisherViewModel`](../../src/Configurator.Desktop/ViewModels/Panels/ArtifactPublisherViewModel.cs)
+and [`DesktopPublicationOperation`](../../src/Configurator.Desktop/Operations/DesktopPublicationOperation.cs)
 keep receipt/storage lifetime separate from current workspace eligibility.
-[`DesktopPublicationLifetimeTests.BorrowedSaveBytesSurviveInvalidationUntilConsumerSettles`](../../tests/Configurator.Desktop.Tests/DesktopPublicationLifetimeTests.cs)
+[`DesktopPublicationLifetimeTests.BorrowedSaveBytesSurviveInvalidationUntilConsumerSettles`](../../tests/Configurator.Desktop.Tests/Lifetime/DesktopPublicationLifetimeTests.cs)
 uses entered/release signals to hold the consumer through cancel/edit/dispose.
 
 **Smallest coherent edit.** Strengthen the existing Artifacts test to assert

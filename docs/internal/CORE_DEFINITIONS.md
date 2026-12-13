@@ -18,12 +18,12 @@ target certification or I-VSD closure.
 
 | Stage | Owning source | Mechanism and result |
 |---|---|---|
-| Select source or runtime | `DefinitionSourceCodec` in `src/Configurator.Core/Definitions/` | Exact authoring-0.0.1 discriminator or runtime schemaVersion "0.0.1"; conflicting/unknown contracts reject without parser fallback |
-| Compile public source | `Authoring/DefinitionAuthoringCodec.cs`, `Authoring/DefinitionAuthoringCompiler.cs` | Snapshot bounded exact-key JSON/YAML, expand declared output mappings, construct runtime and re-enter runtime admission |
-| Admit canonical runtime | `DefinitionCodec.cs`, `DefinitionProfile.cs`, `DefinitionJson.cs` | Check `bounded-v0.0.1`, recursive contextual rules and computed sorted mandatory capabilities; own canonical bytes/digest |
-| Bind identity | `DefinitionRegistry.cs` | Resolve exact declared application version and optional digest; reject conflicting admitted family/revision even after removal; never guess newest across ambiguous revisions |
-| Snapshot private input | `AnswerSnapshotCodec.cs`, `Definition.cs` | Independent private answer 0.0.1, exact `values` tree and concrete `omitted` paths; caller mutation cannot alter the snapshot |
-| Resolve and validate | `DefinitionValidator.cs` | One effective-value policy, typed predicates, relationships, constraints and safe revision-bound correction coordinates |
+| Select source or runtime | `Authoring/Parsing/DefinitionSourceCodec.cs` | Exact authoring-0.0.1 discriminator or runtime schemaVersion "0.0.1". Conflicting or unknown contracts reject without parser fallback |
+| Compile public source | `Authoring/Parsing/DefinitionAuthoringCodec.cs`, `Authoring/Compilation/DefinitionAuthoringCompiler.cs` | Snapshot bounded exact-key JSON/YAML, expand declared output mappings, construct runtime and re-enter runtime admission |
+| Admit canonical runtime | `Definitions/Serialization/` and `Definitions/Admission/` | Check `bounded-v0.0.1`, recursive contextual rules and computed sorted mandatory capabilities. Own canonical bytes and digest |
+| Bind identity | `Definitions/Admission/DefinitionRegistry.cs` | Resolve exact declared application version and optional digest. Reject conflicting admitted family and revision even after removal. Never guess newest across ambiguous revisions |
+| Snapshot private input | `Definitions/Serialization/AnswerSnapshotCodec.cs`, `Definitions/Model/AnswerSnapshot.cs` | Independent private answer 0.0.1, exact `values` tree and concrete `omitted` paths. Caller mutation cannot alter the snapshot |
+| Resolve and validate | `Definitions/Validation/DefinitionValidator.cs`, `Definitions/Evaluation/` | One effective-value policy, typed predicates, relationships, constraints and safe revision-bound correction coordinates |
 | Compose outputs | `src/Configurator.Core/Artifacts/` | Complete/draft/bundle composition consumes admitted schema and snapshot; restricted disposable results bind definition/input revisions |
 | Edit and adopt | `src/Configurator.Presentation/` | Existing immutable workspace ownership, typed editing and operation generations; stale results cannot acquire current output authority |
 
@@ -78,7 +78,7 @@ map identifies those fixtures; it does not claim an executed pass.
 
 ## Native identity and checked generation
 
-`src/Configurator.Cli/Commands/Definitions/DefinitionCommands.cs` exposes init, check, lint,
+`src/Configurator.Cli/Parsing/Registration/DefinitionCommands.cs` exposes init, check, lint,
 schema, build and revise. `CliDefinitionHandlers` obtains bounded public
 source through the injected file adapter before compiling. Schema discovery
 returns built-in documents before authoring-file acquisition; it does not

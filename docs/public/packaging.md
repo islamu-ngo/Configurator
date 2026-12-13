@@ -242,7 +242,8 @@ output directory and the [measurement build procedure](../internal/IMPORT_COMPAR
 
 ## Bundled Public Definition Store
 
-Both native Desktop and static Browser distributions automatically validate every definition in `store/` and embed the compiled store index and canonical snapshots inside `Configurator.Presentation` during build. No separate `-p:DefinitionStoreSourceRoot` build flag or extra `wwwroot/definition-store/` copy is needed for normal publication (maintainers running deterministic capture verification can still override `DefinitionStoreSourceRoot`).
+Both native Desktop and static Browser distributions automatically validate every definition in `store/` and embed the compiled store index and canonical snapshots inside `Configurator.Catalog.Embedded` during build. No separate `-p:DefinitionStoreSourceRoot` build flag or extra `wwwroot/definition-store/` copy is needed for normal publication (maintainers running deterministic capture verification can still override `DefinitionStoreSourceRoot`).
+The CLI and Terminal packages omit this catalogue. When replacing an installation, deploy all files from one build together. For a browser rollback restore the matching manifest, styles and Worker alongside the application.
 
 ---
 
@@ -278,7 +279,7 @@ against loopback `/healthz` (respecting `ASPNETCORE_HTTP_PORTS`, default `8080`)
 without adding `curl` or opening non-loopback targets. Missing assets and unknown
 routes return 404; other methods return 405. Public asset responses require
 revalidation (`Cache-Control: no-cache`).
-The curated Store ships embedded inside Presentation WebAssembly assets, so one
+The curated Store ships embedded inside `Configurator.Catalog.Embedded` WebAssembly assets, so one
 unified static container image serves the application with no runtime
 `definition-store/` tree or `browser-store.js` loader exposed over HTTP. Dependency
 notice trees remain in the distributed package but are not exposed by this Host.

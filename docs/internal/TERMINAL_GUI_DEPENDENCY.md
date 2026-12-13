@@ -231,7 +231,7 @@ dotnet build --configuration Release --verbosity quiet
 dotnet list src/Configurator.Terminal/Configurator.Terminal.csproj package --vulnerable --include-transitive --no-restore --format json
 dotnet run .ci/scripts/validate-dependency-license-policy.cs -- .
 dotnet run .ci/scripts/validate-action-pins.cs -- .github/workflows
-dotnet format whitespace Configurator.slnx --verify-no-changes --no-restore --include tests/Configurator.Architecture.Tests/DependencyNoticeTests.cs tests/Configurator.Architecture.Tests/StandalonePackageTests.cs tests/Configurator.Architecture.Tests/StandaloneArchitectureTests.cs
+dotnet format whitespace Configurator.slnx --verify-no-changes --no-restore --include tests/Configurator.Architecture.Tests/Dependencies/DependencyNoticeTests.cs tests/Configurator.Architecture.Tests/Packaging/StandalonePackageTests.cs tests/Configurator.Architecture.Tests/Dependencies/StandaloneArchitectureTests.cs
 dotnet test --project eng/agent-workflow/tests/Configurator.AgentWorkflow.Tests/Configurator.AgentWorkflow.Tests.csproj --configuration Release -- --minimum-expected-tests 1
 dotnet test --project eng/release/tests/Configurator.ReleaseEngineering.Tests/Configurator.ReleaseEngineering.Tests.csproj --configuration Release -- --minimum-expected-tests 1
 ```

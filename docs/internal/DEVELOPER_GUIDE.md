@@ -5,7 +5,7 @@
 > **Status:** Current orientation; source-inspected, not a runtime qualification
 > **Owner:** Contributor Experience
 > **Last Verified:** 2026-10-30
-> **Source Anchors:** `PROJECTS.md`, `global.json`, `src/Configurator.Core/Definitions/DefinitionValidator.cs`, `src/Configurator.Presentation/Form/DefinitionFormModel.cs`, `src/Configurator.Artifacts/ProtectedArtifactBundlePublisher.cs`
+> **Source Anchors:** `PROJECTS.md`, `global.json`, `src/Configurator.Core/Definitions/Validation/DefinitionValidator.cs`, `src/Configurator.Presentation/Forms/DefinitionFormModel.cs`, `src/Configurator.Artifacts/Publication/ProtectedArtifactBundlePublisher.cs`
 > **Review basis:** Source and contract inspection on 2026-10-30; no build, test or client execution
 
 Use this guide to locate the owner of a change before opening an editor. A good
@@ -52,7 +52,7 @@ project registry.
 | Workspace edits, snapshots or stale-result rejection | `src/Configurator.Presentation/` | `tests/Configurator.Presentation.Tests/` |
 | Protected create-only writes | `src/Configurator.Artifacts/` | `tests/Configurator.Artifacts.Tests/` |
 | Machine invocation or JSON result | `src/Configurator.Cli/` | `tests/Configurator.Cli.Tests/` |
-| Rendered browser interaction | `src/Configurator.Browser/Workspace/Components/Configuration/` | `tests/Configurator.Browser.Tests/` |
+| Rendered browser interaction | `src/Configurator.Browser.Workspace/Components/` | `tests/Configurator.Browser.Tests/` |
 | Desktop save and physical lifetime | `src/Configurator.Desktop/ViewModels/` | `tests/Configurator.Desktop.Tests/` |
 | Terminal interaction and publication history | `src/Configurator.Terminal/` | `tests/Configurator.Terminal.Tests/` |
 | Knowledge checks | `eng/configurator/ValidateDefinitionDocumentation.cs`, `eng/knowledge/` | Native self-tests documented by their owners |

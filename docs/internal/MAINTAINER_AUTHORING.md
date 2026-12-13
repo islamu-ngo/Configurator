@@ -4,7 +4,7 @@
 > **Status:** Current bounded-v0.0.1 contract; package and host qualification is recorded separately
 > **Owner:** Core
 > **Last Verified:** 2026-11-24
-> **Source Anchors:** `src/Configurator.Core/Definitions/Authoring/`, `src/Configurator.Core/Composition/CompositionSourceLocation.cs`, `src/Configurator.Core/Definitions/DefinitionSourceCodec.cs`, `src/Configurator.Cli/Commands/Definitions/CliDefinitionHandlers.cs`, `schemas/configurator-authoring.schema.json`
+> **Source Anchors:** `src/Configurator.Core/Authoring/`, `src/Configurator.Core/Composition/CompositionSourceLocation.cs`, `src/Configurator.Core/Authoring/Parsing/DefinitionSourceCodec.cs`, `src/Configurator.Cli/Execution/Handlers/Definitions/CliDefinitionHandlers.cs`, `schemas/configurator-authoring.schema.json`
 
 ## Source and admission
 
@@ -175,7 +175,7 @@ UTF-8, and unsupported-YAML-grammar rejections capture exact `CompositionSourceL
 coordinates (one-based `Line`, one-based Unicode-scalar `Column`, and zero-based
 original UTF-8 `ByteOffset` counting any UTF-8 BOM) inside `DefinitionException`
 and `DefinitionAuthoringDiagnostic` (`DefinitionAuthoringCodec.TryParseJson/TryParseYaml`
-and `DefinitionException.ToAuthoringDiagnostic()`). Raw parser exception messages,
+and `DefinitionAuthoringDiagnostic.FromException(exception)`). Raw parser exception messages,
 unknown keys, submitted scalars, source snippets, and native paths are stripped
 inside Core and never reach diagnostics. Answer correction coordinates are
 separate, typed and revision-bound; private map names become entry ordinals.

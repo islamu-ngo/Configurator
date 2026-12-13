@@ -10,6 +10,11 @@ paths:
   - "src/Configurator.Desktop/**/*.cs"
   - "src/Configurator.Browser/**/*.cs"
   - "src/Configurator.Browser/**/*.razor"
+  - "src/Configurator.Browser.Workspace/**/*.cs"
+  - "src/Configurator.Browser.Workspace/**/*.razor"
+  - "src/Configurator.Browser.Worker/**/*.cs"
+  - "src/Configurator.Browser.Host/**/*.cs"
+  - "src/Configurator.Catalog.Embedded/**/*.cs"
 related_skills: [criticality-guardrail, clean-architecture-rules]
 related_docs: [AGENTS.md, docs/internal/QUICK_REFERENCE.md, docs/internal/CORE_DEFINITION_CONTRACT.md, docs/internal/PROTECTED_ARTIFACTS.md, docs/internal/PRESENTATION_STATE.md, docs/internal/LAUNCH_CONTRACT.md]
 minimum_tests: []
@@ -54,7 +59,7 @@ Configurator has no erasure database, receipt endpoint, telemetry/redaction stac
 - Target the changed owner using [PROJECTS.md](../../PROJECTS.md); run its Release build and affected suite.
 - Invariant-Breakers: malicious sensitivity demotion, caller mutation, stale completion after invalidation and competing create-only saves.
 - Diagnostic evidence: exercise success and failure through actual output/diagnostic sinks using distinctive synthetic sentinel values; prove values, secrets and raw exception/path contents never appear. Do not substitute a redaction framework or source-text scan for observable evidence.
-- Browser evidence: prove private inputs/artifact bytes cannot enter caches, storage, worker messages or requests; test consent revocation, nested secret import and stale output through actual seams. Published-browser network/cache/update evidence is separate from bUnit/package tests. Browser copy/download is deliberate custody transfer, not native protected-write certification.
+- Browser evidence: prove private inputs/artifact bytes cannot enter caches, storage, service-worker messages or requests. Check dedicated Worker transfers against the captured authority; test consent revocation, nested secret import and stale output through actual seams. Published-browser network/cache/update evidence is separate from bUnit/package tests. Browser copy/download is deliberate custody transfer, not native protected-write certification.
 
 ## Related
 - Intents: `definition-engine`, `protected-artifacts`, `client-interface`, `browser-session-privacy`

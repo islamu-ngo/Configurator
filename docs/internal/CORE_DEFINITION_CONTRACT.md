@@ -4,7 +4,7 @@
 > **Status:** Current bounded-v0.0.1; candidate qualification and target acceptance are separate
 > **Owner:** Core
 > **Last Verified:** 2026-10-28
-> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Artifacts/`, `src/Configurator.Core/Definitions/Authoring/`, `src/Configurator.Core/Profiles/`
+> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Artifacts/`, `src/Configurator.Core/Authoring/`, `src/Configurator.Core/Profiles/`
 
 The [public reference](../public/definition-reference.md) projects current
 admission. The [Definition Standard](../public/definition-standard.md) records
@@ -21,9 +21,20 @@ record copy that changes a check cannot keep a stale success flag.
 `DefinitionCodec.ParseJson/ParseYaml(ReadOnlyMemory<byte>)` admits closed,
 bounded runtime definitions or throws `DefinitionException` with a value-free
 `Code` and, when available, public `SchemaPath`/numeric `SourceSpan`.
-`DefinitionSourceCodec` separately selects exact authoring-0.0.1 source
-or runtime-schema runtime with no fallback. Admission snapshots data and owns
-canonical bytes; digest is computed, never supplied within the definition.
+Clients accepting both document types import `Configurator.Core.Definitions.Authoring`
+and call `DefinitionSourceCodec.ParseJson` or `ParseYaml`. The selector accepts
+one discriminator. The exact authoring `$schema` enters compilation and
+`schemaVersion` enters runtime admission. Mixed or unknown contracts fail
+without a second parse attempt against another grammar. Runtime-only callers
+use `DefinitionCodec`, which rejects authoring documents. Admission snapshots
+data and owns canonical bytes. The digest is computed from those bytes.
+
+`DefinitionAuthoringDiagnostic.FromException` maps runtime failures to public
+diagnostic fields. Runtime exceptions carry no authoring dependency.
+`DefinitionAuthoringSchema` owns the source envelope, bindings and named
+predicates. It reuses the bounded node, projection and reference structures
+from runtime serialization. `DefinitionSchema.Generate()` emits only the runtime
+grammar.
 
 `Definition` binds `FamilyId`, `Revision`, canonical bytes and digest to the project, application versions and entry points. `Definition.Preparation` is the admitted `PreparationDefinition`: configuration, fields, artifacts, output reach, localization, layout, deployment, source locations and derived capability requirements. Pass it to validation and complete/draft preparation. Fields project the immutable configuration tree; there is no second schema authority. A preparation model is not a distributable definition and cannot enter the registry, profile upgrade or Store. Output bytes have their own digest, not a release pin.
 

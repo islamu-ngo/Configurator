@@ -5,7 +5,7 @@
 > **Status:** Current synthetic example; execution and host qualification are separate
 > **Owner:** Core
 > **Last Verified:** 2026-11-02
-> **Source Anchors:** `configurator.yaml`, `src/Configurator.Core/Definitions/DefinitionSecretSpecification.cs`, `src/Configurator.Cli/Commands/SecretCommands.cs`
+> **Source Anchors:** `configurator.yaml`, `src/Configurator.Core/Definitions/Model/DefinitionSecretSpecification.cs`, `src/Configurator.Cli/Commands/Secrets/SecretCommands.cs`
 
 [configurator.yaml](configurator.yaml) describes a synthetic application accepting
 a constrained password, a 32-byte Base64url token and an optional SHA-256 digest.

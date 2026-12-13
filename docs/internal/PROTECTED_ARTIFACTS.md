@@ -4,14 +4,25 @@
 > **Kind:** Living contract
 > **Status:** Current native publication contract; actual-host support is separately scoped
 > **Owner:** Artifacts/Security
-> **Last Verified:** 2026-10-30
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `src/Configurator.Artifacts/`, `docs/internal/CLI_CONTRACT.md`, `docs/internal/PRESENTATION_STATE.md`
-> **Review basis:** Contract reconciliation; no new protected-save qualification
+> **Review basis:** Linux x64 owner tests. Other hosts and release packages require separate qualification.
 
 Use this contract to distinguish prepared bytes, installed files and immediate
 verification. Operators should start with [native output and recovery](../public/native-output.md).
 The [support index](STATUS.md) identifies qualified hosts; unsupported writers
 refuse rather than fall back to ordinary files.
+
+## Native responsibilities
+
+Within `src/Configurator.Artifacts/`, `Contracts` defines the writer, receipt
+and keyring interfaces. `Readers` captures and rechecks bounded inputs before
+returning a candidate. `Publication` owns one-shot preparations, explicit
+public projection and per-file settlement. `Vault` handles profile revisions
+and keyring policy. `Platform/Linux` keeps descriptor acquisition, installation,
+verification and handle release together. The keyring adapters under
+`Platform/Linux`, `Platform/Windows` and `Platform/MacOS` release their own
+native resources. A usable keyring never grants file installation authority.
 
 `IProtectedArtifactWriter` separates preparation from publication. Its disposable
 preparation owns cleanup; `CommitAsync` is a one-shot create-only operation.
@@ -310,9 +321,12 @@ prepare every target before the first commit. `ProtectedArtifactPreparation`
 exposes a value-free `RejectionStatus`; null means only that preflight succeeded,
 not that a future commit is guaranteed. On preflight failure, all preparations
 are disposed and no file is published. Commits then run in selection order and
-stop at the first failure or cancellation. Each outcome contains only an
-artifact ID and immutable commit result. A null result means no outcome has been established;
-an active or faulted commit must not be presented as certainly unattempted. A
+stop at the first failure or cancellation. Each outcome contains an artifact
+ID, an optional immutable commit result and an `IsUnknown` flag. If a commit
+begins and loses confirmation, the publisher records a null result with
+`IsUnknown` set. A later untouched destination has a null result with the flag
+clear. This distinction applies to settled outcomes. An active operation or an
+opaque failure without per-file evidence still requires caution. A
 `Written` prefix remains on disk after a later race, I/O failure or
 cancellation; there is no whole-bundle transaction or automatic rollback.
 Native callers must surface that prefix for manual recovery without printing
@@ -322,7 +336,7 @@ private paths or values in machine output.
 accepts an optional synchronous observer before the optional final cancellation
 token. Existing positional-token callers must use `cancellationToken: token`
 or pass the observer argument first. There is no compatibility overload. The
-observer receives each established outcome before the next cancellation check;
+observer receives each established outcome or lost-confirmation marker before the next cancellation check;
 it receives no artifact bytes, answers or destination path. Observers must keep
 work bounded and marshal UI refresh to the owning loop.
 
@@ -346,7 +360,8 @@ outcomes. Native clients must observe that task; they must not infer rollback.
 `Configurator.Artifacts.ProtectedArtifactPublicationReceipt` owns the shared
 immutable attempt facts. Its public constructor defensively copies at most 64
 outcomes and retains installation, verification, completion, cleanup, settlement,
-unknown and failure facts without answers or destination paths. Client owners
+unknown and failure facts without answers or destination paths. Any unknown
+item sets the receipt's aggregate `IsUnknown` flag. Client owners
 retain their own history, formatting, dispatch and shutdown policy.
 
 Terminal keeps one physical publication active until it settles, independently

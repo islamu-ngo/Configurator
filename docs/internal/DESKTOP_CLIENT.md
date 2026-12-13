@@ -3,7 +3,7 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Status:** Definition and deployment adapters; published-package and manual qualification remain separate
 > **Owner:** Desktop
-> **Last Verified:** 2026-11-13
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `src/Configurator.Desktop/`, `src/Configurator.Presentation/`, `docs/internal/adr/ADR-desktop-ui-library-and-sukiui.md`
 
 The read-only Store Explorer uses the admitted definition's output-reach index
@@ -12,8 +12,8 @@ routes, not current answer state, and adds no keyboard stop.
 > **Review basis:** Desktop source plus the current SukiUI development changes; published-package evidence is separate.
 
 Desktop uses centrally pinned Avalonia 12.1.6 with SukiUI in the development
-checkout. It references
-Presentation and Artifacts, with Core types available through those references.
+checkout. It references Core, Presentation, Artifacts and Catalog.Embedded
+directly.
 On Linux, `BuildAvaloniaApp` prefers the native Avalonia Wayland backend and
 falls back to X11 when no usable Wayland compositor is available. The SukiUI
 maximize button requests the ordinary maximized state, not full screen.
@@ -34,6 +34,15 @@ The window-local Store dialog receives the admitted public catalogue card,
 localized labels, and the existing Store actions. Its content does not bind
 to the shell, form, or publication model. Keyboard help uses the same local
 host with its own fixed content. Neither receives secret editor state.
+
+The [Desktop styles](../../src/Configurator.Desktop/Resources/DesktopStyles.axaml)
+apply the current theme's text brush to managed chooser list rows, including
+the name, modification date and item type. Avalonia still owns selection,
+cancellation and the returned storage items. The
+[keyboard sheet](../../src/Configurator.Desktop/Platform/Dialogs/DesktopInformationalDialogs.cs)
+uses an opaque surface inside the translucent dialog host. While the sheet is
+open, the settings page hides its duplicate shortcut list and invoker. Dismissal
+restores the inline content before the window returns keyboard focus.
 
 ## Encrypted local profile adapter
 
@@ -94,8 +103,14 @@ remain separate gates.
 
 ## Guided workspace composition
 
-`DesktopNavigationViewModel` owns Open/Configure/Review selection and visual
-section/page selection. `DesktopSectionViewModel` borrows references to existing
+`DesktopNavigationViewModel` selects sections and pages. Its `Layout` child
+owns Open, Configure, Review and Settings, the two resizable panes and the
+current diagnostics tab. `DesktopSettingsNavigation` keeps the same section
+items across language changes. The view's `DockWidthConverter` maps an inline
+width to an Avalonia pixel column and a hidden or overlay dock to automatic
+width. Only a pixel resize changes the remembered width. Moving between those
+layouts leaves surviving editors, focus and selection intact.
+`DesktopSectionViewModel` borrows references to existing
 field projections; it stores no answers. `FormWorkspaceViewModel` and its
 `FormFieldFactory` retain the form and all editor lifetimes when views hide or
 change pages. `DefinitionFormProjection` supplies authored order and global
@@ -251,13 +266,32 @@ separate from whether that workspace is still current.
 `App.OnFrameworkInitializationCompleted` resolves `DesktopShellViewModel` and
 `MainWindow` from an application-owned dependency injection container. The
 container supplies an isolated `IMessenger`, `IDefinitionStoreProvider`
-(`EmbeddedDefinitionStoreProvider`), `IDefinitionRemoteFetcher`
-(`DefinitionRemoteFetcher`), the native protected writer, and
-`IStorageDialogService`; its disposal closes the workspace and releases child
-subscriptions. Storage provider lookup is deferred until a picker is requested,
+(`Configurator.Catalog.Embedded.EmbeddedDefinitionStoreProvider`), the internal
+Desktop contract `IDefinitionRemoteFetcher`, the native protected writer and
+`IStorageDialogService`. Only Desktop's `Platform.RemoteDefinitions` constructs
+the socket transport. The loader requires both sources and borrows them from
+the container. Disposing the loader retires pending admissions and detaches
+subscriptions. The container alone disposes its two source instances.
+Storage provider lookup is deferred until a picker is requested,
 avoiding a dependency cycle between the window and its viewmodel. The desktop lifetime accepts zero,
 one, or two positional arguments: explicit local definition path and optional
 existing output directory. No definition is selected by default.
+
+The application entry point and registration live under `Composition`.
+`Platform` supplies file opening, dialogs, clipboard, visual appearance,
+dispatcher delivery and the HTTPS transport. `DesktopImportReviewViewModel`
+checks form identity again when a queued comparison update is delivered.
+Closing or replacing the form discards that update. Window handlers detach
+from the old layout and its settings selection before binding another shell.
+
+`ArtifactPublisherViewModel` presents commands, selected outputs and readiness.
+The `Operations` classes capture input revisions, perform preparation and save
+work, and request adoption through `IPublicationPanel`. A publication operation
+retains borrowed output until the writer settles. Its receipt updates history by
+attempt ID even when the editor no longer accepts the result. A bundle receipt
+can include verified installations, a write whose confirmation was lost and
+later outputs that were never attempted. The history distinguishes all three
+and never derives rollback from a cancelled command.
 
 The root coordinates generations, busy state, cancellation and value-free
 status. It exposes four focused child viewmodels rather than forwarding their
@@ -267,16 +301,18 @@ operations:
   `Loader.LoadStoreAsync(CancellationToken)`, and
   `Loader.ConfigureStoreProjectAsync(StoreProjectCardViewModel?, CancellationToken)`:
   load the embedded offline store index (`Configurator.Store.*` compiled into
-  `Configurator.Presentation`), marshal `ObservableCollection<StoreProjectCardViewModel>`
+  `Configurator.Catalog.Embedded`), marshal `ObservableCollection<StoreProjectCardViewModel>`
   updates back onto the captured UI `SynchronizationContext`, filter safely by
   query tokens without mutating active answers, and open pinned revisions.
-- `Loader.RemoteUrl` and `Loader.FetchDefinitionAsync(CancellationToken)`:
+- `Loader.DefinitionUrl` and `Loader.FetchDefinitionAsync(CancellationToken)`:
   explicitly fetch a remote definition from a credential-free public `https://`
   URL when requested by the operator. `DefinitionRemoteFetcher` validates syntax
-  and private/reserved IP ranges through `PublicRemoteEndpointPolicy`, pins
-  non-private DNS resolution inside `SocketsHttpHandler.ConnectCallback` against
-  DNS rebinding, disables redirects/auto-decompression abuse and cookies, and
-  streams at most 4 MiB before admitting the definition through `DefinitionCodec`.
+  and private/reserved IP ranges through Presentation's pure
+  `PublicRemoteEndpointPolicy`. Its `SocketsHttpHandler.ConnectCallback` rejects
+  empty or mixed public/private DNS answers and connects directly to an approved
+  address. The 15-second request disables redirects, cookies and proxies. It
+  bounds JSON or YAML at 4 MiB plus a single overflow probe before admission
+  through `DefinitionSourceCodec`. A stale response cannot replace the current form.
 - `Loader.LoadDefinitionAsync(CancellationToken)`: read the explicit local path within
   the 4 MiB source ceiling, admit JSON or YAML, and clear obsolete state. The read
   accepts at most one extra byte to detect a file growing past the ceiling.
@@ -819,6 +855,27 @@ credential, and returns focus to the passphrase field. Before saving, the
 guard opens the real managed X11 chooser and checks that its Cancel action
 leaves the manual directory unchanged. A separate packaged smoke exercises
 Escape; nonlocal folder refusal is covered at the storage-service boundary.
+
+On 2026-12-13, both English and Arabic Release NativeHost runs passed all
+33 checks on Linux x64/X11. The
+[managed picker check](../../tests/Configurator.Desktop.NativeHost/Scenarios/FolderPickerChecks.cs)
+under D01 opens a synthetic directory in dark mode, checks a visible name
+against the window surface at 4.5:1 or better and closes without selecting
+anything. The [headless theme tests](../../tests/Configurator.Desktop.Tests/Interaction/DesktopThemeTests.cs)
+check that the shortcut instructions appear once on an opaque surface with
+at least 4.5:1 contrast in light and dark modes.
+
+XTest input on a 1600 × 1080 Xvfb screen at 96 DPI exercised the local
+Linux x64 single-file executable with SHA-256
+`e47be833d56cdc361506ba4f7e5f1891632aa07f1bf98e1e854b5df9a6d1044a`.
+In dark mode, English and Arabic shortcut sheets each showed one readable
+list. Escape dismissed the sheet and Space reopened it. Folder names, dates
+and types stayed readable during pointer and arrow-key selection. In English,
+Cancel preserved the original directory and entering a different folder and
+choosing it returned its exact path. The chooser title followed the Arabic
+workspace locale while Avalonia's columns and buttons remained English and
+left-to-right on this host. This check covers the two dialogs on X11 only.
+Assistive technology, other hosts and distribution clearance remain separate.
 
 On 2026-11-05 the Release NativeHost build and all 24 guards passed separately
 in English and Arabic on Linux x64/X11 after the import-review extraction.

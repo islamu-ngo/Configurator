@@ -5,7 +5,7 @@
 > **Status:** Reviewed design reference; not implemented or released
 > **Owner:** Core
 > **Last Verified:** 2026-12-03
-> **Source Anchors:** `src/Configurator.Core/Definitions/DefinitionAdmission.cs`, `src/Configurator.Core/Dotenv/DotenvCodec.cs`, `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`
+> **Source Anchors:** `src/Configurator.Core/Definitions/Admission/DefinitionAdmission.cs`, `src/Configurator.Core/Dotenv/DotenvCodec.cs`, `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`
 
 An `.env.schema` describes environment keys. It is not the operator's answers,
 the final `.env` file, or permission to look up a credential. Use this packet

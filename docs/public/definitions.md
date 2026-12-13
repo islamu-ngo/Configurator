@@ -9,13 +9,19 @@ description: "Understand bounded definitions, exact names, answer presence, and 
 > **Status:** Current bounded-v0.0.1 explanation; platform and target qualification are separate
 > **Owner:** Core
 > **Last Verified:** 2026-11-24
-> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Artifacts/DefinitionArtifactComposer.cs`, `src/Configurator.Cli/Commands/Definitions/CliDefinitionHandlers.cs`
+> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Authoring/Parsing/DefinitionSourceCodec.cs`, `src/Configurator.Core/Artifacts/DefinitionArtifactComposer.cs`, `src/Configurator.Cli/Execution/Handlers/Definitions/CliDefinitionHandlers.cs`
 
 A definition describes configuration data, local validation, presentation, and
 output mappings. Maintain one public YAML or JSON authoring source; compile it to
 an admitted runtime definition before collecting private answers. Configurator
 prepares candidates offline. The target application independently decides whether
 those candidates are valid, authorized, and safe to apply.
+
+Use the authoring `$schema` in the source you maintain. Generated runtime
+documents use `schemaVersion`. A document containing both keys is ambiguous
+and Configurator rejects it. For .NET integrations that open either document,
+import `Configurator.Core.Definitions.Authoring` and use `DefinitionSourceCodec`.
+Use `DefinitionCodec` when you accept only compiled runtime documents.
 
 This page describes the implemented **bounded-v0.0.1** profile, not full JSON Schema.
 Unknown keywords and unsupported shapes reject rather than being silently

@@ -52,9 +52,9 @@ Already released clipboard or download bytes cannot be recalled.
 
 Source anchors:
 
-- [Deployment model](../../../src/Configurator.Core/Definitions/DefinitionDeployment.cs)
-- [Scope resolution](../../../src/Configurator.Core/Definitions/DefinitionScopeResolver.cs)
-- [Validation session](../../../src/Configurator.Core/Definitions/DefinitionValidationSession.cs)
+- [Deployment model](../../../src/Configurator.Core/Definitions/Model/DefinitionDeployment.cs)
+- [Scope resolution](../../../src/Configurator.Core/Definitions/Evaluation/DefinitionScopeResolver.cs)
+- [Validation session](../../../src/Configurator.Core/Definitions/Validation/DefinitionValidationSession.cs)
 - [Artifact composition](../../../src/Configurator.Core/Artifacts/DefinitionArtifactComposer.cs)
 - [Core contract](../CORE_DEFINITION_CONTRACT.md)
 - [Public reference](../../public/definition-reference.md#deployment-context-and-destinations)

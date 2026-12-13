@@ -19,12 +19,14 @@
 
 ## 2. Solution Structure & Project Roles
 
-The product dependency direction is clients -> Presentation/Artifacts -> Core.
+The [layer decision](docs/internal/adr/ADR-layered-client-boundaries.md) separates
+11 product owners. All clients share Core semantics. Only interactive clients
+use Presentation. Desktop and Browser Workspace opt into embedded discovery.
 Core compiles ordered in-memory composition sources with aggregate semantic
 limits. Artifacts owns Linux directory capture, descriptor-relative reads,
 the native commit barrier and source recheck; this grants no target apply
 authority. See the [native acquisition ADR](docs/internal/adr/ADR-native-directory-acquisition.md).
-Browser references browser-safe Presentation and Core, never native Artifacts,
+Browser reaches browser-safe Presentation and Core through Workspace, excludes native Artifacts,
 and ships public static data. No sibling Event
 checkout, backend contracts or running service may be a build input.
 
@@ -33,11 +35,12 @@ checkout, backend contracts or running service may be a build input.
 | Bounded definition engine | `src/Configurator.Core` |
 | Protected native writes | `src/Configurator.Artifacts` |
 | Shared workspace and operation generations | `src/Configurator.Presentation` |
+| Embedded catalogue generation, verified resource loading | `src/Configurator.Catalog.Embedded` |
 | Machine CLI | `src/Configurator.Cli` |
 | Terminal.Gui client | `src/Configurator.Terminal` |
 | Avalonia Desktop client | `src/Configurator.Desktop` |
 | Static Blazor WASM startup, public assets and publication | `src/Configurator.Browser` |
-| Razor components, transient local workspace and browser services | `src/Configurator.Browser/Workspace` |
+| Razor components, transient local workspace and browser services | `src/Configurator.Browser.Workspace` |
 | Dedicated SDK WASM profile custody, Core only | `src/Configurator.Browser.Worker` |
 | Optional container transport serving only published public files | `src/Configurator.Browser.Host` |
 
@@ -49,7 +52,8 @@ The static host has no product project references and processes no answers.
 Its HTTP behavior is qualified through the actual container; the existing
 Browser package suite continues to check the static publication independently.
 The profile worker is an independently published SDK executable. Browser
-references only Core and Presentation; Worker references only Core. Before
+references Workspace. Workspace references Core, Presentation and Catalog.Embedded.
+Worker references only Core. Before
 assigning content paths, ordinary Browser builds and publications publish Worker
 to fresh intermediate staging and link only its public `wwwroot/` files beneath
 `profile-worker/` as ordinary Browser Content. SDK compilation/AOT caches survive
@@ -99,6 +103,7 @@ remain separate qualification.
 | `tests/Configurator.Core.Tests/Configurator.Core.Tests.csproj` | Definition admission, canonical identity, validation and composition | Fast in-memory invariants |
 | `tests/Configurator.Artifacts.Tests/Configurator.Artifacts.Tests.csproj` | Restricted native writes, conflicts and unsupported-host rejection | Affected protected-write class/host |
 | `tests/Configurator.Presentation.Tests/Configurator.Presentation.Tests.csproj` | Immutable workspaces and stale-result fencing | Affected shared-operation class |
+| `tests/Configurator.Catalog.Embedded.Tests/Configurator.Catalog.Embedded.Tests.csproj` | Manifest resources, catalogue integrity and provider lifetime | Resource checks plus separate package membership |
 | `tests/Configurator.Cli.Tests/Configurator.Cli.Tests.csproj` | Command vocabulary, machine envelopes and artifact workflows | Affected CLI behavior |
 | `tests/Configurator.Terminal.Tests/Configurator.Terminal.Tests.csproj` | Native terminal controls and transient input lifecycle | Affected headless/native surface |
 | `tests/Configurator.Desktop.Tests/Configurator.Desktop.Tests.csproj` | Avalonia controls, selected state and protected-save workflow | Affected headless/native surface |

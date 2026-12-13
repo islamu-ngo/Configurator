@@ -3,7 +3,7 @@
 > **Status:** Accepted for the development baseline
 > **Decision date:** 2026-12-10
 > **Owner:** Core, Presentation and client adapter owners
-> **Source anchors:** `src/Configurator.Core/Definitions/DefinitionDiagnosticCodes.cs`, `src/Configurator.Cli/CliApplication.cs`, `docs/internal/ERROR_TAXONOMY.md`
+> **Source anchors:** `src/Configurator.Core/Definitions/Diagnostics/DefinitionDiagnosticCodes.cs`, `src/Configurator.Cli/Hosting/CliApplication.cs`, `docs/internal/ERROR_TAXONOMY.md`
 
 ## Context
 

@@ -3,7 +3,7 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Status:** Implemented local packaging; publication authority not activated
 > **Owner:** Packaging/Release
-> **Last Verified:** 2026-11-23
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `eng/configurator/Configurator.Release.proj`, `src/`, `tests/Configurator.Architecture.Tests/`
 
 The [current development candidate record](OPERATIONS.md#fixed-development-baseline-001-2026-11-02)
@@ -63,6 +63,12 @@ skill is only a router and is not a second distributed workflow.
 `ValidateConfiguratorSkill.cs --portable` validates the shipped flat-scalar
 Agent Skills metadata; `--self-test` exercises valid and rejected metadata.
 Nested portable metadata is outside this validator's current supported profile.
+For ordinary native and browser publications, the releasing project returns
+its evaluated `ProjectAssetsFile` through `GetConfiguratorNoticeAssets` in
+[`Directory.Build.targets`](../../Directory.Build.targets). Keep the same
+absolute `ArtifactsPath` for restore and publish when isolating SDK output.
+The default `obj` directory may contain a different, framework-only restore.
+The captured path continues to use the session's observed assets.
 `write-dependency-notices.cs` reads the actual restored assets closure and retains
 original nuspec metadata and every package license/notice file, including native
 dependency attribution. It also evaluates selected SDK framework references so
@@ -147,8 +153,9 @@ when deploying a new build.
 ### Independent profile worker publication
 
 `Configurator.Browser` and `Configurator.Browser.Worker` are separate SDK
-executables with Release AOT enabled. Browser references Core and Presentation;
-Worker references Core. A project reference with `ReferenceOutputAssembly=false`
+executables with Release AOT enabled. Browser references Workspace, which
+consumes Core, Presentation and Catalog.Embedded. Worker references only Core.
+A project reference with `ReferenceOutputAssembly=false`
 still exposed both applications' runtime-classified static assets to Browser's
 boot generation. A URL prefix did not separate those runtime graphs.
 
@@ -290,15 +297,17 @@ not establish runtime custody or user-experience qualification.
 
 ### Embedded definition store assets
 
-Store assets live directly in `Configurator.Presentation` rather than as separate
-Browser `wwwroot/definition-store/` files. During compilation, `GenerateStoreAssets`
-and `EmbedStoreAssets` in `src/Configurator.Presentation/Configurator.Presentation.csproj`
+Desktop and Browser Workspace reference `Configurator.Catalog.Embedded`.
+Terminal and CLI build independently of the curated sources. Each adapter
+compilation generates a fresh set in its own intermediate directory, so an input
+deletion cannot leave an old snapshot in the new assembly. `GenerateStoreAssets`
+and `EmbedStoreAssets` in `src/Configurator.Catalog.Embedded/Configurator.Catalog.Embedded.csproj`
 invoke `BuildDefinitionStore.cs --source ... --output ... --schema ... --write`
 into the intermediate output directory (passing `--schema` to an intermediate
 path so tracked schemas under `schemas/` never mutate during MSBuild) and embed
 the generated `index.json` and canonical revision snapshots as `Configurator.Store.*`
 manifest resources. When `DefinitionStoreSourceRoot` is omitted or empty,
-Presentation defaults to the repository's `store/` folder; deterministic capture
+the adapter defaults to the repository's `store/` folder. Deterministic capture
 runs (`Configurator.BuildCapture`) override `DefinitionStoreSourceRoot` with
 their isolated `external-store` tree. Metadata schema generation remains owned by
 the builder and repository schema; it is not a second hand-maintained contract.
@@ -419,7 +428,7 @@ non-root application user. No external web-server configuration is generated,
 copied or required.
 
 `src/Configurator.Browser/Dockerfile` builds from the repository root and produces
-one static Browser container image embedding `store/` via `Configurator.Presentation`.
+one static Browser container image embedding `store/` via `Configurator.Catalog.Embedded`.
 Container packaging never revises Store sources or retained revisions, authenticates a
 publisher or repairs same-family/revision content conflicts.
 
@@ -707,13 +716,16 @@ outside the repository; this source register retains only identities and facts.
 
 ## Detached support qualification receipts
 
-`eng/configurator/ValidateSupportQualification.cs` admits bounded assertions
-about an exact payload; it does not run the claimed scenario or authenticate
-its producer. Supply independently retained product-source, build-recipe and
-payload SHA-256 identities, rather than trusting the receipt's own claims:
+`eng/configurator/ValidateSupportQualification.cs` checks bounded assertions
+about an exact payload. It cannot run the claimed scenario or authenticate
+its producer. Receipt verification reads the admission files beside the
+packaged tool. For local checks, build the Architecture test project in
+Release and use its [isolated verifier](TESTING.md#focused-architecture-guard-replay).
+Supply product-source, build-recipe and payload SHA-256 identities from
+independently retained records.
 
 ```bash
-dotnet run --file eng/configurator/ValidateSupportQualification.cs -- \
+dotnet tests/Configurator.Architecture.Tests/bin/Release/net10.0/release-verifier/support/Configurator.SupportQualification.dll \
   --receipt "$RECEIPT" --source "$SOURCE_SHA256" \
   --build "$BUILD_SHA256" --payload "$PAYLOAD_SHA256"
 ```
@@ -814,14 +826,21 @@ existing generated lock. Its public shapes join the same native-generated
 inventory; no reflected type is added to task or task-host admission by that
 observation.
 
-`ReadWasmPropsCaptureFactory` supplies one separate, inert Linux adapter for
-the SDK 10.0.404 JSON reader. `ReadWasmPropsProfile` owns the exact SDK recipe,
-assembly and parameter-group fingerprints, absent original task body, runtime
-type and six-parameter shape: required input `JsonFilePath` and five optional
-item-array outputs. The host requires exactly the pinned original declaration
-and its generated first-party project and toolset bindings; competing
-declarations still reject.
-Other SDK tasks retain their native bindings and other factories remain refused.
+`ReadWasmPropsCaptureFactory` supplies an inert Linux adapter for two SDK
+10.0.404 JSON readers. `PinnedJsonProfile` binds each name to its own recipe,
+parameter-group fingerprint and output set. Both require the pinned
+`MonoTargetsTasks.dll`, the exact runtime type, an absent original task body
+and a single `JsonFilePath` input. `ReadWasmProps` has five optional item-array
+outputs. `MonoRuntimeComponentManifestReadTask` has four. The host checks the
+original declaration against the generated project and toolset bindings.
+Competing declarations and other factories still reject.
+
+The in-process SDK diagnostic `NETSdkInformation` has a narrower contract.
+`SdkInformationProfile` checks the SDK assembly, `_RunILLink` target and
+the receipt for exactly one `ResourceName` string, `ILLinkRunning`, both
+when the task finishes and when reconstructing the graph. Formatting arguments,
+file inputs and transformations invalidate the receipt. This diagnostic grants
+no execution authority to the separate linker task.
 
 The toolset binding keeps the reader inert when a child removes the capture
 imports. A project-local explicit override can defeat that binding, so the host
@@ -900,8 +919,10 @@ reject; old records are not silently upgraded.
 
 Standalone local integrity verification can omit candidate context. Candidate
 verification additionally invokes the fixed capture tool with
-`--verify SESSION --repository-names FILE` for publication and all ten required
-test sessions before accepting native package proof. `FILE` is a private,
+`--verify SESSION --repository-names FILE` for publication and all eleven required
+test sessions before accepting native package proof. The catalogue test session
+must consume the catalogue project's source. A Presentation check alone cannot
+establish that binding. `FILE` is a private,
 strict UTF-8 JSON array containing the exact candidate object's complete,
 sorted, unique Git leaf names as canonical `repo/` aliases. It is bounded to
 16 MiB, 100,000 names and 4,096 UTF-16 characters per alias. The capture owner
@@ -964,12 +985,12 @@ only. `nativeProtectedSave`, target authentication/apply and telemetry remain
 false. The generator is the sole source; do not hand-edit capability JSON.
 
 The architecture project is registered in `Configurator.slnx` alongside the
-seven product owners. It builds their assemblies and inspects compiled
+eleven product owners. It builds their assemblies and inspects compiled
 assembly metadata, not source text. It rejects Event/test dependencies, enforces
-Core's narrow closure and Browser's Presentation/Core product boundary, exercises neutral
+Core's narrow closure and the browser-safe Workspace boundary, exercises neutral
 artifact preparation and validates evaluated release refusal behavior.
 Presentation itself must reference Core only. Actual browser `_framework`
-package inspection requires Presentation/Core WASM and excludes native UI,
+package inspection requires Workspace, Presentation, Catalog.Embedded and Core WASM and excludes native UI,
 Artifacts, Event and test assemblies. Package tests also require PWA assets and
 check generated capability flags; they do not inspect source/CSS text.
 
@@ -977,9 +998,10 @@ The current package tests require the three Linux x64 packages and single static
 Browser package from the public commands under `CONFIGURATOR_PACKAGE_ROOT`
 (defaulting to `artifacts/configurator`). `BrowserStorePackageTests` verifies that
 `browser/wwwroot/` omits `definition-store/` and `js/browser-store.js`, retains
-`Configurator.Presentation` in `_framework/` and valid `service-worker-assets.js`
-integrity digests, and that `EmbeddedDefinitionStoreProvider` matches fresh
-`BuildDefinitionStore.cs --source store` canonical output across all families and revisions.
+`Configurator.Catalog.Embedded` in `_framework/` and valid `service-worker-assets.js`
+integrity digests. The generated index and snapshots must match the packaged
+catalogue. Native checks read the single-file assembly inventory directly.
+Only Desktop bundles the adapter. CLI excludes Presentation and its MVVM dependency.
 
 For a browser-only verification against `CONFIGURATOR_PACKAGE_ROOT`:
 
@@ -1011,7 +1033,7 @@ notices with every distribution.
 The workflow runs on fork pull requests with `contents: read`, no retained
 checkout credentials and pinned Actions. It assembles unsigned validation
 artifacts only. It has no deployment/signing credentials or trust activation.
-The workstream exit checks include all seven product suites, engineering suites,
+The workstream exit checks include all eight product suites, engineering suites,
 retained optional Event fixture conformance and package closure. The Browser
 package embeds the same neutral definition file as the native minimal example;
 the distributed raw bytes must remain public safe. Package creation alone does

@@ -5,6 +5,9 @@ paths:
   - "src/Configurator.Browser/**/*.razor"
   - "src/Configurator.Browser/**/*.cs"
   - "src/Configurator.Browser/**/*.css"
+  - "src/Configurator.Browser.Workspace/**/*.razor"
+  - "src/Configurator.Browser.Workspace/**/*.cs"
+  - "src/Configurator.Browser.Workspace/**/*.css"
 related_skills: [blazor-ui-conventions, blazor-css-isolation, accessibility, design-system]
 related_docs: [AGENTS.md, PROJECTS.md, docs/internal/GOVERNANCE.md, docs/internal/QUICK_REFERENCE.md, docs/internal/LAUNCH_CONTRACT.md]
 minimum_tests: [Configurator.Browser.Tests]
@@ -16,7 +19,7 @@ related_intents: [client-interface, browser-session-privacy]
 Twin files at `.agents/rules/blazor-client.md` and `.omo/rules/blazor-client.md` must remain byte-identical.
 
 ## Applies To
-- `src/Configurator.Browser/**/*.cs`, `**/*.razor`, `**/*.css`.
+- `src/Configurator.Browser{,.Workspace}/**/*.cs`, `**/*.razor`, `**/*.css`.
 
 ## Path-Specific Constraints
 - **Component Parameters**: Auto-properties only (`public string Value { get; set; } = string.Empty;`). Never mutate or set component parameters imperatively via `@ref`.

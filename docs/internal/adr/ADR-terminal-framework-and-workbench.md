@@ -5,7 +5,7 @@
 > **Status:** Official Terminal.Gui retained; workbench direction and qualification remain planned
 > **Owner:** Terminal
 > **Last Verified:** 2026-11-03
-> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Terminal/`, `src/Configurator.Presentation/DocumentEditing/`, `src/Configurator.Browser/Workspace/Components/Configuration/`, `docs/internal/TERMINAL_GUI_DEPENDENCY.md`
+> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Terminal/`, `src/Configurator.Presentation/Operations/DefinitionDocumentSession.cs`, `src/Configurator.Browser.Workspace/Components/`, `docs/internal/TERMINAL_GUI_DEPENDENCY.md`
 > **Review basis:** Product-owner decision and source-free capability handoff; Configurator source review at `97c5a1789545b73a9536a4b9d4fa934976afb16c`. No new runtime qualification.
 
 ## Decision and authority

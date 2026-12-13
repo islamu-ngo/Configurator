@@ -1,11 +1,12 @@
 # Configuration Import And Comparison
 
 > **Audience:** Contributors | Maintainers
+> **Kind:** Living contract
 > **Status:** Implemented bounded comparison; qualification is candidate-specific
 > **Owner:** Presentation
 > **Contributing reviewers:** Core owns inverse compilation and semantic evaluation
-> **Last Verified:** 2026-11-04
-> **Source Anchors:** `src/Configurator.Core/Definitions/DefinitionImport.cs`, `src/Configurator.Core/Definitions/DefinitionValidator.cs`, `src/Configurator.Presentation/Form/DefinitionFormModel.cs`
+> **Last Verified:** 2026-12-13
+> **Source Anchors:** `src/Configurator.Core/Definitions/Recovery/DefinitionImport.cs`, `src/Configurator.Core/Definitions/Validation/DefinitionValidator.cs`, `src/Configurator.Presentation/Forms/DefinitionFormModel.cs`, `src/Configurator.Browser.Workspace/Coordination/BrowserImportAttempt.cs`
 
 ## Purpose And Authority
 
@@ -272,6 +273,15 @@ replacement, cancellation, artifact/purpose change, navigation, failure and
 disposal retire current comparison ownership; late reads cannot revive it.
 Locale/disclosure changes may reproject safe facts without rereading the input.
 
+Browser binds each read to one form, revision, generation, artifact and purpose.
+`BrowserImportAttempt` owns the bounded byte array and the cancellation source.
+The editor detaches the attempt before it signals cancellation. While a stream
+is writing, the attempt can clear the completed prefix immediately. It leaves
+the current destination slice alone until the stream returns. Once Core borrows
+the complete input, clearing waits for comparison to settle. The attempt then
+clears the array on disposal. The editor checks the current form, consent,
+revision, generation and report identity before requesting adoption.
+
 Fill fields rechecks current conflicts, drafts, revision, consent and eligibility,
 and is Browser's initial reuse purpose. The current output selector supplies a
 default import artifact only when its declared option identifies one artifact;
@@ -315,6 +325,11 @@ friend access only when explicitly enabled; they never rewrite compiler input.
 Ordinary builds contain neither the callbacks nor the observer state. Browser's
 numeric JavaScript exports reside in `Configurator.Browser.Workspace` only
 in the measurement candidate.
+
+The Browser retirement snapshot measures whether the editor can still reach
+the attempt through its cancellation callback. The separate input completion
+observation checks the actual array for zero bytes after its borrower settles.
+Neither signal establishes physical erasure of managed strings or browser copies.
 
 The native driver is compiled into the actual Desktop or Terminal application,
 not run as a standalone C# file. Generate synthetic fixtures with

@@ -5,7 +5,7 @@
 > **Status:** Accepted and implemented (`2026-11-23`)
 > **Owner:** Browser / Packaging
 > **Last Verified:** 2026-11-23
-> **Source Anchors:** `src/Configurator.Browser/Dockerfile`, `src/Configurator.Browser/Dockerfile.dockerignore`, `src/Configurator.Browser.Host/`, `tests/Configurator.Architecture.Tests/StandaloneArchitectureTests.cs`, `tests/Configurator.Architecture.Tests/BrowserHostPolicyTests.cs`
+> **Source Anchors:** `src/Configurator.Browser/Dockerfile`, `src/Configurator.Browser/Dockerfile.dockerignore`, `src/Configurator.Browser.Host/`, `tests/Configurator.Architecture.Tests/Dependencies/StandaloneArchitectureTests.cs`, `tests/Configurator.Architecture.Tests/Host/BrowserHostPolicyTests.cs`
 
 Date: 2026-11-23
 Reviewers: Product Steward, Browser, Security/Privacy, and Packaging maintainers.
@@ -17,6 +17,10 @@ Related Decisions:
 ---
 
 ## Context
+
+The [layered client decision](ADR-layered-client-boundaries.md) subsequently
+moved the store resources from Presentation to Catalog.Embedded. The single
+static image and public hosting boundary described here still apply.
 
 The Browser surface runs as standalone Blazor WebAssembly with the curated public definition Store embedded inside `Configurator.Presentation` resources. Self-hosting operators deploying on Coolify (and ISLAMU's public static origin) require one minimal, hardened, deployment-neutral container image that:
 

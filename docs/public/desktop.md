@@ -46,6 +46,9 @@ Command-line arguments are optional:
   1. **Catalog (Offline Bundled Store):** Filter the built-in public catalog by name, description, or tags and select **Configure** to load a vetted definition immediately offline.
   2. **Local File:** Click **Choose definition…** to open Avalonia's managed cross-platform file picker, or enter a local `.json` / `.yaml` path and click **Load definition** (4 MiB limit).
   3. **Public HTTPS Link:** Paste a credential-free public `https://` URL (no query, fragment, userinfo, redirects, localhost, or private IP targets) and click **Fetch** to admit a definition without disturbing active workspace answers.
+     Desktop allows up to 15 seconds and 4 MiB. It refuses a host if any resolved
+     address is private or reserved. A reply that arrives after you replace the
+     workspace cannot change the new one.
 - **One argument:** Automatically loads the specified local definition file on launch.
 - **Two arguments:** Loads the local definition and sets the target output directory.
 

@@ -5,7 +5,7 @@
 > **Status:** Current checkout behavior and Core definition diagnostic policy
 > **Owner:** Contributor Experience
 > **Last Verified:** 2026-12-10
-> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Artifacts/`, `src/Configurator.Presentation/Intake/`, `src/Configurator.Presentation/Workspace/`, `src/Configurator.Artifacts/ProtectedArtifactPreparation.cs`, `src/Configurator.Artifacts/ProtectedArtifactBundlePublisher.cs`, `src/Configurator.Cli/CliApplication.cs`, `src/Configurator.Cli/Infrastructure/CliOutcomeLedger.cs`
+> **Source Anchors:** `src/Configurator.Core/Definitions/`, `src/Configurator.Core/Artifacts/`, `src/Configurator.Desktop/Platform/RemoteDefinitions/DefinitionRemoteFetcher.cs`, `src/Configurator.Presentation/Policies/EnvSchemaWorkspaceAdmission.cs`, `src/Configurator.Presentation/Workspace/`, `src/Configurator.Artifacts/Publication/ProtectedArtifactPreparation.cs`, `src/Configurator.Artifacts/Publication/ProtectedArtifactBundlePublisher.cs`, `src/Configurator.Cli/Hosting/CliApplication.cs`, `src/Configurator.Cli/Execution/Results/CliOutcomeLedger.cs`
 
 Use the authority that made the decision to interpret a failure. A source
 refusal means the input could not be admitted; a validation diagnostic describes

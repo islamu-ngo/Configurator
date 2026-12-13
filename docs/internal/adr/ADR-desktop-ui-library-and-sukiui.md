@@ -5,7 +5,7 @@
 > **Status:** Accepted 2026-11-23; SukiUI implemented and exercised on local Linux x64/X11. Distribution remains deferred.
 > **Owner:** Desktop
 > **Last Verified:** 2026-11-23
-> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Desktop/App.axaml`, `src/Configurator.Desktop/Services/DesktopSukiThemeService.cs`, `docs/internal/DESKTOP_CLIENT.md`, `docs/internal/PRODUCT_VISION.md`
+> **Source Anchors:** `Directory.Packages.props`, `src/Configurator.Desktop/Composition/App.axaml`, `src/Configurator.Desktop/Platform/Appearance/DesktopSukiThemeService.cs`, `docs/internal/DESKTOP_CLIENT.md`, `docs/internal/PRODUCT_VISION.md`
 > **Review basis:** Product-owner decision on 2026-11-23 and the local-development appearance cutover on 2026-11-29; package qualification remains separate.
 
 Date: 2026-11-23  

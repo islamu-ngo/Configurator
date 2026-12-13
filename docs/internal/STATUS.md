@@ -3,16 +3,27 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Status:** Mixed; current implementation routes and bounded historical evidence
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-11-24
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `docs/internal/CLI_CONTRACT.md`, `docs/internal/IMPORT_COMPARISON.md`, `docs/internal/OPERATIONS.md`, `docs/internal/adr/`
 
 This index separates claims that require different evidence. It routes to the
 owning record without repeating test totals or creating a new acceptance gate.
-The date above records the current ecosystem-dogfooding, canonical CLI, Grafana
-Docker proof, and Browser `4x` Track A review; historical sections below retain
-their original evidence boundaries.
+The date above records the latest review. Dated observations below apply to
+the builds and hosts that were checked.
 Use the [knowledge map](KNOWLEDGE_MAP.md) for document lifecycle and the
 [current procedure entry](OPERATIONS.md#current-procedure-entry) for execution.
+
+## Layered clients and catalogue delivery (2026-12-13)
+
+The [architecture decision](adr/ADR-layered-client-boundaries.md) records the
+split between interactive state, batch preparation and catalogue resources.
+Use [local package observations](OPERATIONS.md#layered-client-verification-2026-12-13)
+for the Linux and browser results. The refreshed Desktop package passed
+the Linux dark-theme checks. Browser functionality passed across three
+engines. Three timing runs of the same package missed different budgets.
+The most recent met 44/56 interaction and 7/8 preparation limits. Performance, independent
+Worker provenance, human accessibility review and other operating systems
+remain unqualified.
 
 ## Ecosystem dogfooding, canonical CLI, Grafana proof & Browser 4x Track A (2026-11-24)
 

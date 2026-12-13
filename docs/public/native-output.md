@@ -118,12 +118,16 @@ Platform support for protected native file output differs by operating system:
 - **Linux** supports protected writes from x64 and Arm64 processes. Other
   process architectures refuse the write before opening the destination.
   The filesystem and container mount must support anonymous staging and
-  descriptor linking.
+  descriptor linking. The current native tests ran on Linux x64. Arm64
+  still requires verification on an Arm64 host.
 - **macOS & Windows:** Currently fail closed for protected writes (`doctor` reports exit code `4`).
 - **Browser WebAssembly:** The browser client operates under a separate user-directed custody model (deliberate file download or clipboard copy) and surfaces explicit download custody notes (`[data-download-custody-note]`) explaining that browser downloads do not promise native `0600` filesystem ACL protections or target-host apply authority.
 
 > [!WARNING]
 > Running the CLI or Desktop client on Windows or macOS does not enable protected file output. Use Linux hosts or container environments when kernel-enforced create-only guarantees are required.
+
+Access to an operating system keyring can unlock a profile. It does not enable
+protected file output on an unsupported host.
 
 ---
 
@@ -137,6 +141,11 @@ When generating multi-file outputs (e.g. a `.env` file alongside a `config.yaml`
 4. **Committed Prefix:** The receipt preserves established writes, untouched
    `not-attempted` outcomes and uncertain `unknown` outcomes. Read installation
    and verification facts, not just status or the overall exit.
+
+For example, if the first file was installed and the second lost confirmation,
+the second file may also exist. A third file that was never attempted stays
+marked `not-attempted`. Inspect the destination privately before retrying and
+keep any existing files intact.
 
 ---
 

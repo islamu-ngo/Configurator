@@ -3,7 +3,7 @@
 > **Audience:** Contributors | AI agents
 > **Status:** Implemented engineering policy
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-10-08
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `AGENTS.md`, `PROJECTS.md`, `Directory.Build.props`, `src/`
 
 This document preserves the reusable governance sections from Event revision
@@ -87,18 +87,21 @@ than synthetic comment tags:
 | Machine command-line adapter | CLI | `src/Configurator.Cli/` |
 | Terminal.Gui interaction | Terminal | `src/Configurator.Terminal/` |
 | Avalonia interaction | Desktop | `src/Configurator.Desktop/` |
-| Static Blazor WebAssembly with transient local answers | Browser | `src/Configurator.Browser/` |
+| Static Blazor WebAssembly startup | Browser | `src/Configurator.Browser/` |
+| Transient Razor workspace | Browser.Workspace | `src/Configurator.Browser.Workspace/` |
+| Public definition delivery | Catalog.Embedded | `src/Configurator.Catalog.Embedded/` |
+| Profile custody | Browser.Worker | `src/Configurator.Browser.Worker/` |
+| Public static HTTP transport | Browser.Host | `src/Configurator.Browser.Host/` |
 
 ### Dependency Rules
 
-Clients depend on Presentation/Artifacts and Core; Browser references
-browser-safe Presentation/Core, never native Artifacts, and ships public static
-data. Public caches contain no answers or output. No sibling Event checkout, backend contract or
+Browser ships public static data and has no native Artifacts dependency.
+Public caches contain no answers or output. No sibling Event checkout, backend contract or
 running service is a build input. The [project map](../../PROJECTS.md) owns
 project references and protected paths.
 
 `StandaloneArchitectureTests` checks the exact first-party assembly-reference
-set in each of the eight authored runtime owners, including the static host.
+set in each of the eleven authored runtime owners, including the static host.
 The sets are deliberate
 contracts, not a discovered inventory of whatever happens to build:
 
@@ -107,19 +110,21 @@ contracts, not a discovered inventory of whatever happens to build:
 | Core | None |
 | Artifacts | Core |
 | Presentation | Core |
+| Catalog.Embedded | Core, Presentation |
 | CLI | Core, Artifacts |
 | Terminal | Core, Artifacts, Presentation |
-| Desktop | Core, Artifacts, Presentation |
-| Browser | Core, Presentation |
+| Desktop | Core, Artifacts, Presentation, Catalog.Embedded |
+| Browser | Browser.Workspace |
+| Browser.Workspace | Core, Presentation, Catalog.Embedded |
+| Browser.Worker | Core |
 | Browser.Host | None |
 
 Core owns the definition contracts without depending on adapters. Artifacts
 adds protected native writes over Core; Presentation adds shared workspace
 behavior without native writer authority. CLI consumes Core and Artifacts
-directly, not the interactive Presentation owner. Terminal and Desktop consume
-all three shared owners, including compiled Core references reached through
-transitive project references. Browser consumes only the browser-safe pair;
-its separate native-framework exclusion remains enforced. No client may depend
+directly. Terminal and Desktop each declare Core explicitly. Only Desktop and
+Workspace register the embedded catalogue. Browser consumes Workspace and retains
+its separate native-framework exclusion. No client may depend
 on another client. The optional static Browser host remains transport
 infrastructure, with no configuration-engine or native-artifact reference
 authority. Its separate empty set prevents a future hosting change from silently
@@ -258,7 +263,7 @@ client manifests or migration baselines.
   parameter mapping are unchanged. Prefer an enum or parameter object over
   several flags and nominal properties over a complex positional record.
 - Product builds enforce [cyclomatic complexity of at most 10](OPERATIONS.md#verification-policy).
-  The [source size tests](../../tests/Configurator.Architecture.Tests/ProductSourceSizeTests.cs)
+  The [source size tests](../../tests/Configurator.Architecture.Tests/Source/ProductSourceSizeTests.cs)
   limit handwritten C# files to 500 lines, types to 300 and methods to 50.
   Split by responsibility. Partial declarations share a type budget and each
   nested type has its own budget. Local functions may be one level deep.
@@ -275,10 +280,14 @@ client manifests or migration baselines.
 The compiler-only code-style analyzer is separate from the optional
 Workspaces-based code fixes. `CG0001`–`CG0004` have binding-preserving fixes;
 `CG0005` (positional record) and `CG0006` (suspected argument swap) require
-review and offer none. All six diagnostics are errors in the projects
-that load the analyzer, including product, test and engineering projects.
-`Directory.Build.props` defines analyzer attachment and `.editorconfig`
-controls severity.
+review and offer none. `.editorconfig` makes these six readability diagnostics
+errors in product, test and engineering projects that load the analyzer.
+`CG0007` is an error by default. It checks resolved symbols in Core, Presentation,
+CLI, Desktop, Terminal and Browser.Workspace against the
+[role policy](../../eng/analyzers/Configurator.CodeStyle.Analyzers/RoleDependencies.cs).
+Correct the dependency at its owner. Moving a type or injecting a contract
+requires design judgment, so this diagnostic has no automatic fix.
+`Directory.Build.props` defines analyzer attachment.
 Product builds apply explicit security severities and a reviewed banned-API
 policy; a passing build does not demonstrate that every migration target is
 compiler-enforced. See `Directory.Build.props`, `.editorconfig`, and

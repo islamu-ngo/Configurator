@@ -4,7 +4,7 @@ description: "Discover bundled public configuration definitions offline across D
 
 # Public Definition Store
 
-The Definition Store is a reviewed catalog of configuration definitions compiled directly into `Configurator.Presentation` and shipped offline inside both the ISLAMU Configurator Desktop and Browser clients.
+The Definition Store is a reviewed catalog of configuration definitions compiled directly into `Configurator.Catalog.Embedded` and shipped offline inside both the ISLAMU Configurator Desktop and Browser clients.
 
 It allows operators to discover and configure popular self-hosted applications with a single click, completely offline, without needing to author, host, or download raw definition files manually.
 
@@ -12,12 +12,12 @@ It allows operators to discover and configure popular self-hosted applications w
 
 ## How Store Bundling Works
 
-Definitions contributed to the repository are validated, compiled, and embedded into the shared Presentation assembly at build time:
+Definitions contributed to the repository are validated, compiled, and embedded into the dedicated catalogue assembly at build time:
 
 ```mermaid
 flowchart LR
     SRC["store/ folder<br/>• &lt;slug&gt;/&lt;slug&gt;-&lt;tag&gt;.json / yaml<br/>• curation/&lt;slug&gt;.json"] --> BUILD["BuildDefinitionStore.cs<br/>(Validates constraints & schemas)"]
-    BUILD --> ASSETS["Configurator.Presentation.dll<br/>(Embedded Configurator.Store.* resources)"]
+    BUILD --> ASSETS["Configurator.Catalog.Embedded.dll<br/>(Embedded Configurator.Store.* resources)"]
     ASSETS --> CLIENTS["Desktop & Browser Clients<br/>(Zero runtime HTTP or JS fetches)"]
 
     style SRC fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
@@ -28,7 +28,7 @@ flowchart LR
 
 1. **Repository Sources:** Maintainers store human-readable definitions in `store/<project-slug>/`.
 2. **Compilation:** `BuildDefinitionStore.cs` validates schema adherence, checks that released entries stay byte-identical, and generates search manifests into an intermediate build directory.
-3. **Assembly Embedding:** MSBuild embeds the generated `index.json` and canonical snapshots directly into `Configurator.Presentation` (`Configurator.Store.*` manifest resources), distributing them identically to Desktop and WebAssembly packages.
+3. **Assembly Embedding:** MSBuild embeds the generated `index.json` and canonical snapshots directly into `Configurator.Catalog.Embedded` (`Configurator.Store.*` manifest resources), distributing them identically to Desktop and WebAssembly packages.
 4. **Offline Browsing:** Both Desktop (`Open`) and Browser (`/`) query `EmbeddedDefinitionStoreProvider` from local memory, allowing full search and configuration even without network connectivity.
 
 ---

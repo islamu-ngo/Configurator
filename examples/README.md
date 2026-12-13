@@ -60,7 +60,7 @@ in prose. The cookbook links these sources by mechanism:
 
 | Pattern | Maintained source anchor |
 |---|---|
-| Typed null, omission, reset, suggestions and localized choice identity | [DefinitionTypedEditingTests.cs](../tests/Configurator.Presentation.Tests/Form/DefinitionTypedEditingTests.cs) |
+| Typed null, omission, reset, suggestions and localized choice identity | [DefinitionTypedEditingTests.cs](../tests/Configurator.Presentation.Tests/Transitions/DefinitionTypedEditingTests.cs) |
 | Row-local applicability and conditional presence, typed maps, discriminator branches, local references, asserted formats | [DefinitionProfileConformanceTests.cs](../tests/Configurator.Core.Tests/Definitions/DefinitionProfileConformanceTests.cs) |
 | Ordered object rows and uniqueness | [DefinitionObjectListTests.cs](../tests/Configurator.Core.Tests/Definitions/DefinitionObjectListTests.cs) |
 | Complete versus secret-deferred composition | [DefinitionDraftArtifactTests.cs](../tests/Configurator.Core.Tests/Definitions/DefinitionDraftArtifactTests.cs) |

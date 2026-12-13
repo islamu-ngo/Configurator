@@ -292,3 +292,29 @@ retirement are delivered cross-platform corrections, not reasons to mark all
 P/H/Q or production-v1 gates complete. [Operations](../../docs/internal/OPERATIONS.md)
 owns exact executed commands/candidate evidence; the parent owns final workstream
 qualification and I-VSD integration.
+
+## Layered clients measurement · 2026-12-13
+
+The first two [local runs](../../docs/internal/OPERATIONS.md#layered-client-verification-2026-12-13)
+of the same final payload passed 50/56 and 41/56 interaction cohorts and
+6/8 and 3/8 near-limit preparation cases. Their only common interaction
+miss was the wide nested object return from Review to Configure at 4×.
+No preparation case missed both times. All samples were retained.
+
+Two targeted replays used the same fixture and the runner's trusted-click
+method with 46 samples in each direction and CPU setting. The reverse 4×
+content p95 varied from 1,041.1 ms during heavy compilation to 236.9 ms
+on the second attempt. The forward values were 503.5 ms and 116.5 ms.
+This narrows the investigation without qualifying the full workload.
+Use a quiet reference machine before deciding which code to change.
+
+The third full run passed 44/56 interaction cohorts and 7/8 preparation
+checks. The collector and independent validator returned 2. Wide nested
+object return at 4× passed at 245.3 ms. Large map/list preparation at 4×
+missed at 234.3 ms. None of the individual misses recurred in all three
+runs. Keep the 2,576 samples per attempt separate and use the original
+thresholds with no sample exclusions.
+
+- [ ] Replay both directions of deferred draft and malformed bulk recovery at 1× and wide nested objects at 4×. Compare the complete sample distributions on a quiet reference host. Trace the time from the trusted click to the Configure panel becoming visible separately from settlement.
+- [ ] Trace multi-artifact preparation at 1× and 4×, preserving the original 100 and 200 ms limits, all ten observations per setting and the input/settlement distinction.
+- [ ] Before qualification, run the complete [measurement protocol](../../docs/internal/TESTING.md#published-browser-playwright-and-cdp-qualification-harness) on the candidate and retain the independent validator outcome.

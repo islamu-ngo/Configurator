@@ -22,6 +22,9 @@ IDs. A source literal or secret-manager reference is not an answer. Supply a sep
 private answer snapshot to `artifact validate`, `coverage`, `create`, `bundle-check`
 or `bundle-create` with `--definition` pointing to the schema and the same two
 format options. `definition answer-schema` can write an identity-free editor schema.
+Each invocation opens the selected source afresh. Checking it or generating the
+editor schema reads no private answers. When you prepare a draft, coverage still
+counts missing required inputs, even when preparation can defer a secret.
 Only `bundle-create --draft` requests draft preparation. A deferred secret isn't
 a completed input, and unresolved protected dependencies may prevent even a draft.
 Native export creates new owner-only files; it never replaces existing files.
@@ -253,6 +256,11 @@ this may restore/build and is not an offline installation procedure.
 Read-only operations can be rerun. Write examples require an existing trusted
 parent directory and an absent destination filename; they never overwrite.
 Choose fresh destinations on a rerun and inspect partial results first.
+If cancellation interrupts a protected file write, check each artifact's
+`writeStatus`. A `written` result means the file was installed. An `unknown`
+result means the CLI could not confirm installation. Check that destination
+before retrying, even if the operation exited with an I/O failure. Later bundle entries
+marked `not-attempted` were never reached.
 
 ```bash
 # Display human help

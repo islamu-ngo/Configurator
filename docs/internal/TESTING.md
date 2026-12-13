@@ -3,7 +3,7 @@
 > **Audience:** Contributors | AI agents
 > **Status:** Implemented testing policy
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-11-23
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `PROJECTS.md`, `global.json`, `tests/`, `eng/release/tests/`, `.agents/rules/tests.md`
 
 Selected reusable sections from Event revision
@@ -12,6 +12,14 @@ verification cadence, conventions and fixture responsibilities. Event historical
 test counts and database/API/BFF infrastructure do not apply.
 
 ## Choose a current verification procedure
+
+For cross-project moves verify the evaluated graph, emitted references,
+friend grants, public type inventory and real packages independently. Use
+`RoleDependencyTests` for forbidden symbols and `StandaloneArchitectureTests`
+for assembly ownership. The source-size check limits files to 500 lines and
+methods to 50. It counts each type's own lines across partial declarations,
+with 300 for ordinary types and the existing 569 limit for the shared form
+facade. Generated IANA data remains the sole generated table exclusion.
 
 | Change or question | Start here |
 |---|---|
@@ -27,6 +35,13 @@ evidence, not prerequisites for every test run. Follow the current commands for
 the affected owner. Editorial changes cannot renew those measurements.
 
 ### Focused Architecture guard replay
+
+The Architecture and ReleaseEngineering test projects build the local verifier
+tools through [TestVerifierProfile.targets](../../eng/release/TestVerifierProfile.targets).
+Each runner resolves the fixture from its own output directory. Rebuild the test
+project after a tool changes. A previously staged local copy can otherwise
+validate a different evidence contract. These synthetic checks confer no
+signing or publication authority.
 
 Use this procedure for a source-scanning Architecture guard with a retained
 baseline. Run it from the assigned repository root. Read the owner commands in
@@ -128,9 +143,9 @@ The selected collector is `Microsoft.Testing.Extensions.CodeCoverage` 18.9.0,
 centrally pinned with `PrivateAssets="all"` only in Core/Presentation tests.
 TUnit 1.63.0 already resolved this exact collector transitively. Native restore
 promotes it to direct in those two locks and central-transitive in the other
-eight TUnit test locks, without changing package versions or hashes. The exact
+nine TUnit test locks, without changing package versions or hashes. The exact
 affected locks are in Core, Presentation, Architecture, Artifacts, Browser, CLI,
-Desktop and Terminal tests, plus AgentWorkflow and ReleaseEngineering tests.
+Desktop, Catalog.Embedded and Terminal tests, plus AgentWorkflow and ReleaseEngineering tests.
 Its nuspec requires MTP >= 2.3.0; the actual closure
 resolves MTP 2.3.3. The collector uses Microsoft .NET Library terms, not MIT:
 development/testing use is permitted, while redistribution carries separate
@@ -199,16 +214,20 @@ pins `Microsoft.Playwright` (`1.65.1`, MIT) exclusively inside `eng/` (never in
 It serves three deterministic workflows:
 
 1. **Fail-closed contract self-test (`--self-test`):** Runs in CI without browser
-   binaries and verifies missing checks (`< 16`), skipped or unlaunched engines,
-   digest mismatches, malformed receipts, false automated assistive-technology
-   claims, `< 36` cohorts, `< 46` samples, untrusted samples, and unordered
-   clocks all exit non-zero.
+   binaries. Each control exercises a complete fixture or changes one fact,
+   including a missing engine, contradictory host digest, synthetic engine
+   version, incomplete timing cohort or reordered sample. Failure of any
+   control returns a nonzero exit. These controls supply no support evidence.
 2. **Multi-engine published-browser checks (`--base-url ... --engines chromium,firefox,webkit`):**
    Runs canonical checks `Q01–Q16` against a live static host or container using
-   event-driven DOM/network waits (zero timing sleeps) and emits a
-   `configurator-support-qualification-0.0.1` receipt validated by
-   `eng/configurator/ValidateSupportQualification.cs`. Human screen-reader and
-   braille assistive-technology rows stay explicitly `unexecuted`. The typed
+   event-driven DOM/network waits (zero timing sleeps). The execution owner
+   creates and disposes isolated contexts. Scenario methods receive those
+   contexts. The receipt writer consumes their recorded observations only.
+   A subset of engines supplies diagnostics. Only a passing run of all three
+   engines can emit a `configurator-support-qualification-0.0.1` receipt.
+   Human assistive technology, root-map and root-variant editing, and timed
+   interactions stay `unexecuted` in this receipt. Typed scalar editing and
+   scale discovery cannot establish those outcomes. The typed
    editing check opens the field help dialog, verifies the field path and
    collapsed technical details, closes the dialog and checks that the edits,
    selected option and omission survived. Mobile reflow checks the published
@@ -221,11 +240,48 @@ It serves three deterministic workflows:
    `BuildInteractiveWorkFixtures.cs`, emitting `synthetic-interaction-0.0.1` JSON
    verified by `eng/configurator/MeasureInteractiveWork.cs` alongside `QF01`
    near-limit preparation timings (`<= 100ms` 1x / `<= 200ms` 4x).
+   The runner and standalone measurement command share the parser in
+   [InteractionEvidence.cs](../../eng/configurator/Configurator.BrowserQualification/Evidence/InteractionEvidence.cs).
+   Missing directions, CPU rates or samples invalidate the input. A complete
+   run that exceeds a budget returns 2 and preserves its observed outliers.
+
+Use the HTTP or HTTPS origin of a healthy static host. Keep every output in
+a new file outside the payload. Supply independently retained digests, the
+source commit, the actual runner RID and a dirty-input SHA-256 digest. Use
+the literal `null` only for a verified clean checkout. Each automated receipt
+describes one browser host. Check the runner exit before validating the
+receipt with the [packaged verifier](PACKAGING.md#detached-support-qualification-receipts).
+Validation alone cannot authenticate a producer or establish hardware support.
 
 ```bash
 export TMPDIR="$HOME/.cache/agent-tmp"
 dotnet build eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj --configuration Release --verbosity quiet
 dotnet run --project eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj --configuration Release --no-build -- --self-test
+dotnet run --file eng/configurator/MeasureInteractiveWork.cs -- --self-test
+```
+
+For a live qualification, set the shell variables below from the independent
+build, host and [fixture records](BROWSER_UI.md#public-collection-fixtures).
+The full extended run measures 56 cohorts and eight QF01 fixture/rate pairs.
+Omitting the fixture directory or using `--include-extended false` measures
+the 36 core cohorts only and leaves QF01 unqualified.
+
+```bash
+set -euo pipefail
+qual=eng/configurator/Configurator.BrowserQualification/Configurator.BrowserQualification.csproj
+dotnet run --project "$qual" -c Release --no-build -- \
+  --base-url "$CONFIGURATOR_HOST_URL" --engines chromium,firefox,webkit \
+  --output "$report" --receipt-output "$receipt" --source-digest "$sourceDigest" \
+  --build-digest "$buildDigest" --payload-digest "$payloadDigest" --host-digest "$hostDigest" \
+  --commit "$sourceCommit" --dirty-digest "$dirtyDigest" --test-runner-rid "$runnerRid"
+dotnet tests/Configurator.Architecture.Tests/bin/Release/net10.0/release-verifier/support/Configurator.SupportQualification.dll \
+  --receipt "$receipt" --source "$sourceDigest" --build "$buildDigest" --payload "$payloadDigest"
+dotnet run --project "$qual" -c Release --no-build -- --measure-interactive \
+  --base-url "$CONFIGURATOR_HOST_URL" --fixtures-dir "$fixtures" --fixture-digest "$fixtureDigest" \
+  --payload-digest "$payloadDigest" --host-digest "$hostDigest" \
+  --interaction-output "$timings" --qf01-output "$preparation"
+dotnet run --file eng/configurator/MeasureInteractiveWork.cs -- --input "$timings" \
+  --fixture "$fixtureDigest" --payload "$payloadDigest" --host "$hostDigest"
 ```
 
 ### Local safe evidence archive
@@ -392,10 +448,12 @@ When working on a feature or bug fix:
 | Definition admission/evaluation | `tests/Configurator.Core.Tests` |
 | Protected native writes | `tests/Configurator.Artifacts.Tests` |
 | Immutable workspace/generation fencing | `tests/Configurator.Presentation.Tests` |
+| Catalogue resources, canonical reads and disposal | `tests/Configurator.Catalog.Embedded.Tests` |
 | Machine CLI | `tests/Configurator.Cli.Tests` |
 | Terminal interaction | `tests/Configurator.Terminal.Tests` |
 | Desktop interaction | `tests/Configurator.Desktop.Tests` |
 | Browser semantics | `tests/Configurator.Browser.Tests` |
+| Compiler role and readability diagnostics | `tests/Configurator.CodeStyle.Analyzers.Tests` |
 | Compiled boundaries and package closure | `tests/Configurator.Architecture.Tests` |
 | Read-only agent guard | `eng/agent-workflow/tests/Configurator.AgentWorkflow.Tests` |
 | Release policy and local Git evidence | `eng/release/tests/Configurator.ReleaseEngineering.Tests` |

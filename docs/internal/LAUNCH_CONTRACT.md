@@ -3,8 +3,8 @@
 > **Audience:** Contributors | Integrators | AI agents
 > **Status:** Implemented browser boundary; target acceptance is separate
 > **Owner:** Browser
-> **Last Verified:** 2026-11-11
-> **Source Anchors:** `src/Configurator.Browser/`, `src/Configurator.Presentation/`
+> **Last Verified:** 2026-12-13
+> **Source Anchors:** `src/Configurator.Browser/`, `src/Configurator.Browser.Workspace/`, `src/Configurator.Presentation/`
 
 ## V3 typed workspace admission and callbacks
 
@@ -60,7 +60,10 @@ target root field, while locked secret actions route to the single
 
 ## Owners and dependency closure
 
-Browser is static Blazor WebAssembly over browser-safe Presentation/Core.
+Browser boots the separate `Configurator.Browser.Workspace` Razor library.
+Workspace uses browser-safe Presentation and Core, with public catalogue
+delivery through `Configurator.Catalog.Embedded`. The independent profile
+Worker has a Core-only runtime dependency.
 It has no native Artifacts, Event, target API, authentication or apply closure.
 
 `Configurator.Browser.csproj` selects the Blazor WebAssembly SDK and `Program.cs`
@@ -127,7 +130,7 @@ directly after fetch/admission and the existing component generation check.
 Pointers without an explicit entry retain source inspection. No answer controls
 mount while source admission is pending.
 
-Because store resources ship inside `Configurator.Presentation` in the standard
+Because store resources ship inside `Configurator.Catalog.Embedded` in the standard
 `_framework/` WebAssembly asset inventory, offline Store discovery does not rely
 on separate worker fetch caching or `js/browser-store.js`. No private answers or
 output ever enter the embedded Store cache or registry.

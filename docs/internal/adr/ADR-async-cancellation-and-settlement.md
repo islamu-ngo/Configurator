@@ -3,7 +3,7 @@
 > **Status:** Accepted policy; source migration and enforcement tracked separately
 > **Decision date:** 2026-12-10
 > **Owner:** Core and Presentation
-> **Source anchors:** `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`, `src/Configurator.Artifacts/ProtectedArtifactPreparation.cs`, `tests/Configurator.Architecture.Tests/AsyncDisciplineTests.cs`, `docs/internal/PRESENTATION_STATE.md`
+> **Source anchors:** `src/Configurator.Presentation/Workspace/PresentationWorkspace.cs`, `src/Configurator.Artifacts/Publication/ProtectedArtifactPreparation.cs`, `tests/Configurator.Architecture.Tests/Source/AsyncDisciplineTests.cs`, `docs/internal/PRESENTATION_STATE.md`
 
 ## Context
 

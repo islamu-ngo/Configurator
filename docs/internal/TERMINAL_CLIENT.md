@@ -4,9 +4,9 @@
 > **Kind:** Living contract
 > **Status:** Typed 3-stage offline `80×24` Master-Detail workbench with 5-key `StatusBar`, shortcut reference modal, shared secret-generator modal, Discovery, and bounded Document editing
 > **Owner:** Terminal
-> **Last Verified:** 2026-11-16
+> **Last Verified:** 2026-12-13
 > **Source Anchors:** `src/Configurator.Terminal/`, `src/Configurator.Presentation/`
-> **Review basis:** Source and direction review at `97c5a1789545b73a9536a4b9d4fa934976afb16c`; deployment-scope Release tests and Linux PTY qualification on 2026-11-04, recorded below.
+> **Review basis:** Release tests and Linux x64 package exercises recorded under Targeted verification. The earlier direction review at `97c5a1789545b73a9536a4b9d4fa934976afb16c` and deployment-scope qualification remain historical evidence.
 
 The discovery dialog displays the selected entry's shared output reach on a
 separate, non-focusable line. It clears the line when no match is selected and
@@ -51,6 +51,31 @@ the offline baseline and target acceptance/apply boundaries remain intact.
 
 ## Data and control flow
 
+### Workbench roles and shutdown
+
+The [host](../../src/Configurator.Terminal/Hosting/TerminalApplication.cs)
+owns the Terminal.Gui event loop. [Keyboard commands](../../src/Configurator.Terminal/Input/TerminalWorkbenchCommands.cs)
+route shortcuts while leaving printable text to the active editor.
+`Views/Windows` owns the workbench, `Views/Dialogs` owns modal interaction,
+`Views/Controls` bridges public and masked drafts and `Views/Layout` keeps
+focused controls visible. The view commits pending input before requesting
+preparation or save. [TerminalPublicationPresenter](../../src/Configurator.Terminal/Presenters/TerminalPublicationPresenter.cs)
+decides availability, tracks the requested attempt and chooses the displayed
+outcome. [TerminalComparisonPresenter](../../src/Configurator.Terminal/Presenters/TerminalComparisonPresenter.cs)
+projects the retained report without replacing editor text. Neither presenter
+owns a window or a widget.
+
+The [window lifetime](../../src/Configurator.Terminal/Lifetime/TerminalWorkbenchLifetime.cs)
+posts results to a weak owner and checks the callback generation on delivery.
+Import attempts also check their own generation and the captured form revision.
+A signal clears the [secret buffer](../../src/Configurator.Terminal/Buffers/TerminalSecretBuffer.cs)
+before dispatch. Close rejects further keyboard commands, drops pending
+display updates and keeps the owner loop available for bounded settlement.
+The operation returns the same immutable receipt that it records in history.
+Shutdown checks that receipt against the save started by this window, so a
+completed, verified write can still produce exit code 0 when its display
+callback is queued. Browsing an older receipt cannot change this decision.
+
 ### Standalone environment schemas
 
 `TerminalDefinitionSelection` routes `--format env-schema --dialect …` to one
@@ -72,7 +97,7 @@ uses shared relationship notices without reading private answer values.
 
 ### Encrypted profile commands
 
-`TerminalWindow.Profiles` opens `TerminalProfileDialog` with Ctrl+P after
+`TerminalWorkbenchTransitions.OpenProfiles` opens `TerminalProfileDialog` with Ctrl+P after
 committing the active editor. The dialog owns separate bounded masked passphrase
 and confirmation buffers, cancellation, native store selection and keyboard
 commands. English/Arabic resources cover the fixed reviewed JWE policy, four
@@ -131,7 +156,7 @@ TMPDIR="$HOME/.cache/agent-tmp" dotnet test --project tests/Configurator.Termina
 `TerminalArtifactOperation.PrepareAsync` captures the shared export context once
 for the actual preparation and complete eligible artifact set. Owner adoption
 retains it with the preparation. Publication keeps its physical receipt
-independently; `TerminalWindow.UpdatePublication` acknowledges only settled,
+independently. `TerminalPublicationPresenter.Refresh` acknowledges only settled,
 verified successes through `AcknowledgePublication`. Revision and operation
 generation checks reject retired acknowledgements without deleting native facts.
 Partial coverage remains partial in the shared workflow.
@@ -156,15 +181,15 @@ managed-heap erasure or every native host.
 
 ### Deployment context and eligible destinations
 
-`TerminalWindow.Deployment` renders the admitted compatible recipe/scope pairs
+`TerminalConfigurationChoices` renders the admitted compatible recipe/scope pairs
 before field navigation, with the current pair marked and translated metadata
 resolved through the shared form. Native focusable buttons preserve Tab,
 Shift+Tab and Enter interaction within the scrollable window. A choice first
 commits the current typed field and calls
-`DefinitionFormModel.SelectConfigurationContext` once. The terminal has no
-document editor or independent recipe state.
+`DefinitionFormModel.SelectConfigurationContext` once. The shared form owns
+recipe state independently of the bounded document editor.
 
-`TerminalWindow.JumpToSection` tries the section's admitted paths in order,
+`TerminalWorkbenchNavigation.JumpToSection` tries the section's admitted paths in order,
 skips the whole-document path, then falls back to the section's fields.
 If a nested target is inactive, the fallback resolves the field ID to its
 literal root property name before selecting the container.
@@ -213,7 +238,7 @@ their existing blocked behavior.
 
 ### Schema-driven secret actions
 
-`TerminalWindow.Secrets` delegates generation and derivation to
+`TerminalWorkbenchSecrets` delegates generation and derivation to
 `DefinitionFormModel.GenerateSecretAsync`, capturing the selected leaf path, and
 opens `TerminalSecretGeneratorDialog` (`Pos.Center()`) backed by
 `DefinitionSecretGeneratorSession` when configurable bounds or custom options apply.
@@ -279,7 +304,9 @@ Nested leaves use the strongest parent sensitivity to prevent disclosure.
 `TerminalEditorNavigation` tracks the selected field and scalar-list item.
 It resolves correction locations against the same visible slots used for
 field labels, including the row index when a correction targets a list item.
-`TerminalWindow` owns focus, draft buffers, cancellation and dialog lifetime.
+`TerminalWindow` owns focus. `TerminalFieldDraft` coordinates native input
+and masking. `TerminalWorkbenchLifetime` owns cancellation and retires
+dialog interactions before detaching the window's observers.
 
 `TerminalImportOperation` records one mode for each attempt. A comparison
 stops after inspection. Direct import inspects before applying. Adoption
@@ -461,15 +488,17 @@ is placed in the workspace's public output.
 Publication has a physical lifetime independent of workspace readiness.
 `TerminalArtifactOperation` rejects overlapping publication and retains one
 current receipt plus the newest 16 settled attempts, each bounded to 64 declared
-outcomes. `TerminalPublicationReceipt` copies its collection and contains
+outcomes. `ProtectedArtifactPublicationReceipt` copies its collection and contains
 only attempt/artifact identifiers, immutable `ProtectedArtifactCommitResult`
 facts and safe completion flags. Installation, immediate verification and cleanup
 remain separate; `TargetChanged` with `InstallationEstablished` is not a failed
 attempt to create a file. Established results are recorded before workspace
 delivery. Cancellation, edits and private
 clear retain history without restoring answers, bytes or preparation; final
-operation disposal clears history. Unknown pending outcomes differ from settled
-unattempted ones. Observer and cleanup failures remain visible alongside known
+operation disposal clears history. If a commit loses confirmation, its file
+remains unknown while untouched later files remain unattempted. If the
+publisher cannot identify which commit lost confirmation, every unresolved
+file remains unknown. Observer and cleanup failures remain visible alongside known
 installation facts, including installed-but-unverified outcomes. Per-file cleanup
 failures survive cancellation even before the final bundle result is delivered.
 Success requires verified installations and no cleanup failure. Rendering counts
@@ -538,6 +567,47 @@ barrier, signal cleanup and small-viewport focus safety. Tests use observable
 behavior, not source/prose scraping or sleeps.
 
 ## Targeted verification
+
+### Presenter and shutdown qualification (2026-12-13)
+
+The original client passed 273 tests. A controlled close after a verified save
+returned exit code 4 when its display callback was still queued. A separate
+receipt case reported an untouched third file as unknown after the second
+commit lost confirmation. Both regressions passed after separating receipt
+selection, physical settlement and window delivery. The Release build had
+zero warnings and errors with an absent catalogue source. All 276 tests
+passed, including Linux writer checks and controlled callback retirement.
+
+```bash
+export TMPDIR="$HOME/.cache/agent-tmp" DOTNET_PROCESSOR_COUNT=2
+project=tests/Configurator.Terminal.Tests/Configurator.Terminal.Tests.csproj
+dotnet build "$project" --configuration Release --verbosity quiet --no-restore -m:2 -p:DefinitionStoreSourceRoot="$TMPDIR/unavailable-cla-store"
+dotnet test --project "$project" --configuration Release --no-build --minimum-expected-tests 1
+```
+
+An isolated Release build with `NativeImportComparisonProbe.targets` and
+`ConfiguratorNativeImportComparisonProbe=true` passed both instrumented
+`DiagnosticNaturalStatusDrawCompletesWithoutDependingOnDeferredSentinel`
+cases. These exercised actual Terminal.Gui draw ordering separately from
+the ordinary package.
+
+The Linux x64 executable `islamu-configurator-terminal` with SHA-256
+`d767ee6ad34d026bdf12a878051159ec4661be699965e62edf8a8469e82e9527`
+ran in four separate pseudoterminals using `TERM=xterm-256color` and
+`--definition <synthetic.env.schema> --format env-schema --dialect docker-run`.
+Each run started in an empty destination directory. The terminal settings
+reported by `stty -g` matched before and after each run.
+
+| Keyboard or signal exercise | Observed outcome |
+|---|---|
+| Prepare with a missing required field, press F8, type a synthetic public value, retry preparation, save and close with F10 | Exit 0. The created `.env` had mode `0600` and matched all 13 expected bytes. |
+| Activate Save and press F10 in the same keyboard batch | The workbench showed an active attempt and cancellation. Exit 4. The destination stayed empty. |
+| Resize from 100×26 to 70×17 and back, press F8 and send SIGTERM | The editor hid, then the required field became reachable again. Exit 4. |
+| Type eight synthetic characters into a sensitive field, Tab out and close with F10 | Eight mask dots appeared. The typed marker did not appear in the terminal output. Exit 4. The destination stayed empty. |
+
+These are Linux x64 observations. They do not establish terminal restoration
+on other hosts, rollback after an established commit or accessibility with
+external assistive devices.
 
 ### Deployment scope qualification (2026-11-04)
 

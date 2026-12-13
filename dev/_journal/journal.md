@@ -1,6 +1,6 @@
 # Dev Journal
 
-Last Updated: 2026-11-13 Europe/Brussels
+Last Updated: 2026-12-13 Europe/Brussels
 
 ## Index & Recent
 
@@ -967,5 +967,26 @@ barrier, and a longer fixed delay cannot prove the rail ever settled.
 
 **Promotion Consideration**:
 - [ ] Candidate for a Core-specific rule after review.
+
+---
+
+[2026-12-13 Europe/Brussels] — Verify both identities on nested build events
+
+**Context**: While separating capture observation from verification, a fixture ran a child MSBuild target and checked its output before replaying the recorded events.
+
+**Symptom / Observation**: The successful child completion could be filed under its parent's event path. The original implementation accepted the altered record. See `tests/Configurator.Architecture.Tests/BuildCapture/BuildInputCaptureTests.SdkTasks.cs:288`.
+
+**Root Cause**: Grouping by the target identity inside the event ignored the identity on the enclosing entry. Correct start and finish counts alone could conceal the substitution.
+
+**Resolution**: Require the two identities to match before grouping by target, project and name. The authentic and substituted variants passed after the fix. Run `dotnet test --project tests/Configurator.Architecture.Tests -c Release --no-build --treenode-filter '/*/*/BuildInputCaptureTests/ChildCompletionMustRemainBoundToItsOwnTarget' --minimum-expected-tests 2` after building the capture tool and suite.
+
+**Why This Matters for Future Work**: A verifier must bind independently recorded identifiers before it counts events. This regression covers the captured graph. A real Worker build still needs a complete, supported capture before it can have a seal.
+
+**References**:
+- `eng/configurator/Configurator.BuildCapture/Tasks/Verification/CapturedGraphVerifier.cs:134`
+- `docs/internal/PACKAGING.md`
+
+**Promotion Consideration**:
+- [x] Stays in the journal. The verifier and regression own the rule.
 
 ---
