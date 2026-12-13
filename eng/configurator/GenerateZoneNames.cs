@@ -9,7 +9,7 @@ using System.Text;
 
 const string dataPath = "eng/configurator/timezones/tzdata-zones.txt";
 const string hashPath = "eng/configurator/timezones/tzdata-zones.sha256";
-const string target = "src/Configurator.Core/Definitions/IanaZoneNames.cs";
+const string target = "src/Configurator.Core/Definitions/Validation/IanaZoneNames.cs";
 const string release = "2026f";
 const int expectedCount = 598;
 

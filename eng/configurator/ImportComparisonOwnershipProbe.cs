@@ -79,7 +79,8 @@ internal static class ImportComparisonOwnershipProbe
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    /// <summary>Called after synchronous cancellation, buffer release and proposal retirement.</summary>
+    /// <summary>Called after the editor detaches its attempt and retires the proposal.
+    /// A borrowed slice remains with the operation until CompleteInput verifies cleanup.</summary>
     public static void ObserveRetirement(object editor)
     {
         if (_started == 0) return;
@@ -180,7 +181,7 @@ internal static class ImportComparisonOwnershipProbe
 
     /// <summary>
     /// Numeric JSON: cancellation mode, operation editor/form generations,
-    /// current editor [generation, input owner, pending flag, cancellation owner, disposed],
+    /// current editor [generation, attached attempt owns input, pending flag, cancellation owner, disposed],
     /// current operation form [generation, proposal owner, disposed],
     /// those same two states at retirement, task observed/settled pairs,
     /// clock frequency, input start, logical retirement, physical finally completion,

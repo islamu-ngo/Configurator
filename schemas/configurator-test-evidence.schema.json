@@ -8,6 +8,7 @@
       "enum": [
         "Configurator.Core",
         "Configurator.Presentation",
+        "Configurator.Catalog.Embedded",
         "Configurator.Artifacts",
         "Configurator.Cli",
         "Configurator.Terminal",

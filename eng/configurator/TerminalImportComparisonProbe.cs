@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Views.Windows;
 
 using Configurator.Presentation;
 using Configurator.Artifacts;

@@ -35,8 +35,9 @@ internal static partial class PackageProvenance
         RespectRequiredConstructorParameters = true,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
-    private static readonly string[] Owners = ["Core", "Presentation", "Artifacts", "Cli", "Terminal", "Desktop",
-        "Browser", "Architecture", "AgentWorkflow", "ReleaseEngineering"];
+    private static readonly string[] ProductOwners =
+        ["Core", "Presentation", "Catalog.Embedded", "Artifacts", "Cli", "Terminal", "Desktop", "Browser"];
+    private static readonly string[] Owners = [.. ProductOwners, "Architecture", "AgentWorkflow", "ReleaseEngineering"];
     private static readonly string[] Statuses = ["passed", "failed", "verified-unsupported", "unexecuted"];
 
     internal static int Run(string[] args)
@@ -216,7 +217,7 @@ internal static partial class PackageProvenance
         JsonElement[] product = publication.GetProperty("productSourceProjection").EnumerateArray().ToArray();
         JsonElement[] check = tests.GetProperty("productSourceProjection").EnumerateArray().ToArray();
         string ownerRoot = "repo/src/" + owner + "/";
-        if (Owners.Take(7).Any(name => owner == "Configurator." + name))
+        if (ProductOwners.Any(name => owner == "Configurator." + name))
             Require(check.Any(item => Text(item, "path").StartsWith(ownerRoot, StringComparison.Ordinal)));
         // A test graph may include more product projects than a publication graph.
         // Compare each whole product-project projection that both graphs actually consume.
@@ -450,7 +451,16 @@ internal static partial class PackageProvenance
             catch (Exception error) when (error is JsonException or InvalidDataException) { rejected = true; }
             Require(rejected);
         }
-        Console.WriteLine("PACKAGE_PROVENANCE_SELF_TEST_PASSED 11");
+        const string catalog = "Configurator.Catalog.Embedded";
+        Require(Owner(catalog) && !Owner(catalog + ".Tests"));
+        using var present = JsonDocument.Parse("""{"productSourceProjection":[{"path":"repo/src/Configurator.Catalog.Embedded/Provider.cs"}]}""");
+        using var absent = JsonDocument.Parse("""{"productSourceProjection":[{"path":"repo/src/Configurator.Presentation/Store.cs"}]}""");
+        CompareProjection(present.RootElement, present.RootElement, catalog);
+        bool missingOwnerRejected = false;
+        try { CompareProjection(present.RootElement, absent.RootElement, catalog); }
+        catch (InvalidDataException) { missingOwnerRejected = true; }
+        Require(missingOwnerRejected);
+        Console.WriteLine("PACKAGE_PROVENANCE_SELF_TEST_PASSED 14");
         return 0;
     }
 

@@ -10,10 +10,11 @@ using Configurator.Presentation;
 #if CONFIGURATOR_DESKTOP_NATIVE_PROBE
 using Avalonia.Controls;
 using Avalonia.Threading;
-using Configurator.Desktop.ViewModels;
-using Configurator.Desktop.Views;
+using Configurator.Desktop.ViewModels.Items;
+using Configurator.Desktop.ViewModels.Shell;
+using Configurator.Desktop.Views.Windows;
 #else
-using Configurator.Terminal;
+using Configurator.Terminal.Views.Windows;
 using global::Terminal.Gui.App;
 using global::Terminal.Gui.ViewBase;
 #endif

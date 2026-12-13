@@ -11,6 +11,24 @@ group. Signal invocations delimit the negative group identifier with `--`;
 host-specific `kill` option parsing must not widen the cleanup target. See the
 [verification command](../../docs/internal/RELEASE_RUNBOOK.md#stable-main-verification-command).
 
+## Command ownership
+
+`Program.cs` dispatches supported commands and checks the local toolchain.
+The [build workflow](../../.github/workflows/build-test.yml) runs the test
+projects directly. Release Engineering makes no path-based decision to run or
+skip security tests. Unknown commands return exit code 64 without a test directive.
+
+The [engine](src/Configurator.ReleaseEngineering/) and its
+[tests](tests/Configurator.ReleaseEngineering.Tests/) use the same folders.
+
+| Folder | Responsibility |
+|---|---|
+| `Changes/` | Validate commits and change identifiers, manage fragments and synchronize the public changelog. |
+| `Git/` | Check repository history, main, maintenance lines and tags. |
+| `Preparation/` | Validate release inputs, construct the release context and render notes. |
+| `Evidence/` | Verify baselines, packages, artifacts and publication inventories. |
+| `Trust/` | Verify candidates, promoted bundles and signatures, and enforce activation rules. |
+
 ## Collision-proof change workflow
 
 New public changes use sortable ULID-style identifiers such as
@@ -224,16 +242,16 @@ their declared runtime closure, capability admission data and the MIT license.
 Candidate or capture-session executables, build/restore commands and injected
 .NET runtime settings are not execution authorities.
 
-Candidate verification independently requires full-owner execution evidence
-for all ten owners: AgentWorkflow, Architecture, Artifacts, Browser, Cli, Core,
-Desktop, Presentation, ReleaseEngineering and Terminal. Callers cannot supply
+Candidate verification requires full-suite evidence from eleven owners.
+They are AgentWorkflow, Architecture, Artifacts, Browser, Catalog.Embedded,
+Cli, Core, Desktop, Presentation, ReleaseEngineering and Terminal. Callers cannot supply
 `--required-checks` or substitute focused runs. Relevant repository entries in
 the full publication and test inputs must match the exact candidate's raw Git
 blobs, including test inputs outside the product-source projection. A dirty
 checkout or another candidate's consumed bytes cannot satisfy this binding.
 
 The verifier also supplies the exact candidate object's complete Git leaf-name
-set to the fixed capture verifier for publication and all ten test sessions.
+set to the fixed capture verifier for publication and all eleven test sessions.
 The capture owner applies its own eligibility and exclusion policy and requires
 the frozen, private and public repository namespaces to agree. Eligible entries
 must be regular Git blobs; links and submodules cannot supply captured inputs.
@@ -309,6 +327,13 @@ descriptor, summary, context, notes, candidate/final evidence and bundle hashes.
 No such transport is activated by documentation restoration.
 
 ## Tests
+
+The ReleaseEngineering and Architecture test projects import
+[`TestVerifierProfile.targets`](TestVerifierProfile.targets). Ordinary builds
+stage the current provenance, capture, support and evidence tools under each
+project's `$(TargetDir)release-verifier/` alongside the admission data and
+license. Captured builds use the capture session's own observed tools. Neither
+path reads or updates a promoted bundle or grants publication authority.
 
 The locked-renderer checks are TUnit `[Explicit]` methods. The ordinary suite
 does not run them, even when `CONFIGURATOR_RELEASE_TOOL_BUNDLE` is set. Provision

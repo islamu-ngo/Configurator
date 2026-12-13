@@ -18,4 +18,5 @@
     <ProjectReference Include="../../src/Configurator.Desktop/Configurator.Desktop.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Configurator.Browser/Configurator.Browser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Import Project="../../eng/release/TestVerifierProfile.targets" />
 </Project>

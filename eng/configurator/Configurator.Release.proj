@@ -76,9 +76,11 @@
   <Target Name="PublishConfigurator" DependsOnTargets="ValidateConfiguratorRelease;CheckConfiguratorRatchets">
     <Error Condition="'$(ConfiguratorRid)' == ''" Text="ConfiguratorRid is required for native publication." />
     <!-- RID restore locks are separate from the framework-only development locks. -->
-    <MSBuild Projects="$(ConfiguratorProject)" Targets="Restore"
-      Properties="Configuration=$(Configuration);RuntimeIdentifier=$(ConfiguratorRid);SelfContained=true;PublishSingleFile=true;RestoreLockedMode=false;NuGetLockFilePath=obj/configurator-release/$(ConfiguratorRid)/packages.lock.json" />
-    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" Command="dotnet publish &quot;$(ConfiguratorProject)&quot; --no-restore --configuration &quot;$(Configuration)&quot; --runtime &quot;$(ConfiguratorRid)&quot; --self-contained true --output &quot;$(ConfiguratorPublishDirectory)&quot; --tl:off -p:RestoreLockedMode=true -p:NuGetLockFilePath=obj/configurator-release/$(ConfiguratorRid)/packages.lock.json -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:UseAppHost=true -p:DebugSymbols=false -p:DebugType=none" />
+    <MSBuild Projects="$(ConfiguratorProject)" Targets="Restore;GetConfiguratorNoticeAssets"
+      Properties="Configuration=$(Configuration);RuntimeIdentifier=$(ConfiguratorRid);SelfContained=true;PublishSingleFile=true;RestoreLockedMode=false;NuGetLockFilePath=obj/configurator-release/$(ConfiguratorRid)/packages.lock.json">
+      <Output TaskParameter="TargetOutputs" PropertyName="_NativeNoticeAssets" />
+    </MSBuild>
+    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" EnvironmentVariables="ArtifactsPath=$(ArtifactsPath)" Command="dotnet publish &quot;$(ConfiguratorProject)&quot; --no-restore --configuration &quot;$(Configuration)&quot; --runtime &quot;$(ConfiguratorRid)&quot; --self-contained true --output &quot;$(ConfiguratorPublishDirectory)&quot; --tl:off -p:RestoreLockedMode=true -p:NuGetLockFilePath=obj/configurator-release/$(ConfiguratorRid)/packages.lock.json -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:UseAppHost=true -p:DebugSymbols=false -p:DebugType=none" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(ConfiguratorProject)" Target="Publish"
       Properties="Configuration=$(Configuration);RuntimeIdentifier=$(ConfiguratorRid);SelfContained=true;PublishDir=$(ConfiguratorPublishDirectory);RestoreLockedMode=true;NuGetLockFilePath=obj/configurator-release/$(ConfiguratorRid)/packages.lock.json;PublishSingleFile=true;PublishTrimmed=false;EnableCompressionInSingleFile=true;IncludeNativeLibrariesForSelfExtract=true;UseAppHost=true;DebugSymbols=false;DebugType=none" />
@@ -93,7 +95,7 @@
       DestinationFiles="@(ConfiguratorIntegrationSkill->'$(ConfiguratorPublishDirectory)skills/configurator-integrate/%(RecursiveDir)%(Filename)%(Extension)')" />
     <!-- Replace the generated inventory so retired dependency notices cannot survive a republish. -->
     <RemoveDir Directories="$(ConfiguratorPublishDirectory)dependency-notices" />
-    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(ConfiguratorRoot)" Command="dotnet run .ci/scripts/write-dependency-notices.cs -- &quot;$(ConfiguratorRoot)/src/$(ConfiguratorAssemblyName)/obj/project.assets.json&quot; &quot;$(ConfiguratorPublishDirectory)dependency-notices&quot; &quot;$(ConfiguratorProject)&quot; &quot;$(ConfiguratorRid)&quot;" />
+    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(ConfiguratorRoot)" Command="dotnet run .ci/scripts/write-dependency-notices.cs -- &quot;$(_NativeNoticeAssets)&quot; &quot;$(ConfiguratorPublishDirectory)dependency-notices&quot; &quot;$(ConfiguratorProject)&quot; &quot;$(ConfiguratorRid)&quot;" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(ConfiguratorProject)" Operation="assets">
       <Output TaskParameter="ProjectAssetsFile" PropertyName="_ConfiguratorCaptureAssetsFile" />
@@ -109,9 +111,11 @@
     <!-- Native release properties must never leak into static WASM publication. -->
     <RemoveDir Directories="$(ConfiguratorOutputRoot)/browser" />
     <MSBuild Condition="'$(ConfiguratorCaptureSession)' == ''"
-      Projects="$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj" Targets="Restore;Publish"
+      Projects="$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj" Targets="Restore;Publish;GetConfiguratorNoticeAssets"
       RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;UseAppHost;EnableCompressionInSingleFile;IncludeNativeLibrariesForSelfExtract;DebugSymbols;DebugType"
-      Properties="Configuration=$(Configuration);PublishDir=$(ConfiguratorOutputRoot)/browser/;RestoreLockedMode=true" />
+      Properties="Configuration=$(Configuration);PublishDir=$(ConfiguratorOutputRoot)/browser/;RestoreLockedMode=true">
+      <Output TaskParameter="TargetOutputs" PropertyName="_BrowserNoticeAssets" />
+    </MSBuild>
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj" Target="Publish"
       Properties="Configuration=$(Configuration);PublishDir=$(ConfiguratorOutputRoot)/browser/;RestoreLockedMode=true" />
@@ -122,7 +126,7 @@
     <Copy SourceFiles="@(ConfiguratorNotice)" DestinationFolder="$(ConfiguratorOutputRoot)/browser/wwwroot" />
     <Copy SourceFiles="@(ConfiguratorCapability)" DestinationFolder="$(ConfiguratorOutputRoot)/browser/wwwroot/contracts" />
     <Copy SourceFiles="@(ConfiguratorSchema)" DestinationFolder="$(ConfiguratorOutputRoot)/browser/wwwroot/schemas" />
-    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(ConfiguratorRoot)" Command="dotnet run .ci/scripts/write-dependency-notices.cs -- &quot;$(ConfiguratorRoot)/src/Configurator.Browser/obj/project.assets.json&quot; &quot;$(ConfiguratorOutputRoot)/browser/wwwroot/dependency-notices&quot; &quot;$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj&quot; browser-wasm" />
+    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(ConfiguratorRoot)" Command="dotnet run .ci/scripts/write-dependency-notices.cs -- &quot;$(_BrowserNoticeAssets)&quot; &quot;$(ConfiguratorOutputRoot)/browser/wwwroot/dependency-notices&quot; &quot;$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj&quot; browser-wasm" />
     <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''" Session="$(ConfiguratorCaptureSession)"
       Project="$(ConfiguratorRoot)/src/Configurator.Browser/Configurator.Browser.csproj" Operation="assets">
       <Output TaskParameter="ProjectAssetsFile" PropertyName="_ConfiguratorCaptureAssetsFile" />

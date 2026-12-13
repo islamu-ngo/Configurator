@@ -24,7 +24,7 @@ internal static class Evidence
     private const long MaximumArchiveBytes = 128 * 1024 * 1024;
     private static readonly string[] Owners =
     [
-        "Configurator.Core", "Configurator.Presentation", "Configurator.Artifacts",
+        "Configurator.Core", "Configurator.Presentation", "Configurator.Catalog.Embedded", "Configurator.Artifacts",
         "Configurator.Cli", "Configurator.Terminal", "Configurator.Desktop",
         "Configurator.Browser", "Configurator.Architecture", "Configurator.CodeStyle.Analyzers",
         "Configurator.AgentWorkflow", "Configurator.ReleaseEngineering"
@@ -602,6 +602,28 @@ internal static class Evidence
             Check(Report("package-target").GetProperty("PackageRid").GetString() == "linux-musl-x64"
                 && Report("package-target").GetProperty("TestRunnerRid").GetString() == RuntimeInformation.RuntimeIdentifier);
             checks += 2;
+            const string catalog = "Configurator.Catalog.Embedded";
+            string[] CatalogArguments(string run, string owner = catalog)
+            {
+                string[] arguments = Arguments(run, "0", "none");
+                arguments[1] = owner;
+                return arguments;
+            }
+            string catalogTrx = passing.Replace("Configurator.Core.Tests.dll", "Configurator.Catalog.Embedded.Tests.dll", StringComparison.Ordinal);
+            File.WriteAllText(trxPath, catalogTrx);
+            Check(Run(CatalogArguments("catalog")) == 0);
+            string catalogPath = Path.Combine(output, $"{catalog}-{RuntimeInformation.RuntimeIdentifier}-catalog.json");
+            Check(Run(["--check-report", catalogPath]) == 0);
+            var catalogReport = ReadReport(catalogPath);
+            Check(catalogReport.Owner == catalog && catalogReport.CoverageStatus == "unmeasured"
+                && catalogReport.Tests is { Assembly: "Configurator.Catalog.Embedded.Tests", Passed: 2, Failed: 0, Skipped: 1 });
+            Check(Run(CatalogArguments("unknown", "Configurator.Catalog.Unregistered")) == 1);
+            Check(Run(CatalogArguments("swapped", "Configurator.Presentation")) == 1);
+            File.WriteAllText(trxPath, passing);
+            Check(Run(CatalogArguments("foreign")) == 1);
+            File.WriteAllText(trxPath, catalogTrx.Replace("total=\"3\"", "total=\"4\"", StringComparison.Ordinal));
+            Check(Run(CatalogArguments("catalog-counts")) == 1);
+            checks += 5;
             // A copied archive must work without the original report directory.
             string archive = Path.Combine(directory, "archive"), copy = Path.Combine(directory, "copy");
             Check(Run(["--archive", output, "--output", archive]) == 0);

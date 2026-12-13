@@ -23,4 +23,5 @@
           DestinationFolder="$(TargetDir)"
           SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="../../TestVerifierProfile.targets" />
 </Project>

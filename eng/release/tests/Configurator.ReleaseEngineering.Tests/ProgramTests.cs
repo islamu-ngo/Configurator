@@ -184,6 +184,21 @@ internal sealed class ProgramTests
     }
 
     [Test]
+    public async Task RetiredSecuritySelectorCannotSkipWorkerTests()
+    {
+        using var fixture = new ToolFixture();
+        string paths = Path.Combine(fixture.Root, "changed-paths.txt");
+        await File.WriteAllTextAsync(paths, "src/Configurator.Browser.Worker/Program.cs\n").ConfigureAwait(false);
+        using var output = new StringWriter();
+
+        int exitCode = Program.Run(["select-security-changes", paths], output);
+
+        await Assert.That(exitCode).IsEqualTo(64);
+        await Assert.That(output.ToString()).StartsWith("unknown_command:");
+        await Assert.That(output.ToString()).DoesNotContain("run-tests=");
+    }
+
+    [Test]
     public async Task VerifyToolsArgumentsReturnStableUsageError()
     {
         using var output = new StringWriter();

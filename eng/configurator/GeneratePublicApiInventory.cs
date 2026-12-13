@@ -17,12 +17,13 @@ if (args is not ["--write"] and not ["--check"])
 
 if (!File.Exists("Configurator.slnx"))
 {
-    Console.Error.WriteLine("Run from the Configurator repository root after building Core, Presentation and Artifacts in Release.");
+    Console.Error.WriteLine("Run from the Configurator repository root after building Core, Presentation, Catalog.Embedded and Artifacts in Release.");
     return 1;
 }
 
 var inventories = new List<(string LogPath, string[] Names)>();
-foreach (string owner in new[] { "Configurator.Core", "Configurator.Presentation", "Configurator.Artifacts" })
+string[] owners = ["Configurator.Core", "Configurator.Presentation", "Configurator.Catalog.Embedded", "Configurator.Artifacts"];
+foreach (string owner in owners)
 {
     string ownerPath = Path.Combine("src", owner);
     string assemblyPath = Path.Combine(ownerPath, "bin", "Release", "net10.0", owner + ".dll");
@@ -38,7 +39,7 @@ foreach (string owner in new[] { "Configurator.Core", "Configurator.Presentation
     }
 }
 
-if (inventories.Count != 3)
+if (inventories.Count != owners.Length)
     return 1;
 
 int total = inventories.Sum(inventory => inventory.Names.Length);

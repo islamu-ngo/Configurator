@@ -17,6 +17,10 @@
     <PathMap Condition="'$(PathMap)' == ''">$(_ConfiguratorArtifactPathMap)</PathMap>
     <PathMap Condition="'$(PathMap)' != '$(_ConfiguratorArtifactPathMap)'">$(PathMap),$(_ConfiguratorArtifactPathMap)</PathMap>
   </PropertyGroup>
+  <!-- The release driver cannot infer the restore location when SDK artifacts are redirected. -->
+  <Target Name="GetConfiguratorNoticeAssets" Returns="$(ProjectAssetsFile)">
+    <Error Condition="!Exists('$(ProjectAssetsFile)')" Text="The package restore did not produce its assets file." />
+  </Target>
   <Import Project="$(MSBuildThisFileDirectory)eng/configurator/Configurator.BuildCapture.targets"
           Condition="'$(ConfiguratorCaptureSession)' != ''" />
 </Project>

@@ -148,6 +148,7 @@ internal static class SupportQualification
         Require(entries.ValueKind == JsonValueKind.Array && entries.GetArrayLength() is >= 1 and <= 512);
         var records = ImmutableArray.CreateBuilder<Outcome>();
         var keys = new HashSet<(string, string, string, string, string)>();
+        string? browserHost = null;
         foreach (JsonElement entry in entries.EnumerateArray())
         {
             Fields(entry, RecordFields);
@@ -181,6 +182,8 @@ internal static class SupportQualification
                         surface.Value.GetProperty("runtimeIdentifiers").EnumerateArray().Any(item => item.GetString() == runner))
                     && runner.Split('-')[0] == os && (isBrowser || runner == rid));
                 Require(exit is >= 0 and <= 255);
+                // Each detached browser receipt describes one execution host. Different hosts supply separate receipts.
+                if (isBrowser) Require((browserHost ??= host) == host);
                 switch (status)
                 {
                     case "passed":

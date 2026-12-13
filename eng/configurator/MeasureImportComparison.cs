@@ -42,9 +42,9 @@ internal static class Qualification
             $"ENVIRONMENT framework={RuntimeInformation.FrameworkDescription.Replace(' ', '_')} os={RuntimeInformation.OSDescription.Replace(' ', '_')} architecture={RuntimeInformation.ProcessArchitecture} processors={System.Environment.ProcessorCount} availableMemoryBytes={GC.GetGCMemoryInfo().TotalAvailableMemoryBytes} serverGc={System.Runtime.GCSettings.IsServerGC} stopwatchFrequency={Stopwatch.Frequency}"));
         Identity("tool", "eng/configurator/MeasureImportComparison.cs");
         Console.WriteLine($"CORE_IDENTITY mvid={typeof(DefinitionImport).Assembly.ManifestModule.ModuleVersionId:D}");
-        foreach (string name in new[] { "DefinitionImport", "DefinitionImportAssessment", "DefinitionImportProjection",
-            "DefinitionValidator", "DefinitionJson", "Definition" })
-            Identity("core-source-" + name, "src/Configurator.Core/Definitions/" + name + ".cs");
+        foreach (string path in new[] { "Recovery/DefinitionImport", "Recovery/DefinitionImportAssessment",
+            "Recovery/DefinitionImportProjection", "Validation/DefinitionValidator", "Serialization/DefinitionJson", "Model/Definition" })
+            Identity("core-source-" + Path.GetFileName(path), "src/Configurator.Core/Definitions/" + path + ".cs");
         Console.WriteLine("METHOD timing=first_then_five_warmups_then_all_forty samples=unforcedGc checkpoint=completed_callback_without_scheduler memory=separate_forcedGc_checkpoint_probe allocation=process_total_precise live=GcGetTotalMemoryFalse upper=previous_fullGc_heap_plus_interval_allocations ceilingBytes=134217728");
         Console.WriteLine("LIMITATIONS native_Core_only_not_Browser_not_AOT_not_client_UI; managed_heap_only_not_native_RSS; sampled_heap_is_not_exact_owned_live; conservative_upper_includes_runtime_and_admitted_definition; subtraction_estimate_is_not_the_ceiling_certificate; traversal_counters_are_inspection_only; weak_probes_cover_assessment_input_buffer_and_autofill_result_not_every_internal_object; no_untouched_baseline_invented; forcedGc_probe_latency_is_not_product_latency; no_physical_managed_string_erasure_claim");
 

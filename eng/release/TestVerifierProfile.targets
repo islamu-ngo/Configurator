@@ -1,0 +1,36 @@
+<Project>
+  <!-- Each test project owns a private profile. Production promotion never reads this directory. -->
+  <PropertyGroup>
+    <_VerifierRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</_VerifierRoot>
+    <_CaptureProject>$(_VerifierRoot)eng/configurator/Configurator.BuildCapture/</_CaptureProject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ConfiguratorCaptureSession)' == ''">
+    <_VerifierSource Include="$(_VerifierRoot)eng/configurator/VerifyPackageProvenance.cs" Role="provenance" Tool="Configurator.PackageProvenance" />
+    <_VerifierSource Include="$(_VerifierRoot)eng/configurator/ValidateSupportQualification.cs" Role="support" Tool="Configurator.SupportQualification" />
+    <_VerifierSource Include="$(_VerifierRoot).ci/scripts/prepare-test-evidence.cs" Role="evidence" Tool="Configurator.TestEvidence" />
+    <_VerifierSource Include="$(_CaptureProject)Configurator.BuildCapture.csproj" Role="capture" Tool="Configurator.BuildCapture" ProjectFolder="Configurator.BuildCapture/" />
+    <_VerifierAdmission Include="$(_VerifierRoot)eng/configurator/generated/native-release-capabilities.json;$(_VerifierRoot)eng/configurator/generated/browser-release-capabilities.json" />
+  </ItemGroup>
+
+  <!-- Let each native build check its complete input and output graph, including deleted files. -->
+  <Target Name="BuildTestVerifierTools" Condition="'$(ConfiguratorCaptureSession)' == ''">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="dotnet build &quot;%(_VerifierSource.FullPath)&quot; --configuration Release --verbosity quiet -p:RestoreLockedMode=true --artifacts-path &quot;$(IntermediateOutputPath)verifier/%(_VerifierSource.Role)&quot;" />
+  </Target>
+
+  <Target Name="StageTestVerifierProfile" AfterTargets="Build" DependsOnTargets="BuildTestVerifierTools"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(ConfiguratorCaptureSession)' == ''">
+    <PropertyGroup>
+      <_TestVerifier>$(TargetDir)release-verifier/</_TestVerifier>
+    </PropertyGroup>
+    <ItemGroup>
+      <_VerifierBinary Include="@(_VerifierSource->'$(IntermediateOutputPath)verifier/%(Role)/bin/%(ProjectFolder)release/%(Tool).dll')" />
+      <_VerifierBinary Include="@(_VerifierSource->'$(IntermediateOutputPath)verifier/%(Role)/bin/%(ProjectFolder)release/%(Tool).runtimeconfig.json')" />
+      <_VerifierBinary Include="@(_VerifierSource->'$(IntermediateOutputPath)verifier/%(Role)/bin/%(ProjectFolder)release/%(Tool).deps.json')" />
+      <_VerifierBinary Include="$(IntermediateOutputPath)verifier/capture/bin/Configurator.BuildCapture/release/Configurator.BuildCapture.Tasks.dll" Role="capture" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_VerifierBinary)" DestinationFiles="@(_VerifierBinary->'$(_TestVerifier)%(Role)/%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_VerifierAdmission)" DestinationFolder="$(_TestVerifier)admission/" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_VerifierRoot)LICENSE" DestinationFiles="$(_TestVerifier)licenses/Configurator.LICENSE" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
