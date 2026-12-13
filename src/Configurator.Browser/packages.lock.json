@@ -232,10 +232,18 @@
       "configurator.browser.workspace": {
         "type": "Project",
         "dependencies": {
+          "Configurator.Catalog.Embedded": "[0.0.1, )",
           "Configurator.Core": "[0.0.1, )",
           "Configurator.Presentation": "[0.0.1, )",
           "Microsoft.AspNetCore.Components.Web": "[10.0.16, )",
           "MudBlazor": "[9.12.0, )"
+        }
+      },
+      "configurator.catalog.embedded": {
+        "type": "Project",
+        "dependencies": {
+          "Configurator.Core": "[0.0.1, )",
+          "Configurator.Presentation": "[0.0.1, )"
         }
       },
       "configurator.core": {

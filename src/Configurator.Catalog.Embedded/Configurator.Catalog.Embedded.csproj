@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="_StoreStage;_EmbeddedDefinitionStoreOutput;_EmbeddedDefinitionStoreSchema">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <_EmbeddedDefinitionStoreRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</_EmbeddedDefinitionStoreRoot>
+    <_EmbeddedDefinitionStoreSource Condition="'$(DefinitionStoreSourceRoot)' != ''">$([System.IO.Path]::GetFullPath('$(DefinitionStoreSourceRoot)'))</_EmbeddedDefinitionStoreSource>
+    <_EmbeddedDefinitionStoreSource Condition="'$(_EmbeddedDefinitionStoreSource)' == ''">$(_EmbeddedDefinitionStoreRoot)/store</_EmbeddedDefinitionStoreSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Configurator.Core/Configurator.Core.csproj" />
+    <ProjectReference Include="../Configurator.Presentation/Configurator.Presentation.csproj" />
+    <InternalsVisibleTo Include="Configurator.Catalog.Embedded.Tests" />
+  </ItemGroup>
+
+  <!-- Each compilation owns a fresh directory. A timestamp glob cannot detect
+       deleted inputs and concurrent builds must never clean one another's files. -->
+  <Target Name="GenerateStoreAssets">
+    <PropertyGroup>
+      <_StoreStage>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)embedded-store/$([System.Guid]::NewGuid().ToString("N"))', '$(MSBuildProjectDirectory)'))</_StoreStage>
+      <_EmbeddedDefinitionStoreOutput>$(_StoreStage)/catalog</_EmbeddedDefinitionStoreOutput>
+      <_EmbeddedDefinitionStoreSchema>$(_StoreStage)/curation.schema.json</_EmbeddedDefinitionStoreSchema>
+    </PropertyGroup>
+    <Exec Condition="'$(ConfiguratorCaptureSession)' == ''" WorkingDirectory="$(_EmbeddedDefinitionStoreRoot)"
+          Command="dotnet run --file &quot;$(_EmbeddedDefinitionStoreRoot)/eng/configurator/BuildDefinitionStore.cs&quot; -- --source &quot;$(_EmbeddedDefinitionStoreSource)&quot; --output &quot;$(_EmbeddedDefinitionStoreOutput)&quot; --schema &quot;$(_EmbeddedDefinitionStoreSchema)&quot; --write" />
+    <BuildCaptureTask Condition="'$(ConfiguratorCaptureSession)' != ''"
+      Session="$(ConfiguratorCaptureSession)" Project="$(MSBuildProjectFullPath)" Operation="store"
+      Arguments="--source;$(_EmbeddedDefinitionStoreSource);--output;$(_EmbeddedDefinitionStoreOutput);--schema;$(_EmbeddedDefinitionStoreSchema);--write" />
+    <OnError ExecuteTargets="RemoveStoreStage" />
+  </Target>
+  <Target Name="EmbedStoreAssets" BeforeTargets="SplitResourcesByCulture" DependsOnTargets="GenerateStoreAssets">
+    <ItemGroup>
+      <_EmbeddedDefinitionStoreAsset Include="$(_EmbeddedDefinitionStoreOutput)/**/*.json" />
+      <EmbeddedResource Include="@(_EmbeddedDefinitionStoreAsset)"
+        LogicalName="Configurator.Store.%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="RemoveStoreStage" AfterTargets="CoreCompile" Condition="'$(_StoreStage)' != ''">
+    <RemoveDir Directories="$(_StoreStage)" />
+  </Target>
+</Project>

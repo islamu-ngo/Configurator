@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 using Configurator.Artifacts;
 using Configurator.Core;

@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 internal sealed record TerminalImportResult(bool IsCurrent, bool Succeeded, string Code)
 {

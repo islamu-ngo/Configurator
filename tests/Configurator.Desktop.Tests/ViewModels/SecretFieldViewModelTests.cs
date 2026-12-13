@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Tests.ViewModels;
 using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.Services;
+using Configurator.Desktop.Contracts;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 

@@ -1,0 +1,118 @@
+@using System.Globalization
+@using Configurator.Browser.Resources
+@inject DockLayoutState DockLayoutState
+@inject AppearanceThemeService Appearance
+
+@if (Entry.State is { IsOpen: true, Mode: not DockMode.Collapsed })
+{
+    <aside class="@RootClass"
+           style="@PanelStyle"
+           data-testid="@DataTestId"
+           data-dock-panel-id="@Entry.Descriptor.Id.Value"
+           data-dock-mode="@ModeName"
+           data-dock-side="@SideName"
+           aria-label="@Entry.Descriptor.AriaLabel"
+           aria-modal="@PanelAriaModal"
+           role="@PanelRole">
+        @if (ShouldRenderResizeHandle)
+        {
+            <DockResizeHandle PanelId="@Entry.Descriptor.Id"
+                              Side="@Entry.Descriptor.Side"
+                              Width="@Entry.State.Width"
+                              MinWidth="@Entry.Descriptor.MinWidth"
+                              MaxWidth="@Entry.Descriptor.MaxWidth"
+                              IsRtl="@IsRtl"
+                              ControlledElementId="@PanelBodyId"
+                              AriaLabel="@Format("ResizeDockPanelAria", Entry.Descriptor.Title)"
+                              OnResizeRequested="ResizePanel" />
+        }
+
+        @if (Entry.Descriptor.ShowHostHeader)
+        {
+            <header class="dock-panel-host__header" data-dock-panel-header>
+                @if (!string.IsNullOrWhiteSpace(Entry.Descriptor.Icon))
+                {
+                    <MudIcon Icon="@Entry.Descriptor.Icon" Size="Size.Small" Class="dock-panel-host__icon" aria-hidden="true" />
+                }
+                <h3 id="@PanelHeadingId" class="dock-panel-host__title" tabindex="-1">@Entry.Descriptor.Title</h3>
+                @if (Entry.Descriptor.CanClose)
+                {
+                    <button type="button"
+                            class="dock-panel-host__close"
+                            data-action="close-dock-panel"
+                            data-dock-panel-close="@Entry.Descriptor.Id.Value"
+                            aria-label="@Format("CloseDockPanelAria", Entry.Descriptor.Title)"
+                            @onclick="HandleCloseAsync">
+                        <MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-hidden="true" />
+                    </button>
+                }
+            </header>
+        }
+
+        <div id="@PanelBodyId"
+             class="@BodyClass"
+             role="@BodyRole"
+             aria-labelledby="@BodyLabelledById">
+            <CascadingValue Value="Entry" IsFixed="true">
+                @Entry.Content
+            </CascadingValue>
+        </div>
+    </aside>
+}
+
+@code {
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
+    [Parameter, EditorRequired] public DockPanelEntry Entry { get; set; } = default!;
+    [Parameter] public string DataTestId { get; set; } = "dock-panel-host";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool IsModal { get; set; }
+    [Parameter] public string? BodyRole { get; set; }
+    [Parameter] public string? BodyLabelledById { get; set; }
+    [Parameter] public Func<DockPanelEntry, Task>? CloseRequested { get; set; }
+
+    private string Locale => string.IsNullOrWhiteSpace(Culture.Locale) ? "en" : Culture.Locale;
+    private bool IsRtl => Appearance.IsRtl || string.Equals(Culture.Direction, "rtl", StringComparison.OrdinalIgnoreCase);
+
+    private string ModeName => Entry.State.Mode.ToString().ToLowerInvariant();
+    private string SideName => Entry.Descriptor.Side.ToString().ToLowerInvariant();
+    private string PanelStyle => $"--dock-panel-width: {Entry.State.Width}px;";
+    private string PanelRole => IsModal ? "dialog" : "complementary";
+    private string? PanelAriaModal => IsModal ? "true" : null;
+    private string PanelBodyId => DockElementIds.PanelBodyId(Entry.Descriptor.Id);
+    private string PanelHeadingId => DockElementIds.PanelHeadingId(Entry.Descriptor.Id);
+
+    private bool ShouldRenderResizeHandle => Entry.Descriptor.IsResizable
+        && Entry.State.Mode == DockMode.Docked
+        && Entry.Descriptor.Side is DockSide.Start or DockSide.End;
+
+    private string BodyClass => Entry.Descriptor.ShowHostHeader
+        ? "dock-panel-host__body dock-panel-host__body--padded"
+        : "dock-panel-host__body";
+
+    private string RootClass => string.Join(' ', new[]
+    {
+        "dock-panel-host",
+        $"dock-panel-host--{SideName}",
+        $"dock-panel-host--mode-{ModeName}",
+        Entry.State.IsActive ? "dock-panel-host--active" : null,
+        Entry.Descriptor.IsResizable ? "dock-panel-host--resizable" : null,
+        Entry.Descriptor.CanClose ? "dock-panel-host--closable" : null,
+        Class
+    }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private void ResizePanel(int width) => DockLayoutState.Resize(Entry.Descriptor.Id, width);
+
+    private async Task HandleCloseAsync()
+    {
+        if (CloseRequested is not null)
+        {
+            await CloseRequested(Entry);
+            return;
+        }
+
+        DockLayoutState.Close(Entry.Descriptor.Id, DockLayoutChangeReason.UserAction);
+    }
+
+    private string Format(string key, params object?[] arguments) =>
+        string.Format(CultureInfo.GetCultureInfo(Locale), BrowserStrings.Get(key, Locale), arguments);
+}

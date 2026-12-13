@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using Configurator.Terminal;
 
 internal sealed partial class TerminalOfflineWorkflowTests
 {

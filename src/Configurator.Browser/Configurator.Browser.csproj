@@ -7,7 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Workspace/**</DefaultItemExcludes>
     <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
     <RunAOTCompilation Condition="'$(Configuration)' == 'Release'">true</RunAOTCompilation>
     <!-- Workspace locales can differ from the browser's startup culture without a reload. -->
@@ -15,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="Workspace/Configurator.Browser.Workspace.csproj" />
+    <ProjectReference Include="../Configurator.Browser.Workspace/Configurator.Browser.Workspace.csproj" />
   </ItemGroup>
 
   <ItemGroup>

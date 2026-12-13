@@ -1,3 +1,15 @@
+global using Configurator.Core.Definitions.Authoring;
+global using Configurator.Terminal.Buffers;
+global using Configurator.Terminal.Hosting;
+global using Configurator.Terminal.Input;
+global using Configurator.Terminal.Lifetime;
+global using Configurator.Terminal.Operations;
+global using Configurator.Terminal.Presenters;
+global using Configurator.Terminal.Resources;
+global using Configurator.Terminal.Views.Controls;
+global using Configurator.Terminal.Views.Dialogs;
+global using Configurator.Terminal.Views.Layout;
+global using Configurator.Terminal.Views.Windows;
 global using TUnit.Assertions;
 global using TUnit.Assertions.Extensions;
 global using TUnit.Core;

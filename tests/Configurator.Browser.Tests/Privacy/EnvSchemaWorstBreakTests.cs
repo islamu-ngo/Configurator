@@ -17,6 +17,25 @@ internal sealed class EnvSchemaWorstBreakTests
     private const string Canary = "0123456789abcdef0123456789abcdef";
 
     [Test]
+    public async Task ReopeningWithADifferentDialectDiscardsConsentAndAnswers()
+    {
+        var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
+        await using var lifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("open");
+        var page = context.Render<Open>();
+        await page.Find("#choose-env-schema").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await EnvSchemaWorkspaceTests.SelectAsync(page, dialect: "docker-run", contents: Source).ConfigureAwait(continueOnCapturedContext: true);
+        await EnterAnswersAsync(page).ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-env-replace]").ClickAsync(new()).ConfigureAwait(continueOnCapturedContext: true);
+        await EnvSchemaWorkspaceTests.SelectAsync(page, dialect: "compose", contents: Source).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(page.Find("[data-env-dialect]").TextContent.Trim()).IsEqualTo("compose");
+        await Assert.That(page.Find("#env-schema-consent").HasAttribute("checked")).IsFalse();
+        await Assert.That(page.Find("[data-env-prepare]").HasAttribute("disabled")).IsTrue();
+        await Assert.That(page.Markup).DoesNotContain(Canary);
+        await Assert.That(page.Markup).DoesNotContain("synthetic-label");
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task HeldPreparationCannotPublishAfterRevocationOrSameContentReopen(bool replace)

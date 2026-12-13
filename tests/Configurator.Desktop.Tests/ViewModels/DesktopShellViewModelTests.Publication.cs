@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Tests.ViewModels;
 using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Artifacts;
-using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Contracts;
 using Configurator.Desktop.ViewModels.Fields;
 
 internal sealed partial class DesktopShellViewModelTests

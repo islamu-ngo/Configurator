@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 internal sealed record TerminalPreparation(long InputRevision, int ArtifactCount,
     Configurator.Presentation.DefinitionOutputExportContext? ExportContext,

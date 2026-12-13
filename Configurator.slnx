@@ -1,13 +1,22 @@
 <Solution>
-  <Folder Name="/src/">
+  <Folder Name="/src/Engine/">
     <Project Path="src/Configurator.Core/Configurator.Core.csproj" />
-    <Project Path="src/Configurator.Artifacts/Configurator.Artifacts.csproj" />
-    <Project Path="src/Configurator.Cli/Configurator.Cli.csproj" />
+  </Folder>
+  <Folder Name="/src/Interactive state/">
     <Project Path="src/Configurator.Presentation/Configurator.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Adapters/">
+    <Project Path="src/Configurator.Artifacts/Configurator.Artifacts.csproj" />
+    <Project Path="src/Configurator.Catalog.Embedded/Configurator.Catalog.Embedded.csproj" />
+  </Folder>
+  <Folder Name="/src/Clients/">
+    <Project Path="src/Configurator.Cli/Configurator.Cli.csproj" />
     <Project Path="src/Configurator.Terminal/Configurator.Terminal.csproj" />
     <Project Path="src/Configurator.Desktop/Configurator.Desktop.csproj" />
+    <Project Path="src/Configurator.Browser.Workspace/Configurator.Browser.Workspace.csproj" />
+  </Folder>
+  <Folder Name="/src/Browser delivery/">
     <Project Path="src/Configurator.Browser/Configurator.Browser.csproj" />
-    <Project Path="src/Configurator.Browser/Workspace/Configurator.Browser.Workspace.csproj" />
     <Project Path="src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj" />
     <Project Path="src/Configurator.Browser.Host/Configurator.Browser.Host.csproj" />
   </Folder>
@@ -16,6 +25,7 @@
     <Project Path="tests/Configurator.Artifacts.Tests/Configurator.Artifacts.Tests.csproj" />
     <Project Path="tests/Configurator.Cli.Tests/Configurator.Cli.Tests.csproj" />
     <Project Path="tests/Configurator.Presentation.Tests/Configurator.Presentation.Tests.csproj" />
+    <Project Path="tests/Configurator.Catalog.Embedded.Tests/Configurator.Catalog.Embedded.Tests.csproj" />
     <Project Path="tests/Configurator.Terminal.Tests/Configurator.Terminal.Tests.csproj" />
     <Project Path="tests/Configurator.Desktop.Tests/Configurator.Desktop.Tests.csproj" />
     <Project Path="tests/Configurator.Desktop.NativeHost/Configurator.Desktop.NativeHost.csproj" />

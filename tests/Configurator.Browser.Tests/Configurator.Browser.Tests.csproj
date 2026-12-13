@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Configurator.Browser/Workspace/Configurator.Browser.Workspace.csproj" />
+    <ProjectReference Include="../../src/Configurator.Browser.Workspace/Configurator.Browser.Workspace.csproj" />
     <Compile Include="../../src/Configurator.Browser.Worker/Profiles/*.cs" Link="Profiles/Worker/%(Filename)%(Extension)" />
   </ItemGroup>
 

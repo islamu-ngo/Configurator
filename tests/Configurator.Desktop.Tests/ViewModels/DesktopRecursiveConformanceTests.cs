@@ -4,7 +4,8 @@ using System.Text;
 using System.Text.Json;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.ViewModels;
+using Configurator.Core.Definitions.Authoring;
+using Configurator.Desktop.Contracts;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 

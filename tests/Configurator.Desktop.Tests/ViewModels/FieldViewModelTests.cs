@@ -9,7 +9,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Configurator.Core.Definitions;
 using Configurator.Desktop.ViewModels.Fields;
-using Configurator.Desktop.Views;
+using Configurator.Desktop.Views.Panels;
 using Configurator.Presentation;
 
 internal sealed partial class FieldViewModelTests

@@ -21,12 +21,13 @@ COPY ["eng/configurator/Configurator.Browser.Build.targets", "eng/configurator/"
 COPY ["eng/analyzers/Configurator.CodeStyle.Analyzers/Configurator.CodeStyle.Analyzers.csproj", "eng/analyzers/Configurator.CodeStyle.Analyzers/packages.lock.json", "eng/analyzers/Configurator.CodeStyle.Analyzers/"]
 COPY ["src/Configurator.Core/Configurator.Core.csproj", "src/Configurator.Core/packages.lock.json", "src/Configurator.Core/"]
 COPY ["src/Configurator.Presentation/Configurator.Presentation.csproj", "src/Configurator.Presentation/packages.lock.json", "src/Configurator.Presentation/"]
+COPY ["src/Configurator.Catalog.Embedded/Configurator.Catalog.Embedded.csproj", "src/Configurator.Catalog.Embedded/packages.lock.json", "src/Configurator.Catalog.Embedded/"]
 COPY ["src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj", "src/Configurator.Browser.Worker/packages.lock.json", "src/Configurator.Browser.Worker/"]
 COPY ["src/Configurator.Browser/Configurator.Browser.csproj", "src/Configurator.Browser/packages.lock.json", "src/Configurator.Browser/"]
-COPY ["src/Configurator.Browser/Workspace/Configurator.Browser.Workspace.csproj", "src/Configurator.Browser/Workspace/packages.lock.json", "src/Configurator.Browser/Workspace/"]
+COPY ["src/Configurator.Browser.Workspace/Configurator.Browser.Workspace.csproj", "src/Configurator.Browser.Workspace/packages.lock.json", "src/Configurator.Browser.Workspace/"]
 COPY ["src/Configurator.Browser.Host/Configurator.Browser.Host.csproj", "src/Configurator.Browser.Host/packages.lock.json", "src/Configurator.Browser.Host/"]
 # Razor presence enables the SDK's implicit assets package during locked restore.
-COPY ["src/Configurator.Browser/Workspace/App.razor", "src/Configurator.Browser/Workspace/"]
+COPY ["src/Configurator.Browser.Workspace/App.razor", "src/Configurator.Browser.Workspace/"]
 RUN dotnet restore src/Configurator.Browser/Configurator.Browser.csproj --locked-mode
 RUN dotnet restore src/Configurator.Browser.Worker/Configurator.Browser.Worker.csproj --locked-mode
 RUN dotnet restore src/Configurator.Browser.Host/Configurator.Browser.Host.csproj --locked-mode

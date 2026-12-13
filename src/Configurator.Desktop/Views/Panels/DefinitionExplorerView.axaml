@@ -1,0 +1,98 @@
+<UserControl x:Class="Configurator.Desktop.Views.Panels.DefinitionExplorerView"
+    xmlns:viewModelsPanels="using:Configurator.Desktop.ViewModels.Panels"
+    xmlns:viewModelsShell="using:Configurator.Desktop.ViewModels.Shell"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:suki="using:SukiUI.Controls"
+    xmlns:icons="using:Material.Icons.Avalonia"
+    xmlns:converters="using:Avalonia.Data.Converters"
+    x:DataType="viewModelsShell:DesktopShellViewModel"
+    x:CompileBindings="True">
+  <suki:GlassCard BorderThickness="1" Padding="12" Margin="0,8,0,0"
+                  IsOpaque="True" IsInteractive="False" IsAnimated="False">
+    <StackPanel Spacing="12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <icons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" />
+            <TextBlock Text="{Binding Workspace.Strings[ExplorerTitle]}"
+                       FontSize="{DynamicResource WorkspaceHeadingSize}"
+                       FontWeight="SemiBold" />
+          </StackPanel>
+          <TextBlock Text="{Binding Loader.Explorer.Title}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Workspace.Strings[ExplorerReadOnlyNote]}"
+                     Foreground="{DynamicResource WorkspaceMutedBrush}" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Name="ExplorerConfigureButton"
+                Content="{Binding Workspace.Strings[ConfigureProject]}"
+                Command="{Binding Loader.Explorer.ConfigureCommand}" />
+        <Button Grid.Column="2"
+                Name="ExplorerCloseButton"
+                Content="{Binding Workspace.Strings[ExplorerCloseLabel]}"
+                Command="{Binding Loader.Explorer.CloseCommand}" />
+      </Grid>
+
+      <WrapPanel ItemSpacing="12">
+        <TextBlock Text="{Binding Loader.Explorer.ApplicationId}" Classes="code-font" />
+        <TextBlock Text="{Binding Loader.Explorer.SoftwareVersion}" FlowDirection="LeftToRight" />
+        <TextBlock IsVisible="{Binding Loader.Explorer.Development}" Text="{Binding Workspace.Strings[StoreDevelopmentVersion]}" />
+        <TextBlock Text="{Binding Loader.Explorer.Digest}" Classes="code-font"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}" />
+      </WrapPanel>
+
+      <TextBlock Text="{Binding Workspace.Strings[ExplorerSectionsHeading]}" FontWeight="SemiBold" />
+      <ItemsControl Name="ExplorerSections" ItemsSource="{Binding Loader.Explorer.Sections}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="viewModelsPanels:DefinitionExplorerViewModel+SectionItem">
+            <Border Classes="workspace-card" Margin="0,0,0,8">
+              <StackPanel Spacing="6">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}"
+                           IsVisible="{Binding Description, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                <ItemsControl ItemsSource="{Binding Fields}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="viewModelsPanels:DefinitionExplorerViewModel+FieldItem">
+                      <WrapPanel ItemSpacing="8" Margin="0,2">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding WireKey}" Classes="code-font" FlowDirection="LeftToRight"
+                                   Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                        <TextBlock Text="{Binding TypeLabel}"
+                                   Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                        <TextBlock Text="{Binding SensitivityLabel}"
+                                   Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                        <TextBlock Text="{Binding OutputReachLabel}" FlowDirection="{Binding OutputReachFlowDirection}"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource WorkspaceMutedBrush}" />
+                        <TextBlock Text="{Binding Units}"
+                                   IsVisible="{Binding Units, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding DeprecationGuidance}"
+                                   Classes="warning"
+                                   IsVisible="{Binding DeprecationGuidance, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                      </WrapPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock Text="{Binding Workspace.Strings[ExplorerOutputsHeading]}" FontWeight="SemiBold" />
+      <ItemsControl Name="ExplorerOutputs" ItemsSource="{Binding Loader.Explorer.Outputs}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="viewModelsPanels:DefinitionExplorerViewModel+OutputItem">
+            <WrapPanel ItemSpacing="10" Margin="0,2">
+              <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Id}" Classes="code-font"
+                         Foreground="{DynamicResource WorkspaceMutedBrush}" />
+              <TextBlock Text="{Binding Format}"
+                         Foreground="{DynamicResource WorkspaceMutedBrush}" />
+            </WrapPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </suki:GlassCard>
+</UserControl>

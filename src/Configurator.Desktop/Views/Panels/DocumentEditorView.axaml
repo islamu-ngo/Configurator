@@ -1,0 +1,116 @@
+<UserControl
+    xmlns:viewModelsEditors="using:Configurator.Desktop.ViewModels.Editors"
+    x:Class="Configurator.Desktop.Views.Panels.DocumentEditorView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:p="using:Configurator.Presentation"
+    xmlns:suki="using:SukiUI.Controls"
+    x:DataType="viewModelsEditors:DocumentEditorViewModel"
+    x:CompileBindings="True">
+  <Grid RowDefinitions="Auto,*" RowSpacing="8">
+    <!-- Toolbar -->
+    <WrapPanel Grid.Row="0" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+      <ComboBox Name="DocumentRepresentationPicker" IsVisible="{Binding Navigation.Layout.IsDocumentTabVisible}"
+                SelectedIndex="{Binding RepresentationIndex, Mode=TwoWay}"
+                AutomationProperties.Name="{Binding Strings[DocumentRepresentationLabel]}">
+        <ComboBoxItem Content="{Binding Strings[DocumentCanonicalOption]}" />
+        <ComboBoxItem Content="{Binding Strings[DocumentEnvironmentOption]}"
+                      IsVisible="{Binding HasEnvironmentArtifacts}" IsEnabled="{Binding HasEnvironmentArtifacts}" />
+      </ComboBox>
+      <ComboBox Name="DocumentEnvironmentArtifactPicker"
+                IsVisible="{Binding IsEnvironmentRepresentation}"
+                ItemsSource="{Binding EnvironmentArtifacts}"
+                SelectedItem="{Binding SelectedEnvironmentArtifactId, Mode=TwoWay}"
+                AutomationProperties.Name="{Binding Strings[DocumentArtifactLabel]}" />
+      <ComboBox Name="DocumentApplyModePicker" IsVisible="{Binding Navigation.Layout.IsDocumentTabVisible}"
+                SelectedIndex="{Binding ApplyModeIndex, Mode=TwoWay}"
+                AutomationProperties.Name="{Binding Strings[DocumentApplyModeLabel]}">
+        <ComboBoxItem Content="{Binding Strings[DocumentMergeOption]}" />
+        <ComboBoxItem Content="{Binding Strings[DocumentReplaceScopeOption]}" />
+      </ComboBox>
+      <Button Name="DocumentReloadButton" IsVisible="{Binding Navigation.Layout.IsDocumentTabVisible}"
+              Content="{Binding Strings[DocumentReloadShort]}"
+              AutomationProperties.Name="{Binding Strings[DocumentReloadLabel]}"
+              ToolTip.Tip="{Binding Strings[DocumentReloadLabel]}"
+              Command="{Binding ReloadFromWorkspaceCommand}" />
+      <Button Name="DocumentPreviewButton" IsVisible="{Binding Navigation.Layout.IsDocumentTabVisible}"
+              Content="{Binding Strings[DocumentPreviewLabel]}"
+              Command="{Binding PreviewChangesCommand}" />
+      <Button Name="DocumentApplyButton" IsVisible="{Binding Navigation.Layout.IsDiffTabVisible}"
+              Content="{Binding Strings[DocumentApplyLabel]}"
+              Command="{Binding ApplyPreviewCommand}" />
+    </WrapPanel>
+
+    <TextBox Grid.Row="1" Name="DocumentSourceTextBox" Classes="code-editor"
+               IsVisible="{Binding Navigation.Layout.IsDocumentTabVisible}"
+               AcceptsReturn="True"
+               TextWrapping="NoWrap"
+               FlowDirection="LeftToRight"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               Text="{Binding DocumentText, Mode=TwoWay}"
+               AutomationProperties.Name="{Binding Strings[DocumentEditorLabel]}" />
+
+      <Border Grid.Row="1" Name="DocumentDiffPane" Classes="workspace-card" IsVisible="{Binding Navigation.Layout.IsDiffTabVisible}">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Strings[DocumentPreviewHeading]}" FontWeight="SemiBold" />
+            <suki:InfoBar Name="DocumentStaleBanner"
+                          Message="{Binding Strings[DocumentStaleWarning]}"
+                          Severity="Warning" IsClosable="False"
+                          IsOpen="{Binding IsStale, Mode=OneWay}"
+                          IsVisible="{Binding IsStale}"
+                          AutomationProperties.Name="{Binding Strings[DocumentStaleWarning]}"
+                          AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Name="DocumentErrorCode"
+                       Text="{Binding LastErrorCode}"
+                       IsVisible="{Binding HasErrorCode}"
+                       Foreground="{DynamicResource WorkspaceDangerBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Name="DocumentChangesSummary"
+                       Text="{Binding ChangesCountSummary}"
+                       IsVisible="{Binding HasPreview}"
+                       Foreground="{DynamicResource WorkspaceMutedBrush}" />
+            <TextBlock Text="{Binding Strings[DocumentNoChanges]}"
+                       Foreground="{DynamicResource WorkspaceMutedBrush}">
+              <TextBlock.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="HasPreview" />
+                  <Binding Path="!HasPendingChanges" />
+                </MultiBinding>
+              </TextBlock.IsVisible>
+            </TextBlock>
+
+            <ItemsControl Name="DocumentPendingChanges" ItemsSource="{Binding PendingChanges}"
+                          IsVisible="{Binding HasPendingChanges}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="viewModelsEditors:DocumentChangePreviewItem">
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="8" Margin="0,2">
+                    <TextBlock Text="{Binding KindText}" FontWeight="SemiBold" Foreground="{DynamicResource WorkspaceAccentBrush}" />
+                    <TextBlock Text="{Binding PathText}" TextWrapping="Wrap" />
+                  </WrapPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ItemsControl Name="DocumentDiagnostics" ItemsSource="{Binding Diagnostics}"
+                          IsVisible="{Binding HasDiagnostics}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="p:DefinitionDocumentDiagnostic">
+                  <TextBlock Foreground="{DynamicResource WorkspaceDangerBrush}" TextWrapping="Wrap">
+                    <TextBlock.Text>
+                      <MultiBinding StringFormat="{}[{0}:{1}] {2}">
+                        <Binding Path="Line" />
+                        <Binding Path="Column" />
+                        <Binding Path="Code" />
+                      </MultiBinding>
+                    </TextBlock.Text>
+                  </TextBlock>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+  </Grid>
+</UserControl>

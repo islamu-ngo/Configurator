@@ -3,7 +3,6 @@ namespace Configurator.Terminal.Tests;
 using System.Runtime.Versioning;
 using Configurator.Artifacts.Profiles;
 using Configurator.Core.Profiles;
-using Configurator.Terminal;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;
 using global::Terminal.Gui.Views;

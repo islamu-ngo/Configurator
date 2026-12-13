@@ -5,6 +5,23 @@ namespace Configurator.Cli.Tests;
 internal sealed partial class CliContractTests
 {
     [Test]
+    public async Task MixedDefinitionDiscriminatorsRejectBeforeReadingAnswersOrCreatingOutput()
+    {
+        var io = new CliFixture();
+        JsonObject mixed = JsonNode.Parse(CliFixture.Definition)!.AsObject();
+        mixed["schemaVersion"] = "0.0.1";
+        io.Files["definition.json"] = System.Text.Encoding.UTF8.GetBytes(mixed.ToJsonString());
+        io.Files.Remove("answers.json");
+
+        CliExitCode exit = await io.ArtifactAsync("create", options: ["--output", "prepared.json"])
+            .ConfigureAwait(continueOnCapturedContext: true);
+
+        await Assert.That(exit).IsEqualTo(CliExitCode.Data);
+        await Assert.That(io.Files.ContainsKey("prepared.json")).IsFalse();
+        await Assert.That(CliMachineContractVerifier.Validate(io.StandardOutput)).IsEmpty();
+    }
+
+    [Test]
     public async Task MachineInformationKeepsItsCapabilitiesWhenCallerReusesTheInputBuffer()
     {
         string[] capabilities = ["synthetic-capability"];

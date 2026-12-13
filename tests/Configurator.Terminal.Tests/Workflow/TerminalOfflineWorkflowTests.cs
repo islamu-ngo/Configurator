@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using Configurator.Terminal;
 
 internal sealed partial class TerminalOfflineWorkflowTests
 {
@@ -39,7 +38,7 @@ internal sealed partial class TerminalOfflineWorkflowTests
             await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             await Assert.That(operation.Preparation!.ToString()).DoesNotContain("privateValue");
             await workspace.ExecuteAsync(Guid.NewGuid()).ConfigureAwait(continueOnCapturedContext: true);
-            var result = (TerminalArtifactResult)workspace.Result!;
+            var result = (ProtectedArtifactPublicationReceipt)workspace.Result!;
             await Assert.That(result.Outcomes[0].Result?.Succeeded).IsEqualTo(expected: true);
             string path = Path.Combine(path1: directory, path2: form.Definition.Artifacts.Single(item => item.Id == id).FileName);
             await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(expected);
@@ -48,7 +47,7 @@ internal sealed partial class TerminalOfflineWorkflowTests
             await Assert.That(workspace.Output).IsEmpty();
             await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             var repeated = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-            await Assert.That(((TerminalArtifactResult)repeated.CoreResult).Outcomes[0].Result?.Status)
+            await Assert.That(((ProtectedArtifactPublicationReceipt)repeated.CoreResult).Outcomes[0].Result?.Status)
                 .IsEqualTo(ProtectedArtifactStatus.TargetExists);
             await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(continueOnCapturedContext: true)).IsEqualTo(expected);
         }
@@ -64,7 +63,7 @@ internal sealed partial class TerminalOfflineWorkflowTests
         form.GetFieldEditor("name").Input.Text = "changed";
         await Assert.That(operation.IsPrepared).IsFalse();
         var result = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-        await Assert.That(((TerminalArtifactResult)result.CoreResult).Outcomes[0].Result?.Status)
+        await Assert.That(((ProtectedArtifactPublicationReceipt)result.CoreResult).Outcomes[0].Result?.Status)
             .IsEqualTo(ProtectedArtifactStatus.InvalidRequest);
         await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         operation.ArtifactId = "legal";
@@ -260,7 +259,7 @@ internal sealed partial class TerminalOfflineWorkflowTests
         await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
         await Assert.That(operation.ProtectedOutputAvailable).IsFalse();
         var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-        await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Status)
+        await Assert.That(((ProtectedArtifactPublicationReceipt)outcome.CoreResult).Outcomes[0].Result?.Status)
             .IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
         await Assert.That(operation.IsPrepared).IsFalse();
     }
@@ -313,6 +312,9 @@ internal sealed partial class TerminalOfflineWorkflowTests
                 """).ConfigureAwait(continueOnCapturedContext: true);
             await Assert.That((await new TerminalDefinitionSelection(yamlPath).LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).Digest)
                 .IsEqualTo(definition.Digest);
+            await File.AppendAllTextAsync(path: yamlPath, contents: "\nschemaVersion: \"0.0.1\"\n").ConfigureAwait(continueOnCapturedContext: true);
+            await Assert.That(async () => await new TerminalDefinitionSelection(directory, definition.FamilyId, "1.0")
+                .LoadAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true)).Throws<DefinitionException>();
             using var form = new DefinitionFormModel(definition.Preparation);
             using var artifact = Configurator.Core.Artifacts.DefinitionArtifactComposer.Compose(
                 definition.Preparation, definition.Preparation.Artifacts[0].Id, form.Snapshot()).Artifact;
@@ -323,7 +325,7 @@ internal sealed partial class TerminalOfflineWorkflowTests
             await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             await Assert.That(operation.ProtectedOutputAvailable).IsFalse();
             var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-            await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Status)
+            await Assert.That(((ProtectedArtifactPublicationReceipt)outcome.CoreResult).Outcomes[0].Result?.Status)
                 .IsEqualTo(ProtectedArtifactStatus.UnsupportedPlatform);
             await Assert.That(Directory.GetFiles(directory)).Count().IsEqualTo(2);
         }

@@ -7,9 +7,13 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core;
 using Configurator.Core.Artifacts;
-using Configurator.Desktop.Services;
-using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Contracts;
+using Configurator.Desktop.Platform.Storage;
+using Configurator.Desktop.Platform.Threading;
+using Configurator.Desktop.ViewModels.Editors;
 using Configurator.Desktop.ViewModels.Fields;
+using Configurator.Desktop.ViewModels.Panels;
+using Configurator.Desktop.ViewModels.Shell;
 
 internal sealed partial class DesktopShellViewModelTests
 {
@@ -299,14 +303,14 @@ internal sealed partial class DesktopShellViewModelTests
         {
             var messenger = new StrongReferenceMessenger();
             dialogs ??= new Dialogs((_, _) => Task.FromResult<Uri?>(null));
-            _loader = new DefinitionLoaderViewModel(messenger, dialogs);
+            _loader = DesktopTestContext.Loader(messenger, dialogs);
             _workspace = new FormWorkspaceViewModel(messenger);
             _publisher = native ? new ArtifactPublisherViewModel(messenger, dialogs, writer ?? new ProtectedArtifactWriter())
                 : new ArtifactPublisherViewModel(messenger, dialogs,
                     save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())),
                     outputDirectory ?? Path.GetTempPath(), protectedOutputAvailable, publishBundle);
-            _importReview = new DesktopImportReviewViewModel(messenger, dialogs, _publisher,
-                static _ => ValueTask.CompletedTask);
+            _importReview = new DesktopImportReviewViewModel(messenger, dialogs, _publisher, DesktopLocalFiles.OpenRead,
+                static _ => ValueTask.CompletedTask, DesktopDispatcher.Deliver);
             _root = new DesktopShellViewModel(messenger, _loader, _workspace, _publisher, _importReview);
             _root.ConfirmWorkspaceDiscard = _ => Task.FromResult(result: true);
             if (native) _publisher.OutputDirectory = outputDirectory!;
@@ -354,7 +358,7 @@ internal sealed partial class DesktopShellViewModelTests
             Uri? selected = await select(DesktopPathSelectionKind.Import, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is null) return new(StorageSelectionStatus.Cancelled);
-            if (!AvaloniaStorageDialogService.TryGetLocalPath(selected, out string path))
+            if (!DesktopLocalPath.TryGetLocalPath(selected, out string path))
                 return new(StorageSelectionStatus.Nonlocal);
             return new(StorageSelectionStatus.Selected,
                 await BoundedFileInput.ReadAsync(path, ProtectedArtifactWriter.MaximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true));

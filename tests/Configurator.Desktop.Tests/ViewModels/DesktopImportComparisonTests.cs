@@ -5,9 +5,14 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.Services;
-using Configurator.Desktop.ViewModels;
+using Configurator.Core.Definitions.Authoring;
+using Configurator.Desktop.Contracts;
+using Configurator.Desktop.Platform.Storage;
+using Configurator.Desktop.Platform.Threading;
+using Configurator.Desktop.ViewModels.Editors;
 using Configurator.Desktop.ViewModels.Fields;
+using Configurator.Desktop.ViewModels.Panels;
+using Configurator.Desktop.ViewModels.Shell;
 
 internal sealed partial class DesktopImportComparisonTests
 {
@@ -285,10 +290,10 @@ internal sealed partial class DesktopImportComparisonTests
         {
             var messenger = new WeakReferenceMessenger();
             var dialogs = new AvaloniaStorageDialogService(() => throw new InvalidOperationException("picker-not-used"));
-            using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
+            using var loader = DesktopTestContext.Loader(messenger, dialogs);
             using var workspace = new FormWorkspaceViewModel(messenger);
             using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
-            using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher);
+            using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher, DesktopLocalFiles.OpenRead, DesktopDispatcher.YieldDispatcherAsync, DesktopDispatcher.Deliver);
             using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
             await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
             var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -355,7 +360,7 @@ internal sealed partial class DesktopImportComparisonTests
     public async Task RetiredReviewCannotPublishAndPhysicalReadOwnsStorageUntilSettlement(string retirement)
     {
         using var stream = new HeldReadStream();
-        Configurator.Desktop.ViewModels.DesktopShellViewModel? shell = null;
+        DesktopShellViewModel? shell = null;
         var retired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task? pending = null;
         try

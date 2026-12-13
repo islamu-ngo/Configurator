@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 using Configurator.Artifacts;
 using Configurator.Core;
@@ -56,6 +56,11 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
         get { lock (_receiptGate) return Array.AsReadOnly(_history.ToArray()); }
     }
     internal ProtectedArtifactPublicationReceipt? CurrentPublication { get { lock (_receiptGate) return _currentPublication; } }
+    internal IReadOnlyList<ProtectedArtifactPublicationReceipt> Publications()
+    {
+        lock (_receiptGate)
+            return _currentPublication is { } current ? [.. _history, current] : [.. _history];
+    }
     internal ProtectedArtifactPublicationReceipt? LatestPublication
     {
         get { lock (_receiptGate) return _currentPublication ?? _history.LastOrDefault(); }
@@ -156,8 +161,7 @@ internal sealed class TerminalArtifactOperation : IPresentationOperation, IDispo
             TerminalArtifactResult result = await _worker.PublishAsync(Form, _local, prepared, selected, cancellationToken)
                 .ConfigureAwait(continueOnCapturedContext: false);
             ProtectedArtifactPublicationReceipt receipt = SettlePublication(attemptId, TerminalPublicationSettlement.Returned(result));
-            return new(new TerminalArtifactResult(receipt.Outcomes, receipt.CompletionCode ?? result.CompletionCode,
-                receipt.CleanupFailed), ReadOnlyMemory<byte>.Empty);
+            return new(receipt, ReadOnlyMemory<byte>.Empty);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

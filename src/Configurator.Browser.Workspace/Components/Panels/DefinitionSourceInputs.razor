@@ -1,0 +1,71 @@
+<div class="open-page__sources">
+    <section class="open-page__source" aria-labelledby="local-source-heading">
+        <AppCard>
+            <p class="eyebrow">@T("FromDevice")</p>
+            <h2 id="local-source-heading">@T("LocalFile")</h2>
+            <p>@T("LocalFileIntro")</p>
+            <div class="form-group">
+                <label for="definition-file">@T("ChooseFile")</label>
+                <InputFile @key="FileKey" id="definition-file" @ref="_fileInput" OnChange="FileSelected" disabled="@Loading" accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml" aria-describedby="definition-file-help" />
+                <p id="definition-file-help" class="form-help">@T("FileLimits")</p>
+            </div>
+        </AppCard>
+    </section>
+    <section class="open-page__source" aria-labelledby="public-source-heading">
+        <AppCard>
+            <p class="eyebrow">@T("PublicSource")</p>
+            <h2 id="public-source-heading">@T("PublicUrl")</h2>
+            <p>@T("PublicUrlIntro")</p>
+            <div class="form-group">
+                <label for="source-url">@T("SourceUrl")</label>
+                <input class="form-control" id="source-url" @ref="_sourceInput" type="url" maxlength="2048" dir="ltr" placeholder="https://example.org/definition.json" aria-describedby="source-url-help" @bind:get="Draft.SourceText" @bind:set="value => DraftChanged.InvokeAsync(Draft with { SourceText = value })" @bind:event="oninput" disabled="@Loading" />
+                <p id="source-url-help" class="form-help">@T("SourceUrlHelp")</p>
+            </div>
+            <details>
+                <summary>@T("OptionalSelectors")</summary>
+                <div class="open-page__selectors">
+                    <div class="form-group">
+                        <label for="source-digest">@T("Digest")</label>
+                        <input class="form-control" id="source-digest" maxlength="64" dir="ltr" @bind:get="Draft.Digest" @bind:set="value => DraftChanged.InvokeAsync(Draft with { Digest = value })" disabled="@Loading" />
+                    </div>
+                    <div class="form-group">
+                        <label for="source-version">@T("ApplicationVersion")</label>
+                        <input class="form-control" id="source-version" maxlength="64" dir="ltr" @bind:get="Draft.AppVersion" @bind:set="value => DraftChanged.InvokeAsync(Draft with { AppVersion = value })" disabled="@Loading" />
+                    </div>
+                    <div class="form-group">
+                        <label for="source-entry">@T("Entry")</label>
+                        <input class="form-control" id="source-entry" maxlength="128" dir="ltr" @bind:get="Draft.Entry" @bind:set="value => DraftChanged.InvokeAsync(Draft with { Entry = value })" disabled="@Loading" />
+                    </div>
+                    <div class="form-group">
+                        <label for="source-locale">@T("Language")</label>
+                        <input class="form-control" id="source-locale" maxlength="35" dir="ltr" @bind:get="Draft.Locale" @bind:set="value => DraftChanged.InvokeAsync(Draft with { Locale = value })" disabled="@Loading" />
+                    </div>
+                </div>
+            </details>
+            <div class="actions">
+                <AppButton id="load-public-source" Disabled="@Loading" OnClick="ReviewRequested">@T(Loading ? "ReviewingDefinition" : "ReviewPublicDefinition")</AppButton>
+                @if (Loading)
+                {
+                    <AppButton Variant="Variant.Outlined" data-action="cancel-source-load" OnClick="Cancelled">@T("Cancel")</AppButton>
+                }
+            </div>
+        </AppCard>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
+    [Parameter] public long FileKey { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter, EditorRequired] public DefinitionLinkDraft Draft { get; set; } = null!;
+    [Parameter] public EventCallback<DefinitionLinkDraft> DraftChanged { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> FileSelected { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> ReviewRequested { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> Cancelled { get; set; }
+    private ElementReference _sourceInput;
+    private InputFile? _fileInput;
+
+    private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
+    internal ValueTask FocusSourceAsync() => _sourceInput.FocusAsync();
+    internal ValueTask FocusFileAsync() => _fileInput?.Element?.FocusAsync() ?? ValueTask.CompletedTask;
+}

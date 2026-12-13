@@ -253,10 +253,10 @@ export function revealHeading(owner, headingId) {
 
 const scrollspyObservers = new WeakMap();
 
-export function unobserveScrollspy(owner) {
+export function unobserveScrollspy(owner, generation) {
     if (!owner) return;
     const entry = scrollspyObservers.get(owner);
-    if (!entry) return;
+    if (!entry || (generation !== undefined && entry.generation !== generation)) return;
     entry.observer?.disconnect();
     if (entry.onScroll && entry.win) {
         entry.win.removeEventListener('scroll', entry.onScroll);
@@ -268,8 +268,9 @@ export function unobserveScrollspy(owner) {
 }
 
 export function observeScrollspy(owner, dotNetRef, generation) {
-    unobserveScrollspy(owner);
     if (!owner?.isConnected || !dotNetRef) return;
+    if (scrollspyObservers.get(owner)?.generation > generation) return;
+    unobserveScrollspy(owner);
 
     const doc = owner.ownerDocument;
     const win = doc.defaultView;
@@ -289,8 +290,9 @@ export function observeScrollspy(owner, dotNetRef, generation) {
     };
 
     const pickActive = () => {
-        if (!owner.isConnected || scrollspyObservers.get(owner)?.generation !== state.generation) {
-            unobserveScrollspy(owner);
+        if (scrollspyObservers.get(owner) !== state) return;
+        if (!owner.isConnected) {
+            unobserveScrollspy(owner, generation);
             return;
         }
         if (owner._scrollspyCooldownUntil && now() < owner._scrollspyCooldownUntil) return;

@@ -50,6 +50,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
     internal int MaximumBytes { get; set; } = 4 * 1024 * 1024;
     internal string? ArtifactFailurePath { get; set; }
     internal Action<string>? ArtifactPublished { get; set; }
+    internal Action<IReadOnlyList<DefinitionArtifact>>? BundlePublishing { get; set; }
     internal bool ArtifactDestinationsBlocked { get; set; }
 
     public ValueTask<ProtectedArtifactStatus?> CheckArtifactDestinationAsync(string path, CancellationToken cancellationToken) =>
@@ -107,6 +108,7 @@ internal sealed class CliFixture : ICliInput, ICliWriter
         IReadOnlyList<DefinitionArtifact> artifacts, string directory, int maximumBytes,
         Action<string, CliPublicationOutcome> outcomeObserver, CancellationToken cancellationToken)
     {
+        BundlePublishing?.Invoke(artifacts);
         var results = new ProtectedArtifactCommitResult?[artifacts.Count];
         if (BundleBlocked)
         {

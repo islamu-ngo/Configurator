@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.Services;
+using Configurator.Desktop.Contracts;
 using Configurator.Presentation;
 
 /// <summary>

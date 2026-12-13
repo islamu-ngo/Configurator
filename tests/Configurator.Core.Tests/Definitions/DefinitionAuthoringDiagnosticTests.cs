@@ -28,7 +28,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         catch (DefinitionException exception) { failure = exception; }
 
         await Assert.That(failure).IsNotNull();
-        DefinitionAuthoringDiagnostic diagnostic = failure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic diagnostic = DefinitionAuthoringDiagnostic.FromException(failure!);
         await Assert.That(diagnostic.Code).IsEqualTo("document-invalid");
         await Assert.That(diagnostic.Line).IsEqualTo(expectedLine);
         await Assert.That(diagnostic.Column).IsEqualTo(expectedColumn);
@@ -56,7 +56,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         catch (DefinitionException exception) { failure = exception; }
 
         await Assert.That(failure).IsNotNull();
-        DefinitionAuthoringDiagnostic diagnostic = failure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic diagnostic = DefinitionAuthoringDiagnostic.FromException(failure!);
         await Assert.That(diagnostic.Code).IsEqualTo("document-invalid");
         await Assert.That(diagnostic.Line).IsEqualTo(expectedLine);
         await Assert.That(diagnostic.Column).IsEqualTo(expectedColumn);
@@ -81,7 +81,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         catch (DefinitionException exception) { failure = exception; }
 
         await Assert.That(failure).IsNotNull();
-        DefinitionAuthoringDiagnostic diagnostic = failure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic diagnostic = DefinitionAuthoringDiagnostic.FromException(failure!);
         await Assert.That(diagnostic.Code).IsEqualTo("document-invalid");
         await Assert.That(diagnostic.Line).IsEqualTo(expectedLine);
         await Assert.That(diagnostic.Column).IsEqualTo(expectedColumn);
@@ -105,7 +105,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         catch (DefinitionException exception) { jsonFailure = exception; }
 
         await Assert.That(jsonFailure).IsNotNull();
-        DefinitionAuthoringDiagnostic jsonDiagnostic = jsonFailure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic jsonDiagnostic = DefinitionAuthoringDiagnostic.FromException(jsonFailure!);
         await Assert.That(jsonDiagnostic.Code).IsEqualTo("document-invalid");
         await Assert.That(jsonDiagnostic.Line).IsEqualTo(3);
         await Assert.That(jsonDiagnostic.Column).IsEqualTo(3);
@@ -123,7 +123,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         catch (DefinitionException exception) { yamlFailure = exception; }
 
         await Assert.That(yamlFailure).IsNotNull();
-        DefinitionAuthoringDiagnostic yamlDiagnostic = yamlFailure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic yamlDiagnostic = DefinitionAuthoringDiagnostic.FromException(yamlFailure!);
         await Assert.That(yamlDiagnostic.Code).IsEqualTo("document-invalid");
         await Assert.That(yamlDiagnostic.Line).IsEqualTo(2);
         await Assert.That(yamlDiagnostic.Column).IsEqualTo(1);
@@ -143,7 +143,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         try { _ = DefinitionAuthoringCompiler.Compile(DefinitionAuthoringCodec.ParseJson(Encoding.UTF8.GetBytes(unknownMemberSource))); }
         catch (DefinitionException exception) { unknownFailure = exception; }
         await Assert.That(unknownFailure).IsNotNull();
-        await AssertDoesNotLeak(unknownFailure!, unknownFailure!.ToAuthoringDiagnostic(),
+        await AssertDoesNotLeak(unknownFailure!, DefinitionAuthoringDiagnostic.FromException(unknownFailure!),
             "SYNTH_UNKNOWN_KEY_CANARY", "SYNTH_UNKNOWN_VAL_CANARY").ConfigureAwait(continueOnCapturedContext: false);
 
         // Invalid ambiguous YAML plain scalar adjacent to secret canary key
@@ -152,7 +152,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         try { _ = DefinitionAuthoringCodec.ParseYaml(invalidScalarYaml); }
         catch (DefinitionException exception) { scalarFailure = exception; }
         await Assert.That(scalarFailure).IsNotNull();
-        DefinitionAuthoringDiagnostic scalarDiagnostic = scalarFailure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic scalarDiagnostic = DefinitionAuthoringDiagnostic.FromException(scalarFailure!);
         await Assert.That(scalarDiagnostic.Line).IsEqualTo(1);
         await Assert.That(scalarDiagnostic.Column).IsEqualTo("SYNTH_SCALAR_KEY_CANARY: ".Length + 1);
         await AssertDoesNotLeak(scalarFailure, scalarDiagnostic, "SYNTH_SCALAR_KEY_CANARY", "yes").ConfigureAwait(continueOnCapturedContext: false);
@@ -164,7 +164,7 @@ internal sealed class DefinitionAuthoringDiagnosticTests
         try { _ = DefinitionAuthoringCodec.ParseJson(invalidUtf8); }
         catch (DefinitionException exception) { utf8Failure = exception; }
         await Assert.That(utf8Failure).IsNotNull();
-        DefinitionAuthoringDiagnostic utf8Diagnostic = utf8Failure!.ToAuthoringDiagnostic();
+        DefinitionAuthoringDiagnostic utf8Diagnostic = DefinitionAuthoringDiagnostic.FromException(utf8Failure!);
         await Assert.That(utf8Diagnostic.Line).IsEqualTo(1);
         await Assert.That(utf8Diagnostic.Column).IsEqualTo(prefix.Length + 1);
         await Assert.That(utf8Diagnostic.ByteOffset).IsEqualTo(Utf8Bom.Length + prefix.Length);

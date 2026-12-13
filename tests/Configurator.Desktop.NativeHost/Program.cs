@@ -12,9 +12,12 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Configurator.Core;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Contracts;
+using Configurator.Desktop.ViewModels.Editors;
 using Configurator.Desktop.ViewModels.Fields;
-using Configurator.Desktop.Views;
+using Configurator.Desktop.ViewModels.Panels;
+using Configurator.Desktop.ViewModels.Shell;
+using Configurator.Desktop.Views.Windows;
 
 internal static partial class Program
 {
@@ -93,7 +96,7 @@ internal static partial class Program
         try
         {
             using var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = [], ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            AppBuilder builder = Configurator.Desktop.Program.BuildAvaloniaApp();
+            AppBuilder builder = Configurator.Desktop.Composition.Program.BuildAvaloniaApp();
             builder.SetupWithLifetime(lifetime);
             if (lifetime.MainWindow is not MainWindow window || window.DataContext is not DesktopShellViewModel shell)
                 return Reject("native-application-missing");
@@ -172,6 +175,7 @@ internal static partial class Program
             _currentCheck = "D01-offline-intake";
             Require(workspace.Form is null && !publisher.CanPrepare && !publisher.CanSave, "default-target");
             await CheckInformationalHostsAsync(window, shell).ConfigureAwait(continueOnCapturedContext: true);
+            await CheckFolderPickerAsync(window, shell, directory).ConfigureAwait(continueOnCapturedContext: true);
             string invalid = Path.Combine(path1: directory, path2: "invalid.json");
             await File.WriteAllTextAsync(path: invalid, contents: "{}").ConfigureAwait(continueOnCapturedContext: true);
             await LoadAsync(window, shell, invalid, success: false).ConfigureAwait(continueOnCapturedContext: true);
@@ -256,7 +260,7 @@ internal static partial class Program
                 _currentStep = "import-" + id;
                 Review(window, shell, import: true);
                 window.GetNamedControl<ComboBox>("Artifact").SelectedItem = shell.Publisher.Artifacts.Single(item => item.Id == id);
-                shell.Navigation.ConfigureCommand.Execute(null);
+                shell.Navigation.Layout.ConfigureCommand.Execute(null);
                 Click(CommandButton(window, workspace.Fields.Single(field => field.Id == "name").ResetCommand));
                 await FlushAsync().ConfigureAwait(continueOnCapturedContext: true);
                 string path = Path.Combine(path1: directory, path2: file);

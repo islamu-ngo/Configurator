@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Configurator.Catalog.Embedded/Configurator.Catalog.Embedded.csproj" />
+    <PackageReference Include="TUnit" />
+    <EmbeddedResource Include="../Conformance/root-map.definition.json" LogicalName="Conformance.RootMap" />
+    <EmbeddedResource Include="../../store/*/*.json;../../store/*/*.yaml;../../store/*/*.yml"
+                      Exclude="../../store/curation/**/*" LogicalName="Sources.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../store/curation/*.json" LogicalName="Curation.%(Filename)" />
+  </ItemGroup>
+</Project>

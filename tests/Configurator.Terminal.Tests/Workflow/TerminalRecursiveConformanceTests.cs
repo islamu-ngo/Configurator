@@ -5,7 +5,6 @@ using System.Text.Json;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using Configurator.Terminal;
 
 internal sealed class TerminalRecursiveConformanceTests
 {
@@ -93,9 +92,9 @@ internal sealed class TerminalRecursiveConformanceTests
             await Assert.That(operation.AdoptPreparation(prepared))
                 .IsEqualTo(ready ? TerminalPreparationCode.Ready : TerminalPreparationCode.Invalid);
             var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-            var result = (TerminalArtifactResult)outcome.CoreResult;
+            var result = (ProtectedArtifactPublicationReceipt)outcome.CoreResult;
             bool published = ready && OperatingSystem.IsLinux();
-            await Assert.That(result.Succeeded).IsEqualTo(published).Because(identity);
+            await Assert.That(TerminalPublicationSettlement.Succeeded(result)).IsEqualTo(published).Because(identity);
             string output = Path.Combine(path1: directory, path2: definition.Preparation.Artifacts.Single().FileName);
             await Assert.That(File.Exists(output)).IsEqualTo(published).Because(identity);
             if (published)

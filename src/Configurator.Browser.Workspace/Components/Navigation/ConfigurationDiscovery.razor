@@ -1,0 +1,274 @@
+@using Configurator.Presentation
+@using Configurator.Core.Definitions
+@inject WorkspaceSearchState SearchState
+
+<div class="configuration-discovery">
+    <div class="configuration-discovery__status-chips" role="group" aria-label="@T("DiscoveryFilters")">
+        @foreach ((DefinitionDiscoveryFilter filter, string token, string labelKey) in StatusFilterChips)
+        {
+            bool pressed = Form.DiscoverySelection.Filter == filter;
+            <button type="button" class="button button--secondary configuration-discovery__filter-chip"
+                    data-discovery-filter="@token" aria-pressed="@(pressed ? "true" : "false")"
+                    @onclick="() => SelectStatusFilter(filter)">@T(labelKey)</button>
+        }
+    </div>
+    @{
+        var commands = Form.GetAvailableCommands(Form.DiscoveryQuery);
+        var surfaceCommands = MatchingSurfaceCommands();
+    }
+    @if (commands.Count > 0 || surfaceCommands.Count > 0)
+    {
+        <div class="configuration-discovery__commands">
+            <strong class="configuration-discovery__commands-heading">@T("CommandsHeading")</strong>
+            <ul class="configuration-discovery__command-list">
+                @foreach (var command in commands)
+                {
+                    <li @key="command.Id">
+                        <button type="button" class="configuration-discovery__command-btn" data-command-id="@command.Id"
+                                disabled="@(!command.IsEnabled)" @onclick="() => CommandSelected.InvokeAsync(command)">
+                            <span>@command.Title</span>
+                            <kbd dir="ltr">@command.ShortcutHint</kbd>
+                        </button>
+                    </li>
+                }
+                @foreach (BrowserWorkspaceCommand surfaceCommand in surfaceCommands)
+                {
+                    <li @key="surfaceCommand.Id">
+                        <button type="button" class="configuration-discovery__command-btn" data-browser-command-id="@surfaceCommand.Id"
+                                disabled="@(!surfaceCommand.IsEnabled)" @onclick="() => surfaceCommand.ExecuteAsync()">
+                            <span>@surfaceCommand.Title</span>
+                            @if (!string.IsNullOrWhiteSpace(surfaceCommand.ShortcutHint))
+                            {
+                                <kbd dir="ltr">@surfaceCommand.ShortcutHint</kbd>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+    <div class="configuration-discovery__matches">
+    <p aria-live="polite" aria-atomic="true" data-discovery-count="@Form.Projection.Discovery.TotalCount">
+        @string.Format(System.Globalization.CultureInfo.GetCultureInfo(Form.Locale), T("DiscoveryMatches"), Form.Projection.Discovery.TotalCount)
+    </p>
+    @if (Form.Projection.Matches.Count == 0)
+    {
+        <p>@T("DiscoveryNoMatches")</p>
+    }
+    <ul class="configuration-discovery__results" role="listbox" aria-label="@T("SettingSearchResults")">
+        @{
+            var pageMatches = Form.Projection.Matches.Skip(_page * PageSize).Take(PageSize).ToArray();
+            long activeGeneration = SearchState.Generation;
+        }
+        @for (int index = 0; index < pageMatches.Length; index++)
+        {
+            var match = pageMatches[index];
+            var entry = match.Entry;
+            string optionId = $"workspace-search-option-{activeGeneration}-{index}";
+            bool isSelected = index == SearchState.ActiveIndex;
+            <li @key="Form.GetEditorIdentity(new[] { entry.FieldId }.Concat(entry.RelativePath).ToArray())"
+                id="@optionId"
+                role="option"
+                aria-selected="@(isSelected ? "true" : "false")"
+                class="@(isSelected ? "configuration-discovery__option--active" : null)"
+                data-discovery-result="@entry.FieldId" data-match="@match.MatchReason.ToToken()" data-active="@entry.IsActive.ToString().ToLowerInvariant()">
+                <div class="configuration-discovery__result-heading">
+                    <strong><bdi>@entry.Title</bdi></strong>
+                    <code dir="ltr"><bdi dir="ltr">@entry.FieldId</bdi></code>
+                    @if (entry.IsActive)
+                    {
+                        <button type="button" class="button button--secondary" @onclick='() => Navigate.InvokeAsync(new DefinitionDiagnostic("discovery", entry.FieldId, entry.RelativePath))'
+                                aria-label="@(T("DiscoveryConfigure") + " " + entry.Title)">@T("DiscoveryConfigure")</button>
+                    }
+                    else if (entry.ActiveControllerFields.Count > 0)
+                    {
+                        <button type="button" class="button button--secondary" @onclick='() => Navigate.InvokeAsync(new DefinitionDiagnostic("discovery-controller", entry.ActiveControllerFields[0]))'>@T("DiscoveryReviewActivation")</button>
+                    }
+                </div>
+                <p><bdi>@entry.SectionTitle</bdi> / @T(entry.IsActive ? entry.IsRequired ? "Required" : "Optional" : "DiscoveryInactive")</p>
+                @if (!entry.IsActive)
+                {
+                    <p>@T("DiscoveryInactiveHelp")</p>
+                }
+                <details><summary>@T("DiscoveryMatchDetails")</summary>
+                    <code dir="ltr"><bdi dir="ltr">@string.Join(" / ", new[] { entry.FieldId }.Concat(entry.RelativePath))</bdi></code>
+                    <p>@T("DiscoveryMatchReason"): @MatchTitle(match.MatchReason).</p>
+                    @if (entry.ActiveControllerFields.Count > 0)
+                    {
+                        <p>@T("DiscoveryControllers"): @string.Join(", ", entry.ActiveControllerFields.Select(id => Form.GetEditorPresentation([id])?.Title ?? Form.Projection.FieldStatesById[id].Definition.Title))</p>
+                    }
+                </details>
+            </li>
+        }
+    </ul>
+    @if (Form.Projection.Matches.Count > PageSize)
+    {
+        <nav class="actions" aria-label="@T("DiscoveryPages")">
+            <button type="button" class="button button--secondary" data-action="discovery-previous"
+                    disabled="@(_page == 0)" @onclick="() => _page--">@T("DiscoveryPrevious")</button>
+            <span role="status">@(_page + 1) / @PageCount</span>
+            <button type="button" class="button button--secondary" data-action="discovery-next"
+                    disabled="@(_page + 1 >= PageCount)" @onclick="() => _page++">@T("DiscoveryNext")</button>
+        </nav>
+    }
+    </div>
+    <details class="configuration-discovery__controls">
+    <summary>@T("DiscoveryFilters")</summary>
+    <div class="actions">
+        <button type="button" class="button button--secondary" data-action="clear-discovery-search" @onclick="ClearQuery">@T("DiscoveryClearSearch")</button>
+        @if (Form.DiscoverySelection.Facets.Any(pair => pair.Value.Count > 0) || Form.DiscoverySelection.IncludeInactive)
+        {
+            <button type="button" class="button button--secondary" data-action="clear-discovery-filters" @onclick="ClearFilters">@T("DiscoveryClearFilters")</button>
+        }
+    </div>
+    <label class="configuration-discovery__option">
+        <input id="discovery-include-inactive" type="checkbox" checked="@Form.DiscoverySelection.IncludeInactive" @onchange="IncludeInactive" />
+        @T("DiscoveryIncludeInactive")
+    </label>
+        <p class="form-help">@T("DiscoveryFilterHelp")</p>
+        <div class="configuration-discovery__facet-grid">
+            @foreach (var facet in Form.Projection.Discovery.Facets)
+            {
+                <fieldset data-facet="@facet.Key">
+                    <legend>@FacetTitle(facet.Key)</legend>
+                    @foreach (var option in facet.Value)
+                    {
+                        <label class="configuration-discovery__option" data-option="@option.Value" data-count="@option.Count" @key="option.Value">
+                            <input type="checkbox" value="@option.Value" checked="@Selected(facet.Key, option.Value)"
+                                   @onchange="args => Toggle(facet.Key, option.Value, args.Value is true)" />
+                            <span>@OptionTitle(facet.Key, option.Value) <span class="configuration-discovery__count">(@option.Count)</span></span>
+                        </label>
+                    }
+                </fieldset>
+            }
+        </div>
+    @if (Form.DiscoverySelection.Facets.Any(pair => pair.Value.Count > 0))
+    {
+        <div class="configuration-discovery__chips" aria-label="@T("DiscoverySelectedFilters")">
+            @foreach (var facet in Form.DiscoverySelection.Facets)
+            {
+                @foreach (string value in facet.Value)
+                {
+                    <button type="button" class="button button--secondary" @onclick="() => Toggle(facet.Key, value, false)"
+                            aria-label="@(T("DiscoveryRemove") + " " + FacetTitle(facet.Key) + ": " + OptionTitle(facet.Key, value))">
+                        @FacetTitle(facet.Key): @OptionTitle(facet.Key, value) (@T("DiscoveryRemove"))
+                    </button>
+                }
+            }
+        </div>
+    }
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DefinitionFormModel Form { get; set; } = null!;
+    [Parameter] public EventCallback<DefinitionDiagnostic> Navigate { get; set; }
+    [Parameter] public EventCallback<WorkspaceCommandDescriptor> CommandSelected { get; set; }
+    [Parameter] public IReadOnlyList<BrowserWorkspaceCommand> SurfaceCommands { get; set; } = [];
+
+    private IReadOnlyList<BrowserWorkspaceCommand> MatchingSurfaceCommands()
+    {
+        if (SurfaceCommands.Count == 0) return [];
+        string query = Form.DiscoveryQuery.Trim();
+        if (query.Length == 0) return SurfaceCommands;
+        return SurfaceCommands
+            .Where(command => command.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+    private static readonly (DefinitionDiscoveryFilter Filter, string Token, string LabelKey)[] StatusFilterChips =
+    [
+        (DefinitionDiscoveryFilter.All, "all", "FilterAll"),
+        (DefinitionDiscoveryFilter.Invalid, "invalid", "FilterInvalid"),
+        (DefinitionDiscoveryFilter.MissingRequired, "missing-required", "FilterMissingRequired"),
+        (DefinitionDiscoveryFilter.Modified, "modified", "FilterModified"),
+        (DefinitionDiscoveryFilter.DeferredSecret, "deferred-secret", "FilterDeferredSecret")
+    ];
+    private string T(string key) => BrowserStrings.Get(key, Form.Locale);
+    private const int PageSize = 50;
+    private DefinitionFormModel? _observedForm;
+    private DefinitionDiscoverySelection? _observedSelection;
+    private string? _observedExperience;
+    private int _page;
+    private int PageCount => Math.Max(1, (Form.Projection.Matches.Count + PageSize - 1) / PageSize);
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_observedForm, Form))
+        {
+            _observedForm = Form;
+        }
+        if (!ReferenceEquals(_observedSelection, Form.DiscoverySelection) ||
+            _observedExperience != Form.SelectedExperienceId)
+            _page = 0;
+        _observedSelection = Form.DiscoverySelection;
+        _observedExperience = Form.SelectedExperienceId;
+        _page = Math.Min(_page, PageCount - 1);
+        SearchState.RegisterListbox(
+            SearchState.Generation,
+            () => Form.Projection.Matches.Skip(_page * PageSize).Take(PageSize).Count(),
+            ActivateMatchAt);
+    }
+
+    private void ActivateMatchAt(int index)
+    {
+        var pageMatches = Form.Projection.Matches.Skip(_page * PageSize).Take(PageSize).ToArray();
+        if ((uint)index >= (uint)pageMatches.Length) return;
+        var entry = pageMatches[index].Entry;
+        if (entry.IsActive)
+        {
+            _ = Navigate.InvokeAsync(new DefinitionDiagnostic("discovery", entry.FieldId, entry.RelativePath));
+        }
+        else if (entry.ActiveControllerFields.Count > 0)
+        {
+            _ = Navigate.InvokeAsync(new DefinitionDiagnostic("discovery-controller", entry.ActiveControllerFields[0]));
+        }
+    }
+    private void ClearQuery() { _page = 0; Form.ClearDiscoveryQuery(); }
+    private void ClearFilters() { _page = 0; Form.ClearDiscoveryFilters(); }
+    private void SelectStatusFilter(DefinitionDiscoveryFilter filter)
+    {
+        _page = 0;
+        Form.SetDiscoverySelection(new(Form.DiscoveryQuery, Form.DiscoverySelection.IncludeInactive, Form.DiscoverySelection.Facets, filter));
+    }
+    private void IncludeInactive(ChangeEventArgs args)
+    {
+        _page = 0;
+        Form.SetDiscoverySelection(new(Form.DiscoveryQuery, args.Value is true, Form.DiscoverySelection.Facets, Form.DiscoverySelection.Filter));
+    }
+    private bool Selected(DefinitionDiscoveryFacet facet, string value) =>
+        Form.DiscoverySelection.Facets.TryGetValue(facet, out var values) && values.Contains(value);
+    private void Toggle(DefinitionDiscoveryFacet facet, string value, bool selected)
+    {
+        var facets = Form.DiscoverySelection.Facets.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var values = facets.TryGetValue(facet, out var current) ? current.ToList() : [];
+        if (selected && !values.Contains(value)) values.Add(value);
+        else if (!selected) values.Remove(value);
+        if (values.Count == 0) facets.Remove(facet);
+        else facets[facet] = values.AsReadOnly();
+        _page = 0;
+        Form.SetDiscoverySelection(new(Form.DiscoveryQuery, Form.DiscoverySelection.IncludeInactive, facets, Form.DiscoverySelection.Filter));
+    }
+    private string FacetTitle(DefinitionDiscoveryFacet facet) => T(facet switch
+    {
+        DefinitionDiscoveryFacet.Requirement => "DiscoveryRequirement",
+        DefinitionDiscoveryFacet.Applicability => "DiscoveryApplicability",
+        DefinitionDiscoveryFacet.State => "DiscoveryState",
+        DefinitionDiscoveryFacet.Sensitivity => "DiscoverySensitivity",
+        DefinitionDiscoveryFacet.Artifact => "DiscoveryOutput",
+        _ => "Sections"
+    });
+    private string OptionTitle(DefinitionDiscoveryFacet facet, string value) => facet == DefinitionDiscoveryFacet.Section
+        ? Form.DisplaySections.Single(section => section.Id == value).Title
+        : facet == DefinitionDiscoveryFacet.Artifact ? Form.Definition.Artifacts.Single(artifact => artifact.Id == value).FileName
+        : T("DiscoveryOption_" + value);
+    private string MatchTitle(DefinitionDiscoveryMatchReason reason) => T(reason switch
+    {
+        DefinitionDiscoveryMatchReason.BindingKey => "DiscoveryMatchOutput",
+        DefinitionDiscoveryMatchReason.FieldId => "DiscoveryMatchField",
+        DefinitionDiscoveryMatchReason.Title => "DiscoveryMatchTitle",
+        DefinitionDiscoveryMatchReason.SearchTerm => "DiscoveryMatchTerms",
+        DefinitionDiscoveryMatchReason.Help => "DiscoveryMatchHelp",
+        DefinitionDiscoveryMatchReason.All => "DiscoveryFilters",
+        DefinitionDiscoveryMatchReason.Metadata => "DiscoveryMatchMetadata",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason))
+    });
+}

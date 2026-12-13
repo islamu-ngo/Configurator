@@ -3,7 +3,7 @@ namespace Configurator.Desktop.Tests.ViewModels;
 using System.Text;
 using Avalonia.Threading;
 using Configurator.Core.Definitions;
-using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.ViewModels.Shell;
 
 internal sealed partial class DesktopShellViewModelTests
 {

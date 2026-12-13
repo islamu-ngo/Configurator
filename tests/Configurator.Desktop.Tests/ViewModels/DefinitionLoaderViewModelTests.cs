@@ -1,8 +1,9 @@
 namespace Configurator.Desktop.Tests.ViewModels;
 
 using Configurator.Core.Definitions;
-using Configurator.Desktop.ViewModels;
-using Configurator.Presentation.Intake;
+using Configurator.Core.Definitions.Authoring;
+using Configurator.Desktop.Contracts;
+using Configurator.Desktop.ViewModels.Shell;
 using Configurator.Presentation.Store;
 
 internal sealed class DefinitionLoaderViewModelTests
@@ -44,7 +45,7 @@ internal sealed class DefinitionLoaderViewModelTests
         await Assert.That(remote.RequestedUrl).IsEqualTo("https://public.example/definition.json");
         await Assert.That(shell.Workspace.Form).IsNotNull();
         await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition.Preparation);
-        await Assert.That(shell.Navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
+        await Assert.That(shell.Navigation.Layout.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
         await Assert.That(shell.Status).IsEqualTo("definition-loaded");
     }
 
@@ -63,7 +64,7 @@ internal sealed class DefinitionLoaderViewModelTests
         await Assert.That(provider.OpenedProjectId).IsEqualTo("example");
         await Assert.That(provider.OpenedRevision).IsEqualTo(7);
         await Assert.That(shell.Workspace.Form!.Definition).IsSameReferenceAs(definition.Preparation);
-        await Assert.That(shell.Navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
+        await Assert.That(shell.Navigation.Layout.Stage).IsEqualTo(DesktopWorkspaceStage.Configure);
     }
 
     [Test]
@@ -201,7 +202,7 @@ internal sealed class DefinitionLoaderViewModelTests
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(shell.Status).IsEqualTo(expectedStatus);
-        await Assert.That(shell.Navigation.Stage).IsEqualTo(DesktopWorkspaceStage.Open);
+        await Assert.That(shell.Navigation.Layout.Stage).IsEqualTo(DesktopWorkspaceStage.Open);
     }
 
     private static DefinitionStoreProject Project() => new()

@@ -3,9 +3,13 @@ namespace Configurator.Desktop.Tests;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Artifacts;
-using Configurator.Desktop.Services;
-using Configurator.Desktop.ViewModels;
-using Configurator.Presentation.Intake;
+using Configurator.Desktop.Composition;
+using Configurator.Desktop.Contracts;
+using Configurator.Desktop.Platform.Storage;
+using Configurator.Desktop.Platform.Threading;
+using Configurator.Desktop.ViewModels.Editors;
+using Configurator.Desktop.ViewModels.Panels;
+using Configurator.Desktop.ViewModels.Shell;
 using Configurator.Presentation.Store;
 
 internal static class DesktopTestContext
@@ -45,11 +49,10 @@ internal static class DesktopTestContext
                     save ?? ((_, _, _) => Task.FromResult(ProtectedArtifactCommitResult.InstalledVerified())),
                     outputDirectory ?? Path.GetTempPath(), protectedOutputAvailable ?? true, publishBundle);
             }
-            importReview = openImport is null
-                ? new DesktopImportReviewViewModel(messenger, dialogs, publisher, cooperativeYield)
-                : new DesktopImportReviewViewModel(messenger, dialogs, publisher, openImport, cooperativeYield);
+            importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher,
+                openImport ?? DesktopLocalFiles.OpenRead, cooperativeYield, DesktopDispatcher.Deliver);
             var root = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview, timeProvider,
-                clipboard: clipboard);
+                (Avalonia.Application.Current as App)?.Appearance, clipboard);
             loader = null;
             workspace = null;
             publisher = null;
@@ -71,9 +74,7 @@ internal static class DesktopTestContext
     {
         IDefinitionRemoteFetcher fetcher = remoteFetcher ?? EmptyRemoteFetcher.Instance;
         IDefinitionStoreProvider provider = storeProvider ?? EmptyStoreProvider.Instance;
-        return openDefinition is null
-            ? new DefinitionLoaderViewModel(messenger, dialogs, fetcher, provider)
-            : new DefinitionLoaderViewModel(messenger, dialogs, openDefinition, fetcher, provider);
+        return new DefinitionLoaderViewModel(messenger, dialogs, openDefinition ?? DesktopLocalFiles.OpenRead, fetcher, provider);
     }
 
     private sealed class EmptyRemoteFetcher : IDefinitionRemoteFetcher
@@ -107,7 +108,7 @@ internal static class DesktopTestContext
             Uri? selected = await select(DesktopPathSelectionKind.Import, cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is null) return new(StorageSelectionStatus.Cancelled);
-            if (!AvaloniaStorageDialogService.TryGetLocalPath(selected, out string path))
+            if (!DesktopLocalPath.TryGetLocalPath(selected, out string path))
                 return new(StorageSelectionStatus.Nonlocal);
             return new(StorageSelectionStatus.Selected,
                 await BoundedFileInput.ReadAsync(path, ProtectedArtifactWriter.MaximumBytes, cancellationToken).ConfigureAwait(continueOnCapturedContext: true));

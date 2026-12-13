@@ -1,0 +1,182 @@
+<UserControl x:Class="Configurator.Desktop.Views.Panels.DefinitionLoaderView"
+    xmlns:viewModelsShell="using:Configurator.Desktop.ViewModels.Shell"
+    xmlns:viewsConverters="using:Configurator.Desktop.Views.Converters"
+    xmlns:viewsPanels="using:Configurator.Desktop.Views.Panels"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:store="using:Configurator.Presentation.Store"
+    xmlns:suki="using:SukiUI.Controls"
+    xmlns:theme="using:SukiUI.Theme"
+    x:DataType="viewModelsShell:DesktopShellViewModel" x:CompileBindings="True">
+    <UserControl.Styles>
+      <Style Selector="UniformGrid.store-cards-grid">
+        <Setter Property="Columns" Value="1" />
+      </Style>
+      <ContainerQuery Name="StoreGridHost" Query="min-width: 700">
+        <Style Selector="UniformGrid.store-cards-grid">
+          <Setter Property="Columns" Value="2" />
+        </Style>
+      </ContainerQuery>
+    </UserControl.Styles>
+    <StackPanel Spacing="14">
+      <WrapPanel ItemSpacing="8">
+        <Button Name="StartFreshTask" Content="{Binding Workspace.Strings[StartFreshTask]}"
+                Classes.active-stage="{Binding IsFreshEntry}"
+                Command="{Binding StartFreshTaskCommand}" />
+        <Button Name="UseExistingTask" Content="{Binding Workspace.Strings[UseExistingTask]}"
+                Classes.active-stage="{Binding IsExistingEntry}"
+                Command="{Binding UseExistingTaskCommand}" />
+        <Button Name="OpenSavedProfileTask" Content="{Binding Workspace.Strings[OpenSavedProfileTask]}"
+                Classes.active-stage="{Binding IsProfileEntry}"
+                Command="{Binding OpenSavedProfileTaskCommand}" />
+      </WrapPanel>
+      <Border Classes="workspace-card" IsVisible="{Binding Navigation.Layout.HasWorkspace}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding WorkspaceIdentity}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding WorkspaceContext}" />
+          <WrapPanel ItemSpacing="8" LineSpacing="4">
+            <TextBlock Text="{Binding WorkspaceDigestPreview}" Classes="code-font" FlowDirection="LeftToRight"
+                       VerticalAlignment="Center" />
+            <Button Content="{Binding Workspace.Strings[CopyWorkspaceDigest]}"
+                    AutomationProperties.HelpText="{Binding Workspace.Strings[WorkspaceDigestHelp]}"
+                    ToolTip.Tip="{Binding Workspace.Strings[WorkspaceDigestHelp]}"
+                    Command="{Binding CopyWorkspaceDigestCommand}" />
+          </WrapPanel>
+          <Button Content="{Binding Workspace.Strings[ContinueWorkspace]}" Command="{Binding Navigation.Layout.ConfigureCommand}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Text="{Binding Workspace.Strings[EntryDefinitionRequired]}" IsVisible="{Binding NeedsEntryDefinition}" />
+      <viewsPanels:ProfileWorkspaceView IsVisible="{Binding ShowEntryProfile}" />
+      <StackPanel IsVisible="{Binding ShowEntryDefinitionSources}" Spacing="14">
+      <TextBlock Text="{Binding Workspace.Strings[PreparationTitle]}" FontSize="{DynamicResource WorkspaceTitleSize}" FontWeight="SemiBold" />
+
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding Workspace.Strings[PublicSchemaUrl]}" />
+          <TextBox Name="DefinitionUrl" Text="{Binding Loader.DefinitionUrl, Mode=TwoWay}" FlowDirection="LeftToRight"
+                   PlaceholderText="https://example.org/definition.json"
+                   AutomationProperties.Name="{Binding Workspace.Strings[PublicSchemaUrl]}" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="FetchDefinition" Content="{Binding Workspace.Strings[FetchSchema]}"
+                Command="{Binding Loader.FetchDefinitionCommand}"
+                AutomationProperties.Name="{Binding Workspace.Strings[FetchSchema]}"
+                VerticalAlignment="Bottom" />
+      </Grid>
+
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding Workspace.Strings[DefinitionPath]}" />
+          <TextBox Name="DefinitionPath" Text="{Binding Loader.DefinitionPath, Mode=TwoWay}" FlowDirection="LeftToRight"
+                   AutomationProperties.Name="{Binding Workspace.Strings[DefinitionPath]}" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="SelectDefinition" Content="{Binding Workspace.Strings[ChooseDefinition]}"
+                Command="{Binding Loader.SelectDefinitionCommand}"
+                AutomationProperties.Name="{Binding Workspace.Strings[ChooseDefinition]}"
+                VerticalAlignment="Bottom" />
+        <Button Grid.Column="2" Name="LoadDefinition" Content="{Binding Workspace.Strings[LoadDefinition]}"
+                IsVisible="{Binding Loader.HasManualPathToLoad}"
+                Command="{Binding Loader.LoadDefinitionCommand}"
+                AutomationProperties.Name="{Binding Workspace.Strings[LoadDefinition]}"
+                VerticalAlignment="Bottom" />
+      </Grid>
+
+      <TextBlock Text="{Binding Loader.DefinitionPin}" TextWrapping="Wrap" />
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaMigration]}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaDisclosure]}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Workspace.Strings[EnvSchemaDialect]}" FontWeight="SemiBold" />
+        <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <Button Name="SelectEnvSchema" Content="{Binding Workspace.Strings[ChooseDockerRunEnvSchema]}"
+                  Command="{Binding Loader.SelectEnvSchemaCommand}" CommandParameter="docker-run" />
+          <Button Name="SelectComposeEnvSchema" Content="{Binding Workspace.Strings[ChooseComposeEnvSchema]}"
+                  Command="{Binding Loader.SelectEnvSchemaCommand}" CommandParameter="compose" />
+        </WrapPanel>
+      </StackPanel>
+
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding Workspace.Strings[RepositoryStore]}" FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold" />
+        <TextBox Name="StoreSearchQuery" Text="{Binding Loader.StoreSearchQuery, Mode=TwoWay}"
+                 theme:TextBoxExtensions.AddDeleteButton="True"
+                 PlaceholderText="{Binding Workspace.Strings[SearchSchemas]}"
+                 AutomationProperties.Name="{Binding Workspace.Strings[SearchSchemas]}" />
+        <TextBlock Name="StoreUnavailableText" Text="{Binding Workspace.Strings[StoreUnavailable]}"
+                   IsVisible="{Binding Loader.StoreCatalog.LoadFailed}" Classes="error" TextWrapping="Wrap" />
+        <TextBlock Name="StoreNoProjectsText" Text="{Binding Workspace.Strings[StoreNoProjects]}"
+                   IsVisible="{Binding Loader.StoreCatalog.HasNoMatches}"
+                   Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="Wrap" />
+        <Border Container.Name="StoreGridHost" Container.Sizing="Width">
+          <ItemsControl Name="StoreProjects" ItemsSource="{Binding Loader.StoreCatalog.Projects}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Classes="store-cards-grid" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="store:StoreProjectCardViewModel">
+                <suki:GlassCard Classes="store-project-card" Margin="0,0,10,10"
+                                IsAnimated="False" IsOpaque="True" IsInteractive="False"
+                                CornerRadius="10" BorderThickness="1" Padding="12">
+                  <Grid ColumnDefinitions="40,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+                    <Border Grid.Column="0" Classes="store-logo-tile" VerticalAlignment="Top">
+                      <Panel>
+                        <Image Name="StoreProjectLogo"
+                               Width="40" Height="40" Stretch="Uniform"
+                               IsVisible="{Binding HasIcon}"
+                               Source="{Binding IconBytes, Converter={x:Static viewsConverters:StoreIconBitmapConverter.Instance}}"
+                               AutomationProperties.Name="{Binding Name}" />
+                        <TextBlock Name="StoreProjectMonogram"
+                                   Text="{Binding Monogram}"
+                                   IsVisible="{Binding !HasIcon}"
+                                   FontSize="{DynamicResource WorkspaceHeadingSize}" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <WrapPanel ItemSpacing="6" LineSpacing="4">
+                        <Border Classes="workspace-pill" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding SoftwareVersion}" FlowDirection="LeftToRight" FontSize="{DynamicResource WorkspaceTextSize}" />
+                        </Border>
+                        <TextBlock IsVisible="{Binding Development}"
+                                   Text="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Workspace.Strings[StoreDevelopmentVersion]}" />
+                        <Button Name="StoreProjectDetailsButton"
+                                Content="ⓘ"
+                                Padding="8,2" MinHeight="28" MinWidth="32" Margin="0"
+                                Command="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Loader.OpenStoreDetailsCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Workspace.Strings[StoreProjectDetailsButtonLabel]}"
+                                ToolTip.Tip="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Workspace.Strings[StoreProjectDetailsButtonLabel]}" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
+                      <TextBlock Text="{Binding ApplicationId}" Classes="code-font" FlowDirection="LeftToRight"
+                                 Foreground="{DynamicResource WorkspaceMutedBrush}" TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding ApplicationId}"
+                                 ToolTip.Tip="{Binding ApplicationId}" />
+                      <TextBlock Text="{Binding Description}" Foreground="{DynamicResource WorkspaceMutedBrush}"
+                                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" ItemSpacing="6" LineSpacing="6">
+                          <Button Name="ConfigureStoreProject"
+                                  Classes="active-stage"
+                                  Content="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Workspace.Strings[Configure]}"
+                                  Command="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Loader.ConfigureStoreProjectCommand}"
+                                  CommandParameter="{Binding}"
+                                  Padding="12,4" MinHeight="32" Margin="0"
+                                  AutomationProperties.HelpText="{Binding Name}" />
+                          <Button Content="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Workspace.Strings[InspectProjectLabel]}"
+                                  Command="{Binding $parent[viewsPanels:DefinitionLoaderView].((viewModelsShell:DesktopShellViewModel)DataContext).Loader.InspectStoreProjectCommand}"
+                                  CommandParameter="{Binding}"
+                                  Padding="10,4" MinHeight="32" Margin="0" />
+                    </WrapPanel>
+                  </Grid>
+                </suki:GlassCard>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <viewsPanels:DefinitionExplorerView Name="DefinitionExplorer"
+                                      IsVisible="{Binding Loader.Explorer.IsOpen}" />
+      </StackPanel>
+      </StackPanel>
+    </StackPanel>
+</UserControl>

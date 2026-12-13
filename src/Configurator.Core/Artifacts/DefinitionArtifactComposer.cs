@@ -227,13 +227,13 @@ public static class DefinitionArtifactComposer
 
         private byte[] SerializeDocument(JsonElement value, ArtifactDefinition artifact,
             List<DefinitionDraftCompletion> completions) => artifact.Format switch
-        {
-            DefinitionArtifactFormat.Yaml => DefinitionArtifactSerializer.WriteYaml(value),
-            DefinitionArtifactFormat.Dotenv => DefinitionArtifactSerializer.WriteDotenv(value, artifact,
-                _definition.Configuration, _draft, completions, _cancellationToken),
-            DefinitionArtifactFormat.Markdown => DefinitionArtifactSerializer.WriteMarkdown(value),
-            _ => throw new DefinitionException(DefinitionDiagnosticCodes.FormatInvalid)
-        };
+            {
+                DefinitionArtifactFormat.Yaml => DefinitionArtifactSerializer.WriteYaml(value),
+                DefinitionArtifactFormat.Dotenv => DefinitionArtifactSerializer.WriteDotenv(value, artifact,
+                    _definition.Configuration, _draft, completions, _cancellationToken),
+                DefinitionArtifactFormat.Markdown => DefinitionArtifactSerializer.WriteMarkdown(value),
+                _ => throw new DefinitionException(DefinitionDiagnosticCodes.FormatInvalid)
+            };
 
         internal bool IsEligible(string artifactId) => _validation.ConfigurationContext is not { } context
             || context.EligibleArtifactIds.Contains(artifactId, StringComparer.Ordinal);

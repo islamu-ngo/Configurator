@@ -7,6 +7,24 @@ namespace Configurator.Cli.Tests;
 internal sealed partial class CliMachineBoundaryTests
 {
     [Test]
+    public async Task FramedReceiptIncludesTheLastNewlineInItsUtf8Limit()
+    {
+        var route = new CliReceiptContext { Family = "catalogue", Operation = "list" };
+        var artifact = CliResults.Artifact(kind: "catalogue", mediaType: "application/json",
+            "[]"u8.ToArray(), sensitivity: "public", pathIntent: "output", writeStatus: "not-attempted");
+        CliCommandResult Payload(string padding) => CliResults.Success([artifact with { Id = "é例" + padding }]);
+
+        int fixedBytes = CliMachineOutput.Serialize(route, Payload(""), 65_536).Length;
+        string remaining = new('a', 65_536 - fixedBytes);
+        byte[] receipt = CliMachineOutput.Serialize(route, Payload(remaining), 65_536);
+        await Assert.That(receipt.Length).IsEqualTo(65_536);
+        await Assert.That(receipt[^1]).IsEqualTo((byte)'\n');
+        using JsonDocument document = JsonDocument.Parse(receipt);
+        await Assert.That(document.RootElement.GetProperty("artifacts")[0].GetProperty("id").GetString()).IsEqualTo("é例" + remaining);
+        await Assert.That(() => CliMachineOutput.Serialize(route, Payload(remaining + "a"), 65_536)).Throws<IOException>();
+    }
+
+    [Test]
     [Arguments("validate", CliExitCode.Incomplete)]
     [Arguments("bundle-check", CliExitCode.Validation)]
     public async Task DiagnosticPagesAccountExactlyAndRejectChangedViews(string operation, CliExitCode expected)
@@ -61,11 +79,10 @@ internal sealed partial class CliMachineBoundaryTests
     [Test]
     public async Task EscapedPublicDiagnosticsRespectSharedByteBudgetAndMakePageProgress()
     {
-        var command = new CliCommand
+        var command = new CliReceiptContext
         {
             Family = "artifact",
             Operation = "validate",
-            Machine = true,
             Detail = "diagnostics"
         };
         CliCommandResult result = CliResults.Failure(CliExitCode.Validation, "public-failure") with

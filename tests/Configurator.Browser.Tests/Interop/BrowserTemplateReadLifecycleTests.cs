@@ -34,7 +34,7 @@ internal sealed class BrowserTemplateReadLifecycleTests
         var context = BrowserFixture.Context();
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(new BrowserDefinitionRegistry([]), javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);

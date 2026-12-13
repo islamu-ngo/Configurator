@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using Configurator.Terminal;
 using global::Terminal.Gui.App;
 
 internal sealed class TerminalEventDevelopmentWorkflowTests

@@ -6,9 +6,84 @@ using Configurator.Browser.Profiles;
 using Configurator.Browser.Worker.Profiles;
 using Configurator.Core.Definitions;
 using Configurator.Core.Profiles;
+using Microsoft.JSInterop;
 
 internal sealed partial class ProfileWorkerClientTests
 {
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task ReconsentCannotAdoptAHeldUnlockOrClearItsBorrowEarly(bool replace, bool fault)
+    {
+        ProfileWorkerAuthority original = Authority();
+        ProfileWorkerAuthority current = original;
+        using var oldBridge = new RecordingModule { Succeed = true, HoldExecution = true };
+        using var borrowing = new BorrowingRuntime(oldBridge);
+        using var previous = new ProfileWorkerClient(borrowing, () => current);
+        using var currentBridge = new RecordingModule { Succeed = true };
+        using var runtime = new RecordingRuntime(currentBridge);
+        using var replacement = new ProfileWorkerClient(runtime, () => current);
+        bool reviewed = false;
+        Task<ProfileWorkerReply> opening = previous.OpenAsync(Shape(), 0, "synthetic-old-passphrase"u8.ToArray(),
+            _ => reviewed = true);
+        try
+        {
+            await oldBridge.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+            current = original with { ConsentGranted = false, ConsentEpoch = 2 };
+            await Assert.That(async () => await OpenCurrentAsync().ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
+            current = replace ? original with { WorkspaceId = Guid.NewGuid() } : original with { ConsentEpoch = 3 };
+            // A transfer holds the global admission slot until it returns, even across a workspace switch.
+            var busy = await Assert.That(async () => await OpenCurrentAsync().ConfigureAwait(continueOnCapturedContext: true)).Throws<ProfileException>();
+            await Assert.That(busy!.Code).IsEqualTo(ProfileFailureCode.Busy);
+            await Assert.That(borrowing.Password.AsSpan().SequenceEqual("synthetic-old-passphrase"u8)).IsTrue();
+            await Assert.That(borrowing.Container.AsSpan().SequenceEqual(Shape())).IsTrue();
+            if (fault) oldBridge.Release.TrySetException(new JSException("synthetic-old-fault"));
+        }
+        finally { oldBridge.Release.TrySetResult(); }
+        var refusal = await Assert.That(async () => await opening.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true))
+            .Throws<ProfileException>();
+        await Assert.That(refusal!.Code).IsEqualTo(ProfileFailureCode.ModeRestricted);
+        await Assert.That(refusal.Message.Contains("synthetic-", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(reviewed || oldBridge.Adopted || oldBridge.Downloaded).IsFalse();
+        await Assert.That(oldBridge.Retired).IsTrue();
+        await Assert.That(borrowing.Password.AsSpan().IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
+        await Assert.That(borrowing.Container.AsSpan().IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
+        ProfileWorkerReply adopted = await OpenCurrentAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(adopted.Authority).IsEqualTo(current);
+        await Assert.That(currentBridge.Adopted).IsTrue();
+        await Assert.That(currentBridge.Retired).IsFalse();
+
+        Task<ProfileWorkerReply> OpenCurrentAsync() =>
+            replacement.OpenAsync(Shape(), 0, "synthetic-current-passphrase"u8.ToArray(), _ => true);
+    }
+
+    private sealed class BorrowingRuntime(RecordingModule bridge) : IJSInProcessRuntime, IJSInProcessObjectReference
+    {
+        internal byte[] Password { get; private set; } = [];
+        internal byte[] Container { get; private set; } = [];
+
+        public TValue Invoke<TValue>(string identifier, params object?[]? args) =>
+            identifier == "createBridge" ? (TValue)(object)this : bridge.Invoke<TValue>(identifier, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (identifier == "import") return ValueTask.FromResult((TValue)(object)this);
+            if (identifier == "execute")
+            {
+                Container = (byte[])args![2]!;
+                Password = (byte[])args[3]!;
+            }
+            return bridge.InvokeAsync<TValue>(identifier, args);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     [Test]
     public async Task UnadoptedCandidateCannotDisclosePublicValuesOrCompose()
     {
@@ -44,7 +119,7 @@ internal sealed partial class ProfileWorkerClientTests
     }
 
     [Test]
-    public async Task RetiringAWorkerDisposesALateUnlockedOwner()
+    public async Task RetiringAWorkerDisposesALateUnlockedOwnerWithoutErasingTheReplacement()
     {
         Definition definition = Definition();
         var codec = new HeldCodec();
@@ -54,9 +129,43 @@ internal sealed partial class ProfileWorkerClientTests
         await codec.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
         worker.Dispose();
         using UnlockedProfile profile = Profile(definition);
+
+        // Separate dedicated workers can finish out of order even though one client admits a single transfer.
+        var currentCodec = new HeldCodec();
+        currentCodec.Release.SetResult(Profile(definition));
+        using var current = new ProfileWorkerSession(currentCodec);
+        using var currentInput = new ProfileWorkerInput(definition: definition.CanonicalBytes);
+        ProfileWorkerRequest request = Request("unlock") with { Authority = Authority() with { WorkspaceId = Guid.NewGuid() } };
+        using ProfileWorkerResult opened = await current.ExecuteAsync(request, currentInput).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(opened.Reply.DefinitionDigest).IsEqualTo(definition.Digest.Value);
+        request = request with { Operation = "adopt", RequestId = 2, ProfileReference = opened.Reply.ProfileReference };
+        using ProfileWorkerResult adopted = await current.ExecuteAsync(request, currentInput).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(adopted.Reply.Status).IsEqualTo("ok");
+        using var compose = new ProfileWorkerInput(definition: definition.CanonicalBytes,
+            answers: """{"answerContractVersion":"0.0.1","values":{"endpoint":"current"},"omitted":[]}"""u8.ToArray());
+        using ProfileWorkerResult download = await current.ExecuteAsync(request with
+        {
+            Operation = "download",
+            RequestId = 3,
+            ArtifactId = definition.Preparation.Artifacts[0].Id
+        }, compose).ConfigureAwait(continueOnCapturedContext: true);
+        ReadOnlyMemory<byte> borrowed = download.Output;
+        byte[] expected = Encoding.UTF8.GetBytes($$"""{"endpoint":"current","token":"{{Hidden}}"}""");
+        await Assert.That(borrowed.Span.SequenceEqual(expected)).IsTrue();
+
         codec.Release.SetResult(profile);
-        await Assert.That(async () => await opening.ConfigureAwait(continueOnCapturedContext: true)).Throws<ObjectDisposedException>();
+        await Assert.That(async () => await opening.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true))
+            .Throws<ObjectDisposedException>();
         await Assert.That(() => CompareBaselineCodec.Create(profile)).Throws<ObjectDisposedException>();
+        await Assert.That(borrowed.Span.SequenceEqual(expected)).IsTrue();
+        download.Dispose();
+        await Assert.That(borrowed.Span.IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
+        using ProfileWorkerResult plan = await current.ExecuteAsync(request with
+        {
+            Operation = "plan",
+            RequestId = 4
+        }, currentInput).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(plan.Reply.ProfileReference).IsEqualTo(adopted.Reply.ProfileReference);
     }
 
     [Test]

@@ -3,9 +3,12 @@ namespace Configurator.Desktop.Tests.ViewModels;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
-using Configurator.Desktop.Services;
-using Configurator.Desktop.Tests.Services;
-using Configurator.Desktop.ViewModels;
+using Configurator.Desktop.Platform.Storage;
+using Configurator.Desktop.Platform.Threading;
+using Configurator.Desktop.Tests.Integration;
+using Configurator.Desktop.ViewModels.Editors;
+using Configurator.Desktop.ViewModels.Panels;
+using Configurator.Desktop.ViewModels.Shell;
 
 internal sealed partial class DesktopImportComparisonTests
 {
@@ -21,10 +24,10 @@ internal sealed partial class DesktopImportComparisonTests
         IStorageProvider provider = StorageDialogServiceTests.FileProvider(file);
         var messenger = new WeakReferenceMessenger();
         var dialogs = new AvaloniaStorageDialogService(() => provider);
-        using var loader = new DefinitionLoaderViewModel(messenger, dialogs);
+        using var loader = DesktopTestContext.Loader(messenger, dialogs);
         using var workspace = new FormWorkspaceViewModel(messenger);
         using var publisher = new ArtifactPublisherViewModel(messenger, dialogs, new ProtectedArtifactWriter());
-        using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher, _ => ValueTask.CompletedTask);
+        using var importReview = new DesktopImportReviewViewModel(messenger, dialogs, publisher, DesktopLocalFiles.OpenRead, _ => ValueTask.CompletedTask, DesktopDispatcher.Deliver);
         using var shell = new DesktopShellViewModel(messenger, loader, workspace, publisher, importReview);
         await loader.LoadDefinitionBytesNonInteractiveAsync(DesktopApplicationTests.Definition()).ConfigureAwait(continueOnCapturedContext: true);
         long revision = workspace.Form!.InputRevision;

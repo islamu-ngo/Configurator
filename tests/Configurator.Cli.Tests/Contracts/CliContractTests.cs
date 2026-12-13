@@ -13,7 +13,7 @@ internal sealed partial class CliContractTests
     [Arguments("/bad~2escape", "")]
     public async Task DiagnosticPointersPreserveEscapedSegmentsAndRejectOtherSyntax(string path, string expected)
     {
-        CliMachineDiagnostic diagnostic = CliMachineOutput.Sanitize(new(Code: "invalid-input", Path: path, Severity: "error"));
+        CliMachineDiagnostic diagnostic = CliDiagnostics.Sanitize(new(Code: "invalid-input", Path: path, Severity: "error"));
         await Assert.That(diagnostic.Path).IsEqualTo(expected);
     }
 

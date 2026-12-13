@@ -1,0 +1,11 @@
+global using Configurator.Cli.Contracts.Machine;
+global using Configurator.Cli.Contracts.Schema;
+global using Configurator.Cli.Execution.Handlers;
+global using Configurator.Cli.Execution.Requests;
+global using Configurator.Cli.Execution.Results;
+global using Configurator.Cli.Hosting;
+global using Configurator.Cli.Invocation;
+global using Configurator.Cli.IO;
+global using Configurator.Cli.Parsing.Binding;
+global using Configurator.Cli.Parsing.Registration;
+global using Configurator.Cli.Parsing.Settings;

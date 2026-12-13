@@ -124,10 +124,23 @@ internal sealed class DefinitionObservedNode(DefinitionValidationState state, De
 
     private DefinitionValidationObservedMapping.Context MappingContext() => new()
     {
-        Schema = schema, Value = value, Present = present, Location = location, FieldId = fieldId, SafePath = safePath,
-        Active = active, Sensitivity = _sensitivity, Row = row, RowUnknown = rowUnknown, Correction = correction,
-        RowLocation = rowLocation, ObservedPath = _observedPath, Start = _start,
-        ContainerPresent = active && present && value is JsonObject, Complete = _complete, Valid = _valid
+        Schema = schema,
+        Value = value,
+        Present = present,
+        Location = location,
+        FieldId = fieldId,
+        SafePath = safePath,
+        Active = active,
+        Sensitivity = _sensitivity,
+        Row = row,
+        RowUnknown = rowUnknown,
+        Correction = correction,
+        RowLocation = rowLocation,
+        ObservedPath = _observedPath,
+        Start = _start,
+        ContainerPresent = active && present && value is JsonObject,
+        Complete = _complete,
+        Valid = _valid
     };
 
     private IEnumerable<Step> ResolveSequence(JsonArray sequence)

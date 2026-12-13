@@ -1,0 +1,151 @@
+@implements IDisposable
+@using System.Text.Json
+@using Configurator.Core.Definitions
+@using Configurator.Presentation
+@inject IDialogService Dialogs
+
+<button type="button" class="configuration-field-help__trigger"
+        aria-label="@HelpTitle" data-action="field-help"
+        @onclick="OpenAsync">
+    <span class="configuration-field-help__glyph" aria-hidden="true">?</span>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public JsonElement Schema { get; set; }
+    [Parameter] public DefinitionEditorPresentation? Presentation { get; set; }
+    [Parameter] public FieldSensitivity EffectiveSensitivity { get; set; } = FieldSensitivity.Secret;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string FieldPath { get; set; } = string.Empty;
+    [Parameter] public bool SecretsEnabled { get; set; }
+    [Parameter] public string Locale { get; set; } = "en";
+    [Parameter] public string? ContextTitle { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? SectionDescription { get; set; }
+    [Parameter] public EventCallback OnCopyWireKey { get; set; }
+    [Parameter] public Func<(IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys)>? GetBindings { get; set; }
+
+    private IDialogReference? _dialog;
+    private bool _opening;
+    private bool _disposed;
+    private bool? _observedConsent;
+    private FieldSensitivity? _observedSensitivity;
+    private string? _observedFieldPath;
+    private string? _observedLocale;
+    private DefinitionEditorPresentation? _observedPresentation;
+    private DefinitionEditorPresentation? _renderedPresentation;
+    private (string Title, FieldSensitivity EffectiveSensitivity, bool HasCopyableWire, string? ContextTitle, string? Description, string? SectionDescription, string Locale) _rendered;
+    private (string Title, FieldSensitivity EffectiveSensitivity, bool HasCopyableWire, string? ContextTitle, string? Description, string? SectionDescription, string Locale) RenderState =>
+        (PublicTitle, EffectiveSensitivity, OnCopyWireKey.HasDelegate, ContextTitle, Description, SectionDescription, Locale);
+    private long _generation;
+
+    private string PublicTitle => Presentation?.Title ?? Title;
+    private string HelpTitle => FormatHelpTitle(Locale, PublicTitle);
+
+    internal static string FormatHelpTitle(string locale, string publicTitle) =>
+        string.Format(System.Globalization.CultureInfo.GetCultureInfo(locale),
+            BrowserStrings.Get("HelpWithField", locale), publicTitle);
+
+    internal static Task<IDialogReference> OpenInspectorAsync(
+        IDialogService dialogs,
+        JsonElement schema,
+        string locale,
+        DefinitionEditorPresentation? presentation,
+        FieldSensitivity effectiveSensitivity,
+        string title,
+        string fieldPath,
+        string? contextTitle,
+        string? description,
+        string? sectionDescription,
+        EventCallback onCopyWireKey,
+        Func<(IReadOnlyList<string> ArtifactIds, IReadOnlyList<string> BindingKeys)>? getBindings)
+    {
+        string modalTitle = presentation?.Title ?? title;
+        var parameters = new DialogParameters
+        {
+            [nameof(ConfigurationInspector.Schema)] = schema,
+            [nameof(ConfigurationInspector.Locale)] = locale,
+            [nameof(ConfigurationInspector.Presentation)] = presentation,
+            [nameof(ConfigurationInspector.EffectiveSensitivity)] = effectiveSensitivity,
+            [nameof(ConfigurationInspector.FieldPath)] = fieldPath,
+            [nameof(ConfigurationInspector.ContextTitle)] = contextTitle,
+            [nameof(ConfigurationInspector.Description)] = description,
+            [nameof(ConfigurationInspector.SectionDescription)] = sectionDescription,
+            [nameof(ConfigurationInspector.OnCopyWireKey)] = onCopyWireKey
+        };
+        if (getBindings is not null)
+        {
+            var bindings = getBindings();
+            parameters[nameof(ConfigurationInspector.OutputArtifactIds)] = bindings.ArtifactIds;
+            parameters[nameof(ConfigurationInspector.BindingKeys)] = bindings.BindingKeys;
+        }
+        return dialogs.ShowAsync<ConfigurationInspector>(modalTitle, parameters, DialogOptionsFactory.FieldHelp());
+    }
+
+    protected override bool ShouldRender() => !_rendered.Equals(RenderState) ||
+        !SamePublicMetadata(_renderedPresentation, Presentation);
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _rendered = RenderState;
+        _renderedPresentation = Presentation;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_observedConsent.HasValue && (_observedConsent != SecretsEnabled
+            || _observedSensitivity != EffectiveSensitivity
+            || _observedFieldPath != FieldPath
+            || _observedLocale != Locale
+            || !SamePublicMetadata(_observedPresentation, Presentation)))
+        {
+            ++_generation;
+            _dialog?.Close();
+            _dialog = null;
+        }
+        _observedConsent = SecretsEnabled;
+        _observedSensitivity = EffectiveSensitivity;
+        _observedFieldPath = FieldPath;
+        _observedLocale = Locale;
+        _observedPresentation = Presentation;
+    }
+
+    private async Task OpenAsync()
+    {
+        if (_disposed || _opening) return;
+        _opening = true;
+        long generation = _generation;
+        try
+        {
+            var dialog = await OpenInspectorAsync(
+                Dialogs, Schema, Locale, Presentation, EffectiveSensitivity, Title, FieldPath,
+                ContextTitle, Description, SectionDescription, OnCopyWireKey, GetBindings);
+            if (_disposed || generation != _generation) dialog.Close();
+            else _dialog = dialog;
+        }
+        finally { _opening = false; }
+    }
+
+    internal static bool SamePublicMetadata(DefinitionEditorPresentation? left, DefinitionEditorPresentation? right) =>
+        ReferenceEquals(left, right) || left is not null && right is not null &&
+        left.Schema == right.Schema &&
+        left.Title == right.Title &&
+        left.Description == right.Description &&
+        left.Instructions == right.Instructions &&
+        left.Units == right.Units &&
+        left.ControllerImpactSummary == right.ControllerImpactSummary &&
+        left.DeprecationGuidance == right.DeprecationGuidance &&
+        left.IfOmittedDisplay == right.IfOmittedDisplay &&
+        left.HasCopyableWireToken == right.HasCopyableWireToken &&
+        left.WireToken == right.WireToken &&
+        left.Choices.Select(choice => (choice.Label, choice.Explanation))
+            .SequenceEqual(right.Choices.Select(choice => (choice.Label, choice.Explanation))) &&
+        left.Links.SequenceEqual(right.Links);
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_generation;
+        _dialog?.Close();
+        _dialog = null;
+    }
+}

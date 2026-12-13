@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 

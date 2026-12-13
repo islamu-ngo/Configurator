@@ -3,11 +3,35 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
 
 namespace Configurator.Core.Tests.Definitions;
 
 internal sealed class DefinitionAdmissionTests
 {
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task SourceSelectionRejectsAmbiguityAndRuntimeAdmissionRejectsAuthoring(bool yaml)
+    {
+        Func<ReadOnlyMemory<byte>, Definition> select = yaml ? DefinitionSourceCodec.ParseYaml : DefinitionSourceCodec.ParseJson;
+        Func<ReadOnlyMemory<byte>, Definition> runtime = yaml ? DefinitionCodec.ParseYaml : DefinitionCodec.ParseJson;
+        byte[] source = Encoding.UTF8.GetBytes(DefinitionFixture.Json);
+        Definition admitted = select(source);
+        await Assert.That(runtime(admitted.CanonicalBytes).Digest).IsEqualTo(admitted.Digest);
+        await Assert.That(select(admitted.CanonicalBytes).Digest).IsEqualTo(admitted.Digest);
+        await Assert.That(() => runtime(source)).Throws<DefinitionException>();
+
+        JsonObject ambiguous = JsonNode.Parse(admitted.CanonicalBytes.Span)!.AsObject();
+        ambiguous["$schema"] = "urn:islamu:configurator:authoring:v0.0.1";
+        byte[] mixed = Encoding.UTF8.GetBytes(ambiguous.ToJsonString());
+        DefinitionException? error = null;
+        try { _ = select(mixed); }
+        catch (DefinitionException exception) { error = exception; }
+        await Assert.That(error?.Code).IsEqualTo("source-discriminator");
+        await Assert.That(() => runtime(mixed)).Throws<DefinitionException>();
+    }
+
     [Test]
     public async Task TagsAreOrdinalAndNormalizeCanonicalIdentityWithoutChangingAnswers()
     {

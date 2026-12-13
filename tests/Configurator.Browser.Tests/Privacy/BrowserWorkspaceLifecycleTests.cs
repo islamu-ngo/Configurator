@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Bunit;
 using Configurator.Browser.Layout;
-using Configurator.Browser.Services;
 using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -241,7 +240,7 @@ internal sealed partial class BrowserWorkspaceLifecycleTests
         var exportModule = new LifecycleModule();
         await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new LifecycleJavascript(policy: policyModule, export: exportModule);
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton<IJSRuntime>(javascript);
         context.Services.AddSingleton(policy);
@@ -318,7 +317,7 @@ internal sealed partial class BrowserWorkspaceLifecycleTests
         var exportModule = new LifecycleModule();
         await using var exportModuleLifetime = exportModule.ConfigureAwait(continueOnCapturedContext: true);
         var javascript = new LifecycleJavascript(policy: policyModule, export: exportModule);
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var navigation = new BrowserNavigationState();
         context.Services.AddSingleton<IJSRuntime>(javascript);

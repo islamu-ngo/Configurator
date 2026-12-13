@@ -1,3 +1,11 @@
+global using Configurator.Cli.Contracts.Machine;
+global using Configurator.Cli.Execution.Handlers;
+global using Configurator.Cli.Execution.Results;
+global using Configurator.Cli.Hosting;
+global using Configurator.Cli.Invocation;
+global using Configurator.Cli.IO;
+global using Configurator.Cli.Parsing.Registration;
+global using Configurator.Cli.Rendering.Machine;
 global using TUnit.Assertions;
 global using TUnit.Assertions.Extensions;
 global using TUnit.Core;

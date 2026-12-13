@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;

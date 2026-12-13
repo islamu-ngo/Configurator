@@ -3,6 +3,7 @@ namespace Configurator.Browser.Tests.Profiles;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Browser.Profiles;
+using Configurator.Presentation;
 
 internal sealed class ProfileWorkerAuthorityTests
 {
@@ -30,6 +31,25 @@ internal sealed class ProfileWorkerAuthorityTests
 
         await Assert.That(() => ReadRequest(incomplete)).Throws<JsonException>();
         await Assert.That(() => ReadReply(incomplete)).Throws<JsonException>();
+    }
+
+    [Test]
+    public async Task ReopeningAndReconsentingNeverReissueAuthorityAtTheSameRevision()
+    {
+        using var form = new DefinitionFormModel(BrowserFixture.Definition.Preparation, DefinitionSessionPrivacy.BrowserSecretsEnabled);
+        var first = new BrowserWorkspaceAuthority { Ready = true };
+        var replacement = new BrowserWorkspaceAuthority { Ready = true };
+        ProfileWorkerAuthority issued = first.Capture(form);
+        ProfileWorkerAuthority reopened = replacement.Capture(form);
+        await Assert.That(issued.AnswerRevision).IsEqualTo(reopened.AnswerRevision);
+        await Assert.That(issued.WorkspaceId).IsNotEqualTo(reopened.WorkspaceId);
+        first.Ready = false;
+        await Assert.That(first.Capture(form).ConsentGranted).IsFalse();
+        ++first.ConsentEpoch;
+        first.Ready = true;
+        ProfileWorkerAuthority renewed = first.Capture(form);
+        await Assert.That(renewed.ConsentGranted).IsTrue();
+        await Assert.That(renewed).IsNotEqualTo(issued);
     }
 
     [Test]

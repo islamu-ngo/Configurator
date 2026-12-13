@@ -1,0 +1,25 @@
+Change-Id: CHG-01M9QRY88BD9ABPEDJ17Q10MPJ
+Title: "separate Configurator runtime responsibilities"
+Type: refactor
+Scope: architecture
+Summary: "Move client, preparation, catalogue, and build responsibilities into explicit owners while preserving offline custody."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Security:
+    Reference: docs/SECURITY_OVERVIEW.md
+    Disposition: not-applicable
+  Migration:
+    Reference: docs/RELEASE_RUNBOOK.md
+    Disposition: not-applicable
+  Configuration:
+    Reference: docs/CONFIGURATION.md
+    Disposition: not-applicable
+  OpenAPI:
+    Reference: docs/API_CHANGELOG.md
+    Disposition: not-applicable
+  Operator:
+    Reference: docs/RELEASE_CHECKLIST.md
+    Disposition: not-applicable

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Bunit;
 using Configurator.Browser.Layout;
 using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;

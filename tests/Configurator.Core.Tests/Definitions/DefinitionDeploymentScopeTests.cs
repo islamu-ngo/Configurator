@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
 
 internal sealed class DefinitionDeploymentScopeTests
 {

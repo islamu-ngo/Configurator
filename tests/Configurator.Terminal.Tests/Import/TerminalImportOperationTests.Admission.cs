@@ -1,7 +1,6 @@
 namespace Configurator.Terminal.Tests;
 
 using System.Text;
-using Configurator.Terminal;
 using global::Terminal.Gui.Input;
 
 internal sealed partial class TerminalImportOperationTests

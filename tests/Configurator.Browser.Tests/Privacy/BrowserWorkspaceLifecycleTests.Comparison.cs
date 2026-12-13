@@ -3,7 +3,6 @@ namespace Configurator.Browser.Tests;
 using System.Text;
 using System.Text.Json.Nodes;
 using Bunit;
-using Configurator.Browser.Services;
 using Configurator.Core.Definitions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -52,6 +51,7 @@ internal sealed partial class BrowserWorkspaceLifecycleTests
     [Arguments("replace")]
     [Arguments("navigate")]
     [Arguments("dispose")]
+    [Arguments("reconsent")]
     public async Task WorkspaceTransitionsRetireHeldComparisonBeforeLateRead(string transition)
     {
         JsonNode source = JsonNode.Parse(BrowserFixture.Definition.CanonicalBytes.Span)!;
@@ -65,7 +65,7 @@ internal sealed partial class BrowserWorkspaceLifecycleTests
         var component = context.Render<ConfigurationEditor>(parameters => parameters.Add(item => item.Definition, definition));
         await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
         var form = component.FindComponents<ConfigurationField>()[0].Instance.Form;
-        using var stream = new HeldReadStream("""{"mode":"single","hostname":"late.test","credential":"synthetic-retired-comparison"}"""u8.ToArray());
+        using var stream = new BorrowingStream("""{"mode":"single","hostname":"late.test","credential":"synthetic-retired-comparison"}"""u8.ToArray());
         await BrowserFixture.OpenWorkspaceUtilityAsync(component, "import").ConfigureAwait(continueOnCapturedContext: true);
         await component.Find("#import-purpose").ChangeAsync(new ChangeEventArgs { Value = "compare" }).ConfigureAwait(continueOnCapturedContext: true);
         await component.Find("#import-artifact").ChangeAsync(new ChangeEventArgs { Value = definition.Preparation.Artifacts[0].Id }).ConfigureAwait(continueOnCapturedContext: true);
@@ -101,18 +101,44 @@ internal sealed partial class BrowserWorkspaceLifecycleTests
                 case "dispose":
                     await component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask()).ConfigureAwait(continueOnCapturedContext: true);
                     break;
+                case "reconsent":
+                    await BrowserFixture.SetSecretConsentAsync(component, enabled: false).ConfigureAwait(continueOnCapturedContext: true);
+                    await BrowserFixture.SetSecretConsentAsync(component, enabled: true).ConfigureAwait(continueOnCapturedContext: true);
+                    break;
             }
             await Assert.That(form.ImportComparison).IsNull();
+            await Assert.That(stream.BorrowIntact).IsTrue();
         }
         finally { stream.Release.TrySetResult(); }
         await reading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
 
         await Assert.That(form.ImportComparison).IsNull();
         await Assert.That(stream.Captured.ToArray().All(value => value == 0)).IsTrue();
+        await Assert.That(stream.ReadCount).IsEqualTo(1);
         if (transition != "dispose")
         {
             await Assert.That(component.FindAll("[data-import-comparison]")).IsEmpty();
             await Assert.That(component.Markup).DoesNotContain("synthetic-retired-comparison");
+        }
+    }
+
+    // A non-cooperative stream owns the destination slice until ReadAsync settles.
+    private sealed class BorrowingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int ReadCount { get; private set; }
+        internal Memory<byte> Captured { get; private set; }
+        internal bool BorrowIntact => Captured.Span.StartsWith("synthetic-in-flight"u8);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (++ReadCount > 1) return 0;
+            Captured = buffer;
+            "synthetic-in-flight"u8.CopyTo(buffer.Span);
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
+            return await base.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
         }
     }
 

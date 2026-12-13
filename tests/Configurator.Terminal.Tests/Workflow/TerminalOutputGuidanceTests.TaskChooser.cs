@@ -3,7 +3,6 @@ namespace Configurator.Terminal.Tests;
 using System.Text;
 using System.Text.Json.Nodes;
 using Configurator.Presentation;
-using Configurator.Terminal;
 using global::Terminal.Gui.App;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.Views;

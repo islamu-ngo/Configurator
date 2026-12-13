@@ -56,6 +56,7 @@ Configurator.Core.Definitions.Authoring.DefinitionSchemaImportException
 Configurator.Core.Definitions.Authoring.DefinitionSchemaImportResult
 Configurator.Core.Definitions.Authoring.DefinitionSchemaImporter
 Configurator.Core.Definitions.Authoring.DefinitionSchemaTransformation
+Configurator.Core.Definitions.Authoring.DefinitionSourceCodec
 Configurator.Core.Definitions.Authoring.EnvSchemaCandidate
 Configurator.Core.Definitions.Authoring.EnvSchemaDiagnostic
 Configurator.Core.Definitions.Authoring.EnvSchemaField
@@ -73,6 +74,7 @@ Configurator.Core.Definitions.Authoring.EnvSchemaScaffoldIdentity
 Configurator.Core.Definitions.Authoring.EnvSchemaTransformation
 Configurator.Core.Definitions.Authoring.EnvSchemaUnsupportedPolicy
 Configurator.Core.Definitions.Definition
+Configurator.Core.Definitions.DefinitionAnswerAdmission
 Configurator.Core.Definitions.DefinitionAnswerSchemaGenerator
 Configurator.Core.Definitions.DefinitionArtifactFormat
 Configurator.Core.Definitions.DefinitionArtifactVocabulary
@@ -144,7 +146,6 @@ Configurator.Core.Definitions.DefinitionSecretVocabulary
 Configurator.Core.Definitions.DefinitionSection
 Configurator.Core.Definitions.DefinitionSectionGroup
 Configurator.Core.Definitions.DefinitionSensitivityPolicy
-Configurator.Core.Definitions.DefinitionSourceCodec
 Configurator.Core.Definitions.DefinitionSourceMap
 Configurator.Core.Definitions.DefinitionSourceSpan
 Configurator.Core.Definitions.DefinitionStringExpression

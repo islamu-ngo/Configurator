@@ -8,7 +8,6 @@ using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Core.Secrets;
 using Configurator.Presentation;
-using Configurator.Terminal;
 using global::Terminal.Gui.App;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;

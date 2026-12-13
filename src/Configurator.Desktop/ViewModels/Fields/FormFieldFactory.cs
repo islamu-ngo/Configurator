@@ -1,7 +1,7 @@
 namespace Configurator.Desktop.ViewModels.Fields;
 
 using Configurator.Core.Definitions;
-using Configurator.Desktop.Services;
+using Configurator.Desktop.Contracts;
 using Configurator.Presentation;
 
 /// <summary>Owns one workspace's binding projections and its single shared-form refresh subscription.</summary>

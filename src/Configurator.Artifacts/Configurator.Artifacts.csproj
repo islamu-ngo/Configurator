@@ -7,6 +7,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Configurator.Artifacts.Tests" />
+    <InternalsVisibleTo Include="Configurator.Cli.Tests" />
+    <InternalsVisibleTo Include="Configurator.Cli" />
     <ProjectReference Include="..\Configurator.Core\Configurator.Core.csproj" />
     <PackageReference Include="jose-jwt" />
   </ItemGroup>

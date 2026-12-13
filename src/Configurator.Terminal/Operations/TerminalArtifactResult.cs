@@ -1,4 +1,4 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Operations;
 
 using Configurator.Artifacts;
 
@@ -15,7 +15,5 @@ internal sealed record TerminalArtifactResult
     internal IReadOnlyList<ProtectedArtifactBundleOutcome> Outcomes { get; }
     internal ProtectedArtifactBundleCompletionCode CompletionCode { get; }
     internal bool CleanupFailed { get; }
-    internal bool Succeeded => CompletionCode == ProtectedArtifactBundleCompletionCode.Completed && !CleanupFailed && Outcomes.Count > 0
-        && Outcomes.All(item => item.Result is { Succeeded: true });
-    public override string ToString() => $"{nameof(TerminalArtifactResult)}:Succeeded={Succeeded}:Count={Outcomes.Count}";
+    public override string ToString() => $"{nameof(TerminalArtifactResult)}:Completion={CompletionCode}:Count={Outcomes.Count}";
 }

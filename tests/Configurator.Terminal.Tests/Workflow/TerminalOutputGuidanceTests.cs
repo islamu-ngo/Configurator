@@ -8,7 +8,6 @@ using Configurator.Artifacts;
 using Configurator.Core.Artifacts;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Presentation;
-using Configurator.Terminal;
 using global::Terminal.Gui.App;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.Views;
@@ -49,7 +48,7 @@ internal sealed partial class TerminalOutputGuidanceTests
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(path1: root.FullName, path2: "Configurator.slnx"))) root = root.Parent;
-        using var form = new DefinitionFormModel(Configurator.Core.Definitions.DefinitionSourceCodec.ParseJson(
+        using var form = new DefinitionFormModel(DefinitionSourceCodec.ParseJson(
             await File.ReadAllBytesAsync(Path.Combine(path1: root!.FullName, path2: "examples", path3: example, path4: "setup-definition.json")).ConfigureAwait(continueOnCapturedContext: true)).Preparation);
         string[] eligible = form.EligibleArtifacts.Select(artifact => artifact.Id).ToArray();
         await Assert.That(eligible.Length).IsGreaterThan(0);

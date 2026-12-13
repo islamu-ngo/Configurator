@@ -3,10 +3,52 @@ namespace Configurator.Terminal.Tests;
 using CommunityToolkit.Mvvm.Messaging;
 using Configurator.Artifacts;
 using Configurator.Presentation;
-using Configurator.Terminal;
 
 internal sealed class TerminalPublicationReceiptTests
 {
+    [Test]
+    public async Task PresenterRequiresCurrentPreparationAndKeepsExitIndependentOfBrowsedHistory()
+    {
+        using var form = TerminalDefinitionFixture.Form();
+        using var operation = new TerminalArtifactOperation(form, new UnavailableWriter(available: true),
+            Path.GetTempPath(), publishBundle: (_, _, _, _) => Task.FromResult(
+                new TerminalArtifactResult([new("config", ProtectedArtifactCommitResult.InstalledVerified())])));
+        using var session = new PresentationSession(new StrongReferenceMessenger());
+        WorkspaceId.TryCreate("definition", out var id);
+        using var workspace = session.CreateWorkspace(id, operation);
+        workspace.Activate();
+        var presenter = new TerminalPublicationPresenter(operation, workspace);
+        await Assert.That(presenter.CanSave).IsFalse();
+        await Assert.That(presenter.Available(importing: true, closing: false, tooSmall: false)).IsFalse();
+        await Assert.That(presenter.Available(importing: false, closing: true, tooSmall: false)).IsFalse();
+        await Assert.That(presenter.Available(importing: false, closing: false, tooSmall: true)).IsFalse();
+        Task<TerminalPreparationOutcome> prepare = presenter.PrepareAsync(CancellationToken.None);
+        await Assert.That(presenter.Available(importing: false, closing: false, tooSmall: false)).IsFalse();
+        presenter.Adopt(await prepare.ConfigureAwait(continueOnCapturedContext: true));
+        await Assert.That(presenter.CanSave).IsTrue();
+        await presenter.SaveAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        presenter.Refresh();
+        var receipt = operation.PublicationHistory.Single();
+        await Assert.That(((ProtectedArtifactPublicationReceipt)workspace.Result!).AttemptId).IsEqualTo(receipt.AttemptId);
+        await Assert.That(presenter.CanSave).IsFalse();
+        presenter.Select(new(Guid.NewGuid(), [], isSettled: false));
+        await Assert.That(presenter.ExitCode(receipt)).IsEqualTo(0);
+        await Assert.That(presenter.ExitCode(presenter.Receipt)).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task ClosingReceiptDistinguishesUnconfirmedCommitFromUntouchedSuffix()
+    {
+        var receipt = new ProtectedArtifactPublicationReceipt(Guid.NewGuid(),
+            [new("first", ProtectedArtifactCommitResult.InstalledVerified()),
+             new("second", null) { IsUnknown = true }, new("third", null)],
+            isSettled: true, ProtectedArtifactBundleCompletionCode.ObserverFailed);
+        string status = TerminalStrings.FormatClosingReceipt(receipt);
+        await Assert.That(status).Contains("first: " + TerminalStrings.Get("OutputWritten"));
+        await Assert.That(status).Contains("second: " + TerminalStrings.Get("PublicationUnknown"));
+        await Assert.That(status).Contains("third: " + TerminalStrings.Get("NotAttempted"));
+    }
+
     [Test]
     public async Task PreparedWorkRequiresOwnerAdoptionAndRejectsRetiredSelection()
     {

@@ -306,10 +306,12 @@ test("pwa-lifecycle tracks waiting updates without reloading or replacing active
     const source = await readFile(new URL(
         "../../../src/Configurator.Browser/wwwroot/pwa-lifecycle.js", import.meta.url), "utf8");
     const waitingWorkerMessages = [];
+    const activeWorkerMessages = [];
     let reloaded = false;
     const activeWorker = {
         state: "activated",
         postMessage(data, ports) {
+            activeWorkerMessages.push(structuredClone(data));
             if (data?.type === "status") {
                 ports?.[0]?.postMessage({ appPrepared: true, offlineReady: true, assets: [] });
             } else if (data?.type === "custody") {
@@ -374,5 +376,15 @@ test("pwa-lifecycle tracks waiting updates without reloading or replacing active
     assert.equal(reloaded, false);
     assert.equal(waitingWorkerMessages.length, 0);
     assert.equal(api.canFetchDefinition(), false);
+    assert.equal(await windowStub.configuratorPwa.prepareDefinitionFetch("https://configurator.invalid/synthetic-private"), false);
+    assert.equal(sandbox.navigator.sendBeacon("/synthetic", "synthetic-private"), false);
+    await assert.rejects(windowStub.fetch("https://configurator.invalid/synthetic", {
+        method: "POST", body: "synthetic-private"
+    }));
     await api.endWorkspace(2);
+    assert.deepEqual(activeWorkerMessages, [
+        { type: "status", active: false },
+        { type: "custody", active: true },
+        { type: "custody", active: false }
+    ]);
 });

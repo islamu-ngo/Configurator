@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using Configurator.Artifacts;
 using Configurator.Core.Definitions;
 using Configurator.Presentation;
-using Configurator.Terminal;
 using global::Terminal.Gui.Input;
 using global::Terminal.Gui.ViewBase;
 
@@ -32,7 +31,7 @@ internal sealed class TerminalSecurityTests
             operation.ToggleCurrentArtifact();
             await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Invalid);
             var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-            await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Succeeded).IsFalse();
+            await Assert.That(TerminalPublicationSettlement.Succeeded((ProtectedArtifactPublicationReceipt)outcome.CoreResult)).IsFalse();
             await Assert.That(operation.IsPrepared).IsFalse();
             await Assert.That(Directory.EnumerateFiles(directory)).IsEmpty();
         }
@@ -148,7 +147,7 @@ internal sealed class TerminalSecurityTests
             using var operation = new TerminalArtifactOperation(form, new ProtectedArtifactWriter(), directory);
             await Assert.That(operation.AdoptPreparation(await operation.PrepareAsync().ConfigureAwait(continueOnCapturedContext: true))).IsEqualTo(TerminalPreparationCode.Ready);
             var outcome = await operation.ExecuteAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: true);
-            await Assert.That(((TerminalArtifactResult)outcome.CoreResult).Outcomes[0].Result?.Succeeded)
+            await Assert.That(((ProtectedArtifactPublicationReceipt)outcome.CoreResult).Outcomes[0].Result?.Succeeded)
                 .IsEqualTo(expected: true);
             await Assert.That(Directory.EnumerateFiles(directory).Select(Path.GetFileName))
                 .Contains("config.json");

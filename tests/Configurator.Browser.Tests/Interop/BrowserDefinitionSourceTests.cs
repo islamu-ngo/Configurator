@@ -59,7 +59,7 @@ internal sealed class BrowserDefinitionSourceTests
         var javascript = new DelayedSourceModule();
         await using var javascriptLifetime = javascript.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -81,10 +81,14 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
+        using var mixed = new MemoryStream(Encoding.UTF8.GetBytes(AuthoringYaml + "\nschemaVersion: \"0.0.1\"\n"));
+        await Assert.That(async () => { await source.ReadLocalAsync(mixed, yaml: true).ConfigureAwait(continueOnCapturedContext: true); })
+            .Throws<BrowserLaunchException>();
+        await Assert.That(registry.Current.Definitions).IsEmpty();
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(AuthoringJson));
         Definition definition = await source.ReadLocalAsync(input).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(definition.FamilyId).IsEqualTo(Guid.Parse("f93a6b9f-c210-47a9-b90b-434954040282"));
@@ -106,7 +110,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -171,7 +175,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -192,7 +196,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([BrowserFixture.Definition]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -210,7 +214,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -231,7 +235,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -253,7 +257,7 @@ internal sealed class BrowserDefinitionSourceTests
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
         var registry = new BrowserDefinitionRegistry([]);
         var javascript = context.Services.GetRequiredService<IJSRuntime>();
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -280,7 +284,7 @@ internal sealed class BrowserDefinitionSourceTests
         var lifecycle = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         lifecycle.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
         lifecycle.Setup<bool>("beginWorkspace", _ => true).SetResult(result: true);
-        var policy = new BrowserOfflinePolicy(javascript);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(javascript);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         var source = new BrowserDefinitionSource(registry, javascript, policy);
         await using var sourceLifetime = source.ConfigureAwait(continueOnCapturedContext: true);
@@ -305,7 +309,7 @@ internal sealed class BrowserDefinitionSourceTests
         var lifecycle = context.JSInterop.SetupModule("./pwa-lifecycle.js");
         lifecycle.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
         lifecycle.Setup<string[]>("retainedDigests").SetResult([]);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var transport = context.JSInterop.SetupModule("./js/browser-definition-source.js");
@@ -331,7 +335,7 @@ internal sealed class BrowserDefinitionSourceTests
         lifecycle.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
         lifecycle.Setup<string[]>("retainedDigests").SetResult([]);
         lifecycle.Setup<bool>("beginWorkspace", _ => true).SetResult(result: true);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var transport = context.JSInterop.SetupModule("./js/browser-definition-source.js");

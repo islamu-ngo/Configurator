@@ -269,6 +269,13 @@
           "jose-jwt": "[5.3.0, )"
         }
       },
+      "configurator.catalog.embedded": {
+        "type": "Project",
+        "dependencies": {
+          "Configurator.Core": "[0.0.1, )",
+          "Configurator.Presentation": "[0.0.1, )"
+        }
+      },
       "configurator.core": {
         "type": "Project",
         "dependencies": {

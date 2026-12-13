@@ -181,6 +181,13 @@
           "jose-jwt": "[5.3.0, )"
         }
       },
+      "configurator.catalog.embedded": {
+        "type": "Project",
+        "dependencies": {
+          "Configurator.Core": "[0.0.1, )",
+          "Configurator.Presentation": "[0.0.1, )"
+        }
+      },
       "configurator.core": {
         "type": "Project",
         "dependencies": {
@@ -198,6 +205,8 @@
           "Avalonia.Wayland": "[12.1.6, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Configurator.Artifacts": "[0.0.1, )",
+          "Configurator.Catalog.Embedded": "[0.0.1, )",
+          "Configurator.Core": "[0.0.1, )",
           "Configurator.Presentation": "[0.0.1, )",
           "Material.Icons.Avalonia": "[3.0.2, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.14, )",

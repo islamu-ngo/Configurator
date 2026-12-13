@@ -10,6 +10,37 @@ using Microsoft.Extensions.DependencyInjection;
 internal sealed class BrowserSourceEntryTests
 {
     [Test]
+    public async Task LocalSelectionSurvivesDelayedPublicLinkAndAnnouncesOnce()
+    {
+        var registry = new BrowserDefinitionRegistry([]);
+        var context = BrowserFixture.Context(registry);
+        await using var lifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        var pwa = context.JSInterop.SetupModule("./pwa-lifecycle.js");
+        pwa.Setup<BrowserOfflineState>("initialize").SetResult(new() { AppPrepared = true, OfflineReady = true, Online = true });
+        pwa.Setup<string[]>("retainedDigests").SetResult([]);
+        var source = context.JSInterop.SetupModule("./js/browser-definition-source.js");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = source.Setup<byte[]>("fetchDefinition", _ => entered.TrySetResult());
+        var page = context.Render<Open>();
+        await page.Find("#source-url").InputAsync(new() { Value = "https://publisher.example/definition.json" }).ConfigureAwait(continueOnCapturedContext: true);
+        Task loading = page.Find("#load-public-source").ClickAsync(new MouseEventArgs());
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await page.Find("[data-action='cancel-source-load']").ClickAsync(new MouseEventArgs()).ConfigureAwait(continueOnCapturedContext: true);
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(BrowserDefinitionSourceTests.AuthoringJson);
+        await page.InvokeAsync(() => page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(bytes, "local.json")))
+            .ConfigureAwait(continueOnCapturedContext: true);
+        var local = registry.Current.Definitions.Single();
+        await page.InvokeAsync(() => pending.SetResult(BrowserFixture.Definition.CanonicalBytes.ToArray())).ConfigureAwait(continueOnCapturedContext: true);
+        await loading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+
+        await Assert.That(registry.Current.Definitions.Single().Digest).IsEqualTo(local.Digest);
+        await Assert.That(page.Find("[data-digest-disclosure] code").TextContent).IsEqualTo(local.Digest.Value);
+        await Assert.That(page.FindAll("[role=status]").Single().GetAttribute("data-code")).IsEqualTo("source-admitted");
+        await Assert.That(page.FindAll("#definition-share-link, .configuration-editor")).IsEmpty();
+        await Assert.That(pending.Invocations.Single().Arguments[0]).IsEqualTo("https://publisher.example/definition.json");
+    }
+
+    [Test]
     public async Task ExplicitOutputLinkOpensOnlyAfterPublicDefinitionAdmission()
     {
         var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
@@ -39,7 +70,7 @@ internal sealed class BrowserSourceEntryTests
     {
         var context = BrowserFixture.Context();
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Open>();
@@ -64,7 +95,7 @@ internal sealed class BrowserSourceEntryTests
         var registry = new BrowserDefinitionRegistry([]);
         var context = BrowserFixture.Context(registry);
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Open>();
@@ -88,7 +119,7 @@ internal sealed class BrowserSourceEntryTests
     {
         var context = BrowserFixture.Context(new BrowserDefinitionRegistry([]));
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Open>();
@@ -110,7 +141,7 @@ internal sealed class BrowserSourceEntryTests
         pwa.Setup<string[]>("retainedDigests").SetResult([]);
         var source = context.JSInterop.SetupModule("./js/browser-definition-source.js");
         source.Setup<byte[]>("fetchDefinition", _ => true).SetResult(BrowserFixture.Definition.CanonicalBytes.ToArray());
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Open>();
@@ -130,7 +161,7 @@ internal sealed class BrowserSourceEntryTests
     {
         var context = BrowserFixture.Context();
         await using var contextLifetime = context.ConfigureAwait(continueOnCapturedContext: true);
-        var policy = new BrowserOfflinePolicy(context.JSInterop.JSRuntime);
+        var policy = BrowserWorkspaceServices.CreateOfflinePolicy(context.JSInterop.JSRuntime);
         await using var policyLifetime = policy.ConfigureAwait(continueOnCapturedContext: true);
         context.Services.AddSingleton(policy);
         var page = context.Render<Open>();

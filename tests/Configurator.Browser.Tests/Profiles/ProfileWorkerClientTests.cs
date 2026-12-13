@@ -10,6 +10,8 @@ using Configurator.Core;
 using Configurator.Core.Definitions;
 using Configurator.Core.Definitions.Authoring;
 using Configurator.Core.Profiles;
+using Configurator.Presentation;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 [NotInParallel]
@@ -201,6 +203,30 @@ internal sealed partial class ProfileWorkerClientTests
             profileId: Guid.NewGuid(), snapshotId: Guid.NewGuid(), definitionSource: "synthetic-source", environmentContext: "synthetic-context",
             passphrases: [changing.Value], confirmations: ["synthetic-first-passphrase"u8.ToArray()]).ConfigureAwait(continueOnCapturedContext: true);
         await Assert.That(module.Credential).IsEqualTo("synthetic-first-passphrase");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DeniedOrRetiredVaultDoesNotAcquireCredentialMemory(bool retire)
+    {
+        var context = BrowserFixture.Context();
+        await using var lifetime = context.ConfigureAwait(continueOnCapturedContext: true);
+        using var module = new RecordingModule();
+        using var runtime = new RecordingRuntime(module);
+        using var memory = new ChangingMemory(first: "synthetic-first-passphrase", second: "synthetic-other-passphrase", 0);
+        Definition target = Definition();
+        using var form = new DefinitionFormModel(target.Preparation,
+            retire ? DefinitionSessionPrivacy.BrowserSecretsEnabled : DefinitionSessionPrivacy.BrowserNoSecrets);
+        ProfileWorkerAuthority captured = Authority() with { ConsentGranted = retire };
+        var controller = new BrowserProfileVaultController(target, form, runtime,
+            context.Services.GetRequiredService<BrowserDefinitionRegistry>(), () => captured);
+        await using var controllerLifetime = controller.ConfigureAwait(continueOnCapturedContext: true);
+        if (retire) controller.RetireSynchronously();
+        await controller.SaveAsync(captured, passphrasesUtf8: [memory.Value], confirmationsUtf8: [memory.Value])
+            .ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(memory.Reads).IsEqualTo(0);
+        await Assert.That(module.Started).IsFalse();
     }
 
     [Test]

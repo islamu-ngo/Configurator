@@ -2,7 +2,6 @@ namespace Configurator.Terminal.Tests;
 
 using System.Text.Json;
 using Configurator.Presentation;
-using Configurator.Terminal;
 
 [NotInParallel]
 internal sealed class TerminalImportComparisonTests

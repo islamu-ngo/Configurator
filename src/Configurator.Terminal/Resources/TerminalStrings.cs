@@ -1,10 +1,11 @@
-namespace Configurator.Terminal;
+namespace Configurator.Terminal.Resources;
 
 using System.Globalization;
 using System.Resources;
 using System.Text.Json;
 using Configurator.Artifacts;
 using Configurator.Presentation;
+using Configurator.Terminal.Operations;
 
 internal static class TerminalStrings
 {
@@ -94,29 +95,28 @@ internal static class TerminalStrings
         return lines;
     }
 
-    private static string PublicationStateKey(ProtectedArtifactPublicationReceipt receipt, TerminalArtifactResult result, int installed)
+    private static string PublicationStateKey(ProtectedArtifactPublicationReceipt receipt, bool succeeded, int installed)
     {
         if (receipt.Failed) return "PublicationFailed";
         if (receipt.IsUnknown) return "PublicationUnknown";
         if (!receipt.IsSettled) return "PublicationInProgress";
-        if (result.Succeeded) return "ProtectedDraftSaved";
+        if (succeeded) return "ProtectedDraftSaved";
         return installed > 0 ? "PartialBundle" : "ProtectedDraftFailed";
     }
 
     internal static string FormatReceipt(ProtectedArtifactPublicationReceipt receipt, int index, string locale = "en")
     {
         string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
-        var result = new TerminalArtifactResult(receipt.Outcomes,
-            receipt.CompletionCode ?? ProtectedArtifactBundleCompletionCode.Completed, receipt.CleanupFailed);
+        bool succeeded = TerminalPublicationSettlement.Succeeded(receipt);
         int installed = receipt.Outcomes.Count(item => item.Result is { InstallationEstablished: true });
-        string state = Get(PublicationStateKey(receipt, result, installed));
+        string state = Get(PublicationStateKey(receipt, succeeded, installed));
         if (receipt.Outcomes.Count > 0)
         {
             index = Math.Clamp(value: index, min: 0, max: receipt.Outcomes.Count - 1);
             state += string.Create(Culture(locale), $" {installed}/{receipt.Outcomes.Count}. {index + 1}/{receipt.Outcomes.Count} ") + FormatOutcome(receipt, index, locale);
         }
         return $"{Get("PublicationAttempt")} {receipt.AttemptId:N}: {state}"
-            + (installed > 0 && !result.Succeeded ? " " + Get("ManualRecovery") : string.Empty)
+            + (installed > 0 && !succeeded ? " " + Get("ManualRecovery") : string.Empty)
             + (receipt.CleanupFailed ? " " + Get("PublicationCleanupFailed") : string.Empty)
             + (receipt.CompletionCode is { } code && code != ProtectedArtifactBundleCompletionCode.Completed ? " " + Get("Completion" + code) : string.Empty);
     }
@@ -136,7 +136,11 @@ internal static class TerminalStrings
         string Get(string key) => TerminalStrings.Get(key: key, locale: locale);
         ProtectedArtifactBundleOutcome outcome = receipt.Outcomes[index];
         if (outcome.Result is not { } result)
-            return Safe(outcome.ArtifactId) + ": " + Get(!receipt.IsSettled || receipt.IsUnknown ? "PublicationUnknown" : "NotAttempted");
+        {
+            bool unknown = !receipt.IsSettled || outcome.IsUnknown ||
+                (receipt.IsUnknown && !receipt.Outcomes.Any(item => item.IsUnknown));
+            return Safe(outcome.ArtifactId) + ": " + Get(unknown ? "PublicationUnknown" : "NotAttempted");
+        }
         return Safe(outcome.ArtifactId) + ": " + Get("Output" + result.Status)
             + (result.InstallationEstablished ? " [" + Get("InstallationEstablished") + "; "
                 + Get(result.VerificationSucceeded ? "VerificationSucceeded" : "VerificationFailed")

@@ -3,6 +3,7 @@ namespace Configurator.Desktop.Tests.ViewModels;
 using System.Text;
 using System.Text.Json;
 using Configurator.Core.Definitions;
+using Configurator.Core.Definitions.Authoring;
 using Configurator.Desktop.ViewModels.Fields;
 using Configurator.Presentation;
 

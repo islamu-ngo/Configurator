@@ -57,12 +57,12 @@ public static class SecretGenerator
 
     private static string? GenerateFresh(DefinitionSecretSpecification specification, SecretGenerationOptions? options,
         RandomNumberGenerator? entropy) => specification.Kind switch
-    {
-        DefinitionSecretKind.Password => Password(specification, options, entropy),
-        DefinitionSecretKind.OpaqueToken or DefinitionSecretKind.SymmetricKey => RandomBytes(specification, options, entropy),
-        DefinitionSecretKind.PrivateKey => SecretKeyMaterial.Generate(specification),
-        _ => null
-    };
+        {
+            DefinitionSecretKind.Password => Password(specification, options, entropy),
+            DefinitionSecretKind.OpaqueToken or DefinitionSecretKind.SymmetricKey => RandomBytes(specification, options, entropy),
+            DefinitionSecretKind.PrivateKey => SecretKeyMaterial.Generate(specification),
+            _ => null
+        };
 
     private static string? Preflight(DefinitionSecretSpecification specification, SecretGenerationOptions? options)
     {

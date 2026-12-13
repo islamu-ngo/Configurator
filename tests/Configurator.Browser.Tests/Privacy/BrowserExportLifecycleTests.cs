@@ -13,6 +13,37 @@ using Microsoft.JSInterop;
 internal sealed class BrowserExportLifecycleTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task RetirementCannotReplayOrClaimAnAlreadyDispatchedCopy(bool fault)
+    {
+        var javascript = new GatedJavascript();
+        var module = new RecordingModule { HoldDispatchedCopy = true };
+        await using var moduleLifetime = module.ConfigureAwait(continueOnCapturedContext: true);
+        javascript.Release.SetResult(module);
+        var export = new BrowserArtifactExport(javascript);
+        await using var exportLifetime = export.ConfigureAwait(continueOnCapturedContext: true);
+        export.SetOutput("synthetic-dispatched"u8.ToArray());
+        Task<bool> copying = export.CopyAsync();
+        await module.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        Task retirement = export.DisposeAsync().AsTask();
+        try
+        {
+            await Assert.That(module.Deliveries.SequenceEqual(["synthetic-dispatched"])).IsTrue();
+            await Assert.That(module.OpeningBytes!.All(value => value == 0)).IsTrue();
+            await Assert.That(export.HasOutput).IsFalse();
+            await Assert.That(retirement.IsCompleted).IsFalse();
+            if (fault) module.CopyRelease.TrySetException(new JSException("synthetic-dispatch-fault"));
+        }
+        finally { module.CopyRelease.TrySetResult(); }
+        await Assert.That(await copying.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
+        await retirement.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(continueOnCapturedContext: true);
+        await Assert.That(await export.CopyAsync().ConfigureAwait(continueOnCapturedContext: true)).IsFalse();
+        await Assert.That(module.Deliveries.SequenceEqual(["synthetic-dispatched"])).IsTrue();
+        await Assert.That(module.Disposed).IsTrue();
+    }
+
+    [Test]
     public async Task GuidedPanelExitThenRevokeFencesHeldExport()
     {
         var context = BrowserFixture.Context();
@@ -292,6 +323,10 @@ internal sealed class BrowserExportLifecycleTests
         internal int ReleaseCount { get; private set; }
         internal int ExposureCount { get; private set; }
         internal bool HoldOpening { get; init; }
+        internal bool HoldDispatchedCopy { get; init; }
+        internal List<string> Deliveries { get; } = [];
+        internal TaskCompletionSource Dispatched { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource CopyRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal byte[]? OpeningBytes { get; private set; }
         internal TaskCompletionSource OpeningStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource OpeningRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -304,6 +339,12 @@ internal sealed class BrowserExportLifecycleTests
             if (identifier == "register") RegistrationCount++;
             if (identifier == "release") ReleaseCount++;
             if (identifier is "copy" or "download" or "reveal") ExposureCount++;
+            if (identifier == "copy" && HoldDispatchedCopy)
+            {
+                Deliveries.Add(Encoding.UTF8.GetString(OpeningBytes!));
+                Dispatched.TrySetResult();
+                await CopyRelease.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(continueOnCapturedContext: true);
+            }
             if (identifier == "open")
             {
                 PrivateOpeningCount++;

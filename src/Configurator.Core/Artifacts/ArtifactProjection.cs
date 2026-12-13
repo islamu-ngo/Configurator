@@ -71,14 +71,14 @@ internal sealed class ArtifactProjection
 
     private IEnumerable<ProjectionStep> ProjectChildren(string? operation, JsonElement projection, Item item,
         ProjectionTarget target, Utf8JsonWriter writer) => operation switch
-    {
-        "literal" => WriteLiteral(projection, target, writer),
-        "copy" => Copy(projection.GetProperty("reference"), item, target, writer),
-        "object" => WriteObject(projection, item, target, writer),
-        "list" => WriteList(projection, item, target, writer),
-        "repeat" => Repeat(projection, item, target, writer),
-        _ => throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionOperation)
-    };
+        {
+            "literal" => WriteLiteral(projection, target, writer),
+            "copy" => Copy(projection.GetProperty("reference"), item, target, writer),
+            "object" => WriteObject(projection, item, target, writer),
+            "list" => WriteList(projection, item, target, writer),
+            "repeat" => Repeat(projection, item, target, writer),
+            _ => throw new DefinitionException(DefinitionDiagnosticCodes.ProjectionOperation)
+        };
 
     private bool Matches(JsonElement projection, Item item)
     {

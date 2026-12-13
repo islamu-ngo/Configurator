@@ -12,7 +12,8 @@ internal sealed class EnvSchemaLocalPreparationTests
     public async Task AdmitsOnlySanitizedSemanticsAndCountsOriginalTransformations()
     {
         var bytes = Encoding.UTF8.GetBytes("# @public\nLABEL=synthetic-local-canary\nTOKEN=op('synthetic-secret-locator')\n");
-        var result = EnvSchemaLocalPreparation.Admit(bytes, EnvironmentDestinationDialect.Compose);
+        var result = EnvSchemaLocalPreparation.Admit(bytes, EnvironmentDestinationDialect.Compose,
+            DefinitionProfile.Capabilities.ToHashSet(StringComparer.Ordinal));
         await Assert.That(string.Join(",", result.DiagnosticCodes)).IsEqualTo("");
         var definition = result.Definition!;
         await Assert.That(definition.Localization.DefaultLocale).IsEqualTo("en");

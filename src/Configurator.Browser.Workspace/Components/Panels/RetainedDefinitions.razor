@@ -1,0 +1,46 @@
+@using Configurator.Core.Definitions
+
+<section class="open-page__retained" aria-labelledby="retained-definitions-heading" data-retained-definitions>
+    <div class="open-page__retained-header">
+        <h2 id="retained-definitions-heading">@T("RetainedDefinitions")</h2>
+        <span class="open-page__retained-capacity" data-retained-capacity>@Format("RetainedCapacityCount", Definitions.Count, BrowserOfflinePolicy.MaximumRetainedDefinitions)</span>
+    </div>
+    <ul class="open-page__retained-list">
+        @foreach (Definition definition in Definitions)
+        {
+            string removeId = RemoveButtonId(definition);
+            <li class="open-page__retained-item" @key="definition.Digest.Value" data-retained-digest="@definition.Digest.Value">
+                <div class="open-page__retained-meta">
+                    <AppButton Variant="Variant.Text"
+                               data-action="select-retained"
+                               Disabled="@Disabled"
+                               OnClick="() => Selected.InvokeAsync(definition)">
+                        <bdi>@definition.Title</bdi> · @T("Revision") <bdi dir="ltr">@definition.Revision</bdi>
+                    </AppButton>
+                </div>
+                <div class="open-page__retained-actions">
+                    <AppButton id="@removeId"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               data-action="remove-retained"
+                               aria-label="@Format("RemoveRetainedNamed", definition.Title)"
+                               Disabled="@Disabled"
+                               OnClick="() => Removed.InvokeAsync(definition)">@T("RemoveRetained")</AppButton>
+                </div>
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    [CascadingParameter] public (string Locale, string Direction) Culture { get; set; } = ("en", "ltr");
+    [Parameter, EditorRequired] public IReadOnlyList<Definition> Definitions { get; set; } = [];
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<Definition> Selected { get; set; }
+    [Parameter] public EventCallback<Definition> Removed { get; set; }
+
+    internal static string RemoveButtonId(Definition definition) => $"remove-retained-{definition.Digest.Value}";
+    private string T(string key) => BrowserStrings.Get(key, Culture.Locale);
+    private string Format(string key, params object[] args) => string.Format(System.Globalization.CultureInfo.InvariantCulture, T(key), args);
+}
