@@ -12,6 +12,9 @@ internal sealed class PackagingContractTests
     public async Task CompilerAnalyzerDoesNotBringWorkspaceOrEditorAssemblies()
     {
         var assembly = typeof(ConfiguratorCodeStyleAnalyzer).Assembly;
+        await Assert.That(typeof(RoleDependencyAnalyzer).Assembly).IsEqualTo(assembly);
+        await Assert.That(assembly.GetReferencedAssemblies().Where(reference =>
+            reference.Name?.StartsWith("Configurator.", StringComparison.Ordinal) == true)).IsEmpty();
         using var lockStream = OpenFixture("AnalyzerLock.json");
         using var lockFile = await JsonDocument.ParseAsync(lockStream).ConfigureAwait(continueOnCapturedContext: false);
         var packages = lockFile.RootElement.GetProperty("dependencies").GetProperty(".NETStandard,Version=v2.0");

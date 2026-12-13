@@ -6,6 +6,21 @@ namespace Configurator.CodeStyle.Analyzers.Tests;
 internal sealed class OfflineHostTests
 {
     [Test]
+    public async Task ForbiddenDependencyHasNoAutomaticEditorRewrite()
+    {
+        const string source = """
+            namespace Configurator.Desktop.Views { class Panel { } }
+            namespace Configurator.Desktop.ViewModels { class Model : Views.Panel { } }
+            """;
+        using var fixture = new RoslynTestDocument(source, assemblyName: "Configurator.Desktop");
+        await SemanticRuleSpec.ExpectCompiles(fixture.Document).ConfigureAwait(false);
+        var diagnostics = await fixture.AnalyzeAsync(new RoleDependencyAnalyzer()).ConfigureAwait(false);
+        await Assert.That(diagnostics.Single().Id).IsEqualTo("CG0007");
+        await Assert.That(new ConfiguratorCodeStyleCodeFixProvider().FixableDiagnosticIds).DoesNotContain("CG0007");
+        await SemanticRuleSpec.ExpectNoFix(fixture, diagnostics).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ValidSyntheticSourceCompilesAndProducesNoCodeStyleDiagnostics()
     {
         using var fixture = new RoslynTestDocument("internal sealed class Entry { }");

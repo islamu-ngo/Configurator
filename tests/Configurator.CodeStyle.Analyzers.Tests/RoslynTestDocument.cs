@@ -17,13 +17,14 @@ internal sealed class RoslynTestDocument : IDisposable
 
     private readonly AdhocWorkspace workspace = new();
 
-    public RoslynTestDocument(string source, string fileName = "Fixture.cs", string? analyzerConfig = null)
+    public RoslynTestDocument(
+        string source, string fileName = "Fixture.cs", string? analyzerConfig = null, string assemblyName = "Fixture")
     {
         var project = workspace.AddProject(ProjectInfo.Create(
             ProjectId.CreateNewId(),
             VersionStamp.Create(),
-            "Fixture",
-            "Fixture",
+            assemblyName,
+            assemblyName,
             LanguageNames.CSharp,
             parseOptions: new CSharpParseOptions(LanguageVersion.CSharp13),
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),

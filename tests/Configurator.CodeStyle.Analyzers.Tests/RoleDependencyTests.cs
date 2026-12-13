@@ -1,0 +1,208 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Configurator.CodeStyle.Analyzers.Tests;
+
+internal sealed partial class RoleDependencyTests
+{
+    private const string Desktop = "Configurator.Desktop";
+    private const string DesktopTypes = """
+        using WindowAlias = Configurator.Desktop.Views.Windows.Window;
+        using Windows = System.Collections.Generic.List<Configurator.Desktop.Views.Windows.Window>;
+        using static Configurator.Desktop.Views.Windows.Window;
+        namespace Configurator.Desktop.Views.Windows
+        {
+            public class Window { public static void Open() { } }
+        }
+        namespace Configurator.Desktop.Contracts
+        {
+            public interface IWindow { void Open(); }
+        }
+        namespace Configurator.Desktop.ViewsElsewhere { public class Window { } }
+
+        """;
+
+    [Test]
+    [Arguments("class Model : WindowAlias { }", "WindowAlias")]
+    [Arguments("class Model { object Make() => new WindowAlias(); }", "WindowAlias")]
+    [Arguments("class Model { void Set(Windows windows) { } }", "Windows")]
+    [Arguments("class Model { void Show() => global::Configurator.Desktop.Views.Windows.Window.Open(); }", "Open")]
+    [Arguments("class Model { void Show() => Open(); }", "Open")]
+    [Arguments("class Model { System.Func<WindowAlias[]> Create() => null; }", "WindowAlias")]
+    public async Task DesktopViewModelReferencesReportOnTheForbiddenSymbol(string declaration, string target)
+    {
+        var source = DesktopTypes + "namespace Configurator.Desktop.ViewModels.Shell { " + declaration + " }";
+        await ExpectError(Desktop, source, target).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task OnlyTheReverseEdgeOfAViewBindingCycleIsIllegal()
+    {
+        const string source = """
+            namespace Configurator.Desktop.Views
+            {
+                class Window { void Bind(ViewModels.Editor model) { } }
+            }
+            namespace Configurator.Desktop.ViewModels
+            {
+                class Editor { void Show(Views.Window window) { } }
+            }
+            """;
+        await ExpectError(Desktop, source, "Window").ConfigureAwait(false);
+    }
+
+    [Test]
+    [Arguments(Desktop, "ViewModels", "class Model(Contracts.IWindow port) { void Show() => port.Open(); }")]
+    [Arguments(Desktop, "ViewModels", "class Model : ViewsElsewhere.Window { }")]
+    [Arguments(Desktop, "ViewModelsExtra", "class Model : WindowAlias { }")]
+    [Arguments(Desktop, "Views", "class WindowAdapter : WindowAlias, Contracts.IWindow { void Contracts.IWindow.Open() { } }")]
+    [Arguments("Configurator.Desktop.Tests", "ViewModels", "class Model : WindowAlias { }")]
+    public async Task PortsAndUnrelatedRolesRemainLegal(string assembly, string role, string declaration)
+    {
+        var source = DesktopTypes + $"namespace Configurator.Desktop.{role} {{ {declaration} }}";
+        await Assert.That(await Analyze(assembly, source).ConfigureAwait(false)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("new System.Net.Http.HttpClient()", "HttpClient")]
+    [Arguments("new System.Net.Http.SocketsHttpHandler()", "SocketsHttpHandler")]
+    [Arguments("System.Net.Dns.GetHostAddresses(host)", "GetHostAddresses")]
+    [Arguments("socket.ConnectAsync(host, 443)", "ConnectAsync")]
+    public async Task PresentationRejectsLiveTransport(string expression, string target)
+    {
+        var source = $$"""
+            namespace Configurator.Presentation.Intake;
+            class Transport
+            {
+                void Fetch(string host, System.Net.Sockets.Socket socket) => {{expression}};
+            }
+            """;
+        await ExpectError("Configurator.Presentation", source, target).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task PresentationRejectsImplicitTransportConstruction()
+    {
+        const string source = """
+            namespace Configurator.Presentation.Intake;
+            class Transport { System.Net.Http.HttpClient Create() => new(); }
+            """;
+        await ExpectError(Presentation, source, "new()").ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ExternalTypesSharingAViewsNamespaceDoNotChangeRoles()
+    {
+        const string source = """
+            namespace Configurator.Desktop.ViewModels;
+            class Model : Views.Window { }
+            """;
+        await Assert.That(await Analyze(Desktop, source, ("External", "namespace Configurator.Desktop.Views; public class Window { }"))
+            .ConfigureAwait(false)).IsEmpty();
+    }
+
+    [Test]
+    public async Task GeneratedBodiesDoNotCreateAuthoredDependencies()
+    {
+        const string source = """
+            // <auto-generated/>
+            namespace Configurator.Desktop.Views { class Window { } }
+            namespace Configurator.Desktop.ViewModels { class Model : Views.Window { } }
+            """;
+        await Assert.That(await Analyze(Desktop, source).ConfigureAwait(false)).IsEmpty();
+    }
+
+    [Test]
+    public async Task EndpointClassificationRemainsPure()
+    {
+        const string source = """
+            namespace Configurator.Presentation.Intake;
+            class Policy
+            {
+                bool Contains(string range, string value) =>
+                    System.Net.IPNetwork.Parse(range).Contains(System.Net.IPAddress.Parse(value));
+            }
+            """;
+        await Assert.That(await Analyze("Configurator.Presentation", source).ConfigureAwait(false)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("Authoring.DefinitionAuthoringDiagnostic.FromException(this)", "FromException")]
+    [Arguments("Authoring.DefinitionAuthoringCodec.SchemaId", "SchemaId")]
+    public async Task RuntimeCannotDependOnAuthoring(string expression, string target)
+    {
+        var source = $$"""
+            namespace Configurator.Core.Definitions.Authoring
+            {
+                class DefinitionAuthoringDiagnostic { public static object FromException(object error) => error; }
+                class DefinitionAuthoringCodec { public const string SchemaId = "authoring"; }
+            }
+            namespace Configurator.Core.Definitions
+            {
+                class DefinitionException { object Describe() => {{expression}}; }
+            }
+            """;
+        await ExpectError("Configurator.Core", source, target).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task AuthoringCanUseRuntimeAndRuntimeCanNameAuthoring()
+    {
+        const string source = """
+            namespace Configurator.Core.Definitions
+            {
+                class Definition { public const string AuthoringSchemaId = "authoring"; }
+            }
+            namespace Configurator.Core.Definitions.Authoring
+            {
+                class Compiler { Definition Compile() => new Definition(); }
+            }
+            """;
+        await Assert.That(await Analyze("Configurator.Core", source).ConfigureAwait(false)).IsEmpty();
+    }
+
+    private static async Task ExpectError(
+        string assembly, string source, string target, (string Name, string Source)? dependency = null)
+    {
+        var diagnostics = await Analyze(assembly, source, dependency).ConfigureAwait(false);
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        var error = diagnostics.Single();
+        await Assert.That(error.Severity).IsEqualTo(DiagnosticSeverity.Error);
+        await Assert.That(error.Location.SourceSpan)
+            .IsEqualTo(new TextSpan(source.LastIndexOf(target, StringComparison.Ordinal), target.Length));
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> Analyze(
+        string assembly, string source, (string Name, string Source)? dependency = null)
+    {
+        using var fixture = new RoslynTestDocument(source, assemblyName: assembly);
+        var compilation = await fixture.GetCompilationAsync().ConfigureAwait(false);
+        if (dependency is { } external)
+        {
+            var library = CSharpCompilation.Create(external.Name, [CSharpSyntaxTree.ParseText(external.Source)],
+                compilation.References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            await Assert.That(library.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
+            compilation = compilation.AddReferences(library.ToMetadataReference());
+        }
+
+        await Assert.That(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
+        var reference = new AnalyzerFileReference(typeof(ConfiguratorCodeStyleAnalyzer).Assembly.Location, new Loader());
+        var analyzers = reference.GetAnalyzers(LanguageNames.CSharp);
+        await Assert.That(analyzers).IsNotEmpty();
+        var diagnostics = await compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync().ConfigureAwait(false);
+        await Assert.That(diagnostics.Where(diagnostic => diagnostic.Id == "AD0001")).IsEmpty();
+        return [.. diagnostics.Where(diagnostic => diagnostic.Id == "CG0007")];
+    }
+
+    private sealed class Loader : IAnalyzerAssemblyLoader
+    {
+        public void AddDependencyLocation(string fullPath) { }
+
+        public Assembly LoadFromPath(string fullPath) => AssemblyLoadContext.Default.LoadFromAssemblyPath(fullPath);
+    }
+}
